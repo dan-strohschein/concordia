@@ -74,13 +74,14 @@ pub use lut::{IDENTITY_LUT_SIZE, LUT_SIZES, LutData, LutError};
 pub use lut_importer::LutImporter;
 pub use material::{
     Fuzz, Haze, Material, MaterialError, MaterialFormat, MaterialNode, NormalBlend,
-    ProjectionSpace, SURFACE, Slab, Subsurface, TextureUv, ThinFilm, Triplanar, UvSet,
-    read_material, read_material_with_format, write_material,
+    ProjectionSpace, SLAB_TARGETS, SURFACE, Slab, Subsurface, TextureUv, ThinFilm, Triplanar,
+    UvSet, read_material, read_material_with_format, write_material,
 };
 pub use material_importer::MaterialImporter;
 pub use material_method::{
-    MaterialGet, MaterialGetParams, MaterialGetResult, MaterialSet, MaterialSetParams,
-    MaterialSetResult,
+    MaterialEdit, MaterialEditParams, MaterialGet, MaterialGetParams, MaterialGetResult,
+    MaterialListNodes, MaterialListNodesParams, MaterialListNodesResult, MaterialSet,
+    MaterialSetParams, MaterialSetResult,
 };
 pub use meshlet_stats::{
     AssetMeshletStats, AssetMeshletStatsParams, AssetMeshletStatsResult, MeshMeshlets,

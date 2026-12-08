@@ -36,10 +36,27 @@ import { RunToolbar, type RunMethod } from "./RunToolbar";
 import "./shell.css";
 import { TitleBar } from "./TitleBar";
 import { useSceneMenu } from "./useSceneMenu";
-import { INITIAL, openTab, type WorkspaceTab } from "../workspace/tabs";
+import { CodeDocuments } from "../code/documents";
+import { useCodeSettings } from "../code/codeSettings";
+import { useCodeGuard } from "../code/useCodeGuard";
+import { CodeKeys } from "./CodeKeys";
+import { isTyping } from "../ui/typing";
+import { codePath, openTab, type WorkspaceTab } from "../workspace/tabs";
+import { useSceneTabs } from "../workspace/useSceneTabs";
+import { sceneDockTitle, useProjectName } from "./project";
+import { browserStore } from "../files/recent";
+import { tauriProjectShell } from "./projectShell";
+import { useProjectMenu } from "./useProjectMenu";
+import { EditorSettings } from "./EditorSettings";
+import { ViewportControls } from "./ViewportControls";
+import { useNavSettings } from "../viewport/useNavSettings";
 import { usePresence } from "../workspace/usePresence";
 import { workingAgents } from "../workspace/presence";
 import { Workspace } from "../workspace/Workspace";
+
+/** The desktop shell's project commands and the store for recent projects (none in tests). */
+const projectShell = tauriProjectShell();
+const projectStore = browserStore();
 
 export function Editor({ session }: { session: EditorSession }) {
   const [selected, setSelected] = useState<string>();
@@ -50,7 +67,9 @@ export function Editor({ session }: { session: EditorSession }) {
     setSelected(id);
   }, []);
   const [world, setWorld] = useState<"edit" | "play">("edit");
-  const scene = useSceneMenu(session);
+  const code = useMemo(() => new CodeDocuments(), []);
+  const codeGuard = useCodeGuard(code);
+  const scene = useSceneMenu(session, codeGuard);
   const [shown, setShown] = useState<DockSet>(ALL_DOCKS);
   const [grid, setGrid] = useState(true);
   // What the Fracture and Garment paint panels ask the viewport for.
@@ -64,9 +83,14 @@ export function Editor({ session }: { session: EditorSession }) {
   const studio = useStudio(session);
   const teamMode = studio.teamMode || team.teamMode;
   const [bottom, setBottom] = useState<"Output" | "Studio">("Studio");
-  const [workspace, setWorkspace] = useState(INITIAL);
-  const open = useCallback((tab: WorkspaceTab) => setWorkspace((w) => openTab(w, tab)), []);
+  const [workspace, setWorkspace] = useSceneTabs(session, (path) => void scene.switchScene(path));
+  const project = useProjectName(session);
+  const projectMenu = useProjectMenu(session, scene.mayClose, projectShell, projectStore);
+  const open = useCallback((tab: WorkspaceTab) => setWorkspace((w) => openTab(w, tab)), [setWorkspace]);
   const openGraph = useCallback((path: string) => open({ kind: "graph", path }), [open]);
+  const openCode = useCallback((path: string) => open({ kind: "code", path }), [open]);
+  const openMaterial = useCallback((path: string) => open({ kind: "material", path }), [open]);
+  const activeCode = codePath(workspace.active);
   const presence = usePresence(session, studio.tasks);
   const openable = [
     ...(studio.teamMode ? [{ label: "Task board", run: () => open({ kind: "board" }) }] : []),
@@ -74,6 +98,9 @@ export function Editor({ session }: { session: EditorSession }) {
     ...(teamMode ? [{ label: "Team Questions", run: () => open({ kind: "questions" }) }] : []),
   ];
   const sound = useSound(session);
+  const { nav, setNav } = useNavSettings();
+  const { code: codeSettings, setCode: setCodeSettings } = useCodeSettings();
+  const [dialog, setDialog] = useState<"settings" | "controls" | "codeKeys">();
   const revealQuestions = useCallback(() => setShown((s) => ({ ...s, "Team Questions": true })), []);
   const visible = visibleDocks(shown, teamMode);
 
@@ -85,7 +112,8 @@ export function Editor({ session }: { session: EditorSession }) {
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
-      if (!mod || e.target instanceof HTMLInputElement) return;
+      // A code tab undoes its own typing (ADR-0384).
+      if (!mod || isTyping(e)) return;
       if (e.key.toLowerCase() === "z") {
         e.preventDefault();
         act(e.shiftKey ? "txn.redo" : "txn.undo");
@@ -94,11 +122,26 @@ export function Editor({ session }: { session: EditorSession }) {
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
   });
+  // With a code tab showing, Undo and Redo are its own, and its file can be saved or closed.
+  const codeActions = activeCode === undefined ? undefined : code.actionsFor(activeCode);
+  const fileName = activeCode?.split("/").pop();
   const editMenu: Menu = {
     label: "Edit",
     items: [
-      { label: "Undo", shortcut: "⌘Z", run: () => act("txn.undo") },
-      { label: "Redo", shortcut: "⇧⌘Z", run: () => act("txn.redo") },
+      { label: "Undo", shortcut: "⌘Z", run: () => (codeActions ? codeActions.undo() : act("txn.undo")) },
+      { label: "Redo", shortcut: "⇧⌘Z", run: () => (codeActions ? codeActions.redo() : act("txn.redo")) },
+      ...(codeActions === undefined || activeCode === undefined
+        ? []
+        : [
+            "separator" as const,
+            { label: `Save ${fileName ?? "File"}`, shortcut: "⌘S", run: () => void codeActions.save() },
+            { label: "Save All Files", run: () => void code.saveAll() },
+            {
+              label: `Close ${fileName ?? "File"}`,
+              shortcut: "⌘W",
+              run: codeActions.close,
+            },
+          ]),
     ],
   };
   const viewMenu: Menu = {
@@ -136,14 +179,28 @@ export function Editor({ session }: { session: EditorSession }) {
             editMenu,
             viewMenu,
             ...(openable.length > 0 ? [{ label: "Studio", items: openable }] : []),
-            ...["Project", "Debug"].map((label) => ({ label, items: [] })),
-            { label: "Editor", items: soundMenuItems(sound.settings, sound.setSettings) },
-            { label: "Help", items: [] },
+            projectMenu.menu,
+            { label: "Debug", items: [] },
+            {
+              label: "Editor",
+              items: [
+                { label: "Settings…", run: () => setDialog("settings") },
+                "separator",
+                ...soundMenuItems(sound.settings, sound.setSettings),
+              ],
+            },
+            {
+              label: "Help",
+              items: [
+                { label: "Viewport Controls", run: () => setDialog("controls") },
+                { label: "Code Editor Keys", run: () => setDialog("codeKeys") },
+              ],
+            },
           ]}
           sceneFile={scene.file}
           agents={studio.teamMode ? workingAgents(studio.tasks) : 0}
           questions={team.teamMode ? escalated(team.questions).length : 0}
-          error={scene.error}
+          error={scene.error ?? projectMenu.error}
         >
           <RunToolbar playing={world === "play"} onRun={runCommand} />
         </TitleBar>
@@ -154,7 +211,7 @@ export function Editor({ session }: { session: EditorSession }) {
               style={{ display: "flex", flexDirection: "column", overflow: "hidden" }}
               aria-label="Scene dock"
             >
-              <DockHeader title="Scene" icon="scene" />
+              <DockHeader title={sceneDockTitle(project)} icon="scene" />
               <Outliner session={session} selected={selected} onSelect={selectEntity} />
             </section>
           )}
@@ -165,22 +222,28 @@ export function Editor({ session }: { session: EditorSession }) {
                 session={session}
                 onOpenScene={scene.openScene}
                 onOpenGraph={openGraph}
+                onOpenCode={openCode}
+                onOpenMaterial={openMaterial}
                 onSelectFile={setFile}
                 selected={file}
               />
             </section>
           )}
         </div>
-        <main style={{ minHeight: 0 }}>
+        <main style={{ minHeight: 0, minWidth: 0 }}>
           <Workspace
             session={session}
             workspace={workspace}
             onChange={setWorkspace}
-            sceneName={scene.name ?? "Scene"}
+            onSwitchScene={scene.switchScene}
+            onCloseScene={scene.closeScene}
+            sceneName={scene.name ?? "No scene open"}
             studio={studio}
             agents={presence.agents}
             mark={presence.mark}
             openable={openable}
+            code={code}
+            codeSettings={codeSettings}
             panel={(kind) =>
               kind === "activity" ? (
                 <section aria-label="Agent Activity tab" className="cn-dock" style={{ height: "100%" }}>
@@ -203,6 +266,7 @@ export function Editor({ session }: { session: EditorSession }) {
                 layers={panelLayers}
                 pointerTool={paintTool}
                 active={active}
+                nav={nav}
               />
             )}
           />
@@ -271,6 +335,19 @@ export function Editor({ session }: { session: EditorSession }) {
         )}
         <StatusBar session={session} />
         {scene.dialogs}
+        {codeGuard.dialog}
+        {projectMenu.overlay}
+        {dialog === "settings" && (
+          <EditorSettings
+            nav={nav}
+            onChange={setNav}
+            code={codeSettings}
+            onCodeChange={setCodeSettings}
+            onClose={() => setDialog(undefined)}
+          />
+        )}
+        {dialog === "controls" && <ViewportControls onClose={() => setDialog(undefined)} />}
+        {dialog === "codeKeys" && <CodeKeys onClose={() => setDialog(undefined)} />}
       </div>
     </CueContext.Provider>
   );

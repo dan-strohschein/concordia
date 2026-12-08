@@ -18,6 +18,9 @@ The visual editors that work by drag and drop, the Graph editor (M4 4.11) and th
    - In browser mode the streamed screenshots stop.
 6. **Floating tabs are not in M18.** Dragging a tab out into its own window is in the later backlog.
 
+## Amendment (2026-12-07, at the author's request): a tab per scene
+Each scene the engine opens gets its own tab, named by its file, before the editor tabs. The engine still holds one scene at a time, so the tabs follow its `scene` events (`opened`, `new`, `saved`), whoever caused them. Clicking another scene's tab opens that scene, behind the usual unsaved-changes prompt. Closing the open scene's tab first switches to its neighbour, and the last scene tab can't be closed. All scene tabs share the one viewport.
+
 ## Consequences
 - The viewport keeps a steady size: the bottom panel no longer grows for the board or the graph.
 - The engine stops presenting frames that nobody sees, which saves GPU time while a graph or the board is open.

@@ -14,6 +14,8 @@ export interface TabItem {
   /** An agent is working in this tab's document: shows the presence dot. */
   agent?: boolean;
   closable?: boolean;
+  /** Unsaved changes: a dot stands in for the close button until hovered. */
+  dirty?: boolean;
 }
 
 interface Props {
@@ -41,7 +43,7 @@ export function Tabs({ label, tabs, active, onActivate, onClose, onMove }: Props
   return (
     <div role="tablist" aria-label={label} className="cn-tabs">
       {tabs.map((tab, i) => (
-        <div key={tab.id} className="cn-tab" data-active={tab.id === active}>
+        <div key={tab.id} className="cn-tab" data-active={tab.id === active} data-dirty={tab.dirty === true}>
           <button
             ref={(el) => {
               if (el) buttons.current.set(tab.id, el);
@@ -86,7 +88,7 @@ export function Tabs({ label, tabs, active, onActivate, onClose, onMove }: Props
             <button
               type="button"
               className="cn-tab-close"
-              aria-label={`Close ${tab.label}`}
+              aria-label={tab.dirty === true ? `Close ${tab.label} (unsaved)` : `Close ${tab.label}`}
               data-effect="edge"
               onClick={() => {
                 cue("click");

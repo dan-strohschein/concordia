@@ -13,6 +13,8 @@ interface Props {
   sceneName: string;
   /** Ids of the tabs an agent is working in now. */
   agents: ReadonlySet<string>;
+  /** Paths of the code tabs with unsaved changes. */
+  unsaved?: ReadonlySet<string>;
   onActivate: (id: string) => void;
   onClose: (id: string) => void;
   onMove?: (id: string, to: number) => void;
@@ -22,6 +24,8 @@ interface Props {
 
 /** `graphs/rockslide.graph.ron` → `rockslide.graph`. */
 const graphName = (path: string) => (path.split("/").pop() ?? path).replace(/\.ron$/, "");
+/** `scenes/harbour_watch.scene.ron` → `harbour_watch` (scenes often share a display name). */
+const sceneFileName = (path: string) => (path.split("/").pop() ?? path).replace(/\.scene\.ron$/, "");
 
 /** The tabs that are always the same: their name and icon. */
 const FIXED: Record<"board" | "activity" | "questions", [string, IconName]> = {
@@ -32,20 +36,33 @@ const FIXED: Record<"board" | "activity" | "questions", [string, IconName]> = {
 
 function item(tab: WorkspaceTab, sceneName: string): Omit<TabItem, "agent"> {
   const id = tabId(tab);
-  if (tab.kind === "scene") return { id, label: sceneName, icon: "scene", closable: false };
+  if (tab.kind === "scene") {
+    if (tab.path === undefined) return { id, label: sceneName, icon: "scene", closable: false };
+    return { id, label: sceneFileName(tab.path), icon: "scene", closable: true };
+  }
   if (tab.kind === "graph") return { id, label: graphName(tab.path), icon: "graph", closable: true };
+  if (tab.kind === "code") return { id, label: tab.path.split("/").pop() ?? tab.path, icon: "code", closable: true };
+  if (tab.kind === "material" || tab.kind === "material-graph") {
+    const name = (tab.path.split("/").pop() ?? tab.path).replace(/\.material\.ron$/, "");
+    const graph = tab.kind === "material-graph";
+    return { id, label: graph ? `${name} graph` : name, icon: graph ? "graph" : "material", closable: true };
+  }
   const [label, icon] = FIXED[tab.kind];
   return { id, label, icon, closable: true };
 }
 
 /** The strip above the workspace's tab bodies. */
-export function WorkspaceTabs({ workspace, sceneName, agents, onActivate, onClose, onMove, openable = [] }: Props) {
+export function WorkspaceTabs(props: Props) {
+  const { workspace, sceneName, agents, unsaved, onActivate, onClose, onMove, openable = [] } = props;
   const tabs = workspace.tabs.map((t) => {
     const it = item(t, sceneName);
-    return { ...it, agent: agents.has(it.id) };
+    // Agents edit the scene the engine has open: presence marks "scene", shown on its tab.
+    const open = t.kind === "scene" && (t.path === undefined || t.path === workspace.scene);
+    const dirty = t.kind === "code" && unsaved?.has(t.path) === true;
+    return { ...it, dirty, agent: agents.has(it.id) || (open && agents.has("scene")) };
   });
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: "var(--space-1)" }}>
+    <div style={{ display: "flex", alignItems: "center", gap: "var(--space-1)", background: "var(--c-void)" }}>
       <Tabs
         label="Workspace"
         tabs={tabs}

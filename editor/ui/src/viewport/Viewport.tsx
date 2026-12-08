@@ -10,11 +10,14 @@ import { type Preset, type Vec3, type View } from "./camera";
 import { FILE_DRAG_TYPE } from "../files/FileSystem";
 import { placeAsset } from "../files/place";
 import type { ProjectFile } from "../files/tree";
+import { isTyping } from "../ui/typing";
+import { useFly } from "./useFly";
 import { FrameQueue } from "./frameQueue";
 import { GizmoDrag } from "./gizmoDrag";
 import { inputTags } from "./latency";
 import { isNative, onNativeView, pageGrabsGizmo, reportSlot, setSlotVisible, slotSize } from "./native";
 import { type NavParams, useNavigate } from "./navigate";
+import { DEFAULT_NAV, type NavSettings, pinchZoom, scaledDrag, wheelMove } from "./navSettings";
 import type { Pointer, PointerTool } from "./pointer";
 import { gizmoMode, toolForKey, type Tool, type ViewModeId } from "./tools";
 import { ViewMenu } from "./ViewMenu";
@@ -67,6 +70,8 @@ interface Props {
   pointerTool?: PointerTool | undefined;
   /** False while another workspace tab shows (ADR-0381): nothing is drawn and the native view hides. */
   active?: boolean;
+  /** The user's navigation settings (ADR-0383). */
+  nav?: NavSettings;
 }
 
 /** Renders the latest view: streamed `capture.screenshot` in a browser, `viewport.present` into the
@@ -136,6 +141,7 @@ export function Viewport({
   layers = NO_LAYERS,
   pointerTool,
   active = true,
+  nav = DEFAULT_NAV,
 }: Props) {
   const native = isNative();
   const [tool, setTool] = useState<Tool>("select");
@@ -151,6 +157,10 @@ export function Viewport({
   const gizmo = useMemo(() => new GizmoDrag(session, EDITOR_ACTOR), [session]);
   const { src, status, request } = useStreamedView(session, world, viewMode);
   const navigate = useNavigate(session, setView);
+  // Fly mode (ADR-0383): while the right button is held, held flight keys move the camera.
+  const fly = useFly(navigate, nav.flySpeed);
+  const flying = fly.active;
+
   const latest = useRef({ view, size, active });
   useEffect(() => {
     latest.current = { view, size, active };
@@ -216,7 +226,9 @@ export function Viewport({
 
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if (isTyping(e)) return;
+      // While flying, W/A/S/D/Q/E steer the camera instead of picking tools (ADR-0383).
+      if (flying.current) return;
       const picked = toolForKey(e);
       if (picked) setTool(picked);
       if (e.key === "f" && !e.metaKey && !e.ctrlKey) void focusSelection();
@@ -231,7 +243,7 @@ export function Viewport({
     };
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
-  }, [focusSelection, navigate]);
+  }, [focusSelection, navigate, flying]);
 
   const pick = (x: number, y: number) => {
     if (!view) return;
@@ -271,6 +283,7 @@ export function Viewport({
       toTool((p) => pointerTool.down(p), e);
       return;
     }
+    if (button === 2) fly.start();
     // A left press may grab the engine-drawn gizmo, unless the shell's native input does (macOS).
     const grab =
       pageGrabsGizmo() && button === 0 && mode !== undefined && selected !== undefined
@@ -285,11 +298,21 @@ export function Viewport({
     const [dx, dy] = [e.clientX - d.x, e.clientY - d.y];
     if (Math.abs(dx) + Math.abs(dy) > 3) d.moved = true;
     if (d.grab) gizmo.move(local(e).x, local(e).y, e.timeStamp);
+    if (d.button === 2) {
+      navigate({ look: scaledDrag([dx, dy], nav.orbitSensitivity) });
+      [d.x, d.y] = [e.clientX, e.clientY];
+      return;
+    }
     if (d.button !== 1) return;
-    navigate(d.shift ? { pan: [dx, dy], height: size.height } : { orbit: [dx, dy] });
+    navigate(
+      d.shift
+        ? { pan: scaledDrag([dx, dy], nav.panSensitivity), height: size.height }
+        : { orbit: scaledDrag([dx, dy], nav.orbitSensitivity) },
+    );
     [d.x, d.y] = [e.clientX, e.clientY];
   };
   const release = (d: Drag | undefined) => {
+    if (d?.button === 2) fly.stop();
     if (d?.grab) void d.grab.then(() => gizmo.end());
     if (d?.tool && pointerTool) void pointerTool.up().then(redraw);
   };
@@ -302,7 +325,43 @@ export function Viewport({
       if (p.x >= 0 && p.y >= 0 && p.x < size.width && p.y < size.height) pick(p.x, p.y);
     }
   };
-  const onWheel = (e: React.WheelEvent) => navigate({ zoom: Math.sign(e.deltaY) });
+  // Wheel, trackpad swipe and pinch (ADR-0383). Native listeners: React's wheel listener is passive,
+  // and a browser pinch (Ctrl + wheel) or WebKit gesture would otherwise zoom the whole page.
+  const gesture = useRef({ nav, navigate, height: size.height });
+  useEffect(() => {
+    gesture.current = { nav, navigate, height: size.height };
+  });
+  useEffect(() => {
+    const el = slot.current;
+    if (el === null) return;
+    let scale = 1;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const { nav, navigate, height } = gesture.current;
+      const move = wheelMove(e, nav);
+      if (move !== undefined) navigate(move.pan ? { pan: move.pan, height } : move);
+    };
+    const onGestureStart = (e: Event) => {
+      e.preventDefault();
+      scale = 1;
+    };
+    const onGestureChange = (e: Event) => {
+      e.preventDefault();
+      const next = (e as Event & { scale?: number }).scale;
+      if (typeof next !== "number") return;
+      const zoom = pinchZoom(next / scale, gesture.current.nav);
+      scale = next;
+      if (zoom !== undefined) gesture.current.navigate({ zoom });
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    el.addEventListener("gesturestart", onGestureStart);
+    el.addEventListener("gesturechange", onGestureChange);
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("gesturestart", onGestureStart);
+      el.removeEventListener("gesturechange", onGestureChange);
+    };
+  }, []);
   const onViewMenu = (choice: string) => {
     if (choice.startsWith("mode:")) setViewMode(choice.slice(5) as ViewModeId);
     else if (choice.startsWith("layer:")) setPicked((old) => toggled(old, choice.slice(6)));
@@ -342,7 +401,6 @@ export function Viewport({
           release(drag.current);
           drag.current = undefined;
         }}
-        onWheel={onWheel}
         onContextMenu={(e) => e.preventDefault()}
         onDragOver={(e) => {
           if (world !== "edit" || !e.dataTransfer.types.includes(FILE_DRAG_TYPE)) return;

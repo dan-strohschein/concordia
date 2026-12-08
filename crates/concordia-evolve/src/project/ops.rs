@@ -9,10 +9,10 @@ use semver::Version;
 use super::edit::{with_plugin, without_plugin};
 use super::{PluginProject, ProjectError, git, project_relative, read_manifest};
 use crate::{
-    Capability, ContentHash, Environment, LicenseVerdict, LockEntry, LockError, ModuleKind,
-    PluginEntry, PluginId, PluginManifest, PluginSource, Resolution, Scope, Verdict, approve,
-    approve_first_party, approve_with_library, check_license, content_hash, grant, library_hash,
-    resolve,
+    Capabilities, Capability, ContentHash, Environment, LicenseVerdict, LockEntry, LockError,
+    ModuleKind, PluginEntry, PluginId, PluginManifest, PluginSource, Resolution, Scope, Verdict,
+    approve, approve_first_party, approve_with_library, check_license, content_hash, grant,
+    library_hash, resolve,
 };
 
 /// What `add` did.
@@ -26,6 +26,17 @@ pub struct AddReport {
     pub replaced: bool,
     /// Whether its current content is approved (native and process modules need it).
     pub verdict: Verdict,
+    /// The grants it had for other content (another source or hash), now dropped.
+    pub grants_dropped: Option<Capabilities>,
+}
+
+/// What `grant` did.
+#[derive(Debug, Clone)]
+pub struct GrantReport {
+    /// The capability's whole grant now.
+    pub scope: Scope,
+    /// The grants it had for content that changed since, now dropped.
+    pub grants_dropped: Option<Capabilities>,
 }
 
 impl PluginProject {
@@ -43,7 +54,8 @@ impl PluginProject {
 
     /// Adds (or re-adds) the plugin at `source`: fetches a git source, reads `evolve.toml`,
     /// checks its licence, resolves it with the project's enabled plugins, and locks it with
-    /// nothing granted or approved (a re-add keeps grants and the approval of an unchanged hash).
+    /// nothing granted or approved (a re-add keeps the approval of an unchanged hash, and grants
+    /// only when the source and hash are unchanged).
     pub fn add(
         &mut self,
         source: PluginSource,
@@ -73,13 +85,14 @@ impl PluginProject {
         locked.license_override = entry.license_override.clone();
         self.toml = with_plugin(&self.toml, &id, &entry)?;
         self.plugins = plugins;
-        self.lock.upsert(locked);
+        let grants_dropped = self.lock.upsert(locked);
         self.relock_dependents(&id, &resolution);
         Ok(AddReport {
             verdict: self.lock.verdict_with(&id, &hash, &self.first_party),
             manifest,
             source,
             replaced,
+            grants_dropped,
         })
     }
 
@@ -112,22 +125,10 @@ impl PluginProject {
         by: &str,
         at: &str,
     ) -> Result<ContentHash, ProjectError> {
-        let source = self.entry(id)?.source.clone();
-        let locked = self
-            .lock
-            .get(id)
-            .cloned()
-            .ok_or_else(|| LockError::NotLocked { id: id.clone() })?;
-        let dir = self.plugin_dir(&source);
-        let current = content_hash(&dir)?;
+        let dir = self.plugin_dir(&self.entry(id)?.source);
         let manifest = read_manifest(&dir)?;
         let library = built_library(&dir, &manifest)?;
-        if current != locked.hash {
-            let mut relocked =
-                LockEntry::new(&manifest, source, current.clone(), locked.dependencies);
-            relocked.license_override = locked.license_override;
-            self.lock.upsert(relocked);
-        }
+        let (current, _) = self.relock_current(id, &manifest)?;
         match library {
             Some(library) => approve_with_library(&mut self.lock, id, by, at, library)?,
             None => approve(&mut self.lock, id, by, at)?,
@@ -143,21 +144,52 @@ impl PluginProject {
         Ok(())
     }
 
-    /// Grants `id` `capability`, adding `scope` (default: everything it declares) to what it
-    /// already has; returns the capability's whole grant.
+    /// Grants `id` `capability` for its content as it is on disk now (content that changed since
+    /// it was locked is re-locked first, dropping the grants made for the old content), adding
+    /// `scope` (default: everything it declares) to what it already has.
     pub fn grant(
         &mut self,
         id: &PluginId,
         capability: Capability,
         scope: Option<Scope>,
-    ) -> Result<Scope, ProjectError> {
+    ) -> Result<GrantReport, ProjectError> {
         let manifest = read_manifest(&self.plugin_dir(&self.entry(id)?.source))?;
         let declared = manifest.capabilities.get(capability).cloned();
         let scope = scope.or(declared).unwrap_or(Scope::All);
+        let before = self.lock.clone();
+        let (_, grants_dropped) = self.relock_current(id, &manifest)?;
         let granted = self.granted(id, capability)?;
         let whole = granted.map_or(scope.clone(), |g| g.union(&scope));
-        grant(&mut self.lock, &manifest, capability, whole.clone())?;
-        Ok(whole)
+        if let Err(e) = grant(&mut self.lock, &manifest, capability, whole.clone()) {
+            self.lock = before;
+            return Err(e.into());
+        }
+        Ok(GrantReport {
+            scope: whole,
+            grants_dropped,
+        })
+    }
+
+    /// Re-locks `id` at its content hash on disk now if that changed since it was locked
+    /// (keeping its dependencies and licence override); returns the hash and the grants dropped.
+    fn relock_current(
+        &mut self,
+        id: &PluginId,
+        manifest: &PluginManifest,
+    ) -> Result<(ContentHash, Option<Capabilities>), ProjectError> {
+        let source = self.entry(id)?.source.clone();
+        let locked = self
+            .lock
+            .get(id)
+            .cloned()
+            .ok_or_else(|| LockError::NotLocked { id: id.clone() })?;
+        let current = content_hash(&self.plugin_dir(&source))?;
+        if current == locked.hash {
+            return Ok((current, None));
+        }
+        let mut relocked = LockEntry::new(manifest, source, current.clone(), locked.dependencies);
+        relocked.license_override = locked.license_override;
+        Ok((current, self.lock.upsert(relocked)))
     }
 
     /// Takes `scope` (default: all of it) out of `id`'s grant of `capability`; returns what is

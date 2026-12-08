@@ -20,6 +20,7 @@ concordia-assets.workspace = true
 concordia-command.workspace = true
 concordia-core.workspace = true
 concordia-material.workspace = true
+concordia-material-graph.workspace = true
 concordia-render-types.workspace = true
 concordia-rhi.workspace = true
 concordia-shaders.workspace = true

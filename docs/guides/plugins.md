@@ -48,7 +48,7 @@ Every command takes `--project <dir>` (default: the current folder). They edit `
 - **Dependencies first:** a plugin whose dependency the project doesn't have is refused, naming it; add the dependency, then the plugin.
 - **Licences** outside the engine's permissive policy (`deny.toml`) are refused unless you pass `--license-override "<reason>"`, which `[plugins]` and the lock record.
 - **Nothing is approved or granted.** For native modules it prints the `concordia plugin approve <id>` line; for WASM modules it prints each declared capability as a `concordia plugin grant` line.
-- Your `concordia.toml` keeps its comments, spacing and key order: only the plugin's own line changes. Adding a plugin again updates it and keeps its grants; an approval stays valid only while the content hash is unchanged.
+- Your `concordia.toml` keeps its comments, spacing and key order: only the plugin's own line changes. Adding a plugin again updates it. Its grants stay only when its source and content hash are unchanged; otherwise they are dropped and `add` prints `grants dropped` with the lines that grant them again. An approval stays valid only while the content hash is unchanged.
 
 ### `concordia plugin remove <id>`
 Removes the entry from `[plugins]` and `evolve.lock`. It is refused while another plugin depends on it, naming them. The plugin's files stay.
@@ -70,7 +70,7 @@ Tool definitions over 2k tokens (decision D5) are reported once plugin methods l
 ### `concordia plugin build <id> [--target-dir <dir>]`
 Builds each of the plugin's native and WASM modules and copies the result to the manifest's module `path`:
 - **native:** `cargo build -p <its package> --features dylib` (the platform's extension added when the path names none). The new library changes the content hash, so it prints the `approve` line to run after reviewing.
-- **WASM:** `cargo build -p <its package> --target wasm32-wasip2 --release` (`rustup target add wasm32-wasip2` once). The new `.wasm` changes the content hash too, so it prints the `concordia plugin add` line that re-locks it (grants are kept).
+- **WASM:** `cargo build -p <its package> --target wasm32-wasip2 --release` (`rustup target add wasm32-wasip2` once). The new `.wasm` changes the content hash too, so it prints the `concordia plugin add` line that re-locks it. Grants are tied to the content they were granted for, so a human grants the new build again.
 
 Cargo's output goes to `--target-dir`, by default the plugin's `target/` (which the content hash skips).
 
@@ -89,11 +89,28 @@ Approves the plugin's content as it is on disk now: `evolve.lock` records `appro
 - Capabilities: `fs.read` and `fs.write` (project-relative folders), `api.read` and `api.mutate` (Engine API method globs such as `scene.*`), `assets.import` (importer names). `=true` means everything; no `=` means everything the plugin declares.
 - Grants add up: `grant x fs.read=assets` then `grant x fs.read=data` leaves `["assets", "data"]`. A grant never reaches beyond the plugin's declaration.
 - `net` is declared only: it cannot be granted in this version.
+- **Grants are tied to content.** A grant is for the plugin's content hash at the time. If the plugin's files change, the WASM host loads it with no grants (every gated call is −32020) until a human grants again; `grant` re-locks the current content first and prints the grants it dropped.
+- **Trust paths are never grantable.** `fs.read` and `fs.write` refuse `true` (the whole project) and any folder that is, or lies inside, `evolve.lock`, `concordia.toml`, `plugins/`, `.git/`, `.claude/`, `.concordia/` or `.cargo/` (case-insensitive): writing any of them would let a plugin run native code. Grant a narrower folder such as `assets/out`. A hand-edited lock with such a grant refuses the load, and so does a granted folder that is a symlink to one.
 - `revoke <id> <capability>` takes the whole capability back; `revoke <id> fs.read=assets` takes back one folder.
 - When a WASM plugin uses a capability it lacks, the engine answers −32020 `CapabilityDenied`, and its first suggestion is the exact `grant` line.
 
 ## Human-only, CLI-only
-`approve`, `grant` and `revoke` have no Engine API method and no MCP tool, by design (ADR-0141): an agent can propose a plugin and run `add`, `list` and `check`, but trusting code and widening its sandbox are a person's decisions. In an Agent Studio project, the `pre-tool-use` hook also refuses `concordia plugin approve|grant|revoke` to every agent's shell, whatever its role's allowlist says. Unreal has no approval step, because its plugins are trusted code; this is a deliberate difference.
+`approve`, `grant` and `revoke` have no Engine API method and no MCP tool, by design (ADR-0141): an agent can propose a plugin and run `add`, `list` and `check`, but trusting code and widening its sandbox are a person's decisions. Unreal has no approval step, because its plugins are trusted code; this is a deliberate difference.
+- **Run them yourself, in a terminal.** Each shows the plugin id, its source and content hash (and, for `grant` and `revoke`, the capability and scope), then asks you to type the plugin id. Anything else cancels with nothing changed. Run without a terminal (piped, or from an agent's shell), they refuse and change nothing. No flag skips this.
+- **In an Agent Studio project,** the `pre-tool-use` hook also refuses `concordia plugin approve|grant|revoke` to every agent's shell, including quoted, escaped or chained spellings, whatever its role's allowlist says. Role allowlists never match a command that chains or redirects (`;`, `&`, `|`, `` ` ``, `$(`, `>`, `<`, a newline). The default path gate refuses agent writes to `evolve.lock` and `concordia.toml` (`plugin.enable` and `plugin.disable` still work).
+- **These are defence in depth, not a wall.** An agent with an unrestricted shell can fake a terminal, and one that may run `cargo build` can run any code from a `build.rs`. Add Claude Code deny rules for the three commands to your project's `.claude/settings.json` (or your user settings), and don't give agents an unrestricted shell:
+
+```json
+{
+  "permissions": {
+    "deny": [
+      "Bash(concordia plugin approve:*)",
+      "Bash(concordia plugin grant:*)",
+      "Bash(concordia plugin revoke:*)"
+    ]
+  }
+}
+```
 
 ## Plugins in a running engine
 With a `[plugins]` section the engine adds the `plugins` module, and every enabled plugin loads when the engine starts. Agents and the editor use the `plugin.*` methods (MCP tools `plugin_list`, `plugin_enable`, …):
@@ -101,11 +118,11 @@ With a `[plugins]` section the engine adds the `plugins` module, and every enabl
 - `plugin.enable {"id": "acme.hello"}` is **live**: the plugin loads, its methods become tools at once (MCP clients get `tools/list_changed`), its components register, and its systems run from the next `sim.play`. It writes `concordia.toml` as one undo step (`txn.undo` disables it again), so a scene must be open. A native plugin must be approved first; enabling an unapproved one is refused with the `approve` line.
 - `plugin.disable {"id": …}` follows Unreal: the plugin's tools go at once; its components already in the open scene stay typed until the next `scene.open`, which keeps them as read-only opaque components (saved byte for byte). It is refused while a play world exists, naming the entities that hold the plugin's components: `sim.stop` first.
 - `plugin.reload {"id": …}` swaps in a plugin's current build (hot reload). A native library must be approved again first; a plugin linked into the binary can't reload (rebuild it).
-- `plugin.check` runs `concordia plugin check`'s checks, warns about plugin tool definitions over 2k tokens, and lists **missing plugins**: plugins whose components the open scene keeps opaque, with the component names and how many entities hold them. `plugin.enable` (or `concordia plugin add`) brings them back.
+- `plugin.check` runs `concordia plugin check`'s checks, warns about plugin tool definitions over 2k tokens, and lists **missing plugins**: plugins whose components the open scene keeps opaque, with the component names and how many entities hold them. `plugin.enable` (or `concordia plugin add`) brings them back: enabling is live, so the open scene's opaque values become typed at once. A value that no longer fits the plugin's type stays opaque and read-only until you fix it in the scene file and open the scene again.
 
 Plugin edits are attributed to `plugin:<id>` in the journal. An MCP server attached to the editor's engine sees the plugin tools too.
 
-Native plugins load through the approval gate (or from the binary, when linked in); WASM plugins load sandboxed with the grants `evolve.lock` records, and a call outside them fails with `capability_denied` (−32020) and the `concordia plugin grant` line to run. A gen provider reports the output version its `GenDesc` declares (`version`), or else its plugin's major version, so rebuilding a plugin never invalidates `gen.restore`.
+Native plugins load through the approval gate (or from the binary, when linked in); WASM plugins load sandboxed with the grants `evolve.lock` records, and a call outside them fails with `capability_denied` (−32020) and the `concordia plugin grant` line to run. A WASM or process plugin's gen provider ids and importer extensions must be its own: enabling one that the engine or another plugin already serves (`texture`, `sfx`, another plugin's id, an extension a built-in importer reads) is refused with `NotPermitted`, naming both owners, and nothing of it is enabled. Only the engine's linked first-party plugins replace built-ins (see "First-party plugins"). A gen provider reports the output version its `GenDesc` declares (`version`), or else its plugin's major version, so rebuilding a plugin never invalidates `gen.restore`.
 
 ### Plugin roles and skills in Agent Studio
 A plugin may ship Studio roles and skills. They never join the team by themselves: the admin lists them in `studio/team.toml`, then runs `concordia studio sync`:
@@ -163,12 +180,12 @@ Declare what the plugin needs in `evolve.toml`'s `[capabilities]`; a user grants
 |---|---|---|---|
 | `api.read` | method globs (`"scene.*"`, `"entity.get"`) or `true` | pure queries matching a glob, through `api-invoke`: methods marked `PURE` (`scene.info`, `scene.text`, `entity.get`, `component.get`, `query.run`, `schema.get`, `txn.history`, …), which change nothing | −32020 `CapabilityDenied` |
 | `api.mutate` | method globs or `true` | every other method matching a glob: edits run as `plugin:<id>` through the command log (undoable, journaled), and side effects such as `scene.save`, `scene.open`, `session.open` and `sim.*` need it too. An unknown method, and any plugin's method, counts as not pure | −32020 |
-| `fs.read` | project-relative directories (`"assets/hello/**"`) or `true` | read-only WASI preopens of those directories, at the same relative paths | the paths don't exist for the plugin |
-| `fs.write` | project-relative directories or `true` | read-write preopens | the paths don't exist or are read-only |
+| `fs.read` | project-relative directories (`"assets/hello/**"`); `true` can be declared but not granted | read-only WASI preopens of those directories, at the same relative paths | the paths don't exist for the plugin |
+| `fs.write` | project-relative directories; `true` can be declared but not granted | read-write preopens | the paths don't exist or are read-only |
 | `assets.import` | importer names or `true` | the `asset.import` method, and serving as the named importers | −32020 |
 | `net` | hosts or `true` | nothing in M6: it is declared only, never grantable, and the sandbox has no network | refused at grant time |
 
-- A glob's `*` matches any run of characters; a directory covers everything below it, and `*` in a directory is allowed only as a trailing `/**`. Nothing outside the project is reachable, even through a symlink.
+- A glob's `*` matches any run of characters; a directory covers everything below it, and `*` in a directory is allowed only as a trailing `/**`. Nothing outside the project is reachable, even through a symlink, and neither are the project root and its trust paths (see `grant`).
 - A denial names the exact grant: `plugin concordia.hello-wasm was not granted api.mutate=entity.spawn`, with `concordia plugin grant concordia.hello-wasm api.mutate=entity.spawn` first in the error's `suggestions`.
 - A plugin can't pick its actor: the host sets `actor` to `plugin:<id>` on every mutating call and strips it from reads.
 - A plugin method called inside your open transaction (`txn.begin`) adds its edits to it: the journal records them as `plugin:<id>`, and undoing the transaction undoes them with your own edits.

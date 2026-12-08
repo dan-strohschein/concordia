@@ -9,6 +9,9 @@ use std::time::{Duration, Instant};
 
 use concordia_editor::EngineHost;
 use concordia_editor::launcher_commands::{self as launcher, LauncherState};
+use concordia_editor::projects;
+use concordia_editor::scene_picker::{self, ScenePicker};
+use concordia_editor::startup::{self, EngineStatus, HostSlot};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 /// Set once the page has reported its viewport slot (the UI is up).
@@ -37,14 +40,14 @@ fn bench_display_hz(shell: tauri::State<'_, Arc<Shell>>) -> Option<f64> {
 #[tauri::command]
 async fn bench_native_orbit(
     frames: usize,
-    host: tauri::State<'_, Arc<EngineHost>>,
+    slot: tauri::State<'_, Arc<HostSlot>>,
     shell: tauri::State<'_, Arc<Shell>>,
 ) -> Result<(), String> {
     if !(1..=10_000).contains(&frames) {
         return Err(format!("frames must be 1..=10000, got {frames}"));
     }
     let (host, (width, height)) = (
-        host.inner().clone(),
+        slot.host()?,
         *shell.slot_px.lock().map_err(|e| e.to_string())?,
     );
     tauri::async_runtime::spawn_blocking(move || {
@@ -429,7 +432,16 @@ fn main() {
     #[cfg(target_os = "linux")]
     pin_gdk_backend();
     let args: Vec<String> = std::env::args().collect();
-    let project = PathBuf::from(arg(&args, "--project").unwrap_or_else(|| ".".into()));
+    // Without --project the editor opens on its start screen (ADR-0382).
+    let project = arg(&args, "--project").map(PathBuf::from);
+    let wait_for = match arg(&args, "--wait-for-pid").map(|p| p.parse::<u32>()) {
+        Some(Ok(pid)) => Some(pid),
+        Some(Err(_)) => {
+            eprintln!("concordia-editor: --wait-for-pid takes a process id");
+            std::process::exit(2);
+        }
+        None => None,
+    };
     let smoke = args.iter().any(|a| a == "--smoke-test");
     let bench_out = arg(&args, "--bench").map(PathBuf::from);
     let number =
@@ -441,35 +453,13 @@ fn main() {
         std::process::exit(2);
     };
     let log = concordia_core::log::init(&concordia_core::log::LogConfig::from_env()).ok();
-    let host = match EngineHost::start_with_log(&project, log.as_ref().map(|l| l.ring().clone())) {
-        Ok(host) => Arc::new(host),
-        Err(e) => {
-            eprintln!("concordia-editor: {e}");
-            std::process::exit(2);
-        }
-    };
-    if bench_entities > 0
-        && let Err(e) = concordia_editor::bench::add_entities(&host, bench_entities)
-    {
-        eprintln!("concordia-editor: bench scene: {e}");
-        std::process::exit(2);
-    }
-    if !host.is_host() {
-        eprintln!(
-            "concordia-editor: attached to the project's engine ({}); the viewport renders in the page",
-            host.host_description()
-        );
-    }
-    // The native viewport needs the engine in this process; attached, the page renders it.
-    let native = match host.is_host() {
-        true => native_support(),
-        false => concordia_editor::native::NativeSupport::NONE,
-    };
-    let init = concordia_editor::init_script(
-        &host.url(),
-        native,
-        bench_out.is_some().then_some(bench_frames),
-    );
+    let label = project.as_deref().map(project_label).unwrap_or_default();
+    let slot = Arc::new(match project {
+        Some(_) => HostSlot::starting(label.clone()),
+        None => HostSlot::without_project(),
+    });
+    let init =
+        concordia_editor::startup_script(&label, bench_out.is_some().then_some(bench_frames));
     let bench = bench_out.is_some();
     let shell = Arc::new(Shell {
         slot_seen: AtomicBool::new(false),
@@ -480,16 +470,35 @@ fn main() {
         bench_entities,
         display_hz: std::sync::Mutex::new(None),
     });
-    let (host_setup, shell_setup) = (host.clone(), shell.clone());
+    let start = project.clone().map(|project| EngineStart {
+        project,
+        wait_for,
+        log: log.as_ref().map(|l| l.ring().clone()),
+        bench_entities,
+        slot: slot.clone(),
+        shell: shell.clone(),
+    });
+    // The launcher and scene picker work in the project (the start screen has none: the folder
+    // the editor started in).
+    let root = project.clone().unwrap_or_else(|| PathBuf::from("."));
+    let (slot_setup, shell_setup) = (slot.clone(), shell.clone());
     let result = tauri::Builder::default()
         .manage(shell)
-        .manage(host.clone())
-        .manage(LauncherState::new(&project))
+        .manage(slot)
+        .manage(LauncherState::new(&root))
+        .manage(ScenePicker::new(&root))
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             launcher::launcher_detect,
             launcher::launcher_open_terminal,
             launcher::launcher_run,
             launcher::launcher_stop,
+            scene_picker::pick_scene,
+            scene_picker::pick_image,
+            startup::engine_status,
+            projects::pick_project,
+            set_nav_settings,
+            projects::switch_project,
             slot_rect,
             slot_visible,
             bench_native_orbit,
@@ -499,41 +508,28 @@ fn main() {
             bench_report
         ])
         .setup(move |app| {
+            // The window opens at once on the page's loading screen; the engine starts behind it.
             let window =
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                     .title("Concordia")
                     .inner_size(1400.0, 900.0)
                     .transparent(true)
+                    .background_color(window_background())
                     .initialization_script(&init)
                     // The page's own drag and drop (FileSystem dock → viewport); no OS file drops yet.
                     .disable_drag_drop_handler()
                     .build()?;
-            #[cfg(any(target_os = "macos", target_os = "linux"))]
-            if native.viewport
-                && let Some(engine) = host_setup.handle()
-            {
-                let target = concordia_editor::native::install(&window)?;
-                #[cfg(target_os = "macos")]
-                native_input(&host_setup, engine, &shell_setup, app.handle())?;
-                #[cfg(target_os = "linux")]
-                detach_before_window_goes(&host_setup, &window)?;
-                let attached = host_setup.runtime().block_on(engine.run(move |engine| {
-                    // SAFETY: the native view outlives the surface: macOS keeps its layer in the
-                    // native thread-local for the life of the app, and Linux detaches before GTK
-                    // destroys the window holding the child (`detach_before_window_goes`).
-                    unsafe { concordia_render::attach_surface(engine, target) }
-                        .map_err(|e| e.message)
-                }));
-                attached.map_err(|e| e.message)??;
+            if let Some(start) = start {
+                start.spawn(app.handle().clone())?;
             }
             if smoke {
-                let (host, shell, handle) = (
-                    host_setup.clone(),
+                let (slot, shell, handle) = (
+                    slot_setup.clone(),
                     shell_setup.clone(),
                     app.handle().clone(),
                 );
                 std::thread::spawn(move || {
-                    let code = match smoke_test(&host, &shell) {
+                    let code = match wait_for_host(&slot).and_then(|h| smoke_test(&h, &shell)) {
                         Ok(report) => {
                             println!("SMOKE ok {report}");
                             0
@@ -568,6 +564,158 @@ fn main() {
     if let Err(e) = result {
         eprintln!("concordia-editor: {e}");
         std::process::exit(1);
+    }
+}
+
+/// The user's viewport navigation settings (ADR-0383), for the native input. On other platforms
+/// the page applies them itself.
+#[tauri::command]
+fn set_nav_settings(
+    app: tauri::AppHandle,
+    settings: concordia_editor::input::NavSettings,
+) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    app.run_on_main_thread(move || concordia_editor::native::set_nav_settings(settings))
+        .map_err(|e| e.to_string())?;
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, settings);
+    Ok(())
+}
+
+/// The window's background colour, opaque (the page above it stays transparent).
+fn window_background() -> tauri::window::Color {
+    let [r, g, b] = concordia_editor::WINDOW_BACKGROUND;
+    tauri::window::Color(r, g, b, 255)
+}
+
+/// The project's name for the loading screen: its folder's.
+fn project_label(project: &std::path::Path) -> String {
+    let path = std::fs::canonicalize(project).unwrap_or_else(|_| project.to_owned());
+    path.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.display().to_string())
+}
+
+/// What starting the engine behind the loading screen needs (M18 18.12).
+struct EngineStart {
+    project: PathBuf,
+    /// The editor this one replaces (a project switch): its engine must be gone first.
+    wait_for: Option<u32>,
+    log: Option<Arc<concordia_core::log::LogRing>>,
+    bench_entities: usize,
+    slot: Arc<HostSlot>,
+    shell: Arc<Shell>,
+}
+
+impl EngineStart {
+    /// Starts the engine on its own thread; the slot turns ready (or failed) when it is done.
+    fn spawn(self, app: tauri::AppHandle) -> std::io::Result<()> {
+        std::thread::Builder::new()
+            .name("concordia-engine-start".into())
+            .spawn(move || match self.start(&app) {
+                Ok((host, native)) => {
+                    if let Err(e) = self.slot.ready(host, native) {
+                        self.slot.failed(e);
+                    }
+                }
+                Err(e) => {
+                    eprintln!("concordia-editor: {e}");
+                    self.slot.failed(e);
+                }
+            })
+            .map(|_| ())
+    }
+
+    /// The started engine, with the native view attached when the shell presents natively.
+    fn start(
+        &self,
+        app: &tauri::AppHandle,
+    ) -> Result<(Arc<EngineHost>, concordia_editor::native::NativeSupport), String> {
+        if let Some(pid) = self.wait_for
+            && !projects::wait_for_exit(pid, Duration::from_secs(30))
+        {
+            return Err(format!(
+                "the previous editor (process {pid}) is still running"
+            ));
+        }
+        let host = Arc::new(
+            EngineHost::start_with_log(&self.project, self.log.clone())
+                .map_err(|e| e.to_string())?,
+        );
+        if self.bench_entities > 0 {
+            concordia_editor::bench::add_entities(&host, self.bench_entities)
+                .map_err(|e| format!("bench scene: {e}"))?;
+        }
+        if !host.is_host() {
+            eprintln!(
+                "concordia-editor: attached to the project's engine ({}); the viewport renders in the page",
+                host.host_description()
+            );
+        }
+        // The native viewport needs the engine in this process; attached, the page renders it.
+        let native = match host.is_host() {
+            true => native_support(),
+            false => concordia_editor::native::NativeSupport::NONE,
+        };
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        if native.viewport {
+            let (done, wait) = std::sync::mpsc::channel();
+            let (h, s, a) = (host.clone(), self.shell.clone(), app.clone());
+            app.run_on_main_thread(move || {
+                let _ = done.send(attach_native(&a, &h, &s));
+            })
+            .map_err(|e| e.to_string())?;
+            wait.recv().map_err(|e| e.to_string())??;
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+        let _ = app;
+        Ok((host, native))
+    }
+}
+
+/// Installs the native view in the window and points the engine's surface at it (main thread).
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn attach_native(
+    app: &tauri::AppHandle,
+    host: &Arc<EngineHost>,
+    shell: &Arc<Shell>,
+) -> Result<(), String> {
+    let window = app
+        .get_webview_window("main")
+        .ok_or("the editor window is gone")?;
+    let Some(engine) = host.handle() else {
+        return Ok(());
+    };
+    let target = concordia_editor::native::install(&window)?;
+    #[cfg(target_os = "macos")]
+    native_input(host, engine, shell, app)?;
+    #[cfg(target_os = "linux")]
+    {
+        let _ = shell;
+        detach_before_window_goes(host, &window)?;
+    }
+    let attached = host.runtime().block_on(engine.run(move |engine| {
+        // SAFETY: the native view outlives the surface: macOS keeps its layer in the native
+        // thread-local for the life of the app, and Linux detaches before GTK destroys the
+        // window holding the child (`detach_before_window_goes`).
+        unsafe { concordia_render::attach_surface(engine, target) }.map_err(|e| e.message)
+    }));
+    attached.map_err(|e| e.message)?
+}
+
+/// The engine once the slot is ready; an error if it failed or took over two minutes.
+fn wait_for_host(slot: &HostSlot) -> Result<Arc<EngineHost>, String> {
+    let start = Instant::now();
+    loop {
+        match slot.status() {
+            EngineStatus::Ready { .. } => return slot.host(),
+            EngineStatus::Failed { error } => return Err(error),
+            EngineStatus::NoProject => return Err("no project is open".into()),
+            EngineStatus::Starting { .. } if start.elapsed() > Duration::from_secs(120) => {
+                return Err("the engine did not start within two minutes".into());
+            }
+            EngineStatus::Starting { .. } => std::thread::sleep(Duration::from_millis(50)),
+        }
     }
 }
 

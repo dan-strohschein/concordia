@@ -64,7 +64,7 @@ test("the session opens as human:local and subscribes to live changes", async ()
   // `studio` since M3 3.6b: the Team Questions panel follows question events; `asset` since M2
   // 2.3c: saved materials redraw the viewport and refresh the Inspector and FileSystem dock.
   expect(engine.called("events.subscribe")[0]).toEqual({
-    topics: ["edit", "scene", "sim", "pending", "log", "studio", "asset"],
+    topics: ["edit", "scene", "sim", "pending", "log", "studio", "asset", "file", "build"],
   });
 });
 

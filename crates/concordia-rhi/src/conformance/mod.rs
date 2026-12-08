@@ -130,6 +130,7 @@ macro_rules! conformance_tests {
             rg16_float_renders_and_reads_back,
             write_mask_leaves_a_target_untouched,
             depth_resolve_min_keeps_the_farthest_sample,
+            depth_resolve_sample_zero_works_everywhere,
             temporal_scaler_upscales_a_frame,
             attachmentless_pass_writes_storage_from_fragments,
             texture_3d_round_trips_through_upload_and_readback,

@@ -10,6 +10,10 @@ import light;
 import gi;
 import sh;
 import fog_volume;
+#ifdef SHAPE_SHADER
+import shader_lib;
+import shader_graph;
+#endif
 
 static const uint NO_TEXTURE = 0xffffffff;
 static const uint FLAG_UNLIT = 1;
@@ -1186,17 +1190,141 @@ float3 shading_normal(VsOut i, uint4* rows, uint4* r) {
 }
 
 // Closure `r` of the material at `rows`: factors, texels through each slot, and its normal.
-Closure load_closure(Frame* frame, uint4* rows, uint4* r, VsOut i, bool front, float3 v, bool layered, uint features) {
+// `k` is the closure's index (a shader graph's drives name closures by it).
+Closure load_closure(Frame* frame, uint4* rows, uint4* r, VsOut i, bool front, float3 v, bool layered, uint features, uint k) {
     Closure c = closure_factors(r, features);
     Projection pr = projection_of(r);
     float4 one = float4(1.0);
-    apply_texels(c, read_tex(rows, r[7].x, r[8].x, pr, g_at, one), read_tex(rows, r[6].w, r[9].x, pr, g_at, one),
-                 read_tex(rows, r[7].y, r[8].y, pr, g_at, one));
+    float4 emissive = read_tex(rows, r[6].w, r[9].x, pr, g_at, one);
+    apply_texels(c, read_tex(rows, r[7].x, r[8].x, pr, g_at, one), emissive, read_tex(rows, r[7].y, r[8].y, pr, g_at, one));
     c.occlusion = lerp(1.0, read_tex(rows, r[7].w, r[8].w, pr, g_at, one).r, asfloat(r[3].z));
-    float3 n = shading_normal(i, rows, r) * (front ? 1.0 : -1.0);
+    float3 n = shading_normal(i, rows, r);
+#ifdef SHAPE_SHADER
+    n = drive_closure(c, rows, k, emissive.rgb, i, n);
+#endif
+    n *= front ? 1.0 : -1.0;
     finish_closure(c, tables_of(frame), n, v, layered);
     return c;
 }
+
+#ifdef SHAPE_SHADER
+// ---- Material shader graphs (ADR-0386): the generated `shader_run`, fed from the material's
+// rows, and its drives applied as `MaterialProgram::driven` applies them on the CPU.
+static const uint DRIVE_SRC[SHAPE_DRIVE_USES] = { SHAPE_DRIVE_SRC };
+static const uint DRIVE_DST[SHAPE_DRIVE_USES] = { SHAPE_DRIVE_DST };
+static const uint DRIVE_FIELD[SHAPE_DRIVE_USES] = { SHAPE_DRIVE_FIELD };
+static const uint DRIVE_BASE = 0, DRIVE_METALLIC = 1, DRIVE_ROUGHNESS = 2, DRIVE_SPECULAR = 3,
+                  DRIVE_OCCLUSION = 4, DRIVE_NORMAL = 5, DRIVE_EMISSIVE = 6, DRIVE_STRENGTH = 7,
+                  DRIVE_TRANSMITTANCE = 8, DRIVE_MIX = 9, DRIVE_COVERAGE = 10;
+
+// The fragment's drive values, from `begin_shader` (after any discard).
+static float4 g_drives[SHADER_DRIVE_SLOTS];
+
+// The shader section's first row: per closure its emission and strength, then the textures, then
+// the literal slots (`rows.rs`'s `shader_rows`).
+uint shader_base(uint4* rows) { return 1 + rows[0].y + rows[0].x * CLOSURE_ROWS; }
+
+// The material's rows by buffer index and row offset: a struct holding a pointer is refused on
+// Vulkan (ADR-0088), so each read looks the buffer up.
+struct MaterialData : IShaderData {
+    uint buffer;
+    uint offset;
+    uint textures;
+    uint slots;
+    uint4 row(uint n) { return ((uint4*)g_buffers.ptr[buffer])[offset + n]; }
+    float4 slot(uint n) { return asfloat(row(slots + n)); }
+    float4 sample(uint k, float2 uv) { return sample_or(row(textures + k / 4)[k % 4], uv, float4(1.0)); }
+};
+
+// Runs the material's graph at the fragment's point (`g_at`, after `begin_surface`); `push` names
+// the material's rows (`rows`).
+void run_shader(Frame* frame, DrawPush push, uint4* rows, out float4 d[SHADER_DRIVE_SLOTS]) {
+    ShaderCx<MaterialData> cx;
+    cx.d.buffer = push.materials;
+    cx.d.offset = push.material;
+    cx.d.textures = shader_base(rows) + rows[0].x;
+    cx.d.slots = cx.d.textures + (SHADER_TEXTURES + 3) / 4;
+    cx.i.uv0 = g_at.uv0;
+    cx.i.uv1 = g_at.uv1;
+    cx.i.world = g_at.world;
+    cx.i.object = g_at.object;
+    cx.i.normal = normalize(g_at.world_normal);
+    cx.i.object_normal = normalize(g_at.object_normal);
+    cx.i.camera = frame.eye.xyz;
+    cx.i.view = normalize(frame.eye.xyz - g_at.world);
+    cx.i.time = frame.temporal.w;
+    Instance* inst = ((Instance*)g_buffers.ptr[g_instances]) + g_instance;
+    cx.i.random = asfloat(inst.motion.w);
+    shader_run(cx, d);
+}
+
+void begin_shader(Frame* frame, DrawPush push, uint4* rows) { run_shader(frame, push, rows, g_drives); }
+
+float drive_unit(float x) { return isfinite(x) ? saturate(x) : 0.0; }
+float drive_positive(float x) { return isfinite(x) ? max(x, 0.0) : 0.0; }
+
+// Closure `k`'s driven factors replace its own (after textures); returns its shading normal `n`,
+// or the driven tangent-space normal through the vertex frame.
+float3 drive_closure(inout Closure c, uint4* rows, uint k, float3 emissive_texel, VsOut i, float3 n) {
+    uint4 raw = rows[shader_base(rows) + k];
+    float3 e = asfloat(raw.xyz) * emissive_texel;
+    float strength = asfloat(raw.w);
+    bool emission = false;
+    [ForceUnroll]
+    for (uint u = 0; u < SHAPE_DRIVE_USES; u++) {
+        uint field = DRIVE_FIELD[u];
+        if (DRIVE_DST[u] != k || field > DRIVE_TRANSMITTANCE) { continue; }
+        float4 d = g_drives[DRIVE_SRC[u]];
+        if (field == DRIVE_BASE) {
+            c.base = float3(drive_unit(d.x), drive_unit(d.y), drive_unit(d.z));
+            c.alpha = drive_unit(d.w);
+        } else if (field == DRIVE_METALLIC) {
+            c.metallic = drive_unit(d.x);
+        } else if (field == DRIVE_ROUGHNESS) {
+            c.roughness = drive_unit(d.x);
+        } else if (field == DRIVE_SPECULAR) {
+            c.specular = drive_unit(d.x);
+        } else if (field == DRIVE_OCCLUSION) {
+            c.occlusion *= drive_unit(d.x);
+        } else if (field == DRIVE_NORMAL) {
+            float3 tn = isfinite(d.x) && isfinite(d.y) && isfinite(d.z) ? d.xyz : float3(0.0);
+            float len = length(tn);
+            float3 g = normalize(i.normal);
+            n = len > 1e-6 ? tangent_normal(i, g, tn / len) : g;
+        } else if (field == DRIVE_EMISSIVE) {
+            e = float3(drive_positive(d.x), drive_positive(d.y), drive_positive(d.z));
+            emission = true;
+        } else if (field == DRIVE_STRENGTH) {
+            strength = drive_positive(d.x);
+            emission = true;
+        } else {
+            c.transmittance = float3(drive_unit(d.x), drive_unit(d.y), drive_unit(d.z));
+        }
+    }
+    if (emission) { c.emissive = e * strength; }
+    return n;
+}
+
+// Op `at`'s driven `field` (mix or coverage) from `d`, or `fallback`.
+float op_drive(uint at, uint field, float fallback, float4 d[SHADER_DRIVE_SLOTS]) {
+    float x = fallback;
+    [ForceUnroll]
+    for (uint u = 0; u < SHAPE_DRIVE_USES; u++) {
+        if (DRIVE_DST[u] == at && DRIVE_FIELD[u] == field) { x = drive_unit(d[DRIVE_SRC[u]].x); }
+    }
+    return x;
+}
+
+// Slab `k`'s alpha from `d` when its base colour is driven, else `fallback`.
+float alpha_drive(uint k, float fallback, float4 d[SHADER_DRIVE_SLOTS]) {
+    float x = fallback;
+    [ForceUnroll]
+    for (uint u = 0; u < SHAPE_DRIVE_USES; u++) {
+        if (DRIVE_DST[u] == k && DRIVE_FIELD[u] == DRIVE_BASE) { x = drive_unit(d[DRIVE_SRC[u]].w); }
+    }
+    return x;
+}
+#endif
 
 // ---- Image-based lighting of one closure: split-sum specular per lobe (thin film replacing F0
 // at N·V), SH diffuse under the same energy split as direct light, and sheen over both.
@@ -1397,13 +1525,23 @@ Entry run(Frame* frame, uint4* rows, uint eval, float3 v, float3 l, UvPoint at, 
             stack[top] = covered(slab_entry(frame, g_closures[SHAPE_SLAB[i]], SHAPE_SLAB[i], eval, v, l, mode, LAYERED), blend);
             top++;
         } else if (SHAPE_KIND[i] == OP_COVERAGE) {
-            stack[top - 1] = cover(stack[top - 1], asfloat(op.z));
+            float coverage = asfloat(op.z);
+#ifdef SHAPE_SHADER
+            coverage = op_drive(i, DRIVE_COVERAGE, coverage, g_drives);
+#endif
+            stack[top - 1] = cover(stack[top - 1], coverage);
         } else {
             Entry b = stack[top - 1];
             Entry a = stack[top - 2];
             top--;
-            stack[top - 1] = SHAPE_KIND[i] == OP_VERTICAL ? layer(a, b)
-                                                         : mix_entries(a, b, asfloat(op.z) * read_tex(rows, op.y, op.w, no_projection(), at, float4(1.0)).r);
+            float mix = 0.0;
+            if (SHAPE_KIND[i] != OP_VERTICAL) {
+                mix = asfloat(op.z) * read_tex(rows, op.y, op.w, no_projection(), at, float4(1.0)).r;
+#ifdef SHAPE_SHADER
+                mix = op_drive(i, DRIVE_MIX, mix, g_drives);
+#endif
+            }
+            stack[top - 1] = SHAPE_KIND[i] == OP_VERTICAL ? layer(a, b) : mix_entries(a, b, mix);
         }
     }
     return stack[0];
@@ -1468,6 +1606,46 @@ float3 punctual(Frame* frame, float4 frag, float3 world, float3 n, uint4* rows, 
     return sum;
 }
 
+// The mask test's alpha: `program_alpha`, with a shader graph's drives (run into a local, so no
+// static is written before the discard).
+float mask_alpha(Frame* frame, DrawPush push, uint4* rows) {
+#ifdef SHAPE_SHADER
+    float4 d[SHADER_DRIVE_SLOTS];
+    run_shader(frame, push, rows, d);
+    return program_alpha_with(rows, g_at, d);
+#else
+    return program_alpha(rows, g_at);
+#endif
+}
+
+#ifdef SHAPE_SHADER
+// `program_alpha` with driven alphas, coverages and mixes (`d`).
+float program_alpha_with(uint4* rows, UvPoint at, float4 d[SHADER_DRIVE_SLOTS]) {
+    float stack[MAX_CLOSURES];
+    uint top = 0;
+    uint ops = rows[0].y;
+    for (uint i = 0; i < ops; i++) {
+        uint4 op = rows[1 + i];
+        if (op.x == OP_SLAB) {
+            uint k = min(op.y, MAX_CLOSURES - 1);
+            uint4* r = rows + 1 + ops + k * CLOSURE_ROWS;
+            float a = asfloat(r[0].w) * read_tex(rows, r[7].x, r[8].x, projection_of(r), at, float4(1.0)).a;
+            stack[min(top, MAX_CLOSURES - 1)] = alpha_drive(k, a, d);
+            top++;
+        } else if (op.x == OP_COVERAGE) {
+            if (top > 0) { stack[top - 1] *= op_drive(i, DRIVE_COVERAGE, asfloat(op.z), d); }
+        } else if (top >= 2) {
+            float b = stack[top - 1];
+            float a = stack[top - 2];
+            top--;
+            float mix = op.x == OP_VERTICAL ? 0.0 : op_drive(i, DRIVE_MIX, asfloat(op.z) * read_tex(rows, op.y, op.w, no_projection(), at, float4(1.0)).r, d);
+            stack[top - 1] = op.x == OP_VERTICAL ? 1.0 - (1.0 - a) * (1.0 - b) : a + (b - a) * mix;
+        }
+    }
+    return top > 0 ? stack[0] : 0.0;
+}
+#endif
+
 // The program's alpha alone (each slab's base alpha × texture, combined like `Entry::alpha`).
 float program_alpha(uint4* rows, UvPoint at) {
     float stack[MAX_CLOSURES];
@@ -1524,10 +1702,11 @@ float3 punctual_single(Frame* frame, float4 frag, float3 world, float3 n, Closur
 }
 
 // The light the transmittance layers let through to `world` (the `shadow_transmittance` view):
-// the sun's layer times each layered local light's that reaches it; 1 where none stands before.
-float3 transmittance_seen(Frame* frame, float4 frag, float3 world, float3 n, float3 to_sun) {
-    float3 t = float3(1.0);
-    if (frame.layer.x != 0 && any(frame.light_radiance.rgb > 0.0)) { t *= sun_through(frame, world, n, to_sun); }
+// the sun's layer (`sun`, `fs`'s own `sun_through`) times each layered local light's that reaches
+// it; 1 where none stands before. Taking the sun's term keeps `fs` to one inlined `sun_through`:
+// a second crashes macOS 26.2's Metal compiler on some shapes.
+float3 transmittance_seen(Frame* frame, float4 frag, float3 world, float3 n, float3 sun) {
+    float3 t = sun;
     if (frame.layer.y == 0) { return t; }
     uint cluster = cluster_of(frame, frag, world);
     uint* counts = (uint*)g_buffers.ptr[frame.buffers.y];
@@ -1636,7 +1815,10 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     float3 v = normalize(frame.eye.xyz - i.world);
     // The mask test comes first, from alphas alone: discarding after the closures are written to
     // `g_closures` miscompiles on Metal (every masked fragment is dropped).
-    if ((flags & FLAG_MASK) != 0 && program_alpha(rows, g_at) < asfloat(rows[0].w)) { discard; }
+    if ((flags & FLAG_MASK) != 0 && mask_alpha(frame, push, rows) < asfloat(rows[0].w)) { discard; }
+#ifdef SHAPE_SHADER
+    begin_shader(frame, push, rows);
+#endif
     uint mode = frame.debug.x;
     // The `hzb` view draws the HZB over everything at the end (`hzb_view_fs`); surfaces only need
     // their depth.
@@ -1651,12 +1833,12 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     bool single = SHAPE_OPS == 1 && (flags & FLAG_UNLIT) == 0 && (mode == 0 || mode == 7 || mode == 8 || mode >= MODE_VSM_PAGES);
     Closure c0;
     if (single) {
-        c0 = load_closure(frame, rows, rows + 2, i, front, v, false, closure_features(rows + 2, 0));
+        c0 = load_closure(frame, rows, rows + 2, i, front, v, false, closure_features(rows + 2, 0), 0);
     } else {
         [ForceUnroll]
         for (uint c = 0; c < SHAPE_CLOSURES; c++) {
             uint4* r = rows + 1 + rows[0].y + c * CLOSURE_ROWS;
-            g_closures[c] = load_closure(frame, rows, r, i, front, v, LAYERED, closure_features(r, c));
+            g_closures[c] = load_closure(frame, rows, r, i, front, v, LAYERED, closure_features(r, c), c);
         }
         c0 = g_closures[0];
     }
@@ -1701,12 +1883,15 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     float3 geometric = normalize(i.normal) * (front ? 1.0 : -1.0);
     float3 to_sun = -normalize(frame.light_dir.xyz);
     float3 lit = float3(0.0);
+    // What the sun's transmittance layers let through (1 without them).
+    float3 sun_layers = float3(1.0);
     if (any(frame.light_radiance.rgb > 0.0)) {
         float3 sun = single ? lit_single(frame, c0, v, to_sun, blend) : run(frame, rows, EVAL_LIGHT, v, to_sun, g_at, 0, blend).color;
         float shadow = frame.vsm.x != 0 ? vsm_sun_shadow(frame, i.world, geometric, to_sun, i.position.xy) : sun_shadow(frame, i.world, geometric, to_sun);
         if (mode == MODE_SHADOW_MASK) { return float4(float3(shadow), 1.0); }
         lit = sun * frame.light_radiance.rgb * shadow;
-        if (frame.layer.x != 0) { lit *= sun_through(frame, i.world, geometric, to_sun); }
+        if (frame.layer.x != 0) { sun_layers = sun_through(frame, i.world, geometric, to_sun); }
+        lit *= sun_layers;
     } else if (mode == MODE_SHADOW_MASK) {
         return float4(1.0, 1.0, 1.0, 1.0);
     }
@@ -1745,7 +1930,7 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     }
     if (mode == MODE_SHADOW_TRANSMITTANCE) {
         float shade = dot(lit + emissive, float3(0.2126, 0.7152, 0.0722));
-        return finish(blend, shade * transmittance_seen(frame, i.position, i.world, geometric, to_sun), alpha);
+        return finish(blend, shade * transmittance_seen(frame, i.position, i.world, geometric, sun_layers), alpha);
     }
     if (mode >= MODE_VSM_PAGES && mode <= MODE_VSM_CACHE) {
         return finish(blend, (lit + emissive) * vsm_tint(frame, i.world, geometric, mode), alpha);
@@ -1807,7 +1992,7 @@ Closure prepass_closure(Frame* frame, uint4* rows, uint k, VsOut i, bool front, 
     if ((rows[0].z & FLAG_MASK) != 0 && program_alpha(rows, g_at) < asfloat(rows[0].w)) { discard; }
     float3 v = normalize(frame.eye.xyz - i.world);
     uint4* r = rows + 1 + rows[0].y + k * CLOSURE_ROWS;
-    return load_closure(frame, rows, r, i, front, v, false, closure_features(r, k));
+    return load_closure(frame, rows, r, i, front, v, false, closure_features(r, k), k);
 }
 
 // The prepass with its lobes target (M9 9.7c): the normals target as `prepass_normals_fs` writes
@@ -1845,12 +2030,15 @@ CaptureOut card_capture_fs(VsOut i, bool front : SV_IsFrontFace, uniform DrawPus
     g_mip_bias = frame.temporal.z;
     begin_surface(i, push.instances);
     uint4* rows = ((uint4*)g_buffers.ptr[push.materials]) + push.material;
-    if ((rows[0].z & FLAG_MASK) != 0 && program_alpha(rows, g_at) < asfloat(rows[0].w)) { discard; }
+    if ((rows[0].z & FLAG_MASK) != 0 && mask_alpha(frame, push, rows) < asfloat(rows[0].w)) { discard; }
+#ifdef SHAPE_SHADER
+    begin_shader(frame, push, rows);
+#endif
     float3 v = normalize(frame.eye.xyz - i.world);
     [ForceUnroll]
     for (uint c = 0; c < SHAPE_CLOSURES; c++) {
         uint4* r = rows + 1 + rows[0].y + c * CLOSURE_ROWS;
-        g_closures[c] = load_closure(frame, rows, r, i, front, v, LAYERED, closure_features(r, c));
+        g_closures[c] = load_closure(frame, rows, r, i, front, v, LAYERED, closure_features(r, c), c);
     }
     Entry surface = run(frame, rows, EVAL_ALBEDO, v, v, g_at, 0, false);
     CaptureOut o;

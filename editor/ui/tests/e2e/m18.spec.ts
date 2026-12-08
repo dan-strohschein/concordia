@@ -35,7 +35,7 @@ test("m18_graph_tabs_scene_redraw_agent_dot_and_board_move", async ({ page, engi
     component: "Transform",
     patch: { translation: [0, -2, 0] },
   });
-  await page.getByRole("tab", { name: "Physics stack" }).click();
+  await page.getByRole("tab", { name: "stack", exact: true }).click();
   await expect.poll(() => viewport.getAttribute("src"), { timeout: 20_000 }).not.toBe(before);
 
   // 3. An agent's edit on the open graph marks its tab with the agent dot.
@@ -50,7 +50,7 @@ test("m18_graph_tabs_scene_redraw_agent_dot_and_board_move", async ({ page, engi
   await graphTab.click();
   await page.getByRole("button", { name: "Close gate.graph" }).click();
   await expect(graphTab).toHaveCount(0);
-  await expect(page.getByRole("tab", { name: "Physics stack" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "stack", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(viewport).toBeVisible();
 
   // 5. A card moved on the board tab updates the task as the human.

@@ -23,15 +23,17 @@ pub fn indirect_args(args: &BufferDesc, offset: u64, bytes: u64) -> Result<(), R
     }
 }
 
-/// A multisampled depth attachment `source` can resolve into `target`: a single-sample texture
-/// of its size and depth format with `RENDER_TARGET` usage, on a device with min resolves.
+/// A multisampled depth attachment `source` can resolve into `target` with `filter`: a
+/// single-sample texture of its size and depth format with `RENDER_TARGET` usage; a min resolve
+/// needs a device with min resolves.
 pub fn depth_resolve(
     source: &TextureDesc,
     target: &TextureDesc,
+    filter: crate::DepthResolve,
     min_supported: bool,
 ) -> Result<(), RhiError> {
     let invalid = |why: String| RhiError::invalid("depth resolve", why);
-    if !min_supported {
+    if filter == crate::DepthResolve::Min && !min_supported {
         return Err(invalid("the device has no min depth resolves".into()));
     }
     if !source.format.is_depth() {

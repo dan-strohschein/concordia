@@ -92,6 +92,165 @@
       "type": "object",
       "x-concordia-type": "Haze"
     },
+    "Input": {
+      "description": "A data input.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Another node's output: (node id, output pin).",
+          "properties": {
+            "Link": {
+              "items": false,
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "type": "array"
+            }
+          },
+          "required": [
+            "Link"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A constant.",
+          "properties": {
+            "Value": {
+              "$ref": "#/$defs/Literal"
+            }
+          },
+          "required": [
+            "Value"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "Input",
+      "x-concordia-type": "Input"
+    },
+    "Literal": {
+      "description": "A constant value.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`bool`.",
+          "properties": {
+            "Bool": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "Bool"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An integer (`i32` or `i64`).",
+          "properties": {
+            "Int": {
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "Int"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A number (`f32`).",
+          "properties": {
+            "Float": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "Float"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`String` (also asset references and enum variants by name).",
+          "properties": {
+            "Text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "Text"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`Vec2`.",
+          "properties": {
+            "Vec2": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Vec2"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`Vec3`.",
+          "properties": {
+            "Vec3": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Vec3"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`Vec4`.",
+          "properties": {
+            "Vec4": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Vec4"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "Literal",
+      "x-concordia-type": "Literal"
+    },
     "MaterialNode": {
       "description": "One node of a material: a slab or an operator over other nodes (by name).",
       "oneOf": [
@@ -222,6 +381,29 @@
       "title": "MaterialNode",
       "x-concordia-type": "MaterialNode"
     },
+    "Node": {
+      "additionalProperties": false,
+      "description": "A node: its operation and its data inputs.",
+      "properties": {
+        "inputs": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Input"
+          },
+          "description": "Data inputs by pin: a link from another node's output, or a value.",
+          "type": "object"
+        },
+        "op": {
+          "description": "The operation (a node library `op`).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op"
+      ],
+      "title": "Node",
+      "type": "object",
+      "x-concordia-type": "Node"
+    },
     "NormalBlend": {
       "description": "How triplanar normal maps are combined with the surface normal per axis.",
       "oneOf": [
@@ -251,6 +433,29 @@
       ],
       "title": "ProjectionSpace",
       "x-concordia-type": "ProjectionSpace"
+    },
+    "ShaderGraph": {
+      "additionalProperties": false,
+      "description": "Expression nodes and what they drive.",
+      "properties": {
+        "drives": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Input"
+          },
+          "description": "Driven material inputs, as `<node>.<field>` (a slab's field, a blend's `mix`, a coverage's\n`coverage`), each taking a node's output.",
+          "type": "object"
+        },
+        "nodes": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Node"
+          },
+          "description": "Nodes by name: an op from the material library and its inputs.",
+          "type": "object"
+        }
+      },
+      "title": "ShaderGraph",
+      "type": "object",
+      "x-concordia-type": "ShaderGraph"
     },
     "Slab": {
       "additionalProperties": false,
@@ -615,6 +820,17 @@
     "root": {
       "description": "The node whose result is the surface.",
       "type": "string"
+    },
+    "shader": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/ShaderGraph"
+        }
+      ],
+      "description": "Per-pixel expression nodes driving node inputs (ADR-0386); left out of the text when absent."
     },
     "unlit": {
       "description": "Ignore lighting: the root's base color plus emission.",

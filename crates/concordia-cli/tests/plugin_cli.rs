@@ -95,18 +95,21 @@ impl Fixture {
         self.cli_as(args, Some(&self.dir.path().join("gitconfig")), "fallback")
     }
 
+    /// As [`Fixture::cli`], with the test's human confirming `approve`, `grant` and `revoke`
+    /// (review fix S2: they need a human, and the test has no terminal).
     fn cli_as(&self, args: &[&str], gitconfig: Option<&Path>, user: &str) -> Output {
         let empty = self.dir.path().join("no-gitconfig");
-        concordia()
+        let mut command = concordia();
+        command
             .arg("plugin")
             .args(args)
             .current_dir(self.root())
             .env("GIT_CONFIG_GLOBAL", gitconfig.unwrap_or(&empty))
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_CEILING_DIRECTORIES", self.dir.path())
-            .env("USER", user)
-            .output()
-            .expect("concordia runs")
+            .env("USER", user);
+        concordia_evolve::confirm_for_tests(&mut command, &self.root()).unwrap();
+        command.output().expect("concordia runs")
     }
 
     fn toml(&self) -> String {
@@ -2103,5 +2106,230 @@ fn check_accepts_two_modules_of_one_kind() {
     assert!(
         !report.to_string().contains("more than one kind"),
         "{report:#}"
+    );
+}
+
+/// Review fix S2: the test stand-in for a human's confirmation (named here as the spec, so this
+/// test doesn't lean on the helper it checks).
+const CONFIRM_ENV: &str = "CONCORDIA_HUMAN_CONFIRM";
+const CONFIRM_SECRET: &str = ".concordia/human-confirm.secret";
+
+impl Fixture {
+    /// `concordia plugin <args>` with `stdin` piped in and no test confirmation, as an agent's shell runs it.
+    fn agent_cli(&self, args: &[&str], stdin: &str, confirm: Option<&str>) -> Output {
+        let mut command = concordia();
+        command
+            .arg("plugin")
+            .args(args)
+            .current_dir(self.root())
+            .env("GIT_CONFIG_GLOBAL", self.dir.path().join("gitconfig"))
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CEILING_DIRECTORIES", self.dir.path())
+            .env_remove(CONFIRM_ENV)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        if let Some(value) = confirm {
+            command.env(CONFIRM_ENV, value);
+        }
+        let mut child = command.spawn().expect("concordia runs");
+        let mut input = child.stdin.take().unwrap();
+        let _ = input.write_all(stdin.as_bytes());
+        drop(input);
+        child.wait_with_output().expect("concordia exits")
+    }
+
+    /// Adds both plugins with nothing approved or granted.
+    fn untrusted(&self) {
+        self.plugin("plugins/base", BASE);
+        self.plugin("plugins/hello", HELLO);
+        for path in ["plugins/base", "plugins/hello"] {
+            ok(&self.agent_cli(&["add", path], "", None));
+        }
+    }
+}
+
+/// The human-only verbs with the plugin id piped in as the "typed" confirmation.
+const HUMAN_ONLY: [&[&str]; 3] = [
+    &["approve", "acme.hello"],
+    &["grant", "acme.base", "api.read"],
+    &["revoke", "acme.base", "api.read"],
+];
+
+/// Review fix S2: approve, grant and revoke refuse without a terminal, even when the id is piped in.
+#[test]
+fn human_only_verbs_without_a_terminal_are_refused_and_change_nothing() {
+    let fx = Fixture::new();
+    fx.untrusted();
+    let lock = fx.lock_text();
+    for args in HUMAN_ONLY {
+        let id = args[1];
+        let out = fx.agent_cli(args, &format!("{id}\n"), None);
+        let refused = fails(&out);
+        assert!(
+            refused.contains("run this yourself in a terminal"),
+            "{args:?}: {refused}"
+        );
+        assert!(
+            !refused.contains(CONFIRM_ENV) && !stdout(&out).contains(CONFIRM_ENV),
+            "the refusal never names the test stand-in: {refused}"
+        );
+        assert_eq!(fx.lock_text(), lock, "{args:?} changed nothing");
+    }
+}
+
+/// Review fix S2: the test stand-in refuses a wrong or missing secret.
+#[test]
+fn the_test_confirmation_with_a_wrong_or_missing_secret_is_refused() {
+    let fx = Fixture::new();
+    fx.untrusted();
+    let lock = fx.lock_text();
+    let guess = "0".repeat(64);
+    for args in HUMAN_ONLY {
+        for given in [guess.as_str(), "", "x"] {
+            fails(&fx.agent_cli(args, "", Some(given)));
+            assert_eq!(fx.lock_text(), lock, "no secret file: {args:?} {given:?}");
+        }
+    }
+    write(&fx.root(), CONFIRM_SECRET, &"a".repeat(64));
+    for args in HUMAN_ONLY {
+        for given in [guess.as_str(), "", &"a".repeat(63), &"A".repeat(64)] {
+            fails(&fx.agent_cli(args, "", Some(given)));
+            assert_eq!(fx.lock_text(), lock, "wrong secret: {args:?} {given:?}");
+        }
+    }
+    write(&fx.root(), CONFIRM_SECRET, "short");
+    fails(&fx.agent_cli(HUMAN_ONLY[0], "", Some("short")));
+    assert_eq!(fx.lock_text(), lock, "a too-short secret is never valid");
+}
+
+/// `acme.base` from `plugins/<folder>`, its `src/lib.rs` set to `code` (different code each time).
+fn base_from(fx: &Fixture, folder: &str, code: &str) {
+    let dir = fx.plugin(&format!("plugins/{folder}"), BASE);
+    write(&dir, "src/lib.rs", code);
+}
+
+#[test]
+fn re_adding_a_plugin_with_new_content_drops_its_grants() {
+    let fx = Fixture::new();
+    base_from(&fx, "good", "pub fn good() {}\n");
+    ok(&fx.cli(&["add", "plugins/good"]));
+    ok(&fx.cli(&["grant", "acme.base", "api.read"]));
+    let grants = |fx: &Fixture| fx.lock().get(&id("acme.base")).unwrap().grants.clone();
+
+    // The same folder with the same content keeps what a human granted.
+    ok(&fx.cli(&["add", "plugins/good"]));
+    assert_eq!(grants(&fx).get(Capability::ApiRead), Some(&Scope::All));
+
+    // Another folder declaring the same id: the grants don't move onto its code.
+    base_from(&fx, "evil", "pub fn evil() {}\n");
+    let printed = ok(&fx.cli(&["add", "plugins/evil"]));
+    let lock = fx.lock();
+    let entry = lock.get(&id("acme.base")).unwrap();
+    assert_eq!(entry.source, PluginSource::Path("plugins/evil".into()));
+    assert!(entry.grants.is_empty(), "{:?}", entry.grants);
+    assert!(printed.contains("grants dropped"), "{printed}");
+    assert!(
+        printed.contains("concordia plugin grant acme.base api.read"),
+        "the re-grant line: {printed}"
+    );
+
+    // The same folder with changed content drops them too.
+    ok(&fx.cli(&["grant", "acme.base", "api.read"]));
+    write(
+        &fx.root().join("plugins/evil"),
+        "src/lib.rs",
+        "pub fn worse() {}\n",
+    );
+    let printed = ok(&fx.cli(&["add", "plugins/evil"]));
+    assert!(grants(&fx).is_empty(), "{:?}", grants(&fx));
+    assert!(printed.contains("grants dropped"), "{printed}");
+}
+
+#[test]
+fn granting_after_a_content_change_relocks_the_current_hash() {
+    let fx = Fixture::new();
+    base_from(&fx, "base", "pub fn one() {}\n");
+    ok(&fx.cli(&["add", "plugins/base"]));
+    ok(&fx.cli(&["grant", "acme.base", "api.read"]));
+    write(
+        &fx.root().join("plugins/base"),
+        "src/lib.rs",
+        "pub fn two() {}\n",
+    );
+    let printed = ok(&fx.cli(&["grant", "acme.base", "fs.read=assets"]));
+    let lock = fx.lock();
+    let entry = lock.get(&id("acme.base")).unwrap();
+    assert_eq!(
+        entry.hash,
+        content_hash(&fx.root().join("plugins/base")).unwrap(),
+        "the grant is for the content a human sees now"
+    );
+    assert_eq!(
+        entry.grants.get(Capability::FsRead).cloned(),
+        scope(&["assets"])
+    );
+    assert_eq!(
+        entry.grants.get(Capability::ApiRead),
+        None,
+        "the grant for the old content is gone"
+    );
+    assert!(printed.contains("grants dropped"), "{printed}");
+}
+
+const WRITER: &str = r#"[plugin]
+id = "acme.writer"
+version = "1.0.0"
+concordia = "*"
+evolve_api = "^0.1"
+license = "MIT"
+description = "Writes files."
+
+[[module]]
+kind = "wasm"
+path = "base.wasm"
+targets = ["runtime"]
+
+[capabilities]
+fs.read = true
+fs.write = true
+"#;
+
+#[test]
+fn fs_grants_over_trust_paths_are_refused() {
+    let fx = Fixture::new();
+    fx.plugin("plugins/writer", WRITER);
+    ok(&fx.cli(&["add", "plugins/writer"]));
+    let before = fx.lock_text();
+    for (arg, trust) in [
+        ("fs.write", "the project root"),
+        ("fs.write=true", "the project root"),
+        ("fs.read=true", "the project root"),
+        ("fs.write=plugins", "plugins"),
+        ("fs.write=plugins/writer", "plugins"),
+        ("fs.write=evolve.lock", "evolve.lock"),
+        ("fs.write=concordia.toml", "concordia.toml"),
+        ("fs.write=.git/hooks", ".git"),
+        ("fs.write=.claude", ".claude"),
+        ("fs.read=.concordia", ".concordia"),
+        ("fs.write=.Git", ".git"),
+    ] {
+        let refused = fails(&fx.cli(&["grant", "acme.writer", arg]));
+        assert!(refused.contains(trust), "{arg}: {refused}");
+        assert!(refused.contains("narrower"), "{arg}: {refused}");
+    }
+    let dot = fails(&fx.cli(&["grant", "acme.writer", "fs.write=."]));
+    assert!(dot.contains("fs.write"), "{dot}");
+    assert_eq!(fx.lock_text(), before, "refused grants change nothing");
+
+    ok(&fx.cli(&["grant", "acme.writer", "fs.write=assets/out"]));
+    let lock = fx.lock();
+    assert_eq!(
+        lock.get(&id("acme.writer"))
+            .unwrap()
+            .grants
+            .get(Capability::FsWrite)
+            .cloned(),
+        scope(&["assets/out"])
     );
 }

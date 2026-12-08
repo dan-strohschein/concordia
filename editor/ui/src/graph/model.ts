@@ -6,6 +6,7 @@ import type { Edge, Node } from "@xyflow/react";
 
 import type { GraphEdit, Literal } from "../api/generated/MethodGraphApplyParams";
 import type { Diagnostic } from "../api/generated/MethodGraphReadResult";
+import type { NodeFamily, PinKind } from "../theme/tokens";
 
 export type { Diagnostic, GraphEdit, Literal };
 
@@ -46,9 +47,153 @@ export interface GraphJson {
   [extra: string]: unknown;
 }
 
+/** Library categories by family (lower case). */
+const FAMILY_OF_CATEGORY: Record<string, NodeFamily> = {
+  events: "event",
+  signals: "signal",
+  flow: "flow",
+  logic: "flow",
+  math: "math",
+  scalar: "math",
+  numeric: "math",
+  vector: "vector",
+  rotation: "vector",
+  quat: "vector",
+  translate: "vector",
+  conversions: "vector",
+  components: "component",
+  entities: "component",
+  queries: "component",
+  variables: "variable",
+  behavior: "behavior",
+};
+
+/** Op prefixes by family, for ops the library doesn't describe. */
+const FAMILY_OF_PREFIX: [string, NodeFamily][] = [
+  ["event.", "event"],
+  ["on.", "signal"],
+  ["emit.", "signal"],
+  ["get.", "component"],
+  ["set.", "component"],
+  ["var.", "variable"],
+  ["math.", "math"],
+  ["conv.", "vector"],
+  ["quat.", "vector"],
+  ["vec", "vector"],
+  ["behavior.", "behavior"],
+  ["branch", "flow"],
+];
+
+/** A node's colour family: its library category, else its op's prefix. */
+export function familyOf(op: string, def: NodeDef | undefined): NodeFamily {
+  const byCategory = def && FAMILY_OF_CATEGORY[def.category.toLowerCase()];
+  if (byCategory) return byCategory;
+  if (def?.event) return "event";
+  return FAMILY_OF_PREFIX.find(([prefix]) => op.startsWith(prefix))?.[1] ?? "other";
+}
+
+/** A pin type's colour family: `List<T>` and `Option<T>` take T's; reflected types are structs. */
+export function kindOfType(ty: string): PinKind {
+  const wrapped = /^(?:List|Option)<(.+)>$/.exec(ty.trim());
+  if (wrapped?.[1] !== undefined) return kindOfType(wrapped[1]);
+  switch (ty.trim()) {
+    case "exec":
+      return "exec";
+    case "bool":
+      return "bool";
+    case "i32":
+    case "i64":
+      return "int";
+    case "f32":
+      return "float";
+    case "String":
+      return "string";
+    case "Vec2":
+    case "Vec3":
+    case "Vec4":
+      return "vector";
+    case "Quat":
+      return "rotation";
+    case "EntityId":
+      return "entity";
+    case "AssetRef":
+      return "asset";
+    case "":
+    case "Numeric":
+    case "Scalar":
+      return "generic";
+    default:
+      return "struct";
+  }
+}
+
+const isGeneric = (ty: string) => kindOfType(ty) === "generic";
+
+/** A constant's own type, for colouring a generic pin that holds it. */
+const LITERAL_TYPE: Record<string, string> = {
+  Bool: "bool",
+  Int: "i32",
+  Float: "f32",
+  Text: "String",
+  Vec2: "Vec2",
+  Vec3: "Vec3",
+  Vec4: "Vec4",
+};
+const literalType = (value: object) => LITERAL_TYPE[Object.keys(value)[0] ?? ""];
+
+/** Each node's pin types, with generic pins resolved where a link pins them down. */
+export interface PinTypes {
+  inputs: Record<string, string>;
+  outputs: Record<string, string>;
+}
+
+/** Pin types per node: a generic input linked to a concrete output takes its type, and a node's
+ * generic outputs take the first concrete type among its generic inputs (as the checker's
+ * per-node type variable does). */
+export function resolveTypes(graph: GraphJson, library: Library): Record<string, PinTypes> {
+  const types: Record<string, PinTypes> = {};
+  for (const [id, node] of Object.entries(graph.nodes)) {
+    const def = library[node.op];
+    types[id] = {
+      inputs: Object.fromEntries((def?.inputs ?? []).map((p) => [p.name, p.ty])),
+      outputs: Object.fromEntries((def?.outputs ?? []).map((p) => [p.name, p.ty])),
+    };
+  }
+  const nodes = Object.entries(graph.nodes);
+  for (let pass = 0; pass <= nodes.length; pass++) {
+    let changed = false;
+    for (const [id, node] of nodes) {
+      const own = types[id];
+      if (own === undefined) continue;
+      for (const [pin, input] of Object.entries(node.inputs)) {
+        if (!isGeneric(own.inputs[pin] ?? "")) continue;
+        const from = "Link" in input ? types[input.Link[0]]?.outputs[input.Link[1]] : literalType(input.Value);
+        if (from !== undefined && !isGeneric(from)) {
+          own.inputs[pin] = from;
+          changed = true;
+        }
+      }
+      const generics = (library[node.op]?.inputs ?? []).filter((p) => isGeneric(p.ty));
+      const concrete = generics.map((p) => own.inputs[p.name]).find((t) => t !== undefined && !isGeneric(t));
+      if (concrete === undefined) continue;
+      for (const [pin, ty] of Object.entries(own.outputs)) {
+        if (isGeneric(ty)) {
+          own.outputs[pin] = concrete;
+          changed = true;
+        }
+      }
+    }
+    if (!changed) break;
+  }
+  return types;
+}
+
 /** What a node view shows. */
 export interface NodeData extends Record<string, unknown> {
   op: string;
+  family: NodeFamily;
+  /** Pin types after resolving generics: what each pin's colour shows. */
+  types: PinTypes;
   def: NodeDef | undefined;
   inputs: Record<string, Input>;
   /** Pin name → messages (`""`: the node as a whole). */
@@ -59,6 +204,9 @@ export interface NodeData extends Record<string, unknown> {
 
 export interface EdgeData extends Record<string, unknown> {
   exec: boolean;
+  /** The type colour at the output end, and at the input end. */
+  from: PinKind;
+  to: PinKind;
 }
 
 /** A connection a user drew (React Flow's shape). */
@@ -145,14 +293,61 @@ function problemsByNode(diagnostics: readonly Diagnostic[]): Record<string, Reco
   return out;
 }
 
+/** The graph's own variables (`variables: [(name, ty, default)]`), when it declares any. */
+function variablesOf(graph: GraphJson): { name: string; ty: string }[] {
+  const list = graph["variables"];
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((v: unknown) => {
+    if (typeof v !== "object" || v === null) return [];
+    const { name, ty } = v as Record<string, unknown>;
+    return typeof name === "string" && typeof ty === "string" ? [{ name, ty }] : [];
+  });
+}
+
+/** `library` plus the graph's `var.get.X` and `var.set.X` nodes, as the engine's checker makes them. */
+export function withVariables(library: Library, graph: GraphJson): Library {
+  const vars = variablesOf(graph);
+  if (vars.length === 0) return library;
+  const base = { category: "Variables", pure: false, event: false, dynamic: false, exec_in: [], exec_out: [] };
+  const extra = vars.flatMap(({ name, ty }): [string, NodeDef][] => [
+    [
+      `var.get.${name}`,
+      {
+        ...base,
+        op: `var.get.${name}`,
+        docs: "Reads a graph variable.",
+        pure: true,
+        inputs: [],
+        outputs: [{ name: "value", ty, required: false }],
+      },
+    ],
+    [
+      `var.set.${name}`,
+      {
+        ...base,
+        op: `var.set.${name}`,
+        docs: "Writes a graph variable.",
+        exec_in: ["in"],
+        exec_out: ["out"],
+        inputs: [{ name: "value", ty, required: true }],
+        outputs: [],
+      },
+    ],
+  ]);
+  return { ...Object.fromEntries(extra), ...library };
+}
+
 /** The graph as React Flow nodes and edges. */
 export function toFlow(
   graph: GraphJson,
-  library: Library,
+  shared: Library,
   diagnostics: readonly Diagnostic[],
   authors: Record<string, string>,
   executed: ReadonlySet<string> = new Set(),
 ): { nodes: Node<NodeData>[]; edges: Edge<EdgeData>[] } {
+  const library = withVariables(shared, graph);
+  const types = resolveTypes(graph, library);
+  const kindAt = (node: string, side: "inputs" | "outputs", pin: string) => kindOfType(types[node]?.[side][pin] ?? "");
   const edges: Edge<EdgeData>[] = [];
   for (const [to, node] of Object.entries(graph.nodes)) {
     for (const [pin, input] of Object.entries(node.inputs)) {
@@ -164,7 +359,8 @@ export function toFlow(
         sourceHandle: handle.output(fromPin),
         target: to,
         targetHandle: handle.input(pin),
-        data: { exec: false },
+        type: "wire",
+        data: { exec: false, from: kindAt(from, "outputs", fromPin), to: kindAt(to, "inputs", pin) },
       });
     }
   }
@@ -175,8 +371,8 @@ export function toFlow(
       sourceHandle: handle.execOut(fromPin),
       target: to,
       targetHandle: handle.execIn(toPin),
-      data: { exec: true },
-      style: { strokeWidth: 3 },
+      type: "wire",
+      data: { exec: true, from: "exec", to: "exec" },
     });
   }
   const at = positions(graph, library, edges);
@@ -190,6 +386,8 @@ export function toFlow(
     height: height(library[node.op]),
     data: {
       op: node.op,
+      family: familyOf(node.op, library[node.op]),
+      types: types[nodeId] ?? { inputs: {}, outputs: {} },
       def: library[node.op],
       inputs: node.inputs,
       problems: problems[nodeId] ?? {},

@@ -31,16 +31,18 @@ fn ok(output: &Output, what: &str) -> String {
     stdout(output)
 }
 
+/// Runs `concordia plugin <args>`, with the test's human confirming `approve` (review fix S2).
 fn plugin(root: &Path, gitconfig: &Path, args: &[&str]) -> Output {
-    concordia()
+    let mut command = concordia();
+    command
         .arg("plugin")
         .args(args)
         .current_dir(root)
         .env("GIT_CONFIG_GLOBAL", gitconfig)
         .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("CARGO_NET_OFFLINE", "true")
-        .output()
-        .expect("concordia runs")
+        .env("CARGO_NET_OFFLINE", "true");
+    concordia_evolve::confirm_for_tests(&mut command, root).unwrap();
+    command.output().expect("concordia runs")
 }
 
 fn cargo() -> Command {

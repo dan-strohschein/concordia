@@ -21,7 +21,8 @@ pub struct ScriptEntry {
     pub kind: ScriptKind,
     /// The `.wasm` file, or the native library (without an extension, the platform's is added).
     pub path: PathBuf,
-    /// A native module's source folder, checked for hidden state before every load.
+    /// The module's crate folder: Build & Reload builds it (ADR-0384), and a native module's is
+    /// checked for hidden state before every load.
     pub source: Option<PathBuf>,
 }
 
@@ -49,6 +50,8 @@ pub struct ScriptsConfig {
     pub copies: PathBuf,
     /// The session seed processor seeds derive from (`[sim] seed`).
     pub session_seed: u64,
+    /// The project root (builds go to `.concordia/build` under it; paths are reported from it).
+    pub root: PathBuf,
 }
 
 impl ScriptsConfig {
@@ -60,6 +63,7 @@ impl ScriptsConfig {
             cache: Some(root.join(".concordia/ddc")),
             copies: root.join(".concordia/native"),
             session_seed,
+            root: root.to_path_buf(),
         }
     }
 }

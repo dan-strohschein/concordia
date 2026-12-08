@@ -284,7 +284,7 @@ To avoid collisions, each milestone draws ADR numbers from its own block. Use th
 | 0320–0339 | M15 | 0320 the unwrap method and determinism contract (our own unwrapper, the author's decision 2026-12-05; written, Proposed, 15.1a; packing updated by 15.1b; chart merging and crease splits added, 15.1c; exact sparse-Cholesky solve and parallel packing bisection, 15.1d) · 0321 where unwrapping runs: settings, the uv0/uv1 policy, caching and the report (completed in 15.2b, Godot light baking added in 15.2c; Proposed until the gate) · 0322 vendoring xatlas — Withdrawn 2026-12-05 (our own chosen). 0300–0319 stays free for M14 |
 | 0340–0359 | M16 | 0340 bloom's method and composite · 0341 auto-exposure and pre-exposure · 0342 grading space · 0343 depth of field and the physical camera · 0344 motion blur · 0345 post defaults: pin, then flip (bloom 0.1 and meter calibration +1.5 measured) — all Accepted at the M16 gate, 2026-12-05 |
 | 0360–0379 | M17 | |
-| 0380–0399 | M18 | 0380 the editor's visual identity, Nightfall · 0381 the tabbed viewport workspace (both Accepted, 18.0, 2026-12-05) |
+| 0380–0399 | M18 | 0380 the editor's visual identity, Nightfall · 0381 the tabbed viewport workspace (both Accepted, 18.0, 2026-12-05) · 0382 project management in the editor (Accepted, 2026-12-07) · 0383 editor settings and viewport navigation (Accepted, 2026-12-07) · 0384 code tabs in the editor (Accepted, 2026-12-07) · 0385 the material editor (Accepted, 2026-12-07) · 0386 material shader graphs (Accepted, 18.27a/b, 2026-12-07) |
 | 0400–0419 | M19 | 0400 shipping games: the player runtime and cooked packages (Proposed, 2026-12-06) |
 
 ## M5 refinement additions (2026-12-03)

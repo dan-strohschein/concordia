@@ -18,7 +18,7 @@ Agent Studio's harness-neutral source of truth and its engine module: role files
 - `Policy`: who may call which tools, write which paths, run which commands; written by sync to `.claude/concordia/policy.json`, rebuilt from the engine by `concordia mcp`.
 - `hook::run`: the `concordia studio hook <event>` logic (pure; the CLI only does stdin/stdout).
 - `Slots`: role instance slots shared by `concordia mcp` and the hooks.
-- Plugin roles and skills (M6 6.5b): `PluginStudio` (`team.toml [plugins."<id>"] roles/skills`), `PluginOffer` (what a loaded plugin ships, pushed by `concordia-evolve` with `offer_plugin`/`withdraw_plugin`), `plugin_name(id, name)` (`plugin-<id, dots as dashes>-<name>`), `Roster::load_with(studio, catalog, offers)`; `human_only_plugin_verb`, `HUMAN_ONLY_PLUGIN_VERBS`.
+- Plugin roles and skills (M6 6.5b): `PluginStudio` (`team.toml [plugins."<id>"] roles/skills`), `PluginOffer` (what a loaded plugin ships, pushed by `concordia-evolve` with `offer_plugin`/`withdraw_plugin`), `plugin_name(id, name)` (`plugin-<id, dots as dashes>-<name>`), `Roster::load_with(studio, catalog, offers)`; `human_only_plugin_verb`, `HUMAN_ONLY_PLUGIN_VERBS`. Review fix S2: `Policy::bash` also denies quoted, escaped, expanded or chained `concordia plugin` commands (`disguises_concordia_plugin`), role patterns never match a command with `;`, `&`, `|`, a backquote, `$(`, `>`, `<` or a newline, and the default path gate covers `evolve.lock`, `concordia.toml` and `.concordia/human-confirm.secret`.
 - Team questions (ADR-0081): `studio.ask/answer/escalate/questions` (`question_methods.rs`), the board's desk (`task/desk.rs`), and `Question`, derived from the journal (`task/question.rs`). Hook context comes from `team_context.rs`.
 
 ## Invariants

@@ -6,9 +6,14 @@
 export type Preset = "front" | "right" | "top" | "iso";
 
 /**
- * `viewport.navigate` params (applied in order: preset, toggle_ortho, focus, orbit, pan, zoom).
+ * `viewport.navigate` params (applied in order: preset, toggle_ortho, focus, orbit, look, pan, zoom,
+ * fly).
  */
 export interface MethodViewportNavigateParams {
+  /**
+   * Move eye and target by [right, up, forward] metres: forward along the view, up along +Y.
+   */
+  fly?: null | [number, number, number];
   /**
    * Orbit around this point from now on.
    */
@@ -21,6 +26,10 @@ export interface MethodViewportNavigateParams {
    * When the input happened (Unix ms).
    */
   input_time_ms?: null | number;
+  /**
+   * Turn the view about the eye by a pointer drag of [dx, dy] pixels (fly mode).
+   */
+  look?: null | [number, number];
   /**
    * Orbit by a pointer drag of [dx, dy] pixels.
    */

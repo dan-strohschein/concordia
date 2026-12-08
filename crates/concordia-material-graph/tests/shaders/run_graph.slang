@@ -1,0 +1,41 @@
+// Runs a generated shader graph (`shader_graph.slang`) at points from a buffer, for the compile
+// and GPU/CPU agreement tests (M18 18.27b). Slots come from a buffer; texture k at uv reads
+// (u, v, k / 4, 1), as the tests' CPU sampler does.
+import bindless;
+import shader_lib;
+import shader_graph;
+
+struct TestData : IShaderData
+{
+    float4* slots;
+    float4 slot(uint n) { return slots[n]; }
+    float4 sample(uint k, float2 uv) { return float4(uv, float(k) * 0.25, 1.0); }
+};
+
+// points: five rows each: (uv0, uv1), (world, time), (normal, random), (view, 0), (camera, 0).
+struct Push { uint slots; uint points; uint results; uint count; };
+
+[shader("compute")]
+[numthreads(64, 1, 1)]
+void run_graph(uint3 id : SV_DispatchThreadID, uniform Push push)
+{
+    if (id.x >= push.count) return;
+    float4* rows = (float4*)g_buffers.ptr[push.points] + id.x * 5;
+    ShaderCx<TestData> cx;
+    cx.d.slots = (float4*)g_buffers.ptr[push.slots];
+    cx.i.uv0 = rows[0].xy;
+    cx.i.uv1 = rows[0].zw;
+    cx.i.world = rows[1].xyz;
+    cx.i.time = rows[1].w;
+    cx.i.normal = rows[2].xyz;
+    cx.i.random = rows[2].w;
+    cx.i.view = rows[3].xyz;
+    cx.i.camera = rows[4].xyz;
+    cx.i.object = rows[1].xyz;
+    cx.i.object_normal = rows[2].xyz;
+    float4 drives[SHADER_DRIVE_SLOTS];
+    shader_run(cx, drives);
+    float4* out = (float4*)g_buffers.ptr[push.results] + id.x * SHADER_DRIVES;
+    for (uint k = 0; k < SHADER_DRIVES; k++)
+        out[k] = drives[k];
+}

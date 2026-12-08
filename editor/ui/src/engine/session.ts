@@ -1,6 +1,13 @@
 // The editor's Engine API session: every edit is an API call attributed to `human:local`.
 import { JsonRpcError, type EngineClient, type EngineEvent } from "../api/client";
 
+/**
+ * How long the editor waits for an answer. The engine serves calls one at a time, so a call can
+ * queue behind slow work, like the first frame of a newly opened scene; the engine going away is
+ * noticed by the connection, not by this.
+ */
+export const EDITOR_CALL_TIMEOUT_MS = 120_000;
+
 /** The actor every editor edit is attributed to. */
 export const EDITOR_ACTOR = "human:local";
 
@@ -25,7 +32,9 @@ export class EditorSession {
   /** Opens a session as `human:local` and subscribes to edit, scene, sim, pending, log, studio and asset events. */
   static async open(client: EngineClient): Promise<EditorSession> {
     await client.call("session.open", { client: "concordia-editor", actor: EDITOR_ACTOR });
-    await client.call("events.subscribe", { topics: ["edit", "scene", "sim", "pending", "log", "studio", "asset"] });
+    await client.call("events.subscribe", {
+      topics: ["edit", "scene", "sim", "pending", "log", "studio", "asset", "file", "build"],
+    });
     return new EditorSession(client);
   }
 

@@ -64,12 +64,17 @@ fn draw_list(
 }
 
 fn attachment(texture: Texture, resolve: Option<Texture>) -> DepthAttachment {
+    attachment_with(texture, resolve, DepthResolve::Min)
+}
+
+fn attachment_with(
+    texture: Texture,
+    resolve: Option<Texture>,
+    filter: DepthResolve,
+) -> DepthAttachment {
     DepthAttachment {
         texture,
-        resolve: resolve.map(|texture| DepthResolveTarget {
-            texture,
-            filter: DepthResolve::Min,
-        }),
+        resolve: resolve.map(|texture| DepthResolveTarget { texture, filter }),
         load: LoadOp::Clear(ClearValue::Depth(FAR)),
         store: StoreOp::DontCare,
     }
@@ -165,4 +170,31 @@ pub fn depth_resolve_min_keeps_the_farthest_sample(device: &dyn Device, h: &Harn
     let err = result.expect_err("a single-sample source can't be resolved");
     assert!(err.to_string().contains("multisampled source"), "{err}");
     device.wait_idle().expect("wait idle");
+}
+
+/// A 4x depth attachment resolved with sample zero works on every device (the renderer's fallback
+/// without min resolves): resolved pixels hold one sample's depth, never a blend, and pixels well
+/// inside the triangle read its depth.
+pub fn depth_resolve_sample_zero_works_everywhere(device: &dyn Device, h: &Harness<'_>) {
+    let msaa = depth_texture(device, SampleCount::X4, false);
+    let resolved = depth_texture(device, SampleCount::X1, true);
+    let target = attachment_with(msaa, Some(resolved), DepthResolve::SampleZero);
+    run(device, &draw_list(device, h, SampleCount::X4, target));
+    let depth = read_depth(device, h, resolved);
+    let odd: Vec<_> = depth.iter().filter(|d| **d != FAR && **d != NEAR).collect();
+    assert!(
+        odd.is_empty(),
+        "sample-zero resolves never blend samples: {odd:?}"
+    );
+    let all_covered = |i: usize| {
+        let (x, y) = ((i as u32 % N) as f32, (i as u32 / N) as f32);
+        SAMPLES_4X.iter().all(|[sx, sy]| inside(x + sx, y + sy))
+    };
+    let missed = (0..depth.len())
+        .filter(|&i| all_covered(i) && depth[i] != NEAR)
+        .count();
+    assert!(
+        depth.contains(&NEAR) && missed == 0,
+        "{missed} fully covered pixels lost the triangle's depth"
+    );
 }

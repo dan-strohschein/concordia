@@ -7,12 +7,13 @@ use std::path::{Path, PathBuf};
 
 use concordia_command::{Actor, ActorKind};
 use concordia_evolve::{
-    AddReport, ApprovalState, Capability, GitRev, ModuleKind, NewPlugin, PluginCheck, PluginDir,
-    PluginId, PluginProject, PluginRow, PluginSource, Problem, Scope, Severity, Verdict,
+    AddReport, ApprovalState, Capabilities, Capability, GitRev, ModuleKind, NewPlugin, PluginCheck,
+    PluginDir, PluginId, PluginProject, PluginRow, PluginSource, Problem, Scope, Severity, Verdict,
     check_project_with, grant_line, parse_grant, rfc3339_utc,
 };
 use serde_json::json;
 
+use super::confirm::Confirmer;
 use crate::Failure;
 
 /// `concordia plugin` arguments.
@@ -144,24 +145,68 @@ pub(crate) fn run(args: &Args) -> Result<(), Failure> {
         PluginCommand::Check { id, json } => check(root, id.as_deref(), *json),
         PluginCommand::Build { id, target_dir } => build(root, id, target_dir.as_deref()),
         PluginCommand::Approve { id } => approve(root, id),
-        PluginCommand::Grant { id, capability } => edit(root, |p| {
-            let id = plugin_id(id)?;
+        PluginCommand::Grant { id, capability } => confirmed(root, "grant", id, |p, id| {
             let (capability, scope) = parse_grant(capability).map_err(fail)?;
-            let whole = p.grant(&id, capability, scope).map_err(fail)?;
-            Ok(format!("granted: {id} {capability} = {}", whole.cli_text()))
+            let report = p.grant(id, capability, scope).map_err(fail)?;
+            let text = report.scope.cli_text();
+            let mut message = vec![format!("granted: {id} {capability} = {text}")];
+            message.extend(dropped_grants(id, report.grants_dropped.as_ref()));
+            Ok(Change {
+                details: vec![format!(
+                    "grant:        {capability} = {text} (after this grant)"
+                )],
+                message: message.join("\n"),
+            })
         }),
-        PluginCommand::Revoke { id, capability } => edit(root, |p| {
-            let id = plugin_id(id)?;
+        PluginCommand::Revoke { id, capability } => confirmed(root, "revoke", id, |p, id| {
             let (capability, scope) = parse_grant(capability).map_err(fail)?;
-            Ok(match p.revoke(&id, capability, scope).map_err(fail)? {
-                Some(left) => format!("revoked: {id} {capability} = {} remains", left.cli_text()),
-                None => format!("revoked: {id} has no {capability} grant"),
+            let left = p.revoke(id, capability, scope).map_err(fail)?;
+            let remains = left
+                .as_ref()
+                .map_or_else(|| "nothing".to_owned(), Scope::cli_text);
+            Ok(Change {
+                details: vec![format!("revoke:       {capability} ({remains} remains)")],
+                message: match left {
+                    Some(_) => format!("revoked: {id} {capability} = {remains} remains"),
+                    None => format!("revoked: {id} has no {capability} grant"),
+                },
             })
         }),
     }
 }
 
-/// Opens the project, applies `change`, saves, and prints its message.
+/// A human-only change, made in memory: what to show before confirming, and what to print after.
+struct Change {
+    /// Lines shown under the plugin's id, source and hash.
+    details: Vec<String>,
+    /// Printed once saved.
+    message: String,
+}
+
+/// Runs a human-only verb: refuses at once unless a human can confirm, makes `change` in
+/// memory, shows it, and saves only once the human confirms (review fix S2, ADR-0141).
+fn confirmed(
+    root: &Path,
+    verb: &str,
+    id: &str,
+    change: impl FnOnce(&mut PluginProject, &PluginId) -> Result<Change, Failure>,
+) -> Result<(), Failure> {
+    let confirmer = Confirmer::detect(root, verb)?;
+    let id = plugin_id(id)?;
+    let mut project = open(root)?;
+    let change = change(&mut project, &id)?;
+    let mut summary = vec![format!("{verb} plugin {id}")];
+    if let Some(entry) = project.lock().get(&id) {
+        summary.push(format!("source:       {}", source_text(&entry.source)));
+        summary.push(format!("content hash: {}", entry.hash));
+    }
+    summary.extend(change.details);
+    confirmer.confirm(verb, &id, &summary.join("\n"))?;
+    project.save().map_err(fail)?;
+    println!("{}", change.message);
+    Ok(())
+}
+
 /// The project at `root`, as this engine (with its first-party plugins) sees it.
 fn open(root: &Path) -> Result<PluginProject, Failure> {
     let first_party = concordia_app::first_party().map_err(fail)?;
@@ -170,6 +215,7 @@ fn open(root: &Path) -> Result<PluginProject, Failure> {
         .with_first_party(first_party))
 }
 
+/// Opens the project, applies `change`, saves, and prints its message.
 fn edit(
     root: &Path,
     change: impl FnOnce(&mut PluginProject) -> Result<String, Failure>,
@@ -222,7 +268,25 @@ fn describe_add(report: &AddReport) -> String {
     if kinds.contains(&ModuleKind::Wasm) {
         lines.extend(wasm_capabilities(report));
     }
+    lines.extend(dropped_grants(id, report.grants_dropped.as_ref()));
     lines.join("\n")
+}
+
+/// The notice for grants dropped because the plugin's content changed, with the lines that
+/// grant them again.
+fn dropped_grants(id: &PluginId, dropped: Option<&Capabilities>) -> Vec<String> {
+    let Some(dropped) = dropped else {
+        return Vec::new();
+    };
+    let mut lines = vec![format!(
+        "grants dropped: {id}'s content changed since they were granted; review it, then re-grant with:"
+    )];
+    for capability in Capability::ALL {
+        if let Some(scope) = dropped.get(capability) {
+            lines.push(format!("  {}", grant_line(id, capability, scope)));
+        }
+    }
+    lines
 }
 
 /// The declared capabilities of a WASM plugin, as the grant lines a human may run.
@@ -475,17 +539,21 @@ fn package(dir: &Path, out: Option<&Path>, as_json: bool) -> Result<(), Failure>
 fn approve(root: &Path, id: &str) -> Result<(), Failure> {
     let by = approver(root)?;
     let at = rfc3339_utc(unix_now());
-    edit(root, |project| {
-        let id = plugin_id(id)?;
-        let hash = project.approve(&id, &by, &at).map_err(fail)?;
+    confirmed(root, "approve", id, |project, id| {
+        let hash = project.approve(id, &by, &at).map_err(fail)?;
         let library = project
             .lock()
-            .get(&id)
+            .get(id)
             .and_then(|e| e.approved.as_ref())
-            .and_then(|a| a.library_hash.as_ref());
-        Ok(match library {
-            Some(library) => format!("approved {id} as {by}: {hash}, library {library}"),
-            None => format!("approved {id} as {by}: {hash}"),
+            .and_then(|a| a.library_hash.clone());
+        let mut details = vec![format!("approver:     {by}")];
+        details.extend(library.iter().map(|l| format!("library hash: {l}")));
+        Ok(Change {
+            details,
+            message: match library {
+                Some(library) => format!("approved {id} as {by}: {hash}, library {library}"),
+                None => format!("approved {id} as {by}: {hash}"),
+            },
         })
     })
 }

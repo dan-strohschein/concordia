@@ -1,5 +1,5 @@
-// Recently opened scenes, per user, in browser storage. Storage may be missing or refuse access;
-// the list then lives only in memory.
+// Recently opened scenes and projects, per user, in browser storage. Storage may be missing or
+// refuse access; the list then lives only in memory.
 
 /** The part of `Storage` this needs. */
 export interface KeyValueStore {
@@ -7,14 +7,17 @@ export interface KeyValueStore {
   setItem(key: string, value: string): void;
 }
 
-const KEY = "concordia.recentScenes";
 const MAX = 10;
 
-export class RecentScenes {
+/** A newest-first list of paths under one storage key. */
+class RecentPaths {
   private paths: string[];
 
-  constructor(private readonly store: KeyValueStore | undefined) {
-    this.paths = read(store);
+  constructor(
+    private readonly store: KeyValueStore | undefined,
+    private readonly key: string,
+  ) {
+    this.paths = read(store, key);
   }
 
   /** Newest first. */
@@ -26,16 +29,30 @@ export class RecentScenes {
   add(path: string): void {
     this.paths = [path, ...this.paths.filter((p) => p !== path)].slice(0, MAX);
     try {
-      this.store?.setItem(KEY, JSON.stringify(this.paths));
+      this.store?.setItem(this.key, JSON.stringify(this.paths));
     } catch {
       // Unavailable storage only costs persistence.
     }
   }
 }
 
-function read(store: KeyValueStore | undefined): string[] {
+/** Recently opened scenes (project-relative paths). */
+export class RecentScenes extends RecentPaths {
+  constructor(store: KeyValueStore | undefined) {
+    super(store, "concordia.recentScenes");
+  }
+}
+
+/** Recently opened projects (absolute folder paths; ADR-0382). */
+export class RecentProjects extends RecentPaths {
+  constructor(store: KeyValueStore | undefined) {
+    super(store, "concordia.recentProjects");
+  }
+}
+
+function read(store: KeyValueStore | undefined, key: string): string[] {
   try {
-    const parsed: unknown = JSON.parse(store?.getItem(KEY) ?? "[]");
+    const parsed: unknown = JSON.parse(store?.getItem(key) ?? "[]");
     return Array.isArray(parsed) ? parsed.filter((p): p is string => typeof p === "string").slice(0, MAX) : [];
   } catch {
     return [];

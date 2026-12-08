@@ -22,6 +22,8 @@ import { PackageIcon } from "@phosphor-icons/react/dist/csr/Package";
 import { ImageIcon } from "@phosphor-icons/react/dist/csr/Image";
 import { SwatchesIcon } from "@phosphor-icons/react/dist/csr/Swatches";
 import { FileIcon } from "@phosphor-icons/react/dist/csr/File";
+import { DotsSixVerticalIcon } from "@phosphor-icons/react/dist/csr/DotsSixVertical";
+import { FileCodeIcon } from "@phosphor-icons/react/dist/csr/FileCode";
 import { CaretRightIcon } from "@phosphor-icons/react/dist/csr/CaretRight";
 import { CaretDownIcon } from "@phosphor-icons/react/dist/csr/CaretDown";
 import { CursorIcon } from "@phosphor-icons/react/dist/csr/Cursor";
@@ -45,6 +47,8 @@ const GLYPHS = {
   caretDown: CaretDownIcon,
   caretRight: CaretRightIcon,
   close: XIcon,
+  code: FileCodeIcon,
+  grip: DotsSixVerticalIcon,
   entity: CubeIcon,
   file: FileIcon,
   folder: FolderIcon,

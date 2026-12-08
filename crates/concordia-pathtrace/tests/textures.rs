@@ -577,3 +577,45 @@ fn gpu_and_cpu_agree_on_textured_materials() {
         &off[..off.len().min(5)]
     );
 }
+
+#[test]
+fn a_shader_graph_drives_the_surface_from_its_texture_and_the_time() {
+    // Base colour = the stripes texture × the scene's time (ADR-0386); the GPU backend hands the
+    // scene to the CPU, which evaluates the graph.
+    let text = format!(
+        r#"(
+    nodes: {{ "s": Slab((base_color: (1.0, 1.0, 1.0, 1.0))) }},
+    root: "s",
+    unlit: true,
+    shader: (
+        nodes: {{
+            "tex": (op: "param.texture", inputs: {{"texture": Value(Text("{}"))}}),
+            "texel": (op: "texture.sample", inputs: {{"texture": Link("tex", "out")}}),
+            "now": (op: "input.time"),
+            "lit": (op: "math.mul", inputs: {{"a": Link("texel", "rgb"), "b": Link("now", "out")}}),
+        }},
+        drives: {{ "s.base_color": Link("lit", "out") }},
+    ),
+)"#,
+        tex_ref(1)
+    );
+    let material = concordia_assets::read_material(&text).unwrap();
+    for (name, backend) in tracers() {
+        let scene = textured_quad(material.clone(), |b| b.time(0.5));
+        assert!(scene.has_shader_graphs());
+        let image = render(&scene, &settings(2, 1, 256), &backend).unwrap();
+        let [left, right] = [image.pixels[0], image.pixels[1]];
+        near(
+            left[0],
+            0.375,
+            0.03,
+            &format!("{name}: the u > 0.5 half × 0.5 s"),
+        );
+        near(
+            right[0],
+            0.125,
+            0.03,
+            &format!("{name}: the u < 0.5 half × 0.5 s"),
+        );
+    }
+}

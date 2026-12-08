@@ -20,3 +20,5 @@ sync = true
 [[scripts.module]]
 kind = "wasm"
 path = "build/wanderers.wasm"
+# The crate the editor's Build & Reload builds (ADR-0384).
+source = "scripts/wanderers"

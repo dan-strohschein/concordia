@@ -153,7 +153,20 @@ fn post_order(material: &Material, name: &str, out: &mut Vec<String>) {
     out.push(name.to_owned());
 }
 
+/// Whether a shader graph drives any input of node `name` (driven nodes never merge: their
+/// drives would lose their target).
+fn driven(material: &Material, name: &str) -> bool {
+    let prefix = format!("{name}.");
+    material
+        .shader
+        .as_ref()
+        .is_some_and(|g| g.drives.keys().any(|k| k.starts_with(&prefix)))
+}
+
 fn candidate(material: &Material, name: &str) -> Option<Candidate> {
+    if driven(material, name) {
+        return None;
+    }
     let (kind, first, second) = match material.node(name)? {
         MaterialNode::Horizontal { a, b, .. } => (MergeKind::Horizontal, a, b),
         MaterialNode::Vertical { top, bottom } => (MergeKind::Vertical, top, bottom),
@@ -168,6 +181,9 @@ fn candidate(material: &Material, name: &str) -> Option<Candidate> {
 }
 
 fn covered(material: &Material, name: &str) -> Option<Covered> {
+    if driven(material, name) {
+        return None;
+    }
     match material.node(name)? {
         MaterialNode::Slab(slab) => Some(Covered {
             name: name.to_owned(),

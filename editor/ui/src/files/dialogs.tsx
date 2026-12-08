@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 
+import type { ScenePicker } from "./browse";
 import type { UnsavedChoice } from "./scenes";
 
 export function UnsavedDialog({ scene, onChoose }: { scene: string; onChoose: (choice: UnsavedChoice) => void }) {
@@ -37,6 +38,8 @@ export interface PathPrompt {
   /** Paths offered in a list (e.g. existing scenes for Open). */
   suggestions?: string[];
   confirm: string;
+  /** The system file picker, offered as "Browse…" when there is one. */
+  browse?: ScenePicker;
 }
 
 export function PathDialog({
@@ -49,6 +52,14 @@ export function PathDialog({
   onCancel: () => void;
 }) {
   const [path, setPath] = useState(prompt.initial);
+  const [refused, setRefused] = useState<string>();
+  const { browse } = prompt;
+  const pick = (picker: ScenePicker) => {
+    setRefused(undefined);
+    picker()
+      .then((picked) => picked !== undefined && onSubmit(picked))
+      .catch((e: unknown) => setRefused(e instanceof Error ? e.message : String(e)));
+  };
   const valid = path.trim().endsWith(".scene.ron") && !path.startsWith("/") && !path.split("/").includes("..");
   return (
     <Dialog
@@ -67,14 +78,23 @@ export function PathDialog({
       <strong style={{ font: "600 var(--size-md) var(--font-display)" }}>{prompt.title}</strong>
       <label style={{ display: "flex", flexDirection: "column", gap: 4, color: "var(--c-haze)" }}>
         Path (res://)
-        <input
-          className="cn-field"
-          autoFocus
-          value={path}
-          onChange={(e) => setPath(e.target.value)}
-          aria-invalid={!valid}
-        />
+        <span style={{ display: "flex", gap: "var(--space-2)" }}>
+          <input
+            className="cn-field"
+            autoFocus
+            style={{ flex: 1 }}
+            value={path}
+            onChange={(e) => setPath(e.target.value)}
+            aria-invalid={!valid}
+          />
+          {browse !== undefined && <Button onClick={() => pick(browse)}>Browse…</Button>}
+        </span>
       </label>
+      {refused !== undefined && (
+        <small role="alert" style={{ color: "var(--c-plasma)" }}>
+          {refused}
+        </small>
+      )}
       {!valid && <small style={{ color: "var(--c-plasma)" }}>A project-relative path ending in .scene.ron</small>}
       {prompt.suggestions !== undefined && prompt.suggestions.length > 0 && (
         <ul aria-label="Scenes" style={{ listStyle: "none", margin: 0, padding: 0, maxHeight: 200, overflow: "auto" }}>
