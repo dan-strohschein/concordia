@@ -57,6 +57,8 @@ pub struct ColorAttachment {
 pub enum DepthResolve {
     /// The smallest sample: the farthest depth with reverse-Z (needs `RhiCaps::depth_resolve_min`).
     Min,
+    /// The first sample (every device: Vulkan requires it, Metal's `Sample0`).
+    SampleZero,
 }
 
 /// A single-sample depth texture a multisampled depth attachment resolves into.

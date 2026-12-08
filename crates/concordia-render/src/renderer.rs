@@ -10,9 +10,9 @@ use concordia_core::math::{Mat4, Vec3};
 use concordia_material::{ClosureBudget, ClosureReport};
 use concordia_rhi::{
     Access, AccessFlags, Buffer, BufferDesc, BufferUsage, ColorAttachment, Command, CommandList,
-    Device, HeapDesc, Layout, LoadOp, MemoryLocation, Pipeline, QueueKind, RenderPassDesc,
-    SampleCount, Stages, StoreOp, Submit, Surface, SurfaceTarget, Texture, TextureDesc,
-    TextureUsage,
+    DepthResolve, Device, HeapDesc, Layout, LoadOp, MemoryLocation, Pipeline, QueueKind,
+    RenderPassDesc, SampleCount, Stages, StoreOp, Submit, Surface, SurfaceTarget, Texture,
+    TextureDesc, TextureUsage,
 };
 use concordia_shaders::ShaderCompiler;
 
@@ -3666,11 +3666,16 @@ impl Renderer {
             let names = crate::gi::photon::capture::add_capture(&mut graph, capture, prepass);
             self.gi.note_passes(&names);
         }
+        // Min keeps the farthest sample; without it (lavapipe) sample zero is every device's.
+        let depth_filter = match self.device.caps().depth_resolve_min {
+            true => DepthResolve::Min,
+            false => DepthResolve::SampleZero,
+        };
         let targets = add_forward(
             &mut graph,
             view,
             (draws, meshlets),
-            (samples, scene),
+            (samples, scene, depth_filter),
             &sampled,
             (sky, grid, over),
             (
