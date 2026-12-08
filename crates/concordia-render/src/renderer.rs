@@ -1098,6 +1098,11 @@ impl Renderer {
         self.particles.queue_steps(steps, max);
     }
 
+    /// Where generated material shader graphs are written (the project DDC's `material-shaders`).
+    pub fn set_material_shader_dir(&mut self, dir: std::path::PathBuf) {
+        self.pipelines.set_material_shader_dir(dir);
+    }
+
     /// Where Sparx writes generated kernels (the project DDC's `sparx-kernels`).
     pub fn set_sparx_kernel_store(&mut self, store: concordia_sparx::codegen::KernelStore) {
         self.particles.set_store(store);
@@ -1908,6 +1913,7 @@ impl Renderer {
             prev_view_proj: self.motion.previous_view_proj(&view_proj),
             jitter: crate::temporal::ndc_offset(jitter, (width.get(), height.get())),
             mip_bias,
+            time: world.time,
             hzb: match &hzb {
                 Some(h) => Some((index(h.buffer)?, h.layout.levels[0][0])),
                 None => None,
@@ -3145,7 +3151,13 @@ impl Renderer {
                 model: placed.world,
                 previous: self.motion.previous_world(draw.entity, &placed.world),
                 skin,
-                motion: [placed.prev_first, *base, u32::from(dynamic[d.item]), 0],
+                motion: [
+                    placed.prev_first,
+                    *base,
+                    u32::from(dynamic[d.item]),
+                    concordia_material_graph::noise::object_random(draw.entity.as_uuid().as_u128())
+                        .to_bits(),
+                ],
             }
             .write(&mut instances);
         });

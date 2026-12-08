@@ -106,7 +106,7 @@ pub(super) fn ops() -> Vec<OpSpec> {
                 vec![texture(), uv()],
                 Res::Fixed(4),
                 |c, a| Value::of((c.sample)(index(&a[0]), uv_of(&a[1])), 4),
-                "sample_tex(cx, {texture}, {uv})",
+                "sg_sample_tex(cx, {texture}, {uv})",
             )
         },
         OpSpec {
@@ -124,7 +124,7 @@ pub(super) fn ops() -> Vec<OpSpec> {
                 ],
                 Res::Fixed(4),
                 triplanar,
-                "sample_triplanar(cx, {texture}, {position}, {normal}, {scale}, {sharpness})",
+                "sg_sample_triplanar(cx, {texture}, {position}, {normal}, {scale}, {sharpness})",
             )
         },
         op(
@@ -134,7 +134,7 @@ pub(super) fn ops() -> Vec<OpSpec> {
             vec![texture(), uv(), float("strength", 1.0)],
             Res::Fixed(3),
             normal_map,
-            "sample_normal(cx, {texture}, {uv}, {strength})",
+            "sg_sample_normal(cx, {texture}, {uv}, {strength})",
         ),
         op(
             "normal.from_height",
@@ -148,7 +148,7 @@ pub(super) fn ops() -> Vec<OpSpec> {
             ],
             Res::Fixed(3),
             from_height,
-            "normal_from_height(cx, {texture}, {uv}, {strength}, {step})",
+            "sg_normal_from_height(cx, {texture}, {uv}, {strength}, {step})",
         ),
         op(
             "normal.blend",
@@ -164,7 +164,7 @@ pub(super) fn ops() -> Vec<OpSpec> {
                 ]);
                 Value::of([n[0], n[1], n[2], 0.0], 3)
             },
-            "snorm(float3({a}.xy + {b}.xy, {a}.z * {b}.z))",
+            "sg_snorm(float3({a}.xy + {b}.xy, {a}.z * {b}.z))",
         ),
         op(
             "normal.strength",
@@ -177,7 +177,7 @@ pub(super) fn ops() -> Vec<OpSpec> {
                 let n = snorm([a[0].at(0) * k, a[0].at(1) * k, a[0].at(2)]);
                 Value::of([n[0], n[1], n[2], 0.0], 3)
             },
-            "snorm(float3({n}.xy * {strength}, {n}.z))",
+            "sg_snorm(float3({n}.xy * {strength}, {n}.z))",
         ),
     ]
 }

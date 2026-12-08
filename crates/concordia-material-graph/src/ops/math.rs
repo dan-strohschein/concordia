@@ -88,7 +88,7 @@ pub(super) fn ops() -> Vec<OpSpec> {
             "a ÷ b (0 where b is 0).",
             (1.0, 1.0),
             |c, a| Value::zip(&a[0], &a[1], c.width, sdiv),
-            "sdiv({a}, {b})",
+            "sg_sdiv({a}, {b})",
         ),
         binary(
             "math.min",
@@ -109,7 +109,7 @@ pub(super) fn ops() -> Vec<OpSpec> {
             "The remainder of a ÷ b, with a's sign (0 where b is 0).",
             (0.0, 1.0),
             |c, a| Value::zip(&a[0], &a[1], c.width, |x, y| x - y * sdiv(x, y).trunc()),
-            "({a} - {b} * trunc(sdiv({a}, {b})))",
+            "({a} - {b} * trunc(sg_sdiv({a}, {b})))",
         ),
         op(
             "math.pow",
@@ -231,7 +231,7 @@ pub(super) fn ops() -> Vec<OpSpec> {
             vec![num("lo", 0.0), num("hi", 1.0), num("x", 0.0)],
             Res::Generic,
             |c, a| Value::zip3(&a[0], &a[1], &a[2], c.width, smooth),
-            "ssmooth({lo}, {hi}, {x})",
+            "sg_ssmooth({lo}, {hi}, {x})",
         ),
         op(
             "math.remap",
@@ -245,7 +245,7 @@ pub(super) fn ops() -> Vec<OpSpec> {
             ],
             Res::Generic,
             remap,
-            "({out_lo} + sdiv(({x} - {in_lo}) * ({out_hi} - {out_lo}), {in_hi} - {in_lo}))",
+            "({out_lo} + sg_sdiv(({x} - {in_lo}) * ({out_hi} - {out_lo}), {in_hi} - {in_lo}))",
         ),
         op(
             "math.if",
@@ -313,7 +313,7 @@ fn vectors() -> Vec<OpSpec> {
             vec![num("a", 0.0), num("b", 0.0)],
             Res::Fixed(1),
             |c, a| Value::scalar(dot(c, &a[0], &a[1])),
-            "vdot({a}, {b})",
+            "sg_vdot({a}, {b})",
         ),
         vector(
             "vector.length",
@@ -321,7 +321,7 @@ fn vectors() -> Vec<OpSpec> {
             vec![num("v", 0.0)],
             Res::Fixed(1),
             |c, a| Value::scalar(dot(c, &a[0], &a[0]).sqrt()),
-            "vlength({v})",
+            "sg_vlength({v})",
         ),
         vector(
             "vector.distance",
@@ -332,7 +332,7 @@ fn vectors() -> Vec<OpSpec> {
                 let d = Value::zip(&a[0], &a[1], c.generic, |x, y| x - y);
                 Value::scalar(dot(c, &d, &d).sqrt())
             },
-            "vlength({a} - {b})",
+            "sg_vlength({a} - {b})",
         ),
         vector(
             "vector.normalize",
@@ -343,7 +343,7 @@ fn vectors() -> Vec<OpSpec> {
                 let len = dot(c, &a[0], &a[0]).sqrt();
                 a[0].map(c.width, |x| if len > 0.0 { x / len } else { 0.0 })
             },
-            "snorm({v})",
+            "sg_snorm({v})",
         ),
         vector(
             "vector.cross",
@@ -370,7 +370,7 @@ fn vectors() -> Vec<OpSpec> {
                 let k = 2.0 * (d[0] * n[0] + d[1] * n[1] + d[2] * n[2]);
                 v3([d[0] - k * n[0], d[1] - k * n[1], d[2] - k * n[2]])
             },
-            "reflect({d}, snorm({n}))",
+            "reflect({d}, sg_snorm({n}))",
         ),
         OpSpec {
             outputs: outs(&[
@@ -393,7 +393,7 @@ fn vectors() -> Vec<OpSpec> {
                         }
                     })
                 },
-                "pad4({v})",
+                "sg_pad4({v})",
             )
         },
         OpSpec {

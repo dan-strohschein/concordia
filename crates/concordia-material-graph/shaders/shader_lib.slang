@@ -34,70 +34,70 @@ public struct ShaderCx<D : IShaderData>
 
 // ---- safe arithmetic ----
 
-public float sdiv(float a, float b) { return b == 0.0 ? 0.0 : a / b; }
-public vector<float, N> sdiv<let N : int>(vector<float, N> a, vector<float, N> b)
+public float sg_sdiv(float a, float b) { return b == 0.0 ? 0.0 : a / b; }
+public vector<float, N> sg_sdiv<let N : int>(vector<float, N> a, vector<float, N> b)
 {
     vector<float, N> r;
-    for (int k = 0; k < N; k++) r[k] = sdiv(a[k], b[k]);
+    for (int k = 0; k < N; k++) r[k] = sg_sdiv(a[k], b[k]);
     return r;
 }
 
-public float ssmooth(float lo, float hi, float x)
+public float sg_ssmooth(float lo, float hi, float x)
 {
     if (hi == lo) return x >= lo ? 1.0 : 0.0;
     float t = clamp((x - lo) / (hi - lo), 0.0, 1.0);
     return t * t * (3.0 - 2.0 * t);
 }
-public vector<float, N> ssmooth<let N : int>(vector<float, N> lo, vector<float, N> hi, vector<float, N> x)
+public vector<float, N> sg_ssmooth<let N : int>(vector<float, N> lo, vector<float, N> hi, vector<float, N> x)
 {
     vector<float, N> r;
-    for (int k = 0; k < N; k++) r[k] = ssmooth(lo[k], hi[k], x[k]);
+    for (int k = 0; k < N; k++) r[k] = sg_ssmooth(lo[k], hi[k], x[k]);
     return r;
 }
 
-public float snorm(float v) { return v > 0.0 ? 1.0 : (v < 0.0 ? -1.0 : 0.0); }
-public vector<float, N> snorm<let N : int>(vector<float, N> v)
+public float sg_snorm(float v) { return v > 0.0 ? 1.0 : (v < 0.0 ? -1.0 : 0.0); }
+public vector<float, N> sg_snorm<let N : int>(vector<float, N> v)
 {
     float len = sqrt(dot(v, v));
     return len > 0.0 ? v / len : vector<float, N>(0.0);
 }
 
-public float vlength(float v) { return abs(v); }
-public float vlength<let N : int>(vector<float, N> v) { return sqrt(dot(v, v)); }
+public float sg_vlength(float v) { return abs(v); }
+public float sg_vlength<let N : int>(vector<float, N> v) { return sqrt(dot(v, v)); }
 
-public float vdot(float a, float b) { return a * b; }
-public float vdot<let N : int>(vector<float, N> a, vector<float, N> b) { return dot(a, b); }
+public float sg_vdot(float a, float b) { return a * b; }
+public float sg_vdot<let N : int>(vector<float, N> a, vector<float, N> b) { return dot(a, b); }
 
 // ---- widths ----
 
-public float3 pad3(float v) { return float3(v, 0.0, 0.0); }
-public float3 pad3(float2 v) { return float3(v, 0.0); }
-public float3 pad3(float3 v) { return v; }
-public float3 pad3(float4 v) { return v.xyz; }
-public float4 pad4(float v) { return float4(v, 0.0, 0.0, 0.0); }
-public float4 pad4(float2 v) { return float4(v, 0.0, 0.0); }
-public float4 pad4(float3 v) { return float4(v, 0.0); }
-public float4 pad4(float4 v) { return v; }
+public float3 sg_pad3(float v) { return float3(v, 0.0, 0.0); }
+public float3 sg_pad3(float2 v) { return float3(v, 0.0); }
+public float3 sg_pad3(float3 v) { return v; }
+public float3 sg_pad3(float4 v) { return v.xyz; }
+public float4 sg_pad4(float v) { return float4(v, 0.0, 0.0, 0.0); }
+public float4 sg_pad4(float2 v) { return float4(v, 0.0, 0.0); }
+public float4 sg_pad4(float3 v) { return float4(v, 0.0); }
+public float4 sg_pad4(float4 v) { return v; }
 
 // ---- colour ----
 
-public float overlay(float a, float b) { return a < 0.5 ? 2.0 * a * b : 1.0 - 2.0 * (1.0 - a) * (1.0 - b); }
-public vector<float, N> overlay<let N : int>(vector<float, N> a, vector<float, N> b)
+public float sg_overlay(float a, float b) { return a < 0.5 ? 2.0 * a * b : 1.0 - 2.0 * (1.0 - a) * (1.0 - b); }
+public vector<float, N> sg_overlay<let N : int>(vector<float, N> a, vector<float, N> b)
 {
     vector<float, N> r;
-    for (int k = 0; k < N; k++) r[k] = overlay(a[k], b[k]);
+    for (int k = 0; k < N; k++) r[k] = sg_overlay(a[k], b[k]);
     return r;
 }
 
-public float soft_light(float a, float b) { return (1.0 - 2.0 * b) * a * a + 2.0 * b * a; }
-public vector<float, N> soft_light<let N : int>(vector<float, N> a, vector<float, N> b)
+public float sg_soft_light(float a, float b) { return (1.0 - 2.0 * b) * a * a + 2.0 * b * a; }
+public vector<float, N> sg_soft_light<let N : int>(vector<float, N> a, vector<float, N> b)
 {
     vector<float, N> r;
-    for (int k = 0; k < N; k++) r[k] = soft_light(a[k], b[k]);
+    for (int k = 0; k < N; k++) r[k] = sg_soft_light(a[k], b[k]);
     return r;
 }
 
-public float3 hue_shift(float3 c, float turns)
+public float3 sg_hue_shift(float3 c, float turns)
 {
     float k = 1.0 / sqrt(3.0);
     float s = sin(turns * 6.28318530718);
@@ -109,7 +109,7 @@ public float3 hue_shift(float3 c, float turns)
 
 // ---- noise (integer hashing: lowbias32) ----
 
-public uint hash(uint x)
+public uint sg_hash(uint x)
 {
     x ^= x >> 16;
     x *= 0x7feb352du;
@@ -118,18 +118,18 @@ public uint hash(uint x)
     return x ^ (x >> 16);
 }
 
-public uint hash3(int3 i)
+public uint sg_hash3(int3 i)
 {
-    uint h = hash(uint(i.z));
-    h = hash(uint(i.y) + h);
-    return hash(uint(i.x) + h);
+    uint h = sg_hash(uint(i.z));
+    h = sg_hash(uint(i.y) + h);
+    return sg_hash(uint(i.x) + h);
 }
 
-public float unit_of(uint h) { return float(h >> 8) * (1.0 / 16777216.0); }
+public float sg_unit_of(uint h) { return float(h >> 8) * (1.0 / 16777216.0); }
 
-float fade(float t) { return t * t * t * (t * (t * 6.0 - 15.0) + 10.0); }
+float sg_fade(float t) { return t * t * t * (t * (t * 6.0 - 15.0) + 10.0); }
 
-float grad(uint h, float3 d)
+float sg_grad(uint h, float3 d)
 {
     h = h & 15u;
     float u = h < 8u ? d.x : d.y;
@@ -138,7 +138,7 @@ float grad(uint h, float3 d)
 }
 
 // Trilinear blend of corner values over the lattice cell of `p`; `gradient` picks the corner kind.
-float lattice(float3 p, bool gradient)
+float sg_lattice(float3 p, bool gradient)
 {
     float3 fl = floor(p);
     int3 i = int3(fl);
@@ -147,10 +147,10 @@ float lattice(float3 p, bool gradient)
     for (int k = 0; k < 8; k++)
     {
         int3 o = int3(k & 1, (k >> 1) & 1, (k >> 2) & 1);
-        uint h = hash3(i + o);
-        c[k] = gradient ? grad(h, f - float3(o)) : unit_of(h);
+        uint h = sg_hash3(i + o);
+        c[k] = gradient ? sg_grad(h, f - float3(o)) : sg_unit_of(h);
     }
-    float u = fade(f.x), v = fade(f.y), w = fade(f.z);
+    float u = sg_fade(f.x), v = sg_fade(f.y), w = sg_fade(f.z);
     float x00 = lerp(c[0], c[1], u);
     float x10 = lerp(c[2], c[3], u);
     float x01 = lerp(c[4], c[5], u);
@@ -158,18 +158,18 @@ float lattice(float3 p, bool gradient)
     return lerp(lerp(x00, x10, v), lerp(x01, x11, v), w);
 }
 
-public float value_noise(float3 p) { return lattice(p, false); }
-public float gradient_signed(float3 p) { return lattice(p, true); }
-public float gradient_noise(float3 p) { return 0.5 + 0.5 * gradient_signed(p); }
+public float sg_value_noise(float3 p) { return sg_lattice(p, false); }
+public float sg_gradient_signed(float3 p) { return sg_lattice(p, true); }
+public float sg_gradient_noise(float3 p) { return 0.5 + 0.5 * sg_gradient_signed(p); }
 
-public float fbm(float3 p, float octaves, float lacunarity, float gain)
+public float sg_fbm(float3 p, float octaves, float lacunarity, float gain)
 {
     uint n = uint(clamp(floor(octaves), 1.0, 8.0));
     float sum = 0.0, norm = 0.0, amp = 1.0, freq = 1.0;
     for (uint k = 0; k < 8u; k++)
     {
         if (k >= n) break;
-        sum += amp * gradient_signed(p * freq);
+        sum += amp * sg_gradient_signed(p * freq);
         norm += amp;
         amp *= gain;
         freq *= lacunarity;
@@ -177,7 +177,7 @@ public float fbm(float3 p, float octaves, float lacunarity, float gain)
     return norm == 0.0 ? 0.5 : 0.5 + 0.5 * sum / norm;
 }
 
-public float2 voronoi(float3 p, float jitter)
+public float2 sg_voronoi(float3 p, float jitter)
 {
     int3 i = int3(floor(p));
     float best = 3.402823e38;
@@ -187,27 +187,27 @@ public float2 voronoi(float3 p, float jitter)
     for (int dx = -1; dx <= 1; dx++)
     {
         int3 c = i + int3(dx, dy, dz);
-        uint h0 = hash3(c);
-        uint h1 = hash(h0);
-        uint h2 = hash(h1);
-        float3 pt = float3(c) + jitter * float3(unit_of(h0), unit_of(h1), unit_of(h2));
+        uint h0 = sg_hash3(c);
+        uint h1 = sg_hash(h0);
+        uint h2 = sg_hash(h1);
+        float3 pt = float3(c) + jitter * float3(sg_unit_of(h0), sg_unit_of(h1), sg_unit_of(h2));
         float dist = length(p - pt);
         if (dist < best)
         {
             best = dist;
-            id = unit_of(hash(h2));
+            id = sg_unit_of(sg_hash(h2));
         }
     }
     return float2(best, id);
 }
 
-public float checker(float3 p)
+public float sg_checker(float3 p)
 {
     float s = floor(p.x) + floor(p.y) + floor(p.z);
     return s - 2.0 * floor(s * 0.5);
 }
 
-public float grid(float2 g, float width)
+public float sg_grid(float2 g, float width)
 {
     float w = width * 0.5;
     float2 f = g - floor(g);
@@ -217,14 +217,14 @@ public float grid(float2 g, float width)
 
 // ---- UVs ----
 
-public float2 rotate_uv(float2 uv, float2 center, float angle)
+public float2 sg_rotate_uv(float2 uv, float2 center, float angle)
 {
     float s = sin(angle), c = cos(angle);
     float2 d = uv - center;
     return float2(c * d.x - s * d.y, s * d.x + c * d.y) + center;
 }
 
-public float2 polar(float2 uv, float2 center)
+public float2 sg_polar(float2 uv, float2 center)
 {
     float2 d = uv - center;
     return float2(atan2(d.y, d.x) / 6.28318530718 + 0.5, 2.0 * length(d));
@@ -232,39 +232,39 @@ public float2 polar(float2 uv, float2 center)
 
 // ---- view ----
 
-public float fresnel(float3 normal, float3 view, float exponent, float base)
+public float sg_fresnel(float3 normal, float3 view, float exponent, float base)
 {
-    float c = saturate(dot(snorm(normal), view));
+    float c = saturate(dot(sg_snorm(normal), view));
     return base + (1.0 - base) * pow(1.0 - c, max(exponent, 0.0));
 }
 
 // ---- textures ----
 
-public float4 sample_tex<D : IShaderData>(ShaderCx<D> cx, uint k, float2 uv) { return cx.d.sample(k, uv); }
+public float4 sg_sample_tex<D : IShaderData>(ShaderCx<D> cx, uint k, float2 uv) { return cx.d.sample(k, uv); }
 
-public float3 triplanar_weights(float3 n, float sharpness)
+public float3 sg_triplanar_weights(float3 n, float sharpness)
 {
     float3 w = pow(abs(n), float3(max(sharpness, 1.0)));
     float sum = w.x + w.y + w.z;
     return sum > 0.0 ? w / sum : float3(1.0 / 3.0);
 }
 
-public float4 sample_triplanar<D : IShaderData>(ShaderCx<D> cx, uint k, float3 p, float3 n, float scale, float sharpness)
+public float4 sg_sample_triplanar<D : IShaderData>(ShaderCx<D> cx, uint k, float3 p, float3 n, float scale, float sharpness)
 {
-    float3 w = triplanar_weights(n, sharpness);
+    float3 w = sg_triplanar_weights(n, sharpness);
     return cx.d.sample(k, p.yz * scale) * w.x + cx.d.sample(k, p.xz * scale) * w.y + cx.d.sample(k, p.xy * scale) * w.z;
 }
 
-public float3 sample_normal<D : IShaderData>(ShaderCx<D> cx, uint k, float2 uv, float strength)
+public float3 sg_sample_normal<D : IShaderData>(ShaderCx<D> cx, uint k, float2 uv, float strength)
 {
     float4 t = cx.d.sample(k, uv);
-    return snorm(float3((t.x * 2.0 - 1.0) * strength, (t.y * 2.0 - 1.0) * strength, t.z * 2.0 - 1.0));
+    return sg_snorm(float3((t.x * 2.0 - 1.0) * strength, (t.y * 2.0 - 1.0) * strength, t.z * 2.0 - 1.0));
 }
 
-public float3 normal_from_height<D : IShaderData>(ShaderCx<D> cx, uint k, float2 uv, float strength, float step_)
+public float3 sg_normal_from_height<D : IShaderData>(ShaderCx<D> cx, uint k, float2 uv, float strength, float step_)
 {
     float h0 = cx.d.sample(k, uv).x;
     float hu = cx.d.sample(k, uv + float2(step_, 0.0)).x;
     float hv = cx.d.sample(k, uv + float2(0.0, step_)).x;
-    return snorm(float3((h0 - hu) * strength, (h0 - hv) * strength, 1.0));
+    return sg_snorm(float3((h0 - hu) * strength, (h0 - hv) * strength, 1.0));
 }

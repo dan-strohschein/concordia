@@ -3,6 +3,7 @@
 //! (colors, mix amounts, textures) stay in the material rows, so materials of one shape share it.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use concordia_material::{MaterialProgram, Op};
 
@@ -17,16 +18,120 @@ pub(crate) struct ProgramShape {
     features: Vec<u32>,
     /// Whether a vertical layer needs light-side transmittance.
     layered: bool,
+    /// The shader graph's code and where its drives land (ADR-0386).
+    shader: Option<ShaderShape>,
+}
+
+/// A shader graph's part of a shape: its generated code (named by its hash) and, per drive use,
+/// (drive, closure or op, field code).
+#[derive(Clone, Debug)]
+pub(crate) struct ShaderShape {
+    hash: [u8; 32],
+    code: Arc<str>,
+    apply: Vec<(u32, u32, u32)>,
+}
+
+impl ShaderShape {
+    fn key(&self) -> (&[u8; 32], &[(u32, u32, u32)]) {
+        (&self.hash, &self.apply)
+    }
+
+    /// The code's file name stem (its hash, hex).
+    pub(crate) fn name(&self) -> String {
+        self.hash.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    /// The generated module (`shader_graph.slang`).
+    pub(crate) fn code(&self) -> &str {
+        &self.code
+    }
+}
+
+impl PartialEq for ShaderShape {
+    fn eq(&self, other: &Self) -> bool {
+        self.key() == other.key()
+    }
+}
+impl Eq for ShaderShape {}
+impl PartialOrd for ShaderShape {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+impl Ord for ShaderShape {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.key().cmp(&other.key())
+    }
+}
+impl std::hash::Hash for ShaderShape {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.key().hash(state);
+    }
+}
+
+/// Field codes of a drive's target (`forward.slang`'s `DRIVE_*`).
+pub(crate) const DRIVE_FIELDS: [&str; 11] = [
+    "base_color",
+    "metallic",
+    "roughness",
+    "specular",
+    "occlusion",
+    "normal",
+    "emissive",
+    "emissive_strength",
+    "transmittance",
+    "mix",
+    "coverage",
+];
+
+impl ShaderShape {
+    /// The shader part of `program`'s shape, if it has a shader graph.
+    fn of(program: &MaterialProgram) -> Option<Self> {
+        let shader = program.shader()?;
+        let mut apply = Vec::new();
+        for (d, drive) in shader.drives().iter().enumerate() {
+            let Some((node, field)) = drive.target.rsplit_once('.') else {
+                continue;
+            };
+            let Some(code) = DRIVE_FIELDS.iter().position(|f| *f == field) else {
+                continue;
+            };
+            let on_ops = field == "mix" || field == "coverage";
+            let names: Vec<&str> = match on_ops {
+                true => program.op_nodes().iter().map(String::as_str).collect(),
+                false => program.slabs().iter().map(|(n, _)| n.as_str()).collect(),
+            };
+            for (at, name) in names.iter().enumerate() {
+                if *name == node {
+                    apply.push((d as u32, at as u32, code as u32));
+                }
+            }
+        }
+        // Named by the code itself, so a changed emitter or library never reuses an old file.
+        let code = concordia_material_graph::emit_slang(shader);
+        Some(Self {
+            hash: *blake3::hash(code.as_bytes()).as_bytes(),
+            code: code.into(),
+            apply,
+        })
+    }
 }
 
 impl ProgramShape {
-    /// The shape of `program`, or `None` for a one-op program.
+    /// The shape of `program`, or `None` for a one-op program without a shader graph.
     pub(crate) fn of(program: &MaterialProgram) -> Option<Self> {
-        (program.ops().len() > 1).then(|| Self {
+        let shader = ShaderShape::of(program);
+        (program.ops().len() > 1 || shader.is_some()).then(|| Self {
             ops: program.ops().iter().map(op_kind).collect(),
             features: program.slabs().iter().map(|(_, s)| features(s)).collect(),
             layered: program.ops().contains(&Op::Vertical),
+            shader,
         })
+    }
+
+    /// The shader graph's part, if any.
+    pub(crate) fn shader(&self) -> Option<&ShaderShape> {
+        self.shader.as_ref()
     }
 
     /// The preprocessor defines that specialize `forward.slang`'s `fs` to this shape.
@@ -41,8 +146,27 @@ impl ProgramShape {
         ]
         .into_iter()
         .map(|(k, v)| (k.to_string(), v))
+        .chain(self.shader.iter().flat_map(shader_defines))
         .collect()
     }
+}
+
+/// `SHAPE_SHADER` and the drive table (one entry at least: Slang has no empty arrays).
+fn shader_defines(s: &ShaderShape) -> Vec<(String, String)> {
+    let table: Vec<(u32, u32, u32)> = match s.apply.is_empty() {
+        true => vec![(0, u32::MAX, u32::MAX)],
+        false => s.apply.clone(),
+    };
+    [
+        ("SHAPE_SHADER", "1".to_owned()),
+        ("SHAPE_DRIVE_USES", table.len().to_string()),
+        ("SHAPE_DRIVE_SRC", list(table.iter().map(|t| t.0))),
+        ("SHAPE_DRIVE_DST", list(table.iter().map(|t| t.1))),
+        ("SHAPE_DRIVE_FIELD", list(table.iter().map(|t| t.2))),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_owned(), v))
+    .collect()
 }
 
 fn op_kind(op: &Op) -> (u32, u32) {
@@ -94,6 +218,47 @@ mod tests {
         );
         m.root = "h".into();
         m
+    }
+
+    /// Noise into the dust layer's roughness and the blend's mix, at `scale`.
+    fn driven(scale: f32) -> Material {
+        read_material(&format!(
+            r#"(
+            nodes: {{
+                "base": Slab(()),
+                "dust": Slab(()),
+                "h": Horizontal(a: "base", b: "dust", mix: 0.5),
+            }},
+            root: "h",
+            shader: (
+                nodes: {{ "n": (op: "noise.value", inputs: {{"scale": Value(Float({scale:?}))}}) }},
+                drives: {{ "dust.roughness": Link("n", "out"), "h.mix": Link("n", "out") }},
+            ),
+        )"#
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_shader_graph_maps_its_drives_to_closures_and_ops() {
+        let s = shape(&driven(2.0)).unwrap();
+        let defines = s.defines();
+        assert_eq!(defines["SHAPE_SHADER"], "1");
+        assert_eq!(defines["SHAPE_DRIVE_USES"], "2");
+        // Drives in target order: dust.roughness (closure 1, field 2), h.mix (op 2, field 9).
+        assert_eq!(defines["SHAPE_DRIVE_SRC"], "0, 1");
+        assert_eq!(defines["SHAPE_DRIVE_DST"], "1, 2");
+        assert_eq!(defines["SHAPE_DRIVE_FIELD"], "2, 9");
+        assert_eq!(shape(&driven(7.5)), Some(s.clone()), "values are data");
+        let code = s.shader().unwrap().code();
+        assert!(code.contains("shader_run"), "{code}");
+        let mut graph = driven(2.0).shader.unwrap();
+        graph.drives = [("surface.roughness".to_owned(), graph.drives["h.mix"].clone())].into();
+        let one = Material {
+            shader: Some(graph),
+            ..Material::from_slab(Slab::default())
+        };
+        assert!(shape(&one).is_some(), "one slab with a graph still needs its variant");
     }
 
     #[test]

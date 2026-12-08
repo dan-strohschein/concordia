@@ -438,6 +438,26 @@ impl Default for Slab {
     }
 }
 
+/// The first text value in a shader graph that isn't an asset reference (text values are textures).
+fn bad_texture(graph: &ShaderGraph) -> Option<ShaderError> {
+    graph.nodes.iter().find_map(|(name, node)| {
+        node.inputs.iter().find_map(|(pin, input)| match input {
+            concordia_graph::Input::Value(concordia_graph::Literal::Text(t))
+                if t.parse::<AssetRef>().is_err() =>
+            {
+                Some(ShaderError::at(
+                    name,
+                    Some(pin),
+                    format!(
+                        "{t:?} is not a texture reference (asset:<uuid> or builtin:texture/<name>)"
+                    ),
+                ))
+            }
+            _ => None,
+        })
+    })
+}
+
 /// A slab's drivable inputs and their widths (`occlusion` multiplies the occlusion texture's;
 /// `normal` is tangent-space and replaces the normal map's).
 pub const SLAB_TARGETS: [(&str, u8); 9] = [
@@ -514,6 +534,9 @@ impl Material {
         let Some(graph) = self.shader.as_ref().filter(|g| !g.is_empty()) else {
             return Ok(None);
         };
+        if let Some(first) = bad_texture(graph) {
+            return Err(MaterialError::Shader { first, more: 0 });
+        }
         ShaderProgram::compile(graph, &self.shader_targets())
             .map(Some)
             .map_err(|mut errors| MaterialError::Shader {

@@ -63,7 +63,7 @@ pub(super) fn ops() -> Vec<OpSpec> {
                     2,
                 )
             },
-            "rotate_uv({uv}, {center}, {angle})",
+            "sg_rotate_uv({uv}, {center}, {angle})",
         ),
         op(
             "uv.pan",
@@ -88,7 +88,7 @@ pub(super) fn ops() -> Vec<OpSpec> {
                     2,
                 )
             },
-            "polar({uv}, {center})",
+            "sg_polar({uv}, {center})",
         ),
     ]
 }

@@ -136,9 +136,17 @@ pub struct RenderScene {
     world: RenderWorld,
     stale: bool,
     previous: SceneItems,
+    /// Simulated seconds of the latest update (material shader graphs' time).
+    time: f32,
 }
 
 impl RenderScene {
+    /// Sets the simulated seconds the scene's worlds carry.
+    pub fn set_time(&mut self, time: f32) {
+        self.time = time;
+        self.world.time = time;
+    }
+
     /// Applies the delta of a new simulation tick, remembering the moved entities' previous items.
     pub fn apply_tick(&mut self, delta: SceneDelta) {
         self.previous.clear();
@@ -159,12 +167,14 @@ impl RenderScene {
         } else {
             1.0
         };
-        RenderWorld::assemble_owned(self.items.iter().map(
-            |(id, now)| match self.previous.get(id) {
+        let mut world = RenderWorld::assemble_owned(self.items.iter().map(|(id, now)| {
+            match self.previous.get(id) {
                 Some(before) => blend(before, now, alpha),
                 None => now.clone(),
-            },
-        ))
+            }
+        }));
+        world.time = self.time;
+        world
     }
 
     /// Applies a delta from the engine side.
@@ -188,6 +198,7 @@ impl RenderScene {
     pub fn world(&mut self) -> &RenderWorld {
         if self.stale {
             self.world = RenderWorld::assemble(self.items.values());
+            self.world.time = self.time;
             self.stale = false;
         }
         &self.world

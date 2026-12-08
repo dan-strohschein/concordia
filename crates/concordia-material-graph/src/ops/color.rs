@@ -87,7 +87,7 @@ pub(super) fn ops() -> Vec<OpSpec> {
                 let c = hue_shift([a[0].at(0), a[0].at(1), a[0].at(2)], a[1].x());
                 Value::of([c[0], c[1], c[2], 0.0], 3)
             },
-            "hue_shift({color}, {shift})",
+            "sg_hue_shift({color}, {shift})",
         ),
         op(
             "color.contrast",
@@ -125,7 +125,7 @@ pub(super) fn ops() -> Vec<OpSpec> {
             vec![num("a", 0.5), num("b", 0.5)],
             Res::Generic,
             |c, a| Value::zip(&a[0], &a[1], c.width, overlay),
-            "overlay({a}, {b})",
+            "sg_overlay({a}, {b})",
         ),
         op(
             "color.soft_light",
@@ -133,7 +133,7 @@ pub(super) fn ops() -> Vec<OpSpec> {
             vec![num("a", 0.5), num("b", 0.5)],
             Res::Generic,
             |c, a| Value::zip(&a[0], &a[1], c.width, soft_light),
-            "soft_light({a}, {b})",
+            "sg_soft_light({a}, {b})",
         ),
         op(
             "color.height_lerp",

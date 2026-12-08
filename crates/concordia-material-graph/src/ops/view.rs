@@ -24,7 +24,7 @@ pub(super) fn ops() -> Vec<OpSpec> {
                 let base = a[1].x();
                 Value::scalar(base + (1.0 - base) * (1.0 - cos).powf(a[0].x().max(0.0)))
             },
-            slang: "fresnel({normal}, cx.i.view, {exponent}, {base})",
+            slang: "sg_fresnel({normal}, cx.i.view, {exponent}, {base})",
         },
         OpSpec {
             op: "view.distance_fade",
@@ -38,7 +38,7 @@ pub(super) fn ops() -> Vec<OpSpec> {
                 let dist = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
                 Value::scalar(sat(sdiv(dist - a[0].x(), a[1].x() - a[0].x())))
             },
-            slang: "saturate(sdiv(length(cx.i.camera - cx.i.world) - {near}, {far} - {near}))",
+            slang: "saturate(sg_sdiv(length(cx.i.camera - cx.i.world) - {near}, {far} - {near}))",
         },
     ]
 }

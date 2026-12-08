@@ -18,6 +18,13 @@ pub fn hash3(i: [i32; 3]) -> u32 {
     hash((i[0] as u32).wrapping_add(h))
 }
 
+/// An object's stable random number in [0, 1) from its 128-bit id (the `input.object_random`
+/// node; the renderer writes it into each instance).
+pub fn object_random(id: u128) -> f32 {
+    let words = [0, 32, 64, 96].map(|s| (id >> s) as u32);
+    unit(words.iter().fold(0x2545_f491, |h, w| hash(h ^ w)))
+}
+
 /// A hash as a float in [0, 1).
 pub fn unit(h: u32) -> f32 {
     (h >> 8) as f32 * (1.0 / 16_777_216.0)

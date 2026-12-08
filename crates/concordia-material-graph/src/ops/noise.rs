@@ -49,7 +49,7 @@ pub(super) fn ops() -> Vec<OpSpec> {
             vec![position(), float("scale", 1.0)],
             Res::Fixed(1),
             |_, a| Value::scalar(value_noise(scaled(a))),
-            "value_noise(pad3({position}) * {scale})",
+            "sg_value_noise(sg_pad3({position}) * {scale})",
         ),
         op(
             "noise.gradient",
@@ -58,7 +58,7 @@ pub(super) fn ops() -> Vec<OpSpec> {
             vec![position(), float("scale", 1.0)],
             Res::Fixed(1),
             |_, a| Value::scalar(gradient_noise(scaled(a))),
-            "gradient_noise(pad3({position}) * {scale})",
+            "sg_gradient_noise(sg_pad3({position}) * {scale})",
         ),
         op(
             "noise.fbm",
@@ -73,7 +73,7 @@ pub(super) fn ops() -> Vec<OpSpec> {
             ],
             Res::Fixed(1),
             |_, a| Value::scalar(fbm(scaled(a), a[2].x(), a[3].x(), a[4].x())),
-            "fbm(pad3({position}) * {scale}, {octaves}, {lacunarity}, {gain})",
+            "sg_fbm(sg_pad3({position}) * {scale}, {octaves}, {lacunarity}, {gain})",
         ),
         OpSpec {
             outputs: outs(&[("distance", Sel::Comp(0)), ("cell", Sel::Comp(1))]),
@@ -87,7 +87,7 @@ pub(super) fn ops() -> Vec<OpSpec> {
                     let [d, id] = voronoi(scaled(a), a[2].x());
                     Value::of([d, id, 0.0, 0.0], 2)
                 },
-                "voronoi(pad3({position}) * {scale}, {jitter})",
+                "sg_voronoi(sg_pad3({position}) * {scale}, {jitter})",
             )
         },
         op(
@@ -100,7 +100,7 @@ pub(super) fn ops() -> Vec<OpSpec> {
             ],
             Res::Fixed(1),
             |_, a| Value::scalar(checker(scaled(a))),
-            "checker(pad3({uv}) * {scale})",
+            "sg_checker(sg_pad3({uv}) * {scale})",
         ),
         op(
             "pattern.grid",
@@ -117,7 +117,7 @@ pub(super) fn ops() -> Vec<OpSpec> {
                 });
                 Value::scalar(if on { 1.0 } else { 0.0 })
             },
-            "grid({uv} * {scale}, {width})",
+            "sg_grid({uv} * {scale}, {width})",
         ),
         op(
             "pattern.linear",
@@ -148,7 +148,7 @@ pub(super) fn ops() -> Vec<OpSpec> {
                 let t = super::sdiv((d[0] * d[0] + d[1] * d[1]).sqrt(), a[2].x());
                 Value::scalar((1.0 - t).clamp(0.0, 1.0))
             },
-            "saturate(1.0 - sdiv(length({uv} - {center}), {radius}))",
+            "saturate(1.0 - sg_sdiv(length({uv} - {center}), {radius}))",
         ),
     ]
 }

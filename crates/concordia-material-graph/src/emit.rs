@@ -33,6 +33,11 @@ pub fn emit_slang(program: &ShaderProgram) -> String {
     let _ = writeln!(out, "static const uint SHADER_DRIVES = {drives};");
     let _ = writeln!(
         out,
+        "static const uint SHADER_TEXTURES = {};",
+        program.textures().len()
+    );
+    let _ = writeln!(
+        out,
         "static const uint SHADER_DRIVE_SLOTS = {};\n",
         drives.max(1)
     );

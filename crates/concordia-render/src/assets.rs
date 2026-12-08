@@ -282,7 +282,7 @@ fn add_material(
         move |message: String| crate::RenderError::Asset { reference, message }
     };
     let material = source.material(reference).map_err(fail(reference))?;
-    for t in crate::material_rows::material_textures(&material) {
+    for t in &crate::material_rows::material_textures(&material) {
         if !held(t) && !out.contains(t) {
             out.textures
                 .insert(t.clone(), source.texture(t).map_err(fail(t))?);

@@ -78,15 +78,57 @@ pub fn material_rows(
     }
     let index = |r: &Option<AssetRef>| r.as_ref().and_then(texture).unwrap_or(NO_TEXTURE);
     let (flags, cutoff) = flags(material);
-    let mut rows = Vec::with_capacity(1 + ops + closures * CLOSURE_ROWS);
+    let shader = shader_rows(program, texture);
+    let first_uv = 1 + ops + closures * CLOSURE_ROWS + shader.len();
+    let mut rows = Vec::with_capacity(first_uv);
     rows.push([closures as u32, ops as u32, flags, cutoff.to_bits()]);
-    let mut uvs = UvEntries::new(1 + ops + closures * CLOSURE_ROWS);
+    let mut uvs = UvEntries::new(first_uv);
     rows.extend(program.ops().iter().map(|op| op_row(op, &index, &mut uvs)));
     for (_, slab) in program.slabs() {
         rows.extend(closure_rows(slab, &index, &mut uvs));
     }
+    rows.extend(shader);
     rows.extend(uvs.rows);
     Ok(rows)
+}
+
+/// A shader graph's rows (ADR-0386), after the closures: per closure its emission before
+/// strength and the strength; the graph's textures, four per row; its literal slots.
+fn shader_rows(program: &MaterialProgram, texture: &dyn Fn(&AssetRef) -> Option<u32>) -> Vec<Row> {
+    let Some(shader) = program.shader() else {
+        return Vec::new();
+    };
+    let bits = |v: [f32; 4]| v.map(f32::to_bits);
+    let mut rows: Vec<Row> = program
+        .slabs()
+        .iter()
+        .map(|(_, s)| {
+            bits([
+                s.emissive[0],
+                s.emissive[1],
+                s.emissive[2],
+                s.emissive_strength,
+            ])
+        })
+        .collect();
+    let indices: Vec<u32> = shader
+        .textures()
+        .iter()
+        .map(|t| {
+            t.parse::<AssetRef>()
+                .ok()
+                .as_ref()
+                .and_then(texture)
+                .unwrap_or(NO_TEXTURE)
+        })
+        .collect();
+    rows.extend(
+        indices
+            .chunks(4)
+            .map(|c| std::array::from_fn(|i| c.get(i).copied().unwrap_or(NO_TEXTURE))),
+    );
+    rows.extend(shader.slots().iter().map(|s| bits(*s)));
+    rows
 }
 
 /// The distinct non-default UV transforms, as rows placed from `first`.
@@ -250,9 +292,19 @@ pub fn features(slab: &Slab) -> u32 {
     .fold(0, |bits, (_, bit)| bits | bit)
 }
 
-/// Textures a material references (every slab's and every mix texture).
-pub fn material_textures(material: &Material) -> impl Iterator<Item = &AssetRef> {
-    material
+/// Textures a material references (every slab's, every mix texture and its shader graph's).
+pub fn material_textures(material: &Material) -> Vec<AssetRef> {
+    let shader = material
+        .shader
+        .iter()
+        .flat_map(|g| g.nodes.values())
+        .flat_map(|n| {
+            n.inputs.values().filter_map(|i| match i {
+                concordia_graph::Input::Value(concordia_graph::Literal::Text(t)) => t.parse().ok(),
+                _ => None,
+            })
+        });
+    let mut out: Vec<AssetRef> = material
         .nodes
         .values()
         .flat_map(|node| match node {
@@ -267,6 +319,10 @@ pub fn material_textures(material: &Material) -> impl Iterator<Item = &AssetRef>
             MaterialNode::Vertical { .. } | MaterialNode::Coverage { .. } => Vec::new(),
         })
         .flatten()
+        .cloned()
+        .collect();
+    out.extend(shader);
+    out
 }
 
 #[cfg(test)]
@@ -428,7 +484,7 @@ mod tests {
         assert_eq!(rows[0][2], FLAG_BLEND | FLAG_UNLIT);
         assert_eq!(rows[3][..2], [OP_HORIZONTAL, 10]);
         assert_eq!(f(rows[3][2]), 0.3);
-        assert_eq!(material_textures(&m).count(), 1);
+        assert_eq!(material_textures(&m).len(), 1);
     }
 
     #[test]
