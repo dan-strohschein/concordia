@@ -9,6 +9,7 @@ mod click_to_move;
 mod clip_apply;
 mod clip_copy;
 mod clip_read;
+mod curve_sample;
 mod input_guest;
 mod keyframe;
 mod nav;

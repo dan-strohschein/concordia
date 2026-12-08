@@ -76,18 +76,23 @@ impl ClipCurves {
     }
 }
 
-/// A validated channel's keys as a curve over frames (frames past 2^24 may collide as `f32`).
+/// Keys as a curve over frames, as playback samples them (frames past 2^24 may collide as `f32`).
+pub fn keys_curve(keys: &[Key]) -> Result<Curve, crate::curve::CurveError> {
+    Curve::new(
+        keys.iter()
+            .map(|k| CurveKey {
+                x: k.frame as f32,
+                value: k.value,
+                interp: k.interp,
+                tangent: k.tangent,
+            })
+            .collect(),
+    )
+}
+
+/// A validated channel's keys as a curve over frames.
 fn curve(name: &str, keys: &[Key]) -> Result<Curve, ClipDiagnostic> {
-    let keys = keys
-        .iter()
-        .map(|k| CurveKey {
-            x: k.frame as f32,
-            value: k.value,
-            interp: k.interp,
-            tangent: k.tangent,
-        })
-        .collect();
-    Curve::new(keys).map_err(|e| {
+    keys_curve(keys).map_err(|e| {
         ClipDiagnostic::new(
             ClipDiagnosticKind::Key,
             pointer(&["curves", name]),

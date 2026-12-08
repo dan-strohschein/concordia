@@ -32,7 +32,7 @@ pub use evaluate::{
 };
 pub use pose_apply::{PoseClipTarget, RigPoseApply, RigPoseApplyParams, RigPoseApplyResult};
 pub use pose_save::{RigPoseSave, RigPoseSaveParams, RigPoseSaveResult};
-pub use read::{RigRead, RigReadParams, RigReadResult};
+pub use read::{RigChannel, RigRead, RigReadParams, RigReadResult};
 pub use validate::{RigValidate, RigValidateParams, RigValidateResult};
 
 /// Every `rig.*` method.

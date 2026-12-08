@@ -4000,6 +4000,27 @@ expression: schemas
           "type": "object",
           "x-concordia-type": "Rig"
         },
+        "RigChannel": {
+          "additionalProperties": false,
+          "description": "One clip channel an animatable control keys.",
+          "properties": {
+            "channel": {
+              "description": "`<control>.<field>[.<axis>]`, as clips key it.",
+              "type": "string"
+            },
+            "value": {
+              "description": "Its value before anything keys it (from the control's initial value).",
+              "type": "number"
+            }
+          },
+          "required": [
+            "channel",
+            "value"
+          ],
+          "title": "RigChannel",
+          "type": "object",
+          "x-concordia-type": "RigChannel"
+        },
         "RigDiagnostic": {
           "additionalProperties": false,
           "description": "One problem in a rig: where (a JSON Pointer), what, and how to fix it.",
@@ -5549,6 +5570,13 @@ expression: schemas
       "additionalProperties": false,
       "description": "`rig.read` result.",
       "properties": {
+        "channels": {
+          "description": "The clip channels its animatable controls key, in control order (Add Curve's list).",
+          "items": {
+            "$ref": "#/$defs/RigChannel"
+          },
+          "type": "array"
+        },
         "diagnostics": {
           "description": "Its problems, as `rig.validate` reports them.",
           "items": {
@@ -5569,7 +5597,8 @@ expression: schemas
         }
       },
       "required": [
-        "diagnostics"
+        "diagnostics",
+        "channels"
       ],
       "title": "RigReadResult",
       "type": "object",

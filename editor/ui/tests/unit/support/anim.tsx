@@ -38,13 +38,24 @@ export const BONES = [
   bone("leg_l", 0),
 ];
 
-export interface Notifies {
+/** What a test clip holds beyond its header. */
+export interface ClipParts {
   tracks?: string[];
   events?: { name: string; index: number; frame: number; track: string }[];
+  curves?: Record<string, { frame: number; value: number; interp?: string; tangent?: unknown }[]>;
+  rig?: string;
 }
 
+/** The rig file the fake project holds (`asset:r1`), and its animatable channels. */
+export const RIG = "asset:r1";
+export const RIG_CHANNELS = [
+  { channel: "arm.rotation.x", value: 0 },
+  { channel: "arm.rotation.z", value: 0 },
+  { channel: "head.value", value: 1 },
+];
+
 /** `anim.clip_get` for a 48-frame, 30 fps clip. */
-export const clipInfo = (imported: boolean, notifies: Notifies = {}) => ({
+export const clipInfo = (imported: boolean, notifies: ClipParts = {}) => ({
   kind: imported ? "imported" : "text",
   read_only: imported,
   rate: 30,
@@ -52,7 +63,8 @@ export const clipInfo = (imported: boolean, notifies: Notifies = {}) => ({
   looping: imported ? null : true,
   tracks: notifies.tracks ?? ["1"],
   events: notifies.events ?? [],
-  curves: {},
+  curves: notifies.curves ?? {},
+  rig: notifies.rig ?? null,
   layers: {},
   bones: [{ bone: "head", parts: [{ part: "rotation", keys: [0] }] }],
   samples: [],
@@ -105,7 +117,7 @@ export async function runFrames(count: number) {
 }
 
 /** Opens an editor tab on `clip`; `extra` handlers replace the defaults. */
-export async function openAnim(clip: string, notifies: Notifies = {}, extra: Record<string, Handler> = {}) {
+export async function openAnim(clip: string, notifies: ClipParts = {}, extra: Record<string, Handler> = {}) {
   const engine = new FakeEngine({
     ...oneEntity({ translation: [0, 0, 0] }),
     "anim.clip_get": (p) => clipInfo(String(p["clip"]).startsWith("asset:"), notifies),
@@ -116,8 +128,13 @@ export async function openAnim(clip: string, notifies: Notifies = {}, extra: Rec
       files: [
         { path: "assets/m.glb", kind: "model", size: 1, asset: "m1", importer: "gltf" },
         { path: "assets/c.glb", kind: "model", size: 1, asset: "c1", importer: "gltf" },
+        { path: "assets/hero.rig.ron", kind: "rig", size: 1, asset: "r1", importer: "rig" },
       ],
     }),
+    "rig.read": () => ({ rig: null, diagnostics: [], channels: RIG_CHANNELS }),
+    "anim.key_set": () => ({ path: WAVE }),
+    // Not playback's curve: a flat 7, so a test can tell the drawn line came from here.
+    "anim.curve_sample": (p) => ({ values: (p["frames"] as number[]).map(() => 7) }),
     "anim.render": (p) => ({
       image: PNG,
       width: 200,
