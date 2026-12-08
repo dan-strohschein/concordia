@@ -130,3 +130,19 @@ Rules that still apply to everything here: subscription-first (no item may *requ
 - **A metering mask texture for auto-exposure** (M16 16.0; after M16). A texture that weights the histogram per pixel, beyond the average, centre-weighted and spot modes.
 - **Particle motion vectors** (M16 16.0; after M16). Sparx particles write zero motion, so motion blur and TAA treat them as still; writing their velocity would let them blur.
 - **Image LUTs: strips and `Texture3D`** (found in M16 16.7c, 2026-12-05; after M16). Only `.cube` LUTs import (16.3a). Unreal's Color Grading LUT is a 256×16 strip (a 16³ LUT unrolled) and Godot's `adjustment_color_correction` takes a strip, a `Texture3D` or a gradient, so the importers report them `NeedsAgent`. Add an image-LUT importer kind with settings (which image is a LUT, its layout) that converts the image into `LutData` at import, then map both engines' LUTs onto `Camera::grading`.
+
+## 13. Animation editors beyond M20
+Follow-ups from M20 (ADR-0420–0422, 2026-12-08). Each comes with the engine work it needs; the details are in `M20-animation-editors.md` under Follow-ups.
+- **Pose Asset editor:** a poselib read and apply method (`rig.pose_*` exists).
+- **Notify States:** event durations, and begin and end signals.
+- **Anim Curves at runtime:** named float curves in `ClipData`, readable from scripts and materials.
+- **Skeleton editor:** sockets and virtual bones (a skeleton sidecar), `anim.skeleton_apply`, and a bone gizmo on preview images.
+- **Blend Space, Blend Space 1D and Aim Offset:** a `.blendspace.ron` format, a BlendSpace `AnimNode`, and the Godot BlendSpace mapping.
+- **Montage and the Anim Slot Manager:** a `.montage.ron` format with sections and slots, a Slot node, and a slot-group registry.
+- **Root Motion and Additive Anim Type.**
+- **Apply Compression** (key reduction).
+- **Record, and Create Animation from Current Pose.**
+- **The Debug filter and Pose Watch** on play-world entities.
+- **Retargeting, Edit In Sequencer, the Mesh editor and the Physics asset editor.**
+- **Resample, crop and insert frames.**
+- **A second native viewport slot,** if streamed playback is too slow.

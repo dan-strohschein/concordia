@@ -29,6 +29,7 @@ The top-level design is in [`../docs/design.md`](../docs/design.md). This folder
 | M17 Unity import (split from M5 by the author, 2026-12-03; ADR-0127) | [M17-unity-import.md](M17-unity-import.md) | M5 (interchange v1, `concordia-translate`, the licence report) | Outline; needs refinement when it starts | Planned |
 | M18 Nightfall: the editor's look and workspace (author decision, 2026-12-05; runs before M14, which stays last) | [M18-nightfall-editor.md](M18-nightfall-editor.md) | M1 (editor v1), M3 (Studio panel), M4 (Graph panel), M8 (Fracture and Garment panels) | Refined (18.0, approved 2026-12-05) | **Done** (2026-12-06) |
 | M19 Ship it: export a game as a standalone build (author decision, 2026-12-06; ADR-0400; recommended next after M6, before M14, which stays last) | [M19-ship-it.md](M19-ship-it.md) | M2 (scripts, replay, audio, UI), M4 (renderer, Vulkan), M6 (plugin bundling), M8, M11, M16 (shader variants) | Outline; refined at 19.0 | Planned |
+| M20 Animation editors: the Sequence and Blueprint editors in Unreal's layout (author decision, 2026-12-08; ADR-0420–0422) | [M20-animation-editors.md](M20-animation-editors.md) | M2 (clips, animgraphs), M12 (`.clip.ron`, keying, rig bake), M13 (animgraph v2), M18 (tabs, preview slot) | Refined (20.0, 2026-12-08) | In progress |
 | Later | [later-backlog.md](later-backlog.md) | none | Backlog | n/a |
 
 Status values: `Planned` → `Refined` → `In progress (phase N)` → `Gate passed`.
@@ -286,6 +287,7 @@ To avoid collisions, each milestone draws ADR numbers from its own block. Use th
 | 0360–0379 | M17 | |
 | 0380–0399 | M18 | 0380 the editor's visual identity, Nightfall · 0381 the tabbed viewport workspace (both Accepted, 18.0, 2026-12-05) · 0382 project management in the editor (Accepted, 2026-12-07) · 0383 editor settings and viewport navigation (Accepted, 2026-12-07) · 0384 code tabs in the editor (Accepted, 2026-12-07) · 0385 the material editor (Accepted, 2026-12-07) · 0386 material shader graphs (Accepted, 18.27a/b, 2026-12-07) |
 | 0400–0419 | M19 | 0400 shipping games: the player runtime and cooked packages (Proposed, 2026-12-06) |
+| 0420–0439 | M20 | 0420 the animation editors · 0421 clip format additions · 0422 editing animgraphs (all Proposed, 20.0, 2026-12-08) |
 
 ## M5 refinement additions (2026-12-03)
 - **Engine API / MCP:** `import.scan`, `import.run`, `import.report`, `import.licenses` (MCP `import_*`); `translate.list`, `translate.inspect`, `translate.map`, `translate.scaffold`, `translate.verify`, `translate.mark`, `translate.oracle` (MCP `translate_*`). M2's planned `port.*` names are retired. `asset.import` stays for single assets.
