@@ -218,6 +218,7 @@ fn locomotion(clip: &AssetRef) -> AnimGraph {
         .collect(),
         nodes: nodes.into_iter().map(|(n, d)| (n.to_owned(), d)).collect(),
         root: "moves".into(),
+        layout: Default::default(),
     }
 }
 
