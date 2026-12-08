@@ -785,3 +785,23 @@ fn coc_view_is_not_resolved() {
     );
     assert!(passes.iter().any(|p| p == "post.dof_coc"), "{passes:?}");
 }
+
+/// Without min depth resolves (lavapipe), MSAA's sampled depth resolves with sample zero: depth of
+/// field still blurs instead of failing the frame.
+#[test]
+fn dof_with_msaa_works_without_min_depth_resolves() {
+    let mask = concordia_rhi::CapsMask {
+        depth_resolve_min: true,
+        ..Default::default()
+    };
+    let Some(mut r) = common::renderer_masked(&mask) else {
+        return;
+    };
+    let (mut scene, id) = post_and_wall(DepthOfField::default());
+    set_msaa(&mut scene, id, Msaa::X4);
+    let sharp = render(&mut r, &mut scene);
+    let (left, _) = post_columns(&sharp);
+    set_dof(&mut scene, id, focused(WALL, 1.4));
+    let blurred = render(&mut r, &mut scene);
+    assert!(spreads(&sharp, &blurred, left), "the post blurs past its edge");
+}

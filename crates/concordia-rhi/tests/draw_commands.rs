@@ -4,9 +4,9 @@
 use std::num::{NonZeroU32, NonZeroU64};
 
 use concordia_rhi::{
-    BufferDesc, BufferUsage, ClearValue, ColorAttachment, Command, CommandList, Format, LoadOp,
-    MemoryLocation, Rect, RenderPassDesc, SampleCount, StoreOp, Texture, TextureDesc,
-    TextureDimension, TextureOrigin, TextureUsage, Viewport, check,
+    BufferDesc, BufferUsage, ClearValue, ColorAttachment, Command, CommandList, DepthResolve,
+    Format, LoadOp, MemoryLocation, Rect, RenderPassDesc, SampleCount, StoreOp, Texture,
+    TextureDesc, TextureDimension, TextureOrigin, TextureUsage, Viewport, check,
 };
 
 fn nz(x: u32) -> NonZeroU32 {
@@ -303,7 +303,7 @@ fn depth_desc(
 }
 
 /// A depth resolve (M4 4.4b) takes a multisampled depth attachment into a single-sample texture of
-/// its size and format with `RENDER_TARGET` usage, and needs the device's min resolve.
+/// its size and format with `RENDER_TARGET` usage; a min resolve needs the device's support.
 #[test]
 fn depth_resolve_needs_a_single_sample_depth_target() {
     let rt = TextureUsage::RENDER_TARGET;
@@ -314,36 +314,38 @@ fn depth_resolve_needs_a_single_sample_depth_target() {
         SampleCount::X1,
         rt | TextureUsage::SAMPLED,
     );
-    assert!(check::depth_resolve(&source, &target, true).is_ok());
+    assert!(check::depth_resolve(&source, &target, DepthResolve::Min, true).is_ok());
+    // Sample zero is every device's: no min resolves needed.
+    assert!(check::depth_resolve(&source, &target, DepthResolve::SampleZero, false).is_ok());
     let fails = |result: Result<(), concordia_rhi::RhiError>, why: &str| {
         let err = result.unwrap_err().to_string();
         assert!(err.contains(why), "expected {why:?}: {err}");
     };
     fails(
-        check::depth_resolve(&source, &target, false),
+        check::depth_resolve(&source, &target, DepthResolve::Min, false),
         "min depth resolves",
     );
     fails(
-        check::depth_resolve(&target, &target, true),
+        check::depth_resolve(&target, &target, DepthResolve::Min, true),
         "multisampled source",
     );
     fails(
-        check::depth_resolve(&source, &source, true),
+        check::depth_resolve(&source, &source, DepthResolve::Min, true),
         "single-sample target",
     );
     let small = depth_desc(32, Format::Depth32Float, SampleCount::X1, rt);
     fails(
-        check::depth_resolve(&source, &small, true),
+        check::depth_resolve(&source, &small, DepthResolve::Min, true),
         "size or format",
     );
     let color_source = depth_desc(64, Format::Rgba8Unorm, SampleCount::X4, rt);
     let color_target = depth_desc(64, Format::Rgba8Unorm, SampleCount::X1, rt);
     fails(
-        check::depth_resolve(&color_source, &color_target, true),
+        check::depth_resolve(&color_source, &color_target, DepthResolve::Min, true),
         "not a depth format",
     );
     fails(
-        check::depth_resolve(&source, &color_target, true),
+        check::depth_resolve(&source, &color_target, DepthResolve::Min, true),
         "size or format",
     );
     let sampled_only = depth_desc(
@@ -353,7 +355,7 @@ fn depth_resolve_needs_a_single_sample_depth_target() {
         TextureUsage::SAMPLED,
     );
     fails(
-        check::depth_resolve(&source, &sampled_only, true),
+        check::depth_resolve(&source, &sampled_only, DepthResolve::Min, true),
         "RENDER_TARGET",
     );
 }

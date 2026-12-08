@@ -387,10 +387,11 @@ impl Recorder<'_> {
             if let Some(resolve) = depth.resolve {
                 let source = &texture_entry(self.inner, depth.texture)?.desc;
                 let target = &texture_entry(self.inner, resolve.texture)?.desc;
-                check::depth_resolve(source, target, self.depth_resolve_min)?;
+                check::depth_resolve(source, target, resolve.filter, self.depth_resolve_min)?;
                 a.setResolveTexture(Some(texture(self.inner, resolve.texture, 0)?.0));
                 a.setDepthResolveFilter(match resolve.filter {
                     DepthResolve::Min => MTLMultisampleDepthResolveFilter::Min,
+                    DepthResolve::SampleZero => MTLMultisampleDepthResolveFilter::Sample0,
                 });
             }
             a.setStoreAction(match (depth.resolve.is_some(), depth.store) {

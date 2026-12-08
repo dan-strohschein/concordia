@@ -593,9 +593,15 @@ impl Recorder<'_> {
             TextureUsage::RENDER_TARGET,
             "a depth resolve target",
         )?;
-        check::depth_resolve(&source.desc, &r.desc, self.t.depth_resolve_min)?;
+        check::depth_resolve(
+            &source.desc,
+            &r.desc,
+            resolve.filter,
+            self.t.depth_resolve_min,
+        )?;
         let mode = match resolve.filter {
             DepthResolve::Min => vk::ResolveModeFlags::MIN,
+            DepthResolve::SampleZero => vk::ResolveModeFlags::SAMPLE_ZERO,
         };
         Ok(info
             .resolve_mode(mode)
