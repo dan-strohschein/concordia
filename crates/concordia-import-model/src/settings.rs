@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use concordia_assets::{ClipData, ClipEvent, validate_events};
+use concordia_assets::{ClipData, ClipEvent, NotifyLayout, validate_events};
 use serde::Deserialize;
 
 use crate::uvs::{Uv1Mode, UvResolution, UvSettings, UvsMode};
@@ -15,6 +15,9 @@ pub struct ModelSettings {
     /// Events to add to each clip, by clip name (seconds from the clip's start).
     #[serde(default)]
     pub clip_events: BTreeMap<String, Vec<ClipEvent>>,
+    /// The editor's notify tracks for each clip's events, by clip name (cosmetic; ADR-0421).
+    #[serde(default)]
+    pub clip_notify_tracks: BTreeMap<String, NotifyLayout>,
     /// The exposure (EV100) at which the file's emission looks right: imported emission is screen
     /// brightness at this exposure, converted to nits (ADR-0102). Null: the project's default.
     #[serde(default)]
@@ -78,13 +81,20 @@ impl ModelSettings {
     /// Fails when an event names a clip the file doesn't have (`clips` are the file's names).
     pub fn check_clips<'a>(&self, clips: impl IntoIterator<Item = &'a str>) -> Result<(), String> {
         let clips: Vec<&str> = clips.into_iter().collect();
-        match self
-            .clip_events
-            .keys()
-            .find(|k| !clips.contains(&k.as_str()))
-        {
-            Some(unknown) => Err(format!(
-                "clip_events names {unknown:?}, which this file doesn't have; its clips are {clips:?}"
+        let unknown = |field: &'static str, keys: Vec<&String>| {
+            keys.into_iter()
+                .find(|k| !clips.contains(&k.as_str()))
+                .map(|k| (field, k.clone()))
+        };
+        let found = unknown("clip_events", self.clip_events.keys().collect()).or_else(|| {
+            unknown(
+                "clip_notify_tracks",
+                self.clip_notify_tracks.keys().collect(),
+            )
+        });
+        match found {
+            Some((field, clip)) => Err(format!(
+                "{field} names {clip:?}, which this file doesn't have; its clips are {clips:?}"
             )),
             None => Ok(()),
         }

@@ -50,6 +50,12 @@ export interface MethodAnimClipGetResult {
   frames: number;
   kind: ClipKind;
   /**
+   * Additive bone layers by channel (text clips).
+   */
+  layers: {
+    [k: string]: Key[];
+  };
+  /**
    * Whether it loops (text clips; imported clips loop as their player says).
    */
   looping?: null | boolean;
@@ -57,6 +63,10 @@ export interface MethodAnimClipGetResult {
    * The .clip.ron path (text clips).
    */
   path?: null | string;
+  /**
+   * The model the editor previews it on (text clips).
+   */
+  preview_mesh?: null | string;
   /**
    * Frames per second.
    */
@@ -73,6 +83,14 @@ export interface MethodAnimClipGetResult {
    * Per-frame samples (with `samples`).
    */
   samples: BoneSamples[];
+  /**
+   * The imported clip a copy was sampled from (text clips).
+   */
+  source?: null | string;
+  /**
+   * Notify tracks, top to bottom.
+   */
+  tracks: string[];
 }
 /**
  * One bone the clip animates.
@@ -124,9 +142,17 @@ export interface EventRow {
    */
   frame: number;
   /**
+   * Which firing of `name` it is, in frame order (what edits address).
+   */
+  index: number;
+  /**
    * What happens.
    */
   name: string;
+  /**
+   * Its notify track.
+   */
+  track: string;
 }
 /**
  * One bone's local transform at each frame from `from` (parts the clip doesn't animate absent).

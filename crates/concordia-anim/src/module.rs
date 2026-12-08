@@ -61,6 +61,8 @@ impl EngineModule for AnimModule {
             MethodInfo::of::<crate::key_methods::AnimKeyGet>(),
             MethodInfo::of::<crate::preview::AnimPreview>(),
             MethodInfo::of::<crate::reads::AnimClipGet>(),
+            MethodInfo::of::<crate::edits::AnimClipApply>(),
+            MethodInfo::of::<crate::edits::AnimClipCopy>(),
             MethodInfo::of::<crate::reads::AnimSkeleton>(),
             MethodInfo::of::<crate::reads::AnimClips>(),
         ]

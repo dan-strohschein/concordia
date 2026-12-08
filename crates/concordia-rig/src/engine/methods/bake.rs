@@ -121,7 +121,7 @@ impl Method for RigBake {
 /// The clip to bake from.
 enum Source {
     /// A `.clip.ron`.
-    Text(Clip),
+    Text(Box<Clip>),
     /// An imported skeleton clip.
     Imported(ClipData),
 }
@@ -146,7 +146,7 @@ impl Source {
                 ])
         })?;
         read_clip(&text)
-            .map(Self::Text)
+            .map(|c| Self::Text(Box::new(c)))
             .map_err(|e| invalid(describe_clip(&e)).at("/clip"))
     }
 
@@ -161,7 +161,7 @@ impl Source {
     /// As a text clip; an imported one sampled at its own rate on `bound`'s skeleton.
     fn into_clip(self, bound: &BoundRig) -> Result<Clip, ApiError> {
         match self {
-            Self::Text(clip) => Ok(clip),
+            Self::Text(clip) => Ok(*clip),
             Self::Imported(data) => {
                 let rate = data
                     .frame_rate
@@ -169,7 +169,8 @@ impl Source {
                     .filter(|r| r.is_finite() && *r >= 1.0 && *r <= u32::MAX as f32)
                     .map_or(IMPORTED_RATE, |r| r as u32);
                 let rate = NonZeroU32::new(rate).unwrap_or(NonZeroU32::MIN);
-                sampled_clip(bound.skeleton(), &data, rate).map_err(bake_error)
+                sampled_clip(bound.skeleton(), &data, rate)
+                    .map_err(|e| bake_error(BakeError::Clip(e.to_string())))
             }
         }
     }
@@ -217,6 +218,10 @@ fn to_controls(
         curves,
         bones: Default::default(),
         events: clip.events.clone(),
+        notifies: clip.notifies.clone(),
+        preview_mesh: clip.preview_mesh.clone(),
+        source: clip.source.clone(),
+        layers: Default::default(),
     })
 }
 

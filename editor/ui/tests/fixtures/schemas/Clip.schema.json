@@ -95,6 +95,32 @@
       "type": "object",
       "x-concordia-type": "Key"
     },
+    "NotifyLayout": {
+      "additionalProperties": false,
+      "description": "Where a clip's notifies sit in the editor's notify tracks (ADR-0421); cosmetic, playback\nignores it.",
+      "properties": {
+        "placed": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": "Each event's track per firing, parallel to the event's firings (missing: the first track).",
+          "type": "object"
+        },
+        "tracks": {
+          "description": "Track names, top to bottom.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "title": "NotifyLayout",
+      "type": "object",
+      "x-concordia-type": "NotifyLayout"
+    },
     "Tangent": {
       "description": "A key's slopes into and out of it (value units per domain unit).",
       "oneOf": [
@@ -174,9 +200,36 @@
       "minimum": 0,
       "type": "integer"
     },
+    "layers": {
+      "additionalProperties": {
+        "items": {
+          "$ref": "#/$defs/Key"
+        },
+        "type": "array"
+      },
+      "description": "Additive bone channels (`\"<bone>.<translation|rotation|scale>.<x|y|z>\"`, rotations in\ndegrees) laid over the bone tracks.",
+      "type": "object"
+    },
     "looping": {
       "description": "Whether it loops; a looping clip's last frame is its frame 0.",
       "type": "boolean"
+    },
+    "notifies": {
+      "$ref": "#/$defs/NotifyLayout",
+      "description": "Which notify track each event firing sits in (cosmetic; ADR-0421)."
+    },
+    "preview_mesh": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "description": "Asset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+          "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+          "type": "string"
+        }
+      ],
+      "description": "The model the editor previews it on."
     },
     "rate": {
       "description": "Frames per second.",
@@ -196,6 +249,19 @@
         }
       ],
       "description": "The rig whose controls `curves` key (needed when there are curves)."
+    },
+    "source": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "description": "Asset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+          "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+          "type": "string"
+        }
+      ],
+      "description": "The imported clip Create Editable Copy sampled it from."
     },
     "version": {
       "description": "The format version ([`CLIP_VERSION`]).",

@@ -45,9 +45,21 @@ export interface Clip {
    */
   frames: number;
   /**
+   * Additive bone channels (`"<bone>.<translation|rotation|scale>.<x|y|z>"`, rotations in
+   * degrees) laid over the bone tracks.
+   */
+  layers?: {
+    [k: string]: Key[];
+  };
+  /**
    * Whether it loops; a looping clip's last frame is its frame 0.
    */
   looping: boolean;
+  notifies?: NotifyLayout;
+  /**
+   * The model the editor previews it on.
+   */
+  preview_mesh?: null | string;
   /**
    * Frames per second.
    */
@@ -56,6 +68,10 @@ export interface Clip {
    * The rig whose controls `curves` key (needed when there are curves).
    */
   rig?: null | string;
+  /**
+   * The imported clip Create Editable Copy sampled it from.
+   */
+  source?: null | string;
   /**
    * The format version ([`CLIP_VERSION`]).
    */
@@ -92,4 +108,19 @@ export interface Key {
    * The value (degrees for rotation axes).
    */
   value: number;
+}
+/**
+ * Which notify track each event firing sits in (cosmetic; ADR-0421).
+ */
+export interface NotifyLayout {
+  /**
+   * Each event's track per firing, parallel to the event's firings (missing: the first track).
+   */
+  placed?: {
+    [k: string]: string[];
+  };
+  /**
+   * Track names, top to bottom.
+   */
+  tracks?: string[];
 }

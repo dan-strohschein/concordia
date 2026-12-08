@@ -63,7 +63,20 @@ impl Sidecar {
     /// Reads a sidecar.
     pub fn read(path: &Path) -> Result<Self, AssetError> {
         let text = std::fs::read_to_string(path).map_err(|e| io(path, e))?;
-        read_document(&text).map_err(|e| AssetError::Sidecar {
+        Self::from_text(&text, path)
+    }
+
+    /// Parses sidecar `text` (`path` names it in errors).
+    pub fn from_text(text: &str, path: &Path) -> Result<Self, AssetError> {
+        read_document(text).map_err(|e| AssetError::Sidecar {
+            path: path.to_path_buf(),
+            reason: e.to_string(),
+        })
+    }
+
+    /// Its canonical text (`path` names it in errors).
+    pub fn to_text(&self, path: &Path) -> Result<String, AssetError> {
+        write_document(self).map_err(|e| AssetError::Sidecar {
             path: path.to_path_buf(),
             reason: e.to_string(),
         })
@@ -71,10 +84,7 @@ impl Sidecar {
 
     /// Writes a sidecar in canonical form (only if it changed).
     pub fn write(&self, path: &Path) -> Result<(), AssetError> {
-        let text = write_document(self).map_err(|e| AssetError::Sidecar {
-            path: path.to_path_buf(),
-            reason: e.to_string(),
-        })?;
+        let text = self.to_text(path)?;
         if std::fs::read_to_string(path).ok().as_deref() == Some(text.as_str()) {
             return Ok(());
         }

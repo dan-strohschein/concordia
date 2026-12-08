@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use concordia_assets::AssetRef;
+use concordia_assets::{AssetRef, NotifyLayout};
 use concordia_reflect::{Reflect, ReflectError, validate_json_all};
 use concordia_scene::SceneError;
 use serde::{Deserialize, Serialize};
@@ -12,10 +12,14 @@ use crate::curve::{Interp, Tangent};
 
 mod bones;
 mod channel;
+mod edit;
+mod notify;
 mod sample;
 mod validate;
 
-pub use channel::{Axis, ChannelName, ChannelNameError, ControlField};
+pub use channel::{Axis, ChannelName, ChannelNameError, ControlField, LayerChannel};
+pub use edit::{ClipEdit, EditError, KeyGroup, put_key};
+pub use notify::{FIRST_TRACK, Firing, Notifies};
 pub use sample::ClipCurves;
 pub use validate::{ClipDiagnostic, ClipDiagnosticKind, describe};
 
@@ -46,6 +50,19 @@ pub struct Clip {
     /// Events by name, at the frames they fire.
     #[serde(default)]
     pub events: BTreeMap<String, Vec<u32>>,
+    /// Which notify track each event firing sits in (cosmetic; ADR-0421).
+    #[serde(default, skip_serializing_if = "NotifyLayout::is_empty")]
+    pub notifies: NotifyLayout,
+    /// The model the editor previews it on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_mesh: Option<AssetRef>,
+    /// The imported clip Create Editable Copy sampled it from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<AssetRef>,
+    /// Additive bone channels (`"<bone>.<translation|rotation|scale>.<x|y|z>"`, rotations in
+    /// degrees) laid over the bone tracks.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub layers: BTreeMap<String, Vec<Key>>,
 }
 
 /// One key of a control channel.
@@ -77,6 +94,24 @@ pub struct BoneTrack {
 }
 
 impl Clip {
+    /// An empty looping clip of `frames` frames at `rate` (nothing keyed).
+    pub fn new(rate: u32, frames: u32) -> Self {
+        Self {
+            version: CLIP_VERSION,
+            rate,
+            frames,
+            looping: true,
+            rig: None,
+            curves: BTreeMap::new(),
+            bones: BTreeMap::new(),
+            events: BTreeMap::new(),
+            notifies: NotifyLayout::default(),
+            preview_mesh: None,
+            source: None,
+            layers: BTreeMap::new(),
+        }
+    }
+
     /// Length in seconds (0 when the rate is 0).
     pub fn duration(&self) -> f32 {
         if self.rate == 0 {

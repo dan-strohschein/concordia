@@ -5,14 +5,13 @@
 //! evaluates them: [`live_pose`] is that one evaluation.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::num::NonZeroU32;
 
 use concordia_anim::curve::Curve;
 use concordia_anim::{
-    BoneTrack, BoundClip, CLIP_VERSION, Clip, ClipDiagnostic, Key, Pose, Skeleton, describe_clip,
+    BoneTrack, CLIP_VERSION, Clip, ClipDiagnostic, Key, Pose, Skeleton, describe_clip,
     matrix_transform,
 };
-use concordia_assets::{AssetRef, ClipData};
+use concordia_assets::AssetRef;
 use concordia_core::math::{Quat, Vec3};
 use concordia_scene::builtin::Transform;
 
@@ -20,6 +19,7 @@ use crate::engine::{BoundRig, ClipControls, RigClip, RigInstance, control_keys};
 use crate::program::RigError;
 
 mod reduce;
+pub use concordia_anim::{bone_tracks, frame_time, sampled_clip};
 
 pub use reduce::{DEFAULT_TOLERANCE, reduce_keys};
 
@@ -52,11 +52,6 @@ impl From<Vec<ClipDiagnostic>> for BakeError {
     fn from(problems: Vec<ClipDiagnostic>) -> Self {
         Self::Clip(describe_clip(&problems))
     }
-}
-
-/// The time of `frame` in a clip at `rate` frames per second, as clips and players compute it.
-pub fn frame_time(frame: u32, rate: u32) -> f32 {
-    frame as f32 / rate as f32
 }
 
 /// The pose a live rig gives `seconds` into `clip`: `input` solved with the clip's keyed controls
@@ -104,6 +99,10 @@ pub fn bake_bones(bound: &BoundRig, clip: &Clip) -> Result<Clip, BakeError> {
         curves: BTreeMap::new(),
         bones: bone_tracks(skeleton, &poses),
         events: clip.events.clone(),
+        notifies: clip.notifies.clone(),
+        preview_mesh: clip.preview_mesh.clone(),
+        source: clip.source.clone(),
+        layers: BTreeMap::new(),
     };
     Ok(baked)
 }
@@ -118,46 +117,6 @@ pub fn clip_poses(skeleton: &Skeleton, clip: &Clip) -> Result<Vec<Pose>, BakeErr
     Ok((0..=clip.frames as usize)
         .map(|f| inputs.pose(skeleton, f))
         .collect())
-}
-
-/// `data` (an imported skeleton clip) sampled at every frame at `rate` as a looping clip of bone
-/// tracks, with its events at their nearest frames.
-pub fn sampled_clip(
-    skeleton: &Skeleton,
-    data: &ClipData,
-    rate: NonZeroU32,
-) -> Result<Clip, BakeError> {
-    let bound = BoundClip::bind(data, skeleton).map_err(|e| BakeError::Clip(e.to_string()))?;
-    let rate = rate.get();
-    let frames = ((data.duration * rate as f32).round() as u32).max(1);
-    let poses = (0..=frames)
-        .map(|f| {
-            let mut pose = skeleton.rest_pose();
-            bound
-                .sample(frame_time(f, rate), &mut pose)
-                .map(|()| pose)
-                .map_err(|e| BakeError::Clip(e.to_string()))
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    let mut events: BTreeMap<String, Vec<u32>> = BTreeMap::new();
-    for event in bound.events() {
-        let frame = ((event.time * rate as f32).round().max(0.0) as u32).min(frames);
-        events.entry(event.name.clone()).or_default().push(frame);
-    }
-    for frames in events.values_mut() {
-        frames.sort_unstable();
-        frames.dedup();
-    }
-    Ok(Clip {
-        version: CLIP_VERSION,
-        rate,
-        frames,
-        looping: true,
-        rig: None,
-        curves: BTreeMap::new(),
-        bones: bone_tracks(skeleton, &poses),
-        events,
-    })
 }
 
 /// Per-bone tolerances a control bake keeps forward evaluation within (12.5's round trip).
@@ -386,36 +345,4 @@ impl<'a> InputTracks<'a> {
         }
         pose
     }
-}
-
-/// One track per bone that some pose moves from rest, holding only the parts that move.
-fn bone_tracks(skeleton: &Skeleton, poses: &[Pose]) -> BTreeMap<String, BoneTrack> {
-    let rest = skeleton.rest_pose();
-    let mut tracks = BTreeMap::new();
-    for (j, joint) in skeleton.joints().iter().enumerate() {
-        let track = BoneTrack {
-            translation: moved(poses, &rest.bones[j], j, |t| t.translation.to_array()),
-            rotation: moved(poses, &rest.bones[j], j, |t| t.rotation.to_array()),
-            scale: moved(poses, &rest.bones[j], j, |t| t.scale.to_array()),
-        };
-        if track != BoneTrack::default() {
-            tracks.insert(joint.name.clone(), track);
-        }
-    }
-    tracks
-}
-
-/// Bone `j`'s part `get` in every pose, or nothing when every pose keeps its `rest` bits.
-fn moved<const N: usize>(
-    poses: &[Pose],
-    rest: &Transform,
-    j: usize,
-    get: fn(&Transform) -> [f32; N],
-) -> Vec<[f32; N]> {
-    let rest = get(rest);
-    let samples: Vec<[f32; N]> = poses.iter().map(|p| get(&p.bones[j])).collect();
-    let still = samples
-        .iter()
-        .all(|s| s.iter().zip(&rest).all(|(a, b)| a.to_bits() == b.to_bits()));
-    if still { Vec::new() } else { samples }
 }

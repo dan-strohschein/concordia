@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use concordia_anim::{BoneTrack, CLIP_VERSION, Clip, describe_clip as describe, write_clip};
+use concordia_anim::{BoneTrack, Clip, describe_clip as describe, write_clip};
 use concordia_assets::{AnimNode, AssetRef, write_animgraph};
 use concordia_core::id::AssetId;
 use concordia_rig::{validate as validate_rig, write_rig};
@@ -111,9 +111,6 @@ fn clip_file(
     files: &mut Vec<PlannedFile>,
 ) -> Option<AssetRef> {
     let clip = Clip {
-        version: CLIP_VERSION,
-        rate: sampled.rate,
-        frames: sampled.frames,
         looping: a.looping,
         rig: None,
         curves: BTreeMap::new(),
@@ -130,6 +127,7 @@ fn clip_file(
             })
             .collect(),
         events: BTreeMap::new(),
+        ..Clip::new(sampled.rate, sampled.frames)
     };
     let text = match write_clip(&clip) {
         Ok(t) => t,

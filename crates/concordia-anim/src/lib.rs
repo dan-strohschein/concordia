@@ -9,6 +9,7 @@ mod clip;
 mod clip_import;
 mod clip_text;
 pub mod curve;
+mod edits;
 mod error;
 mod events;
 mod fade;
@@ -28,6 +29,7 @@ mod preview;
 mod processors;
 mod reads;
 mod rig_view;
+mod sampling;
 mod skeleton;
 mod skin;
 mod source;
@@ -38,7 +40,11 @@ pub use clip::{BoundClip, PartSample, sample_channel, validate_clip};
 pub use clip_import::{ClipBaker, ClipImporter, importers};
 pub use clip_text::{
     Axis, BoneTrack, CLIP_VERSION, ChannelName, ChannelNameError, Clip, ClipCurves, ClipDiagnostic,
-    ClipDiagnosticKind, ControlField, Key, describe as describe_clip, read_clip, write_clip,
+    ClipDiagnosticKind, ClipEdit, ControlField, EditError, FIRST_TRACK, Firing, Key, KeyGroup,
+    LayerChannel, Notifies, describe as describe_clip, put_key, read_clip, write_clip,
+};
+pub use edits::{
+    AnimClipApply, AnimClipCopy, ClipApplyParams, ClipApplyResult, ClipCopyParams, ClipCopyResult,
 };
 pub use error::AnimError;
 pub use events::{AnimEvent, Crossing, crossed_events};
@@ -78,6 +84,7 @@ pub use reads::{
 pub use rig_view::{
     ControlKind, ControlShape, ControlShapeKind, RigView, RigViewSource, ViewChain, ViewControl,
 };
+pub use sampling::{bone_tracks, frame_time, sampled_clip};
 pub use skeleton::{Joint, Skeleton, bind_mesh, model_matrix, skeleton_of};
 pub use skin::{JointBounds, SkinnedVertices, joint_bounds, skin_vertices, skinned_bounds};
 pub use source::{PoseSource, PoseSources, SourcedPose};

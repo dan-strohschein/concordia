@@ -216,7 +216,8 @@ fn parse_ref(text: Option<&str>, at: &str) -> Result<Option<AssetRef>, ApiError>
     .transpose()
 }
 
-/// The model to show: `mesh`, else the imported clip's model, else the clip's rig's model.
+/// The model to show: `mesh`, else the imported clip's model, else the text clip's preview mesh,
+/// else its rig's model.
 fn character_asset(
     engine: &mut Engine,
     p: &AnimRenderParams,
@@ -229,16 +230,19 @@ fn character_asset(
     if let Some(ClipInput::Imported(clip)) = clip {
         return Ok(model_of(clip));
     }
-    let text_rig = match clip {
+    let (preview_mesh, text_rig) = match clip {
         Some(ClipInput::Path(path)) => {
-            concordia_anim::read_clip_file(engine, path)
+            let text = concordia_anim::read_clip_file(engine, path)
                 .map_err(|e| e.at("/clip"))?
-                .ok_or_else(|| bad("/clip", format!("no clip at {path}")))?
-                .rig
+                .ok_or_else(|| bad("/clip", format!("no clip at {path}")))?;
+            (text.preview_mesh, text.rig)
         }
-        Some(ClipInput::Draft(draft)) => draft.rig.clone(),
-        _ => None,
+        Some(ClipInput::Draft(draft)) => (draft.preview_mesh.clone(), draft.rig.clone()),
+        _ => (None, None),
     };
+    if let Some(mesh) = preview_mesh {
+        return Ok(model_of(&mesh));
+    }
     let rig = rig.cloned().or(text_rig).ok_or_else(|| {
         bad(
             "/mesh",
