@@ -278,7 +278,13 @@ float4 shadow_vs(uint vid : SV_VertexID, uint iid : SV_InstanceID, uniform Shado
 
 // Cut-out and blended casters (M10 10.3, ADR-0221): `shadow_vs` with what their materials read:
 // both UV sets, and world and object positions (normals come from their derivatives: faceted).
-struct ShadowMaterialOut { float4 position : SV_Position; float4 uv : UV; float3 world : WORLD; float3 object : OBJECT; };
+// With a shader graph (ADR-0386) the object's random too.
+struct ShadowMaterialOut {
+    float4 position : SV_Position; float4 uv : UV; float3 world : WORLD; float3 object : OBJECT;
+#ifdef SHAPE_SHADER
+    nointerpolation float random : RANDOM;
+#endif
+};
 
 // A caster fragment's texture point: interpolated UVs, faceted normals.
 UvPoint caster_point(float4 uv, float3 world, float3 object) {
@@ -307,6 +313,9 @@ ShadowMaterialOut shadow_material_vs(uint vid : SV_VertexID, uint iid : SV_Insta
     o.uv = float4(((float2*)g_buffers.ptr[push.uvs])[v], ((float2*)g_buffers.ptr[push.uv1s])[v]);
     o.world = world.xyz;
     o.object = p;
+#ifdef SHAPE_SHADER
+    o.random = asfloat(inst.motion.w);
+#endif
     return o;
 }
 
@@ -315,10 +324,26 @@ bool cut_out(uint4* rows, UvPoint at) {
     return (rows[0].z & FLAG_MASK) != 0 && program_alpha(rows, at) < asfloat(rows[0].w);
 }
 
+#ifdef SHAPE_SHADER
+// `cut_out` with the material's graph run at the caster's point (ADR-0386), into a local: no
+// static is written before the discard.
+bool cut_out_driven(uint frame, uint materials, uint material, UvPoint at, float random) {
+    uint4* rows = ((uint4*)g_buffers.ptr[materials]) + material;
+    if ((rows[0].z & FLAG_MASK) == 0) { return false; }
+    float4 d[SHADER_DRIVE_SLOTS];
+    run_shader_at((Frame*)g_buffers.ptr[frame], materials, material, at, random, d);
+    return program_alpha_with(rows, at, d) < asfloat(rows[0].w);
+}
+#endif
+
 // A cut-out caster's depth: its cut-out fragments discarded (the depth itself is fixed-function).
 [shader("fragment")]
 void shadow_cutout_fs(ShadowMaterialOut i, uniform ShadowMaterialPush push) {
+#ifdef SHAPE_SHADER
+    if (cut_out_driven(push.frame, push.materials, push.material, caster_point(i.uv, i.world, i.object), i.random)) { discard; }
+#else
     if (cut_out(((uint4*)g_buffers.ptr[push.materials]) + push.material, caster_point(i.uv, i.world, i.object))) { discard; }
+#endif
 }
 
 // The first slab's unlit colour at `at` (its albedo, base texture applied): the hue a blended
@@ -332,12 +357,21 @@ float3 program_tint(uint4* rows, UvPoint at) {
     uint4* r = rows + 1 + ops + first * CLOSURE_ROWS;
     float3 base = asfloat(r[0].xyz) * read_tex(rows, r[7].x, r[8].x, projection_of(r), at, float4(1.0)).rgb;
     float3 medium = 1.0 - asfloat(r[2].xyz);
+#ifdef SHAPE_SHADER
+    return driven_tint(first, base, medium, asfloat(r[1].w));
+#else
     return base * lerp(medium, float3(1.0), asfloat(r[1].w));
+#endif
 }
 
-// What a blended caster of the material at `rows` lets through at `at` (`blended_transmittance`).
+// What a blended caster of the material at `rows` lets through at `at` (`blended_transmittance`;
+// with a shader graph, its drives in `g_drives`).
 float3 caster_transmittance(uint4* rows, UvPoint at) {
+#ifdef SHAPE_SHADER
+    return blended_transmittance(program_tint(rows, at), program_alpha_with(rows, at, g_drives));
+#else
     return blended_transmittance(program_tint(rows, at), program_alpha(rows, at));
+#endif
 }
 
 // Optical depth in stops (−log2 of transmittance) at which a layer holds no light.
@@ -351,7 +385,13 @@ float3 optical_stops(float3 t) {
 // A blended caster's optical depth into a cascade's layer (additive blending sums its casters).
 [shader("fragment")]
 float4 shadow_optical_fs(ShadowMaterialOut i, uniform ShadowMaterialPush push) : SV_Target0 {
+#ifdef SHAPE_SHADER
+    UvPoint at = caster_point(i.uv, i.world, i.object);
+    run_shader_at((Frame*)g_buffers.ptr[push.frame], push.materials, push.material, at, i.random, g_drives);
+    float3 t = caster_transmittance(((uint4*)g_buffers.ptr[push.materials]) + push.material, at);
+#else
     float3 t = caster_transmittance(((uint4*)g_buffers.ptr[push.materials]) + push.material, caster_point(i.uv, i.world, i.object));
+#endif
     return float4(optical_stops(t), 0.0);
 }
 
@@ -439,6 +479,9 @@ struct PageMaterialVertex {
     float4 uv : UV;
     float3 world : WORLD;
     float3 object : OBJECT;
+#ifdef SHAPE_SHADER
+    nointerpolation float random : RANDOM;
+#endif
 };
 
 [shader("vertex")]
@@ -452,13 +495,20 @@ PageMaterialVertex vsm_page_material_vs(uint vid : SV_VertexID, uint iid : SV_In
     Instance* inst = page_instance(push, iid);
     o.object = page_object((Frame*)g_buffers.ptr[push.frame], inst, push, v);
     o.world = xform(inst.model, float4(o.object, 1.0)).xyz;
+#ifdef SHAPE_SHADER
+    o.random = asfloat(inst.motion.w);
+#endif
     return o;
 }
 
 // A cut-out caster's depth in its page, its cut-out fragments left out.
 [shader("fragment")]
 void vsm_page_cutout_fs(PageMaterialVertex v, uniform VsmPagePush push) {
+#ifdef SHAPE_SHADER
+    if (cut_out_driven(push.frame, push.materials, push.material, caster_point(v.uv, v.world, v.object), v.random)) { discard; }
+#else
     if (cut_out(((uint4*)g_buffers.ptr[push.materials]) + push.material, caster_point(v.uv, v.world, v.object))) { discard; }
+#endif
     vsm_write_page(v.page.y, v.page.x, v.position);
 }
 
@@ -468,7 +518,13 @@ void vsm_page_cutout_fs(PageMaterialVertex v, uniform VsmPagePush push) {
 void vsm_page_translucent_fs(PageMaterialVertex v, uniform VsmPagePush push) {
     Frame* frame = (Frame*)g_buffers.ptr[push.frame];
     if (frame.layer.y == 0) { return; }
+#ifdef SHAPE_SHADER
+    UvPoint at = caster_point(v.uv, v.world, v.object);
+    run_shader_at(frame, push.materials, push.material, at, v.random, g_drives);
+    float3 t = caster_transmittance(((uint4*)g_buffers.ptr[push.materials]) + push.material, at);
+#else
     float3 t = caster_transmittance(((uint4*)g_buffers.ptr[push.materials]) + push.material, caster_point(v.uv, v.world, v.object));
+#endif
     vsm_layer_write(frame.layer.y - 1, v.page.x, v.position, t);
 }
 
@@ -1236,29 +1292,36 @@ struct MaterialData : IShaderData {
     float4 sample(uint k, float2 uv) { return sample_or(row(textures + k / 4)[k % 4], uv, float4(1.0)); }
 };
 
-// Runs the material's graph at the fragment's point (`g_at`, after `begin_surface`); `push` names
-// the material's rows (`rows`).
-void run_shader(Frame* frame, DrawPush push, uint4* rows, out float4 d[SHADER_DRIVE_SLOTS]) {
+// Runs the graph of the material whose rows start at row `material` of buffer `materials` at
+// point `at` of an object whose random is `random`: every pass runs it so (ADR-0386).
+void run_shader_at(Frame* frame, uint materials, uint material, UvPoint at, float random, out float4 d[SHADER_DRIVE_SLOTS]) {
+    uint4* rows = ((uint4*)g_buffers.ptr[materials]) + material;
     ShaderCx<MaterialData> cx;
-    cx.d.buffer = push.materials;
-    cx.d.offset = push.material;
+    cx.d.buffer = materials;
+    cx.d.offset = material;
     cx.d.textures = shader_base(rows) + rows[0].x;
     cx.d.slots = cx.d.textures + (SHADER_TEXTURES + 3) / 4;
-    cx.i.uv0 = g_at.uv0;
-    cx.i.uv1 = g_at.uv1;
-    cx.i.world = g_at.world;
-    cx.i.object = g_at.object;
-    cx.i.normal = normalize(g_at.world_normal);
-    cx.i.object_normal = normalize(g_at.object_normal);
+    cx.i.uv0 = at.uv0;
+    cx.i.uv1 = at.uv1;
+    cx.i.world = at.world;
+    cx.i.object = at.object;
+    cx.i.normal = normalize(at.world_normal);
+    cx.i.object_normal = normalize(at.object_normal);
     cx.i.camera = frame.eye.xyz;
-    cx.i.view = normalize(frame.eye.xyz - g_at.world);
+    cx.i.view = normalize(frame.eye.xyz - at.world);
     cx.i.time = frame.temporal.w;
-    Instance* inst = ((Instance*)g_buffers.ptr[g_instances]) + g_instance;
-    cx.i.random = asfloat(inst.motion.w);
+    cx.i.random = random;
     shader_run(cx, d);
 }
 
-void begin_shader(Frame* frame, DrawPush push, uint4* rows) { run_shader(frame, push, rows, g_drives); }
+// Runs the material's graph at the fragment's point (`g_at`, after `begin_surface`); `push` names
+// the material's rows.
+void run_shader(Frame* frame, DrawPush push, out float4 d[SHADER_DRIVE_SLOTS]) {
+    Instance* inst = ((Instance*)g_buffers.ptr[g_instances]) + g_instance;
+    run_shader_at(frame, push.materials, push.material, g_at, asfloat(inst.motion.w), d);
+}
+
+void begin_shader(Frame* frame, DrawPush push, uint4* rows) { run_shader(frame, push, g_drives); }
 
 float drive_unit(float x) { return isfinite(x) ? saturate(x) : 0.0; }
 float drive_positive(float x) { return isfinite(x) ? max(x, 0.0) : 0.0; }
@@ -1313,6 +1376,24 @@ float op_drive(uint at, uint field, float fallback, float4 d[SHADER_DRIVE_SLOTS]
         if (DRIVE_DST[u] == at && DRIVE_FIELD[u] == field) { x = drive_unit(d[DRIVE_SRC[u]].x); }
     }
     return x;
+}
+
+// Slab `k`'s blended-caster tint (`program_tint`) with its driven colour, transmittance and
+// metallic from `g_drives` replacing `base`, `medium` (1 − transmittance) and `metallic`.
+float3 driven_tint(uint k, float3 base, float3 medium, float metallic) {
+    [ForceUnroll]
+    for (uint u = 0; u < SHAPE_DRIVE_USES; u++) {
+        if (DRIVE_DST[u] != k) { continue; }
+        float4 d = g_drives[DRIVE_SRC[u]];
+        if (DRIVE_FIELD[u] == DRIVE_BASE) {
+            base = float3(drive_unit(d.x), drive_unit(d.y), drive_unit(d.z));
+        } else if (DRIVE_FIELD[u] == DRIVE_TRANSMITTANCE) {
+            medium = 1.0 - float3(drive_unit(d.x), drive_unit(d.y), drive_unit(d.z));
+        } else if (DRIVE_FIELD[u] == DRIVE_METALLIC) {
+            metallic = drive_unit(d.x);
+        }
+    }
+    return base * lerp(medium, float3(1.0), metallic);
 }
 
 // Slab `k`'s alpha from `d` when its base colour is driven, else `fallback`.
@@ -1611,7 +1692,7 @@ float3 punctual(Frame* frame, float4 frag, float3 world, float3 n, uint4* rows, 
 float mask_alpha(Frame* frame, DrawPush push, uint4* rows) {
 #ifdef SHAPE_SHADER
     float4 d[SHADER_DRIVE_SLOTS];
-    run_shader(frame, push, rows, d);
+    run_shader(frame, push, d);
     return program_alpha_with(rows, g_at, d);
 #else
     return program_alpha(rows, g_at);
@@ -1851,7 +1932,11 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     if (mode == MODE_VFX_OVERDRAW) { return float4(0.0); } // only particles count (M11 11.8.3)
     if (mode == 4) { return float4(run(frame, rows, EVAL_ALBEDO, v, v, g_at, 0, false).color, 1.0); }
     if (mode == MODE_GI_ONLY && (flags & FLAG_UNLIT) != 0) {
+#ifdef SHAPE_SHADER
+        float coverage = program_alpha_with(rows, g_at, g_drives);
+#else
         float coverage = program_alpha(rows, g_at);
+#endif
         return finish(blend, fogged(frame, i.position, i.world, float3(0.0), blend ? coverage : 1.0), coverage);
     }
     if (mode == 1 || (flags & FLAG_UNLIT) != 0) {
@@ -1981,15 +2066,32 @@ float4 gi_debug_view(Frame* frame, float2 px) {
 float4 prepass_normals_fs(VsOut i, bool front : SV_IsFrontFace, uniform DrawPush push) : SV_Target0 {
     Frame* frame = (Frame*)g_buffers.ptr[push.frame];
     uint4* rows = ((uint4*)g_buffers.ptr[push.materials]) + push.material;
+#ifdef SHAPE_SHADER
+    begin_prepass_shader(frame, push, rows, i);
+#endif
     Closure c = prepass_closure(frame, rows, 0, i, front, push.instances);
     return float4(gi_octa_encode(c.n), c.roughness, 1.0 + distance(frame.eye.xyz, i.world));
 }
 
-// Closure `k` of the material at `rows` for the prepass (masked fragments discarded).
+#ifdef SHAPE_SHADER
+// The prepass's mask test with the material's graph (`mask_alpha`, a local run), then its drives
+// into `g_drives` for `prepass_closure` (which then skips its own test; ADR-0386).
+void begin_prepass_shader(Frame* frame, DrawPush push, uint4* rows, VsOut i) {
+    g_mip_bias = frame.temporal.z;
+    begin_surface(i, push.instances);
+    if ((rows[0].z & FLAG_MASK) != 0 && mask_alpha(frame, push, rows) < asfloat(rows[0].w)) { discard; }
+    begin_shader(frame, push, rows);
+}
+#endif
+
+// Closure `k` of the material at `rows` for the prepass (masked fragments discarded; with a shader
+// graph, by `begin_prepass_shader` before it).
 Closure prepass_closure(Frame* frame, uint4* rows, uint k, VsOut i, bool front, uint instances) {
     g_mip_bias = frame.temporal.z;
     begin_surface(i, instances);
+#ifndef SHAPE_SHADER
     if ((rows[0].z & FLAG_MASK) != 0 && program_alpha(rows, g_at) < asfloat(rows[0].w)) { discard; }
+#endif
     float3 v = normalize(frame.eye.xyz - i.world);
     uint4* r = rows + 1 + rows[0].y + k * CLOSURE_ROWS;
     return load_closure(frame, rows, r, i, front, v, false, closure_features(r, k), k);
@@ -2005,6 +2107,9 @@ struct PrepassLobesOut { float4 normals : SV_Target0; float4 lobes : SV_Target1;
 PrepassLobesOut prepass_lobes_fs(VsOut i, bool front : SV_IsFrontFace, uniform DrawPush push) {
     Frame* frame = (Frame*)g_buffers.ptr[push.frame];
     uint4* rows = ((uint4*)g_buffers.ptr[push.materials]) + push.material;
+#ifdef SHAPE_SHADER
+    begin_prepass_shader(frame, push, rows, i);
+#endif
     Closure c = prepass_closure(frame, rows, 0, i, front, push.instances);
     PrepassLobesOut o;
     o.normals = float4(gi_octa_encode(c.n), c.roughness, 1.0 + distance(frame.eye.xyz, i.world));

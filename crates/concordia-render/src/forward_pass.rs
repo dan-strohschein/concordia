@@ -77,8 +77,10 @@ pub(crate) struct Split {
 /// The camera's prepass (virtual shadow maps mark pages from it; GI techniques read it, M9 9.0b4):
 /// depth only, or with the normals target.
 pub(crate) struct Prepass {
-    /// The depth pipeline and the M1 opaque draws as depth draws (depth only).
+    /// The depth pipeline and the M1 opaque draws as depth draws (depth only); masked ones keep
+    /// their holes through the cut-out pipeline (or their shader graph's).
     pub(crate) pipeline: Pipeline,
+    pub(crate) cutout: Pipeline,
     pub(crate) draws: Vec<ShadowDraw>,
     /// The visible blended M1 draws as depth draws, into their own target (M9 9.8a1).
     pub(crate) translucent: Vec<ShadowDraw>,
@@ -109,9 +111,12 @@ pub(crate) struct PrepassNormals {
 /// What one prepass part draws: depth alone, or depth and the normals targets (the normals and
 /// the lobes target, if drawn).
 enum PrepassPart {
-    Depth(Pipeline, Vec<ShadowDraw>, Vec<BucketDraw>),
+    Depth(DepthPipelines, Vec<ShadowDraw>, Vec<BucketDraw>),
     Normals(NormalsTargets, Vec<Draw>, Vec<BucketDraw>),
 }
+
+/// The depth prepass's pipelines: whole draws, and masked draws' cut-outs.
+type DepthPipelines = (Pipeline, Pipeline);
 
 /// The normals target and the lobes target, if drawn.
 type NormalsTargets = (GraphTexture, Option<GraphTexture>);
@@ -146,6 +151,7 @@ pub(crate) fn add_prepass(
     let usage = TextureUsage::RENDER_TARGET | TextureUsage::SAMPLED | TextureUsage::BINDLESS;
     let Prepass {
         pipeline,
+        cutout,
         draws,
         translucent,
         early,
@@ -189,13 +195,13 @@ pub(crate) fn add_prepass(
             )
         }
         None => (
-            PrepassPart::Depth(pipeline, draws, early),
-            PrepassPart::Depth(pipeline, Vec::new(), late),
+            PrepassPart::Depth((pipeline, cutout), draws, early),
+            PrepassPart::Depth((pipeline, cutout), Vec::new(), late),
             None,
         ),
     };
     add_depth_part(graph, "forward.prepass", depth, true, first);
-    let translucent = add_translucent_depth(graph, size, pipeline, translucent);
+    let translucent = add_translucent_depth(graph, size, (pipeline, cutout), translucent);
     let targets = PrepassTargets {
         depth,
         normals: normals.map(|n| n.0),
@@ -219,7 +225,7 @@ pub(crate) fn add_prepass(
 fn add_translucent_depth(
     graph: &mut RenderGraph,
     size: (NonZeroU32, NonZeroU32),
-    pipeline: Pipeline,
+    pipelines: DepthPipelines,
     draws: Vec<ShadowDraw>,
 ) -> Option<GraphTexture> {
     if draws.is_empty() {
@@ -233,7 +239,7 @@ fn add_translucent_depth(
         usage,
         "prepass_translucent_depth",
     ));
-    let part = PrepassPart::Depth(pipeline, draws, Vec::new());
+    let part = PrepassPart::Depth(pipelines, draws, Vec::new());
     add_depth_part(graph, "forward.prepass_translucent", depth, true, part);
     Some(depth)
 }
@@ -295,12 +301,16 @@ fn add_depth_part(
                 extent: None,
             }));
             match &part {
-                PrepassPart::Depth(pipeline, draws, buckets) => {
-                    if !draws.is_empty() {
-                        ctx.commands.push(Command::SetPipeline(*pipeline));
-                    }
+                PrepassPart::Depth((whole, cutout), draws, buckets) => {
+                    let mut bound = None;
                     for draw in draws {
-                        ctx.commands.push(Command::PushConstants(draw.push.bytes()));
+                        let pipeline = draw.material.map_or(*whole, |m| m.pipeline(*cutout));
+                        if bound != Some(pipeline) {
+                            ctx.commands.push(Command::SetPipeline(pipeline));
+                            bound = Some(pipeline);
+                        }
+                        ctx.commands
+                            .push(Command::PushConstants(draw.bytes(draw.push.cascade)));
                         ctx.commands.push(Command::Draw {
                             vertices: 0..draw.vertices,
                             instances: 0..draw.instances,

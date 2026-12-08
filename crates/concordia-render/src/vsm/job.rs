@@ -445,8 +445,13 @@ pub(crate) struct CasterDraws {
 pub(crate) struct CasterLayer {
     pub(crate) meshlet_bins: Option<super::bin::MeshletBins>,
     pub(crate) unit_bins: Option<super::bin::UnitBins>,
-    /// Per M1 caster draw: its push constants (`VsmPagePush`) and how it is drawn (M10 10.3).
-    pub(crate) m1: Vec<(Vec<u8>, crate::shadow_layer::CasterKind)>,
+    /// Per M1 caster draw: its push constants (`VsmPagePush`), how it is drawn (M10 10.3) and the
+    /// pipeline running its shader graph, if any (ADR-0386).
+    pub(crate) m1: Vec<(
+        Vec<u8>,
+        crate::shadow_layer::CasterKind,
+        Option<concordia_rhi::Pipeline>,
+    )>,
     /// The meshlet pairs' push constants (`MeshletPagePush`).
     pub(crate) meshlet_push: Vec<u8>,
 }
@@ -466,11 +471,11 @@ impl CasterLayer {
         let mut out = Vec::new();
         if let Some(units) = &self.unit_bins {
             let mut bound = None;
-            for (d, (push, kind)) in self.m1.iter().enumerate() {
+            for (d, (push, kind, shaped)) in self.m1.iter().enumerate() {
                 let pipeline = match kind {
                     CasterKind::Opaque => pipelines.m1,
-                    CasterKind::Cutout => pipelines.cutout,
-                    CasterKind::Translucent => pipelines.translucent,
+                    CasterKind::Cutout => shaped.unwrap_or(pipelines.cutout),
+                    CasterKind::Translucent => shaped.unwrap_or(pipelines.translucent),
                 };
                 if bound != Some(pipeline) {
                     out.push(Command::SetPipeline(pipeline));
