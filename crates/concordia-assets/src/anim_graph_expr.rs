@@ -173,3 +173,39 @@ impl Expr {
         check::check(&self.root, params)
     }
 }
+
+/// The parameter names `src` reads, in order, repeats included (text that doesn't tokenize reads
+/// none).
+pub fn parameter_names(src: &str) -> Vec<String> {
+    let chars: Vec<char> = src.chars().collect();
+    lexer::tokenize(&chars)
+        .map(|tokens| {
+            tokens
+                .into_iter()
+                .filter_map(|t| match t.tok {
+                    lexer::Tok::Ident(name) => Some(name),
+                    _ => None,
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// `src` with every read of parameter `from` renamed `to`, the rest of the text untouched.
+pub fn rename_parameter(src: &str, from: &str, to: &str) -> Result<String, ExprError> {
+    let chars: Vec<char> = src.chars().collect();
+    let mut out = String::with_capacity(src.len());
+    let mut at = 0;
+    for token in lexer::tokenize(&chars)? {
+        if let lexer::Tok::Ident(name) = &token.tok
+            && name == from
+        {
+            let start = token.column - 1;
+            out.extend(&chars[at..start]);
+            out.push_str(to);
+            at = start + name.chars().count();
+        }
+    }
+    out.extend(&chars[at..]);
+    Ok(out)
+}

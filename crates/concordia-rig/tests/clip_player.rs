@@ -153,6 +153,7 @@ fn anim() -> AnimLibrary {
             },
         )]),
         root: "walk".into(),
+        layout: Default::default(),
     };
     let bound = BoundGraph::bind(&graph, &skeleton, &mut |_| {
         BoundClip::bind(&walk(), &skeleton)

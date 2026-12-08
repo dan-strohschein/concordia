@@ -3,6 +3,7 @@
 //! reload, and the `asset.import` / `asset.list` Engine API methods (ADR-0044).
 
 mod anim_graph;
+mod anim_graph_edit;
 pub mod anim_graph_expr;
 mod anim_graph_importer;
 mod anim_graph_migrate;
@@ -40,10 +41,11 @@ mod uv_stats;
 mod weld;
 
 pub use anim_graph::{
-    ANIMGRAPH_VERSION, AdvanceMode, AnimGraph, AnimGraphError, AnimNode, CurvePoint, FadeCurve,
-    MixMode, Parameter, StateTransition, SwitchMode, TransitionInput, read_animgraph,
-    write_animgraph,
+    ANIMGRAPH_VERSION, AdvanceMode, AnimGraph, AnimGraphDiagnostic, AnimGraphError, AnimNode,
+    CurvePoint, FadeCurve, MixMode, Parameter, StateTransition, SwitchMode, TransitionInput,
+    read_animgraph, read_animgraph_shape, state_key, write_animgraph, write_animgraph_shape,
 };
+pub use anim_graph_edit::{AnimGraphEdit, GraphEditError, apply_graph_edits};
 pub use anim_graph_importer::AnimGraphImporter;
 pub use builtin::{Builtin, BuiltinAsset};
 pub use cloth::{ClothBinding, ClothRenderer};

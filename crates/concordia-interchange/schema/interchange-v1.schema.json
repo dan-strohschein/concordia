@@ -43,6 +43,24 @@
       "additionalProperties": false,
       "description": "An animation graph: parameters, named nodes and the node whose output is the pose.",
       "properties": {
+        "layout": {
+          "additionalProperties": {
+            "items": false,
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "description": "Editor positions (cosmetic, ADR-0422): a node by its name, a state as `<machine>/<state>`.\nLeft out of the text when empty.",
+          "type": "object"
+        },
         "nodes": {
           "additionalProperties": {
             "$ref": "#/$defs/AnimNode"

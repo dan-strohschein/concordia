@@ -26,6 +26,9 @@ pub struct AnimGraph {
     pub nodes: BTreeMap<String, AnimNode>,
     /// The node whose output is the pose.
     pub root: String,
+    /// Editor positions (cosmetic, ADR-0422): a node by its name, a state as `<machine>/<state>`.
+    /// Left out of the text when empty.
+    pub layout: BTreeMap<String, (f32, f32)>,
 }
 
 impl Default for AnimGraph {
@@ -35,8 +38,14 @@ impl Default for AnimGraph {
             parameters: BTreeMap::new(),
             nodes: BTreeMap::new(),
             root: String::new(),
+            layout: BTreeMap::new(),
         }
     }
+}
+
+/// The layout key of `state` in state machine `machine`.
+pub fn state_key(machine: &str, state: &str) -> String {
+    format!("{machine}/{state}")
 }
 
 /// A graph parameter: its type and default value.
@@ -473,6 +482,52 @@ pub enum AnimGraphError {
     Parse(String),
 }
 
+/// One problem with a graph, as the editor and agents see it (ADR-0422).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct AnimGraphDiagnostic {
+    /// What is wrong.
+    pub message: String,
+    /// The node at fault.
+    pub node: Option<String>,
+    /// The parameter at fault.
+    pub parameter: Option<String>,
+    /// The state machine transition at fault (its index).
+    pub transition: Option<u32>,
+    /// The transition node input at fault (its index).
+    pub input: Option<u32>,
+    /// The 1-based column in the transition's expression.
+    pub column: Option<u32>,
+}
+
+impl From<&AnimGraphError> for AnimGraphDiagnostic {
+    fn from(e: &AnimGraphError) -> Self {
+        let mut d = Self {
+            message: e.to_string(),
+            node: e.node().map(str::to_owned),
+            parameter: None,
+            transition: None,
+            input: None,
+            column: None,
+        };
+        match e {
+            AnimGraphError::Transition { index, .. } => d.transition = Some(count(*index)),
+            AnimGraphError::Expression { index, column, .. } => {
+                d.transition = Some(count(*index));
+                d.column = Some(count(*column));
+            }
+            AnimGraphError::Input { index, .. } => d.input = Some(count(*index)),
+            AnimGraphError::Parameter { parameter, .. } => d.parameter = Some(parameter.clone()),
+            _ => {}
+        }
+        d
+    }
+}
+
+/// An index as a reflected count (graphs never hold 2³² of anything).
+fn count(i: usize) -> u32 {
+    u32::try_from(i).unwrap_or(u32::MAX)
+}
+
 impl AnimGraphError {
     /// The node at fault (node, transition, expression and cycle errors).
     pub fn node(&self) -> Option<&str> {
@@ -488,51 +543,68 @@ impl AnimGraphError {
 }
 
 impl AnimGraph {
-    /// Checks names, references, parameter types, cycles, parents, reachability and values.
+    /// Checks names, references, parameter types, cycles, parents, reachability and values
+    /// (the first of [`Self::diagnostics`]).
     pub fn validate(&self) -> Result<(), AnimGraphError> {
-        self.check_parameters()?;
-        for name in self.nodes.keys() {
-            check_name(name).map_err(|reason| node_error(name, reason))?;
+        match self.diagnostics().into_iter().next() {
+            Some(first) => Err(first),
+            None => Ok(()),
         }
-        if !self.nodes.contains_key(&self.root) {
+    }
+
+    /// Every problem, in [`Self::validate`]'s order (empty: the graph is valid).
+    pub fn diagnostics(&self) -> Vec<AnimGraphError> {
+        let mut out = self.check_parameters();
+        for name in self.nodes.keys() {
+            if let Err(reason) = check_name(name) {
+                out.push(node_error(name, reason));
+            }
+        }
+        let rooted = self.nodes.contains_key(&self.root);
+        if !rooted {
             let known = self.nodes.keys().cloned().collect::<Vec<_>>().join(", ");
-            return Err(AnimGraphError::MissingRoot {
+            out.push(AnimGraphError::MissingRoot {
                 root: self.root.clone(),
                 known,
             });
         }
         for (name, node) in &self.nodes {
             if let AnimNode::Transition { inputs, .. } = node {
-                self.check_inputs(name, inputs)?;
+                out.extend(self.check_inputs(name, inputs));
+                continue;
             }
             for child in node.children() {
                 if !self.nodes.contains_key(child) {
-                    return Err(node_error(
-                        name,
-                        format!("plays {child:?}, which doesn't exist"),
-                    ));
+                    out.push(node_error(name, missing_child(child)));
                 }
             }
         }
-        self.check_acyclic()?;
-        self.check_parents()?;
-        let reachable = self.reachable();
-        if let Some(node) = self.nodes.keys().find(|n| !reachable.contains(n.as_str())) {
-            return Err(node_error(
-                node,
-                format!("is not reachable from the root {:?}", self.root),
-            ));
+        out.extend(self.check_acyclic().err());
+        out.extend(self.check_parents());
+        if rooted {
+            let reachable = self.reachable();
+            for node in self
+                .nodes
+                .keys()
+                .filter(|n| !reachable.contains(n.as_str()))
+            {
+                out.push(node_error(
+                    node,
+                    format!("is not reachable from the root {:?}", self.root),
+                ));
+            }
         }
         if self.version != ANIMGRAPH_VERSION {
-            return Err(AnimGraphError::Parse(format!(
+            out.push(AnimGraphError::Parse(format!(
                 "graphs in memory are version {ANIMGRAPH_VERSION}, not {}; read_animgraph \
                  migrates older text",
                 self.version
             )));
         }
-        self.nodes
-            .iter()
-            .try_for_each(|(name, node)| self.check_node(name, node))
+        for (name, node) in &self.nodes {
+            self.check_node(name, node, &mut out);
+        }
+        out
     }
 
     /// The node named `name`.
@@ -567,20 +639,22 @@ impl AnimGraph {
         seen
     }
 
-    fn check_parameters(&self) -> Result<(), AnimGraphError> {
+    fn check_parameters(&self) -> Vec<AnimGraphError> {
+        let mut out = Vec::new();
         for (name, p) in &self.parameters {
             let fail = |reason: String| AnimGraphError::Parameter {
                 parameter: name.clone(),
                 reason,
             };
-            check_name(name).map_err(fail)?;
-            if let Parameter::Float(v) = p
+            if let Err(reason) = check_name(name) {
+                out.push(fail(reason));
+            } else if let Parameter::Float(v) = p
                 && !v.is_finite()
             {
-                return Err(fail(format!("default {v} is not finite")));
+                out.push(fail(format!("default {v} is not finite")));
             }
         }
-        Ok(())
+        out
     }
 
     fn check_acyclic(&self) -> Result<(), AnimGraphError> {
@@ -617,22 +691,23 @@ impl AnimGraph {
     }
 
     /// Each node is played by at most one other (node playback is kept per node).
-    fn check_parents(&self) -> Result<(), AnimGraphError> {
+    fn check_parents(&self) -> Vec<AnimGraphError> {
+        let mut out = Vec::new();
         let mut parents: BTreeMap<&str, &str> = BTreeMap::new();
         for (name, node) in &self.nodes {
             for child in node.children() {
                 if let Some(first) = parents.insert(child, name) {
-                    return Err(node_error(
+                    out.push(node_error(
                         child,
                         format!("is played by both {first:?} and {name:?}; give each its own node"),
                     ));
                 }
             }
         }
-        Ok(())
+        out
     }
 
-    fn check_node(&self, name: &str, node: &AnimNode) -> Result<(), AnimGraphError> {
+    fn check_node(&self, name: &str, node: &AnimNode, out: &mut Vec<AnimGraphError>) {
         match node {
             AnimNode::StateMachine {
                 states,
@@ -641,14 +716,18 @@ impl AnimGraph {
                 max_transitions_per_tick,
             } => {
                 if *max_transitions_per_tick == 0 {
-                    return Err(node_error(
+                    out.push(node_error(
                         name,
                         "max_transitions_per_tick 0 must be at least 1",
                     ));
                 }
-                self.check_machine(name, states, start, transitions)
+                self.check_machine(name, states, start, transitions, out);
             }
-            _ => self.check_simple(node).map_err(|r| node_error(name, r)),
+            _ => {
+                if let Err(reason) = self.check_simple(node) {
+                    out.push(node_error(name, reason));
+                }
+            }
         }
     }
 
@@ -723,7 +802,8 @@ impl AnimGraph {
     }
 
     /// Each input of transition node `node` plays a node that exists, and no other input's.
-    fn check_inputs(&self, node: &str, inputs: &[TransitionInput]) -> Result<(), AnimGraphError> {
+    fn check_inputs(&self, node: &str, inputs: &[TransitionInput]) -> Vec<AnimGraphError> {
+        let mut out = Vec::new();
         for (index, input) in inputs.iter().enumerate() {
             let fail = |reason: String| AnimGraphError::Input {
                 node: node.to_owned(),
@@ -731,16 +811,15 @@ impl AnimGraph {
                 reason,
             };
             if !self.nodes.contains_key(&input.node) {
-                return Err(fail(format!("plays {:?}, which doesn't exist", input.node)));
-            }
-            if let Some(first) = inputs[..index].iter().position(|i| i.node == input.node) {
-                return Err(fail(format!(
+                out.push(fail(missing_child(&input.node)));
+            } else if let Some(first) = inputs[..index].iter().position(|i| i.node == input.node) {
+                out.push(fail(format!(
                     "plays {:?}, as input {first} does; give each input its own node",
                     input.node
                 )));
             }
         }
-        Ok(())
+        out
     }
 
     fn check_blend_n(&self, inputs: &[String], weights: &[String]) -> Result<(), String> {
@@ -766,38 +845,45 @@ impl AnimGraph {
         states: &BTreeMap<String, String>,
         start: &str,
         transitions: &[StateTransition],
-    ) -> Result<(), AnimGraphError> {
+        out: &mut Vec<AnimGraphError>,
+    ) {
         for name in states.keys() {
-            check_name(name).map_err(|r| node_error(node, format!("state {r}")))?;
+            if let Err(r) = check_name(name) {
+                out.push(node_error(node, format!("state {r}")));
+            }
         }
-        if !states.contains_key(start) {
-            return Err(node_error(
+        let started = states.contains_key(start);
+        if !started {
+            out.push(node_error(
                 node,
                 format!("start state {start:?} is not one of its states"),
             ));
         }
         for (index, t) in transitions.iter().enumerate() {
-            self.check_transition(states, t)
-                .map_err(|reason| AnimGraphError::Transition {
+            if let Err(reason) = self.check_transition(states, t) {
+                out.push(AnimGraphError::Transition {
                     node: node.to_owned(),
                     index,
                     reason,
-                })?;
-            t.checked_expression(&self.parameters)
-                .map_err(|e| AnimGraphError::Expression {
+                });
+            }
+            if let Err(e) = t.checked_expression(&self.parameters) {
+                out.push(AnimGraphError::Expression {
                     node: node.to_owned(),
                     index,
                     column: e.column,
                     reason: e.message,
-                })?;
+                });
+            }
         }
-        let reachable = reachable_states(start, transitions);
-        match states.keys().find(|s| !reachable.contains(s.as_str())) {
-            Some(lonely) => Err(node_error(
-                node,
-                format!("state {lonely:?} is not reachable from the start {start:?}"),
-            )),
-            None => Ok(()),
+        if started {
+            let reachable = reachable_states(start, transitions);
+            for lonely in states.keys().filter(|s| !reachable.contains(s.as_str())) {
+                out.push(node_error(
+                    node,
+                    format!("state {lonely:?} is not reachable from the start {start:?}"),
+                ));
+            }
         }
     }
 
@@ -895,6 +981,15 @@ fn reachable_states<'a>(start: &'a str, transitions: &'a [StateTransition]) -> B
     seen
 }
 
+/// A node plays `child`, which doesn't exist (an empty name is an unplugged pin).
+fn missing_child(child: &str) -> String {
+    if child.is_empty() {
+        "has an input that plays nothing; connect a node to it".to_owned()
+    } else {
+        format!("plays {child:?}, which doesn't exist")
+    }
+}
+
 fn node_error(node: &str, reason: impl Into<String>) -> AnimGraphError {
     AnimGraphError::Node {
         node: node.to_owned(),
@@ -902,7 +997,7 @@ fn node_error(node: &str, reason: impl Into<String>) -> AnimGraphError {
     }
 }
 
-fn check_name(name: &str) -> Result<(), String> {
+pub(crate) fn check_name(name: &str) -> Result<(), String> {
     let ok = !name.is_empty()
         && name
             .chars()
@@ -972,19 +1067,7 @@ fn check_curve(field: &str, curve: &FadeCurve) -> Result<(), String> {
 
 /// Reads and validates `.animgraph.ron` text; version 1 text is migrated to version 2.
 pub fn read_animgraph(text: &str) -> Result<AnimGraph, AnimGraphError> {
-    let parse = |e: concordia_scene::SceneError| AnimGraphError::Parse(e.to_string());
-    let graph = match crate::anim_graph_migrate::text_version(text).map_err(parse)? {
-        None | Some(1) => crate::anim_graph_migrate::read_v1(text)?,
-        Some(v) if v == u64::from(ANIMGRAPH_VERSION) => {
-            concordia_scene::read_document::<AnimGraph>(text).map_err(parse)?
-        }
-        Some(other) => {
-            return Err(AnimGraphError::Parse(format!(
-                "version {other} is not supported; this build reads versions 1 and \
-                 {ANIMGRAPH_VERSION}"
-            )));
-        }
-    };
+    let graph = read_animgraph_shape(text)?;
     graph.validate()?;
     Ok(graph)
 }
@@ -992,5 +1075,35 @@ pub fn read_animgraph(text: &str) -> Result<AnimGraph, AnimGraphError> {
 /// Writes a graph as canonical `.animgraph.ron` text (always version 2).
 pub fn write_animgraph(graph: &AnimGraph) -> Result<String, AnimGraphError> {
     graph.validate()?;
-    concordia_scene::write_document(graph).map_err(|e| AnimGraphError::Parse(e.to_string()))
+    write_animgraph_shape(graph)
+}
+
+/// Reads `.animgraph.ron` text without validating it (a graph being built; version 1 migrates):
+/// only text that isn't a graph at all fails. [`AnimGraph::diagnostics`] says what's wrong.
+pub fn read_animgraph_shape(text: &str) -> Result<AnimGraph, AnimGraphError> {
+    let parse = |e: concordia_scene::SceneError| AnimGraphError::Parse(e.to_string());
+    match crate::anim_graph_migrate::text_version(text).map_err(parse)? {
+        None | Some(1) => crate::anim_graph_migrate::read_v1(text),
+        Some(v) if v == u64::from(ANIMGRAPH_VERSION) => {
+            concordia_scene::read_document::<AnimGraph>(text).map_err(parse)
+        }
+        Some(other) => Err(AnimGraphError::Parse(format!(
+            "version {other} is not supported; this build reads versions 1 and \
+             {ANIMGRAPH_VERSION}"
+        ))),
+    }
+}
+
+/// Writes a graph as canonical text whether or not it validates (an empty layout is left out).
+pub fn write_animgraph_shape(graph: &AnimGraph) -> Result<String, AnimGraphError> {
+    concordia_scene::write_document_with(graph, |json| {
+        if let Some(map) = json.as_object_mut()
+            && map
+                .get("layout")
+                .is_some_and(|l| l.as_object().is_some_and(|o| o.is_empty()))
+        {
+            map.remove("layout");
+        }
+    })
+    .map_err(|e| AnimGraphError::Parse(e.to_string()))
 }

@@ -85,6 +85,7 @@ fn graph(parameters: &[(&str, Parameter)], nodes: Vec<(&str, AnimNode)>, root: &
             .collect(),
         nodes: nodes.into_iter().map(|(n, d)| (n.to_owned(), d)).collect(),
         root: root.to_owned(),
+        layout: Default::default(),
     }
 }
 
