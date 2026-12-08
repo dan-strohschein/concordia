@@ -769,6 +769,8 @@ dependencies = [
  "concordia-cluster",
  "concordia-command",
  "concordia-core",
+ "concordia-graph",
+ "concordia-material-graph",
  "concordia-reflect",
  "concordia-scene",
  "concordia-terra",
@@ -1191,6 +1193,20 @@ version = "0.0.0"
 dependencies = [
  "concordia-assets",
  "concordia-core",
+ "concordia-graph",
+ "concordia-material-graph",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "concordia-material-graph"
+version = "0.0.0"
+dependencies = [
+ "blake3",
+ "concordia-graph",
+ "concordia-reflect",
+ "serde",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 
@@ -1223,6 +1239,7 @@ dependencies = [
  "concordia-command",
  "concordia-core",
  "concordia-material",
+ "concordia-material-graph",
  "concordia-reflect",
  "concordia-render-types",
  "concordia-rhi",
@@ -1324,6 +1341,7 @@ version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
  "bitflags 2.13.2",
+ "blake3",
  "concordia-anim",
  "concordia-api",
  "concordia-assets",
@@ -1333,6 +1351,7 @@ dependencies = [
  "concordia-core",
  "concordia-input",
  "concordia-material",
+ "concordia-material-graph",
  "concordia-photon",
  "concordia-reflect",
  "concordia-render-types",

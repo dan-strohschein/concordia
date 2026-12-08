@@ -25,7 +25,8 @@ pub struct CasterState {
 pub struct CasterInput {
     /// Sphere and shape.
     pub state: CasterState,
-    /// Skinned casters are always dynamic.
+    /// Skinned casters (and those whose shader graph redraws them every frame, ADR-0386) are
+    /// always dynamic.
     pub skinned: bool,
     /// `MeshRenderer.mobility`.
     pub hint: Mobility,

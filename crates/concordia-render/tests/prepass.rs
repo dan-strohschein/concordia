@@ -133,3 +133,189 @@ fn the_prepass_normals_view_shows_the_target() {
         "{differing} pixels differ"
     );
 }
+
+/// A masked screen (alpha 0 or 1 in a 2 × 2 checker, cutoff 0.5), as a texture or a shader graph
+/// driving its alpha (ADR-0386); the graph also drives its roughness to 0.15.
+fn checker_screen(s: &mut Scene, graph: bool) -> concordia_assets::AssetRef {
+    let mut m = match graph {
+        true => concordia_assets::read_material(
+            r#"(
+            nodes: { "surface": Slab((base_color: (0.6, 0.5, 0.4, 1.0), roughness: 0.8)) },
+            root: "surface",
+            alpha_mode: Mask(cutoff: 0.5),
+            shader: (
+                nodes: { "cells": (op: "pattern.checker", inputs: {"scale": Value(Float(2.0))}) },
+                drives: {
+                    "surface.base_color": Link("cells", "out"),
+                    "surface.roughness": Value(Float(0.15)),
+                },
+            ),
+        )"#,
+        )
+        .unwrap(),
+        false => {
+            let texels: Vec<u8> = (0..8 * 8)
+                .flat_map(|i| {
+                    let (x, y) = (i % 8, i / 8);
+                    [255, 255, 255, if (x < 4) != (y < 4) { 255 } else { 0 }]
+                })
+                .collect();
+            let t = s.assets.insert_texture(
+                "checker",
+                concordia_assets::TextureData {
+                    width: 8,
+                    height: 8,
+                    format: concordia_assets::TextureFormat::Rgba8Srgb,
+                    mips: vec![texels],
+                },
+            );
+            concordia_assets::Material {
+                alpha_mode: concordia_assets::AlphaMode::Mask { cutoff: 0.5 },
+                ..concordia_assets::Material::from_slab(concordia_assets::Slab {
+                    base_color: [0.6, 0.5, 0.4, 1.0],
+                    base_color_texture: Some(t),
+                    roughness: 0.8,
+                    ..Default::default()
+                })
+            }
+        }
+    };
+    m.double_sided = true;
+    s.material(
+        if graph {
+            "graph screen"
+        } else {
+            "texture screen"
+        },
+        m,
+    )
+}
+
+/// A ground and, facing the camera in front of it, a 4 m masked `screen`.
+fn screen_scene(graph: bool) -> Scene {
+    let mut s = Scene::new();
+    let ground = s.material(
+        "ground",
+        M1 {
+            base_color: [0.6, 0.5, 0.4, 1.0],
+            roughness: 0.9,
+            ..M1::default()
+        },
+    );
+    s.mesh(
+        "plane",
+        ground,
+        Vec3::ZERO,
+        Quat::IDENTITY,
+        Vec3::splat(30.0),
+    );
+    let screen = checker_screen(&mut s, graph);
+    s.mesh(
+        "plane",
+        screen,
+        Vec3::new(0.0, 1.5, 0.0),
+        Quat::from_rotation_arc(Vec3::Y, Vec3::Z),
+        Vec3::splat(4.0),
+    );
+    s.sun(Vec3::new(-0.3, -1.0, -0.4), 20_000.0);
+    s.camera(
+        Vec3::new(0.0, 3.0, 6.0),
+        Vec3::new(0.0, 1.0, 0.0),
+        Camera {
+            msaa: Msaa::Off,
+            ..Camera::reference()
+        },
+    );
+    s
+}
+
+/// The prepass cuts a shader graph's holes where forward does (the ground shows through, its
+/// normals in the target) and takes the graph's roughness (ADR-0386).
+#[test]
+fn the_prepass_agrees_with_forward_on_a_graph_masked_surface() {
+    let Some(mut r) = renderer() else { return };
+    let mut s = screen_scene(true);
+    let normals = s.render_mode(&mut r, W, H, ViewMode::normals);
+    let roughness = s.render_mode(&mut r, W, H, ViewMode::roughness_metallic);
+    let target = prepass(&mut r, &mut s);
+    common::prepass::assert_normals_match(&target, &normals, 1.0, 0.99);
+    common::prepass::assert_roughness_matches(&target, &roughness, 0.99);
+}
+
+/// Meshlet balls seen only through a masked screen's holes, with virtual shadow maps (the depth
+/// prepass feeds the HZB): occlusion culling keeps them, as with it off, whether a texture or a
+/// shader graph cuts the holes (ADR-0386).
+#[test]
+fn the_depth_prepass_leaves_holes_where_forward_discards() {
+    for mut r in common::meshlet_renderers() {
+        r.set_shadows(concordia_render::vsm::ShadowTechnique::vsm);
+        for graph in [false, true] {
+            let mut s = screen_scene(graph);
+            let ball = s.assets.insert_mesh(
+                "ball",
+                common::with_meshlets(concordia_assets::shapes::sphere(0.5, 48, 24)),
+            );
+            let stone = s.material(
+                "stone",
+                M1 {
+                    base_color: [0.9, 0.2, 0.1, 1.0],
+                    roughness: 0.5,
+                    ..M1::default()
+                },
+            );
+            for i in 0..5 {
+                let id = s.entity(
+                    Vec3::new(-1.6 + 0.8 * i as f32, 1.5, -1.5),
+                    Quat::IDENTITY,
+                    Vec3::ONE,
+                );
+                s.world
+                    .insert(
+                        id,
+                        concordia_assets::MeshRenderer {
+                            mesh: ball.clone(),
+                            material: stone.clone(),
+                            cast_shadows: false,
+                            ..Default::default()
+                        },
+                    )
+                    .unwrap();
+            }
+            let sun = s
+                .world
+                .entity_ids_sorted()
+                .into_iter()
+                .find(|&e| {
+                    s.world
+                        .get::<concordia_render::DirectionalLight>(e)
+                        .is_some()
+                })
+                .unwrap();
+            let mut light = s
+                .world
+                .get::<concordia_render::DirectionalLight>(sun)
+                .unwrap()
+                .clone();
+            light.shadows = Some(Default::default());
+            s.world.insert(sun, light).unwrap();
+            r.set_culling(concordia_render::Culling {
+                occlusion: false,
+                ..Default::default()
+            });
+            let off = s.render(&mut r, W, H);
+            if r.stats().shadows.technique != concordia_render::vsm::ShadowTechnique::vsm {
+                println!("skipped: no virtual shadow maps on this device");
+                return;
+            }
+            r.set_culling(concordia_render::Culling::default());
+            for frame in 0..2 {
+                let on = s.render(&mut r, W, H);
+                let lost = common::differing(&off, &on, 8);
+                assert!(
+                    lost < 10,
+                    "graph {graph}, frame {frame}: {lost} pixels differ with occlusion on"
+                );
+            }
+        }
+    }
+}

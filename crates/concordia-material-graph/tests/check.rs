@@ -190,3 +190,43 @@ fn the_shape_ignores_values_but_not_wiring() {
     assert_eq!(at(1.0, "noise.fbm"), at(9.0, "noise.fbm"));
     assert_ne!(at(1.0, "noise.fbm"), at(1.0, "noise.value"));
 }
+
+/// Drives reaching the time, the camera or the view change from frame to frame on a still
+/// surface (cached shadows redraw them); the rest do not.
+#[test]
+fn per_frame_drives_are_those_reaching_the_time_camera_or_view() {
+    let g = graph(
+        &[
+            ("pan", node("uv.pan", &[])),
+            (
+                "cells",
+                node("pattern.checker", &[("uv", link("pan", "out"))]),
+            ),
+            ("rim", node("view.fresnel", &[])),
+            ("n", node("noise.value", &[])),
+            ("pulse", node("input.time_sine", &[])),
+        ],
+        &[
+            ("blend.mix", f(0.5)),
+            ("surface.base_color", link("cells", "out")),
+            ("surface.emissive", link("pulse", "out")),
+            ("surface.metallic", link("n", "out")),
+            ("surface.roughness", link("rim", "out")),
+        ],
+    );
+    let p = compile(&g);
+    let targets: Vec<&str> = p.drives().iter().map(|d| d.target.as_str()).collect();
+    assert_eq!(
+        targets,
+        [
+            "blend.mix",
+            "surface.base_color",
+            "surface.emissive",
+            "surface.metallic",
+            "surface.roughness"
+        ]
+    );
+    let per_frame: Vec<bool> = (0..5).map(|d| p.per_frame(d)).collect();
+    assert_eq!(per_frame, [false, true, true, false, true]);
+    assert!(!p.per_frame(5), "no such drive");
+}

@@ -344,58 +344,71 @@ fn tinted_glass_casts_a_coloured_shadow_matching_the_path_tracer() {
     }
 }
 
+/// A masked panel whose base texture is a 2 × 2 checker of alpha 0 and 1 (cutoff 0.5): solid in
+/// two diagonal quadrants.
+fn checker_panel(s: &mut Scene) -> Material {
+    let texels: Vec<u8> = (0..8 * 8)
+        .flat_map(|i| {
+            let (x, y) = (i % 8, i / 8);
+            let solid = (x < 4) != (y < 4);
+            [255, 255, 255, if solid { 255 } else { 0 }]
+        })
+        .collect();
+    let t = s.assets.insert_texture(
+        "checker",
+        TextureData {
+            width: 8,
+            height: 8,
+            format: TextureFormat::Rgba8Srgb,
+            mips: vec![texels],
+        },
+    );
+    let mut m = Material::from_slab(Slab {
+        base_color: [0.7, 0.7, 0.7, 1.0],
+        base_color_texture: Some(t),
+        roughness: 0.8,
+        ..Slab::default()
+    });
+    m.alpha_mode = AlphaMode::Mask { cutoff: 0.5 };
+    m.double_sided = true;
+    m
+}
+
+/// The floor with `panel` (made in the scene) at height 2 over the origin, at sim time `time`.
+fn panel_scene(panel: &dyn Fn(&mut Scene) -> Material, time: f64) -> Scene {
+    let mut s = floor_scene(&[], true);
+    let m = panel(&mut s);
+    let m = s.material("cutout", m);
+    s.mesh(
+        "plane",
+        m,
+        Vec3::new(0.0, 2.0, 0.0),
+        Quat::IDENTITY,
+        Vec3::splat(1.6),
+    );
+    s.world.insert_resource(concordia_terra::SimClock {
+        time,
+        ..concordia_terra::SimClock::new(concordia_core::time::TickRate::HZ_60)
+    });
+    s
+}
+
+/// The panel's quadrants' shadows on the floor: centres ±0.4 m from the shadow's centre, about
+/// 10 px, in the order (−,−), (+,+), (−,+), (+,−) (diagonal pairs).
+const QUADRANTS: [(i32, i32); 4] = [(-1, -1), (1, 1), (-1, 1), (1, -1)];
+
+fn quadrant((dx, dy): (i32, i32)) -> (u32, u32, u32, u32) {
+    let (cx, cy) = ((64 + dx * 10) as u32, (64 + dy * 10) as u32);
+    (cx - 3, cy - 3, cx + 3, cy + 3)
+}
+
 /// A masked panel whose texture is cut out in two diagonal quadrants (a 2 × 2 checker of alpha 0
 /// and 1, cutoff 0.5) shadows the floor only under its solid quadrants.
 #[test]
 fn alpha_cutout_casters_shadow_their_cutout() {
-    let checker = |s: &mut Scene| {
-        let texels: Vec<u8> = (0..8 * 8)
-            .flat_map(|i| {
-                let (x, y) = (i % 8, i / 8);
-                let solid = (x < 4) != (y < 4);
-                [255, 255, 255, if solid { 255 } else { 0 }]
-            })
-            .collect();
-        let t = s.assets.insert_texture(
-            "checker",
-            TextureData {
-                width: 8,
-                height: 8,
-                format: TextureFormat::Rgba8Srgb,
-                mips: vec![texels],
-            },
-        );
-        let mut m = Material::from_slab(Slab {
-            base_color: [0.7, 0.7, 0.7, 1.0],
-            base_color_texture: Some(t),
-            roughness: 0.8,
-            ..Slab::default()
-        });
-        m.alpha_mode = AlphaMode::Mask { cutoff: 0.5 };
-        m.double_sided = true;
-        m
-    };
-    let make = || {
-        let mut s = floor_scene(&[], true);
-        let m = checker(&mut s);
-        let m = s.material("cutout", m);
-        s.mesh(
-            "plane",
-            m,
-            Vec3::new(0.0, 2.0, 0.0),
-            Quat::IDENTITY,
-            Vec3::splat(1.6),
-        );
-        s
-    };
-    // The quadrants' centres: ±0.4 m from the shadow's centre, about 10 px.
-    let quadrant = |dx: i32, dy: i32| {
-        let (cx, cy) = ((64 + dx * 10) as u32, (64 + dy * 10) as u32);
-        (cx - 3, cy - 3, cx + 3, cy + 3)
-    };
+    let make = || panel_scene(&checker_panel, 0.0);
     for (technique, mut r) in renderers() {
-        let q = [(-1, -1), (1, 1), (-1, 1), (1, -1)]
-            .map(|(dx, dy)| through(technique, &mut r, &make, quadrant(dx, dy)).y);
+        let q = QUADRANTS.map(|d| through(technique, &mut r, &make, quadrant(d)).y);
         eprintln!("{technique:?}: quadrants (diagonal pairs) {q:?}");
         let (a, b) = ((q[0], q[1]), (q[2], q[3]));
         let lit = |p: (f32, f32)| p.0 > 0.95 && p.1 > 0.95;
@@ -404,6 +417,149 @@ fn alpha_cutout_casters_shadow_their_cutout() {
             (lit(a) && dark(b)) || (dark(a) && lit(b)),
             "{technique:?}: one diagonal lit, the other shadowed: {q:?}"
         );
+    }
+}
+
+/// A masked slab cut by a shader graph (ADR-0386): a 2 × 2 checker on its UVs drives its base
+/// colour (alpha 0 or 1), panned along U by `speed` UV per second of sim time.
+fn graph_panel(speed: f32) -> Material {
+    let mut m = concordia_assets::read_material(&format!(
+        r#"(
+        nodes: {{ "surface": Slab((roughness: 0.8)) }},
+        root: "surface",
+        alpha_mode: Mask(cutoff: 0.5),
+        double_sided: true,
+        shader: (
+            nodes: {{
+                "pan": (op: "uv.pan", inputs: {{"speed": Value(Vec2(({speed:?}, 0.0)))}}),
+                "cells": (op: "pattern.checker", inputs: {{"uv": Link("pan", "out"), "scale": Value(Float(2.0))}}),
+            }},
+            drives: {{ "surface.base_color": Link("cells", "out") }},
+        ),
+    )"#
+    ))
+    .unwrap();
+    m.double_sided = true;
+    m
+}
+
+/// The light `make`'s panel lets through to each quadrant (`QUADRANTS`, green), rendered in
+/// order on one renderer (cached shadows kept between frames) over one unshadowed image.
+fn quadrants_over_frames(
+    technique: ShadowTechnique,
+    r: &mut Renderer,
+    frames: Vec<Scene>,
+) -> Vec<[f32; 4]> {
+    let open = without_panel_shadows(panel_scene(&|_| graph_panel(0.0), 0.0)).render(r, SIZE, SIZE);
+    frames
+        .into_iter()
+        .map(|mut s| {
+            let shadowed = s.render(r, SIZE, SIZE);
+            assert_eq!(r.stats().shadows.technique, technique, "the technique ran");
+            QUADRANTS.map(|d| mean(&shadowed, quadrant(d)).y / mean(&open, quadrant(d)).y)
+        })
+        .collect()
+}
+
+/// Asserts each quadrant of `got` within 0.05 of `want`'s.
+fn assert_quadrants(what: &str, got: [f32; 4], want: [f32; 4]) {
+    eprintln!("{what}: {got:?} (want {want:?})");
+    let off = got.iter().zip(&want).any(|(g, w)| (g - w).abs() > 0.05);
+    assert!(!off, "{what}: {got:?}, want {want:?}");
+}
+
+/// A shader graph's cut-out (a checker driving alpha) shadows the floor exactly as the same
+/// checker in a texture does: the caster passes run the graph's mask (VSM and CSM; ADR-0386).
+#[test]
+fn shader_graph_cutouts_shadow_their_holes() {
+    for (technique, mut r) in renderers() {
+        let texture = QUADRANTS.map(|d| {
+            through(
+                technique,
+                &mut r,
+                &|| panel_scene(&checker_panel, 0.0),
+                quadrant(d),
+            )
+            .y
+        });
+        let graph = QUADRANTS.map(|d| {
+            through(
+                technique,
+                &mut r,
+                &|| panel_scene(&|_| graph_panel(0.0), 0.0),
+                quadrant(d),
+            )
+            .y
+        });
+        assert_quadrants(&format!("{technique:?} graph"), graph, texture);
+    }
+}
+
+/// A cut-out panned by the sim time moves its shadow: one cell (half the panel) after a second at
+/// 0.5 UV/s, back after two, frame after frame on one renderer (VSM's cached pages and CSM's
+/// kept maps redraw it; ADR-0386).
+#[test]
+fn a_time_driven_cutout_moves_its_shadow() {
+    for (technique, mut r) in renderers() {
+        let still = QUADRANTS.map(|d| {
+            through(
+                technique,
+                &mut r,
+                &|| panel_scene(&checker_panel, 0.0),
+                quadrant(d),
+            )
+            .y
+        });
+        let swapped = [still[2], still[3], still[0], still[1]];
+        let frames: Vec<Scene> = [0.0, 1.0, 1.0, 2.0]
+            .iter()
+            .map(|&t| panel_scene(&|_| graph_panel(0.5), t))
+            .collect();
+        let got = quadrants_over_frames(technique, &mut r, frames);
+        for (t, (got, want)) in [0.0, 1.0, 1.0, 2.0]
+            .iter()
+            .zip(got.into_iter().zip([still, swapped, swapped, still]))
+        {
+            assert_quadrants(&format!("{technique:?} at {t} s"), got, want);
+        }
+    }
+}
+
+/// A blended panel whose graph drives its colour and alpha casts the shadow of the same colour
+/// and alpha as factors: the blended casters' layer runs the graph's tint (VSM and CSM).
+#[test]
+fn driven_glass_tints_its_shadow_like_its_factors() {
+    let driven = || {
+        let mut m = concordia_assets::read_material(
+            r#"(
+            nodes: { "surface": Slab((roughness: 0.8)) },
+            root: "surface",
+            alpha_mode: Blend,
+            double_sided: true,
+            shader: (
+                nodes: { "c": (op: "const.color", inputs: {"value": Value(Vec4((1.0, 0.3, 0.2, 0.4)))}) },
+                drives: { "surface.base_color": Link("c", "out") },
+            ),
+        )"#,
+        )
+        .unwrap();
+        m.double_sided = true;
+        m
+    };
+    for (technique, mut r) in renderers() {
+        let factors = through(
+            technique,
+            &mut r,
+            &|| floor_scene(&[(2.0, 0.0, glass([1.0, 0.3, 0.2], 0.4))], true),
+            INSIDE,
+        );
+        let graph = through(
+            technique,
+            &mut r,
+            &|| floor_scene(&[(2.0, 0.0, driven())], true),
+            INSIDE,
+        );
+        assert_close(&format!("{technique:?} driven glass"), graph, factors, 0.02);
     }
 }
 

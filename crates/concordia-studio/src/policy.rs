@@ -229,6 +229,14 @@ impl Policy {
                  is a human's decision (ADR-0141); ask a human to run it"
             ));
         }
+        if disguises_concordia_plugin(command) {
+            return Decision::Deny(
+                "`concordia plugin` commands must be plain words, with no quoting, escapes, \
+                 expansion, chaining or piping into a shell (ADR-0141); `approve`, `grant` and \
+                 `revoke` are for humans only"
+                    .into(),
+            );
+        }
         let Some((name, policy)) = role.and_then(|r| self.roles.get(r).map(|p| (r, p))) else {
             return Decision::Deny(
                 "agents outside the Studio team may not run shell commands".into(),
@@ -324,21 +332,68 @@ fn path_glob(pattern: &str) -> Option<GlobMatcher> {
 pub const HUMAN_ONLY_PLUGIN_VERBS: [&str; 3] = ["approve", "grant", "revoke"];
 
 /// The human-only verb `command` runs (`plugin approve|grant|revoke` anywhere in it, however
-/// the binary is reached: a path, `cargo run -- …`, after `&&` or in `$(…)`), if any.
+/// the binary is reached: a path, `cargo run -- …`, after `&&`, in `$(…)`, or split by quotes
+/// and backslashes the shell removes), if any.
 pub fn human_only_plugin_verb(command: &str) -> Option<&'static str> {
-    let words: Vec<&str> = command
-        .split(|c: char| c.is_whitespace() || ";&|()`$'\"<>{}".contains(c))
-        .filter(|w| !w.is_empty())
-        .collect();
-    words.windows(2).find_map(|pair| match pair {
-        ["plugin", verb] => HUMAN_ONLY_PLUGIN_VERBS.into_iter().find(|v| v == verb),
-        _ => None,
-    })
+    let words = shell_words(command);
+    words
+        .windows(2)
+        .filter(|pair| pair[0] == "plugin")
+        .find_map(|pair| HUMAN_ONLY_PLUGIN_VERBS.into_iter().find(|v| pair[1] == *v))
 }
 
-/// Shell patterns: `*` matches anything, including spaces and slashes.
+/// Characters that quote, escape, expand, chain or redirect in a shell.
+const SHELL_SPECIALS: &str = "'\"\\$`;&|<>\n\r";
+
+/// True if `command` may hide what it runs from [`human_only_plugin_verb`]: it runs
+/// `concordia … plugin` together with shell specials, or it mentions `concordia` with `$` or
+/// backquote expansion, `sh -c` or a pipe into a shell.
+fn disguises_concordia_plugin(command: &str) -> bool {
+    let words = shell_words(command);
+    let runs_plugin = words
+        .windows(2)
+        .any(|pair| is_concordia(&pair[0]) && pair[1] == "plugin");
+    let specials = command.contains(|c: char| SHELL_SPECIALS.contains(c));
+    let mentions = dequoted(command).contains("concordia");
+    let expands = command.contains(['$', '`']) || runs_a_shell(&words);
+    (runs_plugin && specials) || (mentions && expands)
+}
+
+/// The command's words after removing the quotes and backslashes the shell would join.
+fn shell_words(command: &str) -> Vec<String> {
+    dequoted(command)
+        .split(|c: char| c.is_whitespace() || ";&|()`$<>{}".contains(c))
+        .filter(|w| !w.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn dequoted(command: &str) -> String {
+    command.replace(['\'', '"', '\\'], "")
+}
+
+/// `concordia`, or a path to it.
+fn is_concordia(word: &str) -> bool {
+    word.rsplit('/').next() == Some("concordia")
+}
+
+/// True if a word names a shell (`sh`, `bash`, …), as in `sh -c` or a pipe into one.
+fn runs_a_shell(words: &[String]) -> bool {
+    const SHELLS: [&str; 5] = ["sh", "bash", "zsh", "dash", "ksh"];
+    words
+        .iter()
+        .any(|w| SHELLS.contains(&w.rsplit('/').next().unwrap_or_default()))
+}
+
+/// Chains, pipes, substitutions and redirects: a command holding one is never matched by a role's
+/// allowlist pattern, so `concordia plugin add *` can't carry a second command.
+const CHAINING: [&str; 9] = [";", "&", "|", "`", "$(", ">", "<", "\n", "\r"];
+
+/// Shell patterns: `*` matches anything, including spaces and slashes, but never a chain,
+/// pipe, substitution or redirect.
 fn command_matches(pattern: &str, command: &str) -> bool {
-    Glob::new(pattern).is_ok_and(|g| g.compile_matcher().is_match(command.trim()))
+    !CHAINING.iter().any(|c| command.contains(c))
+        && Glob::new(pattern).is_ok_and(|g| g.compile_matcher().is_match(command.trim()))
 }
 
 #[cfg(test)]

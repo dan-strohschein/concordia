@@ -13,7 +13,7 @@ use concordia_shaders::{CompileRequest, ShaderCompiler, ShaderModule, Stage, Tar
 
 use crate::RenderError;
 use crate::post::grade::TonemapFeatures;
-use crate::shape::ProgramShape;
+use crate::shape::{PassDrives, ProgramShape, ShaderShape};
 
 /// HDR scene color.
 pub(crate) const HDR: Format = Format::Rgba16Float;
@@ -140,6 +140,106 @@ fn compile_in(
         .map_err(|e| RenderError::Shader(e.to_string()))
 }
 
+/// The camera prepass's normals fragment entries: without and with the lobes target.
+pub(crate) const PREPASS_NORMALS_ENTRIES: [&str; 2] = ["prepass_normals_fs", "prepass_lobes_fs"];
+
+/// A pass that runs a material's mask or tint outside the forward pass (M10 10.3; with a shader
+/// graph, its drives too, ADR-0386): its `forward.slang` entries and pipeline state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) enum MaskPass {
+    /// Cut-out casters' depth (and the depth prepass's masked draws).
+    Cutout,
+    /// Blended casters' optical depth into a cascade's layer.
+    Optical,
+    /// Cut-out casters into virtual-shadow-map pages.
+    PageCutout,
+    /// Blended casters into the pages' transmittance layer.
+    PageTranslucent,
+}
+
+impl MaskPass {
+    /// Every mask pass.
+    #[cfg(test)]
+    pub(crate) const ALL: [Self; 4] = [
+        Self::Cutout,
+        Self::Optical,
+        Self::PageCutout,
+        Self::PageTranslucent,
+    ];
+
+    /// The drives its fragments read.
+    pub(crate) fn drives(self) -> PassDrives {
+        match self {
+            Self::Cutout | Self::PageCutout => PassDrives::Mask,
+            Self::Optical | Self::PageTranslucent => PassDrives::Tint,
+        }
+    }
+
+    /// Its vertex and fragment entries.
+    pub(crate) fn entries(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Cutout => ("shadow_material_vs", "shadow_cutout_fs"),
+            Self::Optical => ("shadow_material_vs", "shadow_optical_fs"),
+            Self::PageCutout => ("vsm_page_material_vs", "vsm_page_cutout_fs"),
+            Self::PageTranslucent => ("vsm_page_material_vs", "vsm_page_translucent_fs"),
+        }
+    }
+
+    /// Its pipeline over `vertex` and `fragment`: depth for cut-outs, additive optical depth for
+    /// a cascade's layer, no target for pages (their fragments write the pool).
+    fn desc(
+        self,
+        vertex: ShaderSource,
+        fragment: ShaderSource,
+        shaped: bool,
+    ) -> GraphicsPipelineDesc {
+        let (colors, depth, blend, label) = match self {
+            Self::Cutout => (
+                Vec::new(),
+                Some(DepthState {
+                    format: DEPTH,
+                    compare: CompareOp::GreaterEqual,
+                    write: true,
+                }),
+                BlendMode::Opaque,
+                "shadow cut-out depth",
+            ),
+            Self::Optical => (
+                vec![crate::shadow_layer::OPTICAL],
+                None,
+                BlendMode::Additive,
+                "shadow layer optical depth",
+            ),
+            Self::PageCutout => (
+                Vec::new(),
+                None,
+                BlendMode::Opaque,
+                "vsm page cut-out casters",
+            ),
+            Self::PageTranslucent => (
+                Vec::new(),
+                None,
+                BlendMode::Opaque,
+                "vsm page translucent casters",
+            ),
+        };
+        GraphicsPipelineDesc {
+            vertex,
+            fragment: Some(fragment),
+            color_formats: colors,
+            depth,
+            samples: SampleCount::X1,
+            cull: CullMode::None,
+            blend,
+            color_writes: concordia_rhi::ColorWrites::ALL,
+            label: match shaped {
+                true => format!("{label} shader graph"),
+                false => label.into(),
+            },
+        }
+    }
+}
+
 /// Where a forward draw's vertices come from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum Geometry {
@@ -221,16 +321,12 @@ fn vsm_set(
         "vsm page meshlets",
     )?;
     let material_vs = source("forward.slang", "vsm_page_material_vs", Stage::Vertex)?;
-    let cutout = page_writer(
-        material_vs.clone(),
-        source("forward.slang", "vsm_page_cutout_fs", Stage::Fragment)?,
-        "vsm page cut-out casters",
-    )?;
-    let translucent = page_writer(
-        material_vs,
-        source("forward.slang", "vsm_page_translucent_fs", Stage::Fragment)?,
-        "vsm page translucent casters",
-    )?;
+    let base_mask = |pass: MaskPass, vertex: ShaderSource| -> Result<Pipeline, RenderError> {
+        let fragment = source("forward.slang", pass.entries().1, Stage::Fragment)?;
+        Ok(device.create_graphics_pipeline(&pass.desc(vertex, fragment, false))?)
+    };
+    let cutout = base_mask(MaskPass::PageCutout, material_vs.clone())?;
+    let translucent = base_mask(MaskPass::PageTranslucent, material_vs)?;
     let bin = crate::vsm::BinPipelines {
         unit_count: kernel("vsm_page.slang", "vsm_unit_count")?,
         unit_emit: kernel("vsm_page.slang", "vsm_unit_emit")?,
@@ -332,8 +428,12 @@ pub(crate) struct Pipelines {
     /// The prepass's normals-and-roughness fragment shaders (M9 9.0b4), without and with the
     /// lobes target (M9 9.7c), compiled on first use.
     prepass_normals_fs: [Option<ShaderSource>; 2],
-    /// Their pipelines by vertex source and whether they write the lobes.
-    prepass_normals: BTreeMap<(Geometry, bool), Pipeline>,
+    /// Their pipelines by vertex source, whether they write the lobes, and shader graph.
+    prepass_normals: BTreeMap<(Geometry, bool, Option<ShaderShape>), Pipeline>,
+    /// `forward.slang` entries specialized to a shader graph's pass shape (ADR-0386).
+    pass_stages: BTreeMap<(&'static str, ShaderShape), ShaderSource>,
+    /// The mask passes' pipelines per shader graph's pass shape.
+    mask_shaped: BTreeMap<(MaskPass, ShaderShape), Pipeline>,
     /// The surface cache's capture fragment shader per program shape (M9 9.3b), compiled on use.
     capture_shaped: BTreeMap<Option<ProgramShape>, ShaderSource>,
     /// Its pipelines by face culling and shape.
@@ -413,30 +513,12 @@ impl Pipelines {
             "meshlet shadow depth",
         )?;
         let material_vs = compile("forward.slang", "shadow_material_vs", Stage::Vertex)?;
-        let shadow_cutout = shadow_depth(
-            material_vs.clone(),
-            Some(compile(
-                "forward.slang",
-                "shadow_cutout_fs",
-                Stage::Fragment,
-            )?),
-            "shadow cut-out depth",
-        )?;
-        let shadow_optical = device.create_graphics_pipeline(&GraphicsPipelineDesc {
-            vertex: material_vs,
-            fragment: Some(compile(
-                "forward.slang",
-                "shadow_optical_fs",
-                Stage::Fragment,
-            )?),
-            color_formats: vec![crate::shadow_layer::OPTICAL],
-            depth: None,
-            samples: SampleCount::X1,
-            cull: CullMode::None,
-            blend: BlendMode::Additive,
-            color_writes: concordia_rhi::ColorWrites::ALL,
-            label: "shadow layer optical depth".into(),
-        })?;
+        let base_mask = |pass: MaskPass, vertex: ShaderSource| -> Result<Pipeline, RenderError> {
+            let fragment = compile("forward.slang", pass.entries().1, Stage::Fragment)?;
+            Ok(device.create_graphics_pipeline(&pass.desc(vertex, fragment, false))?)
+        };
+        let shadow_cutout = base_mask(MaskPass::Cutout, material_vs.clone())?;
+        let shadow_optical = base_mask(MaskPass::Optical, material_vs)?;
         let kernel =
             |file: &str, entry: &str| compute_pipeline(device, compiler.as_ref(), file, entry);
         let cull = crate::meshlet_pass::CullPipelines {
@@ -492,6 +574,8 @@ impl Pipelines {
             hzb_view,
             prepass_normals_fs: [None, None],
             prepass_normals: BTreeMap::new(),
+            pass_stages: BTreeMap::new(),
+            mask_shaped: BTreeMap::new(),
             capture_shaped: BTreeMap::new(),
             captures: BTreeMap::new(),
             capture_clear: None,
@@ -864,23 +948,23 @@ impl Pipelines {
         device: &dyn Device,
         geometry: Geometry,
         lobes: bool,
+        shader: Option<&ShaderShape>,
     ) -> Result<Pipeline, RenderError> {
-        if let Some(p) = self.prepass_normals.get(&(geometry, lobes)) {
+        let key = (geometry, lobes, shader.cloned());
+        if let Some(p) = self.prepass_normals.get(&key) {
             return Ok(*p);
         }
         let slot = usize::from(lobes);
-        let fragment = match &self.prepass_normals_fs[slot] {
-            Some(f) => f.clone(),
-            None => {
+        let entry = PREPASS_NORMALS_ENTRIES[slot];
+        let fragment = match (shader, &self.prepass_normals_fs[slot]) {
+            (Some(shape), _) => self.pass_stage(device, entry, Stage::Fragment, shape)?,
+            (None, Some(f)) => f.clone(),
+            (None, None) => {
                 let module = compile(
                     device,
                     self.compiler.as_ref(),
                     "forward.slang",
-                    if lobes {
-                        "prepass_lobes_fs"
-                    } else {
-                        "prepass_normals_fs"
-                    },
+                    entry,
                     Stage::Fragment,
                 )?;
                 self.prepass_normals_fs[slot]
@@ -902,11 +986,73 @@ impl Pipelines {
             cull: CullMode::None,
             blend: BlendMode::Opaque,
             color_writes: ColorWrites::ALL,
-            label: format!("prepass normals {geometry:?} lobes {lobes}"),
+            label: format!(
+                "prepass normals {geometry:?} lobes {lobes}{}",
+                if shader.is_some() {
+                    " shader graph"
+                } else {
+                    ""
+                }
+            ),
         };
         let pipeline = self.create(device, geometry, raster)?;
-        self.prepass_normals.insert((geometry, lobes), pipeline);
+        self.prepass_normals.insert(key, pipeline);
         Ok(pipeline)
+    }
+
+    /// `pass`'s pipeline running the shader graph part `shader` (ADR-0386), compiled on first use.
+    pub(crate) fn mask_pass(
+        &mut self,
+        device: &dyn Device,
+        pass: MaskPass,
+        shader: &ShaderShape,
+    ) -> Result<Pipeline, RenderError> {
+        let key = (pass, shader.clone());
+        if let Some(p) = self.mask_shaped.get(&key) {
+            return Ok(*p);
+        }
+        let (vs, fs) = pass.entries();
+        let vertex = self.pass_stage(device, vs, Stage::Vertex, shader)?;
+        let fragment = self.pass_stage(device, fs, Stage::Fragment, shader)?;
+        let pipeline = device.create_graphics_pipeline(&pass.desc(vertex, fragment, true))?;
+        self.mask_shaped.insert(key, pipeline);
+        Ok(pipeline)
+    }
+
+    /// `forward.slang`'s `entry` specialized to a shader graph's pass shape, compiled once.
+    fn pass_stage(
+        &mut self,
+        device: &dyn Device,
+        entry: &'static str,
+        stage: Stage,
+        shader: &ShaderShape,
+    ) -> Result<ShaderSource, RenderError> {
+        let key = (entry, shader.clone());
+        if let Some(source) = self.pass_stages.get(&key) {
+            return Ok(source.clone());
+        }
+        let mut dirs = include_dirs();
+        dirs.push(self.generated_dir(shader)?);
+        let module = compile_in(
+            device,
+            self.compiler.as_ref(),
+            "forward.slang",
+            entry,
+            stage,
+            shader.defines(),
+            dirs,
+        )?;
+        self.pass_stages.insert(key, module.source());
+        Ok(module.source())
+    }
+
+    /// The program shape forward pipeline `forward` was made for (`None`: the base shader, or
+    /// not a forward pipeline).
+    pub(crate) fn shape_of(&self, forward: Pipeline) -> Option<&ProgramShape> {
+        self.variants
+            .iter()
+            .find(|(_, p)| **p == forward)
+            .and_then(|(key, _)| key.3.as_ref())
     }
 
     /// Depth-only pipeline for shadow casters.

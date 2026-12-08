@@ -95,7 +95,22 @@ Approves the plugin's content as it is on disk now: `evolve.lock` records `appro
 - When a WASM plugin uses a capability it lacks, the engine answers −32020 `CapabilityDenied`, and its first suggestion is the exact `grant` line.
 
 ## Human-only, CLI-only
-`approve`, `grant` and `revoke` have no Engine API method and no MCP tool, by design (ADR-0141): an agent can propose a plugin and run `add`, `list` and `check`, but trusting code and widening its sandbox are a person's decisions. In an Agent Studio project, the `pre-tool-use` hook also refuses `concordia plugin approve|grant|revoke` to every agent's shell, whatever its role's allowlist says. Unreal has no approval step, because its plugins are trusted code; this is a deliberate difference.
+`approve`, `grant` and `revoke` have no Engine API method and no MCP tool, by design (ADR-0141): an agent can propose a plugin and run `add`, `list` and `check`, but trusting code and widening its sandbox are a person's decisions. Unreal has no approval step, because its plugins are trusted code; this is a deliberate difference.
+- **Run them yourself, in a terminal.** Each shows the plugin id, its source and content hash (and, for `grant` and `revoke`, the capability and scope), then asks you to type the plugin id. Anything else cancels with nothing changed. Run without a terminal (piped, or from an agent's shell), they refuse and change nothing. No flag skips this.
+- **In an Agent Studio project,** the `pre-tool-use` hook also refuses `concordia plugin approve|grant|revoke` to every agent's shell, including quoted, escaped or chained spellings, whatever its role's allowlist says. Role allowlists never match a command that chains or redirects (`;`, `&`, `|`, `` ` ``, `$(`, `>`, `<`, a newline). The default path gate refuses agent writes to `evolve.lock` and `concordia.toml` (`plugin.enable` and `plugin.disable` still work).
+- **These are defence in depth, not a wall.** An agent with an unrestricted shell can fake a terminal, and one that may run `cargo build` can run any code from a `build.rs`. Add Claude Code deny rules for the three commands to your project's `.claude/settings.json` (or your user settings), and don't give agents an unrestricted shell:
+
+```json
+{
+  "permissions": {
+    "deny": [
+      "Bash(concordia plugin approve:*)",
+      "Bash(concordia plugin grant:*)",
+      "Bash(concordia plugin revoke:*)"
+    ]
+  }
+}
+```
 
 ## Plugins in a running engine
 With a `[plugins]` section the engine adds the `plugins` module, and every enabled plugin loads when the engine starts. Agents and the editor use the `plugin.*` methods (MCP tools `plugin_list`, `plugin_enable`, …):

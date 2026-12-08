@@ -5,6 +5,7 @@
 
 pub mod bench;
 pub mod claude_launcher;
+pub mod import_picker;
 pub mod input;
 pub mod launcher_commands;
 pub mod native;

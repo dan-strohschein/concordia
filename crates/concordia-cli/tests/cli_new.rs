@@ -38,6 +38,10 @@ fn concordia_new_creates_project_skeleton() {
             .lines()
             .any(|l| l == ".concordia/")
     );
+    assert!(
+        !root.join(".concordia/human-confirm.secret").exists(),
+        "review fix S2: a real project never holds the test confirmation secret"
+    );
     let mcp: Value =
         serde_json::from_str(&std::fs::read_to_string(root.join(".mcp.json")).unwrap()).unwrap();
     // Changed deliberately in M3 3.3 (refinement G7): it names `concordia` on PATH, not this

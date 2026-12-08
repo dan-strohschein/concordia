@@ -9,6 +9,8 @@ Its look is **Nightfall** (ADR-0380): a dark hull with ion cyan for the human, s
 - `just editor-test` / `just editor-shell-test`: UI, browser e2e and native shell tests.
 - `just gate M18`: the editor suite and the Nightfall gate spec.
 
+Importing: File → Import… brings a Godot 4 project (pick its `project.godot`) or an Unreal bundle written by the ConcordiaExporter plugin (pick its `bundle.json`) into the project under `imported/<name>`. A dry run first says what comes in, the import is one undoable step, and `import-report.ron` lists what didn't map exactly. Unity import is coming in a later release; File → Export… is coming soon.
+
 Viewport controls: middle-drag (or Alt + left-drag) orbits, add Shift to pan, the wheel zooms; on a trackpad a two-finger swipe pans and a pinch zooms; hold the right button to look around and fly with W/A/S/D (Q/E down and up, Shift faster); F frames the selection; Help → Viewport Controls lists them all, and Editor → Settings… sets the sensitivities.
 
 Code tabs: double-click a text file in the FileSystem dock (a script, `concordia.toml`, a shader, any `.ron`; hold ⌥ to open a scene or graph as text). ⌘S saves, ⌘Z / ⇧⌘Z undo and redo the tab's typing, ⌘F finds and replaces, ⌥⌘G goes to a line, and ⌘W closes the tab (asking first if it has unsaved changes).

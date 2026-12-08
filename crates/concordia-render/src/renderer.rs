@@ -26,7 +26,7 @@ use crate::gpu::{GpuAssets, GpuMesh, SharedPool, Uploads};
 use crate::graph::{GraphTexture, PassContext, RenderGraph, Use};
 use crate::lighting::punctual_lights;
 use crate::meshlet_pass::{BucketKey, FrameTables, MeshletJob, RoutePipelines};
-use crate::pipelines::{Geometry, OUTPUT, Pipelines};
+use crate::pipelines::{Geometry, MaskPass, OUTPUT, Pipelines};
 use crate::post::grade::{TonemapFeatures, TonemapPostPush};
 use crate::programs::Programs;
 use crate::readback::finished_before;
@@ -35,6 +35,7 @@ use crate::shadow_layer::CasterKind;
 use crate::shadow_pass::{
     CasterMaterial, ShadowDraw, ShadowJob, ShadowMaps, ShadowPush, add_shadow_passes, world_bounds,
 };
+use crate::shape::ShaderShape;
 use crate::skinning::{Placement, SkinFrame};
 use crate::{CameraView, Msaa, RenderError, RenderWorld, Tonemap};
 
@@ -1968,9 +1969,13 @@ impl Renderer {
             instances: 1,
             material: None,
         };
-        // A cut-out or blended caster's draw carries its material (M10 10.3).
+        // A cut-out or blended caster's draw carries its material (M10 10.3), and the pipeline
+        // running its shader graph, if any (ADR-0386).
         let shadow_caster =
-            |instance: u32, mesh: &crate::gpu::GpuMesh, material: u32, kind: CasterKind| {
+            |instance: u32,
+             mesh: &crate::gpu::GpuMesh,
+             material: u32,
+             (kind, shaped): (CasterKind, Option<Pipeline>)| {
                 let mut draw = caster_draw(instance, mesh);
                 if kind != CasterKind::Opaque {
                     draw.material = Some(CasterMaterial {
@@ -1979,6 +1984,7 @@ impl Renderer {
                         material,
                         uvs: mesh.uvs,
                         uv1s: mesh.uv1s,
+                        shaped,
                     });
                 }
                 draw
@@ -2014,7 +2020,20 @@ impl Renderer {
             );
             let placed = &skinning.placements[item];
             let casts = world.draws[item].cast_shadows;
+            let shape = self.programs.shape(&world.draws[item].material).cloned();
+            // The shader graph's part its mask or tint runs in its shadow passes (ADR-0386).
+            let caster_pass = kind.mask_pass(vsm_on);
+            let caster_shader = caster_pass
+                .zip(shape.as_ref())
+                .and_then(|(p, s)| s.pass(p.drives()));
+            let shaped = match (caster_pass, &caster_shader) {
+                (Some(pass), Some(s)) if casts => Some(self.pipelines.mask_pass(device, pass, s)?),
+                _ => None,
+            };
             if casts {
+                if caster_shader.as_ref().is_some_and(ShaderShape::per_frame) {
+                    std::hash::Hash::hash(&world.time.to_bits(), &mut casting);
+                }
                 std::hash::Hash::hash(&mesh.indices, &mut casting);
                 std::hash::Hash::hash(&(kind, material_index), &mut casting);
                 hash_matrix(&placed.world, &mut casting);
@@ -2028,7 +2047,6 @@ impl Renderer {
                         .for_each(|m| hash_matrix(m, &mut casting));
                 }
             }
-            let shape = self.programs.shape(&world.draws[item].material).cloned();
             let variant = (samples, double_sided, blend);
             let push = DrawPush {
                 frame: frame_i,
@@ -2090,7 +2108,7 @@ impl Renderer {
                             dynamic_items[item],
                         ));
                     }
-                    let draw = shadow_caster(instance, &mesh, material_index, kind);
+                    let draw = shadow_caster(instance, &mesh, material_index, (kind, shaped));
                     append_caster(&mut casters, draw);
                 }
                 continue;
@@ -2102,7 +2120,7 @@ impl Renderer {
                         dynamic_items[item],
                     ));
                 }
-                let draw = shadow_caster(instance, &mesh, material_index, kind);
+                let draw = shadow_caster(instance, &mesh, material_index, (kind, shaped));
                 append_caster(&mut casters, draw);
             }
             if !visible {
@@ -2110,8 +2128,18 @@ impl Renderer {
             }
             if vsm_on {
                 // Opaque draws into the prepass; blended ones into their own depth, so VSM marks
-                // pages where translucent surfaces stand too (M9 9.8a1).
-                let mut depth = caster_draw(instance, &mesh);
+                // pages where translucent surfaces stand too (M9 9.8a1). Masked draws keep their
+                // holes, with a shader graph the graph's (ADR-0386).
+                let mut depth = match kind {
+                    CasterKind::Cutout => {
+                        let graph = caster_shader
+                            .as_ref()
+                            .map(|s| self.pipelines.mask_pass(device, MaskPass::Cutout, s))
+                            .transpose()?;
+                        shadow_caster(instance, &mesh, material_index, (kind, graph))
+                    }
+                    CasterKind::Opaque | CasterKind::Translucent => caster_draw(instance, &mesh),
+                };
                 depth.push.cascade = crate::meshlet_pass::CAMERA_DEPTH_VIEW;
                 match blend {
                     false => append_caster(&mut prepass_draws, depth),
@@ -2448,6 +2476,7 @@ impl Renderer {
                 .map_or_else(Default::default, |m| m.prepass.clone());
             crate::forward_pass::Prepass {
                 pipeline: self.pipelines.shadow(),
+                cutout: self.pipelines.shadow_pipelines().cutout,
                 draws: prepass_draws,
                 translucent: translucent_depth_draws,
                 early,
@@ -2806,7 +2835,7 @@ impl Renderer {
                         if let Some(m) = c.material {
                             push.extend(words(&[m.materials, m.material, m.uvs, m.uv1s]));
                         }
-                        (push, c.kind())
+                        (push, c.kind(), c.material.and_then(|m| m.shaped))
                     })
                     .collect()
             }
@@ -2945,7 +2974,8 @@ impl Renderer {
                 };
                 let input = crate::vsm::CasterInput {
                     state,
-                    skinned: placed.pose.is_some(),
+                    skinned: placed.pose.is_some()
+                        || self.programs.redrawn_every_frame(&d.material),
                     hint: d.mobility,
                 };
                 Some(((d.entity, d.mesh.clone(), n), input))
@@ -3354,7 +3384,7 @@ impl Renderer {
     /// can run them, and the first directional light casts shadows.
     /// The prepass's normals draws into `texture` (and its lobes target, if any; M9 9.7c): the
     /// opaque M1 `draws` and the meshlet job's forward buckets, each on its route's normals
-    /// pipeline (M9 9.0b4).
+    /// pipeline (M9 9.0b4), running its shader graph's mask, normals and roughness (ADR-0386).
     fn prepass_normals(
         &mut self,
         device: &dyn Device,
@@ -3363,27 +3393,33 @@ impl Renderer {
         meshlets: Option<&crate::meshlet_pass::MeshletJob>,
     ) -> Result<crate::forward_pass::PrepassNormals, RenderError> {
         let with_lobes = lobes.is_some();
-        let mesh = self
-            .pipelines
-            .prepass_normals(device, Geometry::Mesh, with_lobes)?;
         // Mesh particles (their own command) stay out: their pipeline pulls from the pools.
         let m1 = draws
             .iter()
             .filter(|d| !d.blend && d.command.is_none())
-            .map(|d| crate::forward_pass::Draw {
-                pipeline: mesh,
-                ..d.clone()
+            .map(|d| {
+                let pipeline =
+                    self.normals_pipeline(device, Geometry::Mesh, with_lobes, d.pipeline)?;
+                Ok(crate::forward_pass::Draw {
+                    pipeline,
+                    ..d.clone()
+                })
             })
-            .collect();
+            .collect::<Result<_, RenderError>>()?;
         let (early, late) = match meshlets {
             Some(m) => {
-                let pipeline =
-                    self.pipelines
-                        .prepass_normals(device, Geometry::of(m.route), with_lobes)?;
-                (
-                    m.forward.iter().map(|b| b.on(pipeline)).collect(),
-                    m.forward_late.iter().map(|b| b.on(pipeline)).collect(),
-                )
+                let geometry = Geometry::of(m.route);
+                let mut on_normals = |buckets: &[crate::meshlet_pass::BucketDraw]| {
+                    buckets
+                        .iter()
+                        .map(|b| {
+                            let p =
+                                self.normals_pipeline(device, geometry, with_lobes, b.pipeline)?;
+                            Ok(b.on(p))
+                        })
+                        .collect::<Result<Vec<_>, RenderError>>()
+                };
+                (on_normals(&m.forward)?, on_normals(&m.forward_late)?)
             }
             None => (Vec::new(), Vec::new()),
         };
@@ -3394,6 +3430,23 @@ impl Renderer {
             early,
             late,
         })
+    }
+
+    /// The prepass normals pipeline for a draw on forward pipeline `forward`: specialized to the
+    /// part of its shader graph the target reads, if any.
+    fn normals_pipeline(
+        &mut self,
+        device: &dyn Device,
+        geometry: Geometry,
+        lobes: bool,
+        forward: Pipeline,
+    ) -> Result<Pipeline, RenderError> {
+        let shader = self
+            .pipelines
+            .shape_of(forward)
+            .and_then(|s| s.pass(crate::shape::PassDrives::Normals));
+        self.pipelines
+            .prepass_normals(device, geometry, lobes, shader.as_ref())
     }
 
     /// This frame's froxel volume: the world's first `Fog` with any density, unless `[render.fog]`

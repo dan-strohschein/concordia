@@ -1313,26 +1313,27 @@
 
 @fn plugin::run
 @sig (args: Args) -> None ! Failure
-@calls [new, package, add, edit, plugin_id, list, check, build, approve, concordia-evolve.parse_grant]
+@calls [new, package, add, edit, plugin_id, list, check, build, approve, confirmed, concordia-evolve.parse_grant]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 123
+@source_line 124
 
 ---
 
 @fn open
-@purpose Opens the project, applies `change`, saves, and prints its message
+@purpose The project at `root`, as this engine (with its first-party plugins) sees it
 @sig (root: Path) -> PluginProject ! Failure
 @calls [concordia-evolve/project.PluginProject.open]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 165
+@source_line 209
 
 ---
 
 @fn edit
+@purpose Opens the project, applies `change`, saves, and prints its message
 @sig (root: Path, change: fn(PluginProject) -> Result[str, Failure]) -> None ! Failure
 @calls [open, concordia-evolve/project.PluginProject.save]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 129
+@source_line 217
 
 ---
 
@@ -1452,9 +1453,9 @@
 
 @fn approve
 @sig (root: Path, id: str) -> None ! Failure
-@calls [approver, concordia-evolve.rfc3339_utc, unix_now, edit, plugin_id]
+@calls [approver, concordia-evolve.rfc3339_utc, unix_now, confirmed]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
-@source_line 466
+@source_line 519
 
 ---
 
@@ -1511,6 +1512,66 @@
 @calls [concordia-cli.Failure.usage]
 @source_file crates/concordia-cli/src/cmd/plugin.rs
 @source_line 542
+
+---
+
+@type Confirmer
+@kind enum
+@purpose How this run confirms
+@variants
+  | Terminal — A human at an interactive terminal types the plugin id
+  | Test — The test stand-in matched the project's secret
+@methods detect, confirm
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-cli/src/cmd/confirm.rs
+@source_line 14
+
+---
+
+@fn Confirmer.detect
+@purpose Decides before any work is done: the test stand-in when it is set (and must match), else a terminal on stdin and...
+@sig (root: Path, verb: str) -> Confirmer ! Failure
+@calls [concordia-evolve.check_test_confirmation, refusal]
+@source_file crates/concordia-cli/src/cmd/confirm.rs
+@source_line 24
+
+---
+
+@fn Confirmer.confirm
+@purpose Shows `summary`, then asks the human to type `id`; anything else aborts with no change
+@sig (self, verb: str, id: PluginId, summary: str) -> None ! Failure
+@calls [concordia-cli.Failure.usage, concordia-evolve-api.PluginId.as_str]
+@source_file crates/concordia-cli/src/cmd/confirm.rs
+@source_line 38
+
+---
+
+@type Change
+@kind struct
+@purpose A human-only change, made in memory: what to show before confirming, and what to print after
+@fields
+  details: [str] — Lines shown under the plugin's id, source and hash
+  message: str — Printed once saved
+@source_file crates/concordia-cli/src/cmd/plugin.rs
+@source_line 177
+
+---
+
+@fn refusal
+@purpose The refusal when no human can confirm; it never names a way around the check
+@sig (verb: str, why: str) -> Failure
+@calls [concordia-cli.Failure.usage]
+@source_file crates/concordia-cli/src/cmd/confirm.rs
+@source_line 64
+
+---
+
+@fn confirmed
+@purpose Runs a human-only verb: refuses at once unless a human can confirm, makes `change` in memory, shows it, and saves...
+@sig (root: Path, verb: str, id: str, change: fn(PluginProject, PluginId) -> Result[Change, Failure]) -> None ! Failure
+@calls [Confirmer.detect, plugin_id, open, concordia-evolve/project.PluginProject.lock, concordia-evolve.Lockfile.get, source_text, Confirmer.confirm, concordia-evolve/project.PluginProject.save]
+@source_file crates/concordia-cli/src/cmd/plugin.rs
+@source_line 186
 
 ---
 

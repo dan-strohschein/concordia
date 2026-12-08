@@ -2345,3 +2345,85 @@
 @sig (days: u64) -> (u64, u64, u64)
 @source_file crates/concordia-evolve/src/time.rs
 @source_line 19
+
+
+---
+
+@const CONFIRM_ENV
+@purpose The environment variable that carries the test confirmation
+@type str
+@value "CONCORDIA_HUMAN_CONFIRM"
+@source_file crates/concordia-evolve/src/confirm.rs
+@source_line 10
+
+---
+
+@const CONFIRM_SECRET
+@purpose The project-relative file holding the per-run secret (path-gated: no agent may write it)
+@type str
+@value ".concordia/human-confirm.secret"
+@source_file crates/concordia-evolve/src/confirm.rs
+@source_line 12
+
+---
+
+@const SECRET_LEN
+@purpose Hex characters in a valid secret (256 bits)
+@type usize
+@value 64
+@source_file crates/concordia-evolve/src/confirm.rs
+@source_line 14
+
+---
+
+@type ConfirmError
+@kind enum
+@purpose Why a test confirmation was refused
+@variants
+  | NoSecret — The project holds no valid secret, so the stand-in is off
+  | Mismatch — The value given is not the project's secret
+@implements [Debug, Error, PartialEq, Eq]
+@source_file crates/concordia-evolve/src/confirm.rs
+@source_line 18
+
+---
+
+@fn check_test_confirmation
+@purpose Accepts `given` only if it equals the valid secret in `root`'s [`CONFIRM_SECRET`]
+@sig (root: Path, given: str) -> None ! ConfirmError
+@calls [is_secret]
+@source_file crates/concordia-evolve/src/confirm.rs
+@source_line 28
+
+---
+
+@fn create_test_secret
+@purpose Writes a fresh random secret to `root`'s [`CONFIRM_SECRET`] and returns it
+@sig (root: Path) -> str ! io.Error
+@calls [random_secret]
+@source_file crates/concordia-evolve/src/confirm.rs
+@source_line 44
+
+---
+
+@fn confirm_for_tests
+@purpose Lets `command` (a `concordia plugin …` run in project `root`) confirm as the test's human: creates the project's...
+@sig (command: Command, root: Path) -> None ! io.Error
+@calls [is_secret, create_test_secret]
+@source_file crates/concordia-evolve/src/confirm.rs
+@source_line 56
+
+---
+
+@fn is_secret
+@sig (text: str) -> bool
+@source_file crates/concordia-evolve/src/confirm.rs
+@source_line 65
+
+---
+
+@fn random_secret
+@purpose 256 random bits as lowercase hex, from the OS-seeded keys of `RandomState`
+@sig () -> str
+@source_file crates/concordia-evolve/src/confirm.rs
+@source_line 73

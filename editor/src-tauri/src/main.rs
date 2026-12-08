@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use concordia_editor::EngineHost;
+use concordia_editor::import_picker;
 use concordia_editor::launcher_commands::{self as launcher, LauncherState};
 use concordia_editor::projects;
 use concordia_editor::scene_picker::{self, ScenePicker};
@@ -495,6 +496,7 @@ fn main() {
             launcher::launcher_stop,
             scene_picker::pick_scene,
             scene_picker::pick_image,
+            import_picker::pick_import_source,
             startup::engine_status,
             projects::pick_project,
             set_nav_settings,
