@@ -53,8 +53,8 @@ The author wants a per-pixel shader graph as part of the material editor (ADR-03
 - The shader types raised the tech artist's tool definitions to about 51.4k tokens, so ADR-0073's per-role budget went to 55k. Slimming the definitions is the follow-up.
 
 ## Follow-ups
-- **The GPU path tracer:** in progress (18.27c). It currently refuses shader-graph scenes, and `render` sends them to the CPU tracer.
-- **The depth prepass and shadow passes:** in progress (18.27c). They are currently undriven, so a driven alpha or coverage does not yet cut depth or shadows.
+- **The GPU path tracer:** done (18.27c, #475). The kernel evaluates drives per hit as the CPU tracer does; a scene's distinct graphs (by code hash) are included in one dispatcher, `pt_graphs.slang`, compiled once per set of graphs. Its generated files go under the system's temporary folder, like the renderer's without a project DDC.
+- **The depth prepass and shadow passes:** done (18.27c, #474). Each pass runs only the drives it reads: the mask (alpha, mix, coverage) in cut-out casters and the depth prepass, plus metallic and transmittance in blended casters, plus normal and roughness in the prepass's normals target. Casters whose drives read the time or the camera redraw every frame. Caster normals are faceted, so a mask that reads the normal can differ slightly from the forward pass.
 - **Nodes in the graph tab (18.28):** not started. The editor's layer graph (ADR-0385) does not show shader nodes yet; graphs are written in text or through `material.set`.
 - **Docs and the gate (18.29):** not started.
 - **Without a project DDC** the renderer writes generated modules under the system's temporary folder instead.
