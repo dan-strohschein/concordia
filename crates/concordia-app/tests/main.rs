@@ -5,6 +5,7 @@ mod anim_render;
 mod audio;
 mod bake;
 mod click_to_move;
+mod clip_read;
 mod input_guest;
 mod keyframe;
 mod nav;

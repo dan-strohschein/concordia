@@ -60,6 +60,9 @@ impl EngineModule for AnimModule {
             MethodInfo::of::<crate::key_methods::AnimKeyDelete>(),
             MethodInfo::of::<crate::key_methods::AnimKeyGet>(),
             MethodInfo::of::<crate::preview::AnimPreview>(),
+            MethodInfo::of::<crate::reads::AnimClipGet>(),
+            MethodInfo::of::<crate::reads::AnimSkeleton>(),
+            MethodInfo::of::<crate::reads::AnimClips>(),
         ]
     }
 

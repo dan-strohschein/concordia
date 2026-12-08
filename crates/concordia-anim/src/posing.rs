@@ -208,6 +208,23 @@ fn imported_pose(
     })
 }
 
+/// A rotation from Euler degrees about x, y and z, applied X, then Y, then Z about the fixed axes
+/// (the convention of rig control channels and `BoneOverride`).
+pub fn from_euler_degrees([x, y, z]: [f32; 3]) -> Quat {
+    Quat::from_euler(
+        EulerRot::ZYX,
+        z.to_radians(),
+        y.to_radians(),
+        x.to_radians(),
+    )
+}
+
+/// `q` as Euler degrees about x, y and z ([`from_euler_degrees`]'s inverse).
+pub fn euler_degrees(q: Quat) -> [f32; 3] {
+    let (z, y, x) = q.to_euler(EulerRot::ZYX);
+    [x.to_degrees(), y.to_degrees(), z.to_degrees()]
+}
+
 /// Replaces the named bones' local transform parts; an unknown bone or a non-finite number is
 /// refused.
 fn override_bones(
@@ -234,13 +251,8 @@ fn override_bones(
         if let Some(t) = part.translation {
             bone.translation = Vec3::from(t);
         }
-        if let Some([x, y, z]) = part.rotation {
-            bone.rotation = Quat::from_euler(
-                EulerRot::ZYX,
-                z.to_radians(),
-                y.to_radians(),
-                x.to_radians(),
-            );
+        if let Some(degrees) = part.rotation {
+            bone.rotation = from_euler_degrees(degrees);
         }
         if let Some(s) = part.scale {
             bone.scale = Vec3::from(s);
@@ -302,6 +314,15 @@ mod tests {
         assert_eq!(arm.translation, Vec3::ZERO);
         assert_eq!(arm.scale, Vec3::ONE);
         assert_eq!(p.pose.bones[0], Transform::default());
+    }
+
+    #[test]
+    fn euler_degrees_round_trip() {
+        let degrees = [10.0, -35.0, 120.0];
+        let back = euler_degrees(from_euler_degrees(degrees));
+        for (a, b) in degrees.iter().zip(back) {
+            assert!((a - b).abs() < 1e-3, "{degrees:?} → {back:?}");
+        }
     }
 
     #[test]

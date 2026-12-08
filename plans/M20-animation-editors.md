@@ -1,5 +1,5 @@
 # M20: Animation editors (the Sequence and Blueprint editors)
-Status: **In progress** (20.0 merged #477; 20.1 done 2026-12-08). **Not test-first:** by the author's order (2026-12-08), each step is built first, then its tests (quality, acceptance and performance) are written and run at the end of that step, before its PR · Depends on: M2 (clips 2.4, animgraphs 2.4.3, `anim.*` tools 2.4.4), M12 (`.clip.ron`, `anim.key_*`, `anim.preview`, auto-key, rig baking), M13 (animgraph v2), M18 (Nightfall, the tabbed workspace ADR-0381, the material editor's preview slot ADR-0385) · Detail level: **Refined (20.0)** · Estimated effort: Phase 1 ~18–22 days, Phase 2 ~12–15 days, author plus agents
+Status: **In progress** (20.0 merged #477; 20.1 merged #478; 20.2 done 2026-12-08). **Not test-first:** by the author's order (2026-12-08), each step is built first, then its tests (quality, acceptance and performance) are written and run at the end of that step, before its PR · Depends on: M2 (clips 2.4, animgraphs 2.4.3, `anim.*` tools 2.4.4), M12 (`.clip.ron`, `anim.key_*`, `anim.preview`, auto-key, rig baking), M13 (animgraph v2), M18 (Nightfall, the tabbed workspace ADR-0381, the material editor's preview slot ADR-0385) · Detail level: **Refined (20.0)** · Estimated effort: Phase 1 ~18–22 days, Phase 2 ~12–15 days, author plus agents
 
 > Added on 2026-12-08 by the author's decision. ADR block 0420–0439.
 
@@ -460,6 +460,13 @@ These choices are recorded in ADR-0420 (the editors), ADR-0421 (the clip format 
 - **Finding:** repeated renders are not bit-exact (worst channel differs by ~20–30 between identical calls, settled or quick: stochastic shadows and GI). Tests compare joint positions, and count only pixels that changed by more than 64 levels.
 - **Benchmark (go):** 31.0 fps at 512² in release (`frames: 1`, RTX 3090, Linux Vulkan). Debug and CI don't assert fps.
 - Screenshots: `CONCORDIA_SHOTS=<dir>` makes the tests keep every render (`target/m20/20.1/`).
+
+### 20.2 Reads
+- `concordia-anim/src/reads/`: `anim.clip_get`, `anim.skeleton`, `anim.clips`, and `resolve_clip` (an asset reference to a `.clip.ron` reads as the text clip).
+- Shared helpers, not copies: `sample_channel` (one `Channel` sampled exactly as `BoundClip` plays it), `euler_degrees`/`from_euler_degrees` (now also the rig's), `concordia_assets::prefab_skins` (also `anim.render`'s), `concordia_assets::project_paths` (also `project.files`' walk).
+- `anim.clips` lists `.clip.ron` files that aren't imported yet (read from their text); control clips match bones through their baked import when it exists.
+- Planned fields that need 20.3's format (`source`, `preview_mesh`, notify tracks, layers) join `anim.clip_get` in 20.3.
+- Tests (`concordia-app/tests/clip_read.rs`, 8): a text control clip and the same clip by asset reference; a text bone clip's events, parts and samples (Euler round trip); an imported clip's keyed parts and sample counts; imported samples equal `BoundClip`'s pose; the skeleton by model and by skin; `anim.clips` with and without a mesh; seven bad inputs with pointers; `clip_get` without samples under 50 ms (500 ms in debug).
 
 ## References (clean room)
 Epic's public documentation only (layout, panel names, menu wording; no code, no art). Checked 2026-12-08.
