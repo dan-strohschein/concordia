@@ -1,7 +1,7 @@
 // The Animation Sequence editor end to end (M20 20.4, ADR-0420): a model's clip opens from the
 // FileSystem in its own tab with a rendered viewport and the read-only banner; the transport plays,
 // pauses, steps and loops; Create Editable Copy writes a .clip.ron and opens it.
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { expect, REPO, test } from "./engine";
@@ -105,4 +105,71 @@ test("the_panels_select_bones_change_the_scene_and_preview_clips", async ({ page
   await other.click();
   await expect(page.getByRole("status").filter({ hasText: "Previewing" })).toBeVisible();
   await page.screenshot({ path: join(shots, "asset-browser-preview.png") });
+});
+
+// M20 20.6: notifies on the real engine. On a text clip: add one from the track menu, drag it, rename
+// it, then Ctrl+Z undoes the rename. On an imported clip the notify lands in the model's .import.ron.
+test("notifies_are_added_dragged_renamed_and_undone", async ({ page, engine }) => {
+  const shots = join(REPO, "target/m20/20.6");
+  mkdirSync(shots, { recursive: true });
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto(`/?engine=${encodeURIComponent(engine.url)}`);
+  const files = page.getByRole("tree", { name: "Project files" });
+  await expect(files.getByText("wave.clip.ron")).toBeVisible({ timeout: 30_000 });
+  await files.getByText("wave.clip.ron").dblclick();
+  await expect(page.getByRole("img", { name: "Animation viewport" }).locator("img")).toBeVisible({ timeout: 60_000 });
+
+  const scrub = page.getByRole("slider", { name: "Scrub" });
+  const box = await scrub.boundingBox();
+  if (box === null) throw new Error("no scrub bar");
+  await page.mouse.click(box.x + box.width * 0.25, box.y + box.height / 2);
+  const shownFrame = Number((await page.getByLabel("Frame", { exact: true }).textContent())?.split(" ")[0]);
+  expect(shownFrame).toBeGreaterThan(0);
+
+  await page.getByRole("button", { name: "Track 1 menu" }).click();
+  await page.getByRole("menuitem", { name: "Add Notify…" }).click();
+  await page.getByRole("textbox", { name: "Notify name" }).fill("footstep");
+  await page.getByRole("button", { name: "OK" }).click();
+  const added = page.getByRole("listitem", { name: `footstep at ${shownFrame}` });
+  await expect(added).toBeVisible({ timeout: 10_000 });
+  await expect
+    .poll(() => readFileSync(join(engine.dir, "assets/anim/clips/wave.clip.ron"), "utf8"))
+    .toContain("footstep");
+
+  const from = await added.boundingBox();
+  if (from === null) throw new Error("no notify");
+  await page.mouse.move(from.x + 5, from.y + from.height / 2);
+  await page.mouse.down();
+  for (let i = 1; i <= 10; i++) await page.mouse.move(from.x + 5 + i * 8, from.y + from.height / 2);
+  await page.mouse.up();
+  const moved = page.getByRole("listitem", { name: /^footstep at / });
+  await expect.poll(async () => (await moved.getAttribute("aria-label")) !== `footstep at ${shownFrame}`).toBe(true);
+
+  await moved.click({ button: "right" });
+  await page.getByRole("menuitem", { name: /Replace with Notify/ }).click();
+  await page.getByRole("textbox", { name: "Notify name" }).fill("stomp");
+  await page.getByRole("button", { name: "OK" }).click();
+  await expect(page.getByRole("listitem", { name: /^stomp at / })).toBeVisible({ timeout: 10_000 });
+  await page.screenshot({ path: join(shots, "text-clip-notify.png") });
+
+  await page.getByLabel("Notifies timeline").click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press("Control+z");
+  await expect(page.getByRole("listitem", { name: /^footstep at / })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole("listitem", { name: /^stomp at / })).toHaveCount(0);
+
+  // The imported walk: notifies edit in place, in the model's settings.
+  const caret = files.getByRole("button", { name: "Show mannequin.glb's animations" });
+  await caret.click();
+  await files.getByText("walk", { exact: true }).dblclick();
+  await expect(page.getByRole("note")).toContainText("Notifies can still be edited");
+  await page.getByRole("button", { name: "Track 1 menu" }).last().click();
+  await page.getByRole("menuitem", { name: "Add Notify…" }).click();
+  await page.getByRole("textbox", { name: "Notify name" }).fill("heel");
+  await page.getByRole("button", { name: "OK" }).click();
+  await expect(page.getByRole("listitem", { name: /^heel at / })).toBeVisible({ timeout: 20_000 });
+  const sidecar = join(engine.dir, "assets/characters/mannequin.glb.import.ron");
+  await expect.poll(() => readFileSync(sidecar, "utf8")).toContain("heel");
+  await page.screenshot({ path: join(shots, "imported-clip-notify.png") });
+  await page.keyboard.press("Control+z");
+  await expect.poll(() => readFileSync(sidecar, "utf8"), { timeout: 10_000 }).not.toContain("heel");
 });

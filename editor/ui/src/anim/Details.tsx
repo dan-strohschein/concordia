@@ -5,6 +5,7 @@ import type { Field } from "../inspector/widgets";
 import { formatNumber, Rows } from "../inspector/fields";
 import "../ui/styles";
 import type { ClipInfo } from "./clip";
+import { beginTime, type EventRow } from "./timeline/model";
 import type { SkeletonBone } from "./skeleton";
 
 /** The header fields a text clip edits (SetHeader's). */
@@ -88,6 +89,23 @@ export function BoneDetails({ bone, parent }: BoneProps) {
           ["Translation", vec(bone.translation)],
           ["Rotation", vec(bone.rotation)],
           ["Scale", vec(bone.scale)],
+        ]}
+      />
+    </div>
+  );
+}
+
+export function NotifyDetails({ row, rate }: { row: EventRow | undefined; rate: number }) {
+  if (row === undefined) return null;
+  return (
+    <div className="cn-anim-details" aria-label={`Notify ${row.name}`}>
+      <Facts
+        rows={[
+          ["Notify", row.name],
+          ["Track", row.track],
+          ["Frame", String(Number(row.frame.toFixed(3)))],
+          ["Begin Time", `${beginTime(row.frame, rate).toFixed(3)} s`],
+          ["Firing", String(row.index + 1)],
         ]}
       />
     </div>

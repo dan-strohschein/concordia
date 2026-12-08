@@ -2,39 +2,11 @@
 // selection shared with the viewport's picks, windowed), Asset Details and Details, Preview Scene
 // Settings, the Preview Mesh menu and the Asset Browser (click previews, double-click opens).
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 
-import { EngineClient } from "../../src/api/client";
-import { AnimEditor } from "../../src/anim/AnimEditor";
-import { imagePoint, pickJoint, type SkeletonBone, skeletonRows } from "../../src/anim/skeleton";
+import { imagePoint, pickJoint, skeletonRows } from "../../src/anim/skeleton";
 import { SkeletonTree } from "../../src/anim/SkeletonTree";
-import { EditorSession } from "../../src/engine/session";
-import { FakeEngine, oneEntity } from "./support/engine";
-
-class FakeResizeObserver {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-}
-globalThis.ResizeObserver = FakeResizeObserver as unknown as typeof ResizeObserver;
-
-const bone = (name: string, parent?: number): SkeletonBone => ({
-  name,
-  parent: parent ?? null,
-  translation: [0, 1, 0],
-  rotation: [0, 0, 90],
-  scale: [1, 1, 1],
-});
-/** pelvis → spine → (neck → head, arm_r → hand_r), pelvis → leg_l. */
-const BONES = [
-  bone("pelvis"),
-  bone("spine", 0),
-  bone("neck", 1),
-  bone("head", 2),
-  bone("arm_r", 1),
-  bone("hand_r", 4),
-  bone("leg_l", 0),
-];
+import { BONES, bone, openAnim, runFrames, WALK, WAVE } from "./support/anim";
 
 test("the_tree_keeps_joint_order_and_search_keeps_ancestors", () => {
   const names = (rows: ReturnType<typeof skeletonRows>) => rows.map((r) => `${r.depth}:${r.node.id}`);
@@ -97,112 +69,13 @@ test("a_200_bone_tree_renders_only_its_window_and_costs_what_20_bones_do", () =>
   expect(large).toBeLessThan(small * 2 + 4);
 });
 
-const WALK = "asset:m1#clip/walk";
-const WAVE = "assets/anim/clips/wave.clip.ron";
-const PNG = { mime_type: "image/png", data_base64: "AAAA" };
-
-const info = (imported: boolean) => ({
-  kind: imported ? "imported" : "text",
-  read_only: imported,
-  rate: 30,
-  frames: 48,
-  looping: imported ? null : true,
-  tracks: ["1"],
-  events: [],
-  curves: {},
-  layers: {},
-  bones: [{ bone: "head", parts: [{ part: "rotation", keys: [0] }] }],
-  samples: [],
-});
-
-const CLIPS = [
-  { name: "walk", clip: WALK, kind: "imported", file: "assets/m.glb", frames: 48, rate: 30, matched: 7, unmatched: [] },
-  {
-    name: "idle",
-    clip: "asset:m1#clip/idle",
-    kind: "imported",
-    file: "assets/m.glb",
-    frames: 60,
-    rate: 30,
-    matched: 7,
-    unmatched: [],
-  },
-  {
-    name: "crane",
-    clip: "asset:c1#clip/peck",
-    kind: "imported",
-    file: "assets/c.glb",
-    frames: 20,
-    rate: 30,
-    matched: 0,
-    unmatched: ["beak"],
-  },
-  { name: "wave", clip: WAVE, kind: "text", file: WAVE, frames: 48, rate: 30, matched: 7, unmatched: [] },
-];
-
-let frames: FrameRequestCallback[] = [];
-let now = 0;
-beforeEach(() => {
-  frames = [];
-  now = 0;
-  vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => frames.push(cb));
-  vi.stubGlobal("cancelAnimationFrame", () => undefined);
-  localStorage.clear();
-});
-afterEach(() => vi.unstubAllGlobals());
-
-async function runFrames(count: number) {
-  for (let i = 0; i < count; i++) {
-    now += 1000 / 60;
-    const due = frames;
-    frames = [];
-    await act(async () => due.forEach((cb) => cb(now)));
-  }
-}
-
-async function setup(clip: string) {
-  const engine = new FakeEngine({
-    ...oneEntity({ translation: [0, 0, 0] }),
-    "anim.clip_get": (p) => info(String(p["clip"]).startsWith("asset:")),
-    "anim.clips": () => ({ clips: CLIPS }),
-    "anim.skeleton": () => ({ skin: "asset:m1#skin/0", bones: BONES }),
-    "anim.clip_apply": () => ({ path: WAVE, written: true }),
-    "project.files": () => ({
-      files: [
-        { path: "assets/m.glb", kind: "model", size: 1, asset: "m1", importer: "gltf" },
-        { path: "assets/c.glb", kind: "model", size: 1, asset: "c1", importer: "gltf" },
-      ],
-    }),
-    "anim.render": (p) => ({
-      image: PNG,
-      width: 200,
-      height: 100,
-      frame: p["frame"],
-      frames: 48,
-      rate: 30,
-      stats: {},
-      joints: [
-        { name: "head", x: 100, y: 20 },
-        { name: "hand_r", x: 150, y: 60 },
-      ],
-      mesh: (p["mesh"] as string | undefined) ?? "asset:m1",
-    }),
-  });
-  const session = await EditorSession.open(new EngineClient(engine));
-  const opened: string[] = [];
-  render(<AnimEditor session={session} clip={clip} shown onOpenClip={(c) => opened.push(c)} />);
-  await screen.findByRole("toolbar", { name: "Animation toolbar" });
-  await act(async () => undefined);
-  return { engine, opened };
-}
-
 const tab = async (name: string) =>
   act(async () => {
     fireEvent.click(screen.getByRole("tab", { name }));
   });
 
 test("the_skeleton_tree_and_viewport_share_the_selection", async () => {
-  const { engine } = await setup(WAVE);
+  const { engine } = await openAnim(WAVE);
   await tab("Skeleton Tree");
   const tree = await screen.findByRole("tree", { name: "Skeleton Tree" });
   expect(
@@ -231,7 +104,7 @@ test("the_skeleton_tree_and_viewport_share_the_selection", async () => {
 });
 
 test("the_gear_menu_filters_bones_and_search_narrows_them", async () => {
-  await setup(WAVE);
+  await openAnim(WAVE);
   await tab("Skeleton Tree");
   const tree = await screen.findByRole("tree", { name: "Skeleton Tree" });
   await act(async () => {
@@ -262,7 +135,7 @@ test("the_gear_menu_filters_bones_and_search_narrows_them", async () => {
 });
 
 test("the_asset_browser_previews_on_click_and_opens_on_double_click", async () => {
-  const { engine, opened } = await setup(WAVE);
+  const { engine, opened } = await openAnim(WAVE);
   const list = await screen.findByRole("listbox", { name: "Animations" });
   await screen.findByRole("option", { name: /idle/ });
   expect(within(list).queryByRole("option", { name: /crane/ })).toBeNull(); // its bones don't fit
@@ -288,7 +161,7 @@ test("the_asset_browser_previews_on_click_and_opens_on_double_click", async () =
 });
 
 test("preview_mesh_saves_on_a_text_clip_and_previews_on_an_imported_one", async () => {
-  const { engine } = await setup(WAVE);
+  const { engine } = await openAnim(WAVE);
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: /Preview Mesh/ }));
   });
@@ -301,7 +174,7 @@ test("preview_mesh_saves_on_a_text_clip_and_previews_on_an_imported_one", async 
     actor: "human:local",
   });
   document.body.innerHTML = "";
-  const imported = await setup(WALK);
+  const imported = await openAnim(WALK);
   await act(async () => {
     fireEvent.click(screen.getByRole("button", { name: /Preview Mesh/ }));
   });
@@ -313,19 +186,19 @@ test("preview_mesh_saves_on_a_text_clip_and_previews_on_an_imported_one", async 
 });
 
 test("asset_details_edit_the_header_of_a_text_clip_only", async () => {
-  const { engine } = await setup(WAVE);
+  const { engine } = await openAnim(WAVE);
   await act(async () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Loop" }));
   });
   expect(engine.called("anim.clip_apply").at(-1)).toMatchObject({ edits: [{ SetHeader: { looping: false } }] });
   document.body.innerHTML = "";
-  await setup(WALK);
+  await openAnim(WALK);
   expect(screen.queryByRole("checkbox", { name: "Loop" })).toBeNull();
   expect(screen.getByRole("tabpanel", { name: "Asset Details" }).textContent).toContain("Imported (read-only)");
 });
 
 test("preview_scene_settings_change_the_render_and_the_playback_speed", async () => {
-  const { engine } = await setup(WAVE);
+  const { engine } = await openAnim(WAVE);
   await tab("Preview Scene Settings");
   await act(async () => {
     fireEvent.click(screen.getByRole("radio", { name: "Night" }));

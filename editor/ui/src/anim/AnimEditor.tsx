@@ -24,11 +24,12 @@ import {
   type RenderResult,
   type SceneSettings,
 } from "./clip";
-import { AssetDetails, BoneDetails } from "./Details";
-import { type Playback, setSpeed, STOPPED, tick, type Timing } from "./playback";
+import { AssetDetails, BoneDetails, NotifyDetails } from "./Details";
+import { type Playback, seek, setSpeed, STOPPED, tick, type Timing } from "./playback";
 import { PreviewSettings } from "./PreviewSettings";
 import type { Skeleton } from "./skeleton";
 import { SkeletonTree } from "./SkeletonTree";
+import { type NotifyRef, Timeline } from "./timeline/Timeline";
 import { Transport, transportKey } from "./Transport";
 
 interface Props {
@@ -65,6 +66,7 @@ export function AnimEditor({ session, clip, shown, onOpenClip }: Props) {
   const [browser, setBrowser] = usePaneSize("anim.browser", 300, 180, 640);
   const browserPane = useRef<HTMLElement>(null);
   const [selected, setSelected] = useState<string>();
+  const [notify, setNotify] = useState<NotifyRef>();
   const [previewing, setPreviewing] = useState<string>();
   const [meshOverride, setMeshOverride] = useState<string>();
   const [drawn, setDrawn] = useState<string>();
@@ -232,7 +234,10 @@ export function AnimEditor({ session, clip, shown, onOpenClip }: Props) {
                   bones={skeleton?.bones ?? []}
                   animated={animated}
                   selected={selected}
-                  onSelect={setSelected}
+                  onSelect={(bone) => {
+                    setSelected(bone);
+                    setNotify(undefined);
+                  }}
                 />
               )
             }
@@ -282,10 +287,14 @@ export function AnimEditor({ session, clip, shown, onOpenClip }: Props) {
           <PaneTabs tabs={["Details", "Preview Scene Settings"]}>
             {(tab) =>
               tab === "Details" ? (
-                <BoneDetails
-                  bone={skeleton?.bones.find((b) => b.name === selected)}
-                  parent={parentName(skeleton, selected)}
-                />
+                notifyRow(info, notify) !== undefined ? (
+                  <NotifyDetails row={notifyRow(info, notify)} rate={info.rate} />
+                ) : (
+                  <BoneDetails
+                    bone={skeleton?.bones.find((b) => b.name === selected)}
+                    parent={parentName(skeleton, selected)}
+                  />
+                )
               ) : (
                 <PreviewSettings
                   scene={scene}
@@ -309,13 +318,14 @@ export function AnimEditor({ session, clip, shown, onOpenClip }: Props) {
       />
       <div className="cn-anim-bottom" style={{ height: bottom }}>
         <section className="cn-anim-timeline" aria-label="Timeline">
-          <div className="cn-anim-groups">
-            {["Notifies", "Curves", "Tracks"].map((g) => (
-              <div key={g} className="cn-anim-group">
-                <Icon name="caretRight" size={10} /> {g}
-              </div>
-            ))}
-          </div>
+          <Timeline
+            info={info}
+            playback={playback}
+            onSeek={(frame) => setPlayback((p) => seek(p, frame, timing))}
+            onEdit={(edits) => void apply(edits)}
+            selected={notify}
+            onSelect={setNotify}
+          />
           <div className="cn-anim-infobar">
             <Transport playback={playback} timing={timing} onChange={setPlayback} />
             <span aria-label="Frame" className="cn-anim-frame">
@@ -406,6 +416,11 @@ function PaneTabs<T extends string>({ tabs, children }: { tabs: readonly T[]; ch
       </div>
     </>
   );
+}
+
+/** The selected notify's row, while it exists. */
+function notifyRow(info: ClipInfo, at: NotifyRef | undefined) {
+  return at === undefined ? undefined : info.events.find((e) => e.name === at.name && e.index === at.index);
 }
 
 /** The selected bone's parent's name. */
