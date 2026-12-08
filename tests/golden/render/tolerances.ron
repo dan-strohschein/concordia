@@ -26,20 +26,6 @@ Tolerances(
         p99: 0.25,
     ),
     goldens: {
-        // The UV view's checker has hard cell edges at 96 px: sub-pixel UV interpolation
-        // differences between GPUs and drivers flip whole edge pixels (Metal on macOS 26.2 0.026,
-        // lavapipe 0.025 / p99 0.26, 2026-12-07). The checker's colours are checked per pixel.
-        "view_mode_uv": (
-            mean: 0.03,
-            p99: 0.3,
-        ),
-        // The texture-transform raster against the path tracers: the tracers' 16 samples smooth
-        // the cube's silhouette, the raster's single sample doesn't (Metal on macOS 26.2 0.0124,
-        // 2026-12-07). Inside the plane every fourth pixel is checked to 4 steps.
-        "uv_texture_transform": (
-            mean: 0.015,
-            p99: 0.25,
-        ),
         "gltf_alpha_blend_mode_test": (
             mean: 0.02,
             p99: 0.25,
@@ -79,6 +65,10 @@ Tolerances(
         "view_mode_lod": (
             mean: 1.0,
             p99: 0.25,
+        ),
+        "view_mode_uv": (
+            mean: 0.03,
+            p99: 0.3,
         ),
     },
 )
