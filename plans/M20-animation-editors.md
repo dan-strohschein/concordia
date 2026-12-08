@@ -1,5 +1,5 @@
 # M20: Animation editors (the Sequence and Blueprint editors)
-Status: **In progress** (20.0 merged #477; 20.1 merged #478; 20.2 merged #480; 20.3 merged #481; 20.4 #482; 20.5 done 2026-12-08). **Not test-first:** by the author's order (2026-12-08), each step is built first, then its tests (quality, acceptance and performance) are written and run at the end of that step, before its PR · Depends on: M2 (clips 2.4, animgraphs 2.4.3, `anim.*` tools 2.4.4), M12 (`.clip.ron`, `anim.key_*`, `anim.preview`, auto-key, rig baking), M13 (animgraph v2), M18 (Nightfall, the tabbed workspace ADR-0381, the material editor's preview slot ADR-0385) · Detail level: **Refined (20.0)** · Estimated effort: Phase 1 ~18–22 days, Phase 2 ~12–15 days, author plus agents
+Status: **In progress** (20.0 merged #477; 20.1 merged #478; 20.2 merged #480; 20.3 merged #481; 20.4 merged #482; 20.5 #483; 20.6 done 2026-12-08). **Not test-first:** by the author's order (2026-12-08), each step is built first, then its tests (quality, acceptance and performance) are written and run at the end of that step, before its PR · Depends on: M2 (clips 2.4, animgraphs 2.4.3, `anim.*` tools 2.4.4), M12 (`.clip.ron`, `anim.key_*`, `anim.preview`, auto-key, rig baking), M13 (animgraph v2), M18 (Nightfall, the tabbed workspace ADR-0381, the material editor's preview slot ADR-0385) · Detail level: **Refined (20.0)** · Estimated effort: Phase 1 ~18–22 days, Phase 2 ~12–15 days, author plus agents
 
 > Added on 2026-12-08 by the author's decision. ADR block 0420–0439.
 
@@ -532,6 +532,41 @@ These choices are recorded in ADR-0420 (the editors), ADR-0421 (the clip format 
   - `anim_render::an_imported_clip_plays_and_wraps_when_looping` checks `mesh`.
   - `tests/e2e/anim.spec.ts`: select a bone (the render changes and Details shows it), search, switch to the Checker background (the render changes), and preview another clip from the Asset Browser.
   - Screenshots are in `target/m20/20.5/` (`bone-selected.png`, `scene-settings.png`, `asset-browser-preview.png`).
+
+### 20.6 Notifies
+- `anim/timeline/model.ts` is pure. It holds:
+  - `TimeScale` (pixels per frame plus an offset): `fitScale`, `frameToPx`/`pxToFrame`, `zoomAround` (which keeps the frame under the cursor) and `panBy`;
+  - `snapFrame` (whole frames on text clips, held inside the clip) and `rulerTicks` (labelled ticks at least 48 px apart);
+  - `lanes`, `dragTarget`, `moveEdits` (no edit when a notify stays put) and `nextTrackName` (1, 2, 3…);
+  - `justFired` (the flash window, which wraps round a looping clip), `beginTime` and `frameAt`.
+- `anim/timeline/Timeline.tsx` draws:
+  - the scrub bar, where a drag scrubs and a double-click fits;
+  - the red playhead;
+  - the Notifies group, with one lane per track, under track headers with a ⌄ menu;
+  - the Curves and Tracks group rows (built in 20.7 and 20.8).
+
+  Ctrl+wheel zooms and wheel pans. Del, ⌘C and ⌘V act on the selected notify.
+- **Menus.**
+  - A track (its header, its ⌄ button or empty lane space) has Add Notify… (at the clicked frame or the playhead), Add Notify State… (greyed), Paste, Add / Insert / Remove / Rename Notify Track. Remove is greyed on the last track.
+  - A notify has Notify Begin Time…, Notify Frame…, Copy, Paste, Delete and Replace with Notify….
+  - The prompts are `anim/timeline/Prompt.tsx`, a one-field `Dialog` that refuses bad input inline: an empty name, a frame outside the clip, or a fractional frame on a text clip.
+- `anim/timeline/NotifyTrack.tsx`: a notify drags across time and tracks, previewed locally, and saves **once, on release**. A click selects it, and Details shows its track, frame, begin time and firing. It flashes when playback crosses it.
+- Every change is one `anim.clip_apply` and so one undo step. On imported clips the edits land in the model's `.import.ron`, and times there can be fractional (Begin Time takes exact seconds).
+- Tests:
+  - `tests/unit/anim-timeline.test.tsx` (11):
+    - the model's round trips, zoom anchor, limits, snapping, ticks, lanes, drag targets, move edits, track names and flash window;
+    - **performance:** a 50-move drag makes no call until release, then exactly one;
+    - scrub, then Add Notify at the playhead, refusing an empty name;
+    - the notify menu: frame (fractional refused on text clips), rename, copy and paste, delete;
+    - the track menu: add, insert, rename, remove;
+    - Begin Time on an imported clip (fractional allowed, out of range refused);
+    - the keys;
+    - the flash.
+  - The editor tests' fake engine moved to `tests/unit/support/anim.tsx`, which the panel and timeline tests share.
+  - `tests/e2e/anim.spec.ts` covers two clips:
+    - on `wave.clip.ron`: scrub, add a notify (it is written to the file), drag it, rename it, then Ctrl+Z restores the old name;
+    - on the imported walk: add a notify (it lands in `mannequin.glb.import.ron`), then Ctrl+Z removes it.
+  - Screenshots are in `target/m20/20.6/` (`text-clip-notify.png`, `imported-clip-notify.png`).
 
 ## References (clean room)
 Epic's public documentation only (layout, panel names, menu wording; no code, no art). Checked 2026-12-08.

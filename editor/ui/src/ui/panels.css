@@ -1064,3 +1064,135 @@
   flex: 1;
   min-width: 0;
 }
+.cn-tl {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: auto;
+  outline: none;
+}
+.cn-tl-heads {
+  flex: none;
+  overflow: hidden;
+  border-right: 1px solid var(--c-rim);
+}
+.cn-tl-heads > .cn-anim-group,
+.cn-tl-band {
+  box-sizing: border-box;
+  height: 22px;
+  border-bottom: 1px solid var(--c-rim);
+}
+.cn-tl-heads > .cn-anim-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--c-rim);
+  text-align: left;
+  font: inherit;
+}
+.cn-tl-ruler-head,
+.cn-tl-ruler {
+  box-sizing: border-box;
+  height: 20px;
+  border-bottom: 1px solid var(--c-rim);
+}
+.cn-tl-track-head {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: var(--space-4);
+  color: var(--c-haze);
+  border-bottom: 1px solid var(--c-rim);
+}
+.cn-tl-area {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  overflow: hidden;
+}
+.cn-tl-ruler {
+  position: relative;
+  cursor: ew-resize;
+  background: var(--c-deck);
+  user-select: none;
+}
+.cn-tl-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  padding-left: 3px;
+  border-left: 1px solid var(--c-rim);
+  color: var(--c-mute);
+  font-size: 0.8em;
+  line-height: 20px;
+}
+.cn-tl-end {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px dashed var(--c-haze);
+}
+.cn-tl-lane {
+  box-sizing: border-box;
+  position: relative;
+  border-bottom: 1px solid var(--c-rim);
+}
+.cn-tl-notify {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 100%;
+  transform: translateX(-5px);
+  cursor: grab;
+  white-space: nowrap;
+  color: var(--c-starlight);
+  user-select: none;
+}
+.cn-tl-notify[data-dragging="true"] {
+  cursor: grabbing;
+  opacity: 0.8;
+  z-index: 2;
+}
+.cn-tl-diamond {
+  width: 9px;
+  height: 9px;
+  transform: rotate(45deg);
+  background: var(--c-ion);
+  border: 1px solid var(--c-void);
+}
+.cn-tl-notify[data-selected="true"] .cn-tl-diamond {
+  background: var(--c-amber);
+}
+.cn-tl-notify[data-selected="true"] .cn-tl-name {
+  color: var(--c-amber);
+}
+.cn-tl-notify[data-fired="true"] .cn-tl-diamond {
+  background: var(--c-starlight);
+  box-shadow: 0 0 8px var(--c-ion);
+}
+.cn-tl-name {
+  font-size: 0.85em;
+}
+.cn-tl-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 2px solid var(--c-plasma);
+  pointer-events: none;
+  z-index: 3;
+}
+.cn-prompt {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--c-haze);
+}
+.cn-prompt-error {
+  margin: var(--space-1) 0 0;
+  color: var(--c-plasma);
+}
