@@ -1524,10 +1524,11 @@ float3 punctual_single(Frame* frame, float4 frag, float3 world, float3 n, Closur
 }
 
 // The light the transmittance layers let through to `world` (the `shadow_transmittance` view):
-// the sun's layer times each layered local light's that reaches it; 1 where none stands before.
-float3 transmittance_seen(Frame* frame, float4 frag, float3 world, float3 n, float3 to_sun) {
-    float3 t = float3(1.0);
-    if (frame.layer.x != 0 && any(frame.light_radiance.rgb > 0.0)) { t *= sun_through(frame, world, n, to_sun); }
+// the sun's layer (`sun`, `fs`'s own `sun_through`) times each layered local light's that reaches
+// it; 1 where none stands before. Taking the sun's term keeps `fs` to one inlined `sun_through`:
+// a second crashes macOS 26.2's Metal compiler on some shapes.
+float3 transmittance_seen(Frame* frame, float4 frag, float3 world, float3 n, float3 sun) {
+    float3 t = sun;
     if (frame.layer.y == 0) { return t; }
     uint cluster = cluster_of(frame, frag, world);
     uint* counts = (uint*)g_buffers.ptr[frame.buffers.y];
@@ -1701,12 +1702,15 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     float3 geometric = normalize(i.normal) * (front ? 1.0 : -1.0);
     float3 to_sun = -normalize(frame.light_dir.xyz);
     float3 lit = float3(0.0);
+    // What the sun's transmittance layers let through (1 without them).
+    float3 sun_layers = float3(1.0);
     if (any(frame.light_radiance.rgb > 0.0)) {
         float3 sun = single ? lit_single(frame, c0, v, to_sun, blend) : run(frame, rows, EVAL_LIGHT, v, to_sun, g_at, 0, blend).color;
         float shadow = frame.vsm.x != 0 ? vsm_sun_shadow(frame, i.world, geometric, to_sun, i.position.xy) : sun_shadow(frame, i.world, geometric, to_sun);
         if (mode == MODE_SHADOW_MASK) { return float4(float3(shadow), 1.0); }
         lit = sun * frame.light_radiance.rgb * shadow;
-        if (frame.layer.x != 0) { lit *= sun_through(frame, i.world, geometric, to_sun); }
+        if (frame.layer.x != 0) { sun_layers = sun_through(frame, i.world, geometric, to_sun); }
+        lit *= sun_layers;
     } else if (mode == MODE_SHADOW_MASK) {
         return float4(1.0, 1.0, 1.0, 1.0);
     }
@@ -1745,7 +1749,7 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     }
     if (mode == MODE_SHADOW_TRANSMITTANCE) {
         float shade = dot(lit + emissive, float3(0.2126, 0.7152, 0.0722));
-        return finish(blend, shade * transmittance_seen(frame, i.position, i.world, geometric, to_sun), alpha);
+        return finish(blend, shade * transmittance_seen(frame, i.position, i.world, geometric, sun_layers), alpha);
     }
     if (mode >= MODE_VSM_PAGES && mode <= MODE_VSM_CACHE) {
         return finish(blend, (lit + emissive) * vsm_tint(frame, i.world, geometric, mode), alpha);

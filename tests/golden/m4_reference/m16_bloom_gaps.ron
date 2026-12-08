@@ -18,6 +18,10 @@ GateGaps(
                 "vulkan": {
                     "temporal_off": (measured: 0.0953, plan: "M7 (bloom flicker without TAA)"),
                 },
+                // The same gap on Metal (M3 Pro, macOS 26.2, 2026-12-07): 0.0953.
+                "metal": {
+                    "temporal_off": (measured: 0.0953, plan: "M7 (bloom flicker without TAA)"),
+                },
             },
         ),
     },
