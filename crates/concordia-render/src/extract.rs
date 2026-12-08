@@ -149,6 +149,8 @@ pub struct RenderWorld {
     pub pieces: Vec<SkinView>,
     /// Particle effect instances in play, in entity-id order (M11 11.5).
     pub effects: Vec<concordia_sparx::engine::EffectInstance>,
+    /// Simulated seconds (the world's `SimClock`; 0 without one): material shader graphs' time.
+    pub time: f32,
 }
 
 impl RenderWorld {
@@ -160,11 +162,15 @@ impl RenderWorld {
     /// [`RenderWorld::extract`] asking `poses` for the poses of characters `world` doesn't pose
     /// (edit views, M12 12.6a).
     pub fn extract_with(world: &World, poses: Option<&dyn PoseSource>) -> Self {
-        Self::assemble_owned(
+        let mut out = Self::assemble_owned(
             placements(world)
                 .iter()
                 .map(|(&entity, &matrix)| EntityItems::extract_with(world, entity, matrix, poses)),
-        )
+        );
+        out.time = world
+            .resource::<concordia_terra::SimClock>()
+            .map_or(0.0, |c| c.time as f32);
+        out
     }
 
     /// Joins per-entity items (in entity-id order) into a render world (palettes are built per

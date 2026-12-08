@@ -200,8 +200,8 @@ pub(crate) struct RenderState {
     shipped: BTreeSet<AssetRef>,
     /// Each imported asset sent, with its kind and asset generation then (re-sent when it moves).
     generations: BTreeMap<AssetRef, (AssetKind, u64)>,
-    /// What the render thread last saw of the edit and play worlds.
-    scenes: [SceneCache; 2],
+    /// What the render thread last saw of the edit and play worlds, and the material preview.
+    scenes: [SceneCache; crate::thread::SCENE_SLOTS],
     /// Recent native-viewport frames (for `viewport.stats`), keyed by frame number.
     frames: FrameLog,
     /// Queued perf frames (`render.perf_frame`, `render.perf_results`; M8 8.13).
@@ -244,6 +244,7 @@ impl EngineModule for RenderModule {
     fn methods(&self) -> Vec<MethodInfo> {
         vec![
             MethodInfo::of::<CaptureScreenshot>(),
+            MethodInfo::of::<crate::preview::MaterialPreview>(),
             MethodInfo::of::<ViewportPick>(),
             MethodInfo::of::<ViewportDrop>(),
             MethodInfo::of::<ViewportPresent>(),
@@ -743,6 +744,11 @@ fn make_renderer(
     renderer.set_vsm_settings(shadows.vsm)?;
     renderer.set_gi(gi)?;
     renderer.set_fog(fog)?;
+    renderer.set_material_shader_dir(
+        concordia_core::ddc::Ddc::new(ddc.clone())
+            .root()
+            .join("material-shaders"),
+    );
     renderer.set_sparx_kernel_store(concordia_sparx::codegen::KernelStore::in_ddc(
         &concordia_core::ddc::Ddc::new(ddc),
     ));
@@ -772,24 +778,70 @@ pub(crate) fn scene_update(
         state.scenes[slot] = cache;
     }
     let delta = delta?;
+    let steps = particle_steps(engine, sel);
+    let time = engine
+        .world(sel)
+        .ok()
+        .and_then(|w| w.resource::<concordia_terra::SimClock>())
+        .map_or(0.0, |c| c.time as f32);
+    let mut update = shipped_update(
+        engine,
+        slot,
+        delta,
+        tick,
+        steps,
+        &mut MemoryAssets::default(),
+    )?;
+    update.time = time;
+    Ok(update)
+}
+
+/// A world's delta as a render-thread update: with the asset data it needs that the thread
+/// lacks, looked up in `extra` (assets of the caller's own, such as a preview's) before the
+/// project's. A failure forgets the slot, so the next update is complete.
+pub(crate) fn shipped_update(
+    engine: &mut Engine,
+    slot: usize,
+    delta: SceneDelta,
+    tick: Option<std::time::Duration>,
+    particle_steps: (Vec<concordia_sparx::engine::ParticleStep>, usize),
+    extra: &mut MemoryAssets,
+) -> Result<SceneUpdate, ApiError> {
     let changed = match &delta {
         SceneDelta::Full(items) => RenderWorld::assemble(items.values()),
         SceneDelta::Changes { upserts, .. } => {
             RenderWorld::assemble(upserts.iter().map(|(_, i)| i))
         }
     };
-    match ship(engine, &changed) {
+    match ship(engine, &changed, extra) {
         Ok(assets) => Ok(SceneUpdate {
             slot,
             delta,
             assets,
             tick,
-            particle_steps: particle_steps(engine, sel),
+            time: 0.0,
+            particle_steps,
         }),
         Err(e) => {
             forget_scene(engine, slot);
             Err(e)
         }
+    }
+}
+
+/// The scene cache of `slot`, taken out of the module's state (put it back with
+/// [`put_scene_cache`]).
+pub(crate) fn take_scene_cache(engine: &mut Engine, slot: usize) -> SceneCache {
+    engine
+        .state_mut::<RenderState>()
+        .map(|s| std::mem::take(&mut s.scenes[slot]))
+        .unwrap_or_default()
+}
+
+/// Puts `slot`'s scene cache back.
+pub(crate) fn put_scene_cache(engine: &mut Engine, slot: usize, cache: SceneCache) {
+    if let Some(state) = engine.state_mut::<RenderState>() {
+        state.scenes[slot] = cache;
     }
 }
 
@@ -829,7 +881,11 @@ pub(crate) fn forget_scene(engine: &mut Engine, slot: usize) {
 /// The asset data `world` needs that the render thread has not been sent yet, plus imported
 /// meshes, materials and textures whose content changed since they were sent (hot reload,
 /// `material.set`, `asset.import`).
-fn ship(engine: &mut Engine, world: &RenderWorld) -> Result<MemoryAssets, ApiError> {
+fn ship(
+    engine: &mut Engine,
+    world: &RenderWorld,
+    extra: &mut MemoryAssets,
+) -> Result<MemoryAssets, ApiError> {
     let (shipped, mut generations) = engine
         .state_mut::<RenderState>()
         .map(|s| {
@@ -843,7 +899,11 @@ fn ship(engine: &mut Engine, world: &RenderWorld) -> Result<MemoryAssets, ApiErr
     let resolved = match engine.state_mut::<AssetDb>() {
         Some(db) => {
             let stale = stale_assets(&generations, db);
-            crate::resolve(world, db, &held).and_then(|mut assets| {
+            let mut source = crate::assets::Layered {
+                top: extra,
+                rest: db,
+            };
+            crate::resolve(world, &mut source, &held).and_then(|mut assets| {
                 let changed =
                     crate::assets::reload(&stale, db, &|r| held(r) || assets.contains(r))?;
                 assets.merge(changed);
@@ -851,7 +911,7 @@ fn ship(engine: &mut Engine, world: &RenderWorld) -> Result<MemoryAssets, ApiErr
                 Ok(assets)
             })
         }
-        None => crate::resolve(world, &mut MemoryAssets::default(), &held),
+        None => crate::resolve(world, extra, &held),
     };
     let mut shipped = shipped;
     if let Ok(assets) = &resolved {
@@ -898,7 +958,7 @@ fn asset_id(reference: &AssetRef) -> Option<concordia_core::id::AssetId> {
 
 /// Deterministic PNG bytes (RGBA8, default compression).
 /// The image as a PNG result.
-fn encoded(image: &Image) -> Result<EncodedImage, ApiError> {
+pub(crate) fn encoded(image: &Image) -> Result<EncodedImage, ApiError> {
     EncodedImage::from_rgba8(image.width, image.height, &image.rgba)
         .map_err(|e| ApiError::new(ApiErrorKind::Internal, e))
 }
@@ -1390,7 +1450,8 @@ impl Method for ViewportStats {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 pub struct ViewportNavigate;
 
-/// `viewport.navigate` params (applied in order: preset, toggle_ortho, focus, orbit, pan, zoom).
+/// `viewport.navigate` params (applied in order: preset, toggle_ortho, focus, orbit, look, pan, zoom,
+/// fly).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
 pub struct ViewportNavigateParams {
@@ -1406,6 +1467,9 @@ pub struct ViewportNavigateParams {
     /// Orbit by a pointer drag of [dx, dy] pixels.
     #[serde(default)]
     pub orbit: Option<[f32; 2]>,
+    /// Turn the view about the eye by a pointer drag of [dx, dy] pixels (fly mode).
+    #[serde(default)]
+    pub look: Option<[f32; 2]>,
     /// Pan by a pointer drag of [dx, dy] pixels (needs `height`).
     #[serde(default)]
     pub pan: Option<[f32; 2]>,
@@ -1416,6 +1480,9 @@ pub struct ViewportNavigateParams {
     /// Zoom steps: positive zooms out.
     #[serde(default)]
     pub zoom: Option<f32>,
+    /// Move eye and target by [right, up, forward] metres: forward along the view, up along +Y.
+    #[serde(default)]
+    pub fly: Option<[f32; 3]>,
     /// Caller's input tag, echoed in `viewport.stats` for the redrawn frame.
     #[serde(default)]
     pub seq: Option<u64>,
@@ -1511,11 +1578,17 @@ impl SharedCamera {
         if let Some([dx, dy]) = p.orbit {
             camera.orbit(dx, dy);
         }
+        if let Some([dx, dy]) = p.look {
+            camera.look(dx, dy);
+        }
         if let Some([dx, dy]) = p.pan {
             camera.pan(dx, dy, pan_height);
         }
         if let Some(steps) = p.zoom {
             camera.zoom(steps);
+        }
+        if let Some(step) = p.fly {
+            camera.fly(step);
         }
         Ok(camera.view())
     }

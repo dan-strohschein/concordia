@@ -1,0 +1,270 @@
+// The helpers generated shader-graph code imports (ADR-0386): the GPU twin of the crate's
+// `noise.rs` and op evaluations. Change the Rust and the Slang together.
+module shader_lib;
+
+// What a caller supplies: the program's literal values and its textures.
+public interface IShaderData
+{
+    // Literal slot `n` (unused components zero).
+    float4 slot(uint n);
+    // Texture `k` of the program at `uv`, linear RGBA.
+    float4 sample(uint k, float2 uv);
+}
+
+// The surface point (see `ShaderIn`).
+public struct ShaderIn
+{
+    public float2 uv0;
+    public float2 uv1;
+    public float3 world;
+    public float3 object;
+    public float3 normal;
+    public float3 object_normal;
+    public float3 view;
+    public float3 camera;
+    public float time;
+    public float random;
+}
+
+public struct ShaderCx<D : IShaderData>
+{
+    public ShaderIn i;
+    public D d;
+}
+
+// ---- safe arithmetic ----
+
+public float sg_sdiv(float a, float b) { return b == 0.0 ? 0.0 : a / b; }
+public vector<float, N> sg_sdiv<let N : int>(vector<float, N> a, vector<float, N> b)
+{
+    vector<float, N> r;
+    for (int k = 0; k < N; k++) r[k] = sg_sdiv(a[k], b[k]);
+    return r;
+}
+
+public float sg_ssmooth(float lo, float hi, float x)
+{
+    if (hi == lo) return x >= lo ? 1.0 : 0.0;
+    float t = clamp((x - lo) / (hi - lo), 0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
+public vector<float, N> sg_ssmooth<let N : int>(vector<float, N> lo, vector<float, N> hi, vector<float, N> x)
+{
+    vector<float, N> r;
+    for (int k = 0; k < N; k++) r[k] = sg_ssmooth(lo[k], hi[k], x[k]);
+    return r;
+}
+
+public float sg_snorm(float v) { return v > 0.0 ? 1.0 : (v < 0.0 ? -1.0 : 0.0); }
+public vector<float, N> sg_snorm<let N : int>(vector<float, N> v)
+{
+    float len = sqrt(dot(v, v));
+    return len > 0.0 ? v / len : vector<float, N>(0.0);
+}
+
+public float sg_vlength(float v) { return abs(v); }
+public float sg_vlength<let N : int>(vector<float, N> v) { return sqrt(dot(v, v)); }
+
+public float sg_vdot(float a, float b) { return a * b; }
+public float sg_vdot<let N : int>(vector<float, N> a, vector<float, N> b) { return dot(a, b); }
+
+// ---- widths ----
+
+public float3 sg_pad3(float v) { return float3(v, 0.0, 0.0); }
+public float3 sg_pad3(float2 v) { return float3(v, 0.0); }
+public float3 sg_pad3(float3 v) { return v; }
+public float3 sg_pad3(float4 v) { return v.xyz; }
+public float4 sg_pad4(float v) { return float4(v, 0.0, 0.0, 0.0); }
+public float4 sg_pad4(float2 v) { return float4(v, 0.0, 0.0); }
+public float4 sg_pad4(float3 v) { return float4(v, 0.0); }
+public float4 sg_pad4(float4 v) { return v; }
+
+// ---- colour ----
+
+public float sg_overlay(float a, float b) { return a < 0.5 ? 2.0 * a * b : 1.0 - 2.0 * (1.0 - a) * (1.0 - b); }
+public vector<float, N> sg_overlay<let N : int>(vector<float, N> a, vector<float, N> b)
+{
+    vector<float, N> r;
+    for (int k = 0; k < N; k++) r[k] = sg_overlay(a[k], b[k]);
+    return r;
+}
+
+public float sg_soft_light(float a, float b) { return (1.0 - 2.0 * b) * a * a + 2.0 * b * a; }
+public vector<float, N> sg_soft_light<let N : int>(vector<float, N> a, vector<float, N> b)
+{
+    vector<float, N> r;
+    for (int k = 0; k < N; k++) r[k] = sg_soft_light(a[k], b[k]);
+    return r;
+}
+
+public float3 sg_hue_shift(float3 c, float turns)
+{
+    float k = 1.0 / sqrt(3.0);
+    float s = sin(turns * 6.28318530718);
+    float co = cos(turns * 6.28318530718);
+    float d = k * (c.x + c.y + c.z);
+    float3 cross_ = float3(k * (c.z - c.y), k * (c.x - c.z), k * (c.y - c.x));
+    return c * co + cross_ * s + k * d * (1.0 - co);
+}
+
+// ---- noise (integer hashing: lowbias32) ----
+
+public uint sg_hash(uint x)
+{
+    x ^= x >> 16;
+    x *= 0x7feb352du;
+    x ^= x >> 15;
+    x *= 0x846ca68bu;
+    return x ^ (x >> 16);
+}
+
+public uint sg_hash3(int3 i)
+{
+    uint h = sg_hash(uint(i.z));
+    h = sg_hash(uint(i.y) + h);
+    return sg_hash(uint(i.x) + h);
+}
+
+public float sg_unit_of(uint h) { return float(h >> 8) * (1.0 / 16777216.0); }
+
+float sg_fade(float t) { return t * t * t * (t * (t * 6.0 - 15.0) + 10.0); }
+
+float sg_grad(uint h, float3 d)
+{
+    h = h & 15u;
+    float u = h < 8u ? d.x : d.y;
+    float v = h < 4u ? d.y : ((h == 12u || h == 14u) ? d.x : d.z);
+    return ((h & 1u) == 0u ? u : -u) + ((h & 2u) == 0u ? v : -v);
+}
+
+// Trilinear blend of corner values over the lattice cell of `p`; `gradient` picks the corner kind.
+float sg_lattice(float3 p, bool gradient)
+{
+    float3 fl = floor(p);
+    int3 i = int3(fl);
+    float3 f = p - fl;
+    float c[8];
+    for (int k = 0; k < 8; k++)
+    {
+        int3 o = int3(k & 1, (k >> 1) & 1, (k >> 2) & 1);
+        uint h = sg_hash3(i + o);
+        c[k] = gradient ? sg_grad(h, f - float3(o)) : sg_unit_of(h);
+    }
+    float u = sg_fade(f.x), v = sg_fade(f.y), w = sg_fade(f.z);
+    float x00 = lerp(c[0], c[1], u);
+    float x10 = lerp(c[2], c[3], u);
+    float x01 = lerp(c[4], c[5], u);
+    float x11 = lerp(c[6], c[7], u);
+    return lerp(lerp(x00, x10, v), lerp(x01, x11, v), w);
+}
+
+public float sg_value_noise(float3 p) { return sg_lattice(p, false); }
+public float sg_gradient_signed(float3 p) { return sg_lattice(p, true); }
+public float sg_gradient_noise(float3 p) { return 0.5 + 0.5 * sg_gradient_signed(p); }
+
+public float sg_fbm(float3 p, float octaves, float lacunarity, float gain)
+{
+    uint n = uint(clamp(floor(octaves), 1.0, 8.0));
+    float sum = 0.0, norm = 0.0, amp = 1.0, freq = 1.0;
+    for (uint k = 0; k < 8u; k++)
+    {
+        if (k >= n) break;
+        sum += amp * sg_gradient_signed(p * freq);
+        norm += amp;
+        amp *= gain;
+        freq *= lacunarity;
+    }
+    return norm == 0.0 ? 0.5 : 0.5 + 0.5 * sum / norm;
+}
+
+public float2 sg_voronoi(float3 p, float jitter)
+{
+    int3 i = int3(floor(p));
+    float best = 3.402823e38;
+    float id = 0.0;
+    for (int dz = -1; dz <= 1; dz++)
+    for (int dy = -1; dy <= 1; dy++)
+    for (int dx = -1; dx <= 1; dx++)
+    {
+        int3 c = i + int3(dx, dy, dz);
+        uint h0 = sg_hash3(c);
+        uint h1 = sg_hash(h0);
+        uint h2 = sg_hash(h1);
+        float3 pt = float3(c) + jitter * float3(sg_unit_of(h0), sg_unit_of(h1), sg_unit_of(h2));
+        float dist = length(p - pt);
+        if (dist < best)
+        {
+            best = dist;
+            id = sg_unit_of(sg_hash(h2));
+        }
+    }
+    return float2(best, id);
+}
+
+public float sg_checker(float3 p)
+{
+    float s = floor(p.x) + floor(p.y) + floor(p.z);
+    return s - 2.0 * floor(s * 0.5);
+}
+
+public float sg_grid(float2 g, float width)
+{
+    float w = width * 0.5;
+    float2 f = g - floor(g);
+    float2 edge = min(f, 1.0 - f);
+    return (edge.x < w || edge.y < w) ? 1.0 : 0.0;
+}
+
+// ---- UVs ----
+
+public float2 sg_rotate_uv(float2 uv, float2 center, float angle)
+{
+    float s = sin(angle), c = cos(angle);
+    float2 d = uv - center;
+    return float2(c * d.x - s * d.y, s * d.x + c * d.y) + center;
+}
+
+public float2 sg_polar(float2 uv, float2 center)
+{
+    float2 d = uv - center;
+    return float2(atan2(d.y, d.x) / 6.28318530718 + 0.5, 2.0 * length(d));
+}
+
+// ---- view ----
+
+public float sg_fresnel(float3 normal, float3 view, float exponent, float base)
+{
+    float c = saturate(dot(sg_snorm(normal), view));
+    return base + (1.0 - base) * pow(1.0 - c, max(exponent, 0.0));
+}
+
+// ---- textures ----
+
+public float4 sg_sample_tex<D : IShaderData>(ShaderCx<D> cx, uint k, float2 uv) { return cx.d.sample(k, uv); }
+
+public float3 sg_triplanar_weights(float3 n, float sharpness)
+{
+    float3 w = pow(abs(n), float3(max(sharpness, 1.0)));
+    float sum = w.x + w.y + w.z;
+    return sum > 0.0 ? w / sum : float3(1.0 / 3.0);
+}
+
+public float4 sg_sample_triplanar<D : IShaderData>(ShaderCx<D> cx, uint k, float3 p, float3 n, float scale, float sharpness)
+{
+    float3 w = sg_triplanar_weights(n, sharpness);
+    return cx.d.sample(k, p.yz * scale) * w.x + cx.d.sample(k, p.xz * scale) * w.y + cx.d.sample(k, p.xy * scale) * w.z;
+}
+
+public float3 sg_sample_normal<D : IShaderData>(ShaderCx<D> cx, uint k, float2 uv, float strength)
+{
+    float4 t = cx.d.sample(k, uv);
+    return sg_snorm(float3((t.x * 2.0 - 1.0) * strength, (t.y * 2.0 - 1.0) * strength, t.z * 2.0 - 1.0));
+}
+
+public float3 sg_normal_from_height<D : IShaderData>(ShaderCx<D> cx, uint k, float2 uv, float strength, float step_)
+{
+    float h0 = cx.d.sample(k, uv).x;
+    float hu = cx.d.sample(k, uv + float2(step_, 0.0)).x;
+    float hv = cx.d.sample(k, uv + float2(0.0, step_)).x;
+    return sg_snorm(float3((h0 - hu) * strength, (h0 - hv) * strength, 1.0));
+}

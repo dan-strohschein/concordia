@@ -371,6 +371,13 @@ fn viewport_navigate_moves_the_engine_side_editor_camera() {
     );
     let focused = h.ok("viewport.navigate", json!({"focus": [3.0, 0.0, 0.0]}))["view"].clone();
     assert_eq!(focused["target"], json!([3.0, 0.0, 0.0]));
+    // Fly mode (ADR-0383): look keeps the eye; fly moves eye and target together.
+    let looked = h.ok("viewport.navigate", json!({"look": [30.0, 0.0]}))["view"].clone();
+    assert_eq!(looked["eye"], focused["eye"]);
+    assert_ne!(looked["target"], focused["target"]);
+    let flown = h.ok("viewport.navigate", json!({"fly": [0.0, 1.0, 0.0]}))["view"].clone();
+    let rise = |k: &str| flown[k][1].as_f64().unwrap() - looked[k][1].as_f64().unwrap();
+    assert!((rise("eye") - 1.0).abs() < 1e-4 && (rise("target") - 1.0).abs() < 1e-4);
     let err = h
         .call("viewport.navigate", json!({"pan": [1.0, 1.0], "height": 0}))
         .unwrap_err();

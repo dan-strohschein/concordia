@@ -208,6 +208,7 @@ fn substrate(id: &str, pbr: &IxPbr, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) 
         alpha_mode,
         double_sided: pbr.double_sided,
         unlit: pbr.unlit,
+        shader: None,
     }
 }
 

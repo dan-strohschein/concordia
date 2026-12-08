@@ -42,6 +42,7 @@ pub fn include_dirs() -> Vec<PathBuf> {
         concordia_shaders::builtin_dir(),
         concordia_material::shader_dir(),
         concordia_bvh::shader_dir(),
+        concordia_material_graph::shader_dir(),
     ]
 }
 
@@ -104,6 +105,27 @@ fn compile_with(
     stage: Stage,
     defines: BTreeMap<String, String>,
 ) -> Result<ShaderModule, RenderError> {
+    compile_in(
+        device,
+        compiler,
+        file,
+        entry,
+        stage,
+        defines,
+        include_dirs(),
+    )
+}
+
+/// [`compile_with`] resolving imports in `dirs`.
+fn compile_in(
+    device: &dyn Device,
+    compiler: &dyn ShaderCompiler,
+    file: &str,
+    entry: &str,
+    stage: Stage,
+    defines: BTreeMap<String, String>,
+    dirs: Vec<PathBuf>,
+) -> Result<ShaderModule, RenderError> {
     let target = Target::from(device.caps().backend);
     let request = CompileRequest {
         path: shader_dir().join(file),
@@ -111,7 +133,7 @@ fn compile_with(
         stage,
         target,
         defines,
-        include_dirs: include_dirs(),
+        include_dirs: dirs,
     };
     compiler
         .compile(&request)
@@ -262,6 +284,8 @@ fn color_only() -> ColorWrites {
 pub(crate) struct Pipelines {
     /// Kept to compile a forward fragment variant per program shape on first use.
     compiler: Box<dyn ShaderCompiler>,
+    /// Where generated shader-graph modules are written (ADR-0386): one folder per code hash.
+    material_shaders: PathBuf,
     forward: (ShaderSource, ShaderSource),
     /// `meshlet_vs`, paired with the forward fragment shaders.
     meshlet_vs: ShaderSource,
@@ -446,6 +470,7 @@ impl Pipelines {
             forward,
             meshlet_vs,
             shaped: BTreeMap::new(),
+            material_shaders: std::env::temp_dir().join("concordia-material-shaders"),
             tonemap,
             tonemap_post: BTreeMap::new(),
             tonemaps: BTreeMap::new(),
@@ -720,15 +745,39 @@ impl Pipelines {
         shape: Option<&ProgramShape>,
     ) -> Result<ShaderSource, RenderError> {
         let defines = shape.map(ProgramShape::defines).unwrap_or_default();
-        let module = compile_with(
+        let mut dirs = include_dirs();
+        if let Some(shader) = shape.and_then(ProgramShape::shader) {
+            dirs.push(self.generated_dir(shader)?);
+        }
+        let module = compile_in(
             device,
             self.compiler.as_ref(),
             "forward.slang",
             entry,
             Stage::Fragment,
             defines,
+            dirs,
         )?;
         Ok(module.source())
+    }
+
+    /// The folder holding `shader`'s generated `shader_graph.slang` (written on first use).
+    fn generated_dir(&self, shader: &crate::shape::ShaderShape) -> Result<PathBuf, RenderError> {
+        let dir = self.material_shaders.join(shader.name());
+        let file = dir.join("shader_graph.slang");
+        if !file.is_file() {
+            let fail = |e: std::io::Error| RenderError::Shader(format!("{}: {e}", file.display()));
+            std::fs::create_dir_all(&dir).map_err(fail)?;
+            let partial = dir.join(format!("shader_graph.{}.tmp", std::process::id()));
+            std::fs::write(&partial, shader.code()).map_err(fail)?;
+            std::fs::rename(&partial, &file).map_err(fail)?;
+        }
+        Ok(dir)
+    }
+
+    /// Where generated shader-graph modules go (the project DDC's `material-shaders`).
+    pub(crate) fn set_material_shader_dir(&mut self, dir: PathBuf) {
+        self.material_shaders = dir;
     }
 
     /// The surface cache's capture pipeline (M9 9.3b) for M1 draws of a program `shape`: the

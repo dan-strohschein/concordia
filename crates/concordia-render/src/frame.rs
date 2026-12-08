@@ -128,6 +128,8 @@ pub(crate) struct FrameParams<'a> {
     pub(crate) jitter: [f32; 2],
     /// Added to material textures' mip levels.
     pub(crate) mip_bias: f32,
+    /// Simulated seconds, for material shader graphs (ADR-0386).
+    pub(crate) time: f32,
     /// Virtual shadow maps' bindless indices: depth views, parameters, page table, and the level
     /// count (None: off).
     pub(crate) vsm: Option<[u32; 4]>,
@@ -219,7 +221,7 @@ pub(crate) fn frame_block(p: &FrameParams<'_>) -> Vec<u8> {
     push_rows(&mut out, &columns(&p.prev_view_proj));
     push_rows(
         &mut out,
-        &[Vec4::new(p.jitter[0], p.jitter[1], p.mip_bias, 0.0)],
+        &[Vec4::new(p.jitter[0], p.jitter[1], p.mip_bias, p.time)],
     );
     let vsm = p.vsm.map_or([0; 4], |[views, params, table, levels]| {
         [views + 1, params, table, levels]

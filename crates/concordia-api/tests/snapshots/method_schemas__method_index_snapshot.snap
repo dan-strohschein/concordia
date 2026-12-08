@@ -74,9 +74,24 @@ expression: index
     "name": "events.unsubscribe"
   },
   {
+    "description": "Read a project text file for a code tab.",
+    "mutates": false,
+    "name": "file.read"
+  },
+  {
+    "description": "Save a project text file from a code tab, unless it changed on disk since it was read.",
+    "mutates": true,
+    "name": "file.write"
+  },
+  {
     "description": "Read recent engine log records (stderr logs are also kept in memory for this).",
     "mutates": false,
     "name": "log.tail"
+  },
+  {
+    "description": "Name the open project and its root folder.",
+    "mutates": false,
+    "name": "project.info"
   },
   {
     "description": "Find entities by components and field conditions; rows are sorted by id and paged with a cursor.",
@@ -87,6 +102,11 @@ expression: index
     "description": "Read a resource an engine module serves (e.g. `concordia://rig/units`): its MIME type and text.",
     "mutates": false,
     "name": "resource.read"
+  },
+  {
+    "description": "Close the open scene (ADR-0382); afterwards no scene is open.",
+    "mutates": false,
+    "name": "scene.close"
   },
   {
     "description": "Describe the open scene.",

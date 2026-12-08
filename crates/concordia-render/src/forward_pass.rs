@@ -349,24 +349,27 @@ struct Targets {
     depth: GraphTexture,
     /// Multisampled colour and motion (with MSAA).
     msaa: Option<(GraphTexture, GraphTexture)>,
-    /// Pass 1's min-resolved depth (a split with MSAA).
+    /// Pass 1's resolved depth (a split with MSAA), or the sampled depth's resolve.
     resolved: Option<GraphTexture>,
+    /// How the depth resolves: min where the device has it (a split needs it), else sample zero.
+    depth_filter: DepthResolve,
     /// Store the depth after the last pass: a temporal resolve samples it (M4 4.6), or the draw
     /// replay tests against it (M7 7.0b2).
     store_depth: bool,
     /// Post-processing samples the depth (M16 16.4): with MSAA, every pass that ends the depth
-    /// resolves it into `resolved` (min), not only a split's first.
+    /// resolves it into `resolved`, not only a split's first.
     sample_depth: bool,
 }
 
 /// Adds the forward pass (or, with `split`, its two halves, the HZB build and pass 2's culling),
 /// and, with `replay` and particles to draw, the draw replay after it ([`REPLAY_PASS`]). The depth
-/// is kept for a temporal resolve with `keep_depth`, and made sampleable with `sample_depth`.
+/// is kept for a temporal resolve with `keep_depth`, and made sampleable with `sample_depth`; a
+/// multisampled depth resolves with `depth_filter` (a split needs [`DepthResolve::Min`]).
 pub(crate) fn add_forward(
     graph: &mut RenderGraph,
     view: &CameraView,
     (draws, meshlets): (Vec<Draw>, Option<MeshletJob>),
-    (samples, size): (SampleCount, (NonZeroU32, NonZeroU32)),
+    (samples, size, depth_filter): (SampleCount, (NonZeroU32, NonZeroU32), DepthResolve),
     shadow_maps: &[GraphTexture],
     (sky, grid, over): (FullDraw, FullDraw, FullDraw),
     (split, (keep_depth, sample_depth), replay): (Option<Split>, (bool, bool), bool),
@@ -381,6 +384,11 @@ pub(crate) fn add_forward(
         size,
         (split.is_some(), keep_depth, sample_depth),
     );
+    debug_assert!(
+        split.is_none() || depth_filter == DepthResolve::Min,
+        "a split's HZB needs the farthest sample"
+    );
+    targets.depth_filter = depth_filter;
     targets.store_depth = keep_depth || sample_depth || !particles.is_empty();
     // HDR alpha is the reactive mask (M4 4.6): 0 under the sky and opaque surfaces, blended
     // coverage over them. Nothing else reads it.
@@ -557,6 +565,7 @@ fn create_targets(
         depth,
         msaa,
         resolved,
+        depth_filter: DepthResolve::Min,
         store_depth: keep_depth,
         sample_depth,
     }
@@ -667,7 +676,7 @@ fn pass_desc(ctx: &PassContext<'_>, part: Part, t: Targets, clear: [f32; 4]) -> 
                 .filter(|_| resolves(part, &t))
                 .map(|r| DepthResolveTarget {
                     texture: ctx.texture(r),
-                    filter: DepthResolve::Min,
+                    filter: t.depth_filter,
                 }),
             load: depth_load,
             store: match (part, t.store_depth) {
@@ -788,6 +797,15 @@ mod tests {
     /// one-pass frame of `samples` that keeps its depth for temporal (`keep`) and/or for sampling
     /// (`sample`), recorded on the CPU with stand-in textures.
     fn forward_depth(samples: SampleCount, keep: bool, sample: bool) -> (DepthAttachment, bool) {
+        forward_depth_with(samples, keep, sample, DepthResolve::Min)
+    }
+
+    fn forward_depth_with(
+        samples: SampleCount,
+        keep: bool,
+        sample: bool,
+        filter: DepthResolve,
+    ) -> (DepthAttachment, bool) {
         let mut graph = RenderGraph::new();
         let view = CameraView {
             entity: DeterministicIdGen::new(1).next_id().unwrap(),
@@ -799,7 +817,7 @@ mod tests {
             &mut graph,
             &view,
             (Vec::new(), None),
-            (samples, (n(8), n(8))),
+            (samples, (n(8), n(8)), filter),
             &[],
             (None, None, None),
             (None, (keep, sample), false),
@@ -860,5 +878,13 @@ mod tests {
         assert_ne!(resolve.texture, depth.texture);
         let (depth, _) = forward_depth(SampleCount::X4, false, false);
         assert!(depth.resolve.is_none(), "off is today's pass");
+    }
+
+    /// A device without min resolves (lavapipe) resolves the sampled depth with sample zero.
+    #[test]
+    fn msaa_sampled_depth_falls_back_to_sample_zero() {
+        let (depth, _) = forward_depth_with(SampleCount::X4, false, true, DepthResolve::SampleZero);
+        let resolve = depth.resolve.expect("a depth resolve");
+        assert_eq!(resolve.filter, DepthResolve::SampleZero);
     }
 }

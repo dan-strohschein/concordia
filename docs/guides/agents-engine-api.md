@@ -68,6 +68,9 @@ The Engine API is how every client (agents, the CLI, the editor, tests) drives t
 - A material is named **nodes** plus a **root** (ADR-0068). A node is a `Slab` (one BSDF closure: base color, metallic, specular, roughness, textures, emission, `transmittance`, and the optional `haze`, `fuzz`, `subsurface` and `thin_film`) or an operator over other nodes by name: `Vertical {top, bottom}` (layering, e.g. a clear coat), `Horizontal {a, b, mix, mix_texture}` (side by side) or `Coverage {node, coverage}`. Every node must be used by the root. `schema.get {"name": "Material"}` lists every field and range.
 - Read: `material.get {"path": "assets/materials/steel.material.ron"}` → `{material, migrated, id}`. M1's flat files read as one slab named `surface` with `migrated: true`; saving rewrites them as layered text.
 - Write: `material.set {"path": ..., "material": {...}}` (the whole material; the file is created if missing). It validates, writes canonical text, imports it and returns `{id, written}` (`written: false` if nothing changed); the renderer draws the new content on the next frame. An invalid material is refused with `InvalidParams`, naming the `node.field` (`data.field`, `data.node` and a pointer into the params).
+- Undoable write: `material.edit` takes the same arguments plus `actor`. With a scene open it is one undoable step by that actor (`txn.undo` restores the file); without one it saves like `material.set`. The editor's material tab uses it.
+- Per-pixel detail: a material's `shader: (nodes: {...}, drives: {...})` wires expression nodes (noise, textures, UV tiling and panning, maths, Fresnel, time, parameters) into its inputs, e.g. `"paint.roughness": Link("noise", "out")` or `"blend.mix": Link("mask", "r")`. `material.list_nodes` lists the nodes; a bad graph is refused at `/material/shader/nodes/<node>/inputs/<pin>` or `/material/shader/drives/<target>`.
+- Look at it: `material.preview {"path": ...}` (or a draft `"material": {...}` before saving) renders the material on a `shape` (`sphere`, `cube`, `plane`) under `lighting` (`studio`, `outdoor`, `night`) in front of a `background` (`sky`, `dark`, `checker`), from `yaw`/`pitch`/`distance`, at up to 1024 × 1024. It has its own small world, so it never touches the open scene.
 - Like `asset.import`, it changes a file, not the scene: it is attributed in `log.tail` ("material saved", with the actor) and is not undoable. In the Studio, the path must be inside the role's write paths.
 - Cost: each slab use is one closure; a material over the platform's `closure_budget` is simplified and listed in `render.stats` `downgraded_materials`. `capture.screenshot {"view_mode": "closures"}` shows the count per pixel.
 
@@ -174,13 +177,21 @@ The Engine API is how every client (agents, the CLI, the editor, tests) drives t
 | `scene.new` | yes | `{path, name, discard?}` → `{scene_id, path}` |
 | `scene.open` | | `{path, discard?}` → `{scene_id, entity_count, history: "restored"\|"stale"\|"none"}` |
 | `scene.save` | | `{path?}` → `{path, bytes, hash}` |
+| `scene.close` | | `{discard?}` → `{path}`: no scene is open afterwards (`SceneDirty` if unsaved and not discarded) |
 | `scene.info` | | `{}` → `{scene_id, name, path, dirty, entity_count, components_in_use}` |
+| `project.info` | | `{}` → `{name, root}`: the project's `[project] name` (else its folder's) and root folder |
+| `file.read` | | `{path}` → `{text, version}`: a project text file for the editor's code tabs (**editor only, not an MCP tool**) |
+| `events.subscribe` topic `file` | | `{paths}`: project files the watcher saw change, by anyone (editor code tabs reload or warn) |
+| `file.write` | ✓ | `{path, text, version?, force?}` → `{saved, version}`: saves unless the file changed on disk since `version`; undoable with a scene open (**editor only, not an MCP tool**) |
 | `scene.text` | | `{}` → `{path, text}`: the open scene as canonical RON, as `scene.save` would write it, without saving |
 | `project.files` | | `{dir?}` → `{files: [{path, kind, size, asset, importer}]}` (projects with `[assets]`; skips hidden, git-ignored and sidecar files) |
 | `asset.import` | | `{path}` → `{id, cached, sub_assets, notes?}` (import or re-import a project file: `.gltf`, `.glb`, `.fbx`, `.obj`, `.png`, `.jpg`, `.hdr`, `.material.ron`, `.animgraph.ron`; idempotent; refer to it as `"asset:<id>"`; changed meshes, textures and materials redraw on the next frame) |
 | `asset.list` | | `{}` → `{assets: [{id, path, importer, sub_assets}]}` |
 | `material.get` | | `{path}` → `{material, migrated, id}` (a `.material.ron` as a layered material; M1 files read as one slab, `migrated: true`) |
 | `material.set` | | `{path, material}` → `{id, written}` (validates, writes canonical text, imports; refused with the `node.field`; attributed in `log.tail`, not undoable) |
+| `material.edit` | yes | `{path, material, actor?}` → `{id, written}` (as `material.set`, but one undoable step by the actor while a scene is open) |
+| `material.list_nodes` | | `{}` → `{nodes, slab_targets}` (the shader graph's nodes in `graph.list_nodes`'s shape, and what a layer can have driven: `base_color`, `roughness`, `normal`, … with their widths; ADR-0386) |
+| `material.preview` | | `{path \| material, shape?, lighting?, background?, yaw?, pitch?, distance?, width?, height?, frames?}` → `{image, width, height}` (the material on a sphere, cube or plane under studio, outdoor or night light, in its own world; up to 1024²) |
 | `anim.inspect` | | `{entity}` → `{skin, bones: [{name, parent, local, model, world}], clip?, graph?, pending_events}` (play world, projects with `[anim]`; `NotPlaying` before play) |
 | `anim.key_set` | yes | `{path, keys: [{channel, frame, value, interp?, tangent?}], rig?, rate?, frames?, looping?}` → `{path, created, changed, keys, frames}` (keys on a `.clip.ron`'s control channels `"<control>.<field>[.<axis>]"`, created if absent (then `rig` is needed; default 30 fps, looping, its last key's frame); a key on an existing frame replaces it; one undo step; with `[rig]`, channels naming controls the rig lacks are refused with the nearest) |
 | `anim.key_delete` | yes | `{path, channel?, from, to}` → `{path, removed, channels_removed}` (keys in `from..=to`, on one channel or all; an emptied channel is removed; nothing in range is no edit) |
@@ -225,6 +236,8 @@ The Engine API is how every client (agents, the CLI, the editor, tests) drives t
 | `input.inject` | | `{events: [{tick?, event}], actor?}` → `{accepted, next_tick}` (raw input into the play world, e.g. `{"event": {"Key": {"key": "Space", "pressed": true}}}` or a pointer ray `{"event": {"PointerRay": {"origin": [x, y, z], "direction": [x, y, z]}}}`, or the window size `{"event": {"Viewport": {"width": w, "height": h}}}`, or typed text `{"event": {"Text": {"Insert": "hi"}}}`; the project's `.input.ron` maps it to actions) |
 | `replay.record` | | `{action?: start\|stop, path?, checkpoint_every?, actor?}` → `{state, path, tick, inputs, checkpoints}` (projects with `[replay]`; start needs `path`) |
 | `replay.run` | | `{path, mode?: verify\|resimulate, force?, actor?}` → `{ok, ticks, matched, divergence, mismatches, checkpoints, world_hash, elapsed_ms}` |
+| `script.build` | ✓ | `{path, actor?}` → `{module}`: builds the script module whose `source` crate holds `path` with the user's cargo, then reloads it; results on the `build` topic (**editor only, not an MCP tool**) |
+| `script.modules` | | `{}` → `{modules: [{path, kind, source, crate_dir, loaded, error}], building}` (**editor only, not an MCP tool**) |
 | `script.reload` | | `{module?, actor?}` → `{modules: [{name, backend, version, migrated, edit_txn}]}` (projects with `[scripts]`; loads what is on disk, never builds) |
 | `physics.raycast` | | `{origin, direction, max_distance, layers?, world?}` → `{hit: {entity, point, normal, distance} \| null}` |
 | `plugin.list` | | `{}` → `{plugins: [{id, version?, kinds, enabled, loaded, approval, reason?, grants, error?, methods, components, systems, importers, gen_providers}]}` (`[plugins]` only) |
@@ -254,12 +267,12 @@ The Engine API is how every client (agents, the CLI, the editor, tests) drives t
 | `viewport.pointer_ray` | | `{x, y, width, height, camera?, view?, world?}` → `{origin, direction}` (the world ray under a pixel of a camera's image, default the highest-priority camera, or a `view`'s; from the near plane; no GPU needed) |
 | `viewport.drop` | | `{view, x, y, width, height, world?}` → `{position, entity}` (where a dragged-in asset lands: the mesh under the pointer, else the ground plane y = 0) |
 | `viewport.present` | | `{view?, camera?, width, height, world?, seq?, input_time_ms?, scale?}` → `{presented}` (the native viewport only: from `view`, else from the scene camera `camera` or the highest-priority one; a playing world is redrawn from the same viewpoint after every tick; `scale` is the window's pixels per logical pixel, for the UI); **editor only, not an MCP tool** |
-| `viewport.navigate` | | `{orbit?, pan?, zoom?, preset?, focus?, toggle_ortho?}` → `{view}` (moves the editor's camera; **editor only, not an MCP tool**) |
+| `viewport.navigate` | | `{orbit?, look?, pan?, zoom?, fly?, preset?, focus?, toggle_ortho?}` → `{view}` (moves the editor's camera; `look` turns it about the eye and `fly` moves it by [right, up, forward] metres, for fly mode; **editor only, not an MCP tool**) |
 | `viewport.overlays` | | `{selection?, gizmo?: {entity, hovered?}, grid?, skeleton?, debug?, scale?}` → `{overlays}` (what the engine draws over the editor viewport); **editor only, not an MCP tool** |
 | `viewport.gizmo` | yes | `{action: begin\|move\|end\|cancel, entity?, axis?, x?, y?, width?, height?}` → `{translation, axis}` (Move-gizmo drags; a begin without an axis grabs the shown gizmo's handle under the pointer, or misses); **editor only, not an MCP tool** |
 | `viewport.stats` | | `{clear?}` → `{frames: [{seq, input_time_ms, cpu_ms, submitted_ms, presented_ms}]}` (recent native-viewport frames; times in Unix ms); **editor only, not an MCP tool** |
 | `log.tail` | | `{since?, level?, limit?}` → `{records, next}` |
-| `events.subscribe` / `events.unsubscribe` | | `{topics: ["edit" \| "scene" \| "sim" \| "pending" \| "log" \| "studio" \| "asset"]}` → `{topics}` (WebSocket only; not an MCP tool) |
+| `events.subscribe` / `events.unsubscribe` | | `{topics: ["edit" \| "scene" \| "sim" \| "pending" \| "log" \| "studio" \| "asset" \| "file" \| "build"]}` → `{topics}` (WebSocket only; not an MCP tool) |
 | `task.create` | yes | `{title, role, description?, priority?, acceptance?: [{assert}], depends_on?, links?}` → `{task}` (projects with `[studio]`; the role must be enabled, see `studio.roster`) |
 | `task.get` | | `{id}` → `{task, history}` (history comes from the Studio journal, oldest first) |
 | `task.list` | | `{status?, role?, assignee?}` → `{tasks}` |

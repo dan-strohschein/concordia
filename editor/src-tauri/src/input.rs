@@ -27,10 +27,149 @@ pub enum Input {
         y: f64,
     },
     Up,
-    /// Scroll with the content-moves-up delta (`scrollingDeltaY`).
+    /// Scroll with the content-moves deltas (`scrollingDeltaX/Y`, y up): pixels when `precise` (a
+    /// trackpad), else lines (a wheel's notches).
     Scroll {
+        dx: f64,
         dy: f64,
+        precise: bool,
     },
+    /// A trackpad pinch: the change in scale (`magnification`), positive when the fingers spread.
+    Magnify {
+        by: f64,
+    },
+}
+
+/// What a two-finger trackpad swipe does (ADR-0383; the author's default is pan).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Swipe {
+    #[default]
+    Pan,
+    Zoom,
+    Orbit,
+}
+
+/// Pixels of precise scrolling that make one zoom step at sensitivity 1 (ADR-0383).
+pub const PIXELS_PER_ZOOM_STEP: f64 = 100.0;
+
+/// The user's navigation settings (ADR-0383): sensitivities within 0.1–5, and invert zoom.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Deserialize)]
+#[serde(try_from = "RawNavSettings")]
+pub struct NavSettings {
+    zoom: f32,
+    orbit: f32,
+    pan: f32,
+    invert_zoom: bool,
+    swipe: Swipe,
+}
+
+impl Default for NavSettings {
+    fn default() -> Self {
+        Self {
+            zoom: 1.0,
+            orbit: 1.0,
+            pan: 1.0,
+            invert_zoom: false,
+            swipe: Swipe::Pan,
+        }
+    }
+}
+
+impl NavSettings {
+    /// The lowest and highest sensitivity.
+    pub const RANGE: std::ops::RangeInclusive<f32> = 0.1..=5.0;
+
+    /// Settings with each sensitivity checked against [`Self::RANGE`].
+    pub fn new(zoom: f32, orbit: f32, pan: f32, invert_zoom: bool) -> Result<Self, String> {
+        let check = |name: &str, v: f32| match Self::RANGE.contains(&v) {
+            true => Ok(v),
+            false => Err(format!("{name} sensitivity must be within 0.1–5, got {v}")),
+        };
+        Ok(Self {
+            zoom: check("zoom", zoom)?,
+            orbit: check("orbit", orbit)?,
+            pan: check("pan", pan)?,
+            invert_zoom,
+            swipe: Swipe::Pan,
+        })
+    }
+
+    /// These settings with a trackpad swipe doing `swipe`.
+    pub fn with_swipe(self, swipe: Swipe) -> Self {
+        Self { swipe, ..self }
+    }
+
+    /// The move for a trackpad swipe of (dx, dy) pixels, or `None` for no movement.
+    fn swipe_move(&self, dx: f64, dy: f64) -> Option<Nav> {
+        if !(dx.is_finite() && dy.is_finite()) || (dx == 0.0 && dy == 0.0) {
+            return None;
+        }
+        let scaled = |k: f32| Some([dx as f32 * k, dy as f32 * k]);
+        Some(match self.swipe {
+            Swipe::Pan => Nav {
+                pan: scaled(self.pan),
+                ..Nav::default()
+            },
+            Swipe::Orbit => Nav {
+                orbit: scaled(self.orbit),
+                ..Nav::default()
+            },
+            Swipe::Zoom => Nav {
+                zoom: Some(self.zoom_steps(dy, true)?),
+                ..Nav::default()
+            },
+        })
+    }
+
+    /// Zoom steps for a pinch that scaled by `1 + by`: the scene follows the fingers, so spreading
+    /// them by 10% is one step in (a step is 10%). Invert zoom doesn't apply to a pinch.
+    fn pinch_steps(&self, by: f64) -> Option<f32> {
+        let scale = 1.0 + by;
+        if by == 0.0 || !by.is_finite() || scale <= 0.0 {
+            return None;
+        }
+        Some((-scale.ln() / 1.1f64.ln()) as f32 * self.zoom)
+    }
+
+    /// Zoom steps for a scroll (positive zooms out), or `None` for no movement.
+    fn zoom_steps(&self, dy: f64, precise: bool) -> Option<f32> {
+        if dy == 0.0 || !dy.is_finite() {
+            return None;
+        }
+        let steps = if precise {
+            dy / PIXELS_PER_ZOOM_STEP
+        } else {
+            dy
+        };
+        // Content moving up (dy > 0) is a wheel turn away: zoom in.
+        let sign = if self.invert_zoom { 1.0 } else { -1.0 };
+        Some(sign * steps as f32 * self.zoom)
+    }
+}
+
+/// The settings as the page sends them (camelCase), checked by [`NavSettings::new`].
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RawNavSettings {
+    zoom_sensitivity: f32,
+    orbit_sensitivity: f32,
+    pan_sensitivity: f32,
+    invert_zoom: bool,
+    trackpad_swipe: Swipe,
+}
+
+impl TryFrom<RawNavSettings> for NavSettings {
+    type Error = String;
+    fn try_from(r: RawNavSettings) -> Result<Self, String> {
+        Self::new(
+            r.zoom_sensitivity,
+            r.orbit_sensitivity,
+            r.pan_sensitivity,
+            r.invert_zoom,
+        )
+        .map(|s| s.with_swipe(r.trackpad_swipe))
+    }
 }
 
 /// A camera move, in screen pixels with y down (as `viewport.navigate` takes it).
@@ -109,6 +248,7 @@ pub type HitTest = Box<dyn Fn(f64, f64) -> Option<(String, String)>>;
 #[derive(Default)]
 pub struct Navigator {
     drag: Option<Drag>,
+    settings: NavSettings,
     hit: Option<HitTest>,
     /// Another workspace tab shows (ADR-0381): every event goes to the page.
     hidden: bool,
@@ -127,6 +267,11 @@ impl Navigator {
     /// How to find the gizmo handle under a press (the engine's hit-test).
     pub fn set_hit_test(&mut self, hit: HitTest) {
         self.hit = Some(hit);
+    }
+
+    /// The user's navigation settings (ADR-0383).
+    pub fn set_settings(&mut self, settings: NavSettings) {
+        self.settings = settings;
     }
 
     /// Shows or hides the viewport; hiding drops any drag in progress.
@@ -155,13 +300,14 @@ impl Navigator {
                 let drag = self.drag.as_mut()?;
                 let delta = [(x - drag.x) as f32, (y - drag.y) as f32];
                 (drag.x, drag.y) = (x, y);
+                let scaled = |k: f32| Some([delta[0] * k, delta[1] * k]);
                 Some(match drag.mode {
                     Mode::Orbit => Action::Nav(Nav {
-                        orbit: Some(delta),
+                        orbit: scaled(self.settings.orbit),
                         ..Nav::default()
                     }),
                     Mode::Pan => Action::Nav(Nav {
-                        pan: Some(delta),
+                        pan: scaled(self.settings.pan),
                         ..Nav::default()
                     }),
                     Mode::Gizmo => Action::Gizmo(GizmoStep::Move { x, y }),
@@ -171,16 +317,19 @@ impl Navigator {
                 Mode::Gizmo => Action::Gizmo(GizmoStep::End),
                 _ => Action::Nav(Nav::default()),
             }),
-            Input::Scroll { dy } => {
-                if !in_slot || dy == 0.0 || !dy.is_finite() {
-                    return None;
-                }
-                // Scrolling the content up (dy > 0) is a wheel turn away: zoom in.
-                Some(Action::Nav(Nav {
-                    zoom: Some(if dy > 0.0 { -1.0 } else { 1.0 }),
+            // A wheel always zooms; a trackpad swipe does what the settings say.
+            Input::Scroll { dx, dy, precise } if in_slot => match precise {
+                true => self.settings.swipe_move(dx, dy).map(Action::Nav),
+                false => Some(Action::Nav(Nav {
+                    zoom: Some(self.settings.zoom_steps(dy, false)?),
                     ..Nav::default()
-                }))
-            }
+                })),
+            },
+            Input::Magnify { by } if in_slot => Some(Action::Nav(Nav {
+                zoom: Some(self.settings.pinch_steps(by)?),
+                ..Nav::default()
+            })),
+            Input::Scroll { .. } | Input::Magnify { .. } => None,
         }
     }
 

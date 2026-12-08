@@ -78,3 +78,52 @@ fn bad_inputs_leave_the_camera_unchanged() {
     c.zoom(f32::INFINITY);
     assert_eq!(c, before);
 }
+
+/// Fly mode (ADR-0383): looking turns the view about the eye, which stays put.
+#[test]
+fn looking_turns_the_view_around_the_eye() {
+    let mut c = cam(Vec3::ZERO, 10.0);
+    let eye = c.view().eye;
+    c.look(40.0, 0.0);
+    let after = c.view();
+    assert!(close(after.eye, eye), "the eye stays: {:?}", after.eye);
+    let forward = (after.target - after.eye).normalize();
+    assert!(forward.x > 0.0, "dragging right looks right: {forward:?}");
+    c.look(0.0, 30.0);
+    let down = c.view();
+    assert!(close(down.eye, eye));
+    assert!((down.target - down.eye).y < 0.0, "dragging down looks down");
+    c.look(0.0, 1e6);
+    assert!(
+        c.pitch > -std::f32::consts::FRAC_PI_2,
+        "clamped short of the pole"
+    );
+}
+
+/// Fly mode: [right, up, forward] metres move the eye and the target together.
+#[test]
+fn flying_moves_the_eye_and_target_together() {
+    let mut c = cam(Vec3::ZERO, 10.0);
+    let before = c.view();
+    c.fly([0.0, 0.0, 2.0]);
+    let ahead = c.view();
+    // Looking down -Z from (0, 0, 10): forward is -Z.
+    assert!(close(ahead.eye, before.eye + Vec3::new(0.0, 0.0, -2.0)));
+    assert!(close(
+        ahead.target,
+        before.target + Vec3::new(0.0, 0.0, -2.0)
+    ));
+    c.fly([1.0, 0.5, 0.0]);
+    let moved = c.view();
+    assert!(close(moved.eye, ahead.eye + Vec3::new(1.0, 0.5, 0.0)));
+    assert_eq!(c.distance, 10.0, "flying keeps the orbit distance");
+}
+
+#[test]
+fn bad_look_and_fly_leave_the_camera_unchanged() {
+    let mut c = cam(Vec3::ZERO, 10.0);
+    let before = c.clone();
+    c.look(f32::NAN, 1.0);
+    c.fly([f32::INFINITY, 0.0, 0.0]);
+    assert_eq!(c, before);
+}

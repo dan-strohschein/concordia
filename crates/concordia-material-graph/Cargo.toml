@@ -1,0 +1,28 @@
+[package]
+name = "concordia-material-graph"
+description = "Material shader graphs: per-pixel expression nodes, their checker, compiled programs, the CPU evaluator and the Slang emitter"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+blake3.workspace = true
+concordia-graph.workspace = true
+concordia-reflect.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+concordia-rhi.workspace = true
+concordia-rhi-metal.workspace = true
+concordia-shaders.workspace = true
+concordia-testkit = { workspace = true, features = ["shaders"] }
+proptest.workspace = true
+tempfile.workspace = true

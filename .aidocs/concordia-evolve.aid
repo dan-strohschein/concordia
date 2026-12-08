@@ -146,7 +146,7 @@
   | ApiMutate — `api.mutate`: call mutating Engine API methods (as `plugin:<id>`)
   | AssetsImport — `assets.import`: register asset importers
   | Net — `net`: network access (declared only; never grantable in M6)
-@methods as_str, grantable, normalize, check_item, covers, check_scope, fmt, from_str
+@methods as_str, grantable, normalize, check_item, covers, check_trust, check_scope, fmt, from_str
 @implements [Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Display, FromStr]
 @source_file crates/concordia-evolve/src/capability.rs
 @source_line 12
@@ -885,8 +885,8 @@
 ---
 
 @fn Lockfile.upsert
-@purpose Re-locks `entry`, keeping a previous entry's grants and approval (an approval stays tied to the hash it approved, so...
-@sig (mut self, entry: LockEntry) -> None
+@purpose Re-locks `entry`, keeping a previous entry's approval and, only when its source and hash are unchanged, its grants; returns the grants it dropped
+@sig (mut self, entry: LockEntry) -> Option<Capabilities>
 @calls [Lockfile.insert]
 @source_file crates/concordia-evolve/src/lock.rs
 @source_line 360
@@ -1270,7 +1270,7 @@
 @fields
   plugin: PluginId
   grants: Capabilities
-@methods new, none, from_lock, plugin, check_api, check_importer, check_net, dirs, check_item, deny
+@methods new, none, from_lock, for_content, plugin, check_api, check_importer, check_net, dirs, check_item, deny
 @implements [Debug, Clone, PartialEq, Eq]
 @source_file crates/concordia-evolve/src/policy.rs
 @source_line 45
@@ -1760,6 +1760,29 @@
 @calls [Capability.normalize, sorted, Capability.check_scope]
 @source_file crates/concordia-evolve/src/capability.rs
 @source_line 229
+
+---
+
+@fn trust_path_of
+@purpose The trust path project-relative directory `dir` is or lies inside (TRUST_PATHS, case-insensitive), or "the project root" for ""
+@sig (dir: str) -> Option<str>
+@source_file crates/concordia-evolve/src/capability.rs
+
+---
+
+@fn Capability.check_trust
+@purpose Refuses an `fs.*` scope that reaches the whole project or a TRUST_PATHS entry; checked at grant and at load
+@sig (self, scope: Scope) -> Result<(), CapabilityError>
+@calls [trust_path_of]
+@source_file crates/concordia-evolve/src/capability.rs
+
+---
+
+@fn Policy.for_content
+@purpose The grants `lock` records for `id` when its locked hash is `current`; nothing when it isn't locked or changed since
+@sig (lock: Lockfile, id: PluginId, current: ContentHash) -> Policy
+@calls [Policy.from_lock, Policy.none]
+@source_file crates/concordia-evolve/src/policy.rs
 
 ---
 

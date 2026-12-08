@@ -3,9 +3,11 @@
 mod component;
 mod entity;
 mod events;
+mod file;
 mod hierarchy;
 mod log;
 mod opaque;
+mod project;
 mod query;
 mod resource;
 mod scene;
@@ -34,6 +36,8 @@ pub(crate) fn all() -> Vec<MethodInfo> {
     let mut methods = Vec::new();
     methods.extend(session::methods());
     methods.extend(scene::methods());
+    methods.extend(project::methods());
+    methods.extend(file::methods());
     methods.extend(entity::methods());
     methods.extend(hierarchy::methods());
     methods.extend(component::methods());

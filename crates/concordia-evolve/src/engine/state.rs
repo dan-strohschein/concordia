@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use concordia_api::{ApiError, ApiErrorKind, Engine};
 
-use super::extend::InProcess;
+use super::extend::{InProcess, Owners};
 use super::host::{LoadedPlugin, PluginHost, PluginSpec};
 use crate::{
     FirstParty, PluginEntry, PluginId, PluginManifest, PluginProject, PluginsSection, ProjectError,
@@ -97,7 +97,8 @@ impl Plugins {
         }
         plugin.register_methods(engine.methods())?;
         let version = manifest.plugin.version.clone();
-        let in_process = match forward(engine, plugin.as_ref(), &version) {
+        let owners = self.owners(id);
+        let in_process = match forward(engine, plugin.as_ref(), &version, &owners) {
             Ok(in_process) => in_process,
             Err(e) => {
                 engine.methods().remove_owner(id.as_str());
@@ -131,6 +132,15 @@ impl Plugins {
             }
             None => Vec::new(),
         }
+    }
+
+    /// What the loaded plugins other than `except` serve (gen provider ids, importer extensions).
+    pub(crate) fn owners(&self, except: &PluginId) -> Owners {
+        let mut owners = Owners::default();
+        for (_, loaded) in self.loaded.iter().filter(|(id, _)| *id != except) {
+            owners.add(loaded.plugin.as_ref(), &loaded.in_process);
+        }
+        owners
     }
 
     /// The host for `manifest`'s modules, which must all be of one kind.
@@ -207,12 +217,15 @@ impl Plugins {
 }
 
 /// Registers `plugin`'s importers and gen providers (if it has any) at `version`: forwarded
-/// ones, then in-process ones (returned, for their removal).
+/// ones, then in-process ones (returned, for their removal). Refused, with nothing registered,
+/// when one would take over what `owners` (the other plugins) or the engine serve.
 pub(crate) fn forward(
     engine: &mut Engine,
     plugin: &dyn LoadedPlugin,
     version: &semver::Version,
+    owners: &Owners,
 ) -> Result<InProcess, ApiError> {
+    super::extend::check_clashes(engine, plugin, owners)?;
     if let Some(calls) = plugin.extensions() {
         super::extend::add(engine, plugin.desc(), version, &calls)?;
     }

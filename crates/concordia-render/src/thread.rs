@@ -18,8 +18,14 @@ use crate::{
     SceneDelta,
 };
 
-/// Which world's scene a job updates: 0 = edit, 1 = play.
+/// Which world's scene a job updates: 0 = edit, 1 = play, 2 = the material preview.
 pub(crate) type SceneSlot = usize;
+
+/// The scenes the render thread keeps: edit, play and the material preview.
+pub(crate) const SCENE_SLOTS: usize = 3;
+
+/// The material preview's scene (`material.preview`).
+pub(crate) const PREVIEW_SLOT: SceneSlot = 2;
 
 /// A world's changes since the thread last saw it, and asset data it has not seen yet.
 pub(crate) struct SceneUpdate {
@@ -28,6 +34,8 @@ pub(crate) struct SceneUpdate {
     pub(crate) assets: MemoryAssets,
     /// Set when the update is a new simulation tick of this length (drawn interpolated).
     pub(crate) tick: Option<Duration>,
+    /// The world's simulated seconds (material shader graphs' time).
+    pub(crate) time: f32,
     /// Particle steps the play world ran since the last update, and how many a frame keeps
     /// (`VfxPlay::take_frame`, `[vfx] max_catch_up_ticks`; M11 11.8).
     pub(crate) particle_steps: (Vec<concordia_sparx::engine::ParticleStep>, usize),
@@ -254,12 +262,12 @@ fn stopped() -> RenderError {
 struct Worker {
     renderer: Renderer,
     store: MemoryAssets,
-    scenes: [RenderScene; 2],
+    scenes: [RenderScene; SCENE_SLOTS],
     surface: Option<Surface>,
     /// The latest viewport frame's scene and request, which redraws reuse.
     last: Option<(SceneSlot, RenderRequest)>,
     /// When each scene's latest simulation tick arrived, and the tick length.
-    ticks: [Option<(Instant, Duration)>; 2],
+    ticks: [Option<(Instant, Duration)>; SCENE_SLOTS],
     /// The `viewport.stats` log, and ids for frames this thread draws on its own (between ticks),
     /// counted from 2^63 so they never meet the engine's.
     log: Option<FrameLog>,
@@ -276,7 +284,7 @@ impl Worker {
             scenes: Default::default(),
             surface: None,
             last: None,
-            ticks: [None; 2],
+            ticks: [None; SCENE_SLOTS],
             log: None,
             own_ids: 1 << 63,
             last_frame,
@@ -389,6 +397,7 @@ impl Worker {
             },
             assets: MemoryAssets::default(),
             tick: None,
+            time: 0.0,
             particle_steps: Default::default(),
         };
         let id = self.own_ids;
@@ -502,6 +511,7 @@ impl Worker {
                         },
                         assets: MemoryAssets::default(),
                         tick: None,
+                        time: 0.0,
                         particle_steps: Default::default(),
                     },
                     request,
@@ -565,6 +575,7 @@ impl Worker {
             self.renderer.reset_motion_history();
             self.renderer.reset_shadow_cache();
         }
+        self.scenes[scene.slot].set_time(scene.time);
         match scene.tick {
             Some(dt) => {
                 self.scenes[scene.slot].apply_tick(delta);

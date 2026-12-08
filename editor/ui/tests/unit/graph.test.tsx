@@ -5,7 +5,18 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { EngineClient } from "../../src/api/client";
 import { EditorSession } from "../../src/engine/session";
 import { GraphPanel } from "../../src/graph/GraphPanel";
-import { connectEdit, toFlow, type GraphJson } from "../../src/graph/model";
+import { gradientId } from "../../src/graph/GraphWire";
+import {
+  connectEdit,
+  familyOf,
+  kindOfType,
+  resolveTypes,
+  toFlow,
+  withVariables,
+  type GraphJson,
+  type Library,
+  type NodeDef,
+} from "../../src/graph/model";
 import { FakeEngine, oneEntity } from "./support/engine";
 
 // React Flow measures with these; jsdom has neither.
@@ -135,7 +146,8 @@ test("graph_panel_renders_nodes_and_edges_from_fixture", async () => {
   const session = await EditorSession.open(new EngineClient(engineWith(() => reading())));
   render(<GraphPanel session={session} path={PATH} />);
   for (const op of ["event.on_tick", "math.gt", "branch", "set.Health.value"]) {
-    expect(await screen.findByText(op)).toBeTruthy();
+    // Node titles (the palette lists every op too).
+    expect(await screen.findByText(op, { selector: ".cn-graph-node-name" })).toBeTruthy();
   }
   // Constants only where a constant fits: not on entity pins.
   expect(screen.getByLabelText(`${id(2)} b`)).toBeTruthy();
@@ -214,7 +226,7 @@ test("graph_panel_rereads_on_edit_events_and_shows_who_changed_each_node", async
   const engine = engineWith(() => reading([], authors));
   const session = await EditorSession.open(new EngineClient(engine));
   render(<GraphPanel session={session} path={PATH} />);
-  await screen.findByText("branch");
+  await screen.findByText("branch", { selector: ".cn-graph-node-name" });
   expect(engine.called("graph.read")).toHaveLength(1);
   authors = { [id(3)]: "agent:gameplay-programmer" };
   await act(async () => {
@@ -294,4 +306,120 @@ test("graph_nodes_mark_their_state_and_the_canvas_is_themed", async () => {
   expect(container.querySelector(".cn-graph")).not.toBeNull();
   const remove = screen.getByRole("button", { name: `delete ${id(3)}` });
   expect(remove.querySelector("[data-icon='close']")).not.toBeNull();
+});
+
+test("nodes_take_their_family_colour_from_the_library_category_or_the_op", () => {
+  const def = (category: string, event = false) => ({ category, event }) as NodeDef;
+  expect(familyOf("math.add", def("Math"))).toBe("math");
+  expect(familyOf("quat.from_euler", def("Rotation"))).toBe("vector");
+  expect(familyOf("get.Transform", def("Components"))).toBe("component");
+  expect(familyOf("on.hit", def("Something new", true))).toBe("event");
+  expect(familyOf("var.speed", undefined)).toBe("variable");
+  expect(familyOf("branch", undefined)).toBe("flow");
+  expect(familyOf("mystery", undefined)).toBe("other");
+  const flow = toFlow(graph, library, [], {});
+  expect(flow.edges.every((e) => e.type === "wire")).toBe(true);
+  expect(flow.nodes.find((n) => n.data.op === "event.on_tick")?.data.family).toBe("event");
+});
+
+test("each_wire_has_its_own_valid_gradient_id", () => {
+  expect(gradientId("exec:a:out->b:in")).toBe("cn-wire-exec_a_out-_b_in");
+  expect(gradientId("x")).not.toBe(gradientId("y"));
+});
+
+test("a_graphs_own_variables_get_their_pins_like_the_engine_gives_them", () => {
+  const withVars: GraphJson = {
+    ...graph,
+    nodes: { ...graph.nodes, v1: { op: "var.get.Speed", inputs: {} }, v2: { op: "var.set.Speed", inputs: {} } },
+    variables: [{ name: "Speed", ty: "f32", default: null }],
+  };
+  const flow = toFlow(withVars, library, [], {});
+  const get = flow.nodes.find((n) => n.id === "v1")?.data;
+  const set = flow.nodes.find((n) => n.id === "v2")?.data;
+  expect(get?.def?.outputs).toEqual([{ name: "value", ty: "f32", required: false }]);
+  expect(set?.def?.exec_in).toEqual(["in"]);
+  expect(set?.def?.inputs.map((p) => p.ty)).toEqual(["f32"]);
+  expect(get?.family).toBe("variable");
+  // A graph without variables leaves the library alone.
+  expect(withVariables(library, graph)).toBe(library);
+});
+
+test("the_palette_lists_nodes_by_family_and_filters_by_search", async () => {
+  const session = await EditorSession.open(new EngineClient(engineWith(() => reading())));
+  render(<GraphPanel session={session} path={PATH} />);
+  const list = await screen.findByRole("listbox", { name: "nodes" });
+  await waitFor(() => expect(list.querySelectorAll('[role="option"]').length).toBe(Object.keys(library).length));
+  const ops = [...list.querySelectorAll('[role="option"]')].map((o) => o.textContent);
+  expect(ops[0]).toBe("event.on_tick");
+  expect(list.querySelector('[role="option"]')?.getAttribute("draggable")).toBe("true");
+  fireEvent.change(screen.getByRole("searchbox", { name: "add node" }), { target: { value: "math" } });
+  expect([...list.querySelectorAll('[role="option"]')].every((o) => o.textContent?.includes("math"))).toBe(true);
+  expect(screen.getByText(/graph\.check · 0 errors/)).toBeTruthy();
+});
+
+test("pin_types_map_to_colour_families", () => {
+  expect(kindOfType("bool")).toBe("bool");
+  expect(kindOfType("i32")).toBe("int");
+  expect(kindOfType("i64")).toBe("int");
+  expect(kindOfType("f32")).toBe("float");
+  expect(kindOfType("String")).toBe("string");
+  expect(kindOfType("Vec3")).toBe("vector");
+  expect(kindOfType("Quat")).toBe("rotation");
+  expect(kindOfType("EntityId")).toBe("entity");
+  expect(kindOfType("AssetRef")).toBe("asset");
+  expect(kindOfType("Transform")).toBe("struct");
+  expect(kindOfType("List<EntityId>")).toBe("entity");
+  expect(kindOfType("Option<f32>")).toBe("float");
+  expect(kindOfType("Numeric")).toBe("generic");
+});
+
+test("generic_pins_take_the_type_of_what_feeds_them_and_wires_carry_both_ends", () => {
+  const lib: Library = {
+    "c.speed": {
+      inputs: [],
+      outputs: [{ name: "v", ty: "f32" }],
+      exec_in: [],
+      exec_out: [],
+      pure: true,
+      category: "Test",
+    },
+    "math.add": {
+      inputs: [
+        { name: "a", ty: "Numeric", required: true },
+        { name: "b", ty: "Numeric", required: true },
+      ],
+      outputs: [{ name: "out", ty: "Numeric" }],
+      exec_in: [],
+      exec_out: [],
+      pure: true,
+      category: "Math",
+    },
+    "c.set": {
+      inputs: [{ name: "v", ty: "i32", required: true }],
+      outputs: [],
+      exec_in: [],
+      exec_out: [],
+      pure: true,
+      category: "Test",
+    },
+  } as unknown as Library;
+  const g = {
+    id: "g",
+    kind: "Function",
+    layout: {},
+    nodes: {
+      s: { op: "c.speed", inputs: {} },
+      a: { op: "math.add", inputs: { a: { Link: ["s", "v"] }, b: { Value: { Int: 1 } } } },
+      t: { op: "c.set", inputs: { v: { Link: ["a", "out"] } } },
+    },
+    exec: [],
+  } as unknown as GraphJson;
+  const types = resolveTypes(g, lib);
+  expect(types.a?.inputs.a).toBe("f32");
+  // A generic pin holding a constant takes the constant's type.
+  expect(types.a?.inputs.b).toBe("i32");
+  expect(types.a?.outputs.out).toBe("f32");
+  const { edges } = toFlow(g, lib, [], {});
+  const wire = edges.find((e) => e.target === "t");
+  expect([wire?.data?.from, wire?.data?.to]).toEqual(["float", "int"]);
 });

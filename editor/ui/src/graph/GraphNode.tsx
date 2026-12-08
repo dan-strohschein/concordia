@@ -6,7 +6,16 @@ import { createContext, useContext, useState } from "react";
 import { RoleBadge } from "../studio/RoleBadge";
 import { Icon } from "../icons/Icon";
 import "../ui/styles";
-import { handle, literalText, parseLiteral, takesConstant, type GraphEdit, type NodeData, type PinDef } from "./model";
+import {
+  handle,
+  kindOfType,
+  literalText,
+  parseLiteral,
+  takesConstant,
+  type GraphEdit,
+  type NodeData,
+  type PinDef,
+} from "./model";
 
 /** What a node can do: the panel applies its edits. */
 export interface GraphActions {
@@ -16,16 +25,10 @@ export interface GraphActions {
 
 export const GraphActionsContext = createContext<GraphActions>({ apply: () => {}, roleColor: () => undefined });
 
-const pinStyle = { fontSize: 11, lineHeight: "22px", position: "relative" as const, padding: "0 10px" };
-
 function ErrorMark({ node, pin, messages }: { node: string; pin: string; messages: string[] | undefined }) {
   if (messages === undefined || messages.length === 0) return null;
   return (
-    <span
-      data-testid={`pin-error-${node}-${pin}`}
-      title={messages.join("\n")}
-      style={{ color: "var(--c-plasma)", marginLeft: 4 }}
-    >
+    <span data-testid={`pin-error-${node}-${pin}`} title={messages.join("\n")} className="cn-graph-error">
       ●
     </span>
   );
@@ -46,14 +49,44 @@ function ConstantField({ node, pin, text }: { node: string; pin: PinDef; text: s
     <input
       aria-label={`${node} ${pin.name}`}
       aria-invalid={bad}
-      className="nodrag"
       value={value}
       placeholder={pin.ty}
       onChange={(e) => setValue(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => (e.key === "Enter" ? commit() : undefined)}
-      style={{ width: 70, marginLeft: 4, fontSize: 11 }}
+      className="nodrag cn-graph-const"
     />
+  );
+}
+
+/** One pin row: inputs on the left edge, outputs on the right; the ring's colour is the pin's type. */
+function PinRow({
+  side,
+  id,
+  name,
+  ty,
+  children,
+}: {
+  side: "in" | "out";
+  id: string;
+  name: string;
+  ty?: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="cn-graph-pin" data-side={side} title={ty}>
+      <Handle
+        type={side === "in" ? "target" : "source"}
+        position={side === "in" ? Position.Left : Position.Right}
+        id={id}
+        className="cn-port"
+        data-side={side}
+        data-type={kindOfType(ty ?? "")}
+        style={{ "--pin": `var(--t-${kindOfType(ty ?? "")})` } as React.CSSProperties}
+      />
+      <span>{name}</span>
+      {children}
+    </div>
   );
 }
 
@@ -65,71 +98,72 @@ export function GraphNode({ id, data }: NodeProps<Node<NodeData>>) {
     const input = data.inputs[pin];
     return input !== undefined && "Link" in input;
   };
+  const agent = data.author?.startsWith("agent:") === true;
+  const family = { "--node": `var(--n-${data.family})` } as React.CSSProperties;
   return (
     <div
       data-testid={`graph-node-${id}`}
       aria-invalid={invalid}
       title={def?.docs}
       className="cn-graph-node"
+      data-family={data.family}
+      data-agent={agent}
       data-state={invalid ? "invalid" : data.executed ? "ran" : "idle"}
+      style={family}
     >
       <div className="cn-graph-node-title">
-        <strong style={{ flex: "1 0 auto" }}>{data.op}</strong>
+        <span className="cn-graph-node-name">{data.op}</span>
         <ErrorMark node={id} pin="" messages={data.problems[""] ?? (def === undefined ? ["unknown op"] : undefined)} />
-        {data.author !== undefined && (
-          <span data-testid={`author-${id}`} style={{ fontSize: 10 }}>
-            <RoleBadge actor={data.author} color={roleColor(data.author)} />
-          </span>
-        )}
         <button
           aria-label={`delete ${id}`}
-          className="nodrag cn-iconbtn"
-          data-effect="edge"
+          className="nodrag cn-graph-node-delete"
           onClick={() => apply([{ RemoveNode: { id } }])}
         >
           <Icon name="close" size={10} />
         </button>
       </div>
-      <div style={{ display: "flex", justifyContent: "space-between" }}>
-        <div>
-          {def?.exec_in.map((pin) => (
-            <div key={`x${pin}`} style={pinStyle}>
-              <Handle type="target" position={Position.Left} id={handle.execIn(pin)} style={{ borderRadius: 0 }} />▶{" "}
-              {pin}
-            </div>
-          ))}
-          {def?.inputs.map((pin) => (
-            <div key={pin.name} style={pinStyle}>
-              <Handle type="target" position={Position.Left} id={handle.input(pin.name)} />
-              {pin.name}
-              {!linked(pin.name) && takesConstant(pin.ty) && (
-                // Keyed by the value: a change from elsewhere (an undo, an agent) resets the field.
-                <ConstantField
-                  key={literalText(data.inputs[pin.name])}
-                  node={id}
-                  pin={pin}
-                  text={literalText(data.inputs[pin.name])}
-                />
-              )}
-              <ErrorMark node={id} pin={pin.name} messages={data.problems[pin.name]} />
-            </div>
-          ))}
-        </div>
-        <div style={{ textAlign: "right" }}>
-          {def?.exec_out.map((pin) => (
-            <div key={`x${pin}`} style={pinStyle}>
-              {pin} ▶
-              <Handle type="source" position={Position.Right} id={handle.execOut(pin)} style={{ borderRadius: 0 }} />
-            </div>
-          ))}
-          {def?.outputs.map((pin) => (
-            <div key={pin.name} style={pinStyle} title={pin.ty}>
-              {pin.name}
-              <Handle type="source" position={Position.Right} id={handle.output(pin.name)} />
-            </div>
-          ))}
-        </div>
+      <div className="cn-graph-pins">
+        {def?.exec_in.map((pin) => (
+          <PinRow key={`xi${pin}`} side="in" id={handle.execIn(pin)} name={pin} ty="exec" />
+        ))}
+        {def?.inputs.map((pin) => (
+          <PinRow
+            key={`i${pin.name}`}
+            side="in"
+            id={handle.input(pin.name)}
+            name={pin.name}
+            ty={data.types.inputs[pin.name] ?? pin.ty}
+          >
+            {!linked(pin.name) && takesConstant(pin.ty) && (
+              // Keyed by the value: a change from elsewhere (an undo, an agent) resets the field.
+              <ConstantField
+                key={literalText(data.inputs[pin.name])}
+                node={id}
+                pin={pin}
+                text={literalText(data.inputs[pin.name])}
+              />
+            )}
+            <ErrorMark node={id} pin={pin.name} messages={data.problems[pin.name]} />
+          </PinRow>
+        ))}
+        {def?.exec_out.map((pin) => (
+          <PinRow key={`xo${pin}`} side="out" id={handle.execOut(pin)} name={pin} ty="exec" />
+        ))}
+        {def?.outputs.map((pin) => (
+          <PinRow
+            key={`o${pin.name}`}
+            side="out"
+            id={handle.output(pin.name)}
+            name={pin.name}
+            ty={data.types.outputs[pin.name] ?? pin.ty}
+          />
+        ))}
       </div>
+      {data.author !== undefined && (
+        <div data-testid={`author-${id}`} className="cn-graph-node-author" data-agent={agent}>
+          <RoleBadge actor={data.author} color={roleColor(data.author)} />
+        </div>
+      )}
     </div>
   );
 }

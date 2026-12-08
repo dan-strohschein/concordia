@@ -1,0 +1,39 @@
+//! Material shader graphs (ADR-0386): per-pixel expression nodes that drive a material's inputs.
+//! A [`ShaderGraph`] is checked and compiled into a [`ShaderProgram`]; the CPU runs it with
+//! [`ShaderProgram::eval`] and the GPU runs the Slang the emitter writes from the same ops.
+
+mod emit;
+mod error;
+mod eval;
+mod format;
+mod library;
+pub mod noise;
+mod ops;
+mod program;
+mod spec;
+mod value;
+
+pub use emit::{EMIT_VERSION, emit_slang, slang_type};
+pub use error::ShaderError;
+pub use eval::{Driven, ShaderIn};
+pub use format::ShaderGraph;
+pub use library::material_library;
+pub use program::{Arg, ArgKind, Drive, ShaderProgram, Step};
+pub use spec::{Fallback, InSpec, OpSpec, OutSpec, PinTy, Res, Sel};
+pub use value::Value;
+
+/// The folder holding `shader_lib.slang`, the helpers generated code imports (add it to the
+/// include directories alongside the generated module's).
+pub fn shader_dir() -> std::path::PathBuf {
+    std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/shaders"))
+}
+
+/// The op `name` of the library.
+pub fn op(name: &str) -> Option<&'static OpSpec> {
+    ops::find(name)
+}
+
+/// Every op of the library, in palette order.
+pub fn ops() -> &'static [OpSpec] {
+    ops::all()
+}

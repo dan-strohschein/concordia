@@ -121,3 +121,220 @@
   border-top: 1px solid var(--c-rim);
   box-shadow: inset 0 1px color-mix(in srgb, var(--c-ion) 18%, transparent);
 }
+
+/* The loading screen (M18 18.12). */
+.cn-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  height: 100vh;
+  background: var(--c-void);
+  color: var(--c-haze);
+  font: var(--size-base) var(--font-ui);
+}
+.cn-loading-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.cn-loading-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 560px;
+  color: var(--c-plasma);
+  text-align: center;
+}
+.cn-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid color-mix(in srgb, var(--c-ion) 25%, transparent);
+  border-top-color: var(--c-ion);
+  border-radius: 50%;
+  animation: cn-spin 0.9s linear infinite;
+}
+@keyframes cn-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cn-spinner {
+    animation: none;
+  }
+}
+.cn-loading-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+}
+
+/* The start screen (M18 18.13). */
+.cn-start {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 100vh;
+  padding-top: 15vh;
+  box-sizing: border-box;
+  background: var(--c-void);
+  color: var(--c-starlight);
+  font: var(--size-base) var(--font-ui);
+}
+.cn-start-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+.cn-start-recent {
+  width: min(560px, 90vw);
+}
+.cn-start-recent h2 {
+  margin: 0 0 var(--space-2);
+  font: 600 var(--size-sm) var(--font-ui);
+  color: var(--c-haze);
+}
+.cn-start-recent ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cn-start-recent button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+}
+.cn-start-recent small {
+  color: var(--c-faint);
+  font-family: var(--font-mono);
+}
+
+/* Editor settings and viewport controls (M18 18.15). */
+.cn-settings-heading {
+  margin: 0;
+  font: 600 var(--size-sm) var(--font-ui);
+  color: var(--c-haze);
+}
+.cn-settings-row {
+  display: grid;
+  grid-template-columns: 9rem 1fr 3rem;
+  align-items: center;
+  gap: var(--space-2);
+  font: var(--size-sm) var(--font-ui);
+}
+.cn-settings-row output {
+  font-family: var(--font-mono);
+  color: var(--c-haze);
+  text-align: right;
+}
+.cn-settings-note {
+  margin: 0;
+  font: var(--size-xs) var(--font-ui);
+  color: var(--c-mute);
+}
+.cn-controls {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  font: var(--size-sm) var(--font-ui);
+}
+.cn-controls div {
+  display: grid;
+  grid-template-columns: 5rem 1fr;
+  gap: var(--space-2);
+}
+.cn-controls dt {
+  color: var(--c-ion);
+}
+.cn-controls dd {
+  margin: 0;
+}
+
+/* Code tabs (ADR-0384). */
+.cn-code-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  background: var(--c-deck);
+  border-bottom: 1px solid var(--c-amber);
+  color: var(--c-starlight);
+  font-size: var(--size-xs);
+}
+.cn-code-banner > span {
+  flex: 1;
+}
+.cn-code-banner[data-tone="fault"] {
+  border-bottom-color: var(--c-plasma);
+}
+.cn-code-status {
+  display: flex;
+  gap: var(--space-3);
+  padding: 2px var(--space-3);
+  background: var(--c-deck);
+  border-top: 1px solid var(--c-rim);
+  color: var(--c-haze);
+  font-size: var(--size-xs);
+}
+.cn-tab[data-dirty="true"] .cn-tab-close::before {
+  content: "●";
+  font-size: 10px;
+  color: var(--c-starlight);
+}
+.cn-tab[data-dirty="true"] .cn-tab-close svg {
+  display: none;
+}
+.cn-tab[data-dirty="true"] .cn-tab-close:hover::before {
+  content: none;
+}
+.cn-tab[data-dirty="true"] .cn-tab-close:hover svg {
+  display: inline;
+}
+.cn-code-build {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  background: var(--c-deck);
+  border-bottom: 1px solid var(--c-rim);
+  font-size: var(--size-xs);
+  color: var(--c-haze);
+}
+.cn-code-build [data-tone="ok"] {
+  color: var(--c-pulse);
+}
+.cn-code-build [data-tone="fault"] {
+  color: var(--c-plasma);
+}
+.cn-code-build ul {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 9em;
+  overflow: auto;
+}
+.cn-code-build li button {
+  all: unset;
+  cursor: pointer;
+  font-family: var(--font-mono);
+  color: var(--c-starlight);
+}
+.cn-code-build li button[data-severity="error"]::before {
+  content: "● ";
+  color: var(--c-plasma);
+}
+.cn-code-build li button[data-severity="warning"]::before {
+  content: "● ";
+  color: var(--c-amber);
+}
+.cn-code-build li button:hover,
+.cn-code-build li button:focus-visible {
+  text-decoration: underline;
+}

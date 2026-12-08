@@ -487,3 +487,78 @@ fn material_get_and_set_carry_uv_settings_and_triplanar() {
         .unwrap_err();
     assert_eq!(err.code(), -32602, "{err:?}");
 }
+
+#[test]
+fn material_edit_is_one_undoable_step_by_its_actor() {
+    let mut fx = Fixture::new(None);
+    fx.ok(
+        "session.open",
+        json!({"client": "test", "actor": "human:local"}),
+    );
+    fx.ok(
+        "scene.new",
+        json!({"path": "scenes/a.scene.ron", "name": "A"}),
+    );
+    fx.write(PATH, CAR_PAINT);
+    fx.ok("asset.import", json!({"path": PATH}));
+    let before = fx.read(PATH);
+    let mut material = fx.ok("material.get", json!({"path": PATH}))["material"].clone();
+    material["nodes"]["base"]["Slab"]["roughness"] = json!(0.9);
+    let saved = fx.ok(
+        "material.edit",
+        json!({"path": PATH, "material": material, "actor": "human:local"}),
+    );
+    assert_eq!(saved["written"], true);
+    let after = fx.read(PATH);
+    assert!(after.contains("roughness: 0.9"), "{after}");
+    assert_eq!(
+        after,
+        write_material(&read_material(&after).unwrap()).unwrap(),
+        "canonical text"
+    );
+    let edits = fx.engine.document_history(PATH);
+    assert_eq!(edits.len(), 1);
+    assert_eq!(edits[0].actor.to_string(), "human:local");
+
+    fx.ok("txn.undo", json!({}));
+    assert_eq!(fx.read(PATH), before, "one undo restores the file");
+    fx.ok("txn.redo", json!({}));
+    assert_eq!(fx.read(PATH), after);
+
+    // The same material again changes nothing and records nothing.
+    let again = fx.ok(
+        "material.edit",
+        json!({"path": PATH, "material": material, "actor": "human:local"}),
+    );
+    assert_eq!(again["written"], false);
+}
+
+#[test]
+fn material_edit_refuses_bad_materials_and_paths_and_saves_without_a_scene() {
+    let mut fx = Fixture::new(None);
+    fx.ok(
+        "session.open",
+        json!({"client": "test", "actor": "human:local"}),
+    );
+    let broken = json!({"nodes": {"a": {"Slab": {"roughness": 2.0}}}, "root": "a"});
+    let err = fx
+        .call("material.edit", json!({"path": PATH, "material": broken}))
+        .unwrap_err();
+    assert_eq!(
+        err.kind,
+        concordia_api::ApiErrorKind::InvalidParams,
+        "{err:?}"
+    );
+    let good = material_json(M1_TEXT);
+    let err = fx
+        .call(
+            "material.edit",
+            json!({"path": "x.scene.ron", "material": good}),
+        )
+        .unwrap_err();
+    assert_eq!(err.kind, concordia_api::ApiErrorKind::InvalidParams);
+    // No scene: nothing to undo in, so it saves straight to disk like material.set.
+    let saved = fx.ok("material.edit", json!({"path": PATH, "material": good}));
+    assert_eq!(saved["written"], true);
+    assert!(fx.read(PATH).contains("roughness: 0.7"));
+}

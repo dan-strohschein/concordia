@@ -336,13 +336,13 @@ pub(crate) fn components(
 }
 
 /// True when `name` is a registered component.
-fn is_component(registry: &TypeRegistry, name: &str) -> bool {
+pub(crate) fn is_component(registry: &TypeRegistry, name: &str) -> bool {
     registry
         .get_by_name(name)
         .is_some_and(|r| r.data::<ReflectComponent>().is_some())
 }
 
-fn component<'r>(
+pub(crate) fn component<'r>(
     registry: &'r TypeRegistry,
     name: &str,
     pos: Pos,

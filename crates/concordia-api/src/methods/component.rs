@@ -135,9 +135,7 @@ impl Method for ComponentGet {
         _: &CallCtx,
         p: ComponentGetParams,
     ) -> Result<ValueResult, ApiError> {
-        if opaque::unloaded_plugin(engine, &p.component).is_some()
-            && let Some(value) = opaque::view(engine, p.world, &p.entity, &p.component)?
-        {
+        if let Some(value) = opaque::view(engine, p.world, &p.entity, &p.component)? {
             return Ok(ValueResult { value });
         }
         require_component(engine, &p.component)?;
@@ -161,6 +159,7 @@ impl Method for ComponentAdd {
         p: ComponentAddParams,
     ) -> Result<ValueResult, ApiError> {
         opaque::refuse_write(engine, &p.component)?;
+        opaque::refuse_beside_opaque(engine, None, &p.entity, &p.component)?;
         require_component(engine, &p.component)?;
         let value = default_of(engine, &p.component)?;
         let world = &engine.scene()?.world;
@@ -192,6 +191,7 @@ impl Method for ComponentSet {
         p: ComponentSetParams,
     ) -> Result<SetResult, ApiError> {
         opaque::refuse_write(engine, &p.component)?;
+        opaque::refuse_beside_opaque(engine, p.world, &p.entity, &p.component)?;
         require_component(engine, &p.component)?;
         if p.world == Some(WorldSel::play) {
             let previous = write_play(engine, ctx, Self::NAME, &p.entity, &p.component, |_| {

@@ -69,7 +69,7 @@ fn despawn_takes_opaque_values_and_undo_restores_them() {
 }
 
 #[test]
-fn opaque_op_is_refused_for_a_missing_entity_or_a_registered_component() {
+fn opaque_op_is_refused_for_a_missing_entity_or_a_component_it_holds_typed() {
     let mut fx = Fixture::new();
     let a = fx.entity_id();
     let missing = fx.log.apply_one(
@@ -98,6 +98,17 @@ fn opaque_op_is_refused_for_a_missing_entity_or_a_registered_component() {
         "{typed:?}"
     );
     assert!(fx.world.resource::<OpaqueTable>().is_none());
+
+    // A registered type the entity doesn't hold (a plugin disabled live) is stored (review C1).
+    let b = fx.entity_id();
+    let name_only = EditOp::Spawn {
+        id: b,
+        components: [("Name".to_owned(), json!("B"))].into(),
+    };
+    fx.one("agent:x", name_only);
+    fx.one("agent:x", opaque(b, "Pos", Some(json!(1))));
+    assert_eq!(stored(&fx, b, "Pos"), Some(json!(1)));
+    assert_eq!(stored(&fx, a, "Pos"), None);
 }
 
 #[test]

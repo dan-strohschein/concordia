@@ -1,6 +1,7 @@
 //! The CPU backend: a unidirectional path tracer with next-event estimation and multiple
 //! importance sampling, one counter-based sample stream per pixel sample, rows in parallel.
 
+use concordia_material_graph::ShaderIn;
 use std::borrow::Cow;
 use std::f32::consts::PI;
 
@@ -234,7 +235,8 @@ struct Shading<'a> {
 }
 
 impl<'a> Shading<'a> {
-    fn at(scene: &Scene, m: &'a SceneMaterial, at: &UvPoint) -> Self {
+    /// The material at `at` on instance `instance`, seen from direction `view` (toward the viewer).
+    fn at(scene: &Scene, m: &'a SceneMaterial, at: &UvPoint, instance: u32, view: Vec3) -> Self {
         if !m.textured {
             return Self {
                 program: Cow::Borrowed(&m.program),
@@ -242,12 +244,35 @@ impl<'a> Shading<'a> {
                 emission: m.emission,
             };
         }
-        let program = m.program.textured_with(&|slot| scene.slot_texel(slot, at));
+        let mut program = m.program.textured_with(&|slot| scene.slot_texel(slot, at));
+        if program.shader().is_some() {
+            let input = shader_in(scene, at, instance, view);
+            let sample = |k: usize, uv: [f32; 2]| scene.shader_texel(m, k, uv);
+            program = program.driven(&input, &sample).program;
+        }
         Self {
             lobes: Cow::Owned(lobes(&program)),
             emission: program.unlit().emissive,
             program: Cow::Owned(program),
         }
+    }
+}
+
+/// A shader graph's inputs at `at` (ADR-0386); the tracer leaves driven normals and occlusion out,
+/// as it does normal and occlusion maps.
+fn shader_in(scene: &Scene, at: &UvPoint, instance: u32, view: Vec3) -> ShaderIn {
+    let unit = |v: Vec3| v.normalize_or_zero().to_array();
+    ShaderIn {
+        uv0: at.uv0.to_array(),
+        uv1: at.uv1.to_array(),
+        world: at.world.to_array(),
+        object: at.object.to_array(),
+        normal: unit(at.world_normal),
+        object_normal: unit(at.object_normal),
+        view: unit(view),
+        camera: scene.camera.world.transform_point3(Vec3::ZERO).to_array(),
+        time: scene.time,
+        random: scene.instances[instance as usize].random,
     }
 }
 
@@ -362,7 +387,7 @@ fn walk(
         };
         let surf = surface(scene, &ray, &hit);
         let m = &scene.materials[surf.material as usize];
-        let sh = Shading::at(scene, m, &surf.at);
+        let sh = Shading::at(scene, m, &surf.at, hit.instance, -ray.dir);
         match meet(m, &sh, rng) {
             Meet::Through if passes < MAX_PASSES => {
                 passes += 1;
@@ -451,14 +476,16 @@ fn meet(m: &SceneMaterial, sh: &Shading, rng: &mut SampleStream) -> Meet {
 /// The light a shadow ray carries past a surface it meets, per channel: none past an opaque one or
 /// a cut-out at or above its cutoff, all past one below it, its hue × (1 − alpha) past a blended
 /// one (`blended_transmittance`, M10 10.3).
-fn shadow_through(scene: &Scene, hit: &InstanceHit) -> Vec3 {
+fn shadow_through(scene: &Scene, hit: &InstanceHit, view: Vec3) -> Vec3 {
     let inst = &scene.instances[hit.instance as usize];
     let m = &scene.materials[inst.material as usize];
     if m.alpha == AlphaMode::Opaque {
         return Vec3::ZERO;
     }
     let at = scene.uv_point(hit.instance, hit.prim, hit.u, hit.w);
-    let shown = Shading::at(scene, m, &at).program.unlit();
+    let shown = Shading::at(scene, m, &at, hit.instance, view)
+        .program
+        .unlit();
     match m.alpha {
         AlphaMode::Opaque => Vec3::ZERO,
         AlphaMode::Mask { cutoff } => Vec3::splat(f32::from(u8::from(shown.alpha < cutoff))),
@@ -672,7 +699,7 @@ fn transmittance_from(scene: &Scene, origin: Vec3, p: Vec3, l: Vec3, dist: f32) 
         let Some(hit) = scene.accel.intersect(&ray) else {
             return through;
         };
-        through *= shadow_through(scene, &hit);
+        through *= shadow_through(scene, &hit, -ray.dir);
         if through.max_element() <= 0.0 {
             return Vec3::ZERO;
         }
@@ -716,7 +743,12 @@ fn sample_emitter(
     let pdf = d2 / (cos_l * total_emitter_area(scene));
     let m = &scene.materials[scene.instances[e.instance as usize].material as usize];
     let at = scene.uv_point(e.instance, e.prim, su * (1.0 - sv), su * sv);
-    Some((l, d, Shading::at(scene, m, &at).emission, pdf))
+    Some((
+        l,
+        d,
+        Shading::at(scene, m, &at, e.instance, -l).emission,
+        pdf,
+    ))
 }
 
 fn total_emitter_area(scene: &Scene) -> f32 {

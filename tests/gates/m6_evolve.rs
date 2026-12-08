@@ -563,9 +563,9 @@ async fn m6_disable_keeps_scene() {
     new_scene(&client).await;
     enable(&client, NATIVE, GREET).await;
     enable(&client, WASM, SPAWN_COUNTER).await;
-    greet(&client, "Ada").await;
+    let ada = greet(&client, "Ada").await;
     greet(&client, "Grace").await;
-    spawn_counter(&client, 7).await;
+    let counter = spawn_counter(&client, 7).await;
     ok(&client, "scene_save", json!({})).await;
     let saved = std::fs::read(gate.root().join(SCENE)).unwrap();
     let text = String::from_utf8_lossy(&saved);
@@ -579,6 +579,21 @@ async fn m6_disable_keeps_scene() {
     let resaved = std::fs::read(gate.root().join(SCENE)).unwrap();
     assert!(saved == resaved, "saving after disabling changes no byte");
     ok(&client, "scene_open", json!({"path": SCENE})).await;
+    // Edits in the opaque state, with both plugins' types still registered (review C1).
+    let copies = ok(&client, "entity_duplicate", json!({"ids": [ada, counter]})).await;
+    for (copy, component) in copies["ids"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .zip([GREETER, COUNTER])
+    {
+        let args = json!({"entity": copy, "component": component});
+        let out = ok(&client, "component_get", args).await;
+        assert_eq!(out["value"]["opaque"], true, "copied opaque: {out}");
+    }
+    ok(&client, "entity_despawn", json!({"id": ada})).await;
+    ok(&client, "txn_undo", json!({})).await;
+    ok(&client, "txn_undo", json!({})).await;
     ok(
         &client,
         "scene_save",
@@ -614,6 +629,19 @@ async fn m6_disable_keeps_scene() {
         ],
         "{check}"
     );
+
+    // Re-enabling makes the values typed again at once (review C2); the final save keeps them.
+    enable(&client, NATIVE, GREET).await;
+    enable(&client, WASM, SPAWN_COUNTER).await;
+    let args = json!({"entity": ada, "component": GREETER});
+    let typed = ok(&client, "component_get", args).await;
+    assert!(typed["value"].get("opaque").is_none(), "typed: {typed}");
+    ok(&client, "scene_save", json!({"path": SCENE})).await;
+    let final_save = std::fs::read(gate.root().join(SCENE)).unwrap();
+    assert!(saved == final_save, "re-enabled, saved byte for byte");
+    disable(&client, NATIVE, GREET).await;
+    disable(&client, WASM, SPAWN_COUNTER).await;
+    ok(&client, "scene_save", json!({})).await;
     client.shutdown().await;
 
     // A fresh server on the project (both still disabled) opens the scene too.

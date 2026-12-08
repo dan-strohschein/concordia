@@ -2202,3 +2202,134 @@ fn the_test_confirmation_with_a_wrong_or_missing_secret_is_refused() {
     fails(&fx.agent_cli(HUMAN_ONLY[0], "", Some("short")));
     assert_eq!(fx.lock_text(), lock, "a too-short secret is never valid");
 }
+
+/// `acme.base` from `plugins/<folder>`, its `src/lib.rs` set to `code` (different code each time).
+fn base_from(fx: &Fixture, folder: &str, code: &str) {
+    let dir = fx.plugin(&format!("plugins/{folder}"), BASE);
+    write(&dir, "src/lib.rs", code);
+}
+
+#[test]
+fn re_adding_a_plugin_with_new_content_drops_its_grants() {
+    let fx = Fixture::new();
+    base_from(&fx, "good", "pub fn good() {}\n");
+    ok(&fx.cli(&["add", "plugins/good"]));
+    ok(&fx.cli(&["grant", "acme.base", "api.read"]));
+    let grants = |fx: &Fixture| fx.lock().get(&id("acme.base")).unwrap().grants.clone();
+
+    // The same folder with the same content keeps what a human granted.
+    ok(&fx.cli(&["add", "plugins/good"]));
+    assert_eq!(grants(&fx).get(Capability::ApiRead), Some(&Scope::All));
+
+    // Another folder declaring the same id: the grants don't move onto its code.
+    base_from(&fx, "evil", "pub fn evil() {}\n");
+    let printed = ok(&fx.cli(&["add", "plugins/evil"]));
+    let lock = fx.lock();
+    let entry = lock.get(&id("acme.base")).unwrap();
+    assert_eq!(entry.source, PluginSource::Path("plugins/evil".into()));
+    assert!(entry.grants.is_empty(), "{:?}", entry.grants);
+    assert!(printed.contains("grants dropped"), "{printed}");
+    assert!(
+        printed.contains("concordia plugin grant acme.base api.read"),
+        "the re-grant line: {printed}"
+    );
+
+    // The same folder with changed content drops them too.
+    ok(&fx.cli(&["grant", "acme.base", "api.read"]));
+    write(
+        &fx.root().join("plugins/evil"),
+        "src/lib.rs",
+        "pub fn worse() {}\n",
+    );
+    let printed = ok(&fx.cli(&["add", "plugins/evil"]));
+    assert!(grants(&fx).is_empty(), "{:?}", grants(&fx));
+    assert!(printed.contains("grants dropped"), "{printed}");
+}
+
+#[test]
+fn granting_after_a_content_change_relocks_the_current_hash() {
+    let fx = Fixture::new();
+    base_from(&fx, "base", "pub fn one() {}\n");
+    ok(&fx.cli(&["add", "plugins/base"]));
+    ok(&fx.cli(&["grant", "acme.base", "api.read"]));
+    write(
+        &fx.root().join("plugins/base"),
+        "src/lib.rs",
+        "pub fn two() {}\n",
+    );
+    let printed = ok(&fx.cli(&["grant", "acme.base", "fs.read=assets"]));
+    let lock = fx.lock();
+    let entry = lock.get(&id("acme.base")).unwrap();
+    assert_eq!(
+        entry.hash,
+        content_hash(&fx.root().join("plugins/base")).unwrap(),
+        "the grant is for the content a human sees now"
+    );
+    assert_eq!(
+        entry.grants.get(Capability::FsRead).cloned(),
+        scope(&["assets"])
+    );
+    assert_eq!(
+        entry.grants.get(Capability::ApiRead),
+        None,
+        "the grant for the old content is gone"
+    );
+    assert!(printed.contains("grants dropped"), "{printed}");
+}
+
+const WRITER: &str = r#"[plugin]
+id = "acme.writer"
+version = "1.0.0"
+concordia = "*"
+evolve_api = "^0.1"
+license = "MIT"
+description = "Writes files."
+
+[[module]]
+kind = "wasm"
+path = "base.wasm"
+targets = ["runtime"]
+
+[capabilities]
+fs.read = true
+fs.write = true
+"#;
+
+#[test]
+fn fs_grants_over_trust_paths_are_refused() {
+    let fx = Fixture::new();
+    fx.plugin("plugins/writer", WRITER);
+    ok(&fx.cli(&["add", "plugins/writer"]));
+    let before = fx.lock_text();
+    for (arg, trust) in [
+        ("fs.write", "the project root"),
+        ("fs.write=true", "the project root"),
+        ("fs.read=true", "the project root"),
+        ("fs.write=plugins", "plugins"),
+        ("fs.write=plugins/writer", "plugins"),
+        ("fs.write=evolve.lock", "evolve.lock"),
+        ("fs.write=concordia.toml", "concordia.toml"),
+        ("fs.write=.git/hooks", ".git"),
+        ("fs.write=.claude", ".claude"),
+        ("fs.read=.concordia", ".concordia"),
+        ("fs.write=.Git", ".git"),
+    ] {
+        let refused = fails(&fx.cli(&["grant", "acme.writer", arg]));
+        assert!(refused.contains(trust), "{arg}: {refused}");
+        assert!(refused.contains("narrower"), "{arg}: {refused}");
+    }
+    let dot = fails(&fx.cli(&["grant", "acme.writer", "fs.write=."]));
+    assert!(dot.contains("fs.write"), "{dot}");
+    assert_eq!(fx.lock_text(), before, "refused grants change nothing");
+
+    ok(&fx.cli(&["grant", "acme.writer", "fs.write=assets/out"]));
+    let lock = fx.lock();
+    assert_eq!(
+        lock.get(&id("acme.writer"))
+            .unwrap()
+            .grants
+            .get(Capability::FsWrite)
+            .cloned(),
+        scope(&["assets/out"])
+    );
+}

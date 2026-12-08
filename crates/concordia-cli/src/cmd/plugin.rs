@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 
 use concordia_command::{Actor, ActorKind};
 use concordia_evolve::{
-    AddReport, ApprovalState, Capability, GitRev, ModuleKind, NewPlugin, PluginCheck, PluginDir,
-    PluginId, PluginProject, PluginRow, PluginSource, Problem, Scope, Severity, Verdict,
+    AddReport, ApprovalState, Capabilities, Capability, GitRev, ModuleKind, NewPlugin, PluginCheck,
+    PluginDir, PluginId, PluginProject, PluginRow, PluginSource, Problem, Scope, Severity, Verdict,
     check_project_with, grant_line, parse_grant, rfc3339_utc,
 };
 use serde_json::json;
@@ -147,13 +147,15 @@ pub(crate) fn run(args: &Args) -> Result<(), Failure> {
         PluginCommand::Approve { id } => approve(root, id),
         PluginCommand::Grant { id, capability } => confirmed(root, "grant", id, |p, id| {
             let (capability, scope) = parse_grant(capability).map_err(fail)?;
-            let whole = p.grant(id, capability, scope).map_err(fail)?;
-            let text = whole.cli_text();
+            let report = p.grant(id, capability, scope).map_err(fail)?;
+            let text = report.scope.cli_text();
+            let mut message = vec![format!("granted: {id} {capability} = {text}")];
+            message.extend(dropped_grants(id, report.grants_dropped.as_ref()));
             Ok(Change {
                 details: vec![format!(
                     "grant:        {capability} = {text} (after this grant)"
                 )],
-                message: format!("granted: {id} {capability} = {text}"),
+                message: message.join("\n"),
             })
         }),
         PluginCommand::Revoke { id, capability } => confirmed(root, "revoke", id, |p, id| {
@@ -266,7 +268,25 @@ fn describe_add(report: &AddReport) -> String {
     if kinds.contains(&ModuleKind::Wasm) {
         lines.extend(wasm_capabilities(report));
     }
+    lines.extend(dropped_grants(id, report.grants_dropped.as_ref()));
     lines.join("\n")
+}
+
+/// The notice for grants dropped because the plugin's content changed, with the lines that
+/// grant them again.
+fn dropped_grants(id: &PluginId, dropped: Option<&Capabilities>) -> Vec<String> {
+    let Some(dropped) = dropped else {
+        return Vec::new();
+    };
+    let mut lines = vec![format!(
+        "grants dropped: {id}'s content changed since they were granted; review it, then re-grant with:"
+    )];
+    for capability in Capability::ALL {
+        if let Some(scope) = dropped.get(capability) {
+            lines.push(format!("  {}", grant_line(id, capability, scope)));
+        }
+    }
+    lines
 }
 
 /// The declared capabilities of a WASM plugin, as the grant lines a human may run.

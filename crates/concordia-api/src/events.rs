@@ -35,6 +35,12 @@ pub enum Topic {
     /// The plugin methods changed (a plugin enabled, disabled or reloaded): `generation` and
     /// every plugin method's `schema.get` description in `dynamic`.
     methods,
+    /// Project files changed on disk, by anyone (`paths`, project-relative), as the project's file
+    /// watcher saw them: the editor's code tabs reload or warn (ADR-0384).
+    file,
+    /// Script module builds (`script.build`): `started`, then `finished` with `ok`, `diagnostics`,
+    /// `error` and `reloaded` (ADR-0384).
+    build,
 }
 
 /// Sinks and subscriptions by session.
@@ -150,12 +156,22 @@ pub(crate) fn publish_after(engine: &mut Engine, method: &str, before: &Marker, 
 fn publish_changes(engine: &mut Engine, method: &str, before: &Marker, result: &Value) {
     let path = engine.scene.as_ref().map(|s| s.path.clone());
     match method {
-        "scene.open" | "scene.new" | "scene.save" if engine.events.wants(Topic::scene) => {
+        "scene.open" | "scene.new" | "scene.save" | "scene.close"
+            if engine.events.wants(Topic::scene) =>
+        {
             let event = match method {
                 "scene.open" => "opened",
                 "scene.new" => "new",
+                "scene.close" => "closed",
                 _ => "saved",
             };
+            // A closed scene is gone by now: its path is in the call's result.
+            let path = path.or_else(|| {
+                result
+                    .get("path")
+                    .and_then(|p| p.as_str())
+                    .map(str::to_owned)
+            });
             engine
                 .events
                 .publish(Topic::scene, json!({"event": event, "path": path}));
@@ -166,7 +182,7 @@ fn publish_changes(engine: &mut Engine, method: &str, before: &Marker, result: &
                 json!({"method": method, "tick": result.get("tick"), "state": result.get("state")}),
             );
         }
-        "scene.open" | "scene.new" => {}
+        "scene.open" | "scene.new" | "scene.close" => {}
         _ => {
             publish_edit(engine, method, before);
             if engine.events.wants(Topic::pending) {

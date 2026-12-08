@@ -73,6 +73,8 @@ pub struct Setup {
     pub studio: bool,
     /// The first-party plugins whose engine approvals count (6.7a).
     pub first_party: concordia_evolve::FirstParty,
+    /// The engine's own importers (built in, not a plugin's).
+    pub importers: Vec<Arc<dyn concordia_assets::Importer>>,
 }
 
 impl Default for Setup {
@@ -83,6 +85,7 @@ impl Default for Setup {
             native: None,
             studio: false,
             first_party: concordia_evolve::FirstParty::default(),
+            importers: Vec::new(),
         }
     }
 }
@@ -97,7 +100,15 @@ pub fn config(root: &Path, setup: &Setup) -> EngineConfig {
         .map(|id| PluginId::new(id).unwrap())
         .collect();
     let mut modules: Vec<Arc<dyn concordia_api::EngineModule>> = vec![
-        Arc::new(concordia_assets::AssetsModule::new(root)),
+        Arc::new(
+            setup
+                .importers
+                .iter()
+                .cloned()
+                .fold(concordia_assets::AssetsModule::new(root), |m, i| {
+                    m.with_importer(i)
+                }),
+        ),
         Arc::new(concordia_gen::GenModule::new(
             &concordia_gen::GenConfig::default(),
         )),
