@@ -826,6 +826,7 @@ dependencies = [
  "concordia-cluster",
  "concordia-command",
  "concordia-core",
+ "concordia-material-graph",
  "concordia-reflect",
  "concordia-scene",
  "concordia-terra",
@@ -1361,9 +1362,23 @@ version = "0.0.0"
 dependencies = [
  "concordia-assets",
  "concordia-core",
+ "concordia-material-graph",
  "concordia-shaders",
  "concordia-testkit",
  "proptest",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "concordia-material-graph"
+version = "0.0.0"
+dependencies = [
+ "blake3",
+ "concordia-graph",
+ "concordia-reflect",
+ "proptest",
+ "serde",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 

@@ -74,6 +74,7 @@ concordia-perf = { path = "crates/concordia-perf" }
 concordia-reflect = { path = "crates/concordia-reflect" }
 concordia-uv-metrics = { path = "crates/concordia-uv-metrics" }
 concordia-material = { path = "crates/concordia-material" }
+concordia-material-graph = { path = "crates/concordia-material-graph" }
 concordia-nav = { path = "crates/concordia-nav" }
 concordia-assert = { path = "crates/concordia-assert" }
 concordia-replay = { path = "crates/concordia-replay" }

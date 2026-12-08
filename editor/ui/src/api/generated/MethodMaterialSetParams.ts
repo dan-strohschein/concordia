@@ -78,6 +78,57 @@ export type NormalBlend = "Whiteout" | "Reoriented";
  * World or object space.
  */
 export type ProjectionSpace = "World" | "Object";
+/**
+ * A data input.
+ */
+export type Input =
+  | {
+      /**
+       * @minItems 2
+       * @maxItems 2
+       */
+      Link: never[];
+    }
+  | {
+      Value: Literal;
+    };
+/**
+ * A constant value.
+ */
+export type Literal =
+  | {
+      Bool: boolean;
+    }
+  | {
+      Int: number;
+    }
+  | {
+      Float: number;
+    }
+  | {
+      Text: string;
+    }
+  | {
+      /**
+       * @minItems 2
+       * @maxItems 2
+       */
+      Vec2: [number, number];
+    }
+  | {
+      /**
+       * @minItems 3
+       * @maxItems 3
+       */
+      Vec3: [number, number, number];
+    }
+  | {
+      /**
+       * @minItems 4
+       * @maxItems 4
+       */
+      Vec4: [number, number, number, number];
+    };
 
 /**
  * `material.set` params.
@@ -112,6 +163,10 @@ export interface Material {
    * The node whose result is the surface.
    */
   root?: string;
+  /**
+   * Per-pixel expression nodes driving node inputs (ADR-0386); left out of the text when absent.
+   */
+  shader?: null | ShaderGraph;
   /**
    * Ignore lighting: the root's base color plus emission.
    */
@@ -424,4 +479,37 @@ export interface TextureUv5 {
    */
   scale?: [number, number];
   set?: UvSet;
+}
+/**
+ * Expression nodes and what they drive.
+ */
+export interface ShaderGraph {
+  /**
+   * Driven material inputs, as `<node>.<field>` (a slab's field, a blend's `mix`, a coverage's
+   * `coverage`), each taking a node's output.
+   */
+  drives?: {
+    [k: string]: Input;
+  };
+  /**
+   * Nodes by name: an op from the material library and its inputs.
+   */
+  nodes?: {
+    [k: string]: Node;
+  };
+}
+/**
+ * A node: its operation and its data inputs.
+ */
+export interface Node {
+  /**
+   * Data inputs by pin: a link from another node's output, or a value.
+   */
+  inputs?: {
+    [k: string]: Input;
+  };
+  /**
+   * The operation (a node library `op`).
+   */
+  op: string;
 }

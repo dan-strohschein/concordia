@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A constant value.",
+  "oneOf": [
+    {
+      "additionalProperties": false,
+      "description": "`bool`.",
+      "properties": {
+        "Bool": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "Bool"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "An integer (`i32` or `i64`).",
+      "properties": {
+        "Int": {
+          "maximum": 9223372036854775807,
+          "minimum": -9223372036854775808,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "Int"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "A number (`f32`).",
+      "properties": {
+        "Float": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "Float"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "`String` (also asset references and enum variants by name).",
+      "properties": {
+        "Text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "Text"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "`Vec2`.",
+      "properties": {
+        "Vec2": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      },
+      "required": [
+        "Vec2"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "`Vec3`.",
+      "properties": {
+        "Vec3": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "Vec3"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "`Vec4`.",
+      "properties": {
+        "Vec4": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        }
+      },
+      "required": [
+        "Vec4"
+      ],
+      "type": "object"
+    }
+  ],
+  "title": "Literal",
+  "x-concordia-type": "Literal"
+}
