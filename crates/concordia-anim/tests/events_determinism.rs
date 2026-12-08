@@ -96,6 +96,7 @@ fn library() -> AnimLibrary {
         .map(|(n, d)| (n.to_owned(), d))
         .collect(),
         root: "mix".into(),
+        layout: Default::default(),
     };
     let bound_graph = BoundGraph::bind(&graph, &skeleton, &mut |_| Ok(clip.clone())).unwrap();
     let mut library = AnimLibrary::new();

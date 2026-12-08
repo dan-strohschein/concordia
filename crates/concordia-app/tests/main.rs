@@ -3,6 +3,7 @@
 mod anim;
 mod anim_project;
 mod anim_render;
+mod animgraph_apply;
 mod audio;
 mod bake;
 mod click_to_move;

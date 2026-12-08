@@ -226,6 +226,7 @@ fn graph(nodes: Vec<(&str, AnimNode)>, root: &str) -> AnimGraph {
             .collect(),
         nodes: nodes.into_iter().map(|(n, d)| (n.to_owned(), d)).collect(),
         root: root.to_owned(),
+        layout: Default::default(),
     }
 }
 

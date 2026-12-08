@@ -1,5 +1,5 @@
 # M20: Animation editors (the Sequence and Blueprint editors)
-Status: **In progress** (20.0 merged #477; 20.1 merged #478; 20.2 merged #480; 20.3 merged #481; 20.4 merged #482; 20.5 merged #483; 20.6 merged #484; 20.7 merged #485; 20.8 merged #486; 20.9 done 2026-12-08: Phase 1, the Sequence editor, is complete). **Not test-first:** by the author's order (2026-12-08), each step is built first, then its tests (quality, acceptance and performance) are written and run at the end of that step, before its PR · Depends on: M2 (clips 2.4, animgraphs 2.4.3, `anim.*` tools 2.4.4), M12 (`.clip.ron`, `anim.key_*`, `anim.preview`, auto-key, rig baking), M13 (animgraph v2), M18 (Nightfall, the tabbed workspace ADR-0381, the material editor's preview slot ADR-0385) · Detail level: **Refined (20.0)** · Estimated effort: Phase 1 ~18–22 days, Phase 2 ~12–15 days, author plus agents
+Status: **In progress** (20.0 merged #477; 20.1 merged #478; 20.2 merged #480; 20.3 merged #481; 20.4 merged #482; 20.5 merged #483; 20.6 merged #484; 20.7 merged #485; 20.8 merged #486; 20.9 merged #487: Phase 1, the Sequence editor, is complete; 20.10 done 2026-12-08). **Not test-first:** by the author's order (2026-12-08), each step is built first, then its tests (quality, acceptance and performance) are written and run at the end of that step, before its PR · Depends on: M2 (clips 2.4, animgraphs 2.4.3, `anim.*` tools 2.4.4), M12 (`.clip.ron`, `anim.key_*`, `anim.preview`, auto-key, rig baking), M13 (animgraph v2), M18 (Nightfall, the tabbed workspace ADR-0381, the material editor's preview slot ADR-0385) · Detail level: **Refined (20.0)** · Estimated effort: Phase 1 ~18–22 days, Phase 2 ~12–15 days, author plus agents
 
 > Added on 2026-12-08 by the author's decision. ADR block 0420–0439.
 
@@ -665,6 +665,23 @@ These choices are recorded in ADR-0420 (the editors), ADR-0421 (the clip format 
 - **`editor/README.md`** has an Animation tabs section.
 - **The animator role** gained `anim_clip_get`, `anim_clip_apply`, `anim_clip_copy` and `anim_render`. Its tool definitions take about 47.9k tokens: within the plan's 50k, under the test's 55k cap, and up from 39.8k. The rig-and-keyframe skill gained "Tweak an imported clip's bones (layers)", which uses every one of them. The `m3-studio-game` fixture's copies follow the roster, and the studio sync snapshot is updated.
 - Screenshots: Phase 1's final state is 20.8's `target/m20/20.8/` set, with all three timeline groups.
+
+### 20.10 Engine reads and edits
+- `concordia-assets`: `AnimGraph.layout` (a node's position by its name, a state's as `<machine>/<state>`; cosmetic, left out of the text when empty). It is dropped from the text by `write_document_with` rather than `skip_serializing_if`, because the importer's postcard artifact needs every field; the importer is version 4, so cached graphs re-import.
+- `AnimGraph::diagnostics()` lists every problem; `validate` is now its first entry, so each existing error and its order are unchanged (every invalid M13 fixture checks this). `AnimGraphDiagnostic` is the reflected form the editor highlights from: `node`, `parameter`, `transition`, `input`, `column`.
+- `AnimGraphEdit` (`anim_graph_edit.rs`) and `apply_graph_edits`, all or nothing. Following `rig.apply`, an edit that leaves the graph invalid applies, so graphs can be built in steps and the Compile button shows what's left. An edit that can't apply is refused with a pointer: a missing or taken name, a loop, a node already played elsewhere (each node has one parent), an unknown pin, removing a parameter something reads, or removing the start state while others remain.
+- Pins name a node's inputs: `a`, `b`, `base`, `shot`, `input`, `inputs/<i>` and `states/<state>`. Connecting at index = count appends an input. Unplugging a list input removes it, and a BlendN's weight with it. Re-plugging a Transition input keeps its settings. An unplugged single pin is `""`, and its diagnostic reads "has an input that plays nothing".
+- Renames rewrite every reference:
+  - **A node:** the pins, the states and the root, plus its layout and its states' layout.
+  - **A parameter:** every node field, the transition conditions and the advance expressions. Expressions are rewritten by token (`anim_graph_expr::rename_parameter`), so `speedy` and literals stay.
+  - **A state:** the start, the transitions and its layout key.
+- Methods (`concordia-anim/src/graph_edits.rs`):
+  - `animgraph.read` returns the graph even when it is invalid, with `ok` and the diagnostics.
+  - `animgraph.validate` checks a `path` or an inline `graph`.
+  - `animgraph.apply` makes one `write_text`, which is one undo step. A missing file starts an empty graph. A new graph file imports through the watcher or `asset.import`, as a new rig does.
+- Tests:
+  - `concordia-assets/tests/anim_graph_edit.rs` (13 tests): every edit kind; 29 refusals, each at its pointer, with the graph unchanged; renaming every node, parameter and state of the M13 gate graph and back again restores it exactly; diagnostics; and performance: 801 edits building a 400-node chain apply and diagnose in well under 2 s in debug and 0.25 s in release.
+  - `concordia-app/tests/animgraph_apply.rs` (5 tests): a graph is built in three calls (invalid, invalid, then valid) and imports; one undo restores a three-edit rename and redo reapplies it; refused lists add no undo step; read and validate return the same diagnostics, and validate writes nothing; version 1 text reads as version 2; text that isn't a graph is refused at `/path`.
 
 ## References (clean room)
 Epic's public documentation only (layout, panel names, menu wording; no code, no art). Checked 2026-12-08.

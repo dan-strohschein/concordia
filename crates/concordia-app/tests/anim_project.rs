@@ -82,6 +82,11 @@ impl Stage {
             .unwrap_or_else(|e| panic!("{method}: {e:?}"))
     }
 
+    /// Project file `path` on disk.
+    pub fn path(&self, path: &str) -> std::path::PathBuf {
+        self._dir.path().join(path)
+    }
+
     /// Project file `path`'s text, if it exists.
     pub fn read(&self, path: &str) -> Option<String> {
         std::fs::read_to_string(self._dir.path().join(path)).ok()

@@ -312,6 +312,17 @@ export type Parameter =
  */
 export interface AnimGraph {
   /**
+   * Editor positions (cosmetic, ADR-0422): a node by its name, a state as `<machine>/<state>`.
+   * Left out of the text when empty.
+   */
+  layout?: {
+    /**
+     * @minItems 2
+     * @maxItems 2
+     */
+    [k: string]: never[];
+  };
+  /**
    * Nodes by name.
    */
   nodes?: {

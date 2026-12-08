@@ -66,6 +66,9 @@ impl EngineModule for AnimModule {
             MethodInfo::of::<crate::reads::AnimSkeleton>(),
             MethodInfo::of::<crate::reads::AnimClips>(),
             MethodInfo::of::<crate::reads::AnimCurveSample>(),
+            MethodInfo::of::<crate::graph_edits::AnimGraphRead>(),
+            MethodInfo::of::<crate::graph_edits::AnimGraphValidate>(),
+            MethodInfo::of::<crate::graph_edits::AnimGraphApply>(),
         ]
     }
 

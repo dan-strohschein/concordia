@@ -161,6 +161,7 @@ fn transition_graph(inputs: &[In], node: Node) -> AnimGraph {
         parameters,
         nodes,
         root: "root".to_owned(),
+        layout: Default::default(),
     }
 }
 
