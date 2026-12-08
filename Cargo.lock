@@ -1376,9 +1376,14 @@ dependencies = [
  "blake3",
  "concordia-graph",
  "concordia-reflect",
+ "concordia-rhi",
+ "concordia-rhi-metal",
+ "concordia-shaders",
+ "concordia-testkit",
  "proptest",
  "serde",
  "serde_json",
+ "tempfile",
  "thiserror 2.0.21",
 ]
 

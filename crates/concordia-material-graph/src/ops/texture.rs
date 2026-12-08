@@ -66,7 +66,8 @@ pub(crate) fn triplanar_weights(n: [f32; 3], sharpness: f32) -> [f32; 3] {
 }
 
 fn triplanar(c: &Cx, a: &[Value]) -> Value {
-    let (t, p, n) = (index(&a[0]), a[1].point(), a[2].point());
+    let xyz = |v: &Value| [v.at(0), v.at(1), v.at(2)];
+    let (t, p, n) = (index(&a[0]), xyz(&a[1]), xyz(&a[2]));
     let s = a[3].x();
     let w = triplanar_weights(n, a[4].x());
     let taps =

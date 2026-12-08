@@ -313,7 +313,7 @@ fn vectors() -> Vec<OpSpec> {
             vec![num("a", 0.0), num("b", 0.0)],
             Res::Fixed(1),
             |c, a| Value::scalar(dot(c, &a[0], &a[1])),
-            "dot({a}, {b})",
+            "vdot({a}, {b})",
         ),
         vector(
             "vector.length",
@@ -321,7 +321,7 @@ fn vectors() -> Vec<OpSpec> {
             vec![num("v", 0.0)],
             Res::Fixed(1),
             |c, a| Value::scalar(dot(c, &a[0], &a[0]).sqrt()),
-            "length({v})",
+            "vlength({v})",
         ),
         vector(
             "vector.distance",
@@ -332,7 +332,7 @@ fn vectors() -> Vec<OpSpec> {
                 let d = Value::zip(&a[0], &a[1], c.generic, |x, y| x - y);
                 Value::scalar(dot(c, &d, &d).sqrt())
             },
-            "length({a} - {b})",
+            "vlength({a} - {b})",
         ),
         vector(
             "vector.normalize",

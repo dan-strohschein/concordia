@@ -18,7 +18,7 @@ pub(super) fn ops() -> Vec<OpSpec> {
             result: Res::Fixed(1),
             outputs: out(),
             eval: |c, a| {
-                let n = snorm(a[2].point());
+                let n = snorm([a[2].at(0), a[2].at(1), a[2].at(2)]);
                 let v = c.input.view;
                 let cos = sat(n[0] * v[0] + n[1] * v[1] + n[2] * v[2]);
                 let base = a[1].x();

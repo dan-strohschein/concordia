@@ -20,4 +20,9 @@ serde_json.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+concordia-rhi.workspace = true
+concordia-rhi-metal.workspace = true
+concordia-shaders.workspace = true
+concordia-testkit = { workspace = true, features = ["shaders"] }
 proptest.workspace = true
+tempfile.workspace = true
