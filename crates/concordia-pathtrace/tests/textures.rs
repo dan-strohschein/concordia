@@ -16,6 +16,14 @@ fn tracers() -> Vec<(&'static str, Backend)> {
     common::backends()
 }
 
+/// The GPU tracer, when there is one.
+fn gpu_tracer() -> Option<std::sync::Arc<concordia_pathtrace::GpuTracer>> {
+    tracers().into_iter().find_map(|(_, b)| match b {
+        Backend::Gpu(t) => Some(t),
+        Backend::Cpu => None,
+    })
+}
+
 fn tex_ref(n: u8) -> AssetRef {
     format!("asset:0193a1c2-7e40-7000-8000-0000000000{n:02x}")
         .parse()
@@ -554,7 +562,12 @@ fn gpu_and_cpu_agree_on_textured_materials() {
         render(&scene, &s, &Backend::Cpu).unwrap(),
         render(&scene, &s, &gpu).unwrap(),
     );
-    assert!(mean(&cpu).max_element() > 0.0, "lit");
+    assert_follows(&cpu, &gpu, "gpu");
+}
+
+/// `gpu` follows `cpu` sample for sample: every pixel within float precision but a handful.
+fn assert_follows(cpu: &HdrImage, gpu: &HdrImage, what: &str) {
+    assert!(mean(cpu).max_element() > 0.0, "lit");
     let off: Vec<_> = cpu
         .pixels
         .iter()
@@ -571,7 +584,7 @@ fn gpu_and_cpu_agree_on_textured_materials() {
     // edge); a handful of such pixels is float noise, more is a different algorithm.
     assert!(
         off.len() <= cpu.pixels.len() / 50,
-        "{} of {} pixels differ: {:?}",
+        "{what}: {} of {} pixels differ: {:?}",
         off.len(),
         cpu.pixels.len(),
         &off[..off.len().min(5)]
@@ -580,8 +593,7 @@ fn gpu_and_cpu_agree_on_textured_materials() {
 
 #[test]
 fn a_shader_graph_drives_the_surface_from_its_texture_and_the_time() {
-    // Base colour = the stripes texture × the scene's time (ADR-0386); the GPU backend hands the
-    // scene to the CPU, which evaluates the graph.
+    // Base colour = the stripes texture × the scene's time (ADR-0386), on every backend.
     let text = format!(
         r#"(
     nodes: {{ "s": Slab((base_color: (1.0, 1.0, 1.0, 1.0))) }},
@@ -618,4 +630,188 @@ fn a_shader_graph_drives_the_surface_from_its_texture_and_the_time() {
             &format!("{name}: the u < 0.5 half × 0.5 s"),
         );
     }
+}
+
+/// A shader graph reading `texture` (`texture.sample` at uv0) as node `texel`, plus `nodes`, driving
+/// `drives` (RON map bodies).
+fn graph(material: &str, texture: &AssetRef, nodes: &str, drives: &str) -> Material {
+    concordia_assets::read_material(&format!(
+        r#"(
+    {material}
+    shader: (
+        nodes: {{
+            "tex": (op: "param.texture", inputs: {{"texture": Value(Text("{texture}"))}}),
+            "texel": (op: "texture.sample", inputs: {{"texture": Link("tex", "out")}}),
+            {nodes}
+        }},
+        drives: {{ {drives} }},
+    ),
+)"#
+    ))
+    .unwrap()
+}
+
+/// A floor mixing two slabs, two blended panes and a glowing panel, every one driven by a shader
+/// graph from its texture, the time (`time` s) and its object's random number, under a sun.
+fn graph_scene(time: f32) -> concordia_pathtrace::Scene {
+    let mut b = SceneBuilder::new();
+    b.time(time);
+    b.texture(tex_ref(1), &stripes()).unwrap();
+    let checker = texture(
+        2,
+        2,
+        &[
+            [200, 40, 40, 255],
+            [40, 200, 40, 128],
+            [40, 40, 200, 255],
+            [255, 255, 255, 30],
+        ],
+    );
+    b.texture(tex_ref(2), &checker).unwrap();
+    let floor = graph(
+        r#"nodes: {
+            "painted": Slab((metallic: 0.5, roughness: 0.8)),
+            "rough": Slab((base_color: (0.2, 0.3, 0.9, 1.0), roughness: 0.9)),
+            "mixed": Horizontal(a: "painted", b: "rough", mix: 0.9),
+        },
+        root: "mixed","#,
+        &tex_ref(2),
+        r#""now": (op: "input.time"),
+            "tint": (op: "math.mul", inputs: {"a": Link("texel", "rgba"), "b": Link("now", "out")}),
+            "rnd": (op: "input.object_random"),"#,
+        r#""painted.base_color": Link("tint", "out"),
+            "painted.metallic": Link("texel", "r"),
+            "rough.roughness": Link("rnd", "out"),
+            "mixed.mix": Link("texel", "g"),"#,
+    );
+    let mut glass = graph(
+        r#"nodes: { "s": Slab((roughness: 0.4)) }, root: "s","#,
+        &tex_ref(2),
+        r#""rnd": (op: "input.object_random"),
+            "c": (op: "math.mul", inputs: {"a": Link("texel", "rgba"), "b": Link("rnd", "out")}),"#,
+        r#""s.base_color": Link("c", "out"),"#,
+    );
+    glass.alpha_mode = AlphaMode::Blend;
+    let lamp = graph(
+        r#"nodes: { "s": Slab((base_color: (0.0, 0.0, 0.0, 1.0), emissive: (3.0, 2.0, 1.0))) }, root: "s","#,
+        &tex_ref(1),
+        r#""now": (op: "input.time"),
+            "k": (op: "math.mul", inputs: {"a": Link("now", "out"), "b": Value(Float(4.0))}),"#,
+        r#""s.emissive": Link("texel", "rgb"), "s.emissive_strength": Link("k", "out"),"#,
+    );
+    let mut ground = quad(4.0);
+    ground.uv0 = vec![[0.0, 0.0], [3.0, 0.0], [3.0, 3.0], [0.0, 3.0]];
+    let ground = b.mesh(&ground).unwrap();
+    let floor = b.material(&floor).unwrap();
+    b.instance_with(ground, Mat4::IDENTITY, floor, 0.35);
+    let pane = b.mesh(&quad(1.0)).unwrap();
+    let glass = b.material(&glass).unwrap();
+    for (x, random) in [(0.8, 0.3), (-0.4, 0.9)] {
+        let at = Mat4::from_translation(Vec3::new(x, 0.5, 0.2));
+        b.instance_with(pane, at, glass, random);
+    }
+    let mut panel = quad(2.0);
+    panel.indices = vec![0, 1, 2, 0, 2, 3];
+    panel.normals = vec![[0.0, -1.0, 0.0]; 4];
+    let lamp_mesh = b.mesh(&panel).unwrap();
+    let lamp = b.material(&lamp).unwrap();
+    let above = Mat4::from_translation(Vec3::new(-1.0, 1.5, 0.5));
+    b.instance_with(lamp_mesh, above, lamp, 0.6);
+    b.sun(
+        Vec3::new(-0.3, -1.0, 0.2).normalize(),
+        &DirectionalLight {
+            illuminance_lux: 2.0,
+            ..DirectionalLight::default()
+        },
+    );
+    top_camera(&mut b, 4.0);
+    b.build().unwrap()
+}
+
+/// Shader graphs on the GPU tracer (ADR-0386): time, each object's random number and a shader
+/// texture drive factors, a mix, blended alphas and an emitter's light, and the GPU follows the
+/// CPU sample for sample, as it does for textures.
+#[test]
+fn gpu_and_cpu_agree_on_shader_graphs() {
+    let s = settings(32, 32, 1);
+    let scene = graph_scene(0.75);
+    assert!(scene.has_shader_graphs());
+    let Some(gpu) = gpu_tracer() else {
+        return;
+    };
+    let cpu = render(&scene, &s, &Backend::Cpu).unwrap();
+    assert_follows(&cpu, &gpu.render(&scene, &s).unwrap(), "gpu");
+}
+
+/// `render` on a GPU backend traces shader-graph scenes there (no CPU fallback): its image is the
+/// GPU tracer's own, bit for bit.
+#[test]
+fn render_traces_shader_graphs_on_the_gpu_backend() {
+    let Some(gpu) = gpu_tracer() else {
+        return;
+    };
+    let s = settings(16, 16, 2);
+    let scene = graph_scene(0.5);
+    let direct = gpu.render(&scene, &s).unwrap();
+    let routed = render(&scene, &s, &Backend::Gpu(gpu)).unwrap();
+    assert_eq!(routed.pixels, direct.pixels, "the GPU tracer's image");
+    let cpu = render(&scene, &s, &Backend::Cpu).unwrap();
+    assert_ne!(routed.pixels, cpu.pixels, "not the CPU's image");
+}
+
+/// Counts the kernels compiled.
+struct Counting {
+    inner: std::sync::Arc<dyn concordia_shaders::ShaderCompiler>,
+    compiles: std::sync::atomic::AtomicUsize,
+}
+
+impl concordia_shaders::ShaderCompiler for Counting {
+    fn compile(
+        &self,
+        request: &concordia_shaders::CompileRequest,
+    ) -> Result<concordia_shaders::ShaderModule, concordia_shaders::ShaderError> {
+        self.compiles
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.inner.compile(request)
+    }
+
+    fn version(&self) -> &str {
+        self.inner.version()
+    }
+}
+
+/// Literals are slots (ADR-0386): a shader-graph scene compiles its kernel once, and a changed
+/// value renders with it, with nothing new compiled.
+#[test]
+fn a_changed_literal_compiles_nothing_new() {
+    let Ok(device) = common::device() else {
+        return;
+    };
+    let counting = std::sync::Arc::new(Counting {
+        inner: common::compiler(),
+        compiles: Default::default(),
+    });
+    let tracer = concordia_pathtrace::GpuTracer::new(device, counting.clone()).unwrap();
+    let grey = |v: f32| {
+        graph(
+            r#"nodes: { "s": Slab(()) }, root: "s", unlit: true,"#,
+            &tex_ref(1),
+            &format!(r#""v": (op: "param.float", inputs: {{"value": Value(Float({v:?}))}}),"#),
+            r#""s.base_color": Link("v", "out"),"#,
+        )
+    };
+    let shade = |v: f32| {
+        let image = tracer
+            .render(&textured_quad(grey(v), |_| {}), &settings(2, 1, 4))
+            .unwrap();
+        (
+            image.pixels[0][0],
+            counting.compiles.load(std::sync::atomic::Ordering::SeqCst),
+        )
+    };
+    let (first, compiled) = shade(0.5);
+    near(first, 0.5, 1e-4, "the first value");
+    let (second, again) = shade(0.25);
+    near(second, 0.25, 1e-4, "the changed value");
+    assert_eq!(again, compiled, "no new kernel for a changed literal");
 }

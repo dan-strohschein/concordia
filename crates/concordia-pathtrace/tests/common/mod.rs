@@ -16,7 +16,7 @@ pub fn backends() -> Vec<(&'static str, Backend)> {
         .expect("a valid CONCORDIA_BACKEND");
     match device() {
         Ok(device) => {
-            let tracer = GpuTracer::new(device, &compiler()).expect("the GPU tracer builds");
+            let tracer = GpuTracer::new(device, compiler()).expect("the GPU tracer builds");
             all.push(("gpu", Backend::Gpu(Arc::new(tracer))));
         }
         Err(e) => assert!(
@@ -36,8 +36,8 @@ pub fn device() -> Result<Arc<dyn concordia_rhi::Device>, String> {
         .map_err(|e| e.to_string())
 }
 
-pub fn compiler() -> concordia_testkit::shaders::TestShaderCompiler {
-    concordia_testkit::shaders::shader_compiler()
+pub fn compiler() -> Arc<dyn concordia_shaders::ShaderCompiler> {
+    Arc::new(concordia_testkit::shaders::shader_compiler())
 }
 
 /// A lit one-slab material of colour `base`, glowing at `emissive` nits.

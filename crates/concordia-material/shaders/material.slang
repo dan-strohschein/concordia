@@ -263,6 +263,38 @@ void apply_texels(inout Closure c, float4 base, float4 emissive, float4 mr) {
     c.roughness = saturate(c.roughness * mr.g);
 }
 
+// ---- Shader-graph drives (ADR-0386): field codes (`rows::DRIVE_FIELDS`) and a driven slab
+// factor, as `MaterialProgram::driven` sets it on the CPU.
+static const uint DRIVE_BASE = 0, DRIVE_METALLIC = 1, DRIVE_ROUGHNESS = 2, DRIVE_SPECULAR = 3,
+                  DRIVE_OCCLUSION = 4, DRIVE_NORMAL = 5, DRIVE_EMISSIVE = 6, DRIVE_STRENGTH = 7,
+                  DRIVE_TRANSMITTANCE = 8, DRIVE_MIX = 9, DRIVE_COVERAGE = 10;
+
+float drive_unit(float x) { return isfinite(x) ? saturate(x) : 0.0; }
+float drive_positive(float x) { return isfinite(x) ? max(x, 0.0) : 0.0; }
+
+// Sets closure `c`'s factor `field` (a slab field other than occlusion and normal) from `d`; a
+// driven emission (before strength) or strength goes to `e` or `strength` and sets `emission`.
+void drive_factor(inout Closure c, uint field, float4 d, inout float3 e, inout float strength, inout bool emission) {
+    if (field == DRIVE_BASE) {
+        c.base = float3(drive_unit(d.x), drive_unit(d.y), drive_unit(d.z));
+        c.alpha = drive_unit(d.w);
+    } else if (field == DRIVE_METALLIC) {
+        c.metallic = drive_unit(d.x);
+    } else if (field == DRIVE_ROUGHNESS) {
+        c.roughness = drive_unit(d.x);
+    } else if (field == DRIVE_SPECULAR) {
+        c.specular = drive_unit(d.x);
+    } else if (field == DRIVE_EMISSIVE) {
+        e = float3(drive_positive(d.x), drive_positive(d.y), drive_positive(d.z));
+        emission = true;
+    } else if (field == DRIVE_STRENGTH) {
+        strength = drive_positive(d.x);
+        emission = true;
+    } else if (field == DRIVE_TRANSMITTANCE) {
+        c.transmittance = float3(drive_unit(d.x), drive_unit(d.y), drive_unit(d.z));
+    }
+}
+
 // The terms that follow from a closure's values, normal `n` and view `v`: F0, the GGX alphas,
 // the diffuse share and albedo, the sheen albedo and (when layered) the transmittance toward v.
 void finish_closure<T : IAlbedoTables>(inout Closure c, T tables, float3 n, float3 v, bool layered) {

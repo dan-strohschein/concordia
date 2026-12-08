@@ -24,8 +24,8 @@ fn hardware_and_software_traversal_trace_the_same_image() {
     let Some(device) = ray_query_device() else {
         return;
     };
-    let soft = GpuTracer::with_traversal(device.clone(), &compiler(), Traversal::Software).unwrap();
-    let hard = GpuTracer::with_traversal(device, &compiler(), Traversal::Hardware).unwrap();
+    let soft = GpuTracer::with_traversal(device.clone(), compiler(), Traversal::Software).unwrap();
+    let hard = GpuTracer::with_traversal(device, compiler(), Traversal::Hardware).unwrap();
     assert_eq!(
         (soft.traversal(), hard.traversal()),
         (Traversal::Software, Traversal::Hardware)
@@ -69,7 +69,7 @@ fn the_tracer_traverses_in_hardware_where_it_is_accelerated() {
         true => Traversal::Hardware,
         false => Traversal::Software,
     };
-    let tracer = GpuTracer::new(device, &compiler()).unwrap();
+    let tracer = GpuTracer::new(device, compiler()).unwrap();
     assert_eq!(tracer.traversal(), want);
 }
 
@@ -91,7 +91,7 @@ fn traversal_speed() {
         light: concordia_pathtrace::LightPaths::All,
     };
     for t in [Traversal::Software, Traversal::Hardware] {
-        let tracer = GpuTracer::with_traversal(device.clone(), &compiler(), t).unwrap();
+        let tracer = GpuTracer::with_traversal(device.clone(), compiler(), t).unwrap();
         tracer
             .render(&scene, &Settings { spp: 4, ..settings })
             .unwrap();

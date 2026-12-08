@@ -72,7 +72,7 @@
 
 @fn Backend.auto
 @purpose The GPU on `device` when there is one and the tracer builds there, else the CPU
-@sig (device: (Arc[dyn Device], dyn ShaderCompiler)?) -> Backend
+@sig (device: (Arc[dyn Device], Arc[dyn ShaderCompiler])?) -> Backend
 @calls [GpuTracer.new]
 @source_file crates/concordia-pathtrace/src/backend.rs
 @source_line 23
@@ -430,7 +430,7 @@
 
 @fn GpuTracer.new
 @purpose Compiles the kernel for `device` (it needs bindless buffers), finding hits in hardware where the device's ray...
-@sig (device: Arc[dyn Device], compiler: dyn ShaderCompiler) -> GpuTracer ! PathTraceError
+@sig (device: Arc[dyn Device], compiler: Arc[dyn ShaderCompiler]) -> GpuTracer ! PathTraceError
 @calls [concordia-rhi.Device.caps, GpuTracer.with_traversal]
 @source_file crates/concordia-pathtrace/src/gpu.rs
 @source_line 63
@@ -439,8 +439,8 @@
 
 @fn GpuTracer.with_traversal
 @purpose [`GpuTracer::new`] with the traversal chosen (hardware needs the device's ray queries)
-@sig (device: Arc[dyn Device], compiler: dyn ShaderCompiler, traversal: Traversal) -> GpuTracer ! PathTraceError
-@calls [concordia-rhi.Device.caps, gpu, concordia-shaders.ShaderCompiler.compile, shader_dir, concordia-shaders.Target.from, concordia-shaders.builtin_dir, concordia-bvh.shader_dir, concordia-material.shader_dir, concordia-rhi.Device.create_compute_pipeline]
+@sig (device: Arc[dyn Device], compiler: Arc[dyn ShaderCompiler], traversal: Traversal) -> GpuTracer ! PathTraceError
+@calls [concordia-rhi.Device.caps, gpu, gpu::compile_kernel]
 @source_file crates/concordia-pathtrace/src/gpu.rs
 @source_line 76
 
@@ -455,9 +455,9 @@
 ---
 
 @fn GpuTracer.render
-@purpose Renders `scene` on the GPU
+@purpose Renders `scene` on the GPU, shader graphs included
 @sig (self, scene: Scene, settings: Settings) -> HdrImage ! PathTraceError
-@calls [gpu::validate, Packed.of, upload, concordia-rhi.Device.buffer_index, bytes_of, Packed.header, gpu, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, push, submit, download, concordia-rhi.Device.destroy_buffer]
+@calls [gpu::validate, Graphs.of, GpuTracer.kernel, Packed.of, upload, concordia-rhi.Device.buffer_index, bytes_of, Packed.header, gpu, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, push, submit, download, concordia-rhi.Device.destroy_buffer]
 @source_file crates/concordia-pathtrace/src/gpu.rs
 @source_line 125
 

@@ -161,3 +161,10 @@ path = "junit.xml"
 fail-fast = false
 retries = 0
 slow-timeout = { period = "60s", terminate-after = 5 }
+
+# The path tracer's texture tests build its GPU kernels per test process (a second one for shader
+# graphs, M18 18.27c); the Vulkan driver compiles each in ~30 s when its shader cache misses, and
+# four processes compiling at once take a minute or two.
+[[profile.default.overrides]]
+filter = "binary_id(concordia-pathtrace::textures)"
+slow-timeout = { period = "60s", terminate-after = 5 }
