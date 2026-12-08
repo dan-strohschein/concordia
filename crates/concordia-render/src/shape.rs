@@ -293,6 +293,33 @@ mod tests {
         ),
     )"#;
 
+    /// `tests/materials.rs`'s driven material (noise mix, a Fresnel rim's emission, a noise tint):
+    /// its graph keeps the shader context in a function variable, which Vulkan's pointer rule
+    /// checks.
+    const RIM_AND_TINT: &str = r#"(
+        nodes: {
+            "a": Slab((base_color: (0.9, 0.2, 0.1, 1.0))),
+            "b": Slab((base_color: (0.1, 0.3, 0.9, 1.0))),
+            "mix": Horizontal(a: "a", b: "b", mix: 0.5),
+        },
+        root: "mix",
+        unlit: true,
+        shader: (
+            nodes: {
+                "n": (op: "noise.fbm", inputs: {"scale": Value(Float(0.8))}),
+                "rim": (op: "view.fresnel", inputs: {"exponent": Value(Float(2.0))}),
+                "glow": (op: "math.mul", inputs: {"a": Link("rim", "out"), "b": Value(Vec3((0.2, 0.6, 1.0)))}),
+                "v": (op: "noise.value", inputs: {"scale": Value(Float(2.0))}),
+                "tint": (op: "math.lerp", inputs: {"a": Value(Vec3((0.1, 0.3, 0.9))), "b": Value(Vec3((0.9, 0.9, 0.2))), "t": Link("v", "out")}),
+            },
+            drives: {
+                "mix.mix": Link("n", "out"),
+                "a.emissive": Link("glow", "out"),
+                "b.base_color": Link("tint", "out"),
+            },
+        ),
+    )"#;
+
     /// A coat over a driven base: the layered variant with drives.
     fn coated_driven() -> Material {
         let mut m = read_material(CLEAR_COAT).unwrap();
@@ -310,6 +337,7 @@ mod tests {
         let compiler = concordia_testkit::shaders::shader_compiler();
         let materials = [
             ("blend", driven(2.0)),
+            ("rim and tint", read_material(RIM_AND_TINT).unwrap()),
             ("every field", read_material(EVERY_FIELD).unwrap()),
             ("coated", coated_driven()),
         ];

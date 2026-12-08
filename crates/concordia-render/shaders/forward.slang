@@ -1224,18 +1224,24 @@ static float4 g_drives[SHADER_DRIVE_SLOTS];
 // the literal slots (`rows.rs`'s `shader_rows`).
 uint shader_base(uint4* rows) { return 1 + rows[0].y + rows[0].x * CLOSURE_ROWS; }
 
+// The material's rows by buffer index and row offset: a struct holding a pointer is refused on
+// Vulkan (ADR-0088), so each read looks the buffer up.
 struct MaterialData : IShaderData {
-    uint4* rows;
+    uint buffer;
+    uint offset;
     uint textures;
     uint slots;
-    float4 slot(uint n) { return asfloat(rows[slots + n]); }
-    float4 sample(uint k, float2 uv) { return sample_or(rows[textures + k / 4][k % 4], uv, float4(1.0)); }
+    uint4 row(uint n) { return ((uint4*)g_buffers.ptr[buffer])[offset + n]; }
+    float4 slot(uint n) { return asfloat(row(slots + n)); }
+    float4 sample(uint k, float2 uv) { return sample_or(row(textures + k / 4)[k % 4], uv, float4(1.0)); }
 };
 
-// Runs the material's graph at the fragment's point (`g_at`, after `begin_surface`).
-void run_shader(Frame* frame, uint4* rows, out float4 d[SHADER_DRIVE_SLOTS]) {
+// Runs the material's graph at the fragment's point (`g_at`, after `begin_surface`); `push` names
+// the material's rows (`rows`).
+void run_shader(Frame* frame, DrawPush push, uint4* rows, out float4 d[SHADER_DRIVE_SLOTS]) {
     ShaderCx<MaterialData> cx;
-    cx.d.rows = rows;
+    cx.d.buffer = push.materials;
+    cx.d.offset = push.material;
     cx.d.textures = shader_base(rows) + rows[0].x;
     cx.d.slots = cx.d.textures + (SHADER_TEXTURES + 3) / 4;
     cx.i.uv0 = g_at.uv0;
@@ -1252,7 +1258,7 @@ void run_shader(Frame* frame, uint4* rows, out float4 d[SHADER_DRIVE_SLOTS]) {
     shader_run(cx, d);
 }
 
-void begin_shader(Frame* frame, uint4* rows) { run_shader(frame, rows, g_drives); }
+void begin_shader(Frame* frame, DrawPush push, uint4* rows) { run_shader(frame, push, rows, g_drives); }
 
 float drive_unit(float x) { return isfinite(x) ? saturate(x) : 0.0; }
 float drive_positive(float x) { return isfinite(x) ? max(x, 0.0) : 0.0; }
@@ -1600,13 +1606,12 @@ float3 punctual(Frame* frame, float4 frag, float3 world, float3 n, uint4* rows, 
     return sum;
 }
 
-// The program's alpha alone (each slab's base alpha × texture, combined like `Entry::alpha`).
 // The mask test's alpha: `program_alpha`, with a shader graph's drives (run into a local, so no
 // static is written before the discard).
-float mask_alpha(Frame* frame, uint4* rows) {
+float mask_alpha(Frame* frame, DrawPush push, uint4* rows) {
 #ifdef SHAPE_SHADER
     float4 d[SHADER_DRIVE_SLOTS];
-    run_shader(frame, rows, d);
+    run_shader(frame, push, rows, d);
     return program_alpha_with(rows, g_at, d);
 #else
     return program_alpha(rows, g_at);
@@ -1641,6 +1646,7 @@ float program_alpha_with(uint4* rows, UvPoint at, float4 d[SHADER_DRIVE_SLOTS]) 
 }
 #endif
 
+// The program's alpha alone (each slab's base alpha × texture, combined like `Entry::alpha`).
 float program_alpha(uint4* rows, UvPoint at) {
     float stack[MAX_CLOSURES];
     uint top = 0;
@@ -1808,9 +1814,9 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     float3 v = normalize(frame.eye.xyz - i.world);
     // The mask test comes first, from alphas alone: discarding after the closures are written to
     // `g_closures` miscompiles on Metal (every masked fragment is dropped).
-    if ((flags & FLAG_MASK) != 0 && mask_alpha(frame, rows) < asfloat(rows[0].w)) { discard; }
+    if ((flags & FLAG_MASK) != 0 && mask_alpha(frame, push, rows) < asfloat(rows[0].w)) { discard; }
 #ifdef SHAPE_SHADER
-    begin_shader(frame, rows);
+    begin_shader(frame, push, rows);
 #endif
     uint mode = frame.debug.x;
     // The `hzb` view draws the HZB over everything at the end (`hzb_view_fs`); surfaces only need
@@ -2020,9 +2026,9 @@ CaptureOut card_capture_fs(VsOut i, bool front : SV_IsFrontFace, uniform DrawPus
     g_mip_bias = frame.temporal.z;
     begin_surface(i, push.instances);
     uint4* rows = ((uint4*)g_buffers.ptr[push.materials]) + push.material;
-    if ((rows[0].z & FLAG_MASK) != 0 && mask_alpha(frame, rows) < asfloat(rows[0].w)) { discard; }
+    if ((rows[0].z & FLAG_MASK) != 0 && mask_alpha(frame, push, rows) < asfloat(rows[0].w)) { discard; }
 #ifdef SHAPE_SHADER
-    begin_shader(frame, rows);
+    begin_shader(frame, push, rows);
 #endif
     float3 v = normalize(frame.eye.xyz - i.world);
     [ForceUnroll]
