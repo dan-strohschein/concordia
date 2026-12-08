@@ -12,6 +12,8 @@ export interface MenuItem {
   enabled?: boolean;
   /** A check box item (View menu toggles) when defined. */
   checked?: boolean;
+  /** A tooltip (why a greyed item is greyed, say). */
+  hint?: string;
   run: () => void;
 }
 
@@ -77,6 +79,7 @@ export function MenuList({
             role={item.checked === undefined ? "menuitem" : "menuitemcheckbox"}
             aria-checked={item.checked}
             aria-disabled={item.enabled === false}
+            title={item.hint}
             onClick={() => {
               if (item.enabled === false) return;
               onDone();

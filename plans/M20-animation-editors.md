@@ -1,5 +1,5 @@
 # M20: Animation editors (the Sequence and Blueprint editors)
-Status: **In progress** (20.0 merged #477; 20.1 merged #478; 20.2 merged #480; 20.3 done 2026-12-08). **Not test-first:** by the author's order (2026-12-08), each step is built first, then its tests (quality, acceptance and performance) are written and run at the end of that step, before its PR · Depends on: M2 (clips 2.4, animgraphs 2.4.3, `anim.*` tools 2.4.4), M12 (`.clip.ron`, `anim.key_*`, `anim.preview`, auto-key, rig baking), M13 (animgraph v2), M18 (Nightfall, the tabbed workspace ADR-0381, the material editor's preview slot ADR-0385) · Detail level: **Refined (20.0)** · Estimated effort: Phase 1 ~18–22 days, Phase 2 ~12–15 days, author plus agents
+Status: **In progress** (20.0 merged #477; 20.1 merged #478; 20.2 merged #480; 20.3 done; 20.4 done 2026-12-08). **Not test-first:** by the author's order (2026-12-08), each step is built first, then its tests (quality, acceptance and performance) are written and run at the end of that step, before its PR · Depends on: M2 (clips 2.4, animgraphs 2.4.3, `anim.*` tools 2.4.4), M12 (`.clip.ron`, `anim.key_*`, `anim.preview`, auto-key, rig baking), M13 (animgraph v2), M18 (Nightfall, the tabbed workspace ADR-0381, the material editor's preview slot ADR-0385) · Detail level: **Refined (20.0)** · Estimated effort: Phase 1 ~18–22 days, Phase 2 ~12–15 days, author plus agents
 
 > Added on 2026-12-08 by the author's decision. ADR block 0420–0439.
 
@@ -482,6 +482,39 @@ These choices are recorded in ADR-0420 (the editors), ADR-0421 (the clip format 
   - `concordia-anim/tests/clip_format_additions.rs` (6).
   - A gltf import test for `clip_notify_tracks`.
   - `anim_render::an_editable_copy_renders_like_its_imported_clip`: joints within 0.5 px at frames 0, 12 and 30. Screenshots are in `target/m20/20.3/`.
+
+### 20.4 The Sequence editor's shell
+- `anim/AnimEditor.tsx` has Unreal's layout:
+  - the toolbar: Create Asset ▾, Browse, Preview Mesh, Create Editable Copy, Key, Auto Key, Reimport Animation, and the Animation | Blueprint switch;
+  - the read-only banner for imported clips;
+  - Asset Details | Skeleton Tree (for now an animated-bone list; 20.5 replaces it);
+  - the viewport;
+  - Details | Preview Scene Settings;
+  - the timeline, with the Notifies, Curves and Tracks group headers, the transport and the info bar, beside the Asset Browser pane.
+  Preview Mesh, Key, Auto Key, Record and Blueprint are greyed with "Not yet" until their steps. The Create Asset entries stay greyed (follow-ups).
+- `anim/AnimViewport.tsx` follows `MaterialPreview`: `FrameQueue` keeps one frame in flight, quick frames are drawn while playing or moving and a settled frame when still, drag orbits and scroll zooms. `anim/clip.ts` holds the reference rules, `copyPath`, the camera and the render params.
+- `anim/playback.ts` is the pure clock. `anim/Transport.tsx` has To Front, Step Back, Play Reverse, Record (greyed), Play Forward, Step Forward, To End and Loop (red when on); Space and ← → work as keys. The labels are provisional (see Risks).
+- `ui/Splitter.tsx` has `clampSize`, `loadSize` and `usePaneSize`. It is keyboard accessible (arrow keys) and saves sizes to localStorage per key.
+- Tabs and opening:
+  - `workspace/tabs.ts` has the kind `anim` with `clip`, and the tab label is the clip name.
+  - In FileSystem, double-clicking a `.clip.ron` opens it, and a model row expands to its imported clips (from `anim.clips`), which also open on double-click.
+  - Create Editable Copy writes `<model folder>/<clip>.clip.ron` (or `_2`…`_5` when taken) and opens it.
+  - Reimport Animation re-imports the model.
+- Icons: `anim`, `copy`, `key`, `loop`, `record`, `stepBack`, `toEnd` and `toFront`. `MenuItem` gained `hint`, a tooltip.
+- E2E: `tests/e2e/engine.ts` takes a `project` option (an example plus a scene). `anim.spec.ts` runs on `examples/m12-rig`, the example's own project, instead of a new fixture copy.
+- Tests:
+  - `tests/unit/anim-playback.test.ts` (8): the clock covers speed, reverse, loop wrap, one-shot stop, whole-frame steps, the limits, keys, splitter sizes, tab rules, copy paths and render params.
+  - `tests/unit/anim-editor.test.tsx` (7):
+    - the banner and copy, including a taken name;
+    - greyed commands;
+    - the transport (play 0.5 s ≈ 15 frames, pause, step, end, loop, reverse stopping at 0, keys);
+    - **performance:** while playing against a stuck render, `anim.render` is called once and the clock still runs (one frame in flight, frames skipped);
+    - render params follow the clock;
+    - re-reads on edit;
+    - splitters clamp and persist;
+    - FileSystem clip rows.
+  - `tests/e2e/anim.spec.ts`: open a model's clip, see the banner and render, play (the image changes), pause, step, loop, step back, then Create Editable Copy opens the new editable tab.
+  - Screenshots are in `target/m20/20.4/`.
 
 ## References (clean room)
 Epic's public documentation only (layout, panel names, menu wording; no code, no art). Checked 2026-12-08.

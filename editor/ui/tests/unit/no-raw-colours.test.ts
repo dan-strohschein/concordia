@@ -9,6 +9,7 @@ const SRC = join(__dirname, "../../src");
 
 /** Source areas (folders, and files at the top of src), with whether their restyle has landed. */
 const AREAS: Record<string, boolean> = {
+  anim: true,
   theme: true,
   icons: true,
   ui: true,

@@ -1,5 +1,6 @@
 // The FileSystem dock (Godot's): the project's files as a `res://` tree from `project.files`.
-// Double-clicking a scene opens it; clicking a material or a rig shows it in the Inspector; files that can be
+// Double-clicking a scene opens it, and a `.clip.ron` (or a model's clip, listed under it) opens the
+// animation editor; clicking a material or a rig shows it in the Inspector; files that can be
 // imported show an Import button; models can be dragged into the viewport. The listing refreshes
 // when a scene is saved or opened and when an asset is written or imported.
 import { isCodeFile } from "../code/languages";
@@ -53,6 +54,8 @@ interface FileSystemProps {
   onOpenCode?: (path: string) => void;
   /** Called when a material is double-clicked (opened in a material tab). */
   onOpenMaterial?: (path: string) => void;
+  /** Called when a `.clip.ron` or a model's clip is double-clicked (opened in an animation tab). */
+  onOpenClip?: (clip: string) => void;
   /** Called when a material or a rig is clicked (shown in the Inspector). */
   onSelectFile?: (path: string) => void;
   /** The file the Inspector shows, highlighted. */
@@ -60,8 +63,9 @@ interface FileSystemProps {
 }
 
 export function FileSystem(props: FileSystemProps) {
-  const { session, onOpenScene, onOpenGraph, onOpenCode, onOpenMaterial, onSelectFile, selected } = props;
+  const { session, onOpenScene, onOpenGraph, onOpenCode, onOpenMaterial, onOpenClip, onSelectFile, selected } = props;
   const [root, setRoot] = useState<FolderNode>();
+  const [clips, setClips] = useState<ModelClips>({});
   const [error, setError] = useState<string>();
   const refresh = useCallback(() => {
     session.call<{ files: ProjectFile[] }>("project.files").then(
@@ -70,6 +74,11 @@ export function FileSystem(props: FileSystemProps) {
         setError(undefined);
       },
       (e: unknown) => setError(String(e)),
+    );
+    // Models list their clips (a project without [anim] has none to show).
+    session.call<{ clips: ClipRow[] }>("anim.clips", {}).then(
+      (r) => setClips(clipsByModel(r.clips)),
+      () => setClips({}),
     );
   }, [session]);
   useEffect(() => {
@@ -91,6 +100,8 @@ export function FileSystem(props: FileSystemProps) {
         onOpenGraph={onOpenGraph}
         onOpenCode={onOpenCode}
         onOpenMaterial={onOpenMaterial}
+        onOpenClip={onOpenClip}
+        clips={clips}
         onImport={onImport}
         onSelectFile={onSelectFile ?? (() => undefined)}
         selected={selected}
@@ -105,6 +116,9 @@ interface RowProps {
   onOpenGraph: ((path: string) => void) | undefined;
   onOpenCode: ((path: string) => void) | undefined;
   onOpenMaterial: ((path: string) => void) | undefined;
+  onOpenClip: ((clip: string) => void) | undefined;
+  /** Each model's imported clips, by model path. */
+  clips: ModelClips;
   onImport: (file: ProjectFile) => void;
   onSelectFile: (path: string) => void;
   selected: string | undefined;
@@ -140,10 +154,14 @@ function File({
   onOpenGraph,
   onOpenCode,
   onOpenMaterial,
+  onOpenClip,
+  clips,
   onImport,
   onSelectFile,
   selected,
 }: RowProps & { file: ProjectFile }) {
+  const [expanded, setExpanded] = useState(false);
+  const own = clips[file.path] ?? [];
   const code = isCodeFile(file.path);
   const name = baseName(file.path);
   const draggable = file.kind === "model";
@@ -162,15 +180,38 @@ function File({
           else if (file.kind === "scene") onOpenScene(file.path);
           else if (isGraph(file.path)) onOpenGraph?.(file.path);
           else if (file.kind === "material") onOpenMaterial?.(file.path);
+          else if (isClipFile(file.path)) onOpenClip?.(file.path);
           else if (code) onOpenCode?.(file.path);
         }}
         className="cn-row"
         data-effect="lock"
         data-selected={isSelected}
-        style={{ paddingLeft: depth * 12 + 12 }}
+        style={{ paddingLeft: depth * 12 + (own.length > 0 ? 0 : 12) }}
       >
+        {own.length > 0 && (
+          <button
+            type="button"
+            className="cn-row-caret"
+            aria-label={`${expanded ? "Hide" : "Show"} ${name}'s animations`}
+            aria-expanded={expanded}
+            onClick={(e) => {
+              e.stopPropagation();
+              setExpanded(!expanded);
+            }}
+          >
+            <Icon name={expanded ? "caretDown" : "caretRight"} size={12} />
+          </button>
+        )}
         <Icon
-          name={isGraph(file.path) ? "graph" : file.kind === "other" && code ? "code" : ICONS[file.kind]}
+          name={
+            isGraph(file.path)
+              ? "graph"
+              : isClipFile(file.path)
+                ? "anim"
+                : file.kind === "other" && code
+                  ? "code"
+                  : ICONS[file.kind]
+          }
           kind={isGraph(file.path) ? "graph" : KINDS[file.kind]}
           size={14}
         />
@@ -181,6 +222,42 @@ function File({
           </Button>
         )}
       </div>
+      {expanded && (
+        <ul role="group" style={{ listStyle: "none", margin: 0, padding: 0 }}>
+          {own.map((c) => (
+            <li key={c.clip} role="treeitem" aria-label={c.name} title={c.clip} aria-selected={false}>
+              <div
+                className="cn-row"
+                data-effect="lock"
+                style={{ paddingLeft: depth * 12 + 24 }}
+                onDoubleClick={() => onOpenClip?.(c.clip)}
+              >
+                <Icon name="anim" kind="model" size={14} />
+                <span className="cn-row-label">{c.name}</span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
     </li>
   );
+}
+
+/** A clip as `anim.clips` lists it. */
+interface ClipRow {
+  name: string;
+  clip: string;
+  kind: "text" | "imported";
+  file: string;
+}
+
+/** Imported clips by the model file they come from. */
+type ModelClips = Record<string, ClipRow[]>;
+
+const isClipFile = (path: string) => path.endsWith(".clip.ron");
+
+function clipsByModel(rows: readonly ClipRow[]): ModelClips {
+  const out: ModelClips = {};
+  for (const row of rows) if (row.kind === "imported") (out[row.file] ??= []).push(row);
+  return out;
 }

@@ -768,3 +768,208 @@
   border-radius: 3px;
   border: 1px solid var(--c-rim);
 }
+
+/* Splitters (M20 20.4): a thin rule with a wide grab area. */
+.cn-splitter {
+  position: relative;
+  background: var(--c-rim);
+  flex: none;
+  z-index: 1;
+}
+.cn-splitter[data-orientation="vertical"] {
+  width: 1px;
+  cursor: col-resize;
+}
+.cn-splitter[data-orientation="horizontal"] {
+  height: 1px;
+  cursor: row-resize;
+}
+.cn-splitter::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+}
+.cn-splitter:hover,
+.cn-splitter:focus-visible {
+  background: var(--c-ion);
+}
+
+/* The Animation Sequence editor (M20 20.4). */
+.cn-anim {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  outline: none;
+}
+.cn-anim-loading,
+.cn-anim-empty {
+  padding: var(--space-3);
+  color: var(--c-haze);
+}
+.cn-anim-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--c-rim);
+  flex-wrap: wrap;
+}
+.cn-anim-spacer {
+  flex: 1;
+}
+.cn-anim-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  background: color-mix(in srgb, var(--c-amber) 14%, transparent);
+  border-bottom: 1px solid var(--c-rim);
+  color: var(--c-starlight);
+}
+.cn-anim-banner > span {
+  flex: 1;
+}
+.cn-anim-error-bar {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  color: var(--c-plasma);
+  border-bottom: 1px solid var(--c-rim);
+}
+.cn-anim-top,
+.cn-anim-bottom {
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+}
+.cn-anim-top {
+  flex: 1;
+}
+.cn-anim-bottom {
+  flex: none;
+}
+.cn-anim-pane {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  outline: none;
+}
+.cn-anim-pane-title,
+.cn-anim-panetabs {
+  display: flex;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--c-rim);
+  color: var(--c-haze);
+}
+.cn-anim-panetabs > button {
+  background: none;
+  border: none;
+  color: var(--c-haze);
+  padding: 2px var(--space-1);
+  cursor: pointer;
+}
+.cn-anim-panetabs > button[aria-selected="true"] {
+  color: var(--c-starlight);
+  box-shadow: inset 0 -2px 0 var(--c-ion);
+}
+.cn-anim-panebody {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.cn-anim-centre,
+.cn-anim-timeline {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.cn-anim-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  cursor: grab;
+}
+.cn-anim-stage > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.cn-anim-error {
+  position: absolute;
+  left: var(--space-2);
+  bottom: var(--space-2);
+  color: var(--c-plasma);
+}
+.cn-anim-groups {
+  flex: 1;
+  overflow: auto;
+}
+.cn-anim-group {
+  padding: 2px var(--space-2);
+  border-bottom: 1px solid var(--c-rim);
+  color: var(--c-haze);
+}
+.cn-anim-infobar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-2);
+  border-top: 1px solid var(--c-rim);
+}
+.cn-anim-transport {
+  display: flex;
+  gap: 2px;
+}
+.cn-anim-transport [data-loop="on"] {
+  color: var(--c-plasma);
+}
+.cn-anim-frame,
+.cn-anim-rate {
+  font-family: var(--font-mono);
+  color: var(--c-haze);
+}
+.cn-flip {
+  display: inline-flex;
+  transform: scaleX(-1);
+}
+.cn-anim-details {
+  margin: 0;
+  padding: var(--space-2);
+}
+.cn-anim-details > div {
+  display: grid;
+  grid-template-columns: 9em minmax(0, 1fr);
+  gap: var(--space-2);
+  padding: 2px 0;
+}
+.cn-anim-details dt {
+  color: var(--c-haze);
+}
+.cn-anim-details dd {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cn-anim-bones {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+}
+.cn-row-caret {
+  display: inline-flex;
+  width: 12px;
+  padding: 0;
+  background: none;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+}

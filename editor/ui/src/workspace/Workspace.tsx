@@ -14,6 +14,7 @@ import { UnsavedDialog } from "../files/dialogs";
 const CodePanel = lazy(async () => ({ default: (await import("../code/CodePanel")).CodePanel }));
 const MaterialEditor = lazy(async () => ({ default: (await import("../material/MaterialEditor")).MaterialEditor }));
 const MaterialGraph = lazy(async () => ({ default: (await import("../material/MaterialGraph")).MaterialGraph }));
+const AnimEditor = lazy(async () => ({ default: (await import("../anim/AnimEditor")).AnimEditor }));
 import { GraphPanel } from "../graph/GraphPanel";
 import { Icon } from "../icons/Icon";
 import { agentRole, roleColors, type StudioState } from "../studio/studio";
@@ -167,6 +168,19 @@ export function Workspace(props: Props) {
               <section key={id} aria-label="Material graph panel" className="cn-dock" style={body(shown)}>
                 <Suspense fallback={<p style={{ padding: "var(--space-3)", color: "var(--c-haze)" }}>Opening…</p>}>
                   <MaterialGraph session={session} path={tab.path} shown={shown} />
+                </Suspense>
+              </section>
+            );
+          if (tab.kind === "anim")
+            return (
+              <section key={id} aria-label="Animation panel" className="cn-dock" style={body(shown)}>
+                <Suspense fallback={<p style={{ padding: "var(--space-3)", color: "var(--c-haze)" }}>Opening…</p>}>
+                  <AnimEditor
+                    session={session}
+                    clip={tab.clip}
+                    shown={shown}
+                    onOpenClip={(clip) => onChange((latest) => openTab(latest, { kind: "anim", clip }))}
+                  />
                 </Suspense>
               </section>
             );
