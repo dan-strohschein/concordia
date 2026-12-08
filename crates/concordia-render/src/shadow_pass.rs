@@ -165,6 +165,15 @@ pub(crate) struct CasterMaterial {
     pub(crate) material: u32,
     pub(crate) uvs: u32,
     pub(crate) uv1s: u32,
+    /// The pipeline running its shader graph's mask or tint in place of its kind's (ADR-0386).
+    pub(crate) shaped: Option<Pipeline>,
+}
+
+impl CasterMaterial {
+    /// Its pipeline: the shader graph's, else `base`.
+    pub(crate) fn pipeline(&self, base: Pipeline) -> Pipeline {
+        self.shaped.unwrap_or(base)
+    }
 }
 
 /// A shadow caster: its push constants (cascade filled per pass) and vertex count.
@@ -335,9 +344,9 @@ fn record_casters(
 ) {
     let mut bound = None;
     for draw in casters {
-        let pipeline = match draw.kind() {
-            CasterKind::Cutout => pipelines.cutout,
-            CasterKind::Opaque | CasterKind::Translucent => pipelines.depth,
+        let pipeline = match (draw.kind(), draw.material) {
+            (CasterKind::Cutout, m) => m.map_or(pipelines.cutout, |m| m.pipeline(pipelines.cutout)),
+            (CasterKind::Opaque | CasterKind::Translucent, _) => pipelines.depth,
         };
         if bound != Some(pipeline) {
             out.push(Command::SetPipeline(pipeline));
@@ -386,8 +395,15 @@ fn add_layer_passes(
                 depth: None,
                 extent: None,
             }));
-            ctx.commands.push(Command::SetPipeline(pipelines.optical));
+            let mut bound = None;
             for draw in casters.iter() {
+                let pipeline = draw
+                    .material
+                    .map_or(pipelines.optical, |m| m.pipeline(pipelines.optical));
+                if bound != Some(pipeline) {
+                    ctx.commands.push(Command::SetPipeline(pipeline));
+                    bound = Some(pipeline);
+                }
                 ctx.commands
                     .push(Command::PushConstants(draw.bytes(cascade)));
                 ctx.commands.push(Command::Draw {

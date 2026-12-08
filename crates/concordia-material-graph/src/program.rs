@@ -75,6 +75,9 @@ pub struct Drive {
     pub width: u8,
 }
 
+/// Shader inputs that change between frames on a still surface, as op templates read them.
+const PER_FRAME_INPUTS: [&str; 3] = ["cx.i.time", "cx.i.camera", "cx.i.view"];
+
 /// A compiled shader graph.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ShaderProgram {
@@ -139,6 +142,31 @@ impl ShaderProgram {
     /// Whether `target` is driven.
     pub fn drives_target(&self, target: &str) -> bool {
         self.drives.iter().any(|d| d.target == target)
+    }
+
+    /// Whether drive `drive` can change between frames on a still surface: what it reaches reads
+    /// the time, the camera or the view direction (false for no such drive).
+    pub fn per_frame(&self, drive: usize) -> bool {
+        let Some(d) = self.drives.get(drive) else {
+            return false;
+        };
+        let mut seen = vec![false; self.steps.len()];
+        let mut todo = vec![d.arg];
+        while let Some(arg) = todo.pop() {
+            match arg.kind {
+                ArgKind::Input(Fallback::Time) => return true,
+                ArgKind::Step { step, .. } if !seen.get(step).copied().unwrap_or(true) => {
+                    seen[step] = true;
+                    let s = &self.steps[step];
+                    if PER_FRAME_INPUTS.iter().any(|i| s.op.slang.contains(i)) {
+                        return true;
+                    }
+                    todo.extend(s.args.iter().copied());
+                }
+                _ => {}
+            }
+        }
+        false
     }
 
     /// A hash of the code: ops, wiring, widths and fallbacks, but not slot values or textures.

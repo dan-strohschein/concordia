@@ -86,6 +86,19 @@ impl Programs {
         self.fitted.get(reference)?.shape.as_ref()
     }
 
+    /// Whether a caster of `reference` casts a shadow that changes every frame though it is still:
+    /// its shader graph's mask or tint reads the time or the camera (ADR-0386).
+    pub(crate) fn redrawn_every_frame(&self, reference: &AssetRef) -> bool {
+        let Some(f) = self.fitted.get(reference) else {
+            return false;
+        };
+        crate::shadow_layer::CasterKind::of(f.material.alpha_mode)
+            .mask_pass(true)
+            .zip(f.shape.as_ref())
+            .and_then(|(pass, shape)| shape.pass(pass.drives()))
+            .is_some_and(|s| s.per_frame())
+    }
+
     /// This frame's downgraded materials.
     pub(crate) fn reports(&self) -> &[(AssetRef, ClosureReport)] {
         &self.reports

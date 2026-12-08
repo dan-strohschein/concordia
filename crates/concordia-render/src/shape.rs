@@ -1,6 +1,7 @@
 //! A program's shape (ops, slab order, features, layering): what a forward pipeline variant fixes at
 //! compile time, so the shader's closure interpreter unrolls into registers (ADR-0068). Values
 //! (colors, mix amounts, textures) stay in the material rows, so materials of one shape share it.
+//! A shader graph's part also specializes the passes that run its mask ([`PassDrives`]).
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -29,6 +30,32 @@ pub(crate) struct ShaderShape {
     hash: [u8; 32],
     code: Arc<str>,
     apply: Vec<(u32, u32, u32)>,
+    /// Per drive: whether it changes between frames on a still surface (follows from the code).
+    per_frame: Arc<[bool]>,
+}
+
+/// Which drives a pass other than the forward pass reads (ADR-0386): it runs the material's
+/// graph with only those in its drive table, so the rest are dead code there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) enum PassDrives {
+    /// Mask tests (the depth prepass, cut-out casters): alpha, mixes and coverages.
+    Mask,
+    /// Blended casters' transmittance: the mask's and the tint (colour, metallic, transmittance).
+    Tint,
+    /// The camera prepass's normals target: the mask's, normals and roughness.
+    Normals,
+}
+
+impl PassDrives {
+    /// Whether the pass reads drive field `field` (a `DRIVE_FIELDS` name).
+    fn reads(self, field: &str) -> bool {
+        let extra: &[&str] = match self {
+            Self::Mask => &[],
+            Self::Tint => &["metallic", "transmittance"],
+            Self::Normals => &["normal", "roughness"],
+        };
+        matches!(field, "base_color" | "mix" | "coverage") || extra.contains(&field)
+    }
 }
 
 impl ShaderShape {
@@ -44,6 +71,33 @@ impl ShaderShape {
     /// The generated module (`shader_graph.slang`).
     pub(crate) fn code(&self) -> &str {
         &self.code
+    }
+
+    /// `SHAPE_SHADER` and the drive table: what specializes a pass other than the forward pass.
+    pub(crate) fn defines(&self) -> BTreeMap<String, String> {
+        shader_defines(self).into_iter().collect()
+    }
+
+    /// Whether a drive in the table changes between frames on a still surface (its cached
+    /// shadows must be redrawn every frame).
+    pub(crate) fn per_frame(&self) -> bool {
+        self.apply
+            .iter()
+            .any(|(d, ..)| self.per_frame.get(*d as usize).copied().unwrap_or(false))
+    }
+
+    /// The part `pass` reads: the drive uses of the fields it reads (`None` without any).
+    fn for_pass(&self, pass: PassDrives) -> Option<Self> {
+        let apply: Vec<(u32, u32, u32)> = self
+            .apply
+            .iter()
+            .copied()
+            .filter(|(_, _, f)| DRIVE_FIELDS.get(*f as usize).is_some_and(|f| pass.reads(f)))
+            .collect();
+        (!apply.is_empty()).then(|| Self {
+            apply,
+            ..self.clone()
+        })
     }
 }
 
@@ -113,6 +167,9 @@ impl ShaderShape {
             hash: *blake3::hash(code.as_bytes()).as_bytes(),
             code: code.into(),
             apply,
+            per_frame: (0..shader.drives().len())
+                .map(|d| shader.per_frame(d))
+                .collect(),
         })
     }
 }
@@ -132,6 +189,11 @@ impl ProgramShape {
     /// The shader graph's part, if any.
     pub(crate) fn shader(&self) -> Option<&ShaderShape> {
         self.shader.as_ref()
+    }
+
+    /// The shader graph's part `pass` reads, if any (`None`: the pass keeps its base shader).
+    pub(crate) fn pass(&self, pass: PassDrives) -> Option<ShaderShape> {
+        self.shader.as_ref()?.for_pass(pass)
     }
 
     /// The preprocessor defines that specialize `forward.slang`'s `fs` to this shape.
@@ -357,6 +419,190 @@ mod tests {
                         stage: Stage::Fragment,
                         target,
                         defines: shape.defines(),
+                        include_dirs: dirs.clone(),
+                    };
+                    let what = format!("{name} {entry} {target:?}");
+                    match compiler.compile(&request) {
+                        Err(e) => refused.push(format!("{what}: {e}")),
+                        Ok(module) => {
+                            if let ShaderCode::SpirV(words) = module.code
+                                && let Err(log) = concordia_rhi_vulkan::check_spirv_module(&words)
+                            {
+                                refused.push(format!("{what}: {log}"));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(refused.is_empty(), "{}", refused.join("\n"));
+    }
+
+    /// Two slabs in a blend under a coverage, with every kind of field driven.
+    const EVERY_KIND: &str = r#"(
+        nodes: {
+            "base": Slab(()),
+            "dust": Slab(()),
+            "h": Horizontal(a: "base", b: "dust", mix: 0.5),
+            "cov": Coverage(node: "h", coverage: 0.8),
+        },
+        root: "cov",
+        alpha_mode: Mask(cutoff: 0.5),
+        shader: (
+            nodes: {
+                "n": (op: "noise.value"),
+                "c": (op: "const.vec3", inputs: {"value": Value(Vec3((0.2, 0.4, 0.9)))}),
+            },
+            drives: {
+                "base.base_color": Link("n", "out"),
+                "base.emissive": Link("c", "out"),
+                "base.metallic": Link("n", "out"),
+                "base.normal": Link("c", "out"),
+                "base.roughness": Link("n", "out"),
+                "base.transmittance": Link("c", "out"),
+                "dust.specular": Link("n", "out"),
+                "h.mix": Link("n", "out"),
+                "cov.coverage": Link("n", "out"),
+            },
+        ),
+    )"#;
+
+    /// A masked slab cut by a checker on its UVs, panned by `pan` (none: still).
+    fn checker_cut(pan: Option<&str>) -> Material {
+        let uv = match pan {
+            Some(speed) => format!(
+                r#""pan": (op: "uv.pan", inputs: {{"speed": Value(Vec2(({speed})))}}),
+                "cells": (op: "pattern.checker", inputs: {{"uv": Link("pan", "out"), "scale": Value(Float(2.0))}}),"#
+            ),
+            None => r#""cells": (op: "pattern.checker", inputs: {"scale": Value(Float(2.0))}),"#
+                .to_owned(),
+        };
+        read_material(&format!(
+            r#"(
+            nodes: {{ "surface": Slab(()) }},
+            root: "surface",
+            alpha_mode: Mask(cutoff: 0.5),
+            shader: (
+                nodes: {{ {uv} "glow": (op: "input.time_sine") }},
+                drives: {{ "surface.base_color": Link("cells", "out"), "surface.emissive": Link("glow", "out") }},
+            ),
+        )"#
+        ))
+        .unwrap()
+    }
+
+    /// The field codes a pass's drive table holds, sorted.
+    fn fields(pass: &ShaderShape) -> Vec<u32> {
+        let mut f: Vec<u32> = pass.defines()["SHAPE_DRIVE_FIELD"]
+            .split(", ")
+            .map(|x| x.parse().unwrap())
+            .collect();
+        f.sort_unstable();
+        f.dedup();
+        f
+    }
+
+    /// Mask tests read alpha, mixes and coverages; blended casters also their tint (colour,
+    /// metallic, transmittance); the prepass's normals target also normals and roughness. Each
+    /// pass runs the same generated module, and only the drive table (no interpreter shape).
+    #[test]
+    fn each_pass_keeps_only_the_drives_it_reads() {
+        let full = shape(&read_material(EVERY_KIND).unwrap()).unwrap();
+        let code = |f: &str| DRIVE_FIELDS.iter().position(|x| *x == f).unwrap() as u32;
+        let want = |list: &[&str]| {
+            let mut v: Vec<u32> = list.iter().map(|f| code(f)).collect();
+            v.sort_unstable();
+            v
+        };
+        let mask = full.pass(PassDrives::Mask).unwrap();
+        assert_eq!(fields(&mask), want(&["base_color", "mix", "coverage"]));
+        let tint = full.pass(PassDrives::Tint).unwrap();
+        assert_eq!(
+            fields(&tint),
+            want(&["base_color", "metallic", "transmittance", "mix", "coverage"])
+        );
+        let normals = full.pass(PassDrives::Normals).unwrap();
+        assert_eq!(
+            fields(&normals),
+            want(&["base_color", "roughness", "normal", "mix", "coverage"])
+        );
+        for pass in [&mask, &tint, &normals] {
+            assert_eq!(pass.name(), full.shader().unwrap().name(), "one module");
+            let defines = pass.defines();
+            assert_eq!(defines["SHAPE_SHADER"], "1");
+            assert!(!defines.contains_key("SHAPE_OPS"), "{defines:?}");
+            assert!(!pass.per_frame(), "noise and constants are still");
+        }
+        assert_ne!(mask, tint, "other tables, other variants");
+    }
+
+    /// Without a graph, or with drives no pass reads, the passes keep their base shaders.
+    #[test]
+    fn passes_without_drives_they_read_keep_their_base_shaders() {
+        let coat = shape(&read_material(CLEAR_COAT).unwrap()).unwrap();
+        for pass in [PassDrives::Mask, PassDrives::Tint, PassDrives::Normals] {
+            assert_eq!(coat.pass(pass), None, "no graph: {pass:?}");
+        }
+        let mut glow = read_material(RIM_AND_TINT).unwrap();
+        let graph = glow.shader.as_mut().unwrap();
+        graph.drives.retain(|target, _| target == "a.emissive");
+        let glow = shape(&glow).unwrap();
+        for pass in [PassDrives::Mask, PassDrives::Tint, PassDrives::Normals] {
+            assert_eq!(glow.pass(pass), None, "emission alone: {pass:?}");
+        }
+    }
+
+    /// A pass whose drives reach the time changes every frame (its cached shadows redraw);
+    /// time elsewhere in the graph (the emission here) does not count.
+    #[test]
+    fn a_pass_reading_the_time_is_per_frame() {
+        let still = shape(&checker_cut(None)).unwrap();
+        assert!(!still.pass(PassDrives::Mask).unwrap().per_frame());
+        let panned = shape(&checker_cut(Some("0.5, 0.0"))).unwrap();
+        assert!(panned.pass(PassDrives::Mask).unwrap().per_frame());
+        assert!(panned.pass(PassDrives::Normals).unwrap().per_frame());
+    }
+
+    /// Every pass variant (casters, pages, the prepass's normals) compiles for Metal and to
+    /// SPIR-V the Vulkan backend accepts, vertex and fragment stages alike.
+    #[test]
+    fn pass_variants_compile_for_metal_and_vulkan() {
+        use crate::pipelines::MaskPass;
+        use concordia_shaders::{CompileRequest, ShaderCode, ShaderCompiler, Stage, Target};
+        let compiler = concordia_testkit::shaders::shader_compiler();
+        let mut stages: Vec<(PassDrives, &str, Stage)> = MaskPass::ALL
+            .iter()
+            .flat_map(|p| {
+                let (vs, fs) = p.entries();
+                [
+                    (p.drives(), vs, Stage::Vertex),
+                    (p.drives(), fs, Stage::Fragment),
+                ]
+            })
+            .collect();
+        for fs in crate::pipelines::PREPASS_NORMALS_ENTRIES {
+            stages.push((PassDrives::Normals, fs, Stage::Fragment));
+        }
+        let materials = [
+            ("every kind", read_material(EVERY_KIND).unwrap()),
+            ("panned checker", checker_cut(Some("0.5, 0.0"))),
+        ];
+        let mut refused = Vec::new();
+        for (name, material) in materials {
+            let full = shape(&material).unwrap();
+            for (drives, entry, stage) in &stages {
+                let pass = full.pass(*drives).unwrap();
+                let dir = tempfile::tempdir().unwrap();
+                std::fs::write(dir.path().join("shader_graph.slang"), pass.code()).unwrap();
+                let mut dirs = crate::pipelines::include_dirs();
+                dirs.push(dir.path().to_path_buf());
+                for target in [Target::Msl, Target::SpirV] {
+                    let request = CompileRequest {
+                        path: crate::shader_dir().join("forward.slang"),
+                        entry: (*entry).into(),
+                        stage: *stage,
+                        target,
+                        defines: pass.defines(),
                         include_dirs: dirs.clone(),
                     };
                     let what = format!("{name} {entry} {target:?}");

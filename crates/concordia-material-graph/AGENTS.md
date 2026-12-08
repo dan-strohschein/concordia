@@ -5,7 +5,7 @@ Material shader graphs (M18 18.27, ADR-0386): per-pixel expression nodes that dr
 
 ## Public entry points
 - `ShaderGraph { nodes: BTreeMap<String, Node>, drives: BTreeMap<String, Input> }`, reusing `concordia-graph`'s `Node`, `Input` and `Literal`. Drive keys are `<material node>.<field>`.
-- `ShaderProgram::compile(&graph, &targets)` (targets: drivable `<node>.<field>` → width, from `Material::shader_targets`) → `steps()`, `slots()` (every literal, as data), `textures()`, `drives()`, `shape()` (a hash of the code: everything but slot values and texture names). Errors are `Vec<ShaderError>`, each at `shader.nodes.<node>.<pin>` or `shader.drives.<target>`.
+- `ShaderProgram::compile(&graph, &targets)` (targets: drivable `<node>.<field>` → width, from `Material::shader_targets`) → `steps()`, `slots()` (every literal, as data), `textures()`, `drives()`, `shape()` (a hash of the code: everything but slot values and texture names), `per_frame(drive)` (whether a drive reaches the time, the camera or the view: the renderer redraws such shadows every frame). Errors are `Vec<ShaderError>`, each at `shader.nodes.<node>.<pin>` or `shader.drives.<target>`.
 - `ShaderProgram::eval(&ShaderIn, sample)` → `Vec<Driven>`: each drive's value at the target's width.
 - `material_library()` → a `concordia_graph::NodeLibrary` in `graph.list_nodes`'s JSON shape (`material.list_nodes`). `ops()` / `op(name)` give the `OpSpec`s: inputs with fallbacks, result width, outputs as selections of the result, CPU `eval` and the `slang` template.
 - `noise`: `hash` (lowbias32), `value_noise`, `gradient_noise`, `fbm`, `voronoi`, `checker`.

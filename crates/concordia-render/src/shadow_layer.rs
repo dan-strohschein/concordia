@@ -41,6 +41,19 @@ impl CasterKind {
             AlphaMode::Blend => Self::Translucent,
         }
     }
+
+    /// The pass running its material's mask or tint into virtual-shadow-map pages (`pages`) or a
+    /// cascade (none: opaque, drawn whole).
+    pub(crate) fn mask_pass(self, pages: bool) -> Option<crate::pipelines::MaskPass> {
+        use crate::pipelines::MaskPass;
+        match (self, pages) {
+            (Self::Opaque, _) => None,
+            (Self::Cutout, false) => Some(MaskPass::Cutout),
+            (Self::Cutout, true) => Some(MaskPass::PageCutout),
+            (Self::Translucent, false) => Some(MaskPass::Optical),
+            (Self::Translucent, true) => Some(MaskPass::PageTranslucent),
+        }
+    }
 }
 
 /// Which lights get a transmittance layer this frame.
