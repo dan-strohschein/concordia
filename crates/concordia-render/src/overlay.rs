@@ -140,6 +140,9 @@ pub struct Overlays {
     /// Every posed skeleton's bones, drawn on top (play world only: the edit world has no poses).
     #[serde(default)]
     pub skeleton: bool,
+    /// A bone drawn highlighted in the skeleton overlay, by name (M20 20.1).
+    #[serde(default)]
+    pub selected_bone: Option<String>,
     /// Rig controls, chains and targets, drawn over the skeletons (M12 12.13a).
     #[serde(default)]
     pub rig: Option<RigOverlay>,
@@ -406,7 +409,13 @@ pub(crate) fn triangles(
     }
     if overlays.skeleton {
         for skin in &world.skins {
-            skeleton_lines(&mut out, projector, skin, scale);
+            skeleton_lines(
+                &mut out,
+                projector,
+                skin,
+                scale,
+                overlays.selected_bone.as_deref(),
+            );
         }
     }
     if let Some(rig) = &overlays.rig {
@@ -440,8 +449,15 @@ fn gizmo_frame(
 }
 
 /// A posed skeleton: a line from each joint to its parent and a dot on every joint.
-fn skeleton_lines(out: &mut Vec<f32>, projector: &Projector, skin: &crate::SkinView, scale: f32) {
+fn skeleton_lines(
+    out: &mut Vec<f32>,
+    projector: &Projector,
+    skin: &crate::SkinView,
+    scale: f32,
+    selected: Option<&str>,
+) {
     let color = linear([0.35, 0.85, 1.0]);
+    let highlight = linear([1.0, 0.62, 0.18]);
     let at = |j: usize| {
         let m = skin.world * skin.joints[j];
         projector.project(m.transform_point3(Vec3::ZERO))
@@ -451,10 +467,16 @@ fn skeleton_lines(out: &mut Vec<f32>, projector: &Projector, skin: &crate::SkinV
     };
     for (j, joint) in skeleton.joints().iter().enumerate() {
         let Some(p) = at(j) else { continue };
+        let chosen = selected == Some(joint.name.as_str());
+        let (tint, width) = if chosen {
+            (highlight, 3.5)
+        } else {
+            (color, 2.0)
+        };
         if let Some(q) = joint.parent.and_then(at) {
-            line(out, q, p, 2.0 * scale, color);
+            line(out, q, p, width * scale, tint);
         }
-        disc(out, p, 3.0 * scale, color);
+        disc(out, p, if chosen { 5.0 } else { 3.0 } * scale, tint);
     }
 }
 

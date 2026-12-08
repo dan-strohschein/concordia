@@ -245,6 +245,7 @@ impl EngineModule for RenderModule {
         vec![
             MethodInfo::of::<CaptureScreenshot>(),
             MethodInfo::of::<crate::preview::MaterialPreview>(),
+            MethodInfo::of::<crate::preview::AnimRender>(),
             MethodInfo::of::<ViewportPick>(),
             MethodInfo::of::<ViewportDrop>(),
             MethodInfo::of::<ViewportPresent>(),

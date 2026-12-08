@@ -22,6 +22,7 @@ mod methods;
 mod module;
 mod player;
 mod pose;
+mod posing;
 mod presented;
 mod preview;
 mod processors;
@@ -61,8 +62,11 @@ pub use player::{AnimPlayer, advance};
 pub use pose::{
     Pose, PoseBlend, add_transform, blend_transform, matrix_transform, transform_matrix,
 };
+pub use posing::{
+    BoneOverride, CharacterPose, ClipInput, DEFAULT_IMPORTED_RATE, PoseInputs, pose_character,
+};
 pub use presented::{PresentedPose, register_presentation};
-pub use preview::{AnimPreview, ClipRig, PreviewParams, PreviewResult, Previews};
+pub use preview::{AnimPreview, ClipRig, PreviewParams, PreviewResult, Previews, clip_pose};
 pub use processors::{CHUNK, POSE, SAMPLE, add_processors, insert_rest_poses};
 pub use rig_view::{
     ControlKind, ControlShape, ControlShapeKind, RigView, RigViewSource, ViewChain, ViewControl,

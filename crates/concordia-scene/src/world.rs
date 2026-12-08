@@ -17,7 +17,16 @@ pub fn load_into_world(
     world: &mut World,
     registry: &TypeRegistry,
 ) -> Result<(), SceneError> {
-    for entity in &doc.entities {
+    load_entities(&doc.entities, world, registry)
+}
+
+/// [`load_into_world`] for loose entities, e.g. a prefab's shown in a preview world.
+pub fn load_entities(
+    entities: &[EntityDoc],
+    world: &mut World,
+    registry: &TypeRegistry,
+) -> Result<(), SceneError> {
+    for entity in entities {
         world.spawn_with_id(entity.id)?;
         for value in entity.components.values() {
             world.insert_dyn(entity.id, value.clone_dyn(), registry)?;

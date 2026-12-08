@@ -387,6 +387,19 @@ impl ClipRig for HandRig {
     ) -> Option<SourcedPose> {
         None
     }
+    fn pose_rig(
+        &self,
+        _: &mut Engine,
+        _: &AssetRef,
+        _: &AssetRef,
+        _: &std::collections::BTreeMap<String, f32>,
+    ) -> Result<SourcedPose, String> {
+        Err("a hand rig poses nothing".to_owned())
+    }
+
+    fn rig_skin(&self, _: &mut Engine, _: &AssetRef) -> Option<AssetRef> {
+        None
+    }
 }
 
 #[test]

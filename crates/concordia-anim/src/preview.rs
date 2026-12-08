@@ -34,6 +34,19 @@ pub trait ClipRig: Send + Sync + fmt::Debug {
         entity: EntityId,
         channels: &BTreeMap<String, f32>,
     ) -> Option<SourcedPose>;
+
+    /// `rig` on `skin`, outside any world, solved from the rest pose with `channels` set on its
+    /// controls and the rest at their defaults (`anim.render`); an error names what failed.
+    fn pose_rig(
+        &self,
+        engine: &mut Engine,
+        rig: &AssetRef,
+        skin: &AssetRef,
+        channels: &BTreeMap<String, f32>,
+    ) -> Result<SourcedPose, String>;
+
+    /// The skin `rig` is built on (its `skeleton`), or `None` when it can't be loaded.
+    fn rig_skin(&self, engine: &mut Engine, rig: &AssetRef) -> Option<AssetRef>;
 }
 
 /// What a preview shows: sampled control channels (posed by the rig) or a bone pose.
@@ -285,17 +298,34 @@ fn bone_pose(
         .ok_or_else(|| {
             invalid(format!("entity {entity} has no Skinned component to pose")).at("/entity")
         })?;
-    let (registry, db) = engine.registry_and_state_mut::<AssetDb>();
-    let db = db.ok_or_else(|| {
-        ApiError::new(
-            ApiErrorKind::Internal,
-            "previewing bone clips needs [assets]",
-        )
-    })?;
-    let internal = |e: String| ApiError::new(ApiErrorKind::Internal, e);
-    let skeleton = load_skeleton(db, registry, &skin).map_err(|e| internal(e.to_string()))?;
+    posed_by_bones(engine, &skin, clip, seconds, entity)
+}
+
+/// The skeleton of `skin` posed by `clip`'s bone tracks at `seconds`.
+pub fn clip_pose(
+    engine: &mut Engine,
+    skin: &AssetRef,
+    clip: &Clip,
+    seconds: f32,
+) -> Result<SourcedPose, ApiError> {
+    use concordia_core::id::{DeterministicIdGen, IdSource};
+    let stand_in = DeterministicIdGen::new(1)
+        .next_id()
+        .map_err(|e| internal(e.to_string()))?;
+    posed_by_bones(engine, skin, clip, seconds, stand_in)
+}
+
+/// [`clip_pose`] with `target` standing in for the clip's prefab entity.
+fn posed_by_bones(
+    engine: &mut Engine,
+    skin: &AssetRef,
+    clip: &Clip,
+    seconds: f32,
+    target: EntityId,
+) -> Result<SourcedPose, ApiError> {
+    let skeleton = skin_skeleton(engine, skin)?;
     let data = clip
-        .bone_clip("preview", entity)
+        .bone_clip("preview", target)
         .map_err(|e| internal(crate::clip_text::describe(&e)))?;
     let bound = BoundClip::bind(&data, &skeleton).map_err(|e| internal(e.to_string()))?;
     let mut pose = skeleton.rest_pose();
@@ -306,4 +336,18 @@ fn bone_pose(
         skeleton: Arc::new(skeleton),
         pose,
     })
+}
+
+/// The skeleton of `skin`, loaded through the asset database.
+pub(crate) fn skin_skeleton(
+    engine: &mut Engine,
+    skin: &AssetRef,
+) -> Result<crate::skeleton::Skeleton, ApiError> {
+    let (registry, db) = engine.registry_and_state_mut::<AssetDb>();
+    let db = db.ok_or_else(|| internal("posing a skeleton needs [assets]".to_owned()))?;
+    load_skeleton(db, registry, skin).map_err(|e| internal(e.to_string()))
+}
+
+fn internal(message: String) -> ApiError {
+    ApiError::new(ApiErrorKind::Internal, message)
 }

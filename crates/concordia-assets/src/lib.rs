@@ -89,7 +89,7 @@ pub use meshlet_stats::{
 pub use module::{
     AssetImport, AssetImportParams, AssetImportResult, AssetList, AssetsModule, WatchFactory,
 };
-pub use prefab_method::PrefabInstantiate;
+pub use prefab_method::{PrefabInstantiate, load_prefab};
 pub use reference::AssetRef;
 pub use sidecar::{Provenance, Sidecar};
 pub use source::AssetSource;
