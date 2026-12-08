@@ -115,7 +115,7 @@ Rules that still apply to everything here: subscription-first (no item may *requ
 - **Graph call overhead bench** (deferred from M4 4.10, J11, defer-heavy-perf). The plan's `graph_call_overhead_within_1_5x_of_equivalent_rust_wasm` needs a hand-written Rust guest doing the same work as a bench graph; 4.10 recorded only compile time (500 nodes in 5.4 ms, debug).
 - **npm licence check** (found in M4 4.11, 2026-11-27). ADR-0022 allows permissive licences only, but nothing checks the editor's npm dependencies (`cargo deny` covers Rust); 4.11 checked `@xyflow/react` and `@dagrejs/dagre` by hand (`third_party/README.md`). A CI step over `pnpm licenses list --json` against an allowlist would enforce it.
 - **LLM providers** (deferred from M4 4.12d, M9). The `LlmProvider` trait, the mock and the replay path are in; still to do: the WASM provider interface (`concordia:ai-plugin/llm-provider`, a WIT world for sandboxed providers) and `concordia-ai-llm-local` (a local model through a permissively licensed runtime, behind its own feature so the default build stays free of it), and `DialogueRequest` consumers (no task uses dialogue yet).
-- **Utility graphs on the AI runtime** (deferred from M4 4.12e, M10). Behavior graphs compile to behavior trees; Utility-kind graphs as scorers (a utility selector option scored by a compiled Function graph) need a scorer seam in the pure runtime, and utility selectors as graph nodes need per-option considerations as pins. Until then utility selectors are written in `.bt.ron`.
+- **Utility graphs on the AI runtime** (deferred from M4 4.12e, M10; *now part of §14, Enemy AI round two*). Behavior graphs compile to behavior trees; Utility-kind graphs as scorers (a utility selector option scored by a compiled Function graph) need a scorer seam in the pure runtime, and utility selectors as graph nodes need per-option considerations as pins. Until then utility selectors are written in `.bt.ron`.
 - **Fracture: convex decomposition and faster Voronoi** (deferred from M8 8.1, ADR-0180). A concave piece collides as its convex hull; a decomposition (CoACD, MIT, or V-HACD, BSD-3) into a `ColliderShape::Compound` waits until a test or scene needs tighter collision. Voronoi cells clip against every other site's bisector (O(n²) planes); pruning sites beyond the cell's current reach would make large cell counts cheap.
 - **VSM texel remainders** (found in M8 8.12b). `forward.slang`'s `t % int(VSM_PAGE_TEXELS)` (four sites) takes a signed remainder of a world texel coordinate; a negative `t` would read the wrong texel on every driver (and NVIDIA miscomputes negative `OpSRem` besides). The VSM goldens pass, so `t` stays non-negative in practice; switch to `wrap` with a test that puts a lit caster at negative world pages.
 - **Particles casting shadows** (M11 V8, approved 2026-11-30; after M10 10.3; **moved to M10 10.3b** on 2026-12-01; **done for sprites in 10.3b**, see its As built; ribbons, mesh particles and volumetric self-shadowing are the next entry). M11's lit particles receive shadows but cast none. M10's translucent-shadow transmittance layers (M10 S5) are the seam: particles would write their coverage into those layers as other blended casters do. Needs M10 10.3 first.
@@ -146,3 +146,25 @@ Follow-ups from M20 (ADR-0420–0422, 2026-12-08). Each comes with the engine wo
 - **Retargeting, Edit In Sequencer, the Mesh editor and the Physics asset editor.**
 - **Resample, crop and insert frames.**
 - **A second native viewport slot,** if streamed playback is too slow.
+
+## 14. Enemy AI, round two (next after M20)
+The author's decision (2026-12-08): this is the next task once M20 is done, so the two never overlap. It builds on `concordia-ai` (M4 4.12: behavior trees, blackboard, utility, perception, Behavior graphs) and gets its own plan and ADR block when it starts.
+- **Environment queries (EQS-style):**
+  - Generate candidate points (a grid, a ring, navmesh samples, cover points), filter them, then score them with tests (distance, line of sight to the target, path length, on the navmesh, a dot product).
+  - The result goes to a blackboard key.
+  - Uses: flanking, cover, kiting and searching.
+  - The queries are deterministic and time-sliced, like `ai.think`.
+- **Group tactics:**
+  - Squads with shared blackboards and roles.
+  - **Attack tokens**, so enemies take turns instead of all attacking at once.
+  - Coordinated flanks and surrounds.
+  - Calls for help, propagated through perception (`ai.Noise`) or squad signals.
+- **Utility selectors as graph nodes:** §12's "Utility graphs on the AI runtime": per-option considerations as pins, curve editing, and a scorer seam so Function graphs can score.
+- **Richer task kinds:** strafe, dodge, take cover (from an EQS result), call for help, flee, patrol routes, and investigate a noise. Each one is added to `TaskKind`, `EngineHost` and the `behavior.*` graph library, as `concordia-ai`'s AGENTS.md says.
+- **A behavior tree editor** (M20-style, clean-room from Epic's public Behavior Tree docs, in the Nightfall look):
+  - a top-down tree view with numbered execution order
+  - decorators and services on nodes
+  - a blackboard panel
+  - **live debugging** while playing, built on `ai.inspect` and `ai.trace`: the running branch lit up, blackboard values, the reasons for aborts, and utility scores shown as bars
+  - viewport gizmos for perception: sight cones, hearing radii, memory and the last-known position
+  - an EQS overlay showing the scored points
