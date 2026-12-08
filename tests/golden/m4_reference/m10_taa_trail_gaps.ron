@@ -25,6 +25,11 @@ GateGaps(
                     "csm": (measured: 2.6138, plan: "M7 7.0g"),
                     "vsm": (measured: 2.4245, plan: "M7 7.0g"),
                 },
+                // The same gap on Metal (M3 Pro, macOS 26.2, 2026-12-07).
+                "metal": {
+                    "csm": (measured: 2.2414, plan: "M7 7.0g"),
+                    "vsm": (measured: 2.3309, plan: "M7 7.0g"),
+                },
             },
         ),
         "gate_scenes": (

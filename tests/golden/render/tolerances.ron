@@ -66,5 +66,9 @@ Tolerances(
             mean: 1.0,
             p99: 0.25,
         ),
+        "view_mode_uv": (
+            mean: 0.03,
+            p99: 0.3,
+        ),
     },
 )
