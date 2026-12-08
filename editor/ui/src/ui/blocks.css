@@ -44,6 +44,10 @@
   color: var(--c-faint);
   cursor: default;
 }
+.cn-btn[data-variant="primary"]:disabled {
+  background: transparent;
+  border-color: var(--c-rim);
+}
 
 .cn-tabs {
   display: flex;
