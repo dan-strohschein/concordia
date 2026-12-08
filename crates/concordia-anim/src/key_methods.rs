@@ -1,8 +1,6 @@
 //! `anim.key_set`, `anim.key_delete` and `anim.key_get` (M12 12.10b, ADR-0264): keys on a
 //! `.clip.ron`'s control channels, each edit one attributed document transaction.
 
-use std::collections::BTreeMap;
-
 use concordia_api::{ApiError, ApiErrorKind, CallCtx, Engine, Method};
 use concordia_assets::AssetRef;
 use concordia_command::Actor;
@@ -10,7 +8,7 @@ use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
 use crate::clip_text::{
-    CLIP_VERSION, Clip, ClipCurves, ClipDiagnostic, Key, describe, read_clip, write_clip,
+    Clip, ClipCurves, ClipDiagnostic, Key, describe, put_key, read_clip, write_clip,
 };
 use crate::curve::{Interp, Tangent};
 use crate::preview::Previews;
@@ -284,16 +282,7 @@ fn write(
 /// A new clip from the call's header fields: frames default to the last key's.
 fn new_clip(p: &KeySetParams) -> Clip {
     let last = p.keys.iter().map(|k| k.frame).max().unwrap_or(0);
-    Clip {
-        version: CLIP_VERSION,
-        rate: DEFAULT_RATE,
-        frames: last.max(1),
-        looping: true,
-        rig: None,
-        curves: BTreeMap::new(),
-        bones: BTreeMap::new(),
-        events: BTreeMap::new(),
-    }
+    Clip::new(DEFAULT_RATE, last.max(1))
 }
 
 fn apply_header(clip: &mut Clip, p: &KeySetParams) {
@@ -319,15 +308,11 @@ fn set_key(clip: &mut Clip, spec: &KeySpec) {
         interp: spec.interp.unwrap_or_default(),
         tangent: spec.tangent.unwrap_or_default(),
     };
-    let keys = clip.curves.entry(spec.channel.clone()).or_default();
-    match keys.binary_search_by_key(&spec.frame, |k| k.frame) {
-        Ok(i) => keys[i] = key,
-        Err(i) => keys.insert(i, key),
-    }
+    put_key(clip.curves.entry(spec.channel.clone()).or_default(), key);
 }
 
 /// Refuses channels naming controls the clip's rig lacks, when the rig module can say.
-fn check_controls(engine: &mut Engine, clip: &Clip) -> Result<(), ApiError> {
+pub(crate) fn check_controls(engine: &mut Engine, clip: &Clip) -> Result<(), ApiError> {
     let rig = engine
         .state::<std::sync::Arc<Previews>>()
         .and_then(|p| p.rig().cloned());

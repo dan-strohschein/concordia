@@ -1,10 +1,13 @@
 //! concordia-app's integration tests in one binary, so the engine links once (2026-11-27).
 
 mod anim;
+mod anim_project;
 mod anim_render;
 mod audio;
 mod bake;
 mod click_to_move;
+mod clip_apply;
+mod clip_copy;
 mod clip_read;
 mod input_guest;
 mod keyframe;

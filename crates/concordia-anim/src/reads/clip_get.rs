@@ -4,13 +4,14 @@
 use std::collections::BTreeMap;
 
 use concordia_api::{ApiError, CallCtx, Engine, Method};
-use concordia_assets::{AssetRef, ChannelPath, ClipData};
+use concordia_assets::{AssetRef, ChannelPath, ClipData, NotifyLayout};
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
 use super::resolve::{ResolvedClip, resolve_clip};
 use crate::clip::{PartSample, sample_channel};
-use crate::clip_text::{BoneTrack, Clip, Key};
+use crate::clip_text::{BoneTrack, Clip, Key, Notifies};
+use crate::edits::imported_layout;
 use crate::key_methods::invalid;
 use crate::posing::{DEFAULT_IMPORTED_RATE, euler_degrees};
 
@@ -53,8 +54,12 @@ pub enum ClipKind {
 pub struct EventRow {
     /// What happens.
     pub name: String,
+    /// Which firing of `name` it is, in frame order (what edits address).
+    pub index: u32,
     /// When, in frames.
     pub frame: f32,
+    /// Its notify track.
+    pub track: String,
 }
 
 /// One animated part of a bone and the frames it is keyed at.
@@ -109,10 +114,18 @@ pub struct ClipGetResult {
     pub looping: Option<bool>,
     /// The rig its control curves key (text clips).
     pub rig: Option<AssetRef>,
+    /// Notify tracks, top to bottom.
+    pub tracks: Vec<String>,
     /// Every event firing, by frame then name.
     pub events: Vec<EventRow>,
     /// Control curves by channel (text clips).
     pub curves: BTreeMap<String, Vec<Key>>,
+    /// Additive bone layers by channel (text clips).
+    pub layers: BTreeMap<String, Vec<Key>>,
+    /// The imported clip a copy was sampled from (text clips).
+    pub source: Option<AssetRef>,
+    /// The model the editor previews it on (text clips).
+    pub preview_mesh: Option<AssetRef>,
     /// Animated bones, by name.
     pub bones: Vec<BoneRow>,
     /// Per-frame samples (with `samples`).
@@ -129,7 +142,11 @@ impl Method for AnimClipGet {
         let resolved = resolve_clip(engine, &p.clip, "/clip")?;
         let mut result = match &resolved {
             ResolvedClip::Text { path, clip } => text_result(path.clone(), clip),
-            ResolvedClip::Imported { asset, data } => imported_result(asset, data),
+            ResolvedClip::Imported { asset, data } => {
+                // The layout is cosmetic: a sidecar that can't say leaves one track.
+                let layout = imported_layout(engine, asset).unwrap_or_default();
+                imported_result(asset, data, &layout)
+            }
         };
         if p.samples {
             let range = frame_range(&p, result.frames)?;
@@ -146,17 +163,7 @@ impl Method for AnimClipGet {
 }
 
 fn text_result(path: String, clip: &Clip) -> ClipGetResult {
-    let mut events: Vec<EventRow> = clip
-        .events
-        .iter()
-        .flat_map(|(name, frames)| {
-            frames.iter().map(|f| EventRow {
-                name: name.clone(),
-                frame: *f as f32,
-            })
-        })
-        .collect();
-    sort_events(&mut events);
+    let (tracks, events) = event_rows(Notifies::of_text(clip));
     let bones = clip
         .bones
         .iter()
@@ -174,8 +181,12 @@ fn text_result(path: String, clip: &Clip) -> ClipGetResult {
         frames: clip.frames as f32,
         looping: Some(clip.looping),
         rig: clip.rig.clone(),
+        tracks,
         events,
         curves: clip.curves.clone(),
+        layers: clip.layers.clone(),
+        source: clip.source.clone(),
+        preview_mesh: clip.preview_mesh.clone(),
         bones,
         samples: Vec::new(),
     }
@@ -197,17 +208,9 @@ fn text_parts(track: &BoneTrack) -> Vec<BonePart> {
     .collect()
 }
 
-fn imported_result(asset: &AssetRef, data: &ClipData) -> ClipGetResult {
+fn imported_result(asset: &AssetRef, data: &ClipData, layout: &NotifyLayout) -> ClipGetResult {
     let rate = imported_rate(data);
-    let mut events: Vec<EventRow> = data
-        .events
-        .iter()
-        .map(|e| EventRow {
-            name: e.name.clone(),
-            frame: e.time * rate,
-        })
-        .collect();
-    sort_events(&mut events);
+    let (tracks, events) = event_rows(Notifies::of_imported(&data.events, layout, rate));
     let mut bones: BTreeMap<String, Vec<BonePart>> = BTreeMap::new();
     for channel in &data.channels {
         let Some(part) = part_name(channel.path) else {
@@ -230,8 +233,12 @@ fn imported_result(asset: &AssetRef, data: &ClipData) -> ClipGetResult {
         frames: data.duration * rate,
         looping: None,
         rig: None,
+        tracks,
         events,
         curves: BTreeMap::new(),
+        layers: BTreeMap::new(),
+        source: None,
+        preview_mesh: None,
         bones: bones
             .into_iter()
             .map(|(bone, parts)| BoneRow { bone, parts })
@@ -255,12 +262,30 @@ fn part_name(path: ChannelPath) -> Option<&'static str> {
     }
 }
 
-fn sort_events(events: &mut [EventRow]) {
+/// The notify tracks, and every firing with its index, by frame then name.
+fn event_rows(notifies: Notifies) -> (Vec<String>, Vec<EventRow>) {
+    let mut seen: BTreeMap<String, u32> = BTreeMap::new();
+    let mut events: Vec<EventRow> = notifies
+        .firings
+        .into_iter()
+        .map(|f| {
+            let index = seen.entry(f.name.clone()).or_default();
+            let row = EventRow {
+                index: *index,
+                name: f.name,
+                frame: f.frame,
+                track: f.track,
+            };
+            *index += 1;
+            row
+        })
+        .collect();
     events.sort_by(|a, b| {
         a.frame
             .total_cmp(&b.frame)
             .then_with(|| a.name.cmp(&b.name))
     });
+    (notifies.tracks, events)
 }
 
 /// The frames to sample, checked against the clip's length.

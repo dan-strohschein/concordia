@@ -5,7 +5,7 @@ use std::fmt;
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
-use super::channel::ChannelName;
+use super::channel::{ChannelName, LayerChannel};
 use super::{BoneTrack, CLIP_VERSION, Clip, Key};
 use crate::curve::Tangent;
 
@@ -26,6 +26,10 @@ pub enum ClipDiagnosticKind {
     Bones,
     /// An event with no name, out of order or outside the clip.
     Event,
+    /// A layer channel that isn't `<bone>.<translation|rotation|scale>.<x|y|z>`.
+    Layer,
+    /// Notify tracks that don't match the events they place.
+    Notify,
     /// The clip can't be baked (no baker, or the baker failed).
     Bake,
 }
@@ -92,8 +96,20 @@ pub(super) fn clip(clip: &Clip) -> Vec<ClipDiagnostic> {
     let mut out = Vec::new();
     header(clip, &mut out);
     for (name, keys) in &clip.curves {
-        curve(clip.frames, name, keys, &mut out);
+        curve_name(name, &mut out);
+        keys_of(clip.frames, "curves", name, keys, &mut out);
     }
+    for (name, keys) in &clip.layers {
+        if let Err(message) = LayerChannel::parse(name) {
+            out.push(ClipDiagnostic::new(
+                ClipDiagnosticKind::Layer,
+                pointer(&["layers", name]),
+                message,
+            ));
+        }
+        keys_of(clip.frames, "layers", name, keys, &mut out);
+    }
+    notifies(clip, &mut out);
     for (name, track) in &clip.bones {
         bone(clip.frames, name, track, &mut out);
     }
@@ -168,7 +184,7 @@ fn header(clip: &Clip, out: &mut Vec<ClipDiagnostic>) {
     }
 }
 
-fn curve(frames: u32, name: &str, keys: &[Key], out: &mut Vec<ClipDiagnostic>) {
+fn curve_name(name: &str, out: &mut Vec<ClipDiagnostic>) {
     if let Err(e) = ChannelName::parse(name) {
         out.push(
             ClipDiagnostic::new(
@@ -179,9 +195,15 @@ fn curve(frames: u32, name: &str, keys: &[Key], out: &mut Vec<ClipDiagnostic>) {
             .suggesting(e.suggestion),
         );
     }
+}
+
+/// Problems with one channel's keys (`group` is `curves` or `layers`).
+fn keys_of(frames: u32, group: &str, name: &str, keys: &[Key], out: &mut Vec<ClipDiagnostic>) {
+    let key_error = |index: Option<usize>, field: &str, message: String| {
+        key_error(group, name, index, field, message)
+    };
     if keys.is_empty() {
         out.push(key_error(
-            name,
             None,
             "",
             "a channel needs at least one key".to_owned(),
@@ -190,7 +212,7 @@ fn curve(frames: u32, name: &str, keys: &[Key], out: &mut Vec<ClipDiagnostic>) {
     for (i, key) in keys.iter().enumerate() {
         if key.frame > frames {
             let message = format!("frame {} is past the clip's last frame {frames}", key.frame);
-            out.push(key_error(name, Some(i), "frame", message));
+            out.push(key_error(Some(i), "frame", message));
         }
         if i > 0 && key.frame <= keys[i - 1].frame {
             let message = format!(
@@ -198,11 +220,10 @@ fn curve(frames: u32, name: &str, keys: &[Key], out: &mut Vec<ClipDiagnostic>) {
                 key.frame,
                 keys[i - 1].frame
             );
-            out.push(key_error(name, Some(i), "frame", message));
+            out.push(key_error(Some(i), "frame", message));
         }
         if !key.value.is_finite() {
             out.push(key_error(
-                name,
                 Some(i),
                 "value",
                 format!("{} is not finite", key.value),
@@ -212,7 +233,6 @@ fn curve(frames: u32, name: &str, keys: &[Key], out: &mut Vec<ClipDiagnostic>) {
             && !(a.is_finite() && b.is_finite())
         {
             out.push(key_error(
-                name,
                 Some(i),
                 "tangent",
                 "slopes must be finite".to_owned(),
@@ -221,9 +241,15 @@ fn curve(frames: u32, name: &str, keys: &[Key], out: &mut Vec<ClipDiagnostic>) {
     }
 }
 
-fn key_error(channel: &str, index: Option<usize>, field: &str, message: String) -> ClipDiagnostic {
+fn key_error(
+    group: &str,
+    channel: &str,
+    index: Option<usize>,
+    field: &str,
+    message: String,
+) -> ClipDiagnostic {
     let index = index.map(|i| i.to_string());
-    let parts: Vec<&str> = ["curves", channel]
+    let parts: Vec<&str> = [group, channel]
         .into_iter()
         .chain(index.as_deref())
         .chain((!field.is_empty()).then_some(field))
@@ -322,6 +348,52 @@ fn event(frames: u32, name: &str, at: &[u32], out: &mut Vec<ClipDiagnostic>) {
                 path,
                 message,
             ));
+        }
+    }
+}
+
+/// Notify tracks: unique named tracks, each placed event's firings matched one to one with
+/// tracks that exist.
+fn notifies(clip: &Clip, out: &mut Vec<ClipDiagnostic>) {
+    let layout = &clip.notifies;
+    let mut add = |path: String, message: String| {
+        out.push(ClipDiagnostic::new(
+            ClipDiagnosticKind::Notify,
+            path,
+            message,
+        ));
+    };
+    for (i, track) in layout.tracks.iter().enumerate() {
+        let path = pointer(&["notifies", "tracks", &i.to_string()]);
+        if track.is_empty() {
+            add(path.clone(), "a notify track needs a name".to_owned());
+        }
+        if layout.tracks[..i].contains(track) {
+            add(path, format!("notify track {track:?} is listed twice"));
+        }
+    }
+    for (name, tracks) in &layout.placed {
+        let path = pointer(&["notifies", "placed", name]);
+        let Some(frames) = clip.events.get(name) else {
+            add(
+                path,
+                format!("places event {name:?}, which the clip doesn't have"),
+            );
+            continue;
+        };
+        if tracks.len() != frames.len() {
+            let message = format!(
+                "places {} firings of {name:?}, which fires {} times",
+                tracks.len(),
+                frames.len()
+            );
+            add(path.clone(), message);
+        }
+        for (i, track) in tracks.iter().enumerate() {
+            if !layout.tracks.contains(track) {
+                let message = format!("track {track:?} isn't one of the notify tracks");
+                add(format!("{path}/{i}"), message);
+            }
         }
     }
 }

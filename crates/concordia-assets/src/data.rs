@@ -340,6 +340,24 @@ pub struct ClipData {
     pub events: Vec<ClipEvent>,
 }
 
+/// Where a clip's notifies sit in the editor's notify tracks (ADR-0421); cosmetic, playback
+/// ignores it.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+#[serde(default, deny_unknown_fields)]
+pub struct NotifyLayout {
+    /// Track names, top to bottom.
+    pub tracks: Vec<String>,
+    /// Each event's track per firing, parallel to the event's firings (missing: the first track).
+    pub placed: std::collections::BTreeMap<String, Vec<String>>,
+}
+
+impl NotifyLayout {
+    /// Whether it says nothing (no tracks, nothing placed).
+    pub fn is_empty(&self) -> bool {
+        self.tracks.is_empty() && self.placed.is_empty()
+    }
+}
+
 /// A named moment in a clip, raised as a signal when playback crosses it (M2 phase 2.4.4).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]

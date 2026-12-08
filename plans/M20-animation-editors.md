@@ -1,5 +1,5 @@
 # M20: Animation editors (the Sequence and Blueprint editors)
-Status: **In progress** (20.0 merged #477; 20.1 merged #478; 20.2 done 2026-12-08). **Not test-first:** by the author's order (2026-12-08), each step is built first, then its tests (quality, acceptance and performance) are written and run at the end of that step, before its PR · Depends on: M2 (clips 2.4, animgraphs 2.4.3, `anim.*` tools 2.4.4), M12 (`.clip.ron`, `anim.key_*`, `anim.preview`, auto-key, rig baking), M13 (animgraph v2), M18 (Nightfall, the tabbed workspace ADR-0381, the material editor's preview slot ADR-0385) · Detail level: **Refined (20.0)** · Estimated effort: Phase 1 ~18–22 days, Phase 2 ~12–15 days, author plus agents
+Status: **In progress** (20.0 merged #477; 20.1 merged #478; 20.2 merged #480; 20.3 done 2026-12-08). **Not test-first:** by the author's order (2026-12-08), each step is built first, then its tests (quality, acceptance and performance) are written and run at the end of that step, before its PR · Depends on: M2 (clips 2.4, animgraphs 2.4.3, `anim.*` tools 2.4.4), M12 (`.clip.ron`, `anim.key_*`, `anim.preview`, auto-key, rig baking), M13 (animgraph v2), M18 (Nightfall, the tabbed workspace ADR-0381, the material editor's preview slot ADR-0385) · Detail level: **Refined (20.0)** · Estimated effort: Phase 1 ~18–22 days, Phase 2 ~12–15 days, author plus agents
 
 > Added on 2026-12-08 by the author's decision. ADR block 0420–0439.
 
@@ -467,6 +467,21 @@ These choices are recorded in ADR-0420 (the editors), ADR-0421 (the clip format 
 - `anim.clips` lists `.clip.ron` files that aren't imported yet (read from their text); control clips match bones through their baked import when it exists.
 - Planned fields that need 20.3's format (`source`, `preview_mesh`, notify tracks, layers) join `anim.clip_get` in 20.3.
 - Tests (`concordia-app/tests/clip_read.rs`, 8): a text control clip and the same clip by asset reference; a text bone clip's events, parts and samples (Euler round trip); an imported clip's keyed parts and sample counts; imported samples equal `BoundClip`'s pose; the skeleton by model and by skin; `anim.clips` with and without a mesh; seven bad inputs with pointers; `clip_get` without samples under 50 ms (500 ms in debug).
+
+### 20.3 Edits
+- Format (ADR-0421): `Clip` gained `notifies` (`NotifyLayout`, in `concordia-assets` beside `ClipEvent`), `preview_mesh`, `source` and `layers`, each defaulted and left out of the text when empty; every example clip still rewrites byte for byte. Validation adds `Layer` (`<bone>.<part>.<axis>`, parsed from the right so bones may hold dots) and `Notify` (unique tracks; `placed` parallel to `events`).
+- `ClipEdit` (`clip_text/edit.rs`) and `Notifies` (`clip_text/notify.rs`): one notify model for text clips and imported clips. A firing is addressed by event name and index in frame order (`anim.clip_get` returns `index` and `track` on every event, plus `tracks`, `layers`, `source` and `preview_mesh`). A clip without tracks has one, named `1`, and stores no layout. Removing a track removes its notifies; the last track stays.
+- `anim.clip_apply`: all or nothing, one `write_text` (one undo step), each edit re-validated with errors at `/edits/<i>/...`. On imported clips only notify edits are allowed; they rewrite the model's `.import.ron` (`clip_events`, new `clip_notify_tracks` in `ModelSettings`, checked against the file's clips like `clip_events`), and the model re-imports.
+- `anim.clip_copy`: `sampled_clip` on the clip's model skeleton, notifies rounded to whole frames in their tracks, `source` and `preview_mesh` set; refuses an existing path. `anim.render` now takes a text clip's `preview_mesh` as its model.
+- Moved, not copied: `frame_time`, `sampled_clip`, `bone_tracks` now live in `concordia-anim/src/sampling.rs`; `concordia-rig::bake` re-exports them. `reduce_keys` stays in rig until 20.7 needs it (only the rig bake uses it). `put_key` is shared by `anim.key_set` and `ClipEdit`. `Sidecar::from_text`/`to_text` serve the sidecar edit.
+- Not yet: `ApplyLayers` and layer sampling land with 20.8, where layers first play.
+- **Undo cost (risk measured):** the editable copy of the largest fixture clip (the mannequin walk, 9 bones × 48 frames at 30 fps) is 23,534 bytes, about 54 bytes per bone-frame, and an edit keeps it twice. A 60-bone, 300-frame clip would be about 1 MB a side. That is acceptable for now; the test `the_undo_cost_of_the_largest_fixture_copy_is_measured` holds it under 1 MiB, and diffs or a samples sidecar (with an ADR) are the follow-up if real clips grow past it.
+- Tests:
+  - `concordia-app/tests/clip_apply.rs` (6): every motion edit kind; notify edits on tracks in a text clip; notify edits on an imported clip, which land in the sidecar, are refused with motion, and undo; all or nothing plus one undo per call (with redo, and an asset reference); 16 bad edits with pointers; an edit of the largest clip under 200 ms (2 s in debug).
+  - `concordia-app/tests/clip_copy.rs` (5): samples within 1e-6; notifies, tracks, `source` and `preview_mesh` kept; one undo; 5 bad copies with pointers; the undo cost measurement.
+  - `concordia-anim/tests/clip_format_additions.rs` (6).
+  - A gltf import test for `clip_notify_tracks`.
+  - `anim_render::an_editable_copy_renders_like_its_imported_clip`: joints within 0.5 px at frames 0, 12 and 30. Screenshots are in `target/m20/20.3/`.
 
 ## References (clean room)
 Epic's public documentation only (layout, panel names, menu wording; no code, no art). Checked 2026-12-08.

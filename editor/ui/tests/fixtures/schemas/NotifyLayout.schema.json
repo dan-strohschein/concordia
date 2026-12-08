@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Where a clip's notifies sit in the editor's notify tracks (ADR-0421); cosmetic, playback\nignores it.",
+  "properties": {
+    "placed": {
+      "additionalProperties": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "description": "Each event's track per firing, parallel to the event's firings (missing: the first track).",
+      "type": "object"
+    },
+    "tracks": {
+      "description": "Track names, top to bottom.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "title": "NotifyLayout",
+  "type": "object",
+  "x-concordia-type": "NotifyLayout"
+}

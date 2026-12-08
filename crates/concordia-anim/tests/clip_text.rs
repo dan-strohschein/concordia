@@ -64,6 +64,7 @@ fn wave() -> Clip {
         curves,
         bones,
         events,
+        ..Clip::new(30, 48)
     }
 }
 
@@ -398,6 +399,7 @@ fn small() -> Clip {
             },
         )]),
         events: BTreeMap::from([("step".to_owned(), vec![2])]),
+        ..Clip::new(4, 4)
     }
 }
 

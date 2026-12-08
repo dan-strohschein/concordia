@@ -53,6 +53,7 @@ fn bone_clip(bone: &str) -> Clip {
         curves: BTreeMap::new(),
         bones,
         events,
+        ..Clip::new(4, 4)
     }
 }
 
@@ -159,6 +160,7 @@ fn rig_clip() -> Clip {
         curves,
         bones: BTreeMap::new(),
         events: BTreeMap::new(),
+        ..Clip::new(8, 8)
     }
 }
 

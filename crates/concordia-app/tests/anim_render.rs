@@ -316,3 +316,23 @@ fn playback_reaches_twenty_frames_a_second_at_512() {
         assert!(fps >= 20.0, "{fps:.1} fps is under the 20 fps target");
     }
 }
+
+/// Create Editable Copy (20.3) plays the same: the copy and the imported clip pose the mannequin
+/// alike at every sampled frame.
+#[test]
+fn an_editable_copy_renders_like_its_imported_clip() {
+    let Some(mut stage) = Stage::new() else {
+        return;
+    };
+    let copy = "assets/anim/clips/walk_copy.clip.ron";
+    stage.ok(
+        "anim.clip_copy",
+        json!({"clip": WALK, "path": copy, "actor": ACTOR}),
+    );
+    for frame in [0.0, 12.0, 30.0] {
+        let (original, _) = stage.render(json!({"clip": WALK, "frame": frame}));
+        let (copied, _) = stage.render(json!({"clip": copy, "frame": frame}));
+        let moved = joints_moved(&original, &copied);
+        assert!(moved < 0.5, "frame {frame}: joints differ by {moved} px");
+    }
+}

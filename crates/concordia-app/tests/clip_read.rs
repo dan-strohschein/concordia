@@ -1,81 +1,12 @@
 //! The animation editor's reads (M20 20.2): `anim.clip_get` on text and imported clips,
 //! `anim.skeleton` and `anim.clips`.
 
-use std::path::Path;
 use std::time::Instant;
 
-use concordia_api::{ApiError, ApiErrorKind, Engine, EngineConfig};
-use concordia_app::Project;
-use concordia_core::id::SessionId;
+use concordia_api::ApiErrorKind;
 use serde_json::{Value, json};
 
-const MANIFEST: &str = "[assets]\n\n[anim]\n\n[rig]\n";
-const FILES: [&str; 3] = [
-    "assets/characters/mannequin.glb",
-    "assets/anim/rigs/mannequin.rig.ron",
-    "assets/anim/clips/wave.clip.ron",
-];
-const WAVE: &str = FILES[2];
-const WAVE_ASSET: &str = "asset:01a238a6-4c21-7c42-9f1b-2e4d6a8c0f31#clip/wave";
-const MODEL: &str = "asset:01a238a6-4bbe-7725-b1e1-8a4811bd72cb";
-const SKIN: &str = "asset:01a238a6-4bbe-7725-b1e1-8a4811bd72cb#skin/0";
-const WALK: &str = "asset:01a238a6-4bbe-7725-b1e1-8a4811bd72cb#clip/walk";
-/// A two-frame bone clip written by the tests.
-const RAISE: &str = "assets/anim/clips/raise.clip.ron";
-const RAISE_TEXT: &str = r#"Clip(
-    version: 1,
-    rate: 24,
-    frames: 2,
-    looping: false,
-    bones: {
-        "upper_arm_r": (
-            rotation: [(0.0, 0.0, 0.0, 1.0), (0.0, 0.0, 0.38268343, 0.9238795), (0.0, 0.0, 0.70710677, 0.70710677)],
-            translation: [(0.1, 0.0, 0.0), (0.2, 0.0, 0.0), (0.3, 0.0, 0.0)],
-        ),
-    },
-    events: {"step": [1], "clap": [0, 2]},
-)
-"#;
-
-struct Stage {
-    engine: Engine,
-    session: SessionId,
-    _dir: tempfile::TempDir,
-}
-
-impl Stage {
-    fn new() -> Self {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("concordia.toml"), MANIFEST).unwrap();
-        let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/m12-rig");
-        for file in FILES {
-            for name in [file.to_owned(), format!("{file}.import.ron")] {
-                let to = dir.path().join(&name);
-                std::fs::create_dir_all(to.parent().unwrap()).unwrap();
-                std::fs::copy(from.join(&name), to).unwrap();
-            }
-        }
-        std::fs::write(dir.path().join(RAISE), RAISE_TEXT).unwrap();
-        let project = Project::load(dir.path()).unwrap();
-        let config: EngineConfig = project.engine_config().unwrap();
-        let mut engine = Engine::new(config).unwrap();
-        let session = engine.open_session();
-        Self {
-            engine,
-            session,
-            _dir: dir,
-        }
-    }
-
-    fn call(&mut self, method: &str, params: Value) -> Result<Value, ApiError> {
-        self.engine.call(self.session, method, params)
-    }
-
-    fn ok(&mut self, method: &str, params: Value) -> Value {
-        self.call(method, params)
-            .unwrap_or_else(|e| panic!("{method}: {e:?}"))
-    }
-}
+use super::anim_project::{MODEL, RAISE, SKIN, Stage, WALK, WAVE, WAVE_ASSET};
 
 fn names(rows: &Value, key: &str) -> Vec<String> {
     rows.as_array()
@@ -119,12 +50,13 @@ fn a_text_bone_clip_reads_parts_events_and_samples() {
         "anim.clip_get",
         json!({"clip": RAISE, "samples": true, "from": 1}),
     );
+    assert_eq!(clip["tracks"], json!(["1"]), "one default notify track");
     assert_eq!(
         clip["events"],
         json!([
-            {"name": "clap", "frame": 0.0},
-            {"name": "step", "frame": 1.0},
-            {"name": "clap", "frame": 2.0},
+            {"name": "clap", "index": 0, "frame": 0.0, "track": "1"},
+            {"name": "step", "index": 0, "frame": 1.0, "track": "1"},
+            {"name": "clap", "index": 1, "frame": 2.0, "track": "1"},
         ])
     );
     assert_eq!(names(&clip["bones"], "bone"), ["upper_arm_r"]);
