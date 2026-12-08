@@ -86,6 +86,10 @@ export interface MethodViewportOverlaysParams {
    */
   scale?: null | number;
   /**
+   * A bone drawn highlighted in the skeleton overlay, by name (M20 20.1).
+   */
+  selected_bone?: null | string;
+  /**
    * Selected entities (outlined).
    *
    * Items: Stable entity id (UUID string).

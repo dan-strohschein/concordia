@@ -1,5 +1,5 @@
 # M20: Animation editors (the Sequence and Blueprint editors)
-Status: **In progress** (20.0 written 2026-12-08). **Not test-first:** by the author's order (2026-12-08), each step is built first, then its tests (quality, acceptance and performance) are written and run at the end of that step, before its PR · Depends on: M2 (clips 2.4, animgraphs 2.4.3, `anim.*` tools 2.4.4), M12 (`.clip.ron`, `anim.key_*`, `anim.preview`, auto-key, rig baking), M13 (animgraph v2), M18 (Nightfall, the tabbed workspace ADR-0381, the material editor's preview slot ADR-0385) · Detail level: **Refined (20.0)** · Estimated effort: Phase 1 ~18–22 days, Phase 2 ~12–15 days, author plus agents
+Status: **In progress** (20.0 merged #477; 20.1 done 2026-12-08). **Not test-first:** by the author's order (2026-12-08), each step is built first, then its tests (quality, acceptance and performance) are written and run at the end of that step, before its PR · Depends on: M2 (clips 2.4, animgraphs 2.4.3, `anim.*` tools 2.4.4), M12 (`.clip.ron`, `anim.key_*`, `anim.preview`, auto-key, rig baking), M13 (animgraph v2), M18 (Nightfall, the tabbed workspace ADR-0381, the material editor's preview slot ADR-0385) · Detail level: **Refined (20.0)** · Estimated effort: Phase 1 ~18–22 days, Phase 2 ~12–15 days, author plus agents
 
 > Added on 2026-12-08 by the author's decision. ADR block 0420–0439.
 
@@ -451,7 +451,15 @@ These choices are recorded in ADR-0420 (the editors), ADR-0421 (the clip format 
 | 20.15 Phase 2 close | 1 day |
 
 ## As built
-(Filled in as each step lands.)
+### 20.1 `anim.render`
+- `concordia-render/src/preview/` split into `stage.rs` (presets, sky maps, `Orbit`, `Stage`, `capture`), `material.rs` (`material.preview`, unchanged behaviour) and `anim.rs` (`anim.render`).
+- `anim.render` loads the model's prefab (`concordia_assets::load_prefab`, made public from `prefab.instantiate`) into a preview world (`concordia_scene::load_entities`, split out of `load_into_world`), poses each distinct skin with `concordia_anim::pose_character` (new `posing.rs`) through a one-off `PoseSource`, frames the camera from the posed joints, and returns the image, the frame shown, `frames`, `rate`, `stats` and projected `joints`. The model defaults to the imported clip's, or the text clip's rig's skeleton (`ClipRig::rig_skin`).
+- Control clips without a scene: `ClipRig::pose_rig` (implemented by `RigClipRig`, binding the rig on demand, cached per asset revision). `bone_pose` became the public `clip_pose`.
+- `Overlays.selected_bone` highlights one bone in the skeleton overlay (orange, thicker).
+- Tests (`concordia-app/tests/anim_render.rs`, 6 plus the benchmark): frames differ and the image shows it; looping wraps to the same pose; joints are in the image and the selected bone draws differently; rest pose and bone overrides; the scene, clip and undo history are untouched; eight bad inputs refused with their pointers. `posing.rs` unit tests for overrides.
+- **Finding:** repeated renders are not bit-exact (worst channel differs by ~20–30 between identical calls, settled or quick: stochastic shadows and GI). Tests compare joint positions, and count only pixels that changed by more than 64 levels.
+- **Benchmark (go):** 31.0 fps at 512² in release (`frames: 1`, RTX 3090, Linux Vulkan). Debug and CI don't assert fps.
+- Screenshots: `CONCORDIA_SHOTS=<dir>` makes the tests keep every render (`target/m20/20.1/`).
 
 ## References (clean room)
 Epic's public documentation only (layout, panel names, menu wording; no code, no art). Checked 2026-12-08.

@@ -39,7 +39,10 @@ impl RigModule {
 
     /// What anim's keyframe methods and previews ask of rigs (`AnimModule::with_clip_rig`).
     pub fn clip_rig(&self) -> Arc<dyn ClipRig> {
-        Arc::new(RigClipRig::new(Arc::clone(&self.edit)))
+        Arc::new(RigClipRig::new(
+            Arc::clone(&self.edit),
+            Arc::clone(&self.units),
+        ))
     }
 
     /// The rig views the renderer draws, picks and drags (`RenderModule::with_rig_view_source`).

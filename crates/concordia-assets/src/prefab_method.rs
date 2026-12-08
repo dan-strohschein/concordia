@@ -56,7 +56,7 @@ impl Method for PrefabInstantiate {
         p: PrefabInstantiateParams,
     ) -> Result<PrefabInstantiateResult, ApiError> {
         check_parent(engine, p.parent)?;
-        let prefab = load(engine, &p.asset)?;
+        let prefab = load_prefab(engine, &p.asset)?;
         let (root, mut ops) =
             instantiate_prefab(&prefab, engine.ids_mut()).map_err(|e| invalid(e.to_string()))?;
         if let Some(EditOp::Spawn { components, .. }) = ops.first_mut() {
@@ -87,7 +87,9 @@ fn check_parent(engine: &Engine, parent: Option<EntityId>) -> Result<(), ApiErro
 }
 
 /// Reads the prefab artifact `asset` names.
-fn load(engine: &mut Engine, asset: &AssetRef) -> Result<PrefabDoc, ApiError> {
+/// The prefab of a model asset (`asset:<id>`), read with the engine's components; errors point at
+/// `/asset`.
+pub fn load_prefab(engine: &mut Engine, asset: &AssetRef) -> Result<PrefabDoc, ApiError> {
     let (kind, bytes) = db(engine)?
         .load_artifact(asset)
         .map_err(|e| api_error(e).at("/asset"))?;
