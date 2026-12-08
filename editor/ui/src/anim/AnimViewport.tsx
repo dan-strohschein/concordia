@@ -6,7 +6,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import type { EditorSession } from "../engine/session";
 import { FrameQueue } from "../viewport/frameQueue";
-import { type AnimView, orbit, renderParams, type RenderResult, zoom } from "./clip";
+import { type AnimView, orbit, renderParams, type RenderResult, type SceneSettings, zoom } from "./clip";
+import { imagePoint, pickJoint } from "./skeleton";
 
 interface Props {
   session: EditorSession;
@@ -19,18 +20,28 @@ interface Props {
   /** Whether the tab shows (a hidden tab asks for nothing). */
   shown: boolean;
   /** The bone drawn highlighted. */
-  selected?: string;
+  selected?: string | undefined;
   /** Each frame drawn (its joints place the skeleton's picks). */
   onRendered?: (result: RenderResult) => void;
   /** Bumped when the clip's file changes, to redraw the same frame. */
   revision?: number;
+  /** The model to draw (default: the clip's). */
+  mesh?: string | undefined;
+  scene?: SceneSettings | undefined;
+  /** A click (not a drag) picked this joint, or nothing. */
+  onPick?: (bone: string | undefined) => void;
 }
+
+/** A press that moves less than this many pixels is a click (a pick), not an orbit. */
+const CLICK_SLOP = 4;
 
 /** After this long without changes, a settled frame replaces the quick ones. */
 export const SETTLE_MS = 180;
 
 export function AnimViewport(props: Props) {
   const { session, clip, frame, playing, view, onView, shown, selected, onRendered, revision = 0 } = props;
+  const { mesh, scene, onPick } = props;
+  const press = useRef<{ x: number; y: number } | undefined>(undefined);
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 512, height: 512 });
   const [src, setSrc] = useState<string>();
@@ -73,13 +84,23 @@ export function AnimViewport(props: Props) {
     if (!shown) return;
     const ask = (quick: boolean) =>
       queue.request(
-        renderParams(clip, frame, view, size.width, size.height, quick, selected) as Record<string, unknown>,
+        renderParams({
+          clip,
+          frame,
+          view,
+          width: size.width,
+          height: size.height,
+          quick,
+          mesh,
+          scene,
+          selected,
+        }) as Record<string, unknown>,
       );
     ask(true);
     if (playing) return;
     const settle = setTimeout(() => ask(false), SETTLE_MS);
     return () => clearTimeout(settle);
-  }, [queue, clip, frame, playing, view, size, shown, selected, revision]);
+  }, [queue, clip, frame, playing, view, size, shown, selected, revision, mesh, scene]);
 
   return (
     <div
@@ -89,6 +110,7 @@ export function AnimViewport(props: Props) {
       aria-label="Animation viewport"
       onPointerDown={(e) => {
         drag.current = { x: e.clientX, y: e.clientY };
+        press.current = { x: e.clientX, y: e.clientY };
         e.currentTarget.setPointerCapture?.(e.pointerId);
       }}
       onPointerMove={(e) => {
@@ -97,7 +119,15 @@ export function AnimViewport(props: Props) {
         drag.current = { x: e.clientX, y: e.clientY };
         onView(orbit(view, e.clientX - from.x, e.clientY - from.y));
       }}
-      onPointerUp={() => (drag.current = undefined)}
+      onPointerUp={(e) => {
+        drag.current = undefined;
+        const from = press.current;
+        press.current = undefined;
+        if (from === undefined || last === undefined || onPick === undefined) return;
+        if (Math.hypot(e.clientX - from.x, e.clientY - from.y) > CLICK_SLOP) return;
+        const at = imagePoint(e.currentTarget.getBoundingClientRect(), last.width, last.height, e.clientX, e.clientY);
+        onPick(at === undefined ? undefined : pickJoint(last.joints, at.x, at.y));
+      }}
       onWheel={(e) => onView(zoom(view, e.deltaY))}
     >
       {src !== undefined && <img src={src} alt="" draggable={false} />}

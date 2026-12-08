@@ -130,7 +130,7 @@ test("a_text_clip_has_no_banner_and_unbuilt_commands_are_greyed", async () => {
     "Aim Offset",
   ]);
   expect(items.every((i) => i.getAttribute("aria-disabled") === "true" && i.title === "Not yet")).toBe(true);
-  expect(screen.getByRole("tabpanel", { name: "Asset Details" }).textContent).toContain("48");
+  expect(screen.getByRole("textbox", { name: "Number of Frames" })).toHaveProperty("value", "48");
   expect(screen.getByRole("button", { name: /Record/ })).toHaveProperty("disabled", true);
 });
 

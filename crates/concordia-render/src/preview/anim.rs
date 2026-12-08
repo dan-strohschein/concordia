@@ -165,6 +165,8 @@ pub struct AnimRenderResult {
     pub stats: RenderedStats,
     /// Where each joint in front of the camera is in the image.
     pub joints: Vec<JointPoint>,
+    /// The model drawn (`mesh`, or the one the clip led to).
+    pub mesh: String,
 }
 
 impl Method for AnimRender {
@@ -192,7 +194,9 @@ impl Method for AnimRender {
             bones: &p.bones,
         };
         let posed = character.pose(engine, clip.as_ref(), &inputs)?;
-        render(engine, &p, &character, &posed)
+        let mut result = render(engine, &p, &character, &posed)?;
+        result.mesh = mesh.to_string();
+        Ok(result)
     }
 }
 
@@ -453,6 +457,7 @@ fn render(
             ..character.stats
         },
         joints: points,
+        mesh: String::new(),
     })
 }
 

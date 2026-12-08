@@ -1,5 +1,5 @@
 # M20: Animation editors (the Sequence and Blueprint editors)
-Status: **In progress** (20.0 merged #477; 20.1 merged #478; 20.2 merged #480; 20.3 done; 20.4 done 2026-12-08). **Not test-first:** by the author's order (2026-12-08), each step is built first, then its tests (quality, acceptance and performance) are written and run at the end of that step, before its PR · Depends on: M2 (clips 2.4, animgraphs 2.4.3, `anim.*` tools 2.4.4), M12 (`.clip.ron`, `anim.key_*`, `anim.preview`, auto-key, rig baking), M13 (animgraph v2), M18 (Nightfall, the tabbed workspace ADR-0381, the material editor's preview slot ADR-0385) · Detail level: **Refined (20.0)** · Estimated effort: Phase 1 ~18–22 days, Phase 2 ~12–15 days, author plus agents
+Status: **In progress** (20.0 merged #477; 20.1 merged #478; 20.2 merged #480; 20.3 merged #481; 20.4 #482; 20.5 done 2026-12-08). **Not test-first:** by the author's order (2026-12-08), each step is built first, then its tests (quality, acceptance and performance) are written and run at the end of that step, before its PR · Depends on: M2 (clips 2.4, animgraphs 2.4.3, `anim.*` tools 2.4.4), M12 (`.clip.ron`, `anim.key_*`, `anim.preview`, auto-key, rig baking), M13 (animgraph v2), M18 (Nightfall, the tabbed workspace ADR-0381, the material editor's preview slot ADR-0385) · Detail level: **Refined (20.0)** · Estimated effort: Phase 1 ~18–22 days, Phase 2 ~12–15 days, author plus agents
 
 > Added on 2026-12-08 by the author's decision. ADR block 0420–0439.
 
@@ -487,7 +487,7 @@ These choices are recorded in ADR-0420 (the editors), ADR-0421 (the clip format 
 - `anim/AnimEditor.tsx` has Unreal's layout:
   - the toolbar: Create Asset ▾, Browse, Preview Mesh, Create Editable Copy, Key, Auto Key, Reimport Animation, and the Animation | Blueprint switch;
   - the read-only banner for imported clips;
-  - Asset Details | Skeleton Tree (for now an animated-bone list; 20.5 replaces it);
+  - Asset Details | Skeleton Tree (an animated-bone list here; 20.5 replaced it);
   - the viewport;
   - Details | Preview Scene Settings;
   - the timeline, with the Notifies, Curves and Tracks group headers, the transport and the info bar, beside the Asset Browser pane.
@@ -515,6 +515,23 @@ These choices are recorded in ADR-0420 (the editors), ADR-0421 (the clip format 
     - FileSystem clip rows.
   - `tests/e2e/anim.spec.ts`: open a model's clip, see the banner and render, play (the image changes), pause, step, loop, step back, then Create Editable Copy opens the new editable tab.
   - Screenshots are in `target/m20/20.4/`.
+
+### 20.5 The panels
+- **Skeleton Tree** (`anim/SkeletonTree.tsx`, `anim/skeleton.ts`):
+  - It is the Outliner's `buildTree`, which now takes a sibling order; bones are its rows and joint order is the order, so there is no second tree builder. `outliner/rows.ts` supplies `flatten`, `rowWindow` and `scrollToShow`, so only the rows in view render.
+  - Search keeps a match's ancestors. The gear menu has Show All Bones, Show Animated Bones and Hide Bones. Animated bones carry an amber dot.
+  - Selection is shared with the viewport. A click (a press that moves ≤4 px) picks the nearest joint from `anim.render`'s `joints`, through `imagePoint`, which undoes `object-fit: contain`. The selected bone is drawn highlighted, and the tree scrolls to it.
+- **Asset Details** (`anim/Details.tsx`): the clip's facts, plus Frame Rate, Number of Frames and Loop through the inspector's `Rows`. On a text clip each change is one `anim.clip_apply` `SetHeader`; on an imported clip they are read-only facts. **Details** shows the selected bone's parent and rest TRS.
+- **Preview Scene Settings** (`anim/PreviewSettings.tsx`): Lighting, Background, Floor, Show Bones and Playback Speed. They are view state, not saved; changes merge into the latest settings.
+- **Asset Browser** (`anim/AssetBrowser.tsx`): `anim.clips` for the model drawn, with search; All also lists clips whose bones the model lacks. A click previews a clip in the viewport (a "Previewing …" bar with Stop); a second click stops; a double-click opens it in its own tab.
+- **Preview Mesh** lists the project's models. On a text clip it saves `preview_mesh` (`SetHeader`); on an imported clip it only changes the view.
+- Engine: `anim.render` returns `mesh`, the model it drew, which the Skeleton Tree and the Asset Browser follow.
+- Tests:
+  - `tests/unit/anim-panels.test.tsx` (9): joint order, search with ancestors and the filters; joint picking and `imagePoint`; tree and viewport selection both ways (and a click on nothing clears it); the gear menu and search; the Asset Browser's fit filter, preview, stop and open; Preview Mesh on text and imported clips; header edits on text clips only; scene settings in the render params, and 2× speed.
+  - **Performance:** a 200-bone tree renders only its window (≤40 rows) and costs no more than a 20-bone tree. Measured alone, it renders in 6.8 ms, inside the 16 ms budget. Under the parallel suite, jsdom timing swings past 16 ms, so the test asserts the window and the scaling rather than the absolute time.
+  - `anim_render::an_imported_clip_plays_and_wraps_when_looping` checks `mesh`.
+  - `tests/e2e/anim.spec.ts`: select a bone (the render changes and Details shows it), search, switch to the Checker background (the render changes), and preview another clip from the Asset Browser.
+  - Screenshots are in `target/m20/20.5/` (`bone-selected.png`, `scene-settings.png`, `asset-browser-preview.png`).
 
 ## References (clean room)
 Epic's public documentation only (layout, panel names, menu wording; no code, no art). Checked 2026-12-08.

@@ -3,17 +3,32 @@
 // and the timeline with its transport over the Asset Browser at the bottom. Every divider drags and
 // remembers its place. Edits save at once (there is no Save); the tab re-reads on edit and asset
 // events. Imported clips are read-only until Create Editable Copy.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { EDITOR_ACTOR, type EditorSession } from "../engine/session";
-import { Icon } from "../icons/Icon";
+import { Icon, type IconName } from "../icons/Icon";
 import { Button } from "../ui/Button";
 import { dropdown, type MenuItem, MenuList, useDismiss } from "../ui/Menu";
 import { Splitter, usePaneSize } from "../ui/Splitter";
 import "../ui/styles";
+import { AssetBrowser } from "./AssetBrowser";
 import { AnimViewport } from "./AnimViewport";
-import { type AnimView, type ClipInfo, clipName, copyPath, DEFAULT_VIEW, loadClip } from "./clip";
-import { type Playback, STOPPED, tick, type Timing } from "./playback";
+import {
+  type AnimView,
+  type ClipInfo,
+  clipName,
+  copyPath,
+  DEFAULT_SCENE,
+  DEFAULT_VIEW,
+  loadClip,
+  type RenderResult,
+  type SceneSettings,
+} from "./clip";
+import { AssetDetails, BoneDetails } from "./Details";
+import { type Playback, setSpeed, STOPPED, tick, type Timing } from "./playback";
+import { PreviewSettings } from "./PreviewSettings";
+import type { Skeleton } from "./skeleton";
+import { SkeletonTree } from "./SkeletonTree";
 import { Transport, transportKey } from "./Transport";
 
 interface Props {
@@ -31,6 +46,12 @@ const CREATE_ASSET = ["Animation", "Pose Asset", "Montage", "Blend Space", "Blen
 /** The clips' model files by clip reference (`anim.clips`), for copies and reimports. */
 type Files = Record<string, string>;
 
+/** A model the Preview Mesh menu offers. */
+interface Model {
+  path: string;
+  asset: string;
+}
+
 export function AnimEditor({ session, clip, shown, onOpenClip }: Props) {
   const [info, setInfo] = useState<ClipInfo>();
   const [error, setError] = useState<string>();
@@ -43,6 +64,14 @@ export function AnimEditor({ session, clip, shown, onOpenClip }: Props) {
   const [bottom, setBottom] = usePaneSize("anim.bottom", 220, 120, 600);
   const [browser, setBrowser] = usePaneSize("anim.browser", 300, 180, 640);
   const browserPane = useRef<HTMLElement>(null);
+  const [selected, setSelected] = useState<string>();
+  const [previewing, setPreviewing] = useState<string>();
+  const [meshOverride, setMeshOverride] = useState<string>();
+  const [drawn, setDrawn] = useState<string>();
+  const [skeleton, setSkeleton] = useState<Skeleton>();
+  const [scene, setScene] = useState<SceneSettings>(DEFAULT_SCENE);
+  const [models, setModels] = useState<Model[]>([]);
+  const onRendered = useCallback((r: RenderResult) => setDrawn(r.mesh), []);
 
   const refresh = useCallback(() => {
     loadClip(session, clip).then(
@@ -69,6 +98,23 @@ export function AnimEditor({ session, clip, shown, onOpenClip }: Props) {
     );
   }, [session, revision]);
 
+  useEffect(() => {
+    if (drawn === undefined) return;
+    session.call<Skeleton>("anim.skeleton", { asset: drawn }).then(setSkeleton, () => setSkeleton(undefined));
+  }, [session, drawn]);
+  useEffect(() => {
+    session.call<{ files: { path: string; kind: string; asset: string | null }[] }>("project.files").then(
+      (r) =>
+        setModels(
+          r.files.flatMap((f) =>
+            f.kind === "model" && f.asset !== null ? [{ path: f.path, asset: `asset:${f.asset}` }] : [],
+          ),
+        ),
+      () => setModels([]),
+    );
+  }, [session, revision]);
+  const animated = useMemo(() => new Set(info?.bones.map((b) => b.bone) ?? []), [info]);
+
   const timing: Timing = { rate: info?.rate ?? 30, frames: info?.frames ?? 1 };
   usePlaybackClock(playback.playing && shown, timing, setPlayback);
 
@@ -89,6 +135,14 @@ export function AnimEditor({ session, clip, shown, onOpenClip }: Props) {
       }
     }
     setError(`every copy name next to ${first} is taken`);
+  };
+  const apply = (edits: unknown[]) =>
+    session
+      .call("anim.clip_apply", { clip, edits, actor: EDITOR_ACTOR })
+      .then(refresh, (e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+  const chooseMesh = (asset: string) => {
+    if (info.kind === "text") void apply([{ SetHeader: { preview_mesh: asset } }]);
+    else setMeshOverride(asset);
   };
   const reimport = () => {
     const file = files[clip];
@@ -118,9 +172,16 @@ export function AnimEditor({ session, clip, shown, onOpenClip }: Props) {
         <Button onClick={() => browserPane.current?.focus()}>
           <Icon name="folder" size={12} /> Browse
         </Button>
-        <Button disabled title={NOT_YET}>
-          <Icon name="entity" size={12} /> Preview Mesh
-        </Button>
+        <DropButton
+          label="Preview Mesh"
+          icon="entity"
+          items={models.map((m) => ({
+            label: m.path.slice(m.path.lastIndexOf("/") + 1),
+            hint: m.path,
+            checked: m.asset === drawn,
+            run: () => chooseMesh(m.asset),
+          }))}
+        />
         <Button disabled={!info.read_only} onClick={() => void copy()}>
           <Icon name="copy" size={12} /> Create Editable Copy
         </Button>
@@ -163,7 +224,18 @@ export function AnimEditor({ session, clip, shown, onOpenClip }: Props) {
       <div className="cn-anim-top">
         <aside className="cn-anim-pane" style={{ width: left }} aria-label="Asset Details">
           <PaneTabs tabs={["Asset Details", "Skeleton Tree"]}>
-            {(tab) => (tab === "Asset Details" ? <AssetDetails clip={clip} info={info} /> : <BoneList info={info} />)}
+            {(tab) =>
+              tab === "Asset Details" ? (
+                <AssetDetails clip={clip} info={info} onHeader={(change) => void apply([{ SetHeader: change }])} />
+              ) : (
+                <SkeletonTree
+                  bones={skeleton?.bones ?? []}
+                  animated={animated}
+                  selected={selected}
+                  onSelect={setSelected}
+                />
+              )
+            }
           </PaneTabs>
         </aside>
         <Splitter
@@ -175,15 +247,26 @@ export function AnimEditor({ session, clip, shown, onOpenClip }: Props) {
           onSize={setLeft}
         />
         <section className="cn-anim-centre" aria-label="Viewport">
+          {previewing !== undefined && (
+            <div className="cn-anim-previewing" role="status">
+              Previewing {clipName(previewing)}
+              <Button onClick={() => setPreviewing(undefined)}>Stop</Button>
+            </div>
+          )}
           <AnimViewport
             session={session}
-            clip={clip}
+            clip={previewing ?? clip}
             frame={playback.frame}
             playing={playback.playing}
             view={view}
             onView={setView}
             shown={shown}
             revision={revision}
+            mesh={meshOverride}
+            scene={scene}
+            selected={selected}
+            onRendered={onRendered}
+            onPick={setSelected}
           />
         </section>
         <Splitter
@@ -197,7 +280,21 @@ export function AnimEditor({ session, clip, shown, onOpenClip }: Props) {
         />
         <aside className="cn-anim-pane" style={{ width: right }} aria-label="Details">
           <PaneTabs tabs={["Details", "Preview Scene Settings"]}>
-            {(tab) => <p className="cn-anim-empty">{tab === "Details" ? "Select a bone or a notify." : NOT_YET}</p>}
+            {(tab) =>
+              tab === "Details" ? (
+                <BoneDetails
+                  bone={skeleton?.bones.find((b) => b.name === selected)}
+                  parent={parentName(skeleton, selected)}
+                />
+              ) : (
+                <PreviewSettings
+                  scene={scene}
+                  onScene={(change) => setScene((s) => ({ ...s, ...change }))}
+                  speed={playback.speed}
+                  onSpeed={(speed) => setPlayback((p) => setSpeed(p, speed))}
+                />
+              )
+            }
           </PaneTabs>
         </aside>
       </div>
@@ -246,6 +343,15 @@ export function AnimEditor({ session, clip, shown, onOpenClip }: Props) {
           aria-label="Asset Browser"
         >
           <div className="cn-anim-pane-title">Asset Browser</div>
+          <AssetBrowser
+            session={session}
+            mesh={drawn}
+            current={clip}
+            previewing={previewing}
+            onPreview={setPreviewing}
+            onOpen={(ref) => (ref === clip ? setPreviewing(undefined) : onOpenClip?.(ref))}
+            revision={revision}
+          />
         </aside>
       </div>
     </div>
@@ -270,7 +376,7 @@ function usePlaybackClock(running: boolean, timing: Timing, setPlayback: (f: (p:
   }, [running, rate, frames, setPlayback]);
 }
 
-function DropButton({ label, icon, items }: { label: string; icon: "add"; items: MenuItem[] }) {
+function DropButton({ label, icon, items }: { label: string; icon: IconName; items: MenuItem[] }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useDismiss(root, open, () => setOpen(false));
@@ -302,40 +408,8 @@ function PaneTabs<T extends string>({ tabs, children }: { tabs: readonly T[]; ch
   );
 }
 
-function AssetDetails({ clip, info }: { clip: string; info: ClipInfo }) {
-  const rows: [string, string][] = [
-    [info.kind === "text" ? "Path" : "Asset", clip],
-    ["Kind", info.kind === "text" ? "Editable" : "Imported (read-only)"],
-    ["Frame Rate", `${info.rate} fps`],
-    ["Number of Frames", String(info.frames)],
-    ["Length", `${(info.frames / info.rate).toFixed(3)} s`],
-    ...(info.looping === null || info.looping === undefined
-      ? []
-      : [["Loop", info.looping ? "Yes" : "No"] as [string, string]]),
-    ...(info.source ? [["Source", info.source] as [string, string]] : []),
-    ...(info.preview_mesh ? [["Preview Mesh", info.preview_mesh] as [string, string]] : []),
-  ];
-  return (
-    <dl className="cn-anim-details">
-      {rows.map(([k, v]) => (
-        <div key={k}>
-          <dt>{k}</dt>
-          <dd title={v}>{v}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-function BoneList({ info }: { info: ClipInfo }) {
-  if (info.bones.length === 0) return <p className="cn-anim-empty">No animated bones.</p>;
-  return (
-    <ul className="cn-anim-bones">
-      {info.bones.map((b) => (
-        <li key={b.bone}>
-          <Icon name="rig" size={12} /> {b.bone}
-        </li>
-      ))}
-    </ul>
-  );
+/** The selected bone's parent's name. */
+function parentName(skeleton: Skeleton | undefined, bone: string | undefined): string | undefined {
+  const at = skeleton?.bones.find((b) => b.name === bone)?.parent;
+  return typeof at === "number" ? skeleton?.bones[at]?.name : undefined;
 }
