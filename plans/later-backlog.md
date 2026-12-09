@@ -9,6 +9,7 @@ Rules that still apply to everything here: subscription-first (no item may *requ
 > **Evolve (M6):** items below described as "optional plugin crates" (Steamworks, MetalFX/DLSS, relays, local-model providers) ship as Evolve plugins once M6 lands.
 
 ## Urgent bugs (fix before the next port attempt)
+*Planned in [M21](M21-port-gaps.md) 21.1–21.3 (2026-12-09).*
 Found on 2026-12-08 by a whole-project `concordia import godot` of the reference port (details in `private/`). Each one stops a real Godot project from importing at all.
 - **A `.gltf` with an external buffer fails to import.** A text `.gltf` whose data is in a separate file (`"uri": "buffer.bin"`) is copied into `.concordia/import-staging/` without its buffer, so the asset import fails with "No such file or directory". The fix is to stage every file a `.gltf` references (buffers and images, by relative URI). Test: a fixture `.gltf` with an external `.bin` and an external texture imports.
 - **A nested Godot project collides with the real one.** A second `project.godot` deeper in the tree (for example a vendored godot-cpp checkout's `test/project/`) is imported as part of the outer project. Its `main.tscn` maps to the same `scenes/main.scene.ron` as the game's own `Main.tscn`, and the import aborts with "changed since it was read". The fix:
@@ -154,8 +155,9 @@ Follow-ups from M20 (ADR-0420–0422, 2026-12-08). Each comes with the engine wo
 - **Retargeting, Edit In Sequencer, the Mesh editor and the Physics asset editor.**
 - **Resample, crop and insert frames.**
 - **A second native viewport slot,** if streamed playback is too slow.
+- **TODO: M20 20.15, the Phase 2 close** (deferred by the author, 2026-12-08): the gate `tests/gates/m20_blueprint.rs` (an agent builds a state machine through `animgraph.apply`; `animgraph.validate` refuses a bad expression with its column; the preview gives Idle, Walk once speed rises, Idle again on a trigger; undo restores the file), ADR-0422 Accepted, and the README. Also give the animator role the animgraph tools if its 50k budget allows.
 
-## 14. Enemy AI, round two (next after M20)
+## 14. Enemy AI, round two (after M21)
 The author's decision (2026-12-08): this is the next task once M20 is done, so the two never overlap. It builds on `concordia-ai` (M4 4.12: behavior trees, blackboard, utility, perception, Behavior graphs) and gets its own plan and ADR block when it starts.
 - **Environment queries (EQS-style):**
   - Generate candidate points (a grid, a ring, navmesh samples, cover points), filter them, then score them with tests (distance, line of sight to the target, path length, on the navmesh, a dot product).
@@ -178,6 +180,7 @@ The author's decision (2026-12-08): this is the next task once M20 is done, so t
   - an EQS overlay showing the scored points
 
 ## 15. Engine gaps found by porting a full Godot game
+*Planned as [M21](M21-port-gaps.md) (2026-12-09): 1 → 21.8–21.11; 2 → 21.12–21.17 (with decals' domain in 21.18); 3 → 21.20; 4 → 21.18; 5 → 21.19; 6 → 21.7; 7 → 21.6; 8 → 21.4, 21.5, 21.21; 9 → 21.22 (redefined: the port's effects come from Niagara exports, so the answer is a Niagara → Sparx importer).*
 Found on 2026-12-08 by importing a large Godot 4 action RPG. These are generic engine features; the game is named only in `private/`. They are listed in the order the author recommends building them. Together they are a candidate milestone.
 1. **Runtime content creation from gameplay scripts.** Scripts can spawn entities, set components and raise signals, but cannot create new meshes, materials, lights or instanced (multi-mesh) scatter while the game runs. Procedural levels, runtime decals, generated UI and scatter all need this. This is the biggest gap.
    - Add script commands that make transient assets (a mesh from vertex and index arrays, a material from parameters, an instance buffer).
