@@ -8,6 +8,14 @@ Rules that still apply to everything here: subscription-first (no item may *requ
 
 > **Evolve (M6):** items below described as "optional plugin crates" (Steamworks, MetalFX/DLSS, relays, local-model providers) ship as Evolve plugins once M6 lands.
 
+## Urgent bugs (fix before the next port attempt)
+Found on 2026-12-08 by a whole-project `concordia import godot` of the reference port (details in `private/`). Each one stops a real Godot project from importing at all.
+- **A `.gltf` with an external buffer fails to import.** A text `.gltf` whose data is in a separate file (`"uri": "buffer.bin"`) is copied into `.concordia/import-staging/` without its buffer, so the asset import fails with "No such file or directory". The fix is to stage every file a `.gltf` references (buffers and images, by relative URI). Test: a fixture `.gltf` with an external `.bin` and an external texture imports.
+- **A nested Godot project collides with the real one.** A second `project.godot` deeper in the tree (for example a vendored godot-cpp checkout's `test/project/`) is imported as part of the outer project. Its `main.tscn` maps to the same `scenes/main.scene.ron` as the game's own `Main.tscn`, and the import aborts with "changed since it was read". The fix:
+  - skip any folder holding its own `project.godot` (and folders with a `.gdignore`, as Godot does), reported as `Info`;
+  - make two sources that map to one output path a clear error naming both, never a document conflict.
+- **One failing asset aborts the whole import without a report.** Keeping the import all-or-nothing is right, but it must still write `import-report.ron` with the failure as a `Blocked` entry (and everything scanned before it), so the user sees every problem in one run instead of one per attempt.
+
 ## 0. Plugins
 - **Evolve plugin registry** (after M6). Public index of plugins with signing, yanking, version search and license metadata; `concordia plugin add <id>` resolves through it. Needs ADR-0141 trust rules.
 - **Evolve editor panels and render passes** (deferred from M6 6.0, D1, 2026-12-05). Editor panels come after M18 reworks the shell. There is no panel registry today, and `WorkspaceTab` is a closed union, so the recommended design is an isolated iframe with a postMessage capability bridge. Render passes need a public pass hook in `concordia-render`, whose frame graph is private today. Both names are reserved in `evolve.toml` and refused with a pointer here (ADR-0140).
@@ -168,3 +176,29 @@ The author's decision (2026-12-08): this is the next task once M20 is done, so t
   - **live debugging** while playing, built on `ai.inspect` and `ai.trace`: the running branch lit up, blackboard values, the reasons for aborts, and utility scores shown as bars
   - viewport gizmos for perception: sight cones, hearing radii, memory and the last-known position
   - an EQS overlay showing the scored points
+
+## 15. Engine gaps found by porting a full Godot game
+Found on 2026-12-08 by importing a large Godot 4 action RPG. These are generic engine features; the game is named only in `private/`. They are listed in the order the author recommends building them. Together they are a candidate milestone.
+1. **Runtime content creation from gameplay scripts.** Scripts can spawn entities, set components and raise signals, but cannot create new meshes, materials, lights or instanced (multi-mesh) scatter while the game runs. Procedural levels, runtime decals, generated UI and scatter all need this. This is the biggest gap.
+   - Add script commands that make transient assets (a mesh from vertex and index arrays, a material from parameters, an instance buffer).
+   - Release them with the world, never through the asset database.
+2. **Material features** (each buildable on Substrate plus the ADR-0386 shader graph):
+   - **Vertex offset** (world position offset): wind, waves, wobble. Shadows, velocity and meshlet culling bounds must follow it.
+   - **Additive and premultiplied blending**, beside Opaque, Mask and Blend.
+   - **Scene colour and scene depth reads** for translucent materials: refraction, water, outlines, soft edges.
+   - **Per-instance parameters**, set per entity without a new material.
+   - **Material domains for sky and fog volumes**, so a shader graph can drive the sky and volumetric fog.
+   - **A custom-lighting or toon shading slab**, the clean answer to Godot's `light()` functions.
+   - **An escape hatch:** a hand-written Slang material behind a checked interface.
+3. **Animation tracks that aren't bones:** clips that key any reflected property, such as visibility, material colour, emitter on and off, or a node's transform. The keys are sampled by the shared curves; M20's clip format would grow a property-track section. The importer then maps Godot value, position and rotation tracks on non-bone nodes.
+4. **Decals:** projected decals (base colour, normal, roughness, emission) with fade and sort order; blood, scorch marks and ground marks.
+5. **Billboards and 3D text:** camera-facing sprites (Sprite3D), and 3D text (Label3D) using the in-game UI's text stack.
+6. **Gamepad input:** buttons, axes, dead zones and remapping in the input map. The importer then keeps Godot's gamepad bindings, which it drops today.
+7. **An inactive state for entities:** present but neither simulated nor drawn (Godot's hidden or disabled nodes), toggled at run time.
+8. **Importer mappings:**
+   - primitive meshes placed in scenes (Box, Capsule, Quad, Sphere, Cylinder, Plane, and inline ArrayMesh)
+   - skinned meshes and AnimationPlayer / AnimationTree players wired for playback (today they're kept in provenance only)
+   - GPUParticles3D scale and alpha curves, and ring emission
+   - BBCode rich text
+   - StyleBoxFlat border blend
+9. **A converter for script-built particle systems:** effects authored as GDScript module graphs, such as an addon that compiles graphs to GPUParticles3D, translated into Sparx effects.
