@@ -54,6 +54,24 @@ impl<O> Default for PlayLog<O> {
     }
 }
 
+/// Whether one applied op is recorded (M21 21.9).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Record {
+    /// Recorded (while the log records at all).
+    Yes,
+    /// Only ordered: its maker makes it again on replay (a script's per-tick content).
+    No,
+}
+
+impl From<bool> for Record {
+    fn from(on: bool) -> Self {
+        match on {
+            true => Self::Yes,
+            false => Self::No,
+        }
+    }
+}
+
 /// A recorded op that a replay could not apply.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 #[error("play op {seq} by {actor} did not replay: {reason}")]
@@ -79,6 +97,22 @@ impl<O: Clone> PlayLog<O> {
     where
         O: PlayOp<T>,
     {
+        self.apply_as(target, actor, tick, op, Record::Yes)
+    }
+
+    /// [`apply`](Self::apply), with `record` deciding whether this op is recorded (it takes its
+    /// sequence number either way).
+    pub fn apply_as<T: ?Sized>(
+        &mut self,
+        target: &mut T,
+        actor: &Actor,
+        tick: u64,
+        op: O,
+        record: Record,
+    ) -> Result<O::Output, O::Error>
+    where
+        O: PlayOp<T>,
+    {
         let stamp = PlayStamp {
             seq: self.next,
             tick,
@@ -86,7 +120,7 @@ impl<O: Clone> PlayLog<O> {
         };
         let output = op.apply(target, &stamp)?;
         self.next += 1;
-        if self.recording {
+        if self.recording && record == Record::Yes {
             self.entries.push(PlayEntry { stamp, op });
         }
         Ok(output)
@@ -175,5 +209,12 @@ mod tests {
         log.apply(&mut target, &actor, 0, Push(1)).unwrap();
         assert!(log.entries().is_empty());
         assert_eq!(log.applied(), 1);
+        log.set_recording(true);
+        log.apply_as(&mut target, &actor, 1, Push(2), Record::No)
+            .unwrap();
+        log.apply_as(&mut target, &actor, 1, Push(3), Record::Yes)
+            .unwrap();
+        assert_eq!(log.entries().len(), 1);
+        assert_eq!(log.entries()[0].stamp.seq, 2);
     }
 }

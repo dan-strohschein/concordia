@@ -146,3 +146,100 @@ fn log_lines_go_to_the_sink() {
     drop(ctx);
     assert_eq!(lines, ["hello"]);
 }
+
+mod assets {
+    use concordia_core::transient::{TransientId, TransientKind};
+    use concordia_script_protocol::asset::{AssetCommand, AssetOp, MeshPatch, Param};
+
+    use super::*;
+    use crate::{MeshBuilder, material};
+
+    fn tri() -> MeshBuilder {
+        let mut b = MeshBuilder::new();
+        b.add_vertex([0.0; 3]);
+        b.add_vertex([1.0, 0.0, 0.0]);
+        b.add_vertex([0.0, 1.0, 0.0]);
+        b
+    }
+
+    #[test]
+    fn creates_are_named_from_the_seed_in_order_and_recorded_as_asked() {
+        let batch = Batch::default();
+        let mut sink = |_: &str| {};
+        let tick = TickContext {
+            seed: 41,
+            ..TickContext::default()
+        };
+        let mut ctx = RunCtx::new(tick, &batch, &mut sink);
+        let mesh = tri().commit(&mut ctx).unwrap();
+        let params = vec![material::albedo([1.0, 0.0, 0.0, 1.0])];
+        let mat = ctx
+            .create_material(material::DEFAULT_MATERIAL, params)
+            .unwrap();
+        assert_eq!(mesh, TransientId::scripted(TransientKind::Mesh, 41, 0));
+        assert_eq!(mat, TransientId::scripted(TransientKind::Material, 41, 1));
+        ctx.set_recording(false);
+        let patch = MeshPatch {
+            positions: vec![[0.0, 0.0, 1.0]],
+            ..MeshPatch::default()
+        };
+        ctx.patch_mesh(mesh, patch).unwrap();
+        let records: Vec<bool> = ctx
+            .finish()
+            .commands
+            .iter()
+            .map(|c| match c {
+                Command::Asset(AssetCommand { record, .. }) => *record,
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(records, [true, true, false]);
+    }
+
+    #[test]
+    fn bad_arguments_are_errors_the_module_sees_and_nothing_is_recorded() {
+        let batch = Batch::default();
+        let mut sink = |_: &str| {};
+        let mut ctx = RunCtx::new(TickContext::default(), &batch, &mut sink);
+        let mut bad = tri();
+        bad.add_index(0);
+        bad.add_index(1);
+        bad.add_index(7);
+        assert!(bad.commit(&mut ctx).unwrap_err().contains("indices[2]: 7"));
+        let mesh = tri().commit(&mut ctx).unwrap();
+        let material = TransientId::scripted(TransientKind::Material, 0, 9);
+        let wrong = ctx.patch_mesh(material, MeshPatch::default());
+        assert!(wrong.unwrap_err().contains("not a mesh"));
+        let nan = vec![Param::scalar("surface.roughness", f32::NAN)];
+        assert!(ctx.set_params(material, nan).is_err());
+        assert!(ctx.create_material("", Vec::new()).is_err());
+        let out = ctx.finish();
+        assert_eq!(out.commands.len(), 1, "only the good mesh: {out:?}");
+        // The failed create took no name: the good one is the run's first.
+        assert_eq!(mesh, TransientId::scripted(TransientKind::Mesh, 0, 0));
+    }
+
+    #[test]
+    fn the_builder_fills_streams_flips_winding_and_defers_normals() {
+        let mut b = MeshBuilder::new().clockwise();
+        b.add_vertex([0.0; 3]);
+        b.set_color([1.0, 0.0, 0.0, 1.0]);
+        b.set_normal([0.0, 1.0, 0.0]);
+        b.add_vertex([1.0, 0.0, 0.0]);
+        b.add_vertex([0.0, 0.0, 1.0]);
+        assert_eq!(b.vertex_count(), 3);
+        let arrays = b.clone().build();
+        assert_eq!(
+            arrays.indices,
+            [0, 2, 1],
+            "clockwise in, counter-clockwise out"
+        );
+        assert_eq!(arrays.colors, vec![[1.0, 0.0, 0.0, 1.0]; 3]);
+        assert_eq!(arrays.normals.len(), 3);
+        assert!(arrays.uv0.is_empty());
+        b.generate_normals();
+        assert!(b.build().normals.is_empty(), "computed by the host");
+        let op = AssetOp::CreateMesh(tri().build());
+        assert_eq!(op.check(), Ok(()));
+    }
+}

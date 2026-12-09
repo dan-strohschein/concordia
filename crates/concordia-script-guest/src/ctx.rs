@@ -18,6 +18,10 @@ pub struct RunCtx<'a> {
     log: &'a mut dyn FnMut(&str),
     out: RunOutput,
     spawns: u32,
+    /// Assets created so far (names the next one, [`TransientId::scripted`]).
+    made: u32,
+    /// Whether asset commands are recorded in the play session's log.
+    recording: bool,
 }
 
 impl std::fmt::Debug for RunCtx<'_> {
@@ -83,6 +87,8 @@ impl<'a> RunCtx<'a> {
             log,
             out: RunOutput::default(),
             spawns: 0,
+            made: 0,
+            recording: true,
         }
     }
 
@@ -216,5 +222,6 @@ impl<'a> RunCtx<'a> {
     }
 }
 
+mod assets;
 #[cfg(test)]
 mod tests;

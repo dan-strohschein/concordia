@@ -129,9 +129,109 @@ interface types {
     }
 }
 
+/// Transient assets a module makes at run time (M21 21.9, ADR-0440): meshes, material instances
+/// (Unreal's Dynamic Material Instance) and textures. Each call checks its arguments and returns
+/// at once; the change applies after the run, in plan order, to the play world's assets. A
+/// create returns the new asset's reference (`transient:<kind>/<n>`), usable at once in
+/// component values; the n-th create of a run is named from the run's seed, so a replay names it
+/// alike. `record: false` keeps the change out of the play session's log (content the module
+/// makes again on replay). Lights are entities: spawn one with a `PointLight` or `SpotLight`.
+interface assets {
+    /// A mesh's streams, flattened: 3 floats per position and normal, 4 per tangent (xyz, sign)
+    /// and linear colour, 2 per UV. Empty normals are computed; other empty streams are absent.
+    record mesh-arrays {
+        positions: list<f32>,
+        normals: list<f32>,
+        tangents: list<f32>,
+        uv0: list<f32>,
+        uv1: list<f32>,
+        colors: list<f32>,
+        /// Triangle-list indices.
+        indices: list<u32>,
+    }
+
+    /// New values for part of a mesh: the given streams from `first-vertex`, indices from
+    /// `first-index`; empty streams are left alone.
+    record mesh-patch {
+        first-vertex: u32,
+        positions: list<f32>,
+        normals: list<f32>,
+        tangents: list<f32>,
+        uv0: list<f32>,
+        uv1: list<f32>,
+        colors: list<f32>,
+        first-index: u32,
+        indices: list<u32>,
+    }
+
+    /// A material parameter's new value.
+    variant param-value {
+        /// A number.
+        scalar(f32),
+        /// 1 to 4 numbers: a vector or a linear colour.
+        vector(list<f32>),
+        /// A texture reference.
+        texture(string),
+        /// Any other field value as JSON (`alpha_mode`: `"Blend"`).
+        json(string),
+        /// Drops the override.
+        clear,
+    }
+
+    /// One override: `<node>.<field>` (`surface.base_color`) or a material field (`alpha_mode`,
+    /// `cull`, `depth_test`, `depth_write`, `unlit`).
+    record param {
+        name: string,
+        value: param-value,
+    }
+
+    /// A texture's texel format.
+    enum pixel-format {
+        rgba8-srgb,
+        rgba8-linear,
+        rgba16-float,
+        r8,
+    }
+
+    /// A single-mip texture: rows from the top, tightly packed.
+    record texture-image {
+        width: u32,
+        height: u32,
+        format: pixel-format,
+        bytes: list<u8>,
+    }
+
+    /// New texels for a rectangle of a texture, in its format.
+    record texture-patch {
+        x: u32,
+        y: u32,
+        width: u32,
+        height: u32,
+        bytes: list<u8>,
+    }
+
+    /// Makes a mesh.
+    create-mesh: func(mesh: mesh-arrays, %record: bool) -> result<string, string>;
+    /// Replaces a mesh whole.
+    replace-mesh: func(id: string, mesh: mesh-arrays, %record: bool) -> result<_, string>;
+    /// Replaces part of a mesh.
+    patch-mesh: func(id: string, patch: mesh-patch, %record: bool) -> result<_, string>;
+    /// Makes a material instance of `parent` (a material asset, built-in or transient material).
+    create-material: func(parent: string, params: list<param>, %record: bool) -> result<string, string>;
+    /// Sets or drops a material instance's parameters.
+    set-params: func(id: string, params: list<param>, %record: bool) -> result<_, string>;
+    /// Makes a texture.
+    create-texture: func(image: texture-image, %record: bool) -> result<string, string>;
+    /// Writes a rectangle of a texture.
+    patch-texture: func(id: string, patch: texture-patch, %record: bool) -> result<_, string>;
+    /// Releases an asset.
+    release: func(id: string, %record: bool) -> result<_, string>;
+}
+
 /// A gameplay module.
 world gameplay {
     import host;
+    import assets;
     use types.{module-desc, tick-context, batch, run-output};
 
     /// Declares the module's types, traits and processors.

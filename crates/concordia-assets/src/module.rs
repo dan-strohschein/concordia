@@ -123,6 +123,11 @@ impl EngineModule for AssetsModule {
         Ok(concordia_api::PlaySetup::default())
     }
 
+    /// Applies what script runs asked of the play world's transient assets (M21 21.9).
+    fn after_sim(&self, engine: &mut Engine) {
+        crate::transient::apply_queued_script_assets(engine);
+    }
+
     /// Drops the play world's transient assets, reporting those never released.
     fn stop_play(&self, _: &mut Engine, world: &mut concordia_terra::World) {
         if let Some(session) = world.remove_resource::<crate::transient::TransientSession>() {

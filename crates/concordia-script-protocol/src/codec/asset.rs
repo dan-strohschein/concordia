@@ -1,0 +1,269 @@
+//! Asset commands in the native run envelope (M21 21.9): command tag 6, then the record flag,
+//! the op's tag and its fields. Float streams are a count then little-endian bits.
+
+use concordia_core::transient::TransientId;
+
+use super::{Reader, Writer, invalid};
+use crate::ProtocolError;
+use crate::asset::{
+    AssetCommand, AssetOp, MeshArrays, MeshPatch, Param, ParamValue, PixelFormat, TextureImage,
+    TexturePatch,
+};
+
+impl Writer {
+    pub(super) fn asset(&mut self, a: &AssetCommand) {
+        self.u8(u8::from(a.record));
+        match &a.op {
+            AssetOp::CreateMesh(m) => {
+                self.u8(0);
+                self.mesh(m);
+            }
+            AssetOp::ReplaceMesh(id, m) => {
+                self.u8(1);
+                self.id(*id);
+                self.mesh(m);
+            }
+            AssetOp::PatchMesh(id, p) => {
+                self.u8(2);
+                self.id(*id);
+                self.patch(p);
+            }
+            AssetOp::CreateMaterial { parent, params } => {
+                self.u8(3);
+                self.str(parent);
+                self.params(params);
+            }
+            AssetOp::SetParams(id, params) => {
+                self.u8(4);
+                self.id(*id);
+                self.params(params);
+            }
+            AssetOp::CreateTexture(t) => {
+                self.u8(5);
+                self.u32(t.width);
+                self.u32(t.height);
+                self.u8(format_tag(t.format));
+                self.bytes(&t.bytes);
+            }
+            AssetOp::PatchTexture(id, p) => {
+                self.u8(6);
+                self.id(*id);
+                for v in [p.x, p.y, p.width, p.height] {
+                    self.u32(v);
+                }
+                self.bytes(&p.bytes);
+            }
+            AssetOp::Release(id) => {
+                self.u8(7);
+                self.id(*id);
+            }
+        }
+    }
+
+    fn id(&mut self, id: TransientId) {
+        self.str(&id.to_string());
+    }
+
+    fn floats<const N: usize>(&mut self, items: &[[f32; N]]) {
+        self.len(items.len());
+        for v in items.as_flattened() {
+            self.u32(v.to_bits());
+        }
+    }
+
+    fn indices(&mut self, items: &[u32]) {
+        self.len(items.len());
+        items.iter().for_each(|i| self.u32(*i));
+    }
+
+    fn mesh(&mut self, m: &MeshArrays) {
+        self.floats(&m.positions);
+        self.floats(&m.normals);
+        self.floats(&m.tangents);
+        self.floats(&m.uv0);
+        self.floats(&m.uv1);
+        self.floats(&m.colors);
+        self.indices(&m.indices);
+    }
+
+    fn patch(&mut self, p: &MeshPatch) {
+        self.u32(p.first_vertex);
+        self.floats(&p.positions);
+        self.floats(&p.normals);
+        self.floats(&p.tangents);
+        self.floats(&p.uv0);
+        self.floats(&p.uv1);
+        self.floats(&p.colors);
+        self.u32(p.first_index);
+        self.indices(&p.indices);
+    }
+
+    fn params(&mut self, params: &[Param]) {
+        self.len(params.len());
+        for p in params {
+            self.str(&p.name);
+            match &p.value {
+                ParamValue::Scalar(v) => {
+                    self.u8(0);
+                    self.u32(v.to_bits());
+                }
+                ParamValue::Vector(v) => {
+                    self.u8(1);
+                    self.len(v.len());
+                    v.iter().for_each(|x| self.u32(x.to_bits()));
+                }
+                ParamValue::Texture(t) => {
+                    self.u8(2);
+                    self.str(t);
+                }
+                ParamValue::Json(j) => {
+                    self.u8(3);
+                    self.str(j);
+                }
+                ParamValue::Clear => self.u8(4),
+            }
+        }
+    }
+}
+
+fn format_tag(f: PixelFormat) -> u8 {
+    match f {
+        PixelFormat::Rgba8Srgb => 0,
+        PixelFormat::Rgba8Linear => 1,
+        PixelFormat::Rgba16Float => 2,
+        PixelFormat::R8 => 3,
+    }
+}
+
+impl Reader<'_> {
+    pub(super) fn asset(&mut self) -> Result<AssetCommand, ProtocolError> {
+        let record = match self.u8()? {
+            0 => false,
+            1 => true,
+            b => return Err(invalid(format!("asset record flag {b}"))),
+        };
+        let op = match self.u8()? {
+            0 => AssetOp::CreateMesh(self.mesh()?),
+            1 => AssetOp::ReplaceMesh(self.id()?, self.mesh()?),
+            2 => AssetOp::PatchMesh(self.id()?, self.patch()?),
+            3 => AssetOp::CreateMaterial {
+                parent: self.string()?,
+                params: self.params()?,
+            },
+            4 => AssetOp::SetParams(self.id()?, self.params()?),
+            5 => AssetOp::CreateTexture(TextureImage {
+                width: self.u32()?,
+                height: self.u32()?,
+                format: self.format()?,
+                bytes: self.bytes()?,
+            }),
+            6 => AssetOp::PatchTexture(
+                self.id()?,
+                TexturePatch {
+                    x: self.u32()?,
+                    y: self.u32()?,
+                    width: self.u32()?,
+                    height: self.u32()?,
+                    bytes: self.bytes()?,
+                },
+            ),
+            7 => AssetOp::Release(self.id()?),
+            tag => return Err(invalid(format!("unknown asset op tag {tag}"))),
+        };
+        Ok(AssetCommand { op, record })
+    }
+
+    fn id(&mut self) -> Result<TransientId, ProtocolError> {
+        self.string()?
+            .parse()
+            .map_err(|e: concordia_core::transient::TransientIdError| invalid(e.to_string()))
+    }
+
+    fn format(&mut self) -> Result<PixelFormat, ProtocolError> {
+        Ok(match self.u8()? {
+            0 => PixelFormat::Rgba8Srgb,
+            1 => PixelFormat::Rgba8Linear,
+            2 => PixelFormat::Rgba16Float,
+            3 => PixelFormat::R8,
+            tag => return Err(invalid(format!("unknown pixel format {tag}"))),
+        })
+    }
+
+    /// A counted float stream; the count is checked against the bytes left.
+    fn floats<const N: usize>(&mut self) -> Result<Vec<[f32; N]>, ProtocolError> {
+        let n = self.u32()? as usize;
+        let bytes = self.take(
+            n.checked_mul(N * 4)
+                .ok_or_else(|| invalid("overflow".into()))?,
+        )?;
+        let float = |c: &[u8], i: usize| {
+            f32::from_bits(u32::from_le_bytes([c[i], c[i + 1], c[i + 2], c[i + 3]]))
+        };
+        Ok(bytes
+            .chunks_exact(N * 4)
+            .map(|c| std::array::from_fn(|i| float(c, 4 * i)))
+            .collect())
+    }
+
+    fn indices(&mut self) -> Result<Vec<u32>, ProtocolError> {
+        let n = self.u32()? as usize;
+        let bytes = self.take(n.checked_mul(4).ok_or_else(|| invalid("overflow".into()))?)?;
+        Ok(bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|b| u32::from_le_bytes(*b))
+            .collect())
+    }
+
+    fn mesh(&mut self) -> Result<MeshArrays, ProtocolError> {
+        Ok(MeshArrays {
+            positions: self.floats()?,
+            normals: self.floats()?,
+            tangents: self.floats()?,
+            uv0: self.floats()?,
+            uv1: self.floats()?,
+            colors: self.floats()?,
+            indices: self.indices()?,
+        })
+    }
+
+    fn patch(&mut self) -> Result<MeshPatch, ProtocolError> {
+        Ok(MeshPatch {
+            first_vertex: self.u32()?,
+            positions: self.floats()?,
+            normals: self.floats()?,
+            tangents: self.floats()?,
+            uv0: self.floats()?,
+            uv1: self.floats()?,
+            colors: self.floats()?,
+            first_index: self.u32()?,
+            indices: self.indices()?,
+        })
+    }
+
+    fn params(&mut self) -> Result<Vec<Param>, ProtocolError> {
+        self.list(|r| {
+            let name = r.string()?;
+            let value = match r.u8()? {
+                0 => ParamValue::Scalar(f32::from_bits(r.u32()?)),
+                1 => {
+                    let n = r.u32()? as usize;
+                    if n > 4 {
+                        return Err(invalid(format!("{n} numbers in a parameter vector")));
+                    }
+                    ParamValue::Vector(
+                        (0..n)
+                            .map(|_| r.u32().map(f32::from_bits))
+                            .collect::<Result<_, _>>()?,
+                    )
+                }
+                2 => ParamValue::Texture(r.string()?),
+                3 => ParamValue::Json(r.string()?),
+                4 => ParamValue::Clear,
+                tag => return Err(invalid(format!("unknown parameter value tag {tag}"))),
+            };
+            Ok(Param { name, value })
+        })
+    }
+}

@@ -5,8 +5,10 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use concordia_core::id::EntityId;
+use concordia_core::transient::TransientId;
 use concordia_reflect::wire::WireColumn;
 use concordia_reflect::{DynReflect, TypeInfo};
+use concordia_script_protocol::{AssetCommand, QueuedAsset};
 use concordia_terra::{
     CommandBuffer, NamedQuery, Pending, Phase, Processor, ProcessorDecl, ReflectComponent,
     SimClock, SystemCtx, View,
@@ -105,7 +107,7 @@ impl ScriptProcessor {
         self.shared.log(name, tick, report.logs);
         let output = report.result?;
         let staged = self
-            .stage(&output, ids.len())
+            .stage(&output, ids.len(), &tick_ctx)
             .map_err(ScriptFault::Protocol)?;
         self.apply(view, &ids, staged)
             .map_err(ScriptFault::Protocol)
@@ -149,7 +151,7 @@ impl ScriptProcessor {
     }
 
     /// Decodes and checks every write and command; nothing touches the world yet.
-    fn stage(&self, output: &RunOutput, rows: usize) -> Result<Staged, String> {
+    fn stage(&self, output: &RunOutput, rows: usize, tick: &TickContext) -> Result<Staged, String> {
         let mut writes: Vec<WireColumn> = Vec::with_capacity(output.writes.len());
         for column in &output.writes {
             let Some(&name) = self.writes.iter().find(|w| **w == column.name) else {
@@ -169,13 +171,18 @@ impl ScriptProcessor {
         if self.decl.phase() == Phase::Presentation && !output.commands.is_empty() {
             return Err("presentation processors can't record commands".into());
         }
-        let commands = self.stage_commands(&output.commands)?;
+        let commands = self.stage_commands(&output.commands, tick)?;
         Ok(Staged { writes, commands })
     }
 
-    fn stage_commands(&self, commands: &[Command]) -> Result<CommandBuffer, String> {
+    fn stage_commands(
+        &self,
+        commands: &[Command],
+        tick: &TickContext,
+    ) -> Result<CommandBuffer, String> {
         let mut buffer = CommandBuffer::new();
         let mut spawned: Vec<Pending> = Vec::new();
+        let mut made = 0;
         for command in commands {
             match command {
                 Command::Spawn(values) => {
@@ -209,9 +216,37 @@ impl ScriptProcessor {
                     let (ops, decoded) = self.decode(value)?;
                     buffer.signal_reflect(target, ops, decoded);
                 }
+                Command::Asset(asset) => {
+                    let queued = self.stage_asset(asset, &mut made, tick)?;
+                    buffer.world(move |world| crate::assets::enqueue(world, queued));
+                }
             }
         }
         Ok(buffer)
+    }
+
+    /// Checks an asset command and names what it creates (the run's `made`-th create).
+    fn stage_asset(
+        &self,
+        asset: &AssetCommand,
+        made: &mut u32,
+        tick: &TickContext,
+    ) -> Result<QueuedAsset, String> {
+        asset
+            .op
+            .check()
+            .map_err(|e| format!("asset command: {e}"))?;
+        let created = asset.op.creates().map(|kind| {
+            let id = TransientId::scripted(kind, tick.seed, *made);
+            *made += 1;
+            id
+        });
+        Ok(QueuedAsset {
+            actor: self.shared.actor.clone(),
+            tick: tick.tick,
+            created,
+            command: asset.clone(),
+        })
     }
 
     fn type_of(&self, name: &str) -> Result<(&'static TypeInfo, ReflectComponent), String> {

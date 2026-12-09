@@ -42,11 +42,13 @@ pub struct ApplyReport {
 }
 
 type Edit = Box<dyn FnOnce(&mut World, EntityId) -> Result<(), EcsError> + Send>;
+type WorldEdit = Box<dyn FnOnce(&mut World) + Send>;
 
 enum Op {
     Spawn,
     Despawn(Target),
     Edit(Target, Edit),
+    World(WorldEdit),
 }
 
 /// Recorded structural changes, applied in recording order.
@@ -143,6 +145,12 @@ impl CommandBuffer {
         });
     }
 
+    /// Records a change to the world itself (e.g. queueing work in a resource), applied in order
+    /// with the other commands.
+    pub fn world(&mut self, f: impl FnOnce(&mut World) + Send + 'static) {
+        self.ops.push(Op::World(Box::new(f)));
+    }
+
     /// Appends `other`'s commands after this buffer's.
     pub fn append(&mut self, other: CommandBuffer) {
         let offset = self.spawns;
@@ -154,6 +162,7 @@ impl CommandBuffer {
             Op::Spawn => Op::Spawn,
             Op::Despawn(t) => Op::Despawn(shift(t)),
             Op::Edit(t, f) => Op::Edit(shift(t), f),
+            Op::World(f) => Op::World(f),
         }));
         self.spawns += other.spawns;
     }
@@ -175,6 +184,10 @@ impl CommandBuffer {
                 }
                 Op::Despawn(t) => resolve(&spawned, t).is_some_and(|id| world.despawn(id).is_ok()),
                 Op::Edit(t, f) => resolve(&spawned, t).is_some_and(|id| f(world, id).is_ok()),
+                Op::World(f) => {
+                    f(world);
+                    true
+                }
             };
             skipped += usize::from(!ok);
         }

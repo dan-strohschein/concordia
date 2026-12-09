@@ -1,0 +1,433 @@
+//! Asset commands (M21 21.9, ADR-0440): meshes, material instances and textures a script makes
+//! at run time. A run names what it creates before anything applies
+//! ([`TransientId::scripted`]); the commands apply in plan order after the run, to the play
+//! world's transient assets. [`AssetOp::check`] is the structural check both the guest SDK (so
+//! errors reach the guest's code) and the host (which trusts no guest) run.
+
+use concordia_core::transient::{TransientId, TransientKind};
+use serde::{Deserialize, Serialize};
+
+/// The widest and tallest texture a script may make (the transient registry's limit).
+pub const MAX_TEXTURE_SIZE: u32 = 16384;
+
+/// A triangle mesh's vertex streams and indices. Empty normals are computed from the
+/// triangles; empty tangents, UVs and colours are left out (or filled with defaults).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct MeshArrays {
+    /// Positions.
+    pub positions: Vec<[f32; 3]>,
+    /// Unit normals (empty: computed).
+    pub normals: Vec<[f32; 3]>,
+    /// Tangents (xyz) with bitangent sign (w), or empty.
+    pub tangents: Vec<[f32; 4]>,
+    /// First UV set, or empty.
+    pub uv0: Vec<[f32; 2]>,
+    /// Second UV set, or empty.
+    pub uv1: Vec<[f32; 2]>,
+    /// Linear vertex colours, or empty.
+    pub colors: Vec<[f32; 4]>,
+    /// Triangle-list indices.
+    pub indices: Vec<u32>,
+}
+
+/// New values for part of a mesh: the given streams from `first_vertex`, indices from
+/// `first_index`. Empty streams are left alone.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct MeshPatch {
+    /// The first vertex the streams replace.
+    pub first_vertex: u32,
+    /// Positions.
+    pub positions: Vec<[f32; 3]>,
+    /// Normals.
+    pub normals: Vec<[f32; 3]>,
+    /// Tangents.
+    pub tangents: Vec<[f32; 4]>,
+    /// First UV set.
+    pub uv0: Vec<[f32; 2]>,
+    /// Second UV set.
+    pub uv1: Vec<[f32; 2]>,
+    /// Vertex colours.
+    pub colors: Vec<[f32; 4]>,
+    /// The first index `indices` replaces.
+    pub first_index: u32,
+    /// Indices.
+    pub indices: Vec<u32>,
+}
+
+/// A material parameter's new value.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum ParamValue {
+    /// A number (`surface.roughness`).
+    Scalar(f32),
+    /// 1 to 4 numbers: a vector or a linear colour (`surface.base_color`).
+    Vector(Vec<f32>),
+    /// A texture reference (`asset:…`, `builtin:…` or `transient:texture/…`).
+    Texture(String),
+    /// Any other field value, as JSON (`alpha_mode`: `"Blend"`).
+    Json(String),
+    /// Drops the override (the parent's value applies again).
+    Clear,
+}
+
+/// One parameter override: `<node>.<field>` or a material field (`alpha_mode`, `cull`,
+/// `depth_test`, `depth_write`, `unlit`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Param {
+    /// The parameter.
+    pub name: String,
+    /// Its value.
+    pub value: ParamValue,
+}
+
+/// A texture's texel format.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PixelFormat {
+    /// 8-bit RGBA, sRGB-encoded (colour).
+    Rgba8Srgb,
+    /// 8-bit RGBA, linear.
+    Rgba8Linear,
+    /// 16-bit float RGBA (HDR).
+    Rgba16Float,
+    /// One 8-bit linear channel.
+    R8,
+}
+
+impl PixelFormat {
+    /// Bytes per texel.
+    pub fn bytes_per_pixel(self) -> usize {
+        match self {
+            Self::Rgba8Srgb | Self::Rgba8Linear => 4,
+            Self::Rgba16Float => 8,
+            Self::R8 => 1,
+        }
+    }
+}
+
+/// A single-mip texture: rows from the top, tightly packed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TextureImage {
+    /// Width.
+    pub width: u32,
+    /// Height.
+    pub height: u32,
+    /// Texel format.
+    pub format: PixelFormat,
+    /// Texels.
+    pub bytes: Vec<u8>,
+}
+
+/// New texels for a rectangle of a texture, in its format.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TexturePatch {
+    /// Left column.
+    pub x: u32,
+    /// Top row.
+    pub y: u32,
+    /// Width.
+    pub width: u32,
+    /// Height.
+    pub height: u32,
+    /// Texels, rows from the top.
+    pub bytes: Vec<u8>,
+}
+
+/// One change to the play world's transient assets.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum AssetOp {
+    /// Make a mesh.
+    CreateMesh(MeshArrays),
+    /// Replace a mesh whole.
+    ReplaceMesh(TransientId, MeshArrays),
+    /// Replace part of a mesh.
+    PatchMesh(TransientId, MeshPatch),
+    /// Make a material instance of `parent` (a material asset, built-in or transient material).
+    CreateMaterial {
+        /// The parent material's reference.
+        parent: String,
+        /// Overrides.
+        params: Vec<Param>,
+    },
+    /// Change a material instance's overrides.
+    SetParams(TransientId, Vec<Param>),
+    /// Make a texture.
+    CreateTexture(TextureImage),
+    /// Write a rectangle of a texture.
+    PatchTexture(TransientId, TexturePatch),
+    /// Release an asset.
+    Release(TransientId),
+}
+
+/// An asset op and whether the play session records it (off for content the script makes again
+/// on replay, e.g. a mesh it rewrites every tick).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AssetCommand {
+    /// The op.
+    pub op: AssetOp,
+    /// Recorded in the session's command log (the default).
+    pub record: bool,
+}
+
+/// An asset command a run issued, waiting for the play world's asset owner to apply it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct QueuedAsset {
+    /// `script:<module>`.
+    pub actor: String,
+    /// The tick the run was in.
+    pub tick: u64,
+    /// The id a create makes ([`TransientId::scripted`]); `None` for other ops.
+    pub created: Option<TransientId>,
+    /// The command.
+    pub command: AssetCommand,
+}
+
+/// The play world's queue of script asset commands, in apply order (a world resource; the
+/// assets module drains it after the simulation advances).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct AssetQueue(pub Vec<QueuedAsset>);
+
+impl AssetQueue {
+    /// Takes every queued command, oldest first.
+    pub fn take(&mut self) -> Vec<QueuedAsset> {
+        std::mem::take(&mut self.0)
+    }
+}
+
+impl AssetOp {
+    /// The kind of asset this op creates, if it creates one.
+    pub fn creates(&self) -> Option<TransientKind> {
+        match self {
+            Self::CreateMesh(_) => Some(TransientKind::Mesh),
+            Self::CreateMaterial { .. } => Some(TransientKind::Material),
+            Self::CreateTexture(_) => Some(TransientKind::Texture),
+            _ => None,
+        }
+    }
+
+    /// Checks the op's own shape: stream lengths, indices, finite numbers, sizes and that an
+    /// existing id names the kind the op changes. What the assets hold is checked when it applies.
+    pub fn check(&self) -> Result<(), String> {
+        match self {
+            Self::CreateMesh(arrays) => arrays.check(),
+            Self::ReplaceMesh(id, arrays) => kind(*id, TransientKind::Mesh).and(arrays.check()),
+            Self::PatchMesh(id, patch) => kind(*id, TransientKind::Mesh).and(patch.check()),
+            Self::CreateMaterial { parent, params } => {
+                match parent.is_empty() {
+                    true => Err("material parent: empty reference".to_owned()),
+                    false => Ok(()),
+                }?;
+                check_params(params)
+            }
+            Self::SetParams(id, params) => {
+                kind(*id, TransientKind::Material).and(check_params(params))
+            }
+            Self::CreateTexture(image) => image.check(),
+            Self::PatchTexture(id, patch) => kind(*id, TransientKind::Texture).and(patch.check()),
+            Self::Release(_) => Ok(()),
+        }
+    }
+}
+
+fn kind(id: TransientId, expected: TransientKind) -> Result<(), String> {
+    match id.kind() == expected {
+        true => Ok(()),
+        false => Err(format!("{id} is a {}, not a {expected}", id.kind())),
+    }
+}
+
+impl MeshArrays {
+    /// Checks the streams agree with the positions, the indices make whole triangles of
+    /// existing vertices, and every number is finite.
+    pub fn check(&self) -> Result<(), String> {
+        let n = self.positions.len();
+        if n == 0 || self.indices.is_empty() || !self.indices.len().is_multiple_of(3) {
+            return Err(format!(
+                "mesh: needs vertices and whole triangles ({n} positions, {} indices)",
+                self.indices.len()
+            ));
+        }
+        for (name, len) in self.stream_lens() {
+            if len != 0 && len != n {
+                return Err(format!(
+                    "mesh {name}: {len} entries for {n} positions (give one per vertex, or none)"
+                ));
+            }
+        }
+        indices_below(&self.indices, n)?;
+        finite_streams(&self.streams(), 0)
+    }
+
+    fn stream_lens(&self) -> [(&'static str, usize); 5] {
+        [
+            ("normals", self.normals.len()),
+            ("tangents", self.tangents.len()),
+            ("uv0", self.uv0.len()),
+            ("uv1", self.uv1.len()),
+            ("colors", self.colors.len()),
+        ]
+    }
+
+    fn streams(&self) -> [(&'static str, &[f32], usize); 6] {
+        [
+            ("positions", self.positions.as_flattened(), 3),
+            ("normals", self.normals.as_flattened(), 3),
+            ("tangents", self.tangents.as_flattened(), 4),
+            ("uv0", self.uv0.as_flattened(), 2),
+            ("uv1", self.uv1.as_flattened(), 2),
+            ("colors", self.colors.as_flattened(), 4),
+        ]
+    }
+}
+
+impl MeshPatch {
+    /// Checks the given streams agree in length, something changes, and every number is finite.
+    pub fn check(&self) -> Result<(), String> {
+        let lens = [
+            ("positions", self.positions.len()),
+            ("normals", self.normals.len()),
+            ("tangents", self.tangents.len()),
+            ("uv0", self.uv0.len()),
+            ("uv1", self.uv1.len()),
+            ("colors", self.colors.len()),
+        ];
+        let mut given = lens.iter().filter(|(_, n)| *n > 0);
+        if let Some((_, count)) = given.next()
+            && let Some((name, n)) = given.find(|(_, n)| n != count)
+        {
+            return Err(format!(
+                "mesh patch {name}: {n} entries, but the other streams give {count}"
+            ));
+        }
+        if lens.iter().all(|(_, n)| *n == 0) && self.indices.is_empty() {
+            return Err("mesh patch: changes nothing".to_owned());
+        }
+        let streams = [
+            ("positions", self.positions.as_flattened(), 3),
+            ("normals", self.normals.as_flattened(), 3),
+            ("tangents", self.tangents.as_flattened(), 4),
+            ("uv0", self.uv0.as_flattened(), 2),
+            ("uv1", self.uv1.as_flattened(), 2),
+            ("colors", self.colors.as_flattened(), 4),
+        ];
+        finite_streams(&streams, self.first_vertex as usize)
+    }
+}
+
+/// Refuses an index at or past `n` vertices.
+fn indices_below(indices: &[u32], n: usize) -> Result<(), String> {
+    match indices.iter().enumerate().find(|(_, i)| **i as usize >= n) {
+        None => Ok(()),
+        Some((at, bad)) => Err(format!(
+            "mesh indices[{at}]: {bad} is past the last vertex ({n} vertices)"
+        )),
+    }
+}
+
+/// Refuses NaN and infinity in `(name, values, width)` streams (`offset`: their first vertex).
+fn finite_streams(streams: &[(&str, &[f32], usize)], offset: usize) -> Result<(), String> {
+    for &(name, values, width) in streams {
+        if let Some(i) = values.iter().position(|v| !v.is_finite()) {
+            return Err(format!(
+                "mesh {name}[{}]: NaN or infinite value",
+                offset + i / width
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn check_params(params: &[Param]) -> Result<(), String> {
+    params.iter().try_for_each(Param::check)
+}
+
+impl Param {
+    /// `name` set to `value`.
+    pub fn new(name: impl Into<String>, value: ParamValue) -> Self {
+        Self {
+            name: name.into(),
+            value,
+        }
+    }
+
+    /// A number.
+    pub fn scalar(name: impl Into<String>, value: f32) -> Self {
+        Self::new(name, ParamValue::Scalar(value))
+    }
+
+    /// A vector or linear colour (1 to 4 numbers).
+    pub fn vector(name: impl Into<String>, value: &[f32]) -> Self {
+        Self::new(name, ParamValue::Vector(value.to_vec()))
+    }
+
+    /// A texture reference.
+    pub fn texture(name: impl Into<String>, reference: impl Into<String>) -> Self {
+        Self::new(name, ParamValue::Texture(reference.into()))
+    }
+
+    /// Any field value, as JSON text.
+    pub fn json(name: impl Into<String>, json: impl Into<String>) -> Self {
+        Self::new(name, ParamValue::Json(json.into()))
+    }
+
+    /// Checks the name is given and the value is well formed (1–4 finite numbers, a reference,
+    /// non-empty JSON).
+    pub fn check(&self) -> Result<(), String> {
+        let bad = |why: &str| Err(format!("material parameter {:?}: {why}", self.name));
+        if self.name.is_empty() {
+            return bad("empty name");
+        }
+        match &self.value {
+            ParamValue::Scalar(v) if !v.is_finite() => bad("NaN or infinite value"),
+            ParamValue::Vector(v) if !(1..=4).contains(&v.len()) => {
+                bad(&format!("{} numbers; give 1 to 4", v.len()))
+            }
+            ParamValue::Vector(v) if v.iter().any(|x| !x.is_finite()) => {
+                bad("NaN or infinite value")
+            }
+            ParamValue::Texture(t) | ParamValue::Json(t) if t.is_empty() => bad("empty value"),
+            _ => Ok(()),
+        }
+    }
+}
+
+impl TextureImage {
+    /// Checks the size and that the bytes fill it exactly.
+    pub fn check(&self) -> Result<(), String> {
+        for (field, size) in [("width", self.width), ("height", self.height)] {
+            if !(1..=MAX_TEXTURE_SIZE).contains(&size) {
+                return Err(format!(
+                    "texture {field}: {size} is outside 1..={MAX_TEXTURE_SIZE}"
+                ));
+            }
+        }
+        let expected = self.width as usize * self.height as usize * self.format.bytes_per_pixel();
+        match self.bytes.len() == expected {
+            true => Ok(()),
+            false => Err(format!(
+                "texture bytes: {}×{} {:?} needs {expected} bytes, got {}",
+                self.width,
+                self.height,
+                self.format,
+                self.bytes.len()
+            )),
+        }
+    }
+}
+
+impl TexturePatch {
+    /// Checks the rectangle is non-empty and the bytes are a whole number of texels per pixel.
+    pub fn check(&self) -> Result<(), String> {
+        let pixels = self.width as usize * self.height as usize;
+        match pixels > 0 && !self.bytes.is_empty() && self.bytes.len().is_multiple_of(pixels) {
+            true => Ok(()),
+            false => Err(format!(
+                "texture patch: {}×{} with {} bytes is empty or not whole texels",
+                self.width,
+                self.height,
+                self.bytes.len()
+            )),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

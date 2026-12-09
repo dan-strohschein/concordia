@@ -16,14 +16,21 @@ pub use concordia_script_protocol::{ModuleDesc, Phase, Target, TraitDesc};
 
 mod ctx;
 mod describe;
+pub mod material;
+mod mesh;
 #[doc(hidden)]
 pub mod native;
 
 #[doc(hidden)]
 pub use concordia_script_abi as abi;
 
+pub use concordia_core::transient::{TransientId, TransientKind};
+pub use concordia_script_protocol::asset::{
+    MeshArrays, MeshPatch, Param, ParamValue, PixelFormat, TextureImage, TexturePatch,
+};
 pub use ctx::{RunCtx, run_module, value};
 pub use describe::{ProcessorBuilder, describe_type, processor};
+pub use mesh::MeshBuilder;
 
 /// Deterministic float math (libm), identical on every target.
 pub mod math {
@@ -43,6 +50,8 @@ pub trait Module {
 #[cfg(target_arch = "wasm32")]
 #[doc(hidden)]
 pub mod wasm;
+#[cfg(target_arch = "wasm32")]
+mod wasm_assets;
 
 /// Exports `$module` (a [`Module`]): on `wasm32`, as the component's `concordia:game/gameplay`
 /// world; natively, when the module crate's own `dylib` feature is on, as a native module
@@ -66,7 +75,7 @@ macro_rules! export_module {
                     $crate::wasm::bindings::concordia::game::types::RunOutput,
                     ::std::string::String,
                 > {
-                    $crate::wasm::run::<$module>(&processor, ctx, batch)
+                    $crate::wasm::run_gameplay::<$module>(&processor, ctx, batch)
                 }
             }
             $crate::wasm::bindings::export!(

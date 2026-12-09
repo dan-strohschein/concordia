@@ -35,11 +35,40 @@ pub fn describe<M: Module>() -> w::ModuleDesc {
     }
 }
 
-/// `run`, converted from and to WIT types.
+/// `run`, converted from and to WIT types, for worlds without the `assets` imports (Evolve's
+/// plugin world): a run that made asset commands fails.
 pub fn run<M: Module>(
     processor: &str,
     ctx: w::TickContext,
     batch: w::Batch,
+) -> Result<w::RunOutput, String> {
+    run_with::<M>(processor, ctx, batch, &mut |_| {
+        Err(
+            "this world has no assets imports (M21 21.9); asset commands need a gameplay module"
+                .into(),
+        )
+    })
+}
+
+/// `run` for the gameplay world: asset commands go out through its `assets` imports, in order.
+pub fn run_gameplay<M: Module>(
+    processor: &str,
+    ctx: w::TickContext,
+    batch: w::Batch,
+) -> Result<w::RunOutput, String> {
+    let seed = ctx.seed;
+    let mut made = 0;
+    run_with::<M>(processor, ctx, batch, &mut |asset| {
+        crate::wasm_assets::send(asset, seed, &mut made)
+    })
+}
+
+/// Runs `M`, sending each asset command through `asset` and returning the other commands.
+fn run_with<M: Module>(
+    processor: &str,
+    ctx: w::TickContext,
+    batch: w::Batch,
+    asset: &mut dyn FnMut(p::AssetCommand) -> Result<(), String>,
 ) -> Result<w::RunOutput, String> {
     let batch = from_batch(batch)?;
     let tick = p::TickContext {
@@ -50,9 +79,16 @@ pub fn run<M: Module>(
     };
     let mut log = |line: &str| host::log(line);
     let out = crate::run_module::<M>(processor, tick, &batch, &mut log)?;
+    let mut commands = Vec::with_capacity(out.commands.len());
+    for c in out.commands {
+        match c {
+            p::Command::Asset(a) => asset(a)?,
+            other => commands.extend(command(other)),
+        }
+    }
     Ok(w::RunOutput {
         writes: out.writes.into_iter().map(column).collect(),
-        commands: out.commands.into_iter().map(command).collect(),
+        commands,
     })
 }
 
@@ -142,13 +178,15 @@ fn target(t: p::Target) -> w::Target {
     }
 }
 
-fn command(c: p::Command) -> w::Command {
-    match c {
+/// A command as the WIT variant (asset commands cross through the `assets` imports instead).
+fn command(c: p::Command) -> Option<w::Command> {
+    Some(match c {
         p::Command::Spawn(values) => w::Command::Spawn(values.into_iter().map(value).collect()),
         p::Command::SpawnTemplate(name) => w::Command::SpawnTemplate(name),
         p::Command::Insert(t, v) => w::Command::Insert((target(t), value(v))),
         p::Command::Remove(t, name) => w::Command::Remove((target(t), name)),
         p::Command::Despawn(t) => w::Command::Despawn(target(t)),
         p::Command::Signal(t, v) => w::Command::Signal((target(t), value(v))),
-    }
+        p::Command::Asset(_) => return None,
+    })
 }

@@ -4,5 +4,108 @@
 @lang rust
 @version 0.0.0
 @purpose A run's context: the tick, the batch, a seeded RNG, the log and the output being built
+@depends [concordia-core, concordia-script-protocol]
 @aid_version 0.2
-@code_version git:843e1a68
+
+---
+
+@fn RunCtx.set_recording
+@purpose Whether this run's later asset commands are recorded in the play session's log (the default)
+@sig (mut self, on: bool) -> None
+@source_file crates/concordia-script-guest/src/ctx/assets.rs
+@source_line 17
+
+---
+
+@fn RunCtx.create_mesh
+@purpose Makes a mesh; returns its reference, usable at once in component values
+@sig (mut self, mesh: MeshArrays) -> TransientId ! str
+@calls [RunCtx.create]
+@source_file crates/concordia-script-guest/src/ctx/assets.rs
+@source_line 22
+
+---
+
+@fn RunCtx.replace_mesh
+@purpose Replaces mesh `id` whole
+@sig (mut self, id: TransientId, mesh: MeshArrays) -> None ! str
+@calls [RunCtx.change]
+@source_file crates/concordia-script-guest/src/ctx/assets.rs
+@source_line 27
+
+---
+
+@fn RunCtx.patch_mesh
+@purpose Replaces part of mesh `id`'s vertex streams or indices
+@sig (mut self, id: TransientId, patch: MeshPatch) -> None ! str
+@calls [RunCtx.change]
+@source_file crates/concordia-script-guest/src/ctx/assets.rs
+@source_line 32
+
+---
+
+@fn RunCtx.create_material
+@purpose Makes a material instance (Unreal's Dynamic Material Instance) of `parent`: a material asset, a built-in or another...
+@sig (mut self, parent: str, params: [Param]) -> TransientId ! str
+@calls [RunCtx.create]
+@source_file crates/concordia-script-guest/src/ctx/assets.rs
+@source_line 38
+
+---
+
+@fn RunCtx.set_params
+@purpose Sets (or, with `ParamValue::Clear`, drops) material instance `id`'s parameters
+@sig (mut self, id: TransientId, params: [Param]) -> None ! str
+@calls [RunCtx.change]
+@source_file crates/concordia-script-guest/src/ctx/assets.rs
+@source_line 50
+
+---
+
+@fn RunCtx.create_texture
+@purpose Makes a single-mip texture
+@sig (mut self, image: TextureImage) -> TransientId ! str
+@calls [RunCtx.create]
+@source_file crates/concordia-script-guest/src/ctx/assets.rs
+@source_line 55
+
+---
+
+@fn RunCtx.patch_texture
+@purpose Writes a rectangle of texture `id`
+@sig (mut self, id: TransientId, patch: TexturePatch) -> None ! str
+@calls [RunCtx.change]
+@source_file crates/concordia-script-guest/src/ctx/assets.rs
+@source_line 60
+
+---
+
+@fn RunCtx.release
+@purpose Releases asset `id` (stop referencing it first)
+@sig (mut self, id: TransientId) -> None ! str
+@calls [RunCtx.change]
+@source_file crates/concordia-script-guest/src/ctx/assets.rs
+@source_line 65
+
+---
+
+@fn RunCtx.create
+@sig (mut self, op: AssetOp) -> TransientId ! str
+@calls [concordia-script-protocol.AssetOp.creates, concordia-script-protocol.AssetOp.check, concordia-core.TransientId.scripted, RunCtx.push_asset]
+@source_file crates/concordia-script-guest/src/ctx/assets.rs
+@source_line 69
+
+---
+
+@fn RunCtx.change
+@sig (mut self, op: AssetOp) -> None ! str
+@calls [concordia-script-protocol.AssetOp.check, RunCtx.push_asset]
+@source_file crates/concordia-script-guest/src/ctx/assets.rs
+@source_line 78
+
+---
+
+@fn RunCtx.push_asset
+@sig (mut self, op: AssetOp) -> None
+@source_file crates/concordia-script-guest/src/ctx/assets.rs
+@source_line 84

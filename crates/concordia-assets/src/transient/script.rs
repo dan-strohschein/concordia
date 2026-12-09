@@ -1,0 +1,180 @@
+//! Script asset commands (M21 21.9, ADR-0440): the play world's queue of what script runs asked
+//! for, applied in order through [`TransientSession::apply_as`] (the one path every transient
+//! change takes), each as its script's actor, at its tick, recorded unless the script said not.
+
+use std::collections::BTreeMap;
+
+use concordia_command::Actor;
+use concordia_script_protocol::asset::{
+    AssetOp, MeshArrays, MeshPatch, Param, ParamValue, PixelFormat, TextureImage, TexturePatch,
+};
+use concordia_script_protocol::{AssetQueue, QueuedAsset};
+use concordia_terra::World;
+use serde_json::Value;
+
+use super::mesh::MeshRange;
+use super::texture::TextureRegion;
+use super::{
+    MaterialInstance, MeshStreams, TransientAsset, TransientError, TransientOp, TransientSession,
+    TransientUpdate,
+};
+use crate::data::{TextureData, TextureFormat};
+use crate::source::AssetSource;
+
+/// A queued script asset command the assets refused (nothing changed for it).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScriptAssetRefusal {
+    /// `script:<module>`.
+    pub actor: String,
+    /// The tick its run was in.
+    pub tick: u64,
+    /// Why.
+    pub error: String,
+}
+
+/// Applies the world's queued script asset commands, oldest first, reading non-transient
+/// parent materials from `parents`; returns (and logs) the ones refused. Does nothing without
+/// a transient session (not a play world).
+pub fn apply_script_assets(
+    world: &mut World,
+    parents: &mut dyn AssetSource,
+) -> Vec<ScriptAssetRefusal> {
+    let Some(queued) = world.resource_mut::<AssetQueue>().map(AssetQueue::take) else {
+        return Vec::new();
+    };
+    let Some(session) = world.resource_mut::<TransientSession>() else {
+        return Vec::new();
+    };
+    queued
+        .into_iter()
+        .filter_map(|q| apply_one(session, q, parents).err())
+        .inspect(|r| {
+            tracing::warn!(target: "concordia::assets", actor = %r.actor, tick = r.tick, error = %r.error, "script asset command refused");
+        })
+        .collect()
+}
+
+fn apply_one(
+    session: &mut TransientSession,
+    queued: QueuedAsset,
+    parents: &mut dyn AssetSource,
+) -> Result<(), ScriptAssetRefusal> {
+    let refuse = |error: String| ScriptAssetRefusal {
+        actor: queued.actor.clone(),
+        tick: queued.tick,
+        error,
+    };
+    let actor: Actor = queued
+        .actor
+        .parse()
+        .map_err(|e: concordia_command::ActorError| refuse(e.to_string()))?;
+    let record = queued.command.record.into();
+    let op = transient_op(queued.command.op, queued.created).map_err(|e| refuse(e.to_string()))?;
+    session
+        .apply_as(op, &actor, queued.tick, parents, record)
+        .map(drop)
+        .map_err(|e| refuse(e.to_string()))
+}
+
+/// The transient op for a script's asset op (`created`: the id a create was named).
+fn transient_op(
+    op: AssetOp,
+    created: Option<concordia_core::transient::TransientId>,
+) -> Result<TransientOp, TransientError> {
+    let create = |asset| match created {
+        Some(id) => Ok(TransientOp::CreateNamed { id, asset }),
+        None => Err(TransientError::material("id", "a create without a name")),
+    };
+    let update = |id, update| Ok(TransientOp::Update { id, update });
+    match op {
+        AssetOp::CreateMesh(m) => create(TransientAsset::Mesh(streams(m).into_mesh())),
+        AssetOp::ReplaceMesh(id, m) => update(id, TransientUpdate::Mesh(streams(m).into_mesh())),
+        AssetOp::PatchMesh(id, p) => update(id, TransientUpdate::MeshRange(range(p))),
+        AssetOp::CreateMaterial { parent, params } => {
+            let parent = parent.parse().map_err(|e: crate::AssetError| {
+                TransientError::material("parent", e.to_string())
+            })?;
+            let parameters = overrides(params, false)?;
+            create(TransientAsset::Material(MaterialInstance {
+                parent,
+                parameters,
+            }))
+        }
+        AssetOp::SetParams(id, params) => {
+            update(id, TransientUpdate::Material(overrides(params, true)?))
+        }
+        AssetOp::CreateTexture(t) => create(TransientAsset::Texture(texture(t))),
+        AssetOp::PatchTexture(id, p) => update(id, TransientUpdate::TextureRegion(region(p))),
+        AssetOp::Release(id) => Ok(TransientOp::Release { id }),
+    }
+}
+
+/// The API's mesh streams (missing normals, tangents and UVs are filled the same way).
+fn streams(m: MeshArrays) -> MeshStreams {
+    MeshStreams {
+        positions: m.positions,
+        normals: m.normals,
+        tangents: m.tangents,
+        uv0: m.uv0,
+        uv1: m.uv1,
+        colors: m.colors,
+        indices: m.indices,
+    }
+}
+
+fn range(p: MeshPatch) -> MeshRange {
+    MeshRange {
+        first_vertex: p.first_vertex,
+        positions: p.positions,
+        normals: p.normals,
+        tangents: p.tangents,
+        uv0: p.uv0,
+        uv1: p.uv1,
+        colors: p.colors,
+        first_index: p.first_index,
+        indices: p.indices,
+    }
+}
+
+/// Parameters as overrides; `Clear` is a `null` (removes one) in an update, and nothing in a
+/// create.
+fn overrides(params: Vec<Param>, update: bool) -> Result<BTreeMap<String, Value>, TransientError> {
+    let mut out = BTreeMap::new();
+    for Param { name, value } in params {
+        let json = match value {
+            ParamValue::Scalar(v) => Value::from(v),
+            ParamValue::Vector(v) => Value::from(v),
+            ParamValue::Texture(t) => Value::String(t),
+            ParamValue::Json(text) => serde_json::from_str(&text)
+                .map_err(|e| TransientError::material(name.clone(), format!("not JSON: {e}")))?,
+            ParamValue::Clear if update => Value::Null,
+            ParamValue::Clear => continue,
+        };
+        out.insert(name, json);
+    }
+    Ok(out)
+}
+
+fn texture(t: TextureImage) -> TextureData {
+    TextureData {
+        width: t.width,
+        height: t.height,
+        format: match t.format {
+            PixelFormat::Rgba8Srgb => TextureFormat::Rgba8Srgb,
+            PixelFormat::Rgba8Linear => TextureFormat::Rgba8Linear,
+            PixelFormat::Rgba16Float => TextureFormat::Rgba16Float,
+            PixelFormat::R8 => TextureFormat::R8,
+        },
+        mips: vec![t.bytes],
+    }
+}
+
+fn region(p: TexturePatch) -> TextureRegion {
+    TextureRegion {
+        x: p.x,
+        y: p.y,
+        width: p.width,
+        height: p.height,
+        bytes: p.bytes,
+    }
+}

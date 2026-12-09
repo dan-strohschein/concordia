@@ -10,6 +10,7 @@
 //! - **Stateless:** every run instantiates a fresh instance from a pre-linked `InstancePre`
 //!   (pooling allocator), so guest statics never outlive a run.
 
+mod assets;
 mod backend;
 mod config;
 mod convert;

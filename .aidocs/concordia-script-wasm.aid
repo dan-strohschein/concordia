@@ -14,7 +14,7 @@
 @type str
 @value "51.0.1"
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 23
+@source_line 24
 
 ---
 
@@ -23,7 +23,7 @@
 @type bytes
 @value b"concordia-script-wasm/component/v1"
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 26
+@source_line 27
 
 ---
 
@@ -33,6 +33,53 @@
 @value 64 << 10
 @source_file crates/concordia-script-wasm/src/wasi.rs
 @source_line 12
+
+---
+
+@type RunAssets
+@kind struct
+@purpose One run's asset commands, in call order, and how many assets it created
+@fields
+  seed: u64 — The run's seed (names its creates)
+  made: u32 — Creates so far
+  commands: [Command] — The commands, as protocol commands
+@methods new, push, create, change
+@implements [Debug, Default]
+@source_file crates/concordia-script-wasm/src/assets.rs
+@source_line 16
+
+---
+
+@fn RunAssets.new
+@purpose A run seeded `seed`
+@sig (seed: u64) -> RunAssets
+@source_file crates/concordia-script-wasm/src/assets.rs
+@source_line 27
+
+---
+
+@fn RunAssets.push
+@purpose Checks and keeps `op`; a create returns its new id
+@sig (mut self, op: AssetOp, record: bool) -> TransientId? ! str
+@calls [concordia-script-protocol.AssetOp.check, concordia-script-protocol.AssetOp.creates, concordia-core.TransientId.scripted]
+@source_file crates/concordia-script-wasm/src/assets.rs
+@source_line 35
+
+---
+
+@fn RunAssets.create
+@sig (mut self, op: Result[AssetOp, str], record: bool) -> str ! str
+@calls [RunAssets.push]
+@source_file crates/concordia-script-wasm/src/assets.rs
+@source_line 47
+
+---
+
+@fn RunAssets.change
+@sig (mut self, op: Result[AssetOp, str], record: bool) -> None ! str
+@calls [RunAssets.push]
+@source_file crates/concordia-script-wasm/src/assets.rs
+@source_line 54
 
 ---
 
@@ -47,7 +94,7 @@
 @methods fmt, new, with_cache, cache_key, load_wasm, engine, config, component, name, load, load_plugin, link_plugin
 @implements [Debug, ScriptBackend]
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 29
+@source_line 30
 
 ---
 
@@ -55,7 +102,7 @@
 @sig (self, f: Formatter) -> None ! fmt.Error
 @trait_impl Debug
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 37
+@source_line 38
 
 ---
 
@@ -64,7 +111,7 @@
 @sig (config: WasmConfig) -> WasmBackend ! ScriptError
 @calls [engine_config]
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 85
+@source_line 86
 
 ---
 
@@ -72,7 +119,7 @@
 @purpose Caches precompiled components in `ddc`
 @sig (self, ddc: Ddc) -> WasmBackend
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 106
+@source_line 107
 
 ---
 
@@ -81,7 +128,7 @@
 @sig (self, wasm: bytes) -> DdcKey
 @calls [concordia-core.DdcKey.of]
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 113
+@source_line 114
 
 ---
 
@@ -90,7 +137,7 @@
 @sig (self, wasm: bytes) -> Arc[WasmModule] ! ScriptError
 @calls [WasmBackend.component]
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 123
+@source_line 124
 
 ---
 
@@ -98,7 +145,7 @@
 @purpose The Wasmtime engine (shared by gameplay modules and plugins)
 @sig (self) -> Engine
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 145
+@source_line 146
 
 ---
 
@@ -106,7 +153,7 @@
 @purpose The guard settings
 @sig (self) -> WasmConfig
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 150
+@source_line 151
 
 ---
 
@@ -115,7 +162,7 @@
 @sig (self, wasm: bytes) -> (Component, bool) ! ScriptError
 @calls [WasmBackend.cache_key, concordia-core.Ddc.get, concordia-core.Ddc.put]
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 155
+@source_line 156
 
 ---
 
@@ -123,7 +170,7 @@
 @sig (self) -> str
 @trait_impl ScriptBackend
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 181
+@source_line 182
 
 ---
 
@@ -132,7 +179,7 @@
 @calls [WasmBackend.name, WasmBackend.load_wasm]
 @trait_impl ScriptBackend
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 185
+@source_line 186
 
 ---
 
@@ -144,7 +191,7 @@
 @methods finish, write
 @implements [Hasher]
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 46
+@source_line 47
 
 ---
 
@@ -152,7 +199,7 @@
 @sig (self) -> u64
 @trait_impl Hasher
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 49
+@source_line 50
 
 ---
 
@@ -160,22 +207,103 @@
 @sig (mut self, bytes: bytes) -> None
 @trait_impl Hasher
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 55
+@source_line 56
 
 ---
 
 @type RunState
 @kind struct
-@purpose One run's store data: virtual WASI and the log
+@purpose One run's store data: virtual WASI, the log and the asset commands
 @fields
   wasi: RunWasi
   table: ResourceTable
   logs: [str]
   calls_out: Arc[AtomicU64]
-@methods ctx, log
-@implements [WasiView, Host]
+  assets: RunAssets
+@methods create_mesh, replace_mesh, patch_mesh, create_material, set_params, create_texture, patch_texture, release, count_out, ctx, log
+@implements [Host, WasiView]
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 202
+@source_line 203
+
+---
+
+@fn RunState.create_mesh
+@sig (mut self, mesh: MeshArrays, record: bool) -> str ! str
+@calls [RunState.count_out, RunAssets.create, mesh_arrays]
+@trait_impl Host
+@source_file crates/concordia-script-wasm/src/assets.rs
+@source_line 60
+
+---
+
+@fn RunState.replace_mesh
+@sig (mut self, id: str, mesh: MeshArrays, record: bool) -> None ! str
+@calls [RunState.count_out, transient, mesh_arrays, RunAssets.change]
+@trait_impl Host
+@source_file crates/concordia-script-wasm/src/assets.rs
+@source_line 65
+
+---
+
+@fn RunState.patch_mesh
+@sig (mut self, id: str, patch: MeshPatch, record: bool) -> None ! str
+@calls [RunState.count_out, transient, mesh_patch, RunAssets.change]
+@trait_impl Host
+@source_file crates/concordia-script-wasm/src/assets.rs
+@source_line 76
+
+---
+
+@fn RunState.create_material
+@sig (mut self, parent: str, params: [Param], record: bool) -> str ! str
+@calls [RunState.count_out, RunAssets.create]
+@trait_impl Host
+@source_file crates/concordia-script-wasm/src/assets.rs
+@source_line 82
+
+---
+
+@fn RunState.set_params
+@sig (mut self, id: str, params: [Param], record: bool) -> None ! str
+@calls [RunState.count_out, transient, RunAssets.change]
+@trait_impl Host
+@source_file crates/concordia-script-wasm/src/assets.rs
+@source_line 94
+
+---
+
+@fn RunState.create_texture
+@sig (mut self, image: TextureImage, record: bool) -> str ! str
+@calls [RunState.count_out, format, RunAssets.create]
+@trait_impl Host
+@source_file crates/concordia-script-wasm/src/assets.rs
+@source_line 101
+
+---
+
+@fn RunState.patch_texture
+@sig (mut self, id: str, patch: TexturePatch, record: bool) -> None ! str
+@calls [RunState.count_out, transient, RunAssets.change]
+@trait_impl Host
+@source_file crates/concordia-script-wasm/src/assets.rs
+@source_line 112
+
+---
+
+@fn RunState.release
+@sig (mut self, id: str, record: bool) -> None ! str
+@calls [RunState.count_out, RunAssets.change, transient]
+@trait_impl Host
+@source_file crates/concordia-script-wasm/src/assets.rs
+@source_line 130
+
+---
+
+@fn RunState.count_out
+@purpose Counts one call out of the guest
+@sig (self) -> None
+@source_file crates/concordia-script-wasm/src/backend.rs
+@source_line 213
 
 ---
 
@@ -183,15 +311,16 @@
 @sig (mut self) -> WasiCtxView
 @trait_impl WasiView
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 210
+@source_line 219
 
 ---
 
 @fn RunState.log
 @sig (mut self, message: str) -> None
+@calls [RunState.count_out]
 @trait_impl Host
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 219
+@source_line 228
 
 ---
 
@@ -208,7 +337,7 @@
 @methods from_cache, store, fault, describe, run, stats
 @implements [ScriptModule]
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 228
+@source_line 237
 
 ---
 
@@ -216,16 +345,16 @@
 @purpose True if the precompiled component came from the DDC
 @sig (self) -> bool
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 239
+@source_line 248
 
 ---
 
 @fn WasmModule.store
 @purpose A fresh store for one call, fueled for `rows` rows
 @sig (self, time: f64, seed: u64, rows: usize) -> Store[RunState] ! ScriptFault
-@calls [RunWasi.new, Fuel.budget]
+@calls [RunWasi.new, RunAssets.new, Fuel.budget]
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 244
+@source_line 253
 
 ---
 
@@ -233,7 +362,7 @@
 @purpose The fault a failed call becomes (deterministic: the trap kind, never a backtrace)
 @sig (self, error: wasmtime.Error) -> ScriptFault
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 261
+@source_line 271
 
 ---
 
@@ -242,7 +371,7 @@
 @calls [WasmModule.store, WasmModule.fault, module_desc]
 @trait_impl ScriptModule
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 273
+@source_line 283
 
 ---
 
@@ -251,7 +380,7 @@
 @calls [WasmModule.store, tick, batch, run_output, WasmModule.fault]
 @trait_impl ScriptModule
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 284
+@source_line 294
 
 ---
 
@@ -259,7 +388,7 @@
 @sig (self) -> ModuleStats
 @trait_impl ScriptModule
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 315
+@source_line 326
 
 ---
 
@@ -368,7 +497,7 @@
   stderr: MemoryOutputPipe
 @methods new, sandboxed, lines
 @source_file crates/concordia-script-wasm/src/wasi.rs
-@source_line 78
+@source_line 82
 
 ---
 
@@ -377,7 +506,7 @@
 @sig (time: f64, seed: u64) -> RunWasi
 @calls [closed]
 @source_file crates/concordia-script-wasm/src/wasi.rs
-@source_line 86
+@source_line 90
 
 ---
 
@@ -386,7 +515,7 @@
 @sig (time: f64, seed: u64, preopens: [Preopen]) -> RunWasi ! str
 @calls [closed]
 @source_file crates/concordia-script-wasm/src/wasi.rs
-@source_line 96
+@source_line 100
 
 ---
 
@@ -394,7 +523,53 @@
 @purpose Captured output as log lines: stdout, then stderr
 @sig (self) -> [str]
 @source_file crates/concordia-script-wasm/src/wasi.rs
-@source_line 111
+@source_line 115
+
+---
+
+@fn transient
+@sig (text: str) -> TransientId ! str
+@source_file crates/concordia-script-wasm/src/assets.rs
+@source_line 136
+
+---
+
+@fn items
+@purpose `values` as `N`-float items, named `name` in errors
+@sig [const N: usize](values: [f32], name: str) -> [[f32; N]] ! str
+@source_file crates/concordia-script-wasm/src/assets.rs
+@source_line 141
+
+---
+
+@fn mesh_arrays
+@sig (m: MeshArrays) -> MeshArrays ! str
+@calls [items]
+@source_file crates/concordia-script-wasm/src/assets.rs
+@source_line 152
+
+---
+
+@fn mesh_patch
+@sig (p: MeshPatch) -> MeshPatch ! str
+@calls [items]
+@source_file crates/concordia-script-wasm/src/assets.rs
+@source_line 164
+
+---
+
+@fn param
+@sig (p: Param) -> Param
+@calls [concordia-script-protocol.Param.new]
+@source_file crates/concordia-script-wasm/src/assets.rs
+@source_line 178
+
+---
+
+@fn format
+@sig (f: PixelFormat) -> PixelFormat
+@source_file crates/concordia-script-wasm/src/assets.rs
+@source_line 189
 
 ---
 
@@ -402,7 +577,7 @@
 @purpose The engine configuration: AOT Cranelift, deterministic, metered, pooled
 @sig (config: WasmConfig) -> Config
 @source_file crates/concordia-script-wasm/src/backend.rs
-@source_line 63
+@source_line 64
 
 ---
 
@@ -454,24 +629,24 @@
 ---
 
 @fn run_output
-@purpose A run's output from the guest
-@sig (o: RunOutput) -> RunOutput ! str
+@purpose A run's output from the guest, with the asset commands its `assets` calls made (after its own commands; they apply...
+@sig (o: RunOutput, assets: [Command]) -> RunOutput ! str
 @source_file crates/concordia-script-wasm/src/convert.rs
-@source_line 94
+@source_line 95
 
 ---
 
 @fn value
 @sig (v: Value) -> Value
 @source_file crates/concordia-script-wasm/src/convert.rs
-@source_line 112
+@source_line 114
 
 ---
 
 @fn target
 @sig (t: Target) -> Target ! str
 @source_file crates/concordia-script-wasm/src/convert.rs
-@source_line 119
+@source_line 121
 
 ---
 
@@ -479,7 +654,7 @@
 @sig (c: Command) -> Command ! str
 @calls [target, value]
 @source_file crates/concordia-script-wasm/src/convert.rs
-@source_line 131
+@source_line 133
 
 ---
 

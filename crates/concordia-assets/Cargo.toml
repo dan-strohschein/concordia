@@ -24,6 +24,7 @@ concordia-graph.workspace = true
 concordia-material-graph.workspace = true
 concordia-reflect.workspace = true
 concordia-scene.workspace = true
+concordia-script-protocol.workspace = true
 concordia-terra.workspace = true
 concordia-uv-metrics.workspace = true
 ignore = "0.4.34"

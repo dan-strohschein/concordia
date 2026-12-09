@@ -751,6 +751,7 @@ dependencies = [
  "concordia-assets",
  "concordia-audio",
  "concordia-cloth",
+ "concordia-command",
  "concordia-core",
  "concordia-destruction",
  "concordia-evolve",
@@ -831,6 +832,7 @@ dependencies = [
  "concordia-material-graph",
  "concordia-reflect",
  "concordia-scene",
+ "concordia-script-protocol",
  "concordia-terra",
  "concordia-uv-metrics",
  "half",
@@ -2169,6 +2171,7 @@ dependencies = [
  "concordia-anim",
  "concordia-api",
  "concordia-assert",
+ "concordia-assets",
  "concordia-audio",
  "concordia-command",
  "concordia-core",
@@ -2181,6 +2184,7 @@ dependencies = [
  "concordia-nav",
  "concordia-physics",
  "concordia-reflect",
+ "concordia-render-types",
  "concordia-replay",
  "concordia-scene",
  "concordia-translate-harness",
@@ -5118,6 +5122,16 @@ dependencies = [
  "tokio",
  "tracing",
  "windows",
+]
+
+[[package]]
+name = "procgen-guest"
+version = "0.0.0"
+dependencies = [
+ "concordia-core",
+ "concordia-reflect",
+ "concordia-script-guest",
+ "serde",
 ]
 
 [[package]]

@@ -372,10 +372,7 @@ fn apply(
         )
     })?;
     let mut builtins = Builtin;
-    let parents: &mut dyn AssetSource = match db {
-        Some(db) => db,
-        None => &mut builtins,
-    };
+    let parents = parents(db, &mut builtins);
     let what = op_name(&op);
     let id = session
         .apply(op, &actor, tick, parents)
@@ -385,9 +382,29 @@ fn apply(
     Ok((id, generation))
 }
 
+/// Applies the play world's queued script asset commands (M21 21.9), oldest first, reading
+/// parent materials from the asset database; returns the refused ones. Called after the
+/// simulation advances (`AssetsModule::after_sim`).
+pub fn apply_queued_script_assets(engine: &mut Engine) -> Vec<super::ScriptAssetRefusal> {
+    let (db, world) = engine.state_and_play_mut::<AssetDb>();
+    let Some(world) = world else {
+        return Vec::new();
+    };
+    let mut builtins = Builtin;
+    super::apply_script_assets(world, parents(db, &mut builtins))
+}
+
+/// Where non-transient parents are read: the asset database, or the built-ins without one.
+fn parents<'a>(db: Option<&'a mut AssetDb>, builtins: &'a mut Builtin) -> &'a mut dyn AssetSource {
+    match db {
+        Some(db) => db,
+        None => builtins,
+    }
+}
+
 fn op_name(op: &TransientOp) -> &'static str {
     match op {
-        TransientOp::Create(_) => "created",
+        TransientOp::Create(_) | TransientOp::CreateNamed { .. } => "created",
         TransientOp::Update { .. } => "updated",
         TransientOp::Release { .. } => "released",
     }
@@ -402,7 +419,9 @@ pub(crate) fn api_error(e: TransientError) -> ApiError {
                 .at("/reference")
                 .suggest(["asset.transient_list lists the live transient assets".to_owned()])
         }
-        TransientError::NotTransient(_) => ApiError::new(ApiErrorKind::InvalidParams, message),
+        TransientError::NotTransient(_) | TransientError::BadName(..) => {
+            ApiError::new(ApiErrorKind::InvalidParams, message)
+        }
         TransientError::Mesh { field, .. }
         | TransientError::Texture { field, .. }
         | TransientError::Material { field, .. } => {

@@ -24,6 +24,7 @@ mod opaque;
 mod player;
 mod plugins;
 mod prefab;
+mod procgen_guest;
 mod project;
 mod replay_ab;
 mod rig;

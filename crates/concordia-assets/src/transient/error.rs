@@ -45,6 +45,9 @@ pub enum TransientError {
         /// Why.
         reason: String,
     },
+    /// A script run's name for a new asset can't be used.
+    #[error("{0} can't name a new transient asset: {1}")]
+    BadName(TransientId, String),
     /// The session has made too many transient assets.
     #[error("the play session ran out of transient ids")]
     Exhausted,

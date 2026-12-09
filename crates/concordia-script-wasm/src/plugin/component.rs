@@ -253,7 +253,9 @@ impl ScriptModule for PluginComponent {
             }),
         };
         let result = match called {
-            Ok(Ok(output)) => convert::run_output(output).map_err(ScriptFault::Protocol),
+            Ok(Ok(output)) => {
+                convert::run_output(output, Vec::new()).map_err(ScriptFault::Protocol)
+            }
             Ok(Err(message)) => Err(ScriptFault::Returned(message)),
             Err(e) => Err(match e.downcast_ref::<Trap>() {
                 Some(Trap::OutOfFuel) => ScriptFault::OutOfFuel(OUT_OF_FUEL.into()),

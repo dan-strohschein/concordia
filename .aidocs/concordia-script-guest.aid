@@ -4,8 +4,17 @@
 @lang rust
 @version 0.0.0
 @purpose The guest SDK for Concordia gameplay modules (ADR-0062)
-@depends [concordia-core, concordia-reflect, concordia-reflect/wire, concordia-script-abi, concordia-script-protocol]
+@depends [concordia-core, concordia-reflect, concordia-reflect/wire, concordia-script-abi, concordia-script-guest/ctx, concordia-script-protocol]
 @aid_version 0.2
+
+---
+
+@const DEFAULT_MATERIAL
+@purpose The default material, the parent of a StandardMaterial3D-like instance
+@type str
+@value "builtin:material/default"
+@source_file crates/concordia-script-guest/src/material.rs
+@source_line 8
 
 ---
 
@@ -19,7 +28,9 @@
   log: dyn fn(str) -> None
   out: RunOutput
   spawns: u32
-@methods fmt, new, tick, dt, time, rng, ids, read, write, signals, spawn, spawn_template, next_pending, insert, remove, despawn, signal, log, finish
+  made: u32 — Assets created so far (names the next one, [`TransientId::scripted`])
+  recording: bool — Whether asset commands are recorded in the play session's log
+@methods set_recording, create_mesh, replace_mesh, patch_mesh, create_material, set_params, create_texture, patch_texture, release, create, change, push_asset, fmt, new, tick, dt, time, rng, ids, read, write, signals, spawn, spawn_template, next_pending, insert, remove, despawn, signal, log, finish
 @implements [Debug]
 @source_file crates/concordia-script-guest/src/ctx.rs
 @source_line 14
@@ -30,7 +41,7 @@
 @sig (self, f: Formatter) -> None ! fmt.Error
 @trait_impl Debug
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 24
+@source_line 28
 
 ---
 
@@ -39,7 +50,7 @@
 @sig (tick: TickContext, batch: Batch, log: dyn fn(str) -> None) -> RunCtx
 @calls [concordia-core.SimRng.new]
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 78
+@source_line 82
 
 ---
 
@@ -47,7 +58,7 @@
 @purpose The tick being simulated
 @sig (self) -> u64
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 90
+@source_line 96
 
 ---
 
@@ -55,7 +66,7 @@
 @purpose Simulated seconds this tick
 @sig (self) -> f32
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 95
+@source_line 101
 
 ---
 
@@ -63,7 +74,7 @@
 @purpose Simulated seconds since play started
 @sig (self) -> f64
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 100
+@source_line 106
 
 ---
 
@@ -71,7 +82,7 @@
 @purpose This processor's random stream for this tick (seeded by the engine)
 @sig (mut self) -> SimRng
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 105
+@source_line 111
 
 ---
 
@@ -79,7 +90,7 @@
 @purpose The matched entities; row `i` of every column belongs to `ids()[i]`
 @sig (self) -> [EntityId]
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 110
+@source_line 116
 
 ---
 
@@ -88,7 +99,7 @@
 @sig [T: Reflect + DeserializeOwned](self) -> [T] ! str
 @calls [concordia-reflect.Reflect.type_info, concordia-script-protocol.Batch.column, decode]
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 115
+@source_line 121
 
 ---
 
@@ -97,7 +108,7 @@
 @sig [T: Reflect + Serialize](mut self, values: [T]) -> None ! str
 @calls [concordia-reflect.Reflect.type_info, encode]
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 125
+@source_line 131
 
 ---
 
@@ -106,7 +117,7 @@
 @sig [T: Reflect + DeserializeOwned](self) -> [(EntityId, T)] ! str
 @calls [concordia-reflect.Reflect.type_info, concordia-script-protocol.Batch.signal, decode]
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 146
+@source_line 152
 
 ---
 
@@ -115,7 +126,7 @@
 @sig (mut self, components: [Value]) -> Target
 @calls [RunCtx.next_pending]
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 156
+@source_line 162
 
 ---
 
@@ -124,14 +135,14 @@
 @sig (mut self, name: str) -> Target
 @calls [RunCtx.next_pending]
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 162
+@source_line 168
 
 ---
 
 @fn RunCtx.next_pending
 @sig (mut self) -> Target
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 169
+@source_line 175
 
 ---
 
@@ -140,7 +151,7 @@
 @sig [T: Reflect + Serialize](mut self, target: impl Into[Target], component: T) -> None ! str
 @calls [ctx::value]
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 176
+@source_line 182
 
 ---
 
@@ -149,7 +160,7 @@
 @sig [T: Reflect](mut self, target: impl Into[Target]) -> None
 @calls [concordia-reflect.Reflect.type_info]
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 187
+@source_line 193
 
 ---
 
@@ -157,7 +168,7 @@
 @purpose Despawns `target`
 @sig (mut self, target: impl Into[Target]) -> None
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 193
+@source_line 199
 
 ---
 
@@ -166,7 +177,7 @@
 @sig [T: Reflect + Serialize](mut self, target: impl Into[Target], signal: T) -> None ! str
 @calls [ctx::value]
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 198
+@source_line 204
 
 ---
 
@@ -174,7 +185,7 @@
 @purpose Logs a line, attributed to the module
 @sig (mut self, message: str) -> None
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 209
+@source_line 215
 
 ---
 
@@ -182,7 +193,7 @@
 @purpose The run's output
 @sig (self) -> RunOutput
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 214
+@source_line 220
 
 ---
 
@@ -283,6 +294,159 @@
 
 ---
 
+@type Blend
+@kind enum
+@purpose How a surface's alpha combines with what is behind it
+@variants
+  | Opaque — Opaque
+  | Mask(f32) — Alpha-tested at a cutoff (Godot's alpha scissor)
+  | Blend — Alpha-blended
+  | Additive — Added to what is behind
+  | Premultiplied — Premultiplied-alpha over
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-script-guest/src/material.rs
+@source_line 12
+
+---
+
+@type Cull
+@kind enum
+@purpose Which faces are culled
+@variants
+  | Back — Back faces (the default)
+  | Front — Front faces
+  | Disabled — None: both sides draw
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-script-guest/src/material.rs
+@source_line 27
+
+---
+
+@type MeshBuilder
+@kind struct
+@purpose Builds a triangle mesh: set the next vertex's attributes, then add it; add indices (or none, for a plain triangle...
+@fields
+  arrays: MeshArrays
+  normal: [f32; 3]?
+  tangent: [f32; 4]?
+  uv: [f32; 2]?
+  uv2: [f32; 2]?
+  color: [f32; 4]?
+  clockwise: bool
+  smooth: bool
+@methods new, clockwise, set_normal, set_tangent, set_uv, set_uv2, set_color, add_vertex, add_index, generate_normals, vertex_count, build, commit
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-script-guest/src/mesh.rs
+@source_line 13
+
+---
+
+@fn MeshBuilder.new
+@purpose An empty builder (counter-clockwise front faces, the engine's)
+@sig () -> MeshBuilder
+@source_file crates/concordia-script-guest/src/mesh.rs
+@source_line 26
+
+---
+
+@fn MeshBuilder.clockwise
+@purpose Front faces wind clockwise (Godot's convention); triangles are flipped on build
+@sig (self) -> MeshBuilder
+@source_file crates/concordia-script-guest/src/mesh.rs
+@source_line 32
+
+---
+
+@fn MeshBuilder.set_normal
+@purpose The next vertices' normal
+@sig (mut self, normal: [f32; 3]) -> None
+@source_file crates/concordia-script-guest/src/mesh.rs
+@source_line 38
+
+---
+
+@fn MeshBuilder.set_tangent
+@purpose The next vertices' tangent (xyz) and bitangent sign (w)
+@sig (mut self, tangent: [f32; 4]) -> None
+@source_file crates/concordia-script-guest/src/mesh.rs
+@source_line 43
+
+---
+
+@fn MeshBuilder.set_uv
+@purpose The next vertices' first UV
+@sig (mut self, uv: [f32; 2]) -> None
+@source_file crates/concordia-script-guest/src/mesh.rs
+@source_line 48
+
+---
+
+@fn MeshBuilder.set_uv2
+@purpose The next vertices' second UV
+@sig (mut self, uv: [f32; 2]) -> None
+@source_file crates/concordia-script-guest/src/mesh.rs
+@source_line 53
+
+---
+
+@fn MeshBuilder.set_color
+@purpose The next vertices' linear colour
+@sig (mut self, color: [f32; 4]) -> None
+@source_file crates/concordia-script-guest/src/mesh.rs
+@source_line 58
+
+---
+
+@fn MeshBuilder.add_vertex
+@purpose Adds a vertex at `position` with the current attributes
+@sig (mut self, position: [f32; 3]) -> None
+@calls [push]
+@source_file crates/concordia-script-guest/src/mesh.rs
+@source_line 63
+
+---
+
+@fn MeshBuilder.add_index
+@purpose Adds an index (three make a triangle)
+@sig (mut self, index: u32) -> None
+@source_file crates/concordia-script-guest/src/mesh.rs
+@source_line 75
+
+---
+
+@fn MeshBuilder.generate_normals
+@purpose Normals are computed from the triangles when the mesh is made (smooth, area-weighted), replacing any set
+@sig (mut self) -> None
+@source_file crates/concordia-script-guest/src/mesh.rs
+@source_line 81
+
+---
+
+@fn MeshBuilder.vertex_count
+@purpose Vertices added so far
+@sig (self) -> usize
+@source_file crates/concordia-script-guest/src/mesh.rs
+@source_line 86
+
+---
+
+@fn MeshBuilder.build
+@purpose The streams and indices (`0..n` when no index was added)
+@sig (self) -> MeshArrays
+@source_file crates/concordia-script-guest/src/mesh.rs
+@source_line 91
+
+---
+
+@fn MeshBuilder.commit
+@purpose Makes the mesh (one asset command); returns its reference
+@sig (self, ctx: RunCtx) -> TransientId ! str
+@calls [concordia-script-guest/ctx.RunCtx.create_mesh, MeshBuilder.build]
+@source_file crates/concordia-script-guest/src/mesh.rs
+@source_line 106
+
+---
+
 @type Adapter
 @kind newtype
 @purpose `M` as a native module entry
@@ -358,9 +522,9 @@
 @requires
   fn describe() -> ModuleDesc
   fn run(processor: str, ctx: RunCtx) -> None ! str
-@implementors [GroveModule, ShardTimer, FogModule, Lamplight, Wanderers, AudioGuest, Conformance, InputGuest, NavGuest]
+@implementors [Systems, GroveModule, ShardTimer, FogModule, Lamplight, Wanderers, AudioGuest, Conformance, InputGuest, NavGuest, Procgen]
 @source_file crates/concordia-script-guest/src/lib.rs
-@source_line 34
+@source_line 41
 
 ---
 
@@ -368,7 +532,7 @@
 @purpose Declares the module's types, traits and processors
 @sig () -> ModuleDesc
 @source_file crates/concordia-script-guest/src/lib.rs
-@source_line 36
+@source_line 43
 
 ---
 
@@ -376,7 +540,7 @@
 @purpose Runs processor `processor` once for this tick
 @sig (processor: str, ctx: RunCtx) -> None ! str
 @source_file crates/concordia-script-guest/src/lib.rs
-@source_line 40
+@source_line 47
 
 ---
 
@@ -385,7 +549,7 @@
 @sig [T: Reflect + Serialize](value: T) -> Value ! str
 @calls [concordia-reflect.Reflect.type_info, encode]
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 33
+@source_line 37
 
 ---
 
@@ -394,7 +558,7 @@
 @sig [T: Reflect + Serialize](values: [T]) -> bytes ! str
 @calls [concordia-reflect.Reflect.type_info, concordia-reflect/wire.ColumnWriter.new]
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 41
+@source_line 45
 
 ---
 
@@ -403,7 +567,7 @@
 @sig [T: DeserializeOwned](info: TypeInfo, rows: usize, data: bytes) -> [T] ! str
 @calls [concordia-reflect/wire.WireColumn.from_bytes]
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 52
+@source_line 56
 
 ---
 
@@ -412,7 +576,7 @@
 @sig [M: Module](processor: str, tick: TickContext, batch: Batch, log: dyn fn(str) -> None) -> RunOutput ! str
 @calls [RunCtx.new, Module.run, RunCtx.finish]
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 65
+@source_line 69
 
 ---
 
@@ -441,6 +605,113 @@
 
 ---
 
+@fn albedo
+@purpose The base colour (linear RGBA; Godot's `albedo_color`, converted from sRGB by the caller)
+@sig (rgba: [f32; 4]) -> Param
+@calls [concordia-script-protocol.Param.vector]
+@source_file crates/concordia-script-guest/src/material.rs
+@source_line 37
+
+---
+
+@fn albedo_texture
+@purpose The base colour texture (`albedo_texture`)
+@sig (reference: str) -> Param
+@calls [concordia-script-protocol.Param.texture]
+@source_file crates/concordia-script-guest/src/material.rs
+@source_line 42
+
+---
+
+@fn roughness
+@purpose Perceptual roughness
+@sig (value: f32) -> Param
+@calls [concordia-script-protocol.Param.scalar]
+@source_file crates/concordia-script-guest/src/material.rs
+@source_line 47
+
+---
+
+@fn metallic
+@purpose Metalness
+@sig (value: f32) -> Param
+@calls [concordia-script-protocol.Param.scalar]
+@source_file crates/concordia-script-guest/src/material.rs
+@source_line 52
+
+---
+
+@fn emission
+@purpose Emitted linear colour (`emission`); its multiplier is [`emission_energy`]
+@sig (rgb: [f32; 3]) -> Param
+@calls [concordia-script-protocol.Param.vector]
+@source_file crates/concordia-script-guest/src/material.rs
+@source_line 57
+
+---
+
+@fn emission_energy
+@purpose The emission multiplier (`emission_energy_multiplier`)
+@sig (value: f32) -> Param
+@calls [concordia-script-protocol.Param.scalar]
+@source_file crates/concordia-script-guest/src/material.rs
+@source_line 62
+
+---
+
+@fn alpha_mode
+@purpose The blend mode (`transparency`, `blend_mode`)
+@sig (blend: Blend) -> Param
+@calls [concordia-script-protocol.Param.json]
+@source_file crates/concordia-script-guest/src/material.rs
+@source_line 67
+
+---
+
+@fn cull
+@purpose Face culling (`cull_mode`)
+@sig (cull: Cull) -> Param
+@calls [concordia-script-protocol.Param.json]
+@source_file crates/concordia-script-guest/src/material.rs
+@source_line 79
+
+---
+
+@fn unlit
+@purpose Lighting ignored: base colour plus emission (`shading_mode = SHADING_MODE_UNSHADED`)
+@sig (on: bool) -> Param
+@calls [concordia-script-protocol.Param.json]
+@source_file crates/concordia-script-guest/src/material.rs
+@source_line 89
+
+---
+
+@fn depth_test
+@purpose Depth testing (`no_depth_test` is its negation)
+@sig (on: bool) -> Param
+@calls [concordia-script-protocol.Param.json]
+@source_file crates/concordia-script-guest/src/material.rs
+@source_line 94
+
+---
+
+@fn depth_write
+@purpose Depth writes: `None` follows the blend mode (`depth_draw_mode`)
+@sig (on: bool?) -> Param
+@calls [concordia-script-protocol.Param.json]
+@source_file crates/concordia-script-guest/src/material.rs
+@source_line 99
+
+---
+
+@fn push
+@purpose Appends `value` to `stream` for vertex `n`, first filling earlier vertices with it
+@sig [T: Copy](stream: [T], value: T?, n: usize) -> None
+@source_file crates/concordia-script-guest/src/mesh.rs
+@source_line 112
+
+---
+
 @fn describe
 @purpose `describe`, converted to WIT types
 @sig [M: Module]() -> ModuleDesc
@@ -451,25 +722,43 @@
 ---
 
 @fn run
-@purpose `run`, converted from and to WIT types
+@purpose `run`, converted from and to WIT types, for worlds without the `assets` imports (Evolve's plugin world): a run that...
 @sig [M: Module](processor: str, ctx: TickContext, batch: Batch) -> RunOutput ! str
-@calls [from_batch, run_module]
+@calls [run_with]
 @source_file crates/concordia-script-guest/src/wasm.rs
-@source_line 39
+@source_line 40
+
+---
+
+@fn run_gameplay
+@purpose `run` for the gameplay world: asset commands go out through its `assets` imports, in order
+@sig [M: Module](processor: str, ctx: TickContext, batch: Batch) -> RunOutput ! str
+@calls [run_with, send]
+@source_file crates/concordia-script-guest/src/wasm.rs
+@source_line 51
+
+---
+
+@fn run_with
+@purpose Runs `M`, sending each asset command through `asset` and returning the other commands
+@sig [M: Module](processor: str, ctx: TickContext, batch: Batch, asset: dyn fn(AssetCommand) -> Result[None, str]) -> RunOutput ! str
+@calls [from_batch, run_module, command]
+@source_file crates/concordia-script-guest/src/wasm.rs
+@source_line 64
 
 ---
 
 @fn trait_desc
 @sig (t: TraitDesc) -> TraitDesc
 @source_file crates/concordia-script-guest/src/wasm.rs
-@source_line 59
+@source_line 92
 
 ---
 
 @fn phase
 @sig (phase: Phase) -> Phase
 @source_file crates/concordia-script-guest/src/wasm.rs
-@source_line 68
+@source_line 101
 
 ---
 
@@ -477,7 +766,7 @@
 @sig (d: ProcessorDesc) -> ProcessorDesc
 @calls [phase]
 @source_file crates/concordia-script-guest/src/wasm.rs
-@source_line 78
+@source_line 111
 
 ---
 
@@ -485,28 +774,28 @@
 @sig (b: Batch) -> Batch ! str
 @calls [concordia-script-protocol.ids_from_bytes]
 @source_file crates/concordia-script-guest/src/wasm.rs
-@source_line 92
+@source_line 125
 
 ---
 
 @fn column
 @sig (c: Column) -> Column
 @source_file crates/concordia-script-guest/src/wasm.rs
-@source_line 116
+@source_line 149
 
 ---
 
 @fn wasm::value
 @sig (v: Value) -> Value
 @source_file crates/concordia-script-guest/src/wasm.rs
-@source_line 123
+@source_line 156
 
 ---
 
 @fn entity
 @sig (id: EntityId) -> EntityId
 @source_file crates/concordia-script-guest/src/wasm.rs
-@source_line 130
+@source_line 163
 
 ---
 
@@ -514,12 +803,57 @@
 @sig (t: Target) -> Target
 @calls [entity]
 @source_file crates/concordia-script-guest/src/wasm.rs
-@source_line 138
+@source_line 171
 
 ---
 
 @fn command
-@sig (c: Command) -> Command
+@purpose A command as the WIT variant (asset commands cross through the `assets` imports instead)
+@sig (c: Command) -> Command?
 @calls [target, wasm::value]
 @source_file crates/concordia-script-guest/src/wasm.rs
-@source_line 145
+@source_line 179
+
+---
+
+@fn send
+@purpose Sends `asset` (the run seeded `seed` has made `made` assets so far)
+@sig (asset: AssetCommand, seed: u64, made: u32) -> None ! str
+@calls [concordia-script-protocol.AssetOp.creates, concordia-core.TransientId.scripted, mesh, none, patch, list, format]
+@source_file crates/concordia-script-guest/src/wasm_assets.rs
+@source_line 12
+
+---
+
+@fn none
+@sig (result: Result[None, str]) -> str? ! str
+@source_file crates/concordia-script-guest/src/wasm_assets.rs
+@source_line 58
+
+---
+
+@fn mesh
+@sig (m: MeshArrays) -> MeshArrays
+@source_file crates/concordia-script-guest/src/wasm_assets.rs
+@source_line 62
+
+---
+
+@fn patch
+@sig (p: MeshPatch) -> MeshPatch
+@source_file crates/concordia-script-guest/src/wasm_assets.rs
+@source_line 74
+
+---
+
+@fn list
+@sig (params: [Param]) -> [Param]
+@source_file crates/concordia-script-guest/src/wasm_assets.rs
+@source_line 88
+
+---
+
+@fn format
+@sig (f: PixelFormat) -> PixelFormat
+@source_file crates/concordia-script-guest/src/wasm_assets.rs
+@source_line 104

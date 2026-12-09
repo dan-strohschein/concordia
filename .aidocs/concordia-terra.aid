@@ -144,14 +144,24 @@
 
 ---
 
+@type WorldEdit
+@kind alias
+@fields
+  (alias): dyn fn(World) -> None + Send
+@source_file crates/concordia-terra/src/command.rs
+@source_line 45
+
+---
+
 @type Op
 @kind enum
 @variants
   | Spawn
   | Despawn(Target)
   | Edit(Target, Edit)
+  | World(WorldEdit)
 @source_file crates/concordia-terra/src/command.rs
-@source_line 46
+@source_line 47
 
 ---
 
@@ -161,10 +171,10 @@
 @fields
   ops: [Op]
   spawns: u32
-@methods fmt, new, len, is_empty, spawn, insert, remove, insert_reflect, remove_named, signal_reflect, despawn, signal, append, apply, edit
+@methods fmt, new, len, is_empty, spawn, insert, remove, insert_reflect, remove_named, signal_reflect, despawn, signal, world, append, apply, edit
 @implements [Default, Debug]
 @source_file crates/concordia-terra/src/command.rs
-@source_line 54
+@source_line 56
 
 ---
 
@@ -172,7 +182,7 @@
 @sig (self, f: Formatter) -> None ! fmt.Error
 @trait_impl Debug
 @source_file crates/concordia-terra/src/command.rs
-@source_line 60
+@source_line 62
 
 ---
 
@@ -180,7 +190,7 @@
 @purpose An empty buffer
 @sig () -> CommandBuffer
 @source_file crates/concordia-terra/src/command.rs
-@source_line 70
+@source_line 72
 
 ---
 
@@ -188,7 +198,7 @@
 @purpose Number of recorded commands
 @sig (self) -> usize
 @source_file crates/concordia-terra/src/command.rs
-@source_line 75
+@source_line 77
 
 ---
 
@@ -196,7 +206,7 @@
 @purpose True if nothing is recorded
 @sig (self) -> bool
 @source_file crates/concordia-terra/src/command.rs
-@source_line 80
+@source_line 82
 
 ---
 
@@ -204,7 +214,7 @@
 @purpose Records a spawn; the entity gets its id when the buffer is applied
 @sig (mut self) -> Pending
 @source_file crates/concordia-terra/src/command.rs
-@source_line 85
+@source_line 87
 
 ---
 
@@ -213,7 +223,7 @@
 @sig [T: Component](mut self, target: impl Into[Target], value: T) -> None
 @calls [CommandBuffer.edit]
 @source_file crates/concordia-terra/src/command.rs
-@source_line 92
+@source_line 94
 
 ---
 
@@ -222,7 +232,7 @@
 @sig [T: Component](mut self, target: impl Into[Target]) -> None
 @calls [CommandBuffer.edit]
 @source_file crates/concordia-terra/src/command.rs
-@source_line 97
+@source_line 99
 
 ---
 
@@ -231,7 +241,7 @@
 @sig (mut self, target: impl Into[Target], component: ReflectComponent, value: dyn DynReflect) -> None
 @calls [CommandBuffer.edit, ReflectComponent.insert]
 @source_file crates/concordia-terra/src/command.rs
-@source_line 102
+@source_line 104
 
 ---
 
@@ -240,7 +250,7 @@
 @sig (mut self, target: impl Into[Target], name: str) -> None
 @calls [CommandBuffer.edit]
 @source_file crates/concordia-terra/src/command.rs
-@source_line 114
+@source_line 116
 
 ---
 
@@ -249,7 +259,7 @@
 @sig (mut self, target: impl Into[Target], component: ReflectComponent, signal: dyn DynReflect) -> None
 @calls [CommandBuffer.edit, ReflectComponent.signal]
 @source_file crates/concordia-terra/src/command.rs
-@source_line 121
+@source_line 123
 
 ---
 
@@ -257,7 +267,7 @@
 @purpose Records a despawn
 @sig (mut self, target: impl Into[Target]) -> None
 @source_file crates/concordia-terra/src/command.rs
-@source_line 131
+@source_line 133
 
 ---
 
@@ -266,7 +276,15 @@
 @sig [S: Component](mut self, target: impl Into[Target], signal: S) -> None
 @calls [CommandBuffer.edit]
 @source_file crates/concordia-terra/src/command.rs
-@source_line 136
+@source_line 138
+
+---
+
+@fn CommandBuffer.world
+@purpose Records a change to the world itself (e.g. queueing work in a resource), applied in order with the other commands
+@sig (mut self, f: fn(World) -> None + Send) -> None
+@source_file crates/concordia-terra/src/command.rs
+@source_line 150
 
 ---
 
@@ -274,7 +292,7 @@
 @purpose Appends `other`'s commands after this buffer's
 @sig (mut self, other: CommandBuffer) -> None
 @source_file crates/concordia-terra/src/command.rs
-@source_line 147
+@source_line 155
 
 ---
 
@@ -283,14 +301,14 @@
 @sig (self, world: World, ids: impl IdSource) -> ApplyReport
 @calls [concordia-core.IdSource.next_id, World.spawn_with_id, resolve, World.despawn]
 @source_file crates/concordia-terra/src/command.rs
-@source_line 163
+@source_line 172
 
 ---
 
 @fn CommandBuffer.edit
 @sig (mut self, target: impl Into[Target], f: fn(World, EntityId) -> Result[None, EcsError] + Send) -> None
 @source_file crates/concordia-terra/src/command.rs
-@source_line 187
+@source_line 200
 
 ---
 
@@ -301,7 +319,7 @@
   skipped_commands: u64 — Commands skipped because their target was gone
 @implements [Debug, Clone, Default, PartialEq, Eq]
 @source_file crates/concordia-terra/src/command.rs
-@source_line 205
+@source_line 218
 
 ---
 
@@ -3840,7 +3858,7 @@
 @fn resolve
 @sig (spawned: [EntityId?], target: Target) -> EntityId?
 @source_file crates/concordia-terra/src/command.rs
-@source_line 196
+@source_line 209
 
 ---
 

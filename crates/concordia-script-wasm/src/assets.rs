@@ -1,0 +1,203 @@
+//! The `concordia:game/assets` imports (M21 21.9): each call is converted to the protocol's
+//! asset command, checked like the guest SDK checks it, named (creates) and kept with the run's
+//! output; `concordia-script` stages it with the rest. Nothing touches the world here.
+
+use concordia_core::transient::TransientId;
+use concordia_script::protocol::Command;
+use concordia_script::protocol::asset::{
+    AssetCommand, AssetOp, MeshArrays, MeshPatch, Param, ParamValue, PixelFormat, TextureImage,
+    TexturePatch,
+};
+
+use crate::bindings::concordia::game::assets as w;
+
+/// One run's asset commands, in call order, and how many assets it created.
+#[derive(Debug, Default)]
+pub(crate) struct RunAssets {
+    /// The run's seed (names its creates).
+    pub(crate) seed: u64,
+    /// Creates so far.
+    made: u32,
+    /// The commands, as protocol commands.
+    pub(crate) commands: Vec<Command>,
+}
+
+impl RunAssets {
+    /// A run seeded `seed`.
+    pub(crate) fn new(seed: u64) -> Self {
+        Self {
+            seed,
+            ..Self::default()
+        }
+    }
+
+    /// Checks and keeps `op`; a create returns its new id.
+    fn push(&mut self, op: AssetOp, record: bool) -> Result<Option<TransientId>, String> {
+        op.check()?;
+        let id = op.creates().map(|kind| {
+            let id = TransientId::scripted(kind, self.seed, self.made);
+            self.made += 1;
+            id
+        });
+        self.commands
+            .push(Command::Asset(AssetCommand { op, record }));
+        Ok(id)
+    }
+
+    fn create(&mut self, op: Result<AssetOp, String>, record: bool) -> Result<String, String> {
+        match self.push(op?, record)? {
+            Some(id) => Ok(id.to_string()),
+            None => Err("not a create".to_owned()),
+        }
+    }
+
+    fn change(&mut self, op: Result<AssetOp, String>, record: bool) -> Result<(), String> {
+        self.push(op?, record).map(drop)
+    }
+}
+
+impl w::Host for crate::backend::RunState {
+    fn create_mesh(&mut self, mesh: w::MeshArrays, record: bool) -> Result<String, String> {
+        self.count_out();
+        self.assets
+            .create(mesh_arrays(mesh).map(AssetOp::CreateMesh), record)
+    }
+
+    fn replace_mesh(
+        &mut self,
+        id: String,
+        mesh: w::MeshArrays,
+        record: bool,
+    ) -> Result<(), String> {
+        self.count_out();
+        let op = transient(&id).and_then(|id| Ok(AssetOp::ReplaceMesh(id, mesh_arrays(mesh)?)));
+        self.assets.change(op, record)
+    }
+
+    fn patch_mesh(&mut self, id: String, patch: w::MeshPatch, record: bool) -> Result<(), String> {
+        self.count_out();
+        let op = transient(&id).and_then(|id| Ok(AssetOp::PatchMesh(id, mesh_patch(patch)?)));
+        self.assets.change(op, record)
+    }
+
+    fn create_material(
+        &mut self,
+        parent: String,
+        params: Vec<w::Param>,
+        record: bool,
+    ) -> Result<String, String> {
+        self.count_out();
+        let params = params.into_iter().map(param).collect();
+        self.assets
+            .create(Ok(AssetOp::CreateMaterial { parent, params }), record)
+    }
+
+    fn set_params(
+        &mut self,
+        id: String,
+        params: Vec<w::Param>,
+        record: bool,
+    ) -> Result<(), String> {
+        self.count_out();
+        let params = params.into_iter().map(param).collect();
+        let op = transient(&id).map(|id| AssetOp::SetParams(id, params));
+        self.assets.change(op, record)
+    }
+
+    fn create_texture(&mut self, image: w::TextureImage, record: bool) -> Result<String, String> {
+        self.count_out();
+        let op = AssetOp::CreateTexture(TextureImage {
+            width: image.width,
+            height: image.height,
+            format: format(image.format),
+            bytes: image.bytes,
+        });
+        self.assets.create(Ok(op), record)
+    }
+
+    fn patch_texture(
+        &mut self,
+        id: String,
+        patch: w::TexturePatch,
+        record: bool,
+    ) -> Result<(), String> {
+        self.count_out();
+        let patch = TexturePatch {
+            x: patch.x,
+            y: patch.y,
+            width: patch.width,
+            height: patch.height,
+            bytes: patch.bytes,
+        };
+        let op = transient(&id).map(|id| AssetOp::PatchTexture(id, patch));
+        self.assets.change(op, record)
+    }
+
+    fn release(&mut self, id: String, record: bool) -> Result<(), String> {
+        self.count_out();
+        self.assets
+            .change(transient(&id).map(AssetOp::Release), record)
+    }
+}
+
+fn transient(text: &str) -> Result<TransientId, String> {
+    text.parse().map_err(|e| format!("{e}"))
+}
+
+/// `values` as `N`-float items, named `name` in errors.
+fn items<const N: usize>(values: Vec<f32>, name: &str) -> Result<Vec<[f32; N]>, String> {
+    let (items, rest) = values.as_chunks::<N>();
+    match rest.is_empty() {
+        true => Ok(items.to_vec()),
+        false => Err(format!(
+            "mesh {name}: {} floats, not a whole number of {N}-float items",
+            values.len()
+        )),
+    }
+}
+
+fn mesh_arrays(m: w::MeshArrays) -> Result<MeshArrays, String> {
+    Ok(MeshArrays {
+        positions: items(m.positions, "positions")?,
+        normals: items(m.normals, "normals")?,
+        tangents: items(m.tangents, "tangents")?,
+        uv0: items(m.uv0, "uv0")?,
+        uv1: items(m.uv1, "uv1")?,
+        colors: items(m.colors, "colors")?,
+        indices: m.indices,
+    })
+}
+
+fn mesh_patch(p: w::MeshPatch) -> Result<MeshPatch, String> {
+    Ok(MeshPatch {
+        first_vertex: p.first_vertex,
+        positions: items(p.positions, "positions")?,
+        normals: items(p.normals, "normals")?,
+        tangents: items(p.tangents, "tangents")?,
+        uv0: items(p.uv0, "uv0")?,
+        uv1: items(p.uv1, "uv1")?,
+        colors: items(p.colors, "colors")?,
+        first_index: p.first_index,
+        indices: p.indices,
+    })
+}
+
+fn param(p: w::Param) -> Param {
+    let value = match p.value {
+        w::ParamValue::Scalar(v) => ParamValue::Scalar(v),
+        w::ParamValue::Vector(v) => ParamValue::Vector(v),
+        w::ParamValue::Texture(t) => ParamValue::Texture(t),
+        w::ParamValue::Json(j) => ParamValue::Json(j),
+        w::ParamValue::Clear => ParamValue::Clear,
+    };
+    Param::new(p.name, value)
+}
+
+fn format(f: w::PixelFormat) -> PixelFormat {
+    match f {
+        w::PixelFormat::Rgba8Srgb => PixelFormat::Rgba8Srgb,
+        w::PixelFormat::Rgba8Linear => PixelFormat::Rgba8Linear,
+        w::PixelFormat::Rgba16Float => PixelFormat::Rgba16Float,
+        w::PixelFormat::R8 => PixelFormat::R8,
+    }
+}

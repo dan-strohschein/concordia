@@ -50,6 +50,9 @@ wasm:
     # The input guest (reads InputActions, 2.10a).
     cargo build -p input-guest --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
     wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/input_guest.wasm
+    # The procgen guest (meshes, material instances and lights made at run time, M21 21.9).
+    cargo build -p procgen-guest --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
+    wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/procgen_guest.wasm
     # The sample module (examples/m2-scripting).
     cargo build -p wanderers --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
     wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/wanderers.wasm

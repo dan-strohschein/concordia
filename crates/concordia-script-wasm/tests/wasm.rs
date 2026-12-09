@@ -253,7 +253,12 @@ fn wit_world_gameplay_validates_with_wasm_tools() {
         .lines()
         .filter(|l| l.trim().starts_with("import "))
         .collect();
-    assert_eq!(imports, ["  import host;", "  import types;"], "{world}");
+    // `assets` (M21 21.9): run-time meshes, material instances and textures.
+    assert_eq!(
+        imports,
+        ["  import host;", "  import assets;", "  import types;"],
+        "{world}"
+    );
     let types = &text[text.find("interface types").expect("interface types")..];
     let types = &types[..types.find("\n}").unwrap()];
     assert!(
