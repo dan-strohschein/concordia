@@ -518,7 +518,7 @@ fn document(
         textures: Vec::new(),
         materials: Vec::new(),
         meshes: unique(extras.meshes, |m| m.id.to_string()),
-        skeletons: Vec::new(),
+        skeletons: unique(extras.skeletons, |s| s.id.to_string()),
         animations: unique(extras.animations, |a| a.id.to_string()),
         anim_controllers: Vec::new(),
         anim_graphs: unique(extras.anim_graphs, |g| g.id.to_string()),

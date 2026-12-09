@@ -2,22 +2,30 @@
 //! file (finished like an imported mesh: normals, MikkTSpace tangents, bounds), equal surfaces
 //! share a file (`Ctx::generate_content`), and a component naming a mesh draws its first surface
 //! on its node and each further surface on a child entity `<node>#surface/<k>`, with that
-//! surface's material.
+//! surface's material. A skinned mesh following a skeleton with rests is written with that
+//! skeleton and its skin (since 1.12, M21 21.5), so it imports and plays like a skinned glTF.
 
 use std::collections::BTreeMap;
 
 use concordia_assets::MeshData;
+use concordia_gen::glb::{GlbJoint, GlbModel, GlbSkin, write_glb_model};
 use concordia_import_model::finish_mesh;
+use glam::DMat4;
 
 use super::PlannedContent;
 use super::assets::Assets;
 use super::ctx::{Ctx, entry, source};
 use crate::id::IxId;
-use crate::model::{IxComponent, IxDocument, IxMesh, IxMeshGeometry, IxMeshSurface, IxNode, IxTrs};
+use crate::model::{
+    IxComponent, IxDocument, IxMesh, IxMeshGeometry, IxMeshRef, IxMeshSurface, IxNode, IxSkeleton,
+    IxSkinBind, IxTrs,
+};
 use crate::report::{ReportCategory, Severity};
 
 /// The sub-asset a generated single-mesh GLB's mesh imports as.
 pub(crate) const GLB_MESH: &str = "mesh/mesh/0";
+/// The sub-asset a generated skinned GLB's skin imports as.
+pub(crate) const GLB_SKIN: &str = "skin/0";
 
 /// Each surface's generated asset key, by mesh id (none: the surface couldn't be written).
 type Planned = BTreeMap<String, Vec<Option<String>>>;
@@ -39,15 +47,29 @@ pub(crate) fn expand(doc: &mut IxDocument, assets: &mut Assets<'_>, ctx: &mut Ct
         .iter()
         .map(|m| (m.id.as_str().to_owned(), plan_mesh(m, assets, ctx)))
         .collect();
+    let mut draw = Draw {
+        planned: &planned,
+        meshes: doc.meshes.iter().map(|m| (m.id.as_str(), m)).collect(),
+        skeletons: doc.skeletons.iter().map(|s| (s.id.as_str(), s)).collect(),
+        assets,
+    };
     for scene in &mut doc.scenes {
         let container = scene.id.as_str().to_owned();
-        draw_surfaces(&container, &mut scene.nodes, &planned, ctx);
+        draw.surfaces(&container, &mut scene.nodes, ctx);
     }
     for prefab in &mut doc.prefabs {
         let container = prefab.id.as_str().to_owned();
-        draw_surfaces(&container, &mut prefab.nodes, &planned, ctx);
-        draw_surfaces(&container, &mut prefab.added_nodes, &planned, ctx);
+        draw.surfaces(&container, &mut prefab.nodes, ctx);
+        draw.surfaces(&container, &mut prefab.added_nodes, ctx);
     }
+}
+
+/// What pointing components at generated files reads.
+struct Draw<'d, 'a, 'b> {
+    planned: &'d Planned,
+    meshes: BTreeMap<&'d str, &'d IxMesh>,
+    skeletons: BTreeMap<&'d str, &'d IxSkeleton>,
+    assets: &'a mut Assets<'b>,
 }
 
 /// One mesh's surface files; problems are `Dropped` entries on the mesh.
@@ -66,7 +88,6 @@ fn plan_mesh(mesh: &IxMesh, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) -> Vec<O
             return Vec::new();
         }
     };
-    report_skin(mesh, &at, ctx);
     let several = surfaces.len() > 1;
     let mut keys = Vec::new();
     for (k, mut data) in surfaces.into_iter().enumerate() {
@@ -100,25 +121,6 @@ fn plan_mesh(mesh: &IxMesh, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) -> Vec<O
     keys
 }
 
-/// Joint weights stay in the document; the generated mesh is static until skins are wired.
-fn report_skin(mesh: &IxMesh, at: &crate::report::SourceRef, ctx: &mut Ctx<'_>) {
-    let IxMeshGeometry::Surfaces(surfaces) = &mesh.geometry else {
-        return;
-    };
-    if surfaces.iter().any(|s| !s.joints.is_empty()) {
-        ctx.report(entry(
-            Severity::Approximated,
-            ReportCategory::Asset,
-            at.clone(),
-            "mesh_skin",
-            format!(
-                "mesh {} has joint weights; its generated mesh is drawn unskinned",
-                mesh.name
-            ),
-        ));
-    }
-}
-
 /// The mesh data of each surface (a primitive is one; joint weights are left out).
 fn surfaces(geometry: &IxMeshGeometry) -> Result<Vec<MeshData>, String> {
     match geometry {
@@ -147,64 +149,283 @@ fn mesh_data(s: &IxMeshSurface) -> MeshData {
     }
 }
 
-/// Points mesh components at their first surface's file and adds a child per further surface.
-fn draw_surfaces(container: &str, nodes: &mut Vec<IxNode>, planned: &Planned, ctx: &mut Ctx<'_>) {
-    let mut added = Vec::new();
-    for node in nodes.iter_mut() {
-        let parent = SurfaceParent::of(node);
-        for (c, comp) in node.components.iter_mut().enumerate() {
-            let (mesh, materials, cast_shadows) = match comp {
-                IxComponent::MeshRenderer {
-                    mesh,
-                    materials,
-                    cast_shadows,
-                } => (mesh, materials, Some(*cast_shadows)),
-                IxComponent::SkinnedMesh {
-                    mesh, materials, ..
+impl Draw<'_, '_, '_> {
+    /// Points mesh components at their first surface's file (a skinned one with its skin) and
+    /// adds a child per further surface.
+    fn surfaces(&mut self, container: &str, nodes: &mut Vec<IxNode>, ctx: &mut Ctx<'_>) {
+        let mut added = Vec::new();
+        for node in nodes.iter_mut() {
+            let parent = SurfaceParent::of(node);
+            for (c, comp) in node.components.iter_mut().enumerate() {
+                let at = source(container, parent.id.as_str(), &format!("components[{c}]"));
+                let (mesh, materials, cast_shadows) = match comp {
+                    IxComponent::MeshRenderer {
+                        mesh,
+                        materials,
+                        cast_shadows,
+                    } => (mesh, materials, Some(*cast_shadows)),
+                    IxComponent::SkinnedMesh {
+                        mesh,
+                        materials,
+                        skeleton,
+                        skin,
+                        binds,
+                    } => {
+                        let wanted = Wanted {
+                            skeleton: skeleton.as_ref().map(|s| s.as_str()),
+                            binds,
+                        };
+                        if let Some(made) = self.skinned(mesh, &wanted, &at, ctx) {
+                            let drawn = material_of(materials, made.surface);
+                            *materials = drawn;
+                            *skin = Some(made.skin);
+                            *mesh = made.mesh;
+                            continue;
+                        }
+                        (mesh, materials, None)
+                    }
+                    IxComponent::InstancedMesh {
+                        mesh, materials, ..
+                    } => (mesh, materials, None),
+                    _ => continue,
+                };
+                let Some(surfaces) = self.planned.get(mesh.asset.as_str()) else {
+                    continue;
+                };
+                let mut drawn = surfaces
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(k, s)| s.as_ref().map(|s| (k, s)));
+                let Some((first, key)) = drawn.next() else {
+                    continue;
+                };
+                let all = std::mem::take(materials);
+                *materials = material_of(&all, first);
+                mesh.asset = IxId::new(key);
+                mesh.sub_path = GLB_MESH.to_owned();
+                let rest: Vec<(usize, &String)> = drawn.collect();
+                if rest.is_empty() {
+                    continue;
                 }
-                | IxComponent::InstancedMesh {
-                    mesh, materials, ..
-                } => (mesh, materials, None),
-                _ => continue,
-            };
-            let Some(surfaces) = planned.get(mesh.asset.as_str()) else {
-                continue;
-            };
-            let mut drawn = surfaces
-                .iter()
-                .enumerate()
-                .filter_map(|(k, s)| s.as_ref().map(|s| (k, s)));
-            let Some((first, key)) = drawn.next() else {
-                continue;
-            };
-            let all = std::mem::take(materials);
-            *materials = material_of(&all, first);
-            mesh.asset = IxId::new(key);
-            mesh.sub_path = GLB_MESH.to_owned();
-            let rest: Vec<(usize, &String)> = drawn.collect();
-            if rest.is_empty() {
-                continue;
+                let Some(cast_shadows) = cast_shadows else {
+                    ctx.report(entry(
+                        Severity::Approximated,
+                        ReportCategory::Component,
+                        at,
+                        "mesh_surfaces",
+                        format!(
+                            "the mesh has {} surfaces; skinned and instanced meshes draw the first",
+                            rest.len() + 1
+                        ),
+                    ));
+                    continue;
+                };
+                for (k, key) in rest {
+                    added.push(parent.child(k, key, material_of(&all, k), cast_shadows));
+                }
             }
-            let at = source(container, parent.id.as_str(), &format!("components[{c}]"));
-            let Some(cast_shadows) = cast_shadows else {
+        }
+        nodes.extend(added);
+    }
+
+    /// The skinned GLB of a data mesh with joint weights, written with its skeleton and skin;
+    /// `None` (reported when it has weights) draws it static.
+    fn skinned(
+        &mut self,
+        mesh: &IxMeshRef,
+        wanted: &Wanted<'_>,
+        at: &crate::report::SourceRef,
+        ctx: &mut Ctx<'_>,
+    ) -> Option<Made> {
+        let ix = self.meshes.get(mesh.asset.as_str())?;
+        let IxMeshGeometry::Surfaces(surfaces) = &ix.geometry else {
+            return None;
+        };
+        let surface = self
+            .planned
+            .get(mesh.asset.as_str())?
+            .iter()
+            .position(Option::is_some)?;
+        let data = surfaces.get(surface)?;
+        if data.joints.is_empty() {
+            return None;
+        }
+        let made = wanted
+            .skeleton
+            .and_then(|s| self.skeletons.get(s))
+            .ok_or_else(|| "it follows no skeleton the document holds".to_owned())
+            .and_then(|skeleton| skinned_glb(data, skeleton, wanted.binds))
+            .and_then(|bytes| {
+                let name = format!("{}_skinned", ix.name);
+                ctx.generate_content("meshes", &name, "glb", PlannedContent::Bytes(bytes))
+                    .map(|(_, key)| key)
+                    .ok_or_else(|| "no file name is free".to_owned())
+            });
+        match made {
+            Ok(key) => {
+                self.assets.add_generated(&key);
+                let sub = |path: &str| IxMeshRef {
+                    asset: IxId::new(&key),
+                    sub_path: path.to_owned(),
+                };
+                Some(Made {
+                    mesh: sub(GLB_MESH),
+                    skin: sub(GLB_SKIN),
+                    surface,
+                })
+            }
+            Err(why) => {
                 ctx.report(entry(
                     Severity::Approximated,
-                    ReportCategory::Component,
-                    at,
-                    "mesh_surfaces",
-                    format!(
-                        "the mesh has {} surfaces; skinned and instanced meshes draw the first",
-                        rest.len() + 1
-                    ),
+                    ReportCategory::Animation,
+                    at.clone(),
+                    "mesh_skin",
+                    format!("mesh {} is drawn unskinned: {why}", ix.name),
                 ));
-                continue;
-            };
-            for (k, key) in rest {
-                added.push(parent.child(k, key, material_of(&all, k), cast_shadows));
+                None
             }
         }
     }
-    nodes.extend(added);
+}
+
+/// What a skinned mesh component asks for.
+struct Wanted<'c> {
+    skeleton: Option<&'c str>,
+    binds: &'c [IxSkinBind],
+}
+
+/// A written skinned GLB: its mesh and skin, and the surface it draws.
+struct Made {
+    mesh: IxMeshRef,
+    skin: IxMeshRef,
+    surface: usize,
+}
+
+/// One surface skinned to `skeleton` by `binds`, finished and written as GLB bytes.
+fn skinned_glb(
+    surface: &IxMeshSurface,
+    skeleton: &IxSkeleton,
+    binds: &[IxSkinBind],
+) -> Result<Vec<u8>, String> {
+    let (skin, joint_of) = glb_skin(skeleton, binds)?;
+    let mut data = mesh_data(surface);
+    data.weights = surface.weights.clone();
+    data.joints = surface
+        .joints
+        .iter()
+        .enumerate()
+        .map(|(v, js)| remap(v, js, &joint_of))
+        .collect::<Result<_, String>>()?;
+    finish_mesh(&mut data)?;
+    data.validate().map_err(|e| e.to_string())?;
+    let model = GlbModel {
+        skin: Some(&skin),
+        ..GlbModel::mesh(&data)
+    };
+    write_glb_model(&model).map_err(|e| e.to_string())
+}
+
+/// Vertex `v`'s bind indices as joint indices.
+fn remap(v: usize, js: &[u16; 4], joint_of: &[u16]) -> Result<[u16; 4], String> {
+    let mut out = [0u16; 4];
+    for (o, &j) in out.iter_mut().zip(js) {
+        *o = *joint_of.get(usize::from(j)).ok_or_else(|| {
+            format!(
+                "vertex {v} names joint {j}; the skin has {}",
+                joint_of.len()
+            )
+        })?;
+    }
+    Ok(out)
+}
+
+/// The skeleton as GLB joints with each bind's inverse bind, and each bind's joint index.
+pub(crate) fn glb_skin(
+    skeleton: &IxSkeleton,
+    binds: &[IxSkinBind],
+) -> Result<(GlbSkin, Vec<u16>), String> {
+    let mut skin = GlbSkin::new(rest_joints(skeleton)?).map_err(|e| e.to_string())?;
+    let rest: Vec<DMat4> = skin.rest_models().iter().map(|m| m.inverse()).collect();
+    let pairs = bound_joints(skeleton, binds, &rest)?;
+    let mut set: BTreeMap<usize, DMat4> = BTreeMap::new();
+    for (j, m) in &pairs {
+        if set
+            .insert(*j, *m)
+            .is_some_and(|old| !old.abs_diff_eq(*m, 1e-6))
+        {
+            return Err(format!(
+                "bone {:?} is bound twice at different poses",
+                skeleton.bones[*j]
+            ));
+        }
+    }
+    for (j, joint) in skin.joints.iter_mut().enumerate() {
+        let m = set.get(&j).copied().unwrap_or(rest[j]);
+        joint.inverse_bind = m.to_cols_array().map(|v| v as f32);
+    }
+    let skin = GlbSkin::new(skin.joints).map_err(|e| e.to_string())?;
+    let joint_of = pairs
+        .iter()
+        .map(|(j, _)| u16::try_from(*j).map_err(|_| "too many bones".to_owned()))
+        .collect::<Result<_, String>>()?;
+    Ok((skin, joint_of))
+}
+
+/// Each bind's joint and inverse bind (no binds: every bone at its rest, `rest` inverted).
+fn bound_joints(
+    skeleton: &IxSkeleton,
+    binds: &[IxSkinBind],
+    rest: &[DMat4],
+) -> Result<Vec<(usize, DMat4)>, String> {
+    if binds.is_empty() {
+        return Ok(rest.iter().copied().enumerate().collect());
+    }
+    binds
+        .iter()
+        .map(|b| {
+            let j = skeleton
+                .bones
+                .iter()
+                .position(|n| *n == b.bone)
+                .ok_or_else(|| {
+                    format!("the skin binds bone {:?}, which the skeleton lacks", b.bone)
+                })?;
+            let m = b
+                .inverse_bind
+                .map_or(rest[j], |m| DMat4::from_cols_array(&m));
+            if !m.is_finite() {
+                return Err(format!("bone {:?}'s inverse bind isn't finite", b.bone));
+            }
+            Ok((j, m))
+        })
+        .collect()
+}
+
+/// Each bone as a joint at its rest; parents come first.
+fn rest_joints(skeleton: &IxSkeleton) -> Result<Vec<GlbJoint>, String> {
+    if skeleton.bones.is_empty() || skeleton.rests.len() != skeleton.bones.len() {
+        return Err(format!(
+            "skeleton {} has {} bones and {} rests",
+            skeleton.name,
+            skeleton.bones.len(),
+            skeleton.rests.len()
+        ));
+    }
+    skeleton
+        .bones
+        .iter()
+        .zip(&skeleton.rests)
+        .map(|(name, rest)| {
+            let t = &rest.transform;
+            Ok(GlbJoint {
+                parent: rest.parent.map(|p| p as usize),
+                translation: t.translation.map(|v| v as f32),
+                rotation: t.rotation.map(|v| v as f32),
+                scale: t.scale.map(|v| v as f32),
+                ..GlbJoint::new(name, None, [0.0; 3])
+            })
+        })
+        .collect()
 }
 
 /// Surface `k`'s material, if the component names one.

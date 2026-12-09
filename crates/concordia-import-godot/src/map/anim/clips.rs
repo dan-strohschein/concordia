@@ -2,13 +2,13 @@
 //! others): glTF and FBX clips stay in their model (referenced by sub-path), resource clips are
 //! sampled (`track`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use concordia_interchange::{
     IxAnimation, IxAsset, IxAssetKind, IxMeshRef, ReportCategory, Severity,
 };
 
-use super::track::sampled;
+use super::track::{bone_track_nodes, sampled};
 use crate::map::model_scene::MODEL_CLIP;
 use crate::map::value::file_id;
 use crate::map::view::{MappedNode, NodeView};
@@ -25,6 +25,8 @@ pub(crate) struct PlayerClips {
     pub clips: BTreeMap<String, IxAnimation>,
     /// The model files model clips come from.
     pub assets: Vec<IxAsset>,
+    /// The nodes resource clips' bone tracks name, as written (M21 21.5).
+    pub track_nodes: BTreeSet<String>,
 }
 
 /// Whether Godot's scene importer makes a model clip of this name loop: names that begin or end
@@ -136,5 +138,6 @@ fn clip(
             sampled: None,
         });
     }
+    found.track_nodes.extend(bone_track_nodes(anim));
     sampled(anim, name, out)
 }

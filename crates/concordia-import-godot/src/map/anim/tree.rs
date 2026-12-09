@@ -1,12 +1,13 @@
 //! `AnimationTree` → an `.animgraph.ron` version 2 graph over its player's clips, and an
-//! `Animator` naming it on the node.
+//! `Animator` naming it and the skeleton it drives (M21 21.5) on the node.
 
 use concordia_interchange::{
     IxAnimGraph, IxAnimatorRef, IxComponent, IxId, ReportCategory, Severity,
 };
 
-use super::clips::player_clips;
+use super::clips::{PlayerClips, player_clips};
 use super::graph::{Builder, Inputs};
+use super::skeleton::{driven_skeleton, skeleton_id};
 use crate::map::registry::NodeMapper;
 use crate::map::view::{MappedNode, NodeView};
 use crate::map::world::res::Res;
@@ -36,10 +37,10 @@ impl NodeMapper for AnimationTree {
             .node_path("anim_player")
             .and_then(|p| node.at(&p))
             .filter(|p| p.type_name == "AnimationPlayer");
-        let clips = match &player {
+        let found = match &player {
             Some(p) => {
                 let mut scratch = MappedNode::default();
-                player_clips(p, &mut scratch).clips
+                player_clips(p, &mut scratch)
             }
             None => {
                 out.note(
@@ -58,7 +59,7 @@ impl NodeMapper for AnimationTree {
             .and_then(|p| node.at(&p));
         let inputs = Inputs {
             tree: node,
-            clips: &clips,
+            clips: &found.clips,
             expression_base: base,
         };
         let built = Builder::new(inputs, out).build(&root);
@@ -80,18 +81,44 @@ impl NodeMapper for AnimationTree {
         out.animations.extend(
             animations
                 .iter()
-                .filter_map(|a| clips.values().find(|c| &c.id == a).cloned()),
+                .filter_map(|a| found.clips.values().find(|c| &c.id == a).cloned()),
         );
-        out.components.push(IxComponent::Animator(IxAnimatorRef {
-            controller: Some(id.clone()),
-            skeleton: None,
-        }));
+        let skeleton = driven(node, player.as_ref(), &found, out);
+        out.components
+            .push(IxComponent::Animator(IxAnimatorRef::new(
+                Some(id.clone()),
+                skeleton,
+            )));
         out.anim_graphs.push(IxAnimGraph {
             id,
             name: graph_name(node),
             graph,
             animations,
         });
+    }
+}
+
+/// The skeleton the tree drives: its player's `root_node` and tracks rule when it names one
+/// (Godot binds them to the player's), else its own `root_node`; none is reported.
+fn driven(
+    tree: &NodeView<'_>,
+    player: Option<&NodeView<'_>>,
+    found: &PlayerClips,
+    out: &mut MappedNode,
+) -> Option<IxId> {
+    let mixer = player.unwrap_or(tree);
+    match driven_skeleton(mixer, &found.track_nodes) {
+        Ok(path) => Some(skeleton_id(tree, &path)),
+        Err(why) => {
+            out.note(
+                Severity::NeedsAgent,
+                ReportCategory::Animation,
+                "root_node",
+                "root_node",
+                format!("the graph plays on no skeleton: {why}"),
+            );
+            None
+        }
     }
 }
 

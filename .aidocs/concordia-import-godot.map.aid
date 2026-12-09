@@ -1036,9 +1036,10 @@
   animations: [IxAnimation] — Clips players and trees use (5.5).
   anim_graphs: [IxAnimGraph] — Animation graphs (5.5).
   rigs: [IxRig] — Rigs (5.5).
+  skeletons: [IxSkeleton] — Skeletons (M21 21.5).
 @implements [Debug, Default]
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 21
+@source_line 22
 
 ---
 
@@ -1051,7 +1052,7 @@
   mapped: bool — Whether the type maps at all (else every property is reported)
 @methods for_node, reads
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 219
+@source_line 223
 
 ---
 
@@ -1059,7 +1060,7 @@
 @sig (view: NodeView, mappers: MapperRegistry, extras: SceneExtras, at: dyn fn(str) -> SourceRef) -> Plan
 @calls [NodeTable.chain, NodeView.get, entry, MapperRegistry.get]
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 227
+@source_line 231
 
 ---
 
@@ -1067,7 +1068,7 @@
 @sig (self, key: str) -> bool
 @calls [names_property]
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 288
+@source_line 292
 
 ---
 
@@ -1448,6 +1449,7 @@
   animations: [IxAnimation] — Clips the node's player or tree uses (5.5).
   anim_graphs: [IxAnimGraph] — Animation graphs (5.5).
   rigs: [IxRig] — Rigs (5.5).
+  skeletons: [IxSkeleton] — Skeletons skinned meshes and players name (M21 21.5).
   notes: [Note] — Report entries
 @methods note, reject
 @implements [Debug, Clone, PartialEq, Default]
@@ -1460,7 +1462,7 @@
 @purpose Reports something about `property`
 @sig (mut self, severity: Severity, category: ReportCategory, property: str, feature: str, message: impl Into[str]) -> None
 @source_file crates/concordia-import-godot/src/map/view.rs
-@source_line 343
+@source_line 345
 
 ---
 
@@ -1469,7 +1471,7 @@
 @sig (mut self, category: ReportCategory, property: str, message: impl Into[str]) -> None
 @calls [MappedNode.note]
 @source_file crates/concordia-import-godot/src/map/view.rs
-@source_line 361
+@source_line 363
 
 ---
 
@@ -1507,7 +1509,7 @@
 @requires
   fn name(self) -> str
   fn map(self, node: NodeView, out: MappedNode) -> None
-@implementors [AnimationPlayer, Modifier, SkeletonIk, LookAt, AnimationTree, Camera, Light, MeshInstance, Node, Node3d, CollisionObject, Body, Area, CollisionShape, StreamPlayer, WorldEnvironment, NavRegion, NavObstacle, NavAgentMapper, Particles, Control, Label, Button, TextureRect, ColorRect, ProgressBar, Container]
+@implementors [AnimationPlayer, Modifier, SkeletonIk, LookAt, Skeleton3d, AnimationTree, Camera, Light, MeshInstance, Node, Node3d, CollisionObject, Body, Area, CollisionShape, StreamPlayer, WorldEnvironment, NavRegion, NavObstacle, NavAgentMapper, Particles, Control, Label, Button, TextureRect, ColorRect, ProgressBar, Container]
 @source_file crates/concordia-import-godot/src/map/registry.rs
 @source_line 11
 
@@ -2130,7 +2132,7 @@
 @sig (path: ResPath, flat: FlatScene, ctx: MapContext, mappers: MapperRegistry, extras: SceneExtras) -> IxScene
 @calls [file_id, type_of, parent_path, map_node, add_instance_origins, report_leftovers, stem]
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 41
+@source_line 44
 
 ---
 
@@ -2138,14 +2140,14 @@
 @purpose The node's Godot class (`Node` when the scene doesn't say)
 @sig (n: FlatNode) -> str
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 91
+@source_line 94
 
 ---
 
 @fn parent_path
 @sig (path: str) -> str?
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 95
+@source_line 98
 
 ---
 
@@ -2154,7 +2156,7 @@
 @sig (node: str, value: GodotVariant) -> Value
 @calls [resolve_node_path, raw_json, concordia-interchange/model.IxScriptRef.node_value, concordia-interchange.IxId.new]
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 104
+@source_line 107
 
 ---
 
@@ -2162,7 +2164,7 @@
 @purpose The flattened path `path` names from `node` (`.` is the root); `None` for absolute, property and empty paths and for...
 @sig (node: str, path: str) -> str?
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 116
+@source_line 119
 
 ---
 
@@ -2171,7 +2173,7 @@
 @sig (n: FlatNode, view: NodeView, mappers: MapperRegistry, extras: SceneExtras, at: dyn fn(str) -> SourceRef) -> (IxNode, [IxComponent])
 @calls [Plan.for_node, NodeMapper.map, entry, Plan.reads, script, script_value, raw_json, concordia-interchange.IxId.new, parent_path, layer]
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 140
+@source_line 143
 
 ---
 
@@ -2180,7 +2182,7 @@
 @sig (view: NodeView, extras: SceneExtras, at: dyn fn(str) -> SourceRef) -> IxScriptRef?
 @calls [NodeView.get, NodeView.resource, entry]
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 294
+@source_line 298
 
 ---
 
@@ -2189,7 +2191,7 @@
 @sig (bits: CollisionBits, at: dyn fn(str) -> SourceRef, extras: SceneExtras) -> u32?
 @calls [entry]
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 341
+@source_line 345
 
 ---
 
@@ -2198,7 +2200,7 @@
 @sig (flat: FlatScene, nodes: [IxNode]) -> None
 @calls [within, parent_path, file_id]
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 380
+@source_line 384
 
 ---
 
@@ -2206,7 +2208,7 @@
 @purpose Whether `path` is `root` or below it
 @sig (path: str, root: str) -> bool
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 421
+@source_line 425
 
 ---
 
@@ -2215,7 +2217,7 @@
 @sig (id: IxId, flat: FlatScene, extras: SceneExtras) -> None
 @calls [entry]
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 426
+@source_line 430
 
 ---
 
@@ -2224,7 +2226,7 @@
 @sig (path: ResPath) -> str
 @calls [concordia-import-godot.ResPath.relative]
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 466
+@source_line 470
 
 ---
 
@@ -2232,7 +2234,7 @@
 @sig (severity: Severity, category: ReportCategory, at: SourceRef, feature: str, message: impl Into[str]) -> ReportEntry
 @calls [concordia-interchange.ReportEntry.new]
 @source_file crates/concordia-import-godot/src/map/scene.rs
-@source_line 477
+@source_line 481
 
 ---
 
@@ -2379,8 +2381,26 @@
 @fn trs
 @purpose A `Transform3D`'s twelve values (basis rows, then origin) as translation, rotation and scale; `None` if they aren't...
 @sig (values: [f64; 12]) -> IxTrs?
+@calls [basis]
 @source_file crates/concordia-import-godot/src/map/value.rs
 @source_line 27
+
+---
+
+@fn basis
+@purpose A `Transform3D`'s basis (its first nine values are the rows)
+@sig (values: [f64; 12]) -> DMat3
+@source_file crates/concordia-import-godot/src/map/value.rs
+@source_line 56
+
+---
+
+@fn matrix
+@purpose A `Transform3D`'s twelve values as a column-major 4 × 4 matrix; `None` if they aren't finite
+@sig (values: [f64; 12]) -> [f64; 16]?
+@calls [basis]
+@source_file crates/concordia-import-godot/src/map/value.rs
+@source_line 62
 
 ---
 
@@ -2388,7 +2408,7 @@
 @purpose A nonlinear sRGB channel as linear (IEC 61966-2-1)
 @sig (c: f64) -> f64
 @source_file crates/concordia-import-godot/src/map/value.rs
-@source_line 57
+@source_line 78
 
 ---
 
@@ -2396,7 +2416,7 @@
 @purpose A value as JSON for provenance and script fields: scalars and strings natively, anything else as `{"godot": "<its...
 @sig (value: GodotVariant) -> Value
 @source_file crates/concordia-import-godot/src/map/value.rs
-@source_line 67
+@source_line 88
 
 ---
 
@@ -2404,7 +2424,7 @@
 @purpose A number, from a float or an int
 @sig (value: GodotVariant) -> f64?
 @source_file crates/concordia-import-godot/src/map/value.rs
-@source_line 83
+@source_line 104
 
 ---
 

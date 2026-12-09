@@ -5,7 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use concordia_interchange::{
     IxAnimGraph, IxAnimation, IxAsset, IxComponent, IxId, IxMesh, IxNode, IxRig, IxScene,
-    IxScriptLanguage, IxScriptRef, IxTrs, ReportCategory, ReportEntry, Severity, SourceRef,
+    IxScriptLanguage, IxScriptRef, IxSkeleton, IxTrs, ReportCategory, ReportEntry, Severity,
+    SourceRef,
 };
 
 use super::registry::MapperRegistry;
@@ -35,6 +36,8 @@ pub(crate) struct SceneExtras {
     pub anim_graphs: Vec<IxAnimGraph>,
     /// Rigs (5.5).
     pub rigs: Vec<IxRig>,
+    /// Skeletons (M21 21.5).
+    pub skeletons: Vec<IxSkeleton>,
 }
 
 /// Maps `flat` (the scene at `path`).
@@ -163,6 +166,7 @@ fn map_node(
     extras.animations.append(&mut out.animations);
     extras.anim_graphs.append(&mut out.anim_graphs);
     extras.rigs.append(&mut out.rigs);
+    extras.skeletons.append(&mut out.skeletons);
     if let Some(bits) = out.collision {
         extras.collision.push((at(""), bits));
     }

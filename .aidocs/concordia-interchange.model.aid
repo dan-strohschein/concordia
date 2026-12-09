@@ -14,7 +14,7 @@
 @type str
 @value "animation"
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 77
+@source_line 103
 
 ---
 
@@ -35,9 +35,34 @@
   name: str — Display name
   source: IxMeshRef? — The skin it comes from, if it lives in a model
   bones: [str] — Bone names, parents first
+  rests: [IxBoneRest] — Each bone's parent and rest, in `bones` order (empty: not given; since 1.12).
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 16
+@source_line 17
+
+---
+
+@type IxBoneRest
+@kind struct
+@purpose A bone's parent and rest transform relative to it (since 1.12).
+@fields
+  parent: u32? — The parent's index in `bones` (none: a root)
+  transform: IxTrs — The rest transform
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/anim.rs
+@source_line 36
+
+---
+
+@type IxSkinBind
+@kind struct
+@purpose One joint of a skin held as data: the bone it follows and its inverse bind (since 1.12).
+@fields
+  bone: str — The bone's name in the skeleton
+  inverse_bind: [f64; 16]? — Mesh space → bone space at bind time, column-major (none: the bone's rest, inverted)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/anim.rs
+@source_line 47
 
 ---
 
@@ -53,7 +78,7 @@
   sampled: IxSampledClip? — Sampled bone tracks of a clip that lives outside a model, written as `.clip.ron` (since 1.4).
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 32
+@source_line 58
 
 ---
 
@@ -66,7 +91,7 @@
   bones: dict[str, IxBoneSamples] — Tracks by bone name
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 54
+@source_line 80
 
 ---
 
@@ -79,7 +104,7 @@
   scale: [[f64; 3]] — Scales, one per frame
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 67
+@source_line 93
 
 ---
 
@@ -93,7 +118,7 @@
   animations: [IxId] — The clips its references name, by index
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 83
+@source_line 109
 
 ---
 
@@ -107,7 +132,7 @@
   rig: Rig — The rig
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 98
+@source_line 124
 
 ---
 
@@ -116,10 +141,22 @@
 @purpose A node's animation player or controller
 @fields
   controller: IxId? — The controller
-  skeleton: IxId? — The skeleton
+  skeleton: IxId? — The skeleton it drives (the `IxSkeleton` skinned meshes name)
+  clip: IxId? — The clip it plays from the start, without a controller (since 1.12).
+  speed: f64 — Playback rate (since 1.12).
+@methods new
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 112
+@source_line 138
+
+---
+
+@fn IxAnimatorRef.new
+@purpose Drives `skeleton` with `controller`, at normal speed and with no clip of its own
+@sig (controller: IxId?, skeleton: IxId?) -> IxAnimatorRef
+@calls [anim::one]
+@source_file crates/concordia-interchange/src/model/anim.rs
+@source_line 163
 
 ---
 
@@ -133,7 +170,7 @@
   layers: [IxAnimLayer] — Layers, each with its machine
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 124
+@source_line 176
 
 ---
 
@@ -146,7 +183,7 @@
   default: f64 — Default value (booleans and triggers: 0 or 1)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 140
+@source_line 192
 
 ---
 
@@ -160,7 +197,7 @@
   | Trigger — A trigger reset after use
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 152
+@source_line 204
 
 ---
 
@@ -175,7 +212,7 @@
   default_state: IxId? — The state it starts in
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 166
+@source_line 218
 
 ---
 
@@ -188,7 +225,7 @@
   motion: IxMotion — What it plays
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 186
+@source_line 238
 
 ---
 
@@ -202,7 +239,7 @@
   | Blend2d(parameter_x: str, parameter_y: str, children: [IxBlendChild]) — Clips blended over two parameters
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 197
+@source_line 249
 
 ---
 
@@ -214,7 +251,7 @@
   position: [f64; 2] — Where it sits
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 226
+@source_line 278
 
 ---
 
@@ -229,7 +266,7 @@
   duration_s: f64 — Cross-fade seconds
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 236
+@source_line 288
 
 ---
 
@@ -242,7 +279,7 @@
   threshold: f64 — The value compared against
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 256
+@source_line 308
 
 ---
 
@@ -258,7 +295,7 @@
   | IfNot — False
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 268
+@source_line 320
 
 ---
 
@@ -1460,7 +1497,7 @@
 @purpose Everything a node can carry
 @variants
   | MeshRenderer(mesh: IxMeshRef, materials: [IxId], cast_shadows: bool) — A static mesh
-  | SkinnedMesh(mesh: IxMeshRef, materials: [IxId], skeleton: IxId?) — A skinned mesh
+  | SkinnedMesh(mesh: IxMeshRef, materials: [IxId], skeleton: IxId?, skin: IxMeshRef?, binds: [IxSkinBind]) — A skinned mesh
   | InstancedMesh(mesh: IxMeshRef, materials: [IxId], instances: [IxTrs]) — Many copies of one mesh
   | Light(IxLight) — A light
   | Camera(IxCamera) — A camera
@@ -1488,7 +1525,7 @@
 @purpose The variant name (report features and provenance use it)
 @sig (self) -> str
 @source_file crates/concordia-interchange/src/model/scene.rs
-@source_line 194
+@source_line 201
 
 ---
 
@@ -1505,7 +1542,7 @@
   added_nodes: [IxNode] — Nodes added under the base's nodes
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/scene.rs
-@source_line 221
+@source_line 228
 
 ---
 
@@ -1519,7 +1556,7 @@
   added_nodes: [IxNode] — Nodes added under the prefab's nodes (parents are prefab node ids)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/scene.rs
-@source_line 247
+@source_line 254
 
 ---
 
@@ -1532,7 +1569,7 @@
   value: Value — The new value, as the property's JSON
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/scene.rs
-@source_line 265
+@source_line 272
 
 ---
 
@@ -1544,7 +1581,7 @@
   index: u32 — The component's index in the node's source list
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/scene.rs
-@source_line 277
+@source_line 284
 
 ---
 
@@ -1871,6 +1908,20 @@
 
 ---
 
+@fn anim::one
+@sig () -> f64
+@source_file crates/concordia-interchange/src/model/anim.rs
+@source_line 153
+
+---
+
+@fn is_one
+@sig (v: f64) -> bool
+@source_file crates/concordia-interchange/src/model/anim.rs
+@source_line 157
+
+---
+
 @fn effects::yes
 @sig () -> bool
 @source_file crates/concordia-interchange/src/model/effects.rs
@@ -1973,7 +2024,7 @@
 @fn scene::one
 @sig () -> f32
 @source_file crates/concordia-interchange/src/model/scene.rs
-@source_line 188
+@source_line 195
 
 ---
 

@@ -186,7 +186,7 @@ columns = 3
 "#;
 
 /// The node in `LEVEL` that shows each table type (for `Parent` targets, the shape node).
-const FIXTURES: [(&str, &str); 39] = [
+const FIXTURES: [(&str, &str); 40] = [
     ("Node", "Holder"),
     ("Node3D", "Pivot"),
     ("MeshInstance3D", "Pivot/Crate/mesh"),
@@ -201,6 +201,7 @@ const FIXTURES: [(&str, &str); 39] = [
     ("Area3D", "Zone"),
     ("CollisionShape3D", "Ground/Shape"),
     ("CollisionShape3D", "Zone/Shape"),
+    ("Skeleton3D", "Body/Skeleton3D"),
     ("SkeletonIK3D", "Body/Skeleton3D/Reach"),
     ("LookAtModifier3D", "Body/Skeleton3D/Look"),
     ("AnimationPlayer", "Body/AnimationPlayer"),

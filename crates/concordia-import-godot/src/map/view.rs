@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use concordia_interchange::{
-    IxAnimGraph, IxAnimation, IxAsset, IxComponent, IxId, IxMesh, IxRig, IxTrs, ReportCategory,
-    Severity,
+    IxAnimGraph, IxAnimation, IxAsset, IxComponent, IxId, IxMesh, IxRig, IxSkeleton, IxTrs,
+    ReportCategory, Severity,
 };
 
 use super::table::NodeTable;
@@ -334,6 +334,8 @@ pub struct MappedNode {
     pub anim_graphs: Vec<IxAnimGraph>,
     /// Rigs (5.5).
     pub rigs: Vec<IxRig>,
+    /// Skeletons skinned meshes and players name (M21 21.5).
+    pub skeletons: Vec<IxSkeleton>,
     /// Report entries.
     pub notes: Vec<Note>,
 }

@@ -32,6 +32,8 @@ pub(crate) struct DataMesh {
     pub mesh: IxMeshRef,
     /// Each drawn surface's material.
     pub materials: Vec<Option<IxId>>,
+    /// Whether a surface has bone weights (M21 21.5).
+    pub weighted: bool,
 }
 
 /// The mesh `res` holds, if it is an `ArrayMesh` or a primitive; problems are noted on `out`.
@@ -50,6 +52,8 @@ pub(crate) fn data_mesh(res: &Res<'_>, out: &mut MappedNode) -> Option<DataMesh>
         _ => return None,
     };
     let id = res.id();
+    let weighted =
+        matches!(&geometry, IxMeshGeometry::Surfaces(s) if s.iter().any(|s| !s.joints.is_empty()));
     out.meshes.push(IxMesh {
         id: id.clone(),
         name: name(res),
@@ -61,6 +65,7 @@ pub(crate) fn data_mesh(res: &Res<'_>, out: &mut MappedNode) -> Option<DataMesh>
             sub_path: String::new(),
         },
         materials,
+        weighted,
     })
 }
 

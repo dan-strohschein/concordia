@@ -12,6 +12,7 @@ mod nodes;
 mod scripts;
 mod settings;
 mod shapes;
+mod skins;
 mod skipped;
 mod support;
 mod table;

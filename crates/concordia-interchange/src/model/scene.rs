@@ -3,7 +3,7 @@
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
-use super::anim::IxAnimatorRef;
+use super::anim::{IxAnimatorRef, IxSkinBind};
 use super::coords::IxTrs;
 use super::document::IxMeshRef;
 use super::effects::IxParticles;
@@ -104,6 +104,13 @@ pub enum IxComponent {
         /// The skeleton.
         #[serde(default)]
         skeleton: Option<IxId>,
+        /// The skin sub-asset of a model mesh, e.g. `skin/0` (since 1.12).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        skin: Option<IxMeshRef>,
+        /// A data mesh's skin: its joints in vertex joint-index order (empty: every skeleton
+        /// bone in order at rest; since 1.12).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        binds: Vec<IxSkinBind>,
     },
     /// Many copies of one mesh.
     InstancedMesh {

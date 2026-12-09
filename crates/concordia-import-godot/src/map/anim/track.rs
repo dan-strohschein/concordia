@@ -122,6 +122,25 @@ fn loop_mode(anim: &Res<'_>, name: &str, out: &mut MappedNode) -> bool {
     }
 }
 
+/// The nodes `anim`'s enabled bone tracks name (`<node>:<bone>`), as written.
+pub(crate) fn bone_track_nodes(anim: &Res<'_>) -> Vec<String> {
+    let mut nodes = Vec::new();
+    for i in 0.. {
+        let key = |k: &str| format!("tracks/{i}/{k}");
+        let Some(kind) = anim.get(&key("type")).and_then(GodotVariant::as_str) else {
+            break;
+        };
+        let enabled = anim.get(&key("enabled")) != Some(&GodotVariant::Bool(false));
+        if let (true, Some(_), Some(GodotVariant::NodePath(p))) =
+            (enabled, Part::of(kind), anim.get(&key("path")))
+            && let Some((node, _)) = p.split_once(':')
+        {
+            nodes.push(node.to_owned());
+        }
+    }
+    nodes
+}
+
 /// The animation's bone tracks, in track order; other tracks are reported.
 fn tracks(anim: &Res<'_>, name: &str, out: &mut MappedNode) -> Vec<Keys> {
     let mut found = Vec::new();
@@ -155,7 +174,8 @@ fn tracks(anim: &Res<'_>, name: &str, out: &mut MappedNode) -> Vec<Keys> {
                 Severity::Dropped,
                 format!(
                     "{name}: track {i} ({kind} on {path:?}) is not a bone transform track; \
-                     only skeleton bone tracks become clip data"
+                     only skeleton bone tracks become clip data; planned: property tracks \
+                     (M21 21.20)"
                 ),
             );
             continue;

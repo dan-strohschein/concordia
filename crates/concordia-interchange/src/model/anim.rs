@@ -7,6 +7,7 @@ use concordia_reflect::Reflect;
 use concordia_rig::format::Rig;
 use serde::{Deserialize, Serialize};
 
+use super::coords::IxTrs;
 use super::document::IxMeshRef;
 use crate::id::IxId;
 
@@ -24,6 +25,31 @@ pub struct IxSkeleton {
     /// Bone names, parents first.
     #[serde(default)]
     pub bones: Vec<String>,
+    /// Each bone's parent and rest, in `bones` order (empty: not given; since 1.12).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rests: Vec<IxBoneRest>,
+}
+
+/// A bone's parent and rest transform relative to it (since 1.12).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxBoneRest {
+    /// The parent's index in `bones` (none: a root).
+    #[serde(default)]
+    pub parent: Option<u32>,
+    /// The rest transform.
+    pub transform: IxTrs,
+}
+
+/// One joint of a skin held as data: the bone it follows and its inverse bind (since 1.12).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxSkinBind {
+    /// The bone's name in the skeleton.
+    pub bone: String,
+    /// Mesh space → bone space at bind time, column-major (none: the bone's rest, inverted).
+    #[serde(default)]
+    pub inverse_bind: Option<[f64; 16]>,
 }
 
 /// An animation clip.
@@ -113,9 +139,35 @@ pub struct IxAnimatorRef {
     /// The controller.
     #[serde(default)]
     pub controller: Option<IxId>,
-    /// The skeleton.
+    /// The skeleton it drives (the `IxSkeleton` skinned meshes name).
     #[serde(default)]
     pub skeleton: Option<IxId>,
+    /// The clip it plays from the start, without a controller (since 1.12).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clip: Option<IxId>,
+    /// Playback rate (since 1.12).
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub speed: f64,
+}
+
+fn one() -> f64 {
+    1.0
+}
+
+fn is_one(v: &f64) -> bool {
+    *v == 1.0
+}
+
+impl IxAnimatorRef {
+    /// Drives `skeleton` with `controller`, at normal speed and with no clip of its own.
+    pub fn new(controller: Option<IxId>, skeleton: Option<IxId>) -> Self {
+        Self {
+            controller,
+            skeleton,
+            clip: None,
+            speed: one(),
+        }
+    }
 }
 
 /// An animation state machine with parameters and layers.

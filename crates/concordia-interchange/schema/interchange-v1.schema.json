@@ -1339,6 +1339,17 @@
       "additionalProperties": false,
       "description": "A node's animation player or controller.",
       "properties": {
+        "clip": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxId"
+            }
+          ],
+          "description": "The clip it plays from the start, without a controller (since 1.12)."
+        },
         "controller": {
           "anyOf": [
             {
@@ -1359,7 +1370,11 @@
               "$ref": "#/$defs/IxId"
             }
           ],
-          "description": "The skeleton."
+          "description": "The skeleton it drives (the `IxSkeleton` skinned meshes name)."
+        },
+        "speed": {
+          "description": "Playback rate (since 1.12).",
+          "type": "number"
         }
       },
       "title": "IxAnimatorRef",
@@ -1669,6 +1684,35 @@
       ],
       "title": "IxBodyKind",
       "x-concordia-type": "IxBodyKind"
+    },
+    "IxBoneRest": {
+      "additionalProperties": false,
+      "description": "A bone's parent and rest transform relative to it (since 1.12).",
+      "properties": {
+        "parent": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          ],
+          "description": "The parent's index in `bones` (none: a root)."
+        },
+        "transform": {
+          "$ref": "#/$defs/IxTrs",
+          "description": "The rest transform."
+        }
+      },
+      "required": [
+        "transform"
+      ],
+      "title": "IxBoneRest",
+      "type": "object",
+      "x-concordia-type": "IxBoneRest"
     },
     "IxBoneSamples": {
       "additionalProperties": false,
@@ -2000,6 +2044,13 @@
             "SkinnedMesh": {
               "additionalProperties": false,
               "properties": {
+                "binds": {
+                  "description": "A data mesh's skin: its joints in vertex joint-index order (empty: every skeleton\nbone in order at rest; since 1.12).",
+                  "items": {
+                    "$ref": "#/$defs/IxSkinBind"
+                  },
+                  "type": "array"
+                },
                 "materials": {
                   "description": "Materials per primitive.",
                   "items": {
@@ -2021,6 +2072,17 @@
                     }
                   ],
                   "description": "The skeleton."
+                },
+                "skin": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/IxMeshRef"
+                    }
+                  ],
+                  "description": "The skin sub-asset of a model mesh, e.g. `skin/0` (since 1.12)."
                 }
               },
               "required": [
@@ -5511,6 +5573,13 @@
           "description": "Display name.",
           "type": "string"
         },
+        "rests": {
+          "description": "Each bone's parent and rest, in `bones` order (empty: not given; since 1.12).",
+          "items": {
+            "$ref": "#/$defs/IxBoneRest"
+          },
+          "type": "array"
+        },
         "source": {
           "anyOf": [
             {
@@ -5530,6 +5599,38 @@
       "title": "IxSkeleton",
       "type": "object",
       "x-concordia-type": "IxSkeleton"
+    },
+    "IxSkinBind": {
+      "additionalProperties": false,
+      "description": "One joint of a skin held as data: the bone it follows and its inverse bind (since 1.12).",
+      "properties": {
+        "bone": {
+          "description": "The bone's name in the skeleton.",
+          "type": "string"
+        },
+        "inverse_bind": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 16,
+              "minItems": 16,
+              "type": "array"
+            }
+          ],
+          "description": "Mesh space → bone space at bind time, column-major (none: the bone's rest, inverted)."
+        }
+      },
+      "required": [
+        "bone"
+      ],
+      "title": "IxSkinBind",
+      "type": "object",
+      "x-concordia-type": "IxSkinBind"
     },
     "IxSky": {
       "additionalProperties": false,
@@ -9334,6 +9435,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.11",
+  "x-concordia-schema-version": "1.12",
   "x-concordia-type": "IxDocument"
 }

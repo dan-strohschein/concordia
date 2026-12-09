@@ -14,11 +14,13 @@ use concordia_scene::EntityDoc;
 use concordia_scene::builtin::{Hidden, Inactive, Name, Parent, Tags, Transform};
 
 use super::CoverageOutcome;
+use super::anim::AnimRefs;
 use super::assets::Assets;
 use super::ctx::{Ctx, entry, source};
 use super::flatten::FlatNode;
 use super::light::{EngineLight, camera, light};
 use super::script::{self, ScriptScope};
+use super::skins::{Drivers, SkinOf, skin_components};
 use super::world::ui::{ThemeRef, UiScope};
 use super::world::{audio, environment, nav, ui, vfx};
 use crate::model::{
@@ -31,6 +33,8 @@ use crate::report::{ReportCategory, ReportEntry, Severity, SourceRef};
 /// What entity lowering reads besides the nodes.
 pub(crate) struct Refs<'a, 'd> {
     pub assets: &'a Assets<'d>,
+    /// Lowered clips and graphs, for players (M21 21.5).
+    pub anim: &'a AnimRefs,
     pub materials: &'a BTreeMap<String, AssetRef>,
     pub physics_materials: BTreeMap<&'d str, &'d IxPhysicsMaterial>,
     pub themes: &'a BTreeMap<String, ThemeRef>,
@@ -79,6 +83,7 @@ pub(crate) fn entities(
         nodes,
         autoloads: script::autoload_ids(autoloads, target, ctx),
     };
+    let drivers = Drivers::of(nodes);
     let mut out = Vec::new();
     for n in nodes {
         let Some(&id) = ids.get(n.id.as_str()) else {
@@ -91,6 +96,7 @@ pub(crate) fn entities(
         let scope = Scopes {
             ui: scope,
             scripts: &scripts,
+            drivers: &drivers,
         };
         component_list(n, target, refs, scope, &mut components, &mut unmapped, ctx);
         ctx.records.push(ProvenanceRecord {
@@ -112,6 +118,7 @@ pub(crate) fn entities(
 struct Scopes<'s, 'a> {
     ui: UiScope<'s>,
     scripts: &'s ScriptScope<'a>,
+    drivers: &'s Drivers<'a>,
 }
 
 /// The entity id of node `id` in the target (ADR-0121).
@@ -298,7 +305,7 @@ fn component_list(
                 character(capsule, n.node.layer, &at, ctx)
             }
             IxComponent::Script(s) => script::lower(s, n, scope.scripts, &at, ctx),
-            other => component(other, n, refs, scope.ui, &at, ctx),
+            other => component(other, n, refs, scope, &at, ctx),
         };
         match lowered {
             Lowered::Mapped(named) => {
@@ -363,7 +370,7 @@ fn component(
     c: &IxComponent,
     n: &FlatNode,
     refs: &Refs<'_, '_>,
-    scope: UiScope<'_>,
+    scope: Scopes<'_, '_>,
     at: &SourceRef,
     ctx: &mut Ctx<'_>,
 ) -> Lowered {
@@ -395,10 +402,19 @@ fn component(
             Lowered::Mapped(vec![named(lowered)])
         }
         IxComponent::RigidBody(body) => rigid_body(body, n, refs, at, ctx),
-        IxComponent::SkinnedMesh { .. } => later(
-            "SkinnedMesh",
-            "skins are wired with the playable sample, M5 5.8",
-        ),
+        IxComponent::SkinnedMesh {
+            mesh,
+            materials,
+            skeleton,
+            skin,
+            ..
+        } => {
+            let of = SkinOf {
+                skin: skin.as_ref(),
+                skeleton: skeleton.as_ref().map(|s| s.as_str()),
+            };
+            skinned_mesh(mesh, materials, &of, refs, scope.drivers, at, ctx)
+        }
         // Expanded to child entities before lowering (`instances::expand`); none to expand
         // means the source gave no transforms.
         IxComponent::InstancedMesh { instances, .. } if !instances.is_empty() => {
@@ -434,11 +450,7 @@ fn component(
             };
             audio::emitter(&source, refs.assets, at, ctx)
         }
-        IxComponent::Animator(_) => later(
-            "Animator",
-            "its graph is written to anim/; a player on the skinned entity is wired with the \
-             playable sample, M5 5.8",
-        ),
+        IxComponent::Animator(a) => scope.drivers.animator(&n.id, a, refs.anim, at),
         IxComponent::Terrain(_) => later(
             "Terrain",
             "terrains with PNG heightmaps; raw grids are lowered",
@@ -446,7 +458,7 @@ fn component(
         IxComponent::NavVolume(v) => nav::volume(v, at, ctx),
         IxComponent::NavArea(a) => nav::area(a, at, ctx),
         IxComponent::NavAgent(a) => nav::agent(a, at, ctx),
-        IxComponent::Ui(u) => ui::element(u, scope, refs, at, ctx),
+        IxComponent::Ui(u) => ui::element(u, scope.ui, refs, at, ctx),
         IxComponent::Particles(p) => vfx::particles(p, &n.node.name, refs.materials, at, ctx),
         IxComponent::Environment(e) => environment::environment(e, refs.assets, at, ctx),
         IxComponent::Script(_) => unreachable!("scripts are lowered by script::lower"),
@@ -470,6 +482,38 @@ fn category_of(c: &IxComponent) -> ReportCategory {
         IxComponent::Camera(_) => ReportCategory::Camera,
         IxComponent::Collider(_) | IxComponent::RigidBody(_) => ReportCategory::Physics,
         _ => ReportCategory::Component,
+    }
+}
+
+/// A skinned mesh: its mesh renderer, `Skinned` and the driving animator's player.
+fn skinned_mesh(
+    mesh: &IxMeshRef,
+    materials: &[crate::IxId],
+    of: &SkinOf<'_>,
+    refs: &Refs<'_, '_>,
+    drivers: &Drivers<'_>,
+    at: &SourceRef,
+    ctx: &mut Ctx<'_>,
+) -> Lowered {
+    let extra = match skin_components(of, drivers, refs.anim, refs.assets, ctx) {
+        Ok(extra) => extra,
+        Err(why) => {
+            ctx.report(entry(
+                Severity::Approximated,
+                ReportCategory::Animation,
+                at.clone(),
+                "SkinnedMesh",
+                format!("{why}; the mesh is drawn in its bind pose"),
+            ));
+            Vec::new()
+        }
+    };
+    match mesh_renderer(mesh, materials, true, refs, at, ctx) {
+        Lowered::Mapped(mut named) => {
+            named.extend(extra);
+            Lowered::Mapped(named)
+        }
+        unmapped => unmapped,
     }
 }
 

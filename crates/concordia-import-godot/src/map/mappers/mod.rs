@@ -8,6 +8,7 @@ mod node;
 mod node3d;
 mod physics;
 mod shape;
+mod skin;
 
 pub(crate) use mesh::SURFACES;
 
