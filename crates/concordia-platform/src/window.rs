@@ -19,6 +19,7 @@ use winit::window::{Window, WindowId};
 
 use crate::cursor::{CursorIcon, cursor_to_winit};
 use crate::error::PlatformError;
+use crate::gamepad::Gamepads;
 use crate::keys::{key_from_winit, mouse_button_from_winit};
 use crate::scroll::scroll_from_winit;
 use crate::typing::{Modifiers, insert, text_from_key};
@@ -142,7 +143,7 @@ pub enum WindowEvent {
     /// The window is about to be destroyed (sent once, on every exit path): release anything that
     /// refers to it, such as a GPU surface.
     Closing,
-    /// Keyboard, mouse or scroll input (pointer positions in logical pixels).
+    /// Keyboard, mouse, scroll or gamepad input (pointer positions in logical pixels).
     Input(InputEvent),
 }
 
@@ -178,6 +179,9 @@ pub struct RunOptions {
 /// How often [`RunOptions::stop`] is checked.
 pub const STOP_POLL: Duration = Duration::from_millis(50);
 
+/// How often gamepads are polled while a gamepad backend is open (about 250 Hz).
+pub const GAMEPAD_POLL: Duration = Duration::from_millis(4);
+
 /// Opens the window and runs the event loop until the app exits; must be called on the main thread.
 pub fn run_window(
     desc: &WindowDesc,
@@ -193,6 +197,7 @@ pub fn run_window(
         modifiers: Modifiers::default(),
         deadline: options.exit_after.map(|d| Instant::now() + d),
         stop: options.stop,
+        gamepads: Gamepads::new(),
         error: None,
     };
     event_loop
@@ -209,6 +214,7 @@ struct Runner<'a> {
     modifiers: Modifiers,
     deadline: Option<Instant>,
     stop: Option<Arc<AtomicBool>>,
+    gamepads: Gamepads,
     error: Option<PlatformError>,
 }
 
@@ -251,6 +257,13 @@ impl Runner<'_> {
         };
         self.window = Some(window);
         Ok(opened)
+    }
+
+    /// Sends every gamepad event since the last turn.
+    fn poll_gamepads(&mut self, event_loop: &ActiveEventLoop) {
+        for input in self.gamepads.poll() {
+            self.send(event_loop, WindowEvent::Input(input));
+        }
     }
 
     fn scale(&self) -> f64 {
@@ -318,8 +331,10 @@ impl ApplicationHandler for Runner<'_> {
         if stopped || self.deadline.is_some_and(|d| now >= d) {
             return event_loop.exit();
         }
+        self.poll_gamepads(event_loop);
         let poll = self.stop.as_ref().map(|_| now + STOP_POLL);
-        match self.deadline.into_iter().chain(poll).min() {
+        let pads = self.gamepads.available().then(|| now + GAMEPAD_POLL);
+        match self.deadline.into_iter().chain(poll).chain(pads).min() {
             Some(until) => event_loop.set_control_flow(ControlFlow::WaitUntil(until)),
             None => event_loop.set_control_flow(ControlFlow::Wait),
         }

@@ -49,4 +49,15 @@ pub enum InputError {
     /// A pointer position or viewport was not usable.
     #[error("invalid pointer input: {0}")]
     Pointer(String),
+    /// A gamepad event's value was not usable.
+    #[error("invalid gamepad input: {0}")]
+    Gamepad(String),
+    /// A gamepad binding's dead zone is outside 0..1.
+    #[error("action {action:?} has dead zone {dead_zone}; give a value at least 0 and below 1")]
+    DeadZone {
+        /// Action name.
+        action: String,
+        /// The dead zone given.
+        dead_zone: f32,
+    },
 }

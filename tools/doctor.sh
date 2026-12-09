@@ -100,6 +100,9 @@ check_linux_only() {
   if pkg-config --exists alsa 2>/dev/null; then report alsa_headers_present ok "$(pkg-config --modversion alsa)"
   else fail alsa_headers_present "run: sudo apt-get install libasound2-dev"
   fi
+  if pkg-config --exists libudev 2>/dev/null; then report udev_headers_present ok "$(pkg-config --modversion libudev)"
+  else fail udev_headers_present "run: sudo apt-get install libudev-dev (gilrs gamepads)"
+  fi
   # Captured first: `grep -q` stops early, and under pipefail ldconfig's SIGPIPE would fail the test.
   local libs
   libs="$(ldconfig -p 2>/dev/null || true)"

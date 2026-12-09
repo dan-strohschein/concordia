@@ -9,7 +9,9 @@ use concordia_core::time::TickRate;
 use crate::device::{KeyCode, MouseButton};
 use crate::error::InputError;
 use crate::event::InputEvent;
+use crate::gamepad::apply_radial_dead_zone;
 use crate::map::{ActionDef, ActionKind, Binding, InputMap};
+use crate::pads::Pads;
 use crate::text::TextInput;
 use crate::value::{ActionState, ActionStates, ActionValue};
 
@@ -19,7 +21,7 @@ pub fn tick_for_time(since_start: Duration, rate: TickRate) -> u64 {
     u64::try_from(nanos.div_ceil(1_000_000_000)).unwrap_or(u64::MAX)
 }
 
-/// Held keys and buttons, pointer position, and this tick's motion and scroll.
+/// Held keys and buttons, pointer position, gamepads, and this tick's motion and scroll.
 #[derive(Debug, Clone, Default, PartialEq)]
 struct Devices {
     keys: BTreeSet<KeyCode>,
@@ -29,6 +31,7 @@ struct Devices {
     motion: Vec2,
     scroll: Vec2,
     viewport: Vec2,
+    pads: Pads,
 }
 
 /// Turns queued events into [`ActionStates`] once per tick; a play-world resource.
@@ -111,6 +114,7 @@ impl InputSampler {
                 normalized_ray(*origin, *direction).map(|_| ())
             }
             InputEvent::Viewport { width, height } => check_viewport(*width, *height),
+            InputEvent::GamepadAxis { axis, value, .. } => axis.check(*value),
             InputEvent::Text(text) => text.check(),
             _ => Ok(()),
         }
@@ -227,6 +231,17 @@ impl InputSampler {
             InputEvent::MouseMotion { dx, dy } => d.motion += Vec2::new(dx, dy),
             InputEvent::Scroll { dx, dy } => d.scroll += Vec2::new(dx, dy),
             InputEvent::Viewport { width, height } => d.viewport = Vec2::new(width, height),
+            InputEvent::GamepadButton {
+                gamepad,
+                button,
+                pressed,
+            } => d.pads.set_button(gamepad, button, pressed),
+            InputEvent::GamepadAxis {
+                gamepad,
+                axis,
+                value,
+            } => d.pads.set_axis(gamepad, axis, value),
+            InputEvent::GamepadDisconnected { gamepad } => d.pads.disconnect(gamepad),
             InputEvent::Text(_) => {}
             InputEvent::Action { action, value } => {
                 let value = ray_value(value).unwrap_or(value);
@@ -340,6 +355,8 @@ fn held(d: &Devices, binding: &Binding) -> bool {
     match binding {
         Binding::Key(k) => d.keys.contains(k),
         Binding::MouseButton(b) => d.buttons.contains(b),
+        Binding::GamepadButton(b) => d.pads.held(*b),
+        Binding::GamepadAxis { .. } => axis1d(d, binding) != 0.0,
         Binding::Chord { modifiers, key } => {
             d.keys.contains(key)
                 && modifiers
@@ -355,6 +372,12 @@ fn axis1d(d: &Devices, binding: &Binding) -> f32 {
     match binding {
         Binding::Key(k) => key(k),
         Binding::KeyAxis { negative, positive } => key(positive) - key(negative),
+        Binding::GamepadButton(b) => f32::from(u8::from(d.pads.held(*b))),
+        Binding::GamepadAxis {
+            axis,
+            side,
+            dead_zone,
+        } => side.read(d.pads.axis(*axis), *dead_zone),
         Binding::Scroll => d.scroll.y,
         _ => 0.0,
     }
@@ -373,6 +396,9 @@ fn axis2d(d: &Devices, binding: &Binding) -> Vec2 {
         Binding::MouseDelta => d.motion,
         Binding::Scroll => d.scroll,
         Binding::Viewport => d.viewport,
+        Binding::GamepadStick { stick, dead_zone } => {
+            apply_radial_dead_zone(d.pads.stick(*stick), *dead_zone)
+        }
         _ => Vec2::ZERO,
     }
 }

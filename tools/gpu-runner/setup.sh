@@ -50,7 +50,7 @@ packages() {
   say "System packages"
   sudo apt-get update
   sudo apt-get install -y --no-install-recommends build-essential cmake clang pkg-config \
-    libasound2-dev libvulkan1 mesa-vulkan-drivers vulkan-validationlayers vulkan-tools xvfb \
+    libasound2-dev libudev-dev libvulkan1 mesa-vulkan-drivers vulkan-validationlayers vulkan-tools xvfb \
     libxcursor1 libxrandr2 libxi6 libxkbcommon-x11-0 curl git jq ca-certificates
 }
 

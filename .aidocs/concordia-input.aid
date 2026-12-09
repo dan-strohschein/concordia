@@ -6,7 +6,6 @@
 @purpose Input actions and bindings (`.input.ron`), deterministic per-tick sampling, pointer rays and `input.inject`. Raw...
 @depends [concordia-api, concordia-core, concordia-scene, concordia-terra]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -16,6 +15,15 @@
 @value "input.actions"
 @source_file crates/concordia-input/src/actions.rs
 @source_line 15
+
+---
+
+@const DEFAULT_DEAD_ZONE
+@purpose The dead zone a gamepad binding uses when none is given (Enhanced Input's lower threshold)
+@type f32
+@value 0.2
+@source_file crates/concordia-input/src/gamepad.rs
+@source_line 143
 
 ---
 
@@ -259,6 +267,8 @@
   | ValueKind(action: str, kind: str) — An action event's value does not fit the action's kind
   | TickInPast(tick: u64, next: u64) — An event targets a tick that has already been simulated
   | Pointer(str) — A pointer position or viewport was not usable
+  | Gamepad(str) — A gamepad event's value was not usable
+  | DeadZone(action: str, dead_zone: f32) — A gamepad binding's dead zone is outside 0..1.
 @implements [Debug, Clone, PartialEq, Error]
 @source_file crates/concordia-input/src/error.rs
 @source_line 5
@@ -276,11 +286,125 @@
   | MouseMotion(dx: f32, dy: f32) — Relative mouse motion
   | Scroll(dx: f32, dy: f32) — Scroll wheel or trackpad scroll
   | Viewport(width: f32, height: f32) — The viewport's size in logical pixels (window open, resize, scale change); it holds until the next
+  | GamepadButton(gamepad: u32, button: GamepadButton, pressed: bool) — A gamepad button changed
+  | GamepadAxis(gamepad: u32, axis: GamepadAxis, value: f32) — A gamepad axis moved (sticks -1..1, up and right positive; triggers 0..1); it holds until the next
+  | GamepadDisconnected(gamepad: u32) — A gamepad was unplugged: its buttons release and its axes return to rest
   | Text(TextInput) — Typed text or an editing command (text fields)
   | Action(action: str, value: ActionValue) — Set an action's value directly, bypassing bindings (it holds until set again)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-input/src/event.rs
+@source_line 14
+
+---
+
+@type GamepadButton
+@kind enum
+@purpose A gamepad button on the standard layout, named by position (south is Xbox A, PlayStation cross)
+@variants
+  | South — Bottom face button
+  | East — Right face button
+  | West — Left face button
+  | North — Top face button
+  | LeftShoulder — Left bumper
+  | RightShoulder — Right bumper
+  | LeftStick — Left stick pressed in
+  | RightStick — Right stick pressed in
+  | DPadUp — D-pad up
+  | DPadDown — D-pad down
+  | DPadLeft — D-pad left
+  | DPadRight — D-pad right
+  | Start — Start / Options / Menu
+  | Select — Select / Back / Share / View
+  | Guide — Guide / Home / PS
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-input/src/gamepad.rs
 @source_line 13
+
+---
+
+@type GamepadAxis
+@kind enum
+@purpose A gamepad axis on the standard layout: sticks are -1..1 with up and right positive, triggers 0..1.
+@variants
+  | LeftX — Left stick, right is +1
+  | LeftY — Left stick, up is +1
+  | RightX — Right stick, right is +1
+  | RightY — Right stick, up is +1
+  | LeftTrigger — Left trigger, released 0 to pulled 1
+  | RightTrigger — Right trigger, released 0 to pulled 1
+@methods index, is_trigger, check
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-input/src/gamepad.rs
+@source_line 51
+
+---
+
+@fn GamepadAxis.index
+@purpose The axis's slot (declaration order), below [`COUNT`](Self::COUNT)
+@sig (self) -> usize
+@source_file crates/concordia-input/src/gamepad.rs
+@source_line 71
+
+---
+
+@fn GamepadAxis.is_trigger
+@purpose Whether this is a trigger (0..1) rather than a stick axis (-1..1).
+@sig (self) -> bool
+@source_file crates/concordia-input/src/gamepad.rs
+@source_line 76
+
+---
+
+@fn GamepadAxis.check
+@purpose Checks that `value` is finite and in the axis's range
+@sig (self, value: f32) -> None ! InputError
+@calls [GamepadAxis.is_trigger]
+@source_file crates/concordia-input/src/gamepad.rs
+@source_line 81
+
+---
+
+@type GamepadStick
+@kind enum
+@purpose A thumbstick, read as one 2D value (up and right positive)
+@variants
+  | Left — The left stick (`LeftX`, `LeftY`)
+  | Right — The right stick (`RightX`, `RightY`)
+@methods axes
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-input/src/gamepad.rs
+@source_line 101
+
+---
+
+@fn GamepadStick.axes
+@purpose The stick's x and y axes
+@sig (self) -> (GamepadAxis, GamepadAxis)
+@source_file crates/concordia-input/src/gamepad.rs
+@source_line 110
+
+---
+
+@type AxisSide
+@kind enum
+@purpose Which part of an axis a 1D binding reads
+@variants
+  | Both — The whole axis, signed
+  | Positive — Only pushes toward +1, as 0..1.
+  | Negative — Only pushes toward -1, as 0..1.
+@methods read
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-input/src/gamepad.rs
+@source_line 122
+
+---
+
+@fn AxisSide.read
+@purpose The part of `value` this side reads, after `dead_zone` (axial)
+@sig (self, value: f32, dead_zone: f32) -> f32
+@calls [apply_dead_zone]
+@source_file crates/concordia-input/src/gamepad.rs
+@source_line 133
 
 ---
 
@@ -294,7 +418,7 @@
   | Ray — A world-space ray (the pointer through the camera)
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-input/src/map.rs
-@source_line 14
+@source_line 17
 
 ---
 
@@ -312,17 +436,28 @@
   | Scroll — Scroll this tick (Axis2d; Axis1d uses the vertical delta)
   | PointerRay — The latest world-space pointer ray (Ray)
   | Viewport — The viewport's size in logical pixels (Axis2d; zero until the first `Viewport` event)
-@methods fits
+  | GamepadButton(GamepadButton) — A button on any gamepad (Button: pressed; Axis1d: +1)
+  | GamepadAxis(axis: GamepadAxis, side: AxisSide, dead_zone: f32) — A gamepad axis, or one side of it, after an axial dead zone (Button: pushed past the dead zone; Axis1d: the value,...
+  | GamepadStick(stick: GamepadStick, dead_zone: f32) — A thumbstick after a radial dead zone (Axis2d; up and right positive)
+@methods dead_zone, fits
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-input/src/map.rs
-@source_line 27
+@source_line 30
+
+---
+
+@fn Binding.dead_zone
+@purpose The binding's dead zone, if it reads an analog gamepad input
+@sig (self) -> f32?
+@source_file crates/concordia-input/src/map.rs
+@source_line 95
 
 ---
 
 @fn Binding.fits
 @sig (self, kind: ActionKind) -> bool
 @source_file crates/concordia-input/src/map.rs
-@source_line 70
+@source_line 104
 
 ---
 
@@ -334,7 +469,7 @@
   bindings: [Binding] — Inputs that drive it (any of them)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-input/src/map.rs
-@source_line 88
+@source_line 125
 
 ---
 
@@ -346,7 +481,7 @@
 @methods parse, single, to_ron, validate, starter, is_key, is_pointer, action_names, action
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-input/src/map.rs
-@source_line 98
+@source_line 135
 
 ---
 
@@ -355,7 +490,7 @@
 @sig (text: str) -> InputMap ! InputError
 @calls [concordia-scene.read_document, InputMap.validate]
 @source_file crates/concordia-input/src/map.rs
-@source_line 105
+@source_line 142
 
 ---
 
@@ -364,7 +499,7 @@
 @sig (name: str, kind: ActionKind, bindings: [Binding]) -> InputMap ! InputError
 @calls [InputMap.validate]
 @source_file crates/concordia-input/src/map.rs
-@source_line 112
+@source_line 149
 
 ---
 
@@ -373,16 +508,16 @@
 @sig (self) -> str ! InputError
 @calls [concordia-scene.write_document]
 @source_file crates/concordia-input/src/map.rs
-@source_line 125
+@source_line 162
 
 ---
 
 @fn InputMap.validate
-@purpose Checks action names and that every binding fits its action's kind
+@purpose Checks action names, that every binding fits its action's kind, and dead zones (0..1).
 @sig (self) -> None ! InputError
-@calls [validate_name, Binding.fits]
+@calls [validate_name, Binding.fits, validate_dead_zones]
 @source_file crates/concordia-input/src/map.rs
-@source_line 130
+@source_line 167
 
 ---
 
@@ -390,7 +525,7 @@
 @purpose The map new projects start with: `move` (left click) and `pointer_ray` (the pointer as a world ray), the actions...
 @sig () -> InputMap
 @source_file crates/concordia-input/src/map.rs
-@source_line 147
+@source_line 185
 
 ---
 
@@ -398,7 +533,7 @@
 @purpose Whether `binding` reads the keyboard
 @sig (binding: Binding) -> bool
 @source_file crates/concordia-input/src/map.rs
-@source_line 211
+@source_line 249
 
 ---
 
@@ -406,7 +541,7 @@
 @purpose Whether `binding` reads the pointer device (buttons, position, ray, motion, scroll)
 @sig (binding: Binding) -> bool
 @source_file crates/concordia-input/src/map.rs
-@source_line 222
+@source_line 260
 
 ---
 
@@ -414,7 +549,7 @@
 @purpose Action names in id order (sorted)
 @sig (self) -> impl Iterator[Item=str]
 @source_file crates/concordia-input/src/map.rs
-@source_line 234
+@source_line 272
 
 ---
 
@@ -422,7 +557,7 @@
 @purpose An action by name
 @sig (self, name: str) -> ActionDef?
 @source_file crates/concordia-input/src/map.rs
-@source_line 239
+@source_line 277
 
 ---
 
@@ -493,7 +628,7 @@
 
 @type InputInject
 @kind struct
-@purpose Queue input for the play world (keys, mouse, pointer, scroll, or action values) at a tick; creates a paused play...
+@purpose Queue input for the play world (keys, mouse, pointer, scroll, gamepad buttons and axes, or action values) at a tick;...
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-input/src/module.rs
@@ -546,9 +681,93 @@
 
 ---
 
+@type Pad
+@kind struct
+@purpose One gamepad's held buttons and latest axis values
+@fields
+  buttons: set[GamepadButton]
+  axes: [f32; GamepadAxis::COUNT]
+@methods stick
+@implements [Debug, Clone, Default, PartialEq]
+@source_file crates/concordia-input/src/pads.rs
+@source_line 11
+
+---
+
+@fn Pad.stick
+@sig (self, stick: GamepadStick) -> Vec2
+@calls [GamepadStick.axes, GamepadAxis.index]
+@source_file crates/concordia-input/src/pads.rs
+@source_line 17
+
+---
+
+@type Pads
+@kind newtype
+@purpose Every gamepad that has sent input, by id; bindings read any of them
+@fields
+  0: dict[u32, Pad]
+@methods set_button, set_axis, disconnect, held, axis, stick
+@implements [Debug, Clone, Default, PartialEq]
+@source_file crates/concordia-input/src/pads.rs
+@source_line 25
+
+---
+
+@fn Pads.set_button
+@purpose Presses or releases `button` on `gamepad`
+@sig (mut self, gamepad: u32, button: GamepadButton, pressed: bool) -> None
+@source_file crates/concordia-input/src/pads.rs
+@source_line 29
+
+---
+
+@fn Pads.set_axis
+@purpose Sets `axis` on `gamepad` to a checked `value`
+@sig (mut self, gamepad: u32, axis: GamepadAxis, value: f32) -> None
+@calls [GamepadAxis.check, GamepadAxis.index]
+@source_file crates/concordia-input/src/pads.rs
+@source_line 38
+
+---
+
+@fn Pads.disconnect
+@purpose Forgets `gamepad` (unplugged): its buttons release and its axes rest
+@sig (mut self, gamepad: u32) -> None
+@source_file crates/concordia-input/src/pads.rs
+@source_line 44
+
+---
+
+@fn Pads.held
+@purpose Whether any gamepad holds `button`
+@sig (self, button: GamepadButton) -> bool
+@source_file crates/concordia-input/src/pads.rs
+@source_line 49
+
+---
+
+@fn Pads.axis
+@purpose `axis` on the gamepad pushing it furthest (the lowest id on ties)
+@sig (self, axis: GamepadAxis) -> f32
+@calls [GamepadAxis.index]
+@source_file crates/concordia-input/src/pads.rs
+@source_line 54
+
+---
+
+@fn Pads.stick
+@purpose `stick` on the gamepad deflecting it furthest (the lowest id on ties)
+@sig (self, stick: GamepadStick) -> Vec2
+@calls [Pad.stick]
+@source_file crates/concordia-input/src/pads.rs
+@source_line 62
+
+---
+
 @type Devices
 @kind struct
-@purpose Held keys and buttons, pointer position, and this tick's motion and scroll
+@purpose Held keys and buttons, pointer position, gamepads, and this tick's motion and scroll
 @fields
   keys: set[KeyCode]
   buttons: set[MouseButton]
@@ -557,9 +776,10 @@
   motion: Vec2
   scroll: Vec2
   viewport: Vec2
+  pads: Pads
 @implements [Debug, Clone, Default, PartialEq]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 24
+@source_line 26
 
 ---
 
@@ -578,7 +798,7 @@
 @methods new, map, next_tick, states, typed, check, push, play_back, play_back_text, play, sample, check_action, apply, active_now, compute, value
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 36
+@source_line 39
 
 ---
 
@@ -587,7 +807,7 @@
 @sig (map: InputMap) -> InputSampler
 @calls [idle]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 57
+@source_line 60
 
 ---
 
@@ -595,7 +815,7 @@
 @purpose The input map
 @sig (self) -> InputMap
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 78
+@source_line 81
 
 ---
 
@@ -603,7 +823,7 @@
 @purpose The first tick that can still take input
 @sig (self) -> u64
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 83
+@source_line 86
 
 ---
 
@@ -611,7 +831,7 @@
 @purpose The states computed by the last [`sample`](Self::sample)
 @sig (self) -> ActionStates
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 88
+@source_line 91
 
 ---
 
@@ -619,16 +839,16 @@
 @purpose The text typed on the last sampled tick, in order
 @sig (self) -> [TextInput]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 93
+@source_line 96
 
 ---
 
 @fn InputSampler.check
 @purpose Checks that `event` could be queued for `tick`, without queuing it
 @sig (self, tick: u64, event: InputEvent) -> None ! InputError
-@calls [InputSampler.check_action, ray_value, normalized_ray, check_viewport, TextInput.check]
+@calls [InputSampler.check_action, ray_value, normalized_ray, check_viewport, GamepadAxis.check, TextInput.check]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 98
+@source_line 101
 
 ---
 
@@ -637,7 +857,7 @@
 @sig (mut self, tick: u64, event: InputEvent) -> None ! InputError
 @calls [InputSampler.check]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 120
+@source_line 124
 
 ---
 
@@ -646,7 +866,7 @@
 @sig (mut self, changes: dict[u64, dict[str, ActionState]], until: u64) -> None ! InputError
 @calls [InputSampler.check_action]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 129
+@source_line 133
 
 ---
 
@@ -654,7 +874,7 @@
 @purpose Recorded typed text by tick, played back with the action changes (call after [`play_back`](Self::play_back))
 @sig (mut self, text: dict[u64, [TextInput]]) -> None
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 147
+@source_line 151
 
 ---
 
@@ -662,7 +882,7 @@
 @purpose The tick's states from the playback, if `tick` is one it covers
 @sig (mut self, tick: u64) -> ActionStates?
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 154
+@source_line 158
 
 ---
 
@@ -671,7 +891,7 @@
 @sig (mut self, tick: u64) -> ActionStates
 @calls [InputSampler.play, InputSampler.active_now, InputSampler.apply, InputSampler.compute]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 166
+@source_line 170
 
 ---
 
@@ -679,15 +899,15 @@
 @sig (self, action: str, value: ActionValue) -> None ! InputError
 @calls [InputMap.action, InputMap.action_names, ActionValue.kind]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 197
+@source_line 201
 
 ---
 
 @fn InputSampler.apply
 @sig (mut self, event: InputEvent) -> None
-@calls [toggle, normalized_ray, ray_value]
+@calls [toggle, normalized_ray, Pads.set_button, Pads.set_axis, Pads.disconnect, ray_value]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 214
+@source_line 218
 
 ---
 
@@ -695,7 +915,7 @@
 @sig (self) -> dict[str, bool]
 @calls [InputSampler.value, ActionValue.is_active]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 238
+@source_line 253
 
 ---
 
@@ -703,7 +923,7 @@
 @sig (self, before: dict[str, bool], rose: set[str], fell: set[str]) -> ActionStates
 @calls [InputSampler.value, ActionValue.is_active]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 246
+@source_line 261
 
 ---
 
@@ -711,7 +931,7 @@
 @sig (self, name: str, def: ActionDef) -> ActionValue
 @calls [bound_value, merge]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 272
+@source_line 287
 
 ---
 
@@ -724,7 +944,7 @@
   until: u64
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 49
+@source_line 52
 
 ---
 
@@ -935,10 +1155,52 @@
 
 ---
 
+@fn default_dead_zone
+@purpose The default for serde (`dead_zone` omitted)
+@sig () -> f32
+@source_file crates/concordia-input/src/gamepad.rs
+@source_line 146
+
+---
+
+@fn is_valid_dead_zone
+@purpose Whether a dead zone is in 0..1 (1 would leave no live range)
+@sig (dead_zone: f32) -> bool
+@source_file crates/concordia-input/src/gamepad.rs
+@source_line 151
+
+---
+
+@fn apply_dead_zone
+@purpose A magnitude after a dead zone: 0 up to `dead_zone`, then rescaled so the edge reads 0 and full deflection reads 1...
+@sig (magnitude: f32, dead_zone: f32) -> f32
+@calls [is_valid_dead_zone]
+@source_file crates/concordia-input/src/gamepad.rs
+@source_line 157
+
+---
+
+@fn apply_radial_dead_zone
+@purpose A stick after a radial dead zone: the direction kept, the length rescaled
+@sig (stick: Vec2, dead_zone: f32) -> Vec2
+@calls [apply_dead_zone]
+@source_file crates/concordia-input/src/gamepad.rs
+@source_line 169
+
+---
+
+@fn validate_dead_zones
+@sig (action: str, def: ActionDef) -> None ! InputError
+@calls [is_valid_dead_zone]
+@source_file crates/concordia-input/src/map.rs
+@source_line 282
+
+---
+
 @fn validate_name
 @sig (name: str) -> None ! InputError
 @source_file crates/concordia-input/src/map.rs
-@source_line 244
+@source_line 297
 
 ---
 
@@ -974,7 +1236,7 @@
 @sig (since_start: Duration, rate: TickRate) -> u64
 @calls [concordia-core.TickRate.hz]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 17
+@source_line 19
 
 ---
 
@@ -982,7 +1244,7 @@
 @purpose A ray value with its direction normalized; rejects non-finite or zero rays
 @sig (origin: Vec3, direction: Vec3) -> ActionValue ! InputError
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 282
+@source_line 297
 
 ---
 
@@ -990,7 +1252,7 @@
 @purpose A viewport must be finite and positive
 @sig (width: f32, height: f32) -> None ! InputError
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 293
+@source_line 308
 
 ---
 
@@ -999,7 +1261,7 @@
 @sig (value: ActionValue) -> ActionValue ! InputError
 @calls [normalized_ray]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 303
+@source_line 318
 
 ---
 
@@ -1007,14 +1269,14 @@
 @sig (kind: ActionKind) -> ActionState
 @calls [ActionValue.zero]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 310
+@source_line 325
 
 ---
 
 @fn toggle
 @sig [T: Ord](set: set[T], item: T, on: bool) -> None
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 319
+@source_line 334
 
 ---
 
@@ -1022,29 +1284,31 @@
 @sig (d: Devices, def: ActionDef) -> ActionValue
 @calls [held, axis1d, axis2d, ActionValue.zero]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 326
+@source_line 341
 
 ---
 
 @fn held
 @sig (d: Devices, binding: Binding) -> bool
-@calls [KeyCode.modifier]
+@calls [Pads.held, axis1d, KeyCode.modifier]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 339
+@source_line 354
 
 ---
 
 @fn axis1d
 @sig (d: Devices, binding: Binding) -> f32
+@calls [Pads.held, AxisSide.read, Pads.axis]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 353
+@source_line 370
 
 ---
 
 @fn axis2d
 @sig (d: Devices, binding: Binding) -> Vec2
+@calls [apply_radial_dead_zone, Pads.stick]
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 363
+@source_line 386
 
 ---
 
@@ -1052,4 +1316,4 @@
 @purpose A forced value wins for buttons when pressed and replaces axis values
 @sig (bound: ActionValue, forced: ActionValue) -> ActionValue
 @source_file crates/concordia-input/src/sampler.rs
-@source_line 381
+@source_line 407
