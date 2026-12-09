@@ -1,0 +1,120 @@
+# M21: Port gaps, the Unreal way
+Status: **In progress** (21.0 2026-12-09). **Not test-first:** by the author's order (2026-12-08), each step is built first, then its tests (quality, acceptance and performance) are written and run at the end of that step, before its PR · Depends on: M5 (the Godot importer, interchange v1, `concordia-translate`), M4 (render, material graph ADR-0386), M11 (Sparx), M12 and M13 (animation), M19 (cooked shaders), M20 (the clip format) · Detail level: **Refined (21.0)** · Estimated effort: ~70–85 agent-days, run as parallel streams
+
+> Added on 2026-12-09 by the author's decision. ADR block 0440–0459.
+
+## Goal & context
+A whole-project Godot import of the reference port (2026-12-08; details in `private/`) found three bugs that stop an import outright and nine engine gaps (`plans/later-backlog.md`, "Urgent bugs" and §15). M21 fixes them, building every gap the Unreal way (clean room, from Epic's public documentation), so the port can reach modern AAA isometric-ARPG fidelity rather than its Godot look.
+
+The author's decisions (2026-12-08 and 2026-12-09):
+1. **One milestone, in waves**, with one gate at the end.
+2. **M20 20.15** (the `m20_blueprint` gate and ADR-0422 Accepted) waits as a backlog TODO (§13).
+3. **Enemy AI round two** (§14) follows M21.
+4. **Not test-first.** Each step is built first; its tests come at the end of the step.
+5. **DRY and SOLID are mandatory.** Before writing any function or type, search for existing code and extend or refactor it. Every PR says what it reused.
+6. **Parallel streams.** Independent steps run as subagents in their own worktrees, with their own PRs. The lead merges them in wave order.
+
+The order follows the port's own usage, counted over its source (the counts are kept in `private/`). Shader materials, inline meshes and content generated at run time dominate. Decals and billboards are rare.
+
+## Scope / Non-goals
+- **In scope:** the three import bugs; the nine §15 gaps; the importer mappings each gap unlocks.
+- **Non-goals:**
+  - an exact Godot look (Photon, physical units and the M16 post stack aim past it; a compatibility mode only if the author asks);
+  - porting the port's editor-only tool scripts;
+  - compiling shaders on the player's machine (shader source is extracted and precompiled, as in Unreal and M19).
+
+## Phases
+**Wave 0: the import completes and reports truthfully**
+| Step | What |
+|---|---|
+| 21.0 | This plan, ADRs 0440–0443 (Proposed), README and backlog rows |
+| 21.1 | A text `.gltf` with external buffers and images: a byte-aware external-references hook on `Importer`, implemented for glTF; the referenced files are planned and staged |
+| 21.2 | `.gdignore` folders and nested `project.godot` folders are skipped and reported Info. A repeated output path becomes a Blocked entry naming both sources |
+| 21.3 | One failing asset becomes a Blocked entry; the report is always written |
+
+**Wave 1: the imported scenes draw, move and play**
+| Step | What |
+|---|---|
+| 21.4 | Inline ArrayMesh surfaces become generated meshes; primitive meshes become parametric built-in meshes |
+| 21.5 | Skinned meshes and AnimationPlayer / AnimationTree are wired for playback (`Skinned`, `AnimPlayer`, `AnimGraphPlayer`) |
+| 21.6 | The inactive state (ADR-0442): hidden and tick-disabled entities. Godot's `visible` and `process_mode` map onto it |
+| 21.7 | Gamepad input with Enhanced Input semantics (ADR-0442): buttons, axes, dead zones, remapping; joypad bindings are kept on import |
+
+**Wave 2: content made at run time** (ADR-0440)
+| Step | What |
+|---|---|
+| 21.8 | A transient asset registry owned by the play world, read through `AssetSource`, released with the world |
+| 21.9 | Script commands for runtime meshes (Dynamic Mesh), lights and Dynamic Material Instances; the Godot API map gains them |
+| 21.10 | Per-instance parameters (Per-Instance Custom Data); Godot's `instance uniform` and `INSTANCE_CUSTOM` map onto them |
+| 21.11 | Instanced Static Mesh: an instance buffer scripts can write, culled per instance; MultiMesh maps onto it |
+
+**Wave 3: materials, led by the gdshader path** (ADR-0441)
+| Step | What |
+|---|---|
+| 21.12 | Additive and premultiplied blending; per-material cull and depth state |
+| 21.13 | The vertex stage and World Position Offset; shadows, VSM, motion vectors, meshlet bounds and the BLAS follow it |
+| 21.14 | The Slang material (a checked escape hatch) and translating `.gdshader` to Slang, mechanical where it maps, with `NeedsAgent` hints where it doesn't; constant shader strings in scripts are extracted and precompiled |
+| 21.15 | SceneColor and SceneDepth |
+| 21.16 | A toon / custom-lighting slab in Substrate (the answer to Godot's `light()`, beyond Unreal) |
+| 21.17 | Sky and fog material domains |
+
+**Wave 4: world-space extras**
+| Step | What |
+|---|---|
+| 21.18 | Decals, clustered in the forward pass, with a Decal material domain |
+| 21.19 | Billboard and Text Render components, depth-tested, using the UI glyph atlas |
+
+**Wave 5: property animation and the importer's tail**
+| Step | What |
+|---|---|
+| 21.20 | Property tracks (ADR-0443): one reflected-property curve evaluator, shared with M25a's cinematics; a property-track section in `.clip.ron`; Godot value and non-bone transform tracks map onto it |
+| 21.21 | Particle scale and alpha curves and ring emission (`spawn_ring`); RichTextLabel; StyleBoxFlat `border_blend`; trail addons reviewed |
+| 21.22 | Niagara-sourced effects: better mapping of their GPUParticles3D output, and, if the exports are provided, a Niagara-JSON → Sparx importer |
+| 21.23 | The gate `tests/gates/m21_port_gaps.rs`; ADRs Accepted |
+
+## Parallel streams
+- **I, importer** (`concordia-import-godot`, `concordia-interchange`): 21.1 → 21.2 → 21.3 → 21.4 → 21.5 → 21.21. The importer half of 21.6 and of 21.14 also stays here, because these steps share `lower/entity.rs`.
+- **E, engine runtime** (`concordia-input`, core, scripts and WIT, assets): 21.7 starts first; then 21.6; then 21.8 → 21.11.
+- **R, render and materials**: 21.12 and 21.13 start during wave 1; then 21.14 → 21.19.
+- **A, animation**: 21.20, alongside wave 2 or 3.
+- **Limits:**
+  - at most three implementation agents plus one check-runner at a time;
+  - builds through `cgate`;
+  - at most 55 GB of RAM and at least 100 GB of disk free;
+  - two streams never edit the same file.
+
+## Milestone gate
+`just gate M21` runs `tests/gates/m21_port_gaps.rs`. A fixture Godot project uses every M21 feature:
+- external-buffer glTF;
+- a nested project;
+- ArrayMesh and primitives;
+- animation players;
+- hidden nodes;
+- gamepad bindings;
+- a script that builds a mesh, a material and instanced scatter at run time;
+- shaders with `vertex()`, additive blending, depth and screen reads, `light()`, and a sky;
+- a decal, a Label3D, and a value track.
+
+It must import with no Blocked entries and play headless, with golden checks on the materials. A re-import of the real port at each wave's end tracks its report counts in `private/`.
+
+## Verification (each step)
+- **Tests:** the step's own quality, acceptance and performance tests, written after the build and run green.
+- **Code checks:** `cargo fmt` and `cargo clippy --workspace --all-targets --all-features -- -D warnings`; nextest on the affected crates.
+- **Editor checks:** `pnpm lint` and vitest where the editor is touched.
+- **Screenshots:** for each visual step, in `target/m21/<step>`.
+
+## Risks & mitigations
+- **The gdshader translator is the largest single risk.**
+  - Translation stays mechanical only where the shading language maps directly; everything else is `NeedsAgent` with a precise hint.
+  - The Slang material is the escape hatch for anything left.
+- **World position offset touches every geometry pass.** It lands as its own step, before the scene reads, and is tested per pass (shadow, VSM, velocity, culling).
+- **Runtime content must stay deterministic for replay.** Script commands are journaled like every other script output (ADR-0062); transient assets are keyed by world and command order.
+
+## ADRs to write (block 0440–0459)
+- **0440 content made at run time:** transient assets, the script commands, instancing and per-instance parameters.
+- **0441 material model extensions:** blend and render state, the vertex stage, the Slang material and shader translation, scene reads, the custom-lighting slab, domains, and decals.
+- **0442 entity active state and gamepad input.**
+- **0443 property tracks**, with one evaluator shared with M25.
+- Billboards and text get an ADR when 21.19 starts, if one is needed.
+
+## As built
