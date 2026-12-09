@@ -10,6 +10,7 @@ use crate::ShaderError;
 use crate::format::ShaderGraph;
 use crate::ops;
 use crate::spec::{Fallback, OpSpec, PinTy, Res, Sel};
+use crate::stage::Stage;
 
 /// Where an argument comes from.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -150,23 +151,25 @@ impl ShaderProgram {
         let Some(d) = self.drives.get(drive) else {
             return false;
         };
-        let mut seen = vec![false; self.steps.len()];
-        let mut todo = vec![d.arg];
-        while let Some(arg) = todo.pop() {
-            match arg.kind {
-                ArgKind::Input(Fallback::Time) => return true,
-                ArgKind::Step { step, .. } if !seen.get(step).copied().unwrap_or(true) => {
-                    seen[step] = true;
-                    let s = &self.steps[step];
-                    if PER_FRAME_INPUTS.iter().any(|i| s.op.slang.contains(i)) {
-                        return true;
-                    }
-                    todo.extend(s.args.iter().copied());
-                }
-                _ => {}
-            }
-        }
-        false
+        let reads_time = |a: &Arg| matches!(a.kind, ArgKind::Input(Fallback::Time));
+        let reached = self.reached([d.arg]);
+        reads_time(&d.arg)
+            || self.steps.iter().zip(&reached).any(|(s, r)| {
+                *r && (s.args.iter().any(reads_time)
+                    || PER_FRAME_INPUTS.iter().any(|i| s.op.slang.contains(i)))
+            })
+    }
+
+    /// Per step, whether `roots` reach it (through the steps' arguments).
+    pub fn reached(&self, roots: impl IntoIterator<Item = Arg>) -> Vec<bool> {
+        reach(&self.steps, roots)
+    }
+
+    /// The drive running in the vertex stage (World Position Offset), if any (M21 21.13).
+    pub fn vertex_drive(&self) -> Option<usize> {
+        self.drives
+            .iter()
+            .position(|d| Stage::of(&d.target) == Stage::Vertex)
     }
 
     /// A hash of the code: ops, wiring, widths and fallbacks, but not slot values or textures.
@@ -302,11 +305,39 @@ impl<'g> Compiler<'g> {
             ));
             return;
         }
+        if Stage::of(target) == Stage::Vertex {
+            self.check_vertex_stage(target, arg);
+        }
         self.program.drives.push(Drive {
             target: target.to_owned(),
             arg,
             width,
         });
+    }
+
+    /// Refuses ops a vertex-stage drive reaches that need the pixel stage (M21 21.13).
+    fn check_vertex_stage(&mut self, target: &str, arg: Arg) {
+        let reached = reach(&self.program.steps, [arg]);
+        let refused: Vec<ShaderError> = self
+            .program
+            .steps
+            .iter()
+            .zip(reached)
+            .filter(|(_, r)| *r)
+            .filter_map(|(s, _)| {
+                s.op.pixel_only().map(|why| {
+                    ShaderError::at(
+                        &s.node,
+                        None,
+                        format!(
+                            "`{}` {why}; `{target}` runs per vertex, so it can't use it",
+                            s.op.op
+                        ),
+                    )
+                })
+            })
+            .collect();
+        self.errors.extend(refused);
     }
 
     /// An input's argument (`None`: an error was recorded).
@@ -512,4 +543,19 @@ fn fallback(ty: PinTy, fallback: Fallback) -> Option<Arg> {
         other => ArgKind::Input(other),
     };
     Some(Arg { kind, width })
+}
+
+/// Per step of `steps`, whether `roots` reach it through the steps' arguments.
+fn reach(steps: &[Step], roots: impl IntoIterator<Item = Arg>) -> Vec<bool> {
+    let mut seen = vec![false; steps.len()];
+    let mut todo: Vec<Arg> = roots.into_iter().collect();
+    while let Some(arg) = todo.pop() {
+        if let ArgKind::Step { step, .. } = arg.kind
+            && seen.get(step) == Some(&false)
+        {
+            seen[step] = true;
+            todo.extend(steps[step].args.iter().copied());
+        }
+    }
+    seen
 }

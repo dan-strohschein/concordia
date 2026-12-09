@@ -35,7 +35,7 @@ use crate::shadow_layer::CasterKind;
 use crate::shadow_pass::{
     CasterMaterial, ShadowDraw, ShadowJob, ShadowMaps, ShadowPush, add_shadow_passes, world_bounds,
 };
-use crate::shape::ShaderShape;
+use crate::shape::{ProgramShape, ShaderShape};
 use crate::skinning::{Placement, SkinFrame};
 use crate::surface_state::SurfaceState;
 use crate::{CameraView, Msaa, RenderError, RenderWorld, Tonemap};
@@ -1581,6 +1581,9 @@ impl Renderer {
             &self.motion,
         );
         crate::cloth::place(&mut skinning.placements, &garments.deformed);
+        crate::skinning::pad_displaced(&mut skinning.placements, world, &|r| {
+            self.programs.displacement(r)
+        });
         self.report_unskinnable(&skinning.refused);
         let device = self.device.clone();
         let device = device.as_ref();
@@ -1922,6 +1925,7 @@ impl Renderer {
             jitter: crate::temporal::ndc_offset(jitter, (width.get(), height.get())),
             mip_bias,
             time: world.time,
+            prev_time: self.motion.previous_time(world.time),
             hzb: match &hzb {
                 Some(h) => Some((index(h.buffer)?, h.layout.levels[0][0])),
                 None => None,
@@ -1991,6 +1995,7 @@ impl Renderer {
                         material,
                         uvs: mesh.uvs,
                         uv1s: mesh.uv1s,
+                        normals: mesh.normals,
                         shaped,
                     });
                 }
@@ -2141,11 +2146,15 @@ impl Renderer {
                 // pages where translucent surfaces stand too (M9 9.8a1). Masked draws keep their
                 // holes, with a shader graph the graph's (ADR-0386). Opaque draws with their own
                 // depth state (untested or unwritten, M21 21.12) stay out of the prepass.
+                // A World Position Offset draws there through the cut-out pipeline too, which
+                // runs its material (M21 21.13).
+                let displaced = shape.as_ref().is_some_and(ProgramShape::displaces);
                 let mut depth = match kind {
-                    Some(CasterKind::Cutout) => {
-                        let graph = caster_shader
+                    k if k == Some(CasterKind::Cutout) || displaced => {
+                        let graph = shape
                             .as_ref()
-                            .map(|s| self.pipelines.mask_pass(device, MaskPass::Cutout, s))
+                            .and_then(|s| s.pass(crate::shape::PassDrives::Mask))
+                            .map(|s| self.pipelines.mask_pass(device, MaskPass::Cutout, &s))
                             .transpose()?;
                         let cutout = (CasterKind::Cutout, graph);
                         shadow_caster(instance, &mesh, material_index, cutout)
@@ -2518,7 +2527,10 @@ impl Renderer {
             world.skins.iter().map(|s| (s.entity, s.palette.clone())),
             view_proj,
         );
-        let animated = crate::temporal::stillness::animated(world, &self.stats.cloth);
+        // A time-varying World Position Offset moves its surfaces though nothing else does.
+        let ticked = self.motion.advance_time(world.time);
+        let swaying = ticked && self.programs.sways(world.draws.iter().map(|d| &d.material));
+        let animated = crate::temporal::stillness::animated(world, &self.stats.cloth) || swaying;
         self.stillness.observe(world, moved, animated);
         let hzb_view = match (view_mode, &hzb) {
             (crate::ViewMode::hzb, Some(_)) => Some((
@@ -2846,7 +2858,7 @@ impl Renderer {
                         ]);
                         // A cut-out or blended caster's material follows (M10 10.3).
                         if let Some(m) = c.material {
-                            push.extend(words(&[m.materials, m.material, m.uvs, m.uv1s]));
+                            push.extend(words(&m.words()));
                         }
                         (push, c.kind(), c.material.and_then(|m| m.shaped))
                     })
@@ -3148,7 +3160,7 @@ impl Renderer {
                 item,
                 material: indices[&d.material],
                 state: SurfaceState::of(&materials[&d.material]),
-                caster: CasterKind::of(materials[&d.material].alpha_mode),
+                caster: CasterKind::of_material(&materials[&d.material]),
                 visible: {
                     let (lo, hi) = placements[item].bounds;
                     frustum.sees(&placements[item].world, lo, hi)
@@ -3529,8 +3541,14 @@ impl Renderer {
             let mesh = &self.assets.meshes[reference];
             let skinned = placements[d.item].pose.is_some() || mesh.joint_count > 0;
             let info = mesh.meshlets.map(|(_, info)| info);
-            // The meshlet path draws opaque, prepassed surfaces only.
-            if !crate::meshlet::takes_path(self.meshlets, info, skinned, !d.state.prepass()) {
+            // The meshlet path draws opaque, prepassed surfaces only, whose vertices stay where
+            // the mesh has them (a World Position Offset draws on the M1 path, M21 21.13).
+            let displaced = self
+                .programs
+                .displacement(&world.draws[d.item].material)
+                .is_some();
+            let excluded = !d.state.prepass() || displaced;
+            if !crate::meshlet::takes_path(self.meshlets, info, skinned, excluded) {
                 continue;
             }
             let next = rows.len() as u32;

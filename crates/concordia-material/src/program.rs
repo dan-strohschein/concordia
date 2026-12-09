@@ -5,7 +5,7 @@ use concordia_assets::{
     AssetRef, Material, MaterialError, MaterialNode, Slab, TextureUv, Triplanar,
 };
 use concordia_core::math::Vec3;
-use concordia_material_graph::{ShaderIn, ShaderProgram};
+use concordia_material_graph::{ShaderIn, ShaderProgram, Stage};
 
 use crate::bsdf::{eval_slab, slab_transmittance};
 
@@ -43,6 +43,8 @@ pub struct MaterialProgram {
     shader: Option<ShaderProgram>,
     /// The shader graph's textures, in its order (`ShaderProgram::textures`).
     shader_textures: Vec<AssetRef>,
+    /// The World Position Offset bound, when the graph drives the offset (M21 21.13).
+    displacement: Option<f32>,
 }
 
 /// A program with its shader graph's drives applied at one point (ADR-0386).
@@ -89,6 +91,7 @@ impl MaterialProgram {
             blend: material.alpha_mode.scales_by_alpha(),
             shader: material.shader_program()?,
             shader_textures: Vec::new(),
+            displacement: material.displacement(),
         };
         // Validated: every shader texture is an asset reference.
         program.shader_textures = program
@@ -170,12 +173,27 @@ impl MaterialProgram {
             return out;
         };
         for d in shader.eval(input, sample) {
+            if Stage::of(&d.target) == Stage::Vertex {
+                continue;
+            }
             let Some((node, field)) = d.target.rsplit_once('.') else {
                 continue;
             };
             out.apply(node, field, d.value.c);
         }
         out
+    }
+
+    /// How far its World Position Offset may move a vertex, in metres (`None`: it moves none;
+    /// M21 21.13).
+    pub fn displacement(&self) -> Option<f32> {
+        self.displacement
+    }
+
+    /// The World Position Offset at vertex `input` (world space, clamped to
+    /// [`Self::displacement`]), the CPU oracle of the GPU's vertex stage (`None`: no offset).
+    pub fn world_position_offset(&self, input: &ShaderIn) -> Option<[f32; 3]> {
+        self.shader.as_ref()?.eval_offset(input, self.displacement?)
     }
 
     /// Closures evaluated per pixel (one per slab use).

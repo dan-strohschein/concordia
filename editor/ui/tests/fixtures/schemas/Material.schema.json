@@ -866,6 +866,12 @@
       "$ref": "#/$defs/DepthWrite",
       "description": "Whether it writes depth (`Auto`: as its alpha mode does)."
     },
+    "max_world_position_offset": {
+      "description": "The longest World Position Offset in metres (M21 21.13): the shader graph's\n`vertex.world_position_offset` is clamped to it, and culling bounds grow by it.",
+      "maximum": 1000.0,
+      "minimum": 0.0,
+      "type": "number"
+    },
     "nodes": {
       "additionalProperties": {
         "$ref": "#/$defs/MaterialNode"

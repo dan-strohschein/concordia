@@ -35,6 +35,12 @@ public struct ShaderCx<D : IShaderData>
 // ---- safe arithmetic ----
 
 public float sg_sdiv(float a, float b) { return b == 0.0 ? 0.0 : a / b; }
+// `v` shortened to length `bound` when longer (World Position Offset; `stage::clamp_length`).
+public float3 sg_clamp_length(float3 v, float bound)
+{
+    float l = length(v);
+    return l > bound ? v * (bound / l) : v;
+}
 public vector<float, N> sg_sdiv<let N : int>(vector<float, N> a, vector<float, N> b)
 {
     vector<float, N> r;

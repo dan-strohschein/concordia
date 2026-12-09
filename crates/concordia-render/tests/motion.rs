@@ -3,8 +3,8 @@
 //! Read back with `Renderer::read_motion`.
 
 mod common;
-use common::{M1, Scene, compute_renderer, renderer, with_meshlets};
-use concordia_assets::{MeshData, MeshRenderer, shapes};
+use common::{M1, Scene, compute_renderer, grid, renderer, with_meshlets};
+use concordia_assets::MeshRenderer;
 use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Vec3};
 use concordia_render::{
@@ -15,33 +15,6 @@ use concordia_scene::builtin::Transform;
 const SIZE: (u32, u32) = (320, 180);
 /// `Rg16Float` keeps about 0.005 px of these motions; 0.01 px is the bound.
 const PX: f32 = 0.01;
-
-/// A flat `n`×`n` grid of quads in the XY plane, 1 × 1, facing +Z.
-fn grid(n: u32) -> MeshData {
-    let step = 1.0 / n as f32;
-    let mut vertices = Vec::new();
-    for y in 0..=n {
-        for x in 0..=n {
-            let p = [x as f32 * step - 0.5, y as f32 * step - 0.5, 0.0];
-            vertices.push((p, [0.0, 0.0, 1.0], [1.0, 0.0, 0.0, 1.0], [0.0, 0.0]));
-        }
-    }
-    let at = |x: u32, y: u32| y * (n + 1) + x;
-    let indices = (0..n)
-        .flat_map(|y| (0..n).map(move |x| (x, y)))
-        .flat_map(|(x, y)| {
-            [
-                at(x, y),
-                at(x + 1, y),
-                at(x + 1, y + 1),
-                at(x, y),
-                at(x + 1, y + 1),
-                at(x, y + 1),
-            ]
-        })
-        .collect();
-    shapes::mesh(vertices, indices)
-}
 
 /// The scene: a quad on the M1 path at x = -0.8 and one with meshlets at x = 0.8, both 1.2 wide.
 struct Quads {

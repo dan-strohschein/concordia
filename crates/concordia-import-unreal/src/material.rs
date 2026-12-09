@@ -520,13 +520,25 @@ pub(crate) fn trace_pbr(r: &Resolved<'_>, cx: &mut MaterialCx<'_, '_>) -> Result
                 C,
                 &cx.at.with(input),
                 "root_input",
-                format!("root input {input} has no PBR equivalent"),
+                dropped_input(input),
             );
             continue;
         }
         traced.insert(input.as_str(), tracer.trace(link)?);
     }
     Ok(assign(&traced, r, cx))
+}
+
+/// Why root input `input` is dropped: World Position Offset (M21 21.13) has an engine
+/// equivalent, but expression graphs aren't translated into shader graphs.
+fn dropped_input(input: &str) -> String {
+    match input {
+        "WorldPositionOffset" => "root input WorldPositionOffset is not imported: expression \
+            graphs aren't translated into shader graphs; author it as the material's \
+            `vertex.world_position_offset` drive"
+            .to_owned(),
+        _ => format!("root input {input} has no PBR equivalent"),
+    }
 }
 
 fn scalar(v: &Traced) -> Option<f32> {

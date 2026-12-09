@@ -360,6 +360,8 @@ struct MeshStages {
 
 /// What a forward-pass pipeline is, apart from where its vertices come from.
 struct Raster {
+    /// The mesh path's vertex stage when it isn't `vs` (a World Position Offset's, M21 21.13).
+    vertex: Option<ShaderSource>,
     fragment: Option<ShaderSource>,
     /// Its colour targets (the forward pass's HDR and motion, or the prepass's normals).
     colors: Vec<Format>,
@@ -893,6 +895,7 @@ impl Pipelines {
             }
         };
         let raster = Raster {
+            vertex: self.mesh_vertex(device, shape.and_then(ProgramShape::shader))?,
             fragment: Some(fragment),
             colors: crate::gi::photon::surface_cache::CacheTarget::CAPTURED
                 .map(|t| t.format())
@@ -978,7 +981,12 @@ impl Pipelines {
         };
         let mut colors = vec![PREPASS_NORMALS];
         colors.extend(lobes.then_some(PREPASS_LOBES));
+        let vertex = match geometry {
+            Geometry::Mesh => self.mesh_vertex(device, shader)?,
+            Geometry::Meshlets | Geometry::MeshTasks => None,
+        };
         let raster = Raster {
+            vertex,
             fragment: Some(fragment),
             colors,
             depth: DepthState {
@@ -1048,6 +1056,19 @@ impl Pipelines {
         )?;
         self.pass_stages.insert(key, module.source());
         Ok(module.source())
+    }
+
+    /// The mesh path's vertex stage running `shader`'s World Position Offset (M21 21.13), compiled
+    /// once per graph (`None`: the graph offsets nothing, so `vs` as compiled without one).
+    fn mesh_vertex(
+        &mut self,
+        device: &dyn Device,
+        shader: Option<&ShaderShape>,
+    ) -> Result<Option<ShaderSource>, RenderError> {
+        shader
+            .and_then(ShaderShape::vertex)
+            .map(|v| self.pass_stage(device, "vs", Stage::Vertex, &v))
+            .transpose()
     }
 
     /// The program shape forward pipeline `forward` was made for (`None`: the base shader, or
@@ -1184,8 +1205,12 @@ impl Pipelines {
         geometry: Geometry,
         raster: Raster,
     ) -> Result<Pipeline, RenderError> {
+        debug_assert!(
+            geometry == Geometry::Mesh || raster.vertex.is_none(),
+            "only the mesh path offsets vertices"
+        );
         let vertex = match geometry {
-            Geometry::Mesh => self.forward.0.clone(),
+            Geometry::Mesh => raster.vertex.unwrap_or_else(|| self.forward.0.clone()),
             Geometry::Meshlets => self.meshlet_vs.clone(),
             Geometry::MeshTasks => {
                 let stages = self.mesh_stages.as_ref().ok_or_else(|| {
@@ -1232,6 +1257,7 @@ impl Pipelines {
             return Ok(*p);
         }
         let raster = Raster {
+            vertex: None,
             fragment: Some(self.forward.1.clone()),
             colors: vec![HDR, MOTION],
             depth: DepthState {
@@ -1291,7 +1317,12 @@ impl Pipelines {
             return Ok(*p);
         }
         let fragment = self.fragment(device, shape)?;
+        let vertex = match geometry {
+            Geometry::Mesh => self.mesh_vertex(device, shape.and_then(ProgramShape::shader))?,
+            Geometry::Meshlets | Geometry::MeshTasks => None,
+        };
         let raster = Raster {
+            vertex,
             fragment: Some(fragment),
             colors: vec![HDR, MOTION],
             depth: DepthState {

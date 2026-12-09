@@ -4,11 +4,10 @@
 @lang rust
 @version 0.0.0
 @purpose Substrate-style material evaluation (ADR-0068): materials compiled into closure programs, the per-pixel closure...
-@depends [concordia-assets]
+@depends [concordia-assets, concordia-material-graph]
 @env
   CARGO_MANIFEST_DIR: str — read by shader_dir
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -76,11 +75,29 @@
 ---
 
 @const FLAG_BLEND
-@purpose Header flag: alpha-blended
+@purpose Header flag: translucent, blended over what is behind (any translucent alpha mode)
 @type u32
 @value 4
 @source_file crates/concordia-material/src/rows.rs
 @source_line 27
+
+---
+
+@const FLAG_PREMUL
+@purpose Header flag: premultiplied, so coverage doesn't scale the shading (with `FLAG_BLEND`)
+@type u32
+@value 8
+@source_file crates/concordia-material/src/rows.rs
+@source_line 29
+
+---
+
+@const FLAG_ADDITIVE
+@purpose Header flag: additive, so the fog adds no light of its own (with `FLAG_BLEND`)
+@type u32
+@value 16
+@source_file crates/concordia-material/src/rows.rs
+@source_line 31
 
 ---
 
@@ -89,7 +106,7 @@
 @type u32
 @value 0
 @source_file crates/concordia-material/src/rows.rs
-@source_line 30
+@source_line 34
 
 ---
 
@@ -98,7 +115,7 @@
 @type u32
 @value 1
 @source_file crates/concordia-material/src/rows.rs
-@source_line 32
+@source_line 36
 
 ---
 
@@ -107,7 +124,7 @@
 @type u32
 @value 2
 @source_file crates/concordia-material/src/rows.rs
-@source_line 34
+@source_line 38
 
 ---
 
@@ -116,7 +133,7 @@
 @type u32
 @value 3
 @source_file crates/concordia-material/src/rows.rs
-@source_line 36
+@source_line 40
 
 ---
 
@@ -125,7 +142,7 @@
 @type u32
 @value 1
 @source_file crates/concordia-material/src/rows.rs
-@source_line 39
+@source_line 43
 
 ---
 
@@ -134,7 +151,7 @@
 @type u32
 @value 2
 @source_file crates/concordia-material/src/rows.rs
-@source_line 41
+@source_line 45
 
 ---
 
@@ -143,7 +160,7 @@
 @type u32
 @value 4
 @source_file crates/concordia-material/src/rows.rs
-@source_line 43
+@source_line 47
 
 ---
 
@@ -152,7 +169,7 @@
 @type u32
 @value 8
 @source_file crates/concordia-material/src/rows.rs
-@source_line 45
+@source_line 49
 
 ---
 
@@ -161,7 +178,7 @@
 @type usize
 @value 10
 @source_file crates/concordia-material/src/rows.rs
-@source_line 48
+@source_line 52
 
 ---
 
@@ -170,7 +187,7 @@
 @type u32
 @value u32::MAX
 @source_file crates/concordia-material/src/rows.rs
-@source_line 51
+@source_line 55
 
 ---
 
@@ -179,7 +196,7 @@
 @type u32
 @value 1
 @source_file crates/concordia-material/src/rows.rs
-@source_line 53
+@source_line 57
 
 ---
 
@@ -188,7 +205,7 @@
 @type u32
 @value 2
 @source_file crates/concordia-material/src/rows.rs
-@source_line 55
+@source_line 59
 
 ---
 
@@ -197,7 +214,7 @@
 @type u32
 @value 4
 @source_file crates/concordia-material/src/rows.rs
-@source_line 57
+@source_line 61
 
 ---
 
@@ -206,7 +223,15 @@
 @type usize
 @value 64
 @source_file crates/concordia-material/src/rows.rs
-@source_line 59
+@source_line 63
+
+---
+
+@const DRIVE_FIELDS
+@purpose Field codes of a shader graph's drive targets (`material.slang`'s `DRIVE_*`), by index
+@type [str; 11]
+@source_file crates/concordia-material/src/rows.rs
+@source_line 177
 
 ---
 
@@ -354,7 +379,7 @@
   | Coverage(coverage: f32) — Pop x; push x covering `coverage` of the surface
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-material/src/program.rs
-@source_line 13
+@source_line 14
 
 ---
 
@@ -364,20 +389,24 @@
 @fields
   slabs: [(str, Slab)]
   ops: [Op]
+  op_nodes: [str] — The node each op comes from
   blend: bool
-@methods compile, emit, closures, slabs, ops, textured, textured_with, samples_textures, sampled_textures, blends, eval, unlit, run, covered
+  shader: ShaderProgram?
+  shader_textures: [AssetRef] — The shader graph's textures, in its order (`ShaderProgram::textures`)
+  displacement: f32? — The World Position Offset bound, when the graph drives the offset (M21 21.13).
+@methods compile, emit, op_nodes, shader, driven, displacement, world_position_offset, closures, slabs, ops, textured, textured_with, samples_textures, shader_textures, sampled_textures, blends, eval, unlit, run, covered
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-material/src/program.rs
-@source_line 36
+@source_line 37
 
 ---
 
 @fn MaterialProgram.compile
 @purpose Validates and compiles `material`
 @sig (material: Material) -> MaterialProgram ! MaterialError
-@calls [concordia-assets.Material.validate, MaterialProgram.emit]
+@calls [concordia-assets.Material.validate, concordia-assets.AlphaMode.scales_by_alpha, concordia-assets.Material.shader_program, concordia-assets.Material.displacement, concordia-material-graph.ShaderProgram.textures, MaterialProgram.emit]
 @source_file crates/concordia-material/src/program.rs
-@source_line 66
+@source_line 85
 
 ---
 
@@ -386,7 +415,49 @@
 @sig (mut self, material: Material, name: str) -> None
 @calls [concordia-assets.Material.node]
 @source_file crates/concordia-material/src/program.rs
-@source_line 78
+@source_line 108
+
+---
+
+@fn MaterialProgram.op_nodes
+@purpose The node each op comes from, in op order
+@sig (self) -> [str]
+@source_file crates/concordia-material/src/program.rs
+@source_line 150
+
+---
+
+@fn MaterialProgram.shader
+@purpose The compiled shader graph, if the material has one
+@sig (self) -> ShaderProgram?
+@source_file crates/concordia-material/src/program.rs
+@source_line 155
+
+---
+
+@fn MaterialProgram.driven
+@purpose This program with its shader graph's drives applied at `input`, after textures (call it on [`Self::textured_with`]'s...
+@sig (self, input: ShaderIn, sample: dyn fn(usize, [f32; 2]) -> [f32; 4]) -> DrivenPoint
+@calls [concordia-material-graph.ShaderProgram.eval, concordia-material-graph.Stage.of, DrivenPoint.apply]
+@source_file crates/concordia-material/src/program.rs
+@source_line 162
+
+---
+
+@fn MaterialProgram.displacement
+@purpose How far its World Position Offset may move a vertex, in metres (`None`: it moves none; M21 21.13).
+@sig (self) -> f32?
+@source_file crates/concordia-material/src/program.rs
+@source_line 189
+
+---
+
+@fn MaterialProgram.world_position_offset
+@purpose The World Position Offset at vertex `input` (world space, clamped to [`Self::displacement`]), the CPU oracle of the...
+@sig (self, input: ShaderIn) -> [f32; 3]?
+@calls [concordia-material-graph.ShaderProgram.eval_offset]
+@source_file crates/concordia-material/src/program.rs
+@source_line 195
 
 ---
 
@@ -394,7 +465,7 @@
 @purpose Closures evaluated per pixel (one per slab use)
 @sig (self) -> usize
 @source_file crates/concordia-material/src/program.rs
-@source_line 118
+@source_line 200
 
 ---
 
@@ -402,7 +473,7 @@
 @purpose The slabs, by node name, in op order
 @sig (self) -> [(str, Slab)]
 @source_file crates/concordia-material/src/program.rs
-@source_line 123
+@source_line 205
 
 ---
 
@@ -410,7 +481,7 @@
 @purpose The postfix ops
 @sig (self) -> [Op]
 @source_file crates/concordia-material/src/program.rs
-@source_line 128
+@source_line 210
 
 ---
 
@@ -419,7 +490,7 @@
 @sig (self, texel: dyn fn(AssetRef) -> [f32; 4]?) -> MaterialProgram
 @calls [MaterialProgram.textured_with]
 @source_file crates/concordia-material/src/program.rs
-@source_line 135
+@source_line 217
 
 ---
 
@@ -427,32 +498,40 @@
 @purpose [`Self::textured`], with each texture's slot: its UV settings and the slab's projection (M5 5.0), so the caller...
 @sig (self, texel: dyn fn(TextureSlot) -> [f32; 4]?) -> MaterialProgram
 @source_file crates/concordia-material/src/program.rs
-@source_line 141
+@source_line 223
 
 ---
 
 @fn MaterialProgram.samples_textures
-@purpose Whether [`Self::textured`] would apply any texture (base color, emission, metallic-roughness or a mix texture)
+@purpose Whether shading reads anything per point: a texture [`Self::textured`] applies (base color, emission,...
 @sig (self) -> bool
 @calls [MaterialProgram.sampled_textures]
 @source_file crates/concordia-material/src/program.rs
-@source_line 191
+@source_line 273
+
+---
+
+@fn MaterialProgram.shader_textures
+@purpose The shader graph's textures, in the order [`Self::driven`]'s `sample` numbers them
+@sig (self) -> [AssetRef]
+@source_file crates/concordia-material/src/program.rs
+@source_line 278
 
 ---
 
 @fn MaterialProgram.sampled_textures
-@purpose The textures [`Self::textured`] applies, in slab then op order (may repeat)
+@purpose The textures [`Self::textured`] and [`Self::driven`] read, in slab, op then shader order (may repeat)
 @sig (self) -> impl Iterator[Item=AssetRef]
 @source_file crates/concordia-material/src/program.rs
-@source_line 196
+@source_line 284
 
 ---
 
 @fn MaterialProgram.blends
-@purpose Whether slab alpha is coverage (alpha-blended materials)
+@purpose Whether slab alpha is coverage (blended and additive materials)
 @sig (self) -> bool
 @source_file crates/concordia-material/src/program.rs
-@source_line 212
+@source_line 300
 
 ---
 
@@ -461,7 +540,7 @@
 @sig (self, n: Vec3, v: Vec3, l: Vec3) -> Shaded
 @calls [MaterialProgram.run, eval_slab, emission, slab_transmittance]
 @source_file crates/concordia-material/src/program.rs
-@source_line 217
+@source_line 305
 
 ---
 
@@ -470,7 +549,7 @@
 @sig (self) -> Shaded
 @calls [MaterialProgram.run, slab_transmittance, albedo, emission]
 @source_file crates/concordia-material/src/program.rs
-@source_line 231
+@source_line 319
 
 ---
 
@@ -479,7 +558,7 @@
 @sig (self, entry: fn(Slab) -> Entry) -> Shaded
 @calls [MaterialProgram.covered, pop2, Entry.cover]
 @source_file crates/concordia-material/src/program.rs
-@source_line 245
+@source_line 333
 
 ---
 
@@ -488,7 +567,30 @@
 @sig (self, solid: Entry) -> Entry
 @calls [Entry.cover, Entry.with_alpha]
 @source_file crates/concordia-material/src/program.rs
-@source_line 266
+@source_line 354
+
+---
+
+@type DrivenPoint
+@kind struct
+@purpose A program with its shader graph's drives applied at one point (ADR-0386)
+@fields
+  program: MaterialProgram — The program with driven factors in place
+  normals: [[f32; 3]?] — A driven tangent-space normal per slab (replacing its normal map)
+  occlusion: [f32?] — A driven occlusion per slab (multiplying its occlusion texture's)
+@methods apply
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-material/src/program.rs
+@source_line 52
+
+---
+
+@fn DrivenPoint.apply
+@purpose Sets `node`'s `field` to `v` everywhere the node is used
+@sig (mut self, node: str, field: str, v: [f32; 4]) -> None
+@calls [unit, drive_slab]
+@source_file crates/concordia-material/src/program.rs
+@source_line 366
 
 ---
 
@@ -501,7 +603,7 @@
   triplanar: Triplanar? — The slab's triplanar projection, if any (never for a mix texture)
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-material/src/program.rs
-@source_line 44
+@source_line 63
 
 ---
 
@@ -514,7 +616,7 @@
   alpha: f32 — Coverage of the surface (for masking and blending)
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-material/src/program.rs
-@source_line 55
+@source_line 74
 
 ---
 
@@ -530,7 +632,7 @@
 @methods default, layer, mix, cover, with_alpha
 @implements [Debug, Clone, Copy, PartialEq, Default]
 @source_file crates/concordia-material/src/program.rs
-@source_line 289
+@source_line 431
 
 ---
 
@@ -539,7 +641,7 @@
 @sig () -> Entry
 @trait_impl Default
 @source_file crates/concordia-material/src/program.rs
-@source_line 299
+@source_line 441
 
 ---
 
@@ -547,7 +649,7 @@
 @purpose `self` layered over `bottom`
 @sig (self, bottom: Entry) -> Entry
 @source_file crates/concordia-material/src/program.rs
-@source_line 312
+@source_line 454
 
 ---
 
@@ -555,7 +657,7 @@
 @purpose `self` and `b` side by side, `mix` of the surface being `b`
 @sig (self, b: Entry, mix: f32) -> Entry
 @source_file crates/concordia-material/src/program.rs
-@source_line 323
+@source_line 465
 
 ---
 
@@ -564,14 +666,14 @@
 @sig (self, coverage: f32) -> Entry
 @calls [Entry.default, Entry.mix]
 @source_file crates/concordia-material/src/program.rs
-@source_line 334
+@source_line 476
 
 ---
 
 @fn Entry.with_alpha
 @sig (self, alpha: f32) -> Entry
 @source_file crates/concordia-material/src/program.rs
-@source_line 338
+@source_line 480
 
 ---
 
@@ -585,6 +687,33 @@
 
 ---
 
+@type ShaderSection
+@kind struct
+@purpose Where a shader graph's rows sit among a material's rows (from its first), as [`material_rows`] writes them
+@fields
+  emission: usize — The first closure's emission before strength (one row per closure)
+  textures: usize — The graph's textures, four per row
+  slots: usize — Its literal slots, one per row; with a World Position Offset, its bound follows them (M21 21.13).
+  end: usize — The row after the section
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-material/src/rows.rs
+@source_line 106
+
+---
+
+@type DriveUse
+@kind struct
+@purpose One place a drive lands (ADR-0386): its value, the closure (or, for `mix` and `coverage`, the op) it sets, and the...
+@fields
+  drive: u32 — The drive's index in `ShaderProgram::drives`
+  at: u32 — The closure's index, or the op's for `mix` and `coverage`
+  field: u32 — The field's code
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash]
+@source_file crates/concordia-material/src/rows.rs
+@source_line 194
+
+---
+
 @type UvEntries
 @kind struct
 @purpose The distinct non-default UV transforms, as rows placed from `first`
@@ -594,14 +723,14 @@
   rows: [Row]
 @methods new, entry
 @source_file crates/concordia-material/src/rows.rs
-@source_line 93
+@source_line 237
 
 ---
 
 @fn UvEntries.new
 @sig (first: usize) -> UvEntries
 @source_file crates/concordia-material/src/rows.rs
-@source_line 100
+@source_line 244
 
 ---
 
@@ -610,7 +739,7 @@
 @sig (mut self, uv: TextureUv) -> u32
 @calls [concordia-assets.TextureUv.is_default, uv_rows]
 @source_file crates/concordia-material/src/rows.rs
-@source_line 109
+@source_line 253
 
 ---
 
@@ -814,19 +943,27 @@
 
 ---
 
+@fn driven
+@purpose Whether a shader graph drives any input of node `name` (driven nodes never merge: their drives would lose their target)
+@sig (material: Material, name: str) -> bool
+@source_file crates/concordia-material/src/budget.rs
+@source_line 158
+
+---
+
 @fn candidate
 @sig (material: Material, name: str) -> Candidate?
-@calls [concordia-assets.Material.node, covered]
+@calls [driven, concordia-assets.Material.node, covered]
 @source_file crates/concordia-material/src/budget.rs
-@source_line 156
+@source_line 166
 
 ---
 
 @fn covered
 @sig (material: Material, name: str) -> Covered?
-@calls [concordia-assets.Material.node]
+@calls [driven, concordia-assets.Material.node]
 @source_file crates/concordia-material/src/budget.rs
-@source_line 170
+@source_line 183
 
 ---
 
@@ -835,7 +972,7 @@
 @sig (material: Material, c: Candidate) -> ClosureMerge
 @calls [merge_mix, mix_of, merge_layer, concordia-assets.Material.node, replace]
 @source_file crates/concordia-material/src/budget.rs
-@source_line 186
+@source_line 202
 
 ---
 
@@ -843,7 +980,7 @@
 @sig (material: Material, name: str) -> f32
 @calls [concordia-assets.Material.node]
 @source_file crates/concordia-material/src/budget.rs
-@source_line 207
+@source_line 223
 
 ---
 
@@ -851,7 +988,7 @@
 @sig (c: Candidate, mix: f32) -> (Slab, f32, [str])
 @calls [blend]
 @source_file crates/concordia-material/src/budget.rs
-@source_line 214
+@source_line 230
 
 ---
 
@@ -860,7 +997,7 @@
 @sig (c: Candidate) -> (Slab, f32, [str])
 @calls [slab_transmittance, budget::rgb, mean, blend, f0]
 @source_file crates/concordia-material/src/budget.rs
-@source_line 228
+@source_line 244
 
 ---
 
@@ -868,14 +1005,14 @@
 @sig (material: Material, name: str, slab: Slab, coverage: f32) -> None
 @calls [unique]
 @source_file crates/concordia-material/src/budget.rs
-@source_line 252
+@source_line 268
 
 ---
 
 @fn unique
 @sig (material: Material, base: str) -> str
 @source_file crates/concordia-material/src/budget.rs
-@source_line 272
+@source_line 288
 
 ---
 
@@ -884,7 +1021,7 @@
 @sig (material: Material) -> None
 @calls [concordia-assets.Material.reachable]
 @source_file crates/concordia-material/src/budget.rs
-@source_line 286
+@source_line 302
 
 ---
 
@@ -893,7 +1030,7 @@
 @sig (a: Covered, b: Covered, t: f32) -> (Slab, [str])
 @calls [concordia-assets.Slab.default, pick, concordia-assets.TextureUv.default, feature]
 @source_file crates/concordia-material/src/budget.rs
-@source_line 296
+@source_line 312
 
 ---
 
@@ -901,7 +1038,7 @@
 @purpose Keeps one of two optional inputs: equal ones, the only one when its side weighs ≥ ½, or the heavier side's; returns...
 @sig [T: PartialEq](p: T?, q: T?, t: f32, a: str, b: str) -> (T?, str?)
 @source_file crates/concordia-material/src/budget.rs
-@source_line 423
+@source_line 439
 
 ---
 
@@ -909,21 +1046,21 @@
 @purpose Blends an optional feature: both present → `both`; one present → `scale`d by its side's weight
 @sig [T: Copy](p: T?, q: T?, t: f32, scale: fn(T, f32) -> T, both: fn(T, T) -> T) -> T?
 @source_file crates/concordia-material/src/budget.rs
-@source_line 444
+@source_line 460
 
 ---
 
 @fn budget::rgb
 @sig (slab: Slab) -> Vec3
 @source_file crates/concordia-material/src/budget.rs
-@source_line 459
+@source_line 475
 
 ---
 
 @fn mean
 @sig (v: Vec3) -> f32
 @source_file crates/concordia-material/src/budget.rs
-@source_line 463
+@source_line 479
 
 ---
 
@@ -1068,18 +1205,42 @@
 
 ---
 
+@fn unit
+@purpose x in 0..1 (non-finite values read 0), as the GPU's `drive_unit`
+@sig (x: f32) -> f32
+@source_file crates/concordia-material/src/program.rs
+@source_line 391
+
+---
+
+@fn positive
+@purpose x at or above 0 (non-finite values read 0), as the GPU's `drive_positive`
+@sig (x: f32) -> f32
+@source_file crates/concordia-material/src/program.rs
+@source_line 400
+
+---
+
+@fn drive_slab
+@purpose Sets a slab factor from a drive (ranges as the material's own: colours 0..1, emission ≥ 0)
+@sig (slab: Slab, field: str, v: [f32; 4]) -> None
+@calls [unit, positive]
+@source_file crates/concordia-material/src/program.rs
+@source_line 405
+
+---
+
 @fn albedo
-@purpose Diffuse albedo seen head-on: the medium's share of a dielectric, or the base color of a metal
 @sig (slab: Slab) -> Vec3
 @source_file crates/concordia-material/src/program.rs
-@source_line 276
+@source_line 418
 
 ---
 
 @fn emission
 @sig (slab: Slab) -> Vec3
 @source_file crates/concordia-material/src/program.rs
-@source_line 283
+@source_line 425
 
 ---
 
@@ -1087,16 +1248,43 @@
 @purpose Pops b then a and combines them as `f(a, b)`
 @sig (stack: [Entry], f: fn(Entry, Entry) -> Entry) -> Entry
 @source_file crates/concordia-material/src/program.rs
-@source_line 344
+@source_line 486
 
 ---
 
 @fn material_rows
 @purpose The rows of `program` (compiled from `material`), given a texture's bindless index
 @sig (material: Material, program: MaterialProgram, texture: dyn fn(AssetRef) -> u32?) -> [Row] ! str
-@calls [MaterialProgram.closures, MaterialProgram.ops, flags, UvEntries.new, op_row, MaterialProgram.slabs, closure_rows]
+@calls [MaterialProgram.closures, MaterialProgram.ops, flags, shader_rows, shader_section, UvEntries.new, op_row, MaterialProgram.slabs, closure_rows]
 @source_file crates/concordia-material/src/rows.rs
-@source_line 62
+@source_line 66
+
+---
+
+@fn shader_section
+@purpose The shader section of `program`'s rows, if it has a shader graph
+@sig (program: MaterialProgram) -> ShaderSection?
+@calls [MaterialProgram.shader, MaterialProgram.ops, MaterialProgram.closures, concordia-material-graph.ShaderProgram.textures, concordia-material-graph.ShaderProgram.slots, MaterialProgram.displacement]
+@source_file crates/concordia-material/src/rows.rs
+@source_line 119
+
+---
+
+@fn shader_rows
+@purpose A shader graph's rows (ADR-0386), after the closures: per closure its emission before strength and the strength; the...
+@sig (program: MaterialProgram, texture: dyn fn(AssetRef) -> u32?) -> [Row]
+@calls [MaterialProgram.shader, MaterialProgram.slabs, concordia-material-graph.ShaderProgram.textures, concordia-material-graph.ShaderProgram.slots, MaterialProgram.displacement]
+@source_file crates/concordia-material/src/rows.rs
+@source_line 135
+
+---
+
+@fn drive_uses
+@purpose Every use of `program`'s drives, in drive order (a node used twice is driven twice; none without a shader graph), as...
+@sig (program: MaterialProgram) -> [DriveUse]
+@calls [MaterialProgram.shader, concordia-material-graph.ShaderProgram.drives, MaterialProgram.op_nodes, MaterialProgram.slabs]
+@source_file crates/concordia-material/src/rows.rs
+@source_line 205
 
 ---
 
@@ -1105,7 +1293,7 @@
 @sig (uv: TextureUv) -> [Row; 2]
 @calls [uv_matrix]
 @source_file crates/concordia-material/src/rows.rs
-@source_line 126
+@source_line 270
 
 ---
 
@@ -1113,7 +1301,7 @@
 @purpose A slab's triplanar row words: flags, scale and sharpness (all 0 without projection)
 @sig (triplanar: Triplanar?) -> [u32; 3]
 @source_file crates/concordia-material/src/rows.rs
-@source_line 139
+@source_line 283
 
 ---
 
@@ -1121,7 +1309,7 @@
 @purpose Shader flags and the mask cutoff
 @sig (material: Material) -> (u32, f32)
 @source_file crates/concordia-material/src/rows.rs
-@source_line 154
+@source_line 298
 
 ---
 
@@ -1129,7 +1317,7 @@
 @sig (op: Op, texture: dyn fn(AssetRef?) -> u32, uvs: UvEntries) -> Row
 @calls [UvEntries.entry]
 @source_file crates/concordia-material/src/rows.rs
-@source_line 168
+@source_line 314
 
 ---
 
@@ -1138,7 +1326,7 @@
 @sig (slab: Slab, texture: dyn fn(AssetRef?) -> u32, uvs: UvEntries) -> [Row; CLOSURE_ROWS]
 @calls [features, triplanar_words, UvEntries.entry]
 @source_file crates/concordia-material/src/rows.rs
-@source_line 190
+@source_line 336
 
 ---
 
@@ -1146,15 +1334,15 @@
 @purpose The optional features a slab has, as shader bits
 @sig (slab: Slab) -> u32
 @source_file crates/concordia-material/src/rows.rs
-@source_line 241
+@source_line 387
 
 ---
 
 @fn material_textures
-@purpose Textures a material references (every slab's and every mix texture)
-@sig (material: Material) -> impl Iterator[Item=AssetRef]
+@purpose Textures a material references (every slab's, every mix texture and its shader graph's)
+@sig (material: Material) -> [AssetRef]
 @source_file crates/concordia-material/src/rows.rs
-@source_line 254
+@source_line 400
 
 ---
 

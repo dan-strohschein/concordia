@@ -44,6 +44,16 @@ impl CasterKind {
         }
     }
 
+    /// The kind of a caster of `material`: as its alpha mode's, except that an opaque surface
+    /// whose vertices a World Position Offset moves casts through the cut-out passes, which run
+    /// its material (and never cut it, being unmasked; M21 21.13).
+    pub(crate) fn of_material(material: &Material) -> Option<Self> {
+        match (Self::of(material.alpha_mode), material.displacement()) {
+            (Some(Self::Opaque), Some(_)) => Some(Self::Cutout),
+            (kind, _) => kind,
+        }
+    }
+
     /// The pass running its material's mask or tint into virtual-shadow-map pages (`pages`) or a
     /// cascade (none: opaque, drawn whole).
     pub(crate) fn mask_pass(self, pages: bool) -> Option<crate::pipelines::MaskPass> {
@@ -187,6 +197,32 @@ mod tests {
             settings: Default::default(),
             source_radius: 0.0,
         })
+    }
+
+    /// An opaque surface a World Position Offset moves casts through the cut-out passes (they run
+    /// its material); other modes keep their kinds (M21 21.13).
+    #[test]
+    fn displaced_opaque_casters_run_their_material() {
+        let mut m = concordia_assets::read_material(
+            r#"(
+            nodes: { "surface": Slab(()) },
+            root: "surface",
+            shader: (
+                nodes: { "up": (op: "const.vec3", inputs: {"value": Value(Vec3((0.0, 0.2, 0.0)))}) },
+                drives: { "vertex.world_position_offset": Link("up", "out") },
+            ),
+        )"#,
+        )
+        .unwrap();
+        assert_eq!(CasterKind::of_material(&m), Some(CasterKind::Cutout));
+        m.alpha_mode = AlphaMode::Blend;
+        assert_eq!(CasterKind::of_material(&m), Some(CasterKind::Translucent));
+        m.alpha_mode = AlphaMode::Additive;
+        assert_eq!(CasterKind::of_material(&m), None);
+        assert_eq!(
+            CasterKind::of_material(&Material::default()),
+            Some(CasterKind::Opaque)
+        );
     }
 
     #[test]

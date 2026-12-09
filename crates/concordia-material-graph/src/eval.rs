@@ -3,6 +3,7 @@
 
 use crate::program::{Arg, ArgKind, ShaderProgram};
 use crate::spec::{Cx, Fallback};
+use crate::stage::clamp_length;
 use crate::value::Value;
 
 /// A surface point, as the shader sees it.
@@ -46,21 +47,7 @@ impl ShaderProgram {
         input: &ShaderIn,
         sample: &dyn Fn(usize, [f32; 2]) -> [f32; 4],
     ) -> Vec<Driven> {
-        let mut results: Vec<Value> = Vec::with_capacity(self.steps().len());
-        for step in self.steps() {
-            let args: Vec<Value> = step
-                .args
-                .iter()
-                .map(|a| self.read(a, &results, input))
-                .collect();
-            let cx = Cx {
-                input,
-                generic: step.generic,
-                width: step.width,
-                sample,
-            };
-            results.push((step.op.eval)(&cx, &args));
-        }
+        let results = self.run(input, sample, &vec![true; self.steps().len()]);
         self.drives()
             .iter()
             .map(|d| {
@@ -75,6 +62,45 @@ impl ShaderProgram {
                 }
             })
             .collect()
+    }
+
+    /// The World Position Offset at vertex `input`, its length clamped to `bound` as the GPU's
+    /// `shader_wpo` does (`None` without a vertex-stage drive; M21 21.13).
+    pub fn eval_offset(&self, input: &ShaderIn, bound: f32) -> Option<[f32; 3]> {
+        let d = &self.drives()[self.vertex_drive()?];
+        let no_texture = |_: usize, _: [f32; 2]| [1.0; 4];
+        let results = self.run(input, &no_texture, &self.reached([d.arg]));
+        let v = self.read(&d.arg, &results, input);
+        Some(clamp_length([v.at(0), v.at(1), v.at(2)], bound.max(0.0)))
+    }
+
+    /// Every step marked in `reached`, in order (the rest read as zero).
+    fn run(
+        &self,
+        input: &ShaderIn,
+        sample: &dyn Fn(usize, [f32; 2]) -> [f32; 4],
+        reached: &[bool],
+    ) -> Vec<Value> {
+        let mut results: Vec<Value> = Vec::with_capacity(self.steps().len());
+        for (i, step) in self.steps().iter().enumerate() {
+            if !reached.get(i).copied().unwrap_or(false) {
+                results.push(Value::splat(0.0, step.width.max(1)));
+                continue;
+            }
+            let args: Vec<Value> = step
+                .args
+                .iter()
+                .map(|a| self.read(a, &results, input))
+                .collect();
+            let cx = Cx {
+                input,
+                generic: step.generic,
+                width: step.width,
+                sample,
+            };
+            results.push((step.op.eval)(&cx, &args));
+        }
+        results
     }
 
     fn read(&self, arg: &Arg, results: &[Value], input: &ShaderIn) -> Value {

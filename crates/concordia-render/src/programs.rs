@@ -87,16 +87,33 @@ impl Programs {
     }
 
     /// Whether a caster of `reference` casts a shadow that changes every frame though it is still:
-    /// its shader graph's mask or tint reads the time or the camera (ADR-0386).
+    /// its shader graph's mask, tint or World Position Offset reads the time or the camera
+    /// (ADR-0386, M21 21.13).
     pub(crate) fn redrawn_every_frame(&self, reference: &AssetRef) -> bool {
         let Some(f) = self.fitted.get(reference) else {
             return false;
         };
-        crate::shadow_layer::CasterKind::of(f.material.alpha_mode)
+        crate::shadow_layer::CasterKind::of_material(&f.material)
             .and_then(|k| k.mask_pass(true))
             .zip(f.shape.as_ref())
             .and_then(|(pass, shape)| shape.pass(pass.drives()))
             .is_some_and(|s| s.per_frame())
+    }
+
+    /// How far `reference`'s World Position Offset may move a vertex (`None`: none; M21 21.13).
+    pub(crate) fn displacement(&self, reference: &AssetRef) -> Option<f32> {
+        self.fitted.get(reference)?.program.displacement()
+    }
+
+    /// Whether any of `materials` offsets its vertices by something that changes every frame
+    /// (the time or the camera; M21 21.13).
+    pub(crate) fn sways<'a>(&self, mut materials: impl Iterator<Item = &'a AssetRef>) -> bool {
+        materials.any(|r| {
+            self.shape(r)
+                .and_then(ProgramShape::shader)
+                .and_then(crate::shape::ShaderShape::vertex)
+                .is_some_and(|v| v.per_frame())
+        })
     }
 
     /// This frame's downgraded materials.
