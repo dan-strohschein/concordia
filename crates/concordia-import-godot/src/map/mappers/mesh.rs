@@ -1,11 +1,16 @@
-//! `MeshInstance3D` → a mesh renderer (or a skinned mesh) drawing a model's mesh.
+//! `MeshInstance3D` → a mesh renderer (or a skinned mesh) drawing a model's mesh, an `ArrayMesh`
+//! or a primitive mesh (`mesh_data`).
 
 use concordia_interchange::{IxAssetKind, IxComponent, IxId, IxMeshRef, ReportCategory, Severity};
 
 use super::int;
+use super::mesh_data::data_mesh;
+use crate::document::SubResource;
 use crate::map::registry::NodeMapper;
 use crate::map::value::{file_asset, file_id};
 use crate::map::view::{MappedNode, NodeView, Resolved};
+use crate::map::world::res::Res;
+use crate::res_path::ResPath;
 use crate::text::GodotVariant;
 
 /// `GeometryInstance3D.cast_shadow` values.
@@ -25,10 +30,14 @@ impl NodeMapper for MeshInstance {
     }
 
     fn map(&self, node: &NodeView<'_>, out: &mut MappedNode) {
-        let Some(mesh) = mesh(node, out) else {
+        let Some(drawn) = mesh(node, out) else {
             return;
         };
-        let materials = materials(node, out);
+        let materials = match &drawn.surfaces {
+            Some(own) => data_materials(node, out, own),
+            None => materials(node, out),
+        };
+        let mesh = drawn.mesh;
         let cast_shadows = cast_shadows(node, out);
         let component = match node.get("skin") {
             Some(_) => IxComponent::SkinnedMesh {
@@ -46,32 +55,59 @@ impl NodeMapper for MeshInstance {
     }
 }
 
-/// The mesh of an instanced model, else `None` (rejected unless absent).
-fn mesh(node: &NodeView<'_>, out: &mut MappedNode) -> Option<IxMeshRef> {
-    let c = ReportCategory::Asset;
+/// What a node draws: a model's mesh, or a mesh held as data with its surfaces' materials.
+struct Drawn {
+    mesh: IxMeshRef,
+    surfaces: Option<Vec<Option<IxId>>>,
+}
+
+/// The mesh the node draws, else `None` (rejected unless absent).
+fn mesh(node: &NodeView<'_>, out: &mut MappedNode) -> Option<Drawn> {
     let resolved = node.resource("mesh");
-    let (file, resource) = match resolved {
-        Some(Resolved::Internal { file, resource }) if node.ctx.models.contains(file) => {
-            (file, resource)
-        }
-        None if node.get("mesh").is_none() => return None,
-        other => {
-            let what = match other {
-                Some(Resolved::External { path, type_name }) => format!("{type_name} {path}"),
-                Some(Resolved::Internal { resource, .. }) => resource.type_name.clone(),
-                None => "an unresolved reference".to_owned(),
-            };
-            out.reject(
-                c,
-                "mesh",
-                format!(
-                    "{what}: only meshes of instanced glTF and FBX models are mapped; \
-                     the node draws nothing"
-                ),
-            );
-            return None;
-        }
+    if let Some(Resolved::Internal { file, resource }) = &resolved
+        && node.ctx.models.contains(*file)
+    {
+        return model_mesh(file, resource, out).map(|mesh| Drawn {
+            mesh,
+            surfaces: None,
+        });
+    }
+    if resolved.is_none() && node.get("mesh").is_none() {
+        return None;
+    }
+    let res = resolved
+        .as_ref()
+        .and_then(|r| Res::from_resolved(r, node.ctx));
+    if let Some(res) = &res
+        && let Some(data) = data_mesh(res, out)
+    {
+        return Some(Drawn {
+            mesh: data.mesh,
+            surfaces: Some(data.materials),
+        });
+    }
+    if out.rejected.iter().any(|r| r == "mesh") {
+        return None;
+    }
+    let what = match (&resolved, &res) {
+        (_, Some(res)) => format!("{} {}", res.type_name, res.id()),
+        (Some(Resolved::External { path, type_name }), None) => format!("{type_name} {path}"),
+        _ => "an unresolved reference".to_owned(),
     };
+    out.reject(
+        ReportCategory::Asset,
+        "mesh",
+        format!(
+            "{what}: only instanced glTF and FBX models, ArrayMesh resources and primitive \
+             meshes are mapped (binary .res and .obj meshes aren't read); the node draws nothing"
+        ),
+    );
+    None
+}
+
+/// The first surface of an instanced model's mesh.
+fn model_mesh(file: &ResPath, resource: &SubResource, out: &mut MappedNode) -> Option<IxMeshRef> {
+    let c = ReportCategory::Asset;
     let surfaces: Vec<&str> = resource
         .properties
         .iter()
@@ -106,13 +142,45 @@ fn mesh(node: &NodeView<'_>, out: &mut MappedNode) -> Option<IxMeshRef> {
     })
 }
 
-/// The material ids: `material_override`, else the surface overrides in surface order.
-fn materials(node: &NodeView<'_>, out: &mut MappedNode) -> Vec<IxId> {
+/// A data mesh's material per surface: `material_override` for all, else each surface's
+/// override, else the mesh's own, else Godot's default.
+fn data_materials(node: &NodeView<'_>, out: &mut MappedNode, own: &[Option<IxId>]) -> Vec<IxId> {
     if node.get("material_override").is_some() {
-        return material(node, out, "material_override")
-            .into_iter()
+        let m = material(node, out, "material_override");
+        return own
+            .iter()
+            .map(|_| m.clone().unwrap_or_else(default_material))
             .collect();
     }
+    let overrides = surface_overrides(node);
+    for (i, key) in overrides.iter().filter(|(i, _)| *i >= own.len()) {
+        out.reject(
+            ReportCategory::Material,
+            key,
+            format!(
+                "surface {i} is overridden but the mesh has {} surfaces",
+                own.len()
+            ),
+        );
+    }
+    own.iter()
+        .enumerate()
+        .map(|(k, mine)| {
+            let set = overrides.iter().find(|(i, _)| *i == k);
+            set.and_then(|(_, key)| material(node, out, key))
+                .or_else(|| mine.clone())
+                .unwrap_or_else(default_material)
+        })
+        .collect()
+}
+
+/// The engine's default material, which Godot's matches (white, rough, not metallic).
+fn default_material() -> IxId {
+    IxId::new("builtin:material/default")
+}
+
+/// The `surface_material_override/<i>` keys, by surface index.
+fn surface_overrides<'n>(node: &NodeView<'n>) -> Vec<(usize, &'n str)> {
     let mut surfaces: Vec<(usize, &str)> = node
         .properties
         .iter()
@@ -126,8 +194,18 @@ fn materials(node: &NodeView<'_>, out: &mut MappedNode) -> Vec<IxId> {
         })
         .collect();
     surfaces.sort();
+    surfaces
+}
+
+/// The material ids: `material_override`, else the surface overrides in surface order.
+fn materials(node: &NodeView<'_>, out: &mut MappedNode) -> Vec<IxId> {
+    if node.get("material_override").is_some() {
+        return material(node, out, "material_override")
+            .into_iter()
+            .collect();
+    }
     let mut ids = Vec::new();
-    for (expected, (i, key)) in surfaces.into_iter().enumerate() {
+    for (expected, (i, key)) in surface_overrides(node).into_iter().enumerate() {
         if i != expected {
             out.reject(
                 ReportCategory::Material,

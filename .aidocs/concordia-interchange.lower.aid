@@ -45,6 +45,15 @@
 
 ---
 
+@const GLB_MESH
+@purpose The sub-asset a generated single-mesh GLB's mesh imports as
+@type str
+@value "mesh/mesh/0"
+@source_file crates/concordia-interchange/src/lower/meshes.rs
+@source_line 22
+
+---
+
 @const AUTOLOAD
 @purpose The prefix of an autoload's node path
 @type str
@@ -59,7 +68,7 @@
 @type u32
 @value 32
 @source_file crates/concordia-interchange/src/lower/terrain.rs
-@source_line 28
+@source_line 29
 
 ---
 
@@ -68,16 +77,7 @@
 @type usize
 @value 4
 @source_file crates/concordia-interchange/src/lower/terrain.rs
-@source_line 30
-
----
-
-@const CHUNK_MESH
-@purpose The sub-asset a generated chunk GLB's mesh imports as
-@type str
-@value "mesh/mesh/0"
-@source_file crates/concordia-interchange/src/lower/terrain.rs
-@source_line 32
+@source_line 31
 
 ---
 
@@ -193,8 +193,8 @@
   report: ImportReport
   records: [ProvenanceRecord]
   coverage: [Coverage]
-  generated: [PlannedFile] — Documents lowering generates (cues, effects), each an asset
-@methods new, id, report, drop_item, clamp, generate, cover
+  generated: [PlannedFile] — Files lowering generates (cues, effects, meshes), each an asset
+@methods new, id, report, drop_item, clamp, generate, generate_content, cover
 @source_file crates/concordia-interchange/src/lower/ctx.rs
 @source_line 12
 
@@ -247,9 +247,18 @@
 @fn Ctx.generate
 @purpose The asset id of generated document `text` at `<dest>/<folder>/<name>.<ext>`: the same text in the same folder is...
 @sig (mut self, folder: str, name: str, ext: str, text: str) -> AssetId?
-@calls [slug, Ctx.id]
+@calls [Ctx.generate_content]
 @source_file crates/concordia-interchange/src/lower/ctx.rs
 @source_line 92
+
+---
+
+@fn Ctx.generate_content
+@purpose [`Ctx::generate`] for any content (generated meshes are bytes); also gives the source key (`generated:<path>`) the...
+@sig (mut self, folder: str, name: str, ext: str, content: PlannedContent) -> (AssetId, str)?
+@calls [slug, Ctx.id]
+@source_file crates/concordia-interchange/src/lower/ctx.rs
+@source_line 105
 
 ---
 
@@ -257,7 +266,7 @@
 @purpose Notes what happened to a source item
 @sig (mut self, source: SourceRef, outcome: CoverageOutcome) -> None
 @source_file crates/concordia-interchange/src/lower/ctx.rs
-@source_line 128
+@source_line 140
 
 ---
 
@@ -480,6 +489,46 @@
 
 ---
 
+@type Planned
+@kind alias
+@purpose Each surface's generated asset key, by mesh id (none: the surface couldn't be written)
+@fields
+  (alias): dict[str, [str?]]
+@source_file crates/concordia-interchange/src/lower/meshes.rs
+@source_line 25
+
+---
+
+@type SurfaceParent
+@kind struct
+@purpose What a surface's child entity takes from its node
+@fields
+  id: IxId
+  name: str
+  active: bool
+  layer: u32?
+@methods of, child
+@source_file crates/concordia-interchange/src/lower/meshes.rs
+@source_line 218
+
+---
+
+@fn SurfaceParent.of
+@sig (node: IxNode) -> SurfaceParent
+@source_file crates/concordia-interchange/src/lower/meshes.rs
+@source_line 226
+
+---
+
+@fn SurfaceParent.child
+@purpose The child drawing surface `k` (generated asset `key`)
+@sig (self, k: usize, key: str, materials: [IxId], cast_shadows: bool) -> IxNode
+@calls [concordia-interchange.IxId.new, concordia-interchange.IxId.as_str]
+@source_file crates/concordia-interchange/src/lower/meshes.rs
+@source_line 236
+
+---
+
 @type LowerOptions
 @kind struct
 @purpose Where and how to lower
@@ -492,7 +541,7 @@
 @methods new
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 41
+@source_line 42
 
 ---
 
@@ -501,7 +550,7 @@
 @sig (dest: str, source_root: impl Into[PathBuf], importer: str) -> LowerOptions ! IxError
 @calls [concordia-command.check_document_path, concordia-interchange.ImportNamespace.for_destination]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 80
+@source_line 81
 
 ---
 
@@ -515,7 +564,7 @@
 @methods eq
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 56
+@source_line 57
 
 ---
 
@@ -524,7 +573,7 @@
 @calls [concordia-reflect.JsonBuilder.info]
 @trait_impl PartialEq
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 66
+@source_line 67
 
 ---
 
@@ -542,7 +591,7 @@
 @methods add_companions, add_units, add_report_entries, add_license_report
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 110
+@source_line 111
 
 ---
 
@@ -551,7 +600,7 @@
 @sig (mut self, scripts: [IxScriptRef], writer: dyn UnitWriter) -> None ! IxError
 @calls [concordia-interchange.UnitWriter.unit, concordia-command.check_document_path]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 219
+@source_line 220
 
 ---
 
@@ -560,7 +609,7 @@
 @sig (mut self, entries: impl IntoIterator[Item=ReportEntry]) -> None ! IxError
 @calls [concordia-interchange.ImportReport.finish, concordia-interchange.ImportReport.to_ron]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 249
+@source_line 250
 
 ---
 
@@ -569,7 +618,7 @@
 @sig (mut self, report: LicenseReport, table: Implications) -> None ! IxError
 @calls [concordia-interchange/license.LicenseReport.to_ron, concordia-interchange/license.to_markdown]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 278
+@source_line 279
 
 ---
 
@@ -583,7 +632,7 @@
   origin: str? — What it was made from (an interchange id or a source file), naming it in reports
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 129
+@source_line 130
 
 ---
 
@@ -597,7 +646,7 @@
   | Bytes(bytes) — Bytes lowering generated (terrain chunk meshes and mix maps; since 1.5).
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 142
+@source_line 143
 
 ---
 
@@ -609,7 +658,7 @@
   settings: Value? — Importer settings over the importer's defaults (none: the defaults)
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 155
+@source_line 156
 
 ---
 
@@ -621,7 +670,7 @@
   outcome: CoverageOutcome — Mapped, or reported
 @implements [Debug, Clone, PartialEq, Eq, PartialOrd, Ord]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 164
+@source_line 165
 
 ---
 
@@ -633,7 +682,7 @@
   | Reported — Has a report entry (and provenance, if dropped)
 @implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 173
+@source_line 174
 
 ---
 
@@ -650,7 +699,7 @@
 @methods forget_missing
 @implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 183
+@source_line 184
 
 ---
 
@@ -658,7 +707,7 @@
 @purpose Recounts scene, prefab, material and copied-asset files from what is still planned (entities are not recounted)
 @sig (mut self, files: [PlannedFile]) -> None
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 201
+@source_line 202
 
 ---
 
@@ -686,7 +735,7 @@
   size: [f64; 2]
   material: IxId — Its material id
 @source_file crates/concordia-interchange/src/lower/terrain.rs
-@source_line 35
+@source_line 34
 
 ---
 
@@ -697,7 +746,7 @@
   files: [PlannedFile]
   pending: [Pending]
 @source_file crates/concordia-interchange/src/lower/terrain.rs
-@source_line 51
+@source_line 50
 
 ---
 
@@ -710,7 +759,7 @@
   heights: [f64]
   weights: [bytes?]
 @source_file crates/concordia-interchange/src/lower/terrain.rs
-@source_line 57
+@source_line 56
 
 ---
 
@@ -727,7 +776,7 @@
   flip: bool
 @methods new, quads, handedness, chunks, chunk
 @source_file crates/concordia-interchange/src/lower/terrain.rs
-@source_line 224
+@source_line 223
 
 ---
 
@@ -735,7 +784,7 @@
 @sig (t: IxTerrain, g: Grid) -> Built
 @calls [concordia-interchange.default_terrain_axes, concordia-interchange/model.Axis.vector, Built.quads]
 @source_file crates/concordia-interchange/src/lower/terrain.rs
-@source_line 235
+@source_line 234
 
 ---
 
@@ -743,7 +792,7 @@
 @purpose Two triangles per quad in the ranges, facing up, with `index` naming vertices
 @sig (self, is: Range[u32], js: Range[u32], index: fn(u32, u32) -> u32) -> [[u32; 3]]
 @source_file crates/concordia-interchange/src/lower/terrain.rs
-@source_line 275
+@source_line 274
 
 ---
 
@@ -751,7 +800,7 @@
 @purpose The tangents' bitangent sign (MikkTSpace's): V runs along the second axis, so it flips with the winding
 @sig (self) -> f32
 @source_file crates/concordia-interchange/src/lower/terrain.rs
-@source_line 299
+@source_line 298
 
 ---
 
@@ -760,7 +809,7 @@
 @sig (self) -> [(u32, u32, MeshData)]
 @calls [Built.chunk]
 @source_file crates/concordia-interchange/src/lower/terrain.rs
-@source_line 307
+@source_line 306
 
 ---
 
@@ -768,7 +817,7 @@
 @sig (self, is: Range[u32], js: Range[u32]) -> MeshData
 @calls [Built.handedness, Built.quads, concordia-assets.MeshData.compute_aabb]
 @source_file crates/concordia-interchange/src/lower/terrain.rs
-@source_line 322
+@source_line 321
 
 ---
 
@@ -905,7 +954,7 @@
 @purpose A source reference
 @sig (file: str, object: str, property_path: str) -> SourceRef
 @source_file crates/concordia-interchange/src/lower/ctx.rs
-@source_line 134
+@source_line 146
 
 ---
 
@@ -914,16 +963,16 @@
 @sig (severity: Severity, category: ReportCategory, at: SourceRef, feature: str, message: impl Into[str]) -> ReportEntry
 @calls [concordia-interchange.ReportEntry.new]
 @source_file crates/concordia-interchange/src/lower/ctx.rs
-@source_line 143
+@source_line 155
 
 ---
 
 @fn lower_document
 @purpose Lowers a normalized document
 @sig (doc: IxDocument, opts: LowerOptions) -> ImportPlan ! IxError
-@calls [Ctx.new, Ctx.report, Assets.new, terrain::expand, instances::expand, lower_materials, materials, concordia-interchange/lower/world.themes, ui_root, concordia-interchange.IxId.as_str, bound_autoloads, Flattener.new, prefabs, scenes, lower_anim, concordia-interchange/lower/world.buses, concordia-interchange/lower/world.data_docs, Assets.files, input_map, report_ui_scaling, unlowered, finish]
+@calls [Ctx.new, Ctx.report, Assets.new, terrain::expand, meshes::expand, instances::expand, lower_materials, materials, concordia-interchange/lower/world.themes, ui_root, concordia-interchange.IxId.as_str, bound_autoloads, Flattener.new, prefabs, scenes, lower_anim, concordia-interchange/lower/world.buses, concordia-interchange/lower/world.data_docs, Assets.files, input_map, report_ui_scaling, unlowered, finish]
 @source_file crates/concordia-interchange/src/lower/document.rs
-@source_line 28
+@source_line 29
 
 ---
 
@@ -931,7 +980,7 @@
 @sig (doc: IxDocument, flattener: Flattener, refs: Refs, ctx: Ctx, summary: PlanSummary) -> [PlannedFile] ! IxError
 @calls [unique_slugs, Flattener.prefab, hoist_bodies, entity_id, Ctx.id, Ctx.report, entry, source, entities, concordia-scene.write_prefab, text_file]
 @source_file crates/concordia-interchange/src/lower/document.rs
-@source_line 84
+@source_line 86
 
 ---
 
@@ -939,7 +988,7 @@
 @sig (doc: IxDocument, flattener: Flattener, refs: Refs, ctx: Ctx, summary: PlanSummary) -> [PlannedFile] ! IxError
 @calls [unique_slugs, Ctx.id, Flattener.scene, hoist_bodies, concordia-interchange/lower/world.scene_post, entities, concordia-scene.write_scene, text_file]
 @source_file crates/concordia-interchange/src/lower/document.rs
-@source_line 133
+@source_line 135
 
 ---
 
@@ -948,7 +997,7 @@
 @sig (doc: IxDocument, ctx: Ctx) -> None
 @calls [source, Ctx.report, entry, Ctx.cover, concordia-interchange.IxId.as_str, physics_settings]
 @source_file crates/concordia-interchange/src/lower/document.rs
-@source_line 172
+@source_line 174
 
 ---
 
@@ -956,7 +1005,7 @@
 @sig (doc: IxDocument, ctx: Ctx) -> None
 @calls [pairs_toml, Ctx.report, entry, source]
 @source_file crates/concordia-interchange/src/lower/document.rs
-@source_line 231
+@source_line 233
 
 ---
 
@@ -964,14 +1013,14 @@
 @purpose Layer pairs as a TOML array (`[[0, 1], [1, 3]]`)
 @sig (pairs: [[u32; 2]]) -> str
 @source_file crates/concordia-interchange/src/lower/document.rs
-@source_line 262
+@source_line 264
 
 ---
 
 @fn text_file
 @sig (path: str, text: str, origin: str?) -> PlannedFile
 @source_file crates/concordia-interchange/src/lower/document.rs
-@source_line 267
+@source_line 269
 
 ---
 
@@ -980,7 +1029,7 @@
 @sig (files: [PlannedFile], ctx: Ctx) -> [PlannedFile]
 @calls [Ctx.report, collision]
 @source_file crates/concordia-interchange/src/lower/document.rs
-@source_line 278
+@source_line 280
 
 ---
 
@@ -989,7 +1038,7 @@
 @sig (files: [PlannedFile]) -> ReportEntry
 @calls [entry, source]
 @source_file crates/concordia-interchange/src/lower/document.rs
-@source_line 299
+@source_line 301
 
 ---
 
@@ -997,7 +1046,7 @@
 @purpose A short description of the source, for the report and provenance
 @sig (source: IxSource) -> str
 @source_file crates/concordia-interchange/src/lower/document.rs
-@source_line 318
+@source_line 320
 
 ---
 
@@ -1006,7 +1055,7 @@
 @sig (doc: IxDocument, ctx: Ctx, files: [PlannedFile], summary: PlanSummary) -> ImportPlan ! IxError
 @calls [unique_outputs, PlanSummary.forget_missing, source_label, concordia-interchange.ImportReport.finish, text_file, concordia-interchange.ImportReport.to_ron, concordia-interchange.ImportProvenance.to_ron]
 @source_file crates/concordia-interchange/src/lower/document.rs
-@source_line 331
+@source_line 333
 
 ---
 
@@ -1497,12 +1546,81 @@
 
 ---
 
+@fn glb_bytes
+@purpose A checked mesh as GLB bytes
+@sig (mesh: MeshData) -> bytes ! str
+@calls [concordia-assets.MeshData.validate, concordia-gen/glb.write_glb]
+@source_file crates/concordia-interchange/src/lower/meshes.rs
+@source_line 28
+
+---
+
+@fn meshes::expand
+@purpose Plans every mesh's surfaces as generated GLBs (registered with `assets`) and points the components naming a mesh at them
+@sig (doc: IxDocument, assets: Assets, ctx: Ctx) -> None
+@calls [concordia-interchange.IxId.as_str, plan_mesh, draw_surfaces]
+@source_file crates/concordia-interchange/src/lower/meshes.rs
+@source_line 35
+
+---
+
+@fn plan_mesh
+@purpose One mesh's surface files; problems are `Dropped` entries on the mesh
+@sig (mesh: IxMesh, assets: Assets, ctx: Ctx) -> [str?]
+@calls [source, concordia-interchange.IxId.as_str, surfaces, Ctx.report, entry, report_skin, concordia-import-model.finish_mesh, glb_bytes, Ctx.generate_content, Assets.add_generated]
+@source_file crates/concordia-interchange/src/lower/meshes.rs
+@source_line 56
+
+---
+
+@fn report_skin
+@purpose Joint weights stay in the document; the generated mesh is static until skins are wired
+@sig (mesh: IxMesh, at: SourceRef, ctx: Ctx) -> None
+@calls [Ctx.report, entry]
+@source_file crates/concordia-interchange/src/lower/meshes.rs
+@source_line 106
+
+---
+
+@fn surfaces
+@purpose The mesh data of each surface (a primitive is one; joint weights are left out)
+@sig (geometry: IxMeshGeometry) -> [MeshData] ! str
+@calls [concordia-assets.Primitive.build, concordia-assets.flip_faces]
+@source_file crates/concordia-interchange/src/lower/meshes.rs
+@source_line 125
+
+---
+
+@fn mesh_data
+@sig (s: IxMeshSurface) -> MeshData
+@source_file crates/concordia-interchange/src/lower/meshes.rs
+@source_line 139
+
+---
+
+@fn draw_surfaces
+@purpose Points mesh components at their first surface's file and adds a child per further surface
+@sig (container: str, nodes: [IxNode], planned: Planned, ctx: Ctx) -> None
+@calls [SurfaceParent.of, material_of, concordia-interchange.IxId.new, source, concordia-interchange.IxId.as_str, Ctx.report, entry, SurfaceParent.child]
+@source_file crates/concordia-interchange/src/lower/meshes.rs
+@source_line 153
+
+---
+
+@fn material_of
+@purpose Surface `k`'s material, if the component names one
+@sig (all: [IxId], k: usize) -> [IxId]
+@source_file crates/concordia-interchange/src/lower/meshes.rs
+@source_line 213
+
+---
+
 @fn lower
 @purpose Lowers `doc` (normalized first) into the files an import writes
 @sig (doc: IxDocument, opts: LowerOptions) -> ImportPlan ! IxError
 @calls [concordia-interchange.normalize, lower_document]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 302
+@source_line 303
 
 ---
 
@@ -1648,7 +1766,7 @@
 @sig (doc: IxDocument, assets: Assets, ctx: Ctx) -> Expanded
 @calls [concordia-interchange.IxId.as_str, unique_slugs, source, read_grid, Ctx.report, entry, Assets.consume, Built.new, concordia-interchange.IxId.new, Built.chunks, glb_file, chunk_node, splat_layers]
 @source_file crates/concordia-interchange/src/lower/terrain.rs
-@source_line 66
+@source_line 65
 
 ---
 
@@ -1657,16 +1775,16 @@
 @sig (t: IxTerrain, paths: dict[str, str], ctx: Ctx) -> Grid ! str
 @calls [concordia-interchange.IxId.as_str]
 @source_file crates/concordia-interchange/src/lower/terrain.rs
-@source_line 166
+@source_line 165
 
 ---
 
 @fn glb_file
 @purpose A generated GLB as a planned asset file, registered with `assets`
 @sig (gen_id: str, path: str, mesh: MeshData, assets: Assets, ctx: Ctx) -> PlannedFile ! str
-@calls [concordia-assets.MeshData.validate, concordia-gen/glb.write_glb, Ctx.id, Assets.add_generated]
+@calls [glb_bytes, Ctx.id, Assets.add_generated]
 @source_file crates/concordia-interchange/src/lower/terrain.rs
-@source_line 348
+@source_line 347
 
 ---
 
@@ -1675,7 +1793,7 @@
 @sig (node: str, gen_id: str, cx: u32, cz: u32, material: IxId) -> IxNode
 @calls [concordia-interchange.IxId.new]
 @source_file crates/concordia-interchange/src/lower/terrain.rs
-@source_line 370
+@source_line 368
 
 ---
 
@@ -1684,7 +1802,7 @@
 @sig (t: IxTerrain, g: Grid, at: SourceRef, ctx: Ctx) -> ([IxTerrainLayer], [bytes])
 @calls [Ctx.report, entry]
 @source_file crates/concordia-interchange/src/lower/terrain.rs
-@source_line 395
+@source_line 393
 
 ---
 
@@ -1693,7 +1811,7 @@
 @sig (pending: [Pending], assets: Assets, ids: dict[str, AssetRef], ctx: Ctx) -> [PlannedFile]
 @calls [source, mix_file, Ctx.report, entry, splat_material, Ctx.id, concordia-interchange.IxId.as_str, concordia-assets.write_material]
 @source_file crates/concordia-interchange/src/lower/terrain.rs
-@source_line 440
+@source_line 438
 
 ---
 
@@ -1702,7 +1820,7 @@
 @sig (p: Pending, k: usize, mix: bytes, ctx: Ctx) -> (PlannedFile, (AssetRef, TextureUv)) ! str
 @calls [concordia-gen.png, Ctx.id, concordia-interchange.IxId.as_str]
 @source_file crates/concordia-interchange/src/lower/terrain.rs
-@source_line 505
+@source_line 503
 
 ---
 
@@ -1711,7 +1829,7 @@
 @sig (p: Pending, mixes: [(AssetRef, TextureUv)?], assets: Assets, ctx: Ctx) -> Material
 @calls [layer_slab, concordia-assets.Slab.default, concordia-assets.Material.default]
 @source_file crates/concordia-interchange/src/lower/terrain.rs
-@source_line 540
+@source_line 538
 
 ---
 
@@ -1720,7 +1838,7 @@
 @sig (p: Pending, k: usize, layer: IxTerrainLayer, assets: Assets, ctx: Ctx) -> Slab
 @calls [concordia-assets.Slab.default, source, Assets.texture, slot_uv]
 @source_file crates/concordia-interchange/src/lower/terrain.rs
-@source_line 582
+@source_line 580
 
 ---
 

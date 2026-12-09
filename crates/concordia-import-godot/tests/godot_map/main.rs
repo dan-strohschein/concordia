@@ -6,6 +6,7 @@ mod edges;
 mod instances;
 mod license;
 mod materials;
+mod meshes;
 mod nodes;
 mod scripts;
 mod settings;

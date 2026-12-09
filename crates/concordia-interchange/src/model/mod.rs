@@ -9,6 +9,7 @@ pub mod effects;
 pub mod environment;
 pub mod light;
 pub mod material;
+pub mod mesh;
 pub mod nav;
 pub mod physics;
 pub mod post;
@@ -35,6 +36,7 @@ pub use material::{
     IxAlphaMode, IxClearcoat, IxFallback, IxMaterial, IxPbr, IxTexture, IxTextureRef, IxTriplanar,
     IxUvTransform,
 };
+pub use mesh::{IxMesh, IxMeshGeometry, IxMeshSurface};
 pub use nav::{IxNavAgent, IxNavArea, IxNavVolume};
 pub use physics::{
     IxBody, IxBodyKind, IxCollider, IxCombine, IxPhysicsMaterial, IxPhysicsSettings, IxShape,

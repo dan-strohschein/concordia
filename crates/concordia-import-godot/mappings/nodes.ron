@@ -34,7 +34,7 @@
             mapper: Some("mesh_instance"),
             components: ["MeshRenderer"],
             property_map: {
-                "mesh": "MeshRenderer.mesh: a mesh of an instanced glTF or FBX model (its importer's sub-asset)",
+                "mesh": "MeshRenderer.mesh: a mesh of an instanced glTF or FBX model (its importer's sub-asset), an ArrayMesh (sub-resource or .tres) or a primitive mesh, written as generated GLBs (one per surface; further surfaces draw on child entities)",
                 "skin": "a skinned mesh: SkinnedMesh instead of MeshRenderer (lowered by M5 5.5)",
                 "skeleton": "the Skeleton3D a skinned mesh follows (M5 5.5)",
                 "surface_material_override/*": "MeshRenderer.materials, by surface",
@@ -42,7 +42,7 @@
                 "cast_shadow": "MeshRenderer.cast_shadows (SHADOW_CASTING_SETTING_OFF is off)",
             },
             status: Partial,
-            notes: "Meshes saved as resources (.tres, .res, .obj) and primitive meshes (BoxMesh and the rest) are reported.",
+            notes: "Binary mesh resources (.res) and .obj meshes are reported; ArrayMesh blend shapes and custom channels are reported.",
         ),
         (
             godot_type: "Light3D",

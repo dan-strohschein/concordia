@@ -4,6 +4,7 @@
 //! modifiers as rigs.
 
 pub mod anim;
+pub mod array_mesh;
 mod format;
 mod import_params;
 mod inventory;

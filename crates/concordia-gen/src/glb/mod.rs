@@ -1,5 +1,5 @@
 //! A minimal glTF 2.0 binary (GLB) writer: one mesh, one node, positions, normals, uvs (and
-//! tangents, joints and weights when the mesh has them), 32-bit indices; optionally a skin (joints
+//! tangents, a second UV set, colours, joints and weights when the mesh has them), 32-bit indices; optionally a skin (joints
 //! as nodes, inverse binds), animation clips and a base-colour texture (M12 12.0a). Keys are
 //! sorted, so the bytes depend only on the input.
 
@@ -164,6 +164,12 @@ pub fn write_glb_model(model: &GlbModel<'_>) -> Result<Vec<u8>, GenError> {
     });
     if mesh.tangents.len() == n {
         attributes["TANGENT"] = json!(bin.floats(&mesh.tangents, "VEC4", false));
+    }
+    if mesh.uv1.len() == n {
+        attributes["TEXCOORD_1"] = json!(bin.floats(&mesh.uv1, "VEC2", false));
+    }
+    if mesh.colors.len() == n {
+        attributes["COLOR_0"] = json!(bin.floats(&mesh.colors, "VEC4", false));
     }
     if mesh.joints.len() == n && mesh.weights.len() == n {
         attributes["JOINTS_0"] = json!(bin.joints(&mesh.joints));

@@ -18,6 +18,7 @@ pub fn doc() -> IxDocument {
         assets: Vec::new(),
         textures: Vec::new(),
         materials: Vec::new(),
+        meshes: Vec::new(),
         skeletons: Vec::new(),
         animations: Vec::new(),
         anim_controllers: Vec::new(),

@@ -3,6 +3,7 @@
 mod camera;
 mod light;
 mod mesh;
+mod mesh_data;
 mod node3d;
 mod physics;
 mod shape;

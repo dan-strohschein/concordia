@@ -466,7 +466,7 @@ fn collision_layers_and_masks_map_to_layers_and_pairs() {
 
 const ODDITIES: &str = r#"[gd_scene format=3]
 
-[sub_resource type="BoxMesh" id="BoxMesh_1"]
+[sub_resource type="TextMesh" id="TextMesh_1"]
 
 [node name="Root" type="Node3D"]
 
@@ -486,7 +486,7 @@ light_indirect_energy = 0.5
 editor_description = "the lamp"
 
 [node name="Box" type="MeshInstance3D" parent="."]
-mesh = SubResource("BoxMesh_1")
+mesh = SubResource("TextMesh_1")
 "#;
 
 fn oddities() -> Project {
@@ -578,7 +578,7 @@ fn import_preserves_unknown_properties_in_provenance() {
     };
     assert_eq!(
         raw,
-        &json!({"mesh": {"godot": "SubResource(\"BoxMesh_1\")"}})
+        &json!({"mesh": {"godot": "SubResource(\"TextMesh_1\")"}})
     );
     assert!(
         entries(&doc.report.entries, "Box")

@@ -14,7 +14,7 @@ pub(crate) struct Ctx<'o> {
     pub report: ImportReport,
     pub records: Vec<ProvenanceRecord>,
     pub coverage: Vec<Coverage>,
-    /// Documents lowering generates (cues, effects), each an asset.
+    /// Files lowering generates (cues, effects, meshes), each an asset.
     pub generated: Vec<PlannedFile>,
 }
 
@@ -96,14 +96,27 @@ impl<'o> Ctx<'o> {
         ext: &str,
         text: String,
     ) -> Option<AssetId> {
+        self.generate_content(folder, name, ext, PlannedContent::Text(text))
+            .map(|(id, _)| id)
+    }
+
+    /// [`Ctx::generate`] for any content (generated meshes are bytes); also gives the source
+    /// key (`generated:<path>`) the asset id derives from.
+    pub fn generate_content(
+        &mut self,
+        folder: &str,
+        name: &str,
+        ext: &str,
+        content: PlannedContent,
+    ) -> Option<(AssetId, String)> {
         let dir = format!("{}/{folder}/", self.opts.dest);
-        let same = self.generated.iter().find(|f| {
-            f.path.starts_with(&dir)
-                && f.path.ends_with(ext)
-                && matches!(&f.content, PlannedContent::Text(t) if *t == text)
-        });
+        let same = self
+            .generated
+            .iter()
+            .find(|f| f.path.starts_with(&dir) && f.path.ends_with(ext) && f.content == content);
         if let Some(f) = same {
-            return f.asset.as_ref().map(|a| a.id);
+            let key = format!("generated:{}", f.path);
+            return f.asset.as_ref().map(|a| (a.id, key));
         }
         let stem = slug(name);
         let path = (1..)
@@ -112,16 +125,15 @@ impl<'o> Ctx<'o> {
                 n => format!("{dir}{stem}-{n}.{ext}"),
             })
             .find(|p| self.generated.iter().all(|f| f.path != *p))?;
-        let id = self
-            .id::<AssetId>("asset", &format!("generated:{path}"))
-            .ok()?;
+        let key = format!("generated:{path}");
+        let id = self.id::<AssetId>("asset", &key).ok()?;
         self.generated.push(PlannedFile {
             path,
-            content: PlannedContent::Text(text),
+            content,
             asset: Some(PlannedAsset { id, settings: None }),
             origin: None,
         });
-        Some(id)
+        Some((id, key))
     }
 
     /// Notes what happened to a source item.

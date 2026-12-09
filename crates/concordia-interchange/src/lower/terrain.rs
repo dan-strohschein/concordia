@@ -14,6 +14,7 @@ use glam::DVec3;
 
 use super::assets::{Assets, slot_uv};
 use super::ctx::{Ctx, entry, source};
+use super::meshes::{GLB_MESH, glb_bytes};
 use super::names::unique_slugs;
 use super::{PlannedAsset, PlannedContent, PlannedFile};
 use crate::id::IxId;
@@ -28,8 +29,6 @@ use crate::report::{ReportCategory, Severity, SourceRef};
 const CHUNK: u32 = 32;
 /// Layers a splat material blends.
 const MAX_LAYERS: usize = 4;
-/// The sub-asset a generated chunk GLB's mesh imports as.
-const CHUNK_MESH: &str = "mesh/mesh/0";
 
 /// A terrain expanded in the document, waiting for its material (which needs the textures).
 pub(crate) struct Pending {
@@ -352,8 +351,7 @@ fn glb_file(
     assets: &mut Assets<'_>,
     ctx: &Ctx<'_>,
 ) -> Result<PlannedFile, String> {
-    mesh.validate().map_err(|e| e.to_string())?;
-    let bytes = concordia_gen::glb::write_glb(mesh).map_err(|e| e.to_string())?;
+    let bytes = glb_bytes(mesh)?;
     let id = ctx
         .id::<AssetId>("asset", gen_id)
         .map_err(|e| e.to_string())?;
@@ -379,7 +377,7 @@ fn chunk_node(node: &str, gen_id: &str, cx: u32, cz: u32, material: &IxId) -> Ix
         components: vec![IxComponent::MeshRenderer {
             mesh: IxMeshRef {
                 asset: IxId::new(gen_id),
-                sub_path: CHUNK_MESH.to_owned(),
+                sub_path: GLB_MESH.to_owned(),
             },
             materials: vec![material.clone()],
             cast_shadows: true,

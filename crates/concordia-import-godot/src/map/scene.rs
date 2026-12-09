@@ -4,8 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use concordia_interchange::{
-    IxAnimGraph, IxAnimation, IxAsset, IxComponent, IxId, IxNode, IxRig, IxScene, IxScriptLanguage,
-    IxScriptRef, IxTrs, ReportCategory, ReportEntry, Severity, SourceRef,
+    IxAnimGraph, IxAnimation, IxAsset, IxComponent, IxId, IxMesh, IxNode, IxRig, IxScene,
+    IxScriptLanguage, IxScriptRef, IxTrs, ReportCategory, ReportEntry, Severity, SourceRef,
 };
 
 use super::registry::MapperRegistry;
@@ -21,6 +21,8 @@ use crate::text::GodotVariant;
 pub(crate) struct SceneExtras {
     /// Model files used.
     pub assets: Vec<IxAsset>,
+    /// Meshes held as data (M21 21.4).
+    pub meshes: Vec<IxMesh>,
     /// Scripts used (one per file).
     pub scripts: Vec<IxScriptRef>,
     /// Report entries.
@@ -157,6 +159,7 @@ fn map_node(
         ));
     }
     extras.assets.extend(out.assets.iter().cloned());
+    extras.meshes.append(&mut out.meshes);
     extras.animations.append(&mut out.animations);
     extras.anim_graphs.append(&mut out.anim_graphs);
     extras.rigs.append(&mut out.rigs);

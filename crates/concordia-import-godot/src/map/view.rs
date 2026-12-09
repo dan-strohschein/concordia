@@ -3,7 +3,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use concordia_interchange::{
-    IxAnimGraph, IxAnimation, IxAsset, IxComponent, IxId, IxRig, IxTrs, ReportCategory, Severity,
+    IxAnimGraph, IxAnimation, IxAsset, IxComponent, IxId, IxMesh, IxRig, IxTrs, ReportCategory,
+    Severity,
 };
 
 use super::table::NodeTable;
@@ -318,6 +319,8 @@ pub struct MappedNode {
     pub collision: Option<CollisionBits>,
     /// Model files the components use.
     pub assets: Vec<IxAsset>,
+    /// Meshes held as data (`ArrayMesh`, primitives) the components draw (M21 21.4).
+    pub meshes: Vec<IxMesh>,
     /// Properties the table names that could not map: they go to provenance with the rest.
     pub rejected: Vec<String>,
     /// Clips the node's player or tree uses (5.5).

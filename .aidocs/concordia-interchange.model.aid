@@ -402,6 +402,7 @@
   assets: [IxAsset] — Source files to copy into the project (models, images, audio)
   textures: [IxTexture] — Images used as textures
   materials: [IxMaterial] — Materials
+  meshes: [IxMesh] — Meshes held as data: primitives and vertex arrays (since 1.9).
   skeletons: [IxSkeleton] — Skeletons
   animations: [IxAnimation] — Animation clips
   anim_controllers: [IxAnimController] — Animation state machines (best effort)
@@ -435,7 +436,7 @@
   | Other(name: str) — Anything else (hand-written documents, other tools)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/document.rs
-@source_line 93
+@source_line 96
 
 ---
 
@@ -450,7 +451,7 @@
   generate_uv1: bool? — Models: generate `uv1` at import, as `uv1: generate` (none: keep the file's; since 1.8).
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/document.rs
-@source_line 121
+@source_line 124
 
 ---
 
@@ -465,7 +466,7 @@
   | Other — Anything else, copied as is
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/document.rs
-@source_line 136
+@source_line 142
 
 ---
 
@@ -477,7 +478,7 @@
   sub_path: str — The engine sub-asset path, e.g. "mesh/Body" (empty: the asset itself)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/document.rs
-@source_line 152
+@source_line 158
 
 ---
 
@@ -809,6 +810,50 @@
 
 ---
 
+@type IxMesh
+@kind struct
+@purpose A mesh in the document; components name it by `id` in `IxMeshRef.asset`.
+@fields
+  id: IxId — Source-stable id
+  name: str — Display name
+  geometry: IxMeshGeometry — Its geometry
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/mesh.rs
+@source_line 13
+
+---
+
+@type IxMeshGeometry
+@kind enum
+@purpose How a mesh's geometry is given
+@variants
+  | Primitive(shape: Primitive, flip_faces: bool) — A parametric primitive (one surface), laid out along the document's axes
+  | Surfaces([IxMeshSurface]) — Vertex arrays, one entry per surface (in document space)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/mesh.rs
+@source_line 24
+
+---
+
+@type IxMeshSurface
+@kind struct
+@purpose One surface's triangles (document space; triangles counter-clockwise from outside)
+@fields
+  positions: [[f32; 3]] — Positions
+  normals: [[f32; 3]] — Unit normals (empty: computed from the triangles)
+  tangents: [[f32; 4]] — Tangents, xyz and the bitangent sign (empty: MikkTSpace)
+  uv0: [[f32; 2]] — First UV set, V down (empty: zeros)
+  uv1: [[f32; 2]] — Second UV set
+  colors: [[f32; 4]] — Linear vertex colours
+  joints: [[u16; 4]] — Four joint indices per vertex
+  weights: [[f32; 4]] — Four joint weights per vertex
+  indices: [u32] — Triangle list
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/mesh.rs
+@source_line 40
+
+---
+
 @type IxNavVolume
 @kind struct
 @purpose A navmesh built inside a box centred on the node, from the static colliders it holds, for one agent size (lengths in...
@@ -1009,7 +1054,7 @@
 @sig (mut self, over: IxPost) -> None
 @calls [IxBloom.overlay, IxExposure.overlay, pick, IxDepthOfField.overlay, IxMotionBlur.overlay, IxGrading.overlay, IxLens.overlay]
 @source_file crates/concordia-interchange/src/model/post.rs
-@source_line 279
+@source_line 282
 
 ---
 
@@ -1031,7 +1076,7 @@
 @sig (mut self, o: IxBloom) -> None
 @calls [pick]
 @source_file crates/concordia-interchange/src/model/post.rs
-@source_line 291
+@source_line 294
 
 ---
 
@@ -1074,7 +1119,7 @@
   speed_down: f64? — Auto: adaptation from bright to dark (f-stops per second)
   low_percent: f64? — Auto: the percentage of the darkest pixels ignored
   high_percent: f64? — Auto: the percentage below which pixels count
-  calibration_ev: f64? — Auto: the meter's calibration in stops, brighter than metered middle grey (since 1.7)
+  calibration_ev: f64? — Auto: the meter's calibration in stops, brighter than metered middle grey (since 1.7).
 @methods overlay
 @implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/post.rs
@@ -1086,7 +1131,7 @@
 @sig (mut self, o: IxExposure) -> None
 @calls [pick]
 @source_file crates/concordia-interchange/src/model/post.rs
-@source_line 299
+@source_line 302
 
 ---
 
@@ -1100,7 +1145,7 @@
   | Linear — Clamp to 0..1.
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/post.rs
-@source_line 133
+@source_line 136
 
 ---
 
@@ -1117,7 +1162,7 @@
 @methods overlay
 @implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/post.rs
-@source_line 147
+@source_line 150
 
 ---
 
@@ -1125,7 +1170,7 @@
 @sig (mut self, o: IxDepthOfField) -> None
 @calls [pick]
 @source_file crates/concordia-interchange/src/model/post.rs
-@source_line 316
+@source_line 320
 
 ---
 
@@ -1139,7 +1184,7 @@
 @methods overlay
 @implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/post.rs
-@source_line 171
+@source_line 174
 
 ---
 
@@ -1147,7 +1192,7 @@
 @sig (mut self, o: IxMotionBlur) -> None
 @calls [pick]
 @source_file crates/concordia-interchange/src/model/post.rs
-@source_line 327
+@source_line 331
 
 ---
 
@@ -1163,7 +1208,7 @@
 @methods overlay
 @implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/post.rs
-@source_line 186
+@source_line 189
 
 ---
 
@@ -1171,7 +1216,7 @@
 @sig (mut self, o: IxColorCorrection) -> None
 @calls [pick]
 @source_file crates/concordia-interchange/src/model/post.rs
-@source_line 335
+@source_line 339
 
 ---
 
@@ -1192,7 +1237,7 @@
 @methods overlay
 @implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/post.rs
-@source_line 207
+@source_line 210
 
 ---
 
@@ -1200,7 +1245,7 @@
 @sig (mut self, o: IxGrading) -> None
 @calls [pick, IxColorCorrection.overlay]
 @source_file crates/concordia-interchange/src/model/post.rs
-@source_line 345
+@source_line 349
 
 ---
 
@@ -1219,7 +1264,7 @@
 @methods overlay
 @implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/post.rs
-@source_line 243
+@source_line 246
 
 ---
 
@@ -1227,7 +1272,7 @@
 @sig (mut self, o: IxLens) -> None
 @calls [pick]
 @source_file crates/concordia-interchange/src/model/post.rs
-@source_line 360
+@source_line 364
 
 ---
 
@@ -1880,7 +1925,7 @@
 @purpose Replaces `a` by `b` where `b` is set
 @sig [T: Clone](a: T?, b: T?) -> None
 @source_file crates/concordia-interchange/src/model/post.rs
-@source_line 271
+@source_line 274
 
 ---
 

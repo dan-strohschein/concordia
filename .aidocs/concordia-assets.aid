@@ -5761,3 +5761,89 @@
 @sig (self) -> [Arc[dyn Importer]]
 @source_file crates/concordia-assets/src/db.rs
 @source_line 284
+
+---
+
+@const MAX_PRIMITIVE_VERTICES
+@purpose The most vertices a primitive may have (larger parameters are refused, not built)
+@type u64
+@value 1 << 22
+@source_file crates/concordia-assets/src/primitive.rs
+@source_line 15
+
+---
+
+@type PrimitiveError
+@kind struct
+@purpose A primitive's parameters can't build a mesh
+@fields
+  field: str — The parameter
+  reason: str — Why
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-assets/src/primitive.rs
+@source_line 20
+
+---
+
+@type PlaneFacing
+@kind enum
+@purpose The axis a plane faces
+@variants
+  | X — +X
+  | Y — +Y (a floor)
+  | Z — +Z (a quad facing the default camera)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/primitive.rs
+@source_line 29
+
+---
+
+@type Primitive
+@kind enum
+@purpose A parametric mesh, centred on the origin unless an offset says otherwise
+@variants
+  | Box(size: [f32; 3], subdivide: [u32; 3]) — A box; UVs in a 3×2 atlas (front, right, back / left, top, bottom)
+  | Sphere(radius: f32, height: f32, radial_segments: u32, rings: u32, hemisphere: bool) — A UV sphere (an ellipsoid when `height` ≠ 2 × radius)
+  | Capsule(radius: f32, height: f32, radial_segments: u32, rings: u32) — A cylinder capped by hemispheres, along Y; UVs in thirds (top cap, side, bottom cap)
+  | Cylinder(top_radius: f32, bottom_radius: f32, height: f32, radial_segments: u32, rings: u32, cap_top: bool, cap_bottom: bool) — A cylinder or cone along Y; the side takes the upper half of the UVs, the caps the lower
+  | Plane(size: [f32; 2], subdivide: [u32; 2], center_offset: [f32; 3], facing: PlaneFacing) — A flat rectangle
+  | Prism(left_to_right: f32, size: [f32; 3]) — A triangular prism along Z (apex at the top); UVs in the box's 3×2 atlas
+  | Torus(inner_radius: f32, outer_radius: f32, rings: u32, ring_segments: u32) — A torus around Y
+@methods vertex_count, check, build
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-assets/src/primitive.rs
+@source_line 41
+
+---
+
+@fn Primitive.vertex_count
+@purpose The vertex count [`Primitive::build`] gives (before any check)
+@sig (self) -> u64
+@source_file crates/concordia-assets/src/primitive.rs
+@source_line 123
+
+---
+
+@fn Primitive.check
+@purpose Refuses parameters that build no mesh, or too large a one
+@sig (self) -> None ! PrimitiveError
+@calls [positive, at_least, primitive::invalid, not_negative, Primitive.vertex_count]
+@source_file crates/concordia-assets/src/primitive.rs
+@source_line 172
+
+---
+
+@fn Primitive.build
+@purpose The mesh: positions, normals, UVs, indices and bounds (no tangents)
+@sig (self) -> MeshData ! PrimitiveError
+@calls [Primitive.check, cuboid, primitive::sphere, capsule, cylinder, primitive::plane, prism, torus]
+@source_file crates/concordia-assets/src/primitive.rs
+@source_line 261
+
+---
+
+@fn flip_faces
+@purpose Turns a mesh inside out: normals negated, triangles reversed (tangent handedness kept)
+@sig (mesh: MeshData) -> None
+@source_file crates/concordia-assets/src/primitive.rs
+@source_line 302

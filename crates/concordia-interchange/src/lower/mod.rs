@@ -13,6 +13,7 @@ mod input;
 mod instances;
 mod light;
 mod material;
+mod meshes;
 mod names;
 mod script;
 mod terrain;

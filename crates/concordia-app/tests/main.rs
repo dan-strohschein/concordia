@@ -13,6 +13,7 @@ mod clip_copy;
 mod clip_layers;
 mod clip_read;
 mod curve_sample;
+mod godot_meshes;
 mod input_guest;
 mod keyframe;
 mod nav;

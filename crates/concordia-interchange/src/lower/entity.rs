@@ -501,11 +501,11 @@ fn mesh_renderer(
             format!("mesh asset {} is not in the document", mesh.asset),
         ));
     };
-    let material = match materials
-        .first()
-        .map(|m| (m, refs.materials.get(m.as_str())))
-    {
-        Some((_, Some(r))) => r.clone(),
+    let material = match materials.first().map(|m| {
+        let found = refs.materials.get(m.as_str()).cloned();
+        (m, found.or_else(|| builtin(m.as_str())))
+    }) {
+        Some((_, Some(r))) => r,
         missing => {
             let why = match missing {
                 Some((m, None)) => format!("material {m} is not in the document"),
