@@ -7,14 +7,17 @@ import {
   ReactFlow,
   type Connection,
   type Edge,
+  type EdgeProps,
   type Node,
   type NodeChange,
   type ReactFlowInstance,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
+import { CLIP_DRAG } from "../anim/AssetBrowser";
 import { GraphWire } from "../graph/GraphWire";
+import type { EdgeData } from "../graph/model";
 import { Icon } from "../icons/Icon";
 import "../ui/styles";
 import { AnimCard, AnimCardActions } from "./AnimCard";
@@ -33,12 +36,20 @@ import {
   unplugEdits,
   type Variant,
 } from "./graphModel";
+import { LiveContext, wireWidth } from "./livePreview";
 
 export const NODE_DRAG = "application/x-concordia-anim-node";
-export const CLIP_DRAG = "application/x-concordia-clip";
+export { CLIP_DRAG };
+
+/** A pose wire, as thick as the weight its node played with in the last preview. */
+function PoseWire(props: EdgeProps<Edge<EdgeData>>) {
+  const live = useContext(LiveContext);
+  if (live === undefined || props.data === undefined) return <GraphWire {...props} />;
+  return <GraphWire {...props} data={{ ...props.data, width: wireWidth(live.weights[props.source] ?? 0) }} />;
+}
 
 const nodeTypes = { anim: AnimCard };
-const edgeTypes = { wire: GraphWire };
+const edgeTypes = { wire: PoseWire };
 type At = Record<string, { x: number; y: number }>;
 const NO_MOVES: At = {};
 

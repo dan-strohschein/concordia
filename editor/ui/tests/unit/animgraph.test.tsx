@@ -211,7 +211,7 @@ async function setup(start: AnimGraph = hero(), diagnostics: unknown[] = []) {
 
 test("the_tab_shows_unreal_s_layout_and_the_compile_status", async () => {
   const { previews } = await setup();
-  for (const region of ["Viewport and My Blueprint", "Graph", "Details", "Asset Browser", "My Blueprint"])
+  for (const region of ["Viewport and My Blueprint", "Graph", "Details", "Preview and assets", "My Blueprint"])
     expect(screen.getAllByLabelText(region).length).toBeGreaterThan(0);
   expect(screen.getByRole("navigation", { name: "Breadcrumbs" }).textContent).toContain("AnimGraph");
   // Unreal's node names on the cards and in the palette.

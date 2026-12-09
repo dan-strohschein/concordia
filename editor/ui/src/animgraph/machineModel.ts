@@ -162,6 +162,8 @@ export const setTransitionEdit = (machine: string, index: number, transition: St
 });
 
 export interface StateData extends Record<string, unknown> {
+  /** The state machine it belongs to. */
+  machine: string;
   /** The state's name ("Entry" for the Entry node). */
   name: string;
   /** The node it plays ("" when none). */
@@ -172,6 +174,8 @@ export interface StateData extends Record<string, unknown> {
 }
 
 export interface TransitionData extends Record<string, unknown> {
+  /** The state machine it belongs to. */
+  machine: string;
   /** The transition's index (-1: Entry's arrow). */
   index: number;
   /** Its place among the arrows joining the same two states, for spacing. */
@@ -266,13 +270,13 @@ export function toMachineGraph(
       type: "entry",
       position: at[ENTRY] ?? auto[ENTRY] ?? { x: 0, y: 0 },
       deletable: false,
-      data: { name: "Entry", node: "", start: false, problems: [] },
+      data: { machine, name: "Entry", node: "", start: false, problems: [] },
     },
     ...Object.entries(m.states).map(([state, node]) => ({
       id: state,
       type: "state",
       position: at[state] ?? auto[state] ?? { x: 0, y: 0 },
-      data: { name: state, node, start: state === m.start, problems: problemsOf(state) },
+      data: { machine, name: state, node, start: state === m.start, problems: problemsOf(state) },
     })),
   ];
   const lanes = new Map<string, number>();
@@ -284,7 +288,7 @@ export function toMachineGraph(
       target: m.start,
       type: "transition",
       deletable: false,
-      data: { index: -1, lane: 0, rule: "", problem: false },
+      data: { machine, index: -1, lane: 0, rule: "", problem: false },
     });
   m.transitions.forEach((t, index) => {
     const pairKey = `${t.from}->${t.to}`;
@@ -295,7 +299,7 @@ export function toMachineGraph(
       source: t.from,
       target: t.to,
       type: "transition",
-      data: { index, lane, rule: ruleOf(t), problem: mine.some((d) => d.transition === index) },
+      data: { machine, index, lane, rule: ruleOf(t), problem: mine.some((d) => d.transition === index) },
     });
   });
   return { nodes, edges };

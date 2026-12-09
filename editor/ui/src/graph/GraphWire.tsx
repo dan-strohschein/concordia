@@ -42,7 +42,7 @@ export function GraphWire({
         className="cn-wire"
         data-exec={exec}
         data-selected={selected === true}
-        style={{ stroke: `url(#${gradient})`, strokeWidth: 2 }}
+        style={{ stroke: `url(#${gradient})`, strokeWidth: data?.width ?? 2 }}
       />
     </>
   );

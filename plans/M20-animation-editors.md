@@ -1,5 +1,5 @@
 # M20: Animation editors (the Sequence and Blueprint editors)
-Status: **In progress** (20.0 merged #477; 20.1 merged #478; 20.2 merged #480; 20.3 merged #481; 20.4 merged #482; 20.5 merged #483; 20.6 merged #484; 20.7 merged #485; 20.8 merged #486; 20.9 merged #487: Phase 1, the Sequence editor, is complete; 20.10 merged #488; 20.11 merged #490; 20.12 merged #491; 20.13 done 2026-12-08). **Not test-first:** by the author's order (2026-12-08), each step is built first, then its tests (quality, acceptance and performance) are written and run at the end of that step, before its PR · Depends on: M2 (clips 2.4, animgraphs 2.4.3, `anim.*` tools 2.4.4), M12 (`.clip.ron`, `anim.key_*`, `anim.preview`, auto-key, rig baking), M13 (animgraph v2), M18 (Nightfall, the tabbed workspace ADR-0381, the material editor's preview slot ADR-0385) · Detail level: **Refined (20.0)** · Estimated effort: Phase 1 ~18–22 days, Phase 2 ~12–15 days, author plus agents
+Status: **In progress** (20.0 merged #477; 20.1 merged #478; 20.2 merged #480; 20.3 merged #481; 20.4 merged #482; 20.5 merged #483; 20.6 merged #484; 20.7 merged #485; 20.8 merged #486; 20.9 merged #487: Phase 1, the Sequence editor, is complete; 20.10 merged #488; 20.11 merged #490; 20.12 merged #491; 20.13 merged #492; 20.14 done 2026-12-08). **Not test-first:** by the author's order (2026-12-08), each step is built first, then its tests (quality, acceptance and performance) are written and run at the end of that step, before its PR · Depends on: M2 (clips 2.4, animgraphs 2.4.3, `anim.*` tools 2.4.4), M12 (`.clip.ron`, `anim.key_*`, `anim.preview`, auto-key, rig baking), M13 (animgraph v2), M18 (Nightfall, the tabbed workspace ADR-0381, the material editor's preview slot ADR-0385) · Detail level: **Refined (20.0)** · Estimated effort: Phase 1 ~18–22 days, Phase 2 ~12–15 days, author plus agents
 
 > Added on 2026-12-08 by the author's decision. ADR block 0420–0439.
 
@@ -746,6 +746,33 @@ These choices are recorded in ADR-0420 (the editors), ADR-0421 (the clip format 
     - a 150-state, 300-transition machine laid out under 500 ms;
     - the tab: opening, My Blueprint's nesting, State and Transition Details, the live check, an empty state's first node.
   - `editor/ui/tests/e2e/animgraph.spec.ts`: an agent writes a two-state machine. It opens from its card, a state is added, a transition is dragged rim to rim, its rule is checked live and saved, and the new state's graph takes a Sequence Player and compiles. Screenshots are in `target/m20/20.13`.
+
+### 20.14 The live preview
+- The viewport plays the graph live: each animation frame asks for a picture, and the frame queue sends one when the last is back, so one call is in flight at a time.
+  - A call's `advance` is the seconds since the last call was sent, times the playback speed (Preview Scene Settings), at most 0.25 s, so a hidden tab or a stall doesn't jump the preview. Paused, it is 0.
+  - Each call sends every variable's value (`floats`, `ints`, `bools`) and the triggers fired since the last call. The first call, and the one after Restart, sends `reset`.
+  - A changed graph keeps playing: the engine re-binds its player and keeps its time.
+- The Anim Preview Editor is a tab beside the Asset Browser:
+  - a slider and an exact field for a Float, a field for an Int, a box for a Bool, and Fire for a Trigger. Values that differ from the default show in amber;
+  - play or pause, Restart (variables back to their defaults, every node at its start), and the preview's time;
+  - Apply to Defaults: one `SetParameter` for each changed value, in one apply.
+- The last report reaches the cards through a React context:
+  - the active state glows, and the state it is fading out of keeps a dimmer rim;
+  - a running cross-fade fills its arrow as far as it has got;
+  - each card that played shows its weight (a percentage, and a glow that grows with it);
+  - each pose wire's width follows its node's weight (`GraphWire` takes an optional width).
+- A clip dragged from the Asset Browser onto either canvas becomes a Sequence Player (or, in a machine, a state playing it) where it is dropped. `CLIP_DRAG` now lives in the Asset Browser, so the Sequence editor's bundle doesn't load React Flow.
+- A node dropped and not yet wired is unreachable, which the engine counts as an error, so the preview stops until it is wired in. That is unchanged from 20.12.
+- Tests:
+  - `editor/ui/tests/unit/animgraph-live.test.tsx` (7):
+    - the player's time, speed, pause, stall cap, triggers sent once, and restart;
+    - preview values that fall back to their defaults, and Apply to Defaults;
+    - slider ranges, wire widths, and a result without a report;
+    - the Anim Preview Editor driving the calls;
+    - the report lighting states and weighing cards;
+    - a clip row's drag data;
+    - one call in flight while frames pass, and at most one call a frame.
+  - `editor/ui/tests/e2e/animgraph.spec.ts` test 3: an agent writes a two-state machine with a speed expression and a `stop` trigger. The speed field moves the glow to Walk, Fire stop brings it back to Idle, Apply to Defaults saves the speed, the state's graph shows weights, and a clip dragged from the Asset Browser lands as a Sequence Player. Screenshots are in `target/m20/20.14`.
 
 ## References (clean room)
 Epic's public documentation only (layout, panel names, menu wording; no code, no art). Checked 2026-12-08.

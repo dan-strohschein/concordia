@@ -4,6 +4,8 @@
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import { createContext, useContext } from "react";
 
+import { LiveContext } from "./livePreview";
+
 import { Icon } from "../icons/Icon";
 import "../ui/styles";
 import { type CardData, clipLabel, LABELS, variantOf } from "./graphModel";
@@ -71,7 +73,10 @@ const FAMILY: Record<string, string> = {
 
 export function AnimCard({ data, selected }: NodeProps<Node<CardData>>) {
   const { remove } = useContext(AnimCardActions);
+  const live = useContext(LiveContext);
   const output = data.variant === "Output";
+  // The weight this node played with in the last preview (none before the first, or if it didn't play).
+  const weight = live === undefined || output ? undefined : (live.weights[data.name] ?? 0);
   const family = FAMILY[data.variant] ?? "blend";
   const list = data.variant === "BlendN" || data.variant === "Transition";
   const line = summary(data);
@@ -83,6 +88,7 @@ export function AnimCard({ data, selected }: NodeProps<Node<CardData>>) {
       data-selected={selected === true}
       data-state={data.problems.length > 0 ? "invalid" : "idle"}
       data-loose={data.loose}
+      data-live={weight === undefined ? undefined : weight > 0}
       title={
         data.problems.length > 0
           ? data.problems.join("\n")
@@ -90,7 +96,7 @@ export function AnimCard({ data, selected }: NodeProps<Node<CardData>>) {
             ? "Not connected to the Output Pose: it never plays"
             : undefined
       }
-      style={{ "--node": `var(--n-${family})` } as React.CSSProperties}
+      style={{ "--node": `var(--n-${family})`, "--weight": weight ?? 0 } as React.CSSProperties}
     >
       <div className="cn-graph-node-title">
         <Icon
@@ -100,6 +106,11 @@ export function AnimCard({ data, selected }: NodeProps<Node<CardData>>) {
           size={12}
         />
         <span className="cn-graph-node-name">{data.name}</span>
+        {weight !== undefined && weight > 0 && (
+          <span className="cn-anim-card-weight" aria-label={`${data.name} weight`}>
+            {Math.round(weight * 100)}%
+          </span>
+        )}
         {!output && <span className="cn-anim-card-kind">{LABELS[data.variant as keyof typeof LABELS]}</span>}
         {!output && (
           <button

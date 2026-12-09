@@ -1,9 +1,10 @@
-// The Animation Blueprint editor (M20 20.12–20.13, ADR-0422), laid out like Unreal's: the toolbar
-// (Compile as a live status, Find, Tidy), the viewport over My Blueprint on the left, the open graph
-// with its breadcrumbs in the centre (the AnimGraph, a State Machine, or a state's graph), Details |
-// Preview Scene Settings on the right over the Asset Browser. Every gesture is one `animgraph.apply`
-// (one undo step); the graph is written while it doesn't compile yet, and the tab re-reads on edit
-// and asset events.
+// The Animation Blueprint editor (M20 20.12–20.14, ADR-0422), laid out like Unreal's: the toolbar
+// (Compile as a live status, Find, Tidy), the live viewport over My Blueprint on the left, the open
+// graph with its breadcrumbs in the centre (the AnimGraph, a State Machine, or a state's graph),
+// Details | Preview Scene Settings on the right over Anim Preview Editor | Asset Browser. Every
+// gesture is one `animgraph.apply` (one undo step); the graph is written while it doesn't compile
+// yet, and the tab re-reads on edit and asset events. The last preview's report (weights, active
+// states, cross-fades) reaches the cards and wires through `LiveContext`.
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { PaneTabs } from "../anim/AnimEditor";
@@ -20,7 +21,8 @@ import { widgetFor, type Widget } from "../inspector/widgets";
 import { Button } from "../ui/Button";
 import { Splitter, usePaneSize } from "../ui/Splitter";
 import "../ui/styles";
-import { AnimGraphViewport } from "./AnimGraphViewport";
+import { AnimGraphViewport, type PreviewResult } from "./AnimGraphViewport";
+import { AnimPreviewEditor } from "./AnimPreviewEditor";
 import {
   type AnimGraph,
   type AnimGraphDiagnostic,
@@ -50,6 +52,7 @@ import {
   tidyMachineEdits,
   TOP,
 } from "./machineModel";
+import { inputsOf, type Live, LiveContext, liveOf, LivePlayer, type LiveValues } from "./livePreview";
 import { ANIM_GRAPH, MyBlueprint, VariableDetails } from "./MyBlueprint";
 import { NodeDetails } from "./NodeDetails";
 import { type CanvasRequests, PoseCanvas } from "./PoseCanvas";
@@ -102,6 +105,17 @@ export function AnimGraphEditor({ session, path, shown }: Props) {
   const [right, setRight] = usePaneSize("animgraph.right", 300, 200, 560);
   const [viewportHeight, setViewportHeight] = useState(260);
   const [browserHeight, setBrowserHeight] = usePaneSize("animgraph.browser", 240, 120, 600);
+  const player = useMemo(() => new LivePlayer(), []);
+  const [liveValues, setLiveValues] = useState<LiveValues>({});
+  const [playing, setPlaying] = useState(true);
+  const [speed, setSpeed] = useState(1);
+  const [nudge, setNudge] = useState(0);
+  const [live, setLive] = useState<Live>();
+  const [time, setTime] = useState<number>();
+  const onPreview = useCallback((r: PreviewResult) => {
+    setLive(liveOf(r));
+    setTime(r.time);
+  }, []);
 
   const refresh = useCallback(() => {
     load(session, path).then(
@@ -153,6 +167,7 @@ export function AnimGraphEditor({ session, path, shown }: Props) {
   // A rename or delete may take the open graph away: fall back to the AnimGraph.
   const open = graph !== undefined && scopeExists(graph, scope) ? scope : TOP;
   const pose = useMemo(() => (graph === undefined ? undefined : poseView(graph, open)), [graph, open]);
+  const inputs = useMemo(() => (graph === undefined ? {} : inputsOf(graph, liveValues)), [graph, liveValues]);
 
   if (loaded === undefined || graph === undefined || compiled === undefined || pose === undefined)
     return <p className="cn-anim-loading">{error ?? "Opening…"}</p>;
@@ -201,6 +216,15 @@ export function AnimGraphEditor({ session, path, shown }: Props) {
     }
     setSelection({ state });
   };
+  const restart = () => {
+    player.restart();
+    setLiveValues({});
+    setNudge((n) => n + 1);
+  };
+  const fire = (name: string) => {
+    player.fire(name);
+    if (!playing) setNudge((n) => n + 1);
+  };
   const tidy = () => {
     setRequests((r) => ({ ...r, refit: r.refit + 1 }));
     apply(open.kind === "machine" ? tidyMachineEdits(graph, open.machine) : tidyEdits(graph, pose));
@@ -212,196 +236,221 @@ export function AnimGraphEditor({ session, path, shown }: Props) {
   const machinePick: MachinePick =
     selection !== undefined && ("state" in selection || "transition" in selection) ? selection : undefined;
   return (
-    <div className="cn-anim cn-animgraph" aria-label={`Animation Blueprint: ${path}`}>
-      <div role="toolbar" aria-label="Animation Blueprint toolbar" className="cn-anim-toolbar">
-        <div style={{ position: "relative" }}>
-          <Button
-            className="cn-animgraph-compile"
-            data-status={status}
-            aria-expanded={problemsShown}
-            title="The graph compiles as you edit: click for its problems"
-            onClick={() => setProblemsShown(!problemsShown)}
-          >
-            <Icon name={status === "error" ? "compileError" : status === "warn" ? "warning" : "compiled"} size={14} />
-            Compile
-          </Button>
-          {problemsShown && (
-            <div role="dialog" aria-label="Compiler Results" className="cn-animgraph-problems">
-              <div className="cn-anim-section">{statusLabel}</div>
-              {compiled.problems.length === 0 ? (
-                <p className="cn-anim-hint">No problems.</p>
-              ) : (
-                <ul>
-                  {compiled.problems.map((p, i) => (
-                    <li key={i}>{p}</li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-        </div>
-        <span className="cn-animgraph-status" data-status={status} role="status" aria-label="Compile status">
-          {statusLabel}
-        </span>
-        <label className="cn-animgraph-find">
-          <Icon name="inspect" size={12} />
-          <input
-            aria-label="Find"
-            placeholder="Find"
-            value={requests.find}
-            onChange={(e) => setRequests((r) => ({ ...r, find: e.target.value }))}
-            onKeyDown={(e) => e.key === "Enter" && setRequests((r) => ({ ...r, findNext: r.findNext + 1 }))}
-          />
-        </label>
-        <span className="cn-anim-spacer" />
-        <Button title="Lays the open graph out again" onClick={tidy}>
-          Tidy
-        </Button>
-      </div>
-      {error !== undefined && (
-        <p role="alert" className="cn-anim-error-bar">
-          {error}
-          <Button onClick={() => setError(undefined)}>Dismiss</Button>
-        </p>
-      )}
-      <div className="cn-anim-top">
-        <aside
-          className="cn-anim-pane cn-animgraph-left"
-          style={{ width: left }}
-          aria-label="Viewport and My Blueprint"
-        >
-          <section className="cn-animgraph-viewport" style={{ height: viewportHeight }} aria-label="Viewport">
-            <AnimGraphViewport
-              session={session}
-              path={path}
-              playable={status !== "error"}
-              reason={status === "error" ? (compiled.problems[0] ?? undefined) : undefined}
-              view={view}
-              onView={setView}
-              scene={scene}
-              shown={shown}
-              revision={revision}
+    <LiveContext.Provider value={status === "error" ? undefined : live}>
+      <div className="cn-anim cn-animgraph" aria-label={`Animation Blueprint: ${path}`}>
+        <div role="toolbar" aria-label="Animation Blueprint toolbar" className="cn-anim-toolbar">
+          <div style={{ position: "relative" }}>
+            <Button
+              className="cn-animgraph-compile"
+              data-status={status}
+              aria-expanded={problemsShown}
+              title="The graph compiles as you edit: click for its problems"
+              onClick={() => setProblemsShown(!problemsShown)}
+            >
+              <Icon name={status === "error" ? "compileError" : status === "warn" ? "warning" : "compiled"} size={14} />
+              Compile
+            </Button>
+            {problemsShown && (
+              <div role="dialog" aria-label="Compiler Results" className="cn-animgraph-problems">
+                <div className="cn-anim-section">{statusLabel}</div>
+                {compiled.problems.length === 0 ? (
+                  <p className="cn-anim-hint">No problems.</p>
+                ) : (
+                  <ul>
+                    {compiled.problems.map((p, i) => (
+                      <li key={i}>{p}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </div>
+          <span className="cn-animgraph-status" data-status={status} role="status" aria-label="Compile status">
+            {statusLabel}
+          </span>
+          <label className="cn-animgraph-find">
+            <Icon name="inspect" size={12} />
+            <input
+              aria-label="Find"
+              placeholder="Find"
+              value={requests.find}
+              onChange={(e) => setRequests((r) => ({ ...r, find: e.target.value }))}
+              onKeyDown={(e) => e.key === "Enter" && setRequests((r) => ({ ...r, findNext: r.findNext + 1 }))}
             />
+          </label>
+          <span className="cn-anim-spacer" />
+          <Button title="Lays the open graph out again" onClick={tidy}>
+            Tidy
+          </Button>
+        </div>
+        {error !== undefined && (
+          <p role="alert" className="cn-anim-error-bar">
+            {error}
+            <Button onClick={() => setError(undefined)}>Dismiss</Button>
+          </p>
+        )}
+        <div className="cn-anim-top">
+          <aside
+            className="cn-anim-pane cn-animgraph-left"
+            style={{ width: left }}
+            aria-label="Viewport and My Blueprint"
+          >
+            <section className="cn-animgraph-viewport" style={{ height: viewportHeight }} aria-label="Viewport">
+              <AnimGraphViewport
+                session={session}
+                path={path}
+                playable={status !== "error"}
+                reason={status === "error" ? (compiled.problems[0] ?? undefined) : undefined}
+                view={view}
+                onView={setView}
+                scene={scene}
+                shown={shown}
+                revision={revision}
+                onPreview={onPreview}
+                player={player}
+                inputs={inputs}
+                playing={playing}
+                speed={speed}
+                nudge={nudge}
+              />
+            </section>
+            <Splitter
+              orientation="horizontal"
+              label="Resize the viewport"
+              size={viewportHeight}
+              min={120}
+              max={600}
+              onSize={setViewportHeight}
+            />
+            <MyBlueprint
+              graph={graph}
+              open={open}
+              onOpen={openScope}
+              selected={selection !== undefined && "variable" in selection ? selection.variable : undefined}
+              onSelect={(variable) => setSelection({ variable })}
+              apply={apply}
+            />
+          </aside>
+          <Splitter
+            orientation="vertical"
+            label="Resize the left panel"
+            size={left}
+            min={200}
+            max={560}
+            onSize={setLeft}
+          />
+          <section className="cn-anim-centre cn-animgraph-centre" aria-label="Graph">
+            <Breadcrumbs file={path.slice(path.lastIndexOf("/") + 1)} open={open} onOpen={openScope} />
+            {open.kind === "machine" ? (
+              <MachineCanvas
+                key={`machine:${open.machine}`}
+                graph={graph}
+                machine={open.machine}
+                diagnostics={diagnostics}
+                revision={revision}
+                requests={requests}
+                selected={machinePick}
+                onSelect={setSelection}
+                apply={apply}
+                onAddState={addState}
+                onRefused={setError}
+                onOpenState={(state) => openScope({ kind: "state", machine: open.machine, state })}
+              />
+            ) : (
+              <PoseCanvas
+                key={open.kind === "state" ? `state:${open.machine}/${open.state}` : "graph"}
+                graph={graph}
+                diagnostics={diagnostics}
+                view={pose}
+                revision={revision}
+                requests={requests}
+                selected={selectedNode}
+                onSelect={(node) => setSelection(node === undefined ? undefined : { node })}
+                apply={apply}
+                onAdd={addNode}
+                onRefused={setError}
+                onOpenMachine={(machine) => openScope({ kind: "machine", machine })}
+              />
+            )}
           </section>
           <Splitter
-            orientation="horizontal"
-            label="Resize the viewport"
-            size={viewportHeight}
-            min={120}
-            max={600}
-            onSize={setViewportHeight}
-          />
-          <MyBlueprint
-            graph={graph}
-            open={open}
-            onOpen={openScope}
-            selected={selection !== undefined && "variable" in selection ? selection.variable : undefined}
-            onSelect={(variable) => setSelection({ variable })}
-            apply={apply}
-          />
-        </aside>
-        <Splitter
-          orientation="vertical"
-          label="Resize the left panel"
-          size={left}
-          min={200}
-          max={560}
-          onSize={setLeft}
-        />
-        <section className="cn-anim-centre cn-animgraph-centre" aria-label="Graph">
-          <Breadcrumbs file={path.slice(path.lastIndexOf("/") + 1)} open={open} onOpen={openScope} />
-          {open.kind === "machine" ? (
-            <MachineCanvas
-              key={`machine:${open.machine}`}
-              graph={graph}
-              machine={open.machine}
-              diagnostics={diagnostics}
-              revision={revision}
-              requests={requests}
-              selected={machinePick}
-              onSelect={setSelection}
-              apply={apply}
-              onAddState={addState}
-              onRefused={setError}
-              onOpenState={(state) => openScope({ kind: "state", machine: open.machine, state })}
-            />
-          ) : (
-            <PoseCanvas
-              key={open.kind === "state" ? `state:${open.machine}/${open.state}` : "graph"}
-              graph={graph}
-              diagnostics={diagnostics}
-              view={pose}
-              revision={revision}
-              requests={requests}
-              selected={selectedNode}
-              onSelect={(node) => setSelection(node === undefined ? undefined : { node })}
-              apply={apply}
-              onAdd={addNode}
-              onRefused={setError}
-              onOpenMachine={(machine) => openScope({ kind: "machine", machine })}
-            />
-          )}
-        </section>
-        <Splitter
-          orientation="vertical"
-          label="Resize the right panel"
-          size={right}
-          min={200}
-          max={560}
-          onSize={setRight}
-          grows={-1}
-        />
-        <aside className="cn-anim-pane cn-animgraph-right" style={{ width: right }} aria-label="Details">
-          <div className="cn-animgraph-details">
-            <PaneTabs tabs={["Details", "Preview Scene Settings"]}>
-              {(tab) =>
-                tab === "Details" ? (
-                  <Details
-                    graph={graph}
-                    loaded={loaded}
-                    open={open}
-                    selection={selection}
-                    clips={clips}
-                    apply={apply}
-                    validate={validate}
-                    onSelect={setSelection}
-                    onOpen={openScope}
-                  />
-                ) : (
-                  <PreviewSettings
-                    scene={scene}
-                    onScene={(change) => setScene((s) => ({ ...s, ...change }))}
-                    speed={1}
-                    onSpeed={() => undefined}
-                  />
-                )
-              }
-            </PaneTabs>
-          </div>
-          <Splitter
-            orientation="horizontal"
-            label="Resize the Asset Browser"
-            size={browserHeight}
-            min={120}
-            max={600}
-            onSize={setBrowserHeight}
+            orientation="vertical"
+            label="Resize the right panel"
+            size={right}
+            min={200}
+            max={560}
+            onSize={setRight}
             grows={-1}
           />
-          <section className="cn-animgraph-browser" style={{ height: browserHeight }} aria-label="Asset Browser">
-            <div className="cn-anim-pane-title">Asset Browser</div>
-            <AssetBrowser
-              session={session}
-              current=""
-              onPreview={() => undefined}
-              onOpen={(clip) =>
-                open.kind === "machine" ? addState(undefined, clip) : addNode("Clip", undefined, clip)
-              }
-              revision={revision}
+          <aside className="cn-anim-pane cn-animgraph-right" style={{ width: right }} aria-label="Details">
+            <div className="cn-animgraph-details">
+              <PaneTabs tabs={["Details", "Preview Scene Settings"]}>
+                {(tab) =>
+                  tab === "Details" ? (
+                    <Details
+                      graph={graph}
+                      loaded={loaded}
+                      open={open}
+                      selection={selection}
+                      clips={clips}
+                      apply={apply}
+                      validate={validate}
+                      onSelect={setSelection}
+                      onOpen={openScope}
+                    />
+                  ) : (
+                    <PreviewSettings
+                      scene={scene}
+                      onScene={(change) => setScene((s) => ({ ...s, ...change }))}
+                      speed={speed}
+                      onSpeed={setSpeed}
+                    />
+                  )
+                }
+              </PaneTabs>
+            </div>
+            <Splitter
+              orientation="horizontal"
+              label="Resize the Asset Browser"
+              size={browserHeight}
+              min={120}
+              max={600}
+              onSize={setBrowserHeight}
+              grows={-1}
             />
-          </section>
-        </aside>
+            <section className="cn-animgraph-browser" style={{ height: browserHeight }} aria-label="Preview and assets">
+              <PaneTabs tabs={["Anim Preview Editor", "Asset Browser"]}>
+                {(tab) =>
+                  tab === "Anim Preview Editor" ? (
+                    <AnimPreviewEditor
+                      graph={graph}
+                      live={liveValues}
+                      onLive={(name, value) => setLiveValues((v) => ({ ...v, [name]: value }))}
+                      onFire={fire}
+                      playing={playing}
+                      onPlaying={setPlaying}
+                      onRestart={restart}
+                      apply={apply}
+                      time={time}
+                    />
+                  ) : (
+                    <AssetBrowser
+                      session={session}
+                      current=""
+                      onPreview={() => undefined}
+                      onOpen={(clip) =>
+                        open.kind === "machine" ? addState(undefined, clip) : addNode("Clip", undefined, clip)
+                      }
+                      revision={revision}
+                    />
+                  )
+                }
+              </PaneTabs>
+            </section>
+          </aside>
+        </div>
       </div>
-    </div>
+    </LiveContext.Provider>
   );
 }
 
