@@ -3,6 +3,7 @@
 //! as one attributed transaction, plus the `import.*` engine methods.
 
 pub mod apply;
+pub mod companions;
 pub mod error;
 pub mod format;
 pub mod id;
@@ -20,6 +21,7 @@ pub mod units;
 pub mod version;
 
 pub use apply::{AppliedImport, apply, plan_ops};
+pub use companions::CompanionNames;
 pub use error::IxError;
 pub use format::{InterchangeFormat, IxFormat};
 pub use id::{ImportNamespace, IxId};

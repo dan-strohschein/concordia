@@ -161,7 +161,7 @@ impl Importer for VfxModuleImporter {
         serde_json::Value::Object(serde_json::Map::new())
     }
 
-    fn companions(&self, path: &Path) -> Vec<String> {
+    fn companions(&self, path: &Path, _bytes: &[u8]) -> Vec<String> {
         module_name(path)
             .map(|name| vec![format!("{name}.slang")])
             .unwrap_or_default()
@@ -173,7 +173,7 @@ impl Importer for VfxModuleImporter {
             reason,
         };
         let text = std::str::from_utf8(input.bytes).map_err(|e| fail(e.to_string()))?;
-        let companion = self.companions(input.path);
+        let companion = self.companions(input.path, input.bytes);
         let source_name = companion.first().ok_or_else(|| {
             fail(format!(
                 "a module descriptor is named `<name>.{MODULE_EXTENSION}`"

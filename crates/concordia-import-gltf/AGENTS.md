@@ -13,6 +13,7 @@ The glTF 2.0 importer (`.gltf` and `.glb`): meshes, metallic-roughness materials
 - Prefab entity ids are UUIDv5(asset id, `entity/node/<name>`), so reordering nodes keeps them. Extra primitives become child entities. The main artifact (`""`) is canonical `.prefab.ron` text.
 - Missing normals → area-weighted smooth normals. Missing UVs → zeros. Missing tangents → MikkTSpace with V flipped (glTF V points down); with no UVs, any perpendicular.
 - An unsupported extension in `extensionsRequired` is an error naming it; only triangle primitives are imported.
+- `companions` (M21 21.1) names every buffer and image URI that is a relative file (percent-decoded, each once, in order); `data:` URIs, URLs with a scheme and rooted paths are not companions. They are part of the import key, watched, and copied with the model by project imports.
 - Imports are deterministic.
 - Every primitive of a node with a skin gets `Skinned` (`skin/<index>`); clip channels carry their node's name (`target_name`) and clips have no `frame_rate` (glTF has none). Key times stay as authored (2.4.1).
 

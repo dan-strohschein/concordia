@@ -48,7 +48,7 @@
 @const CURRENT_MINOR
 @purpose The newest minor version this engine knows (newer minors load, with unknown fields reported)
 @type u32
-@value 6
+@value 8
 @source_file crates/concordia-interchange/src/version.rs
 @source_line 6
 
@@ -57,7 +57,7 @@
 @const CURRENT_VERSION
 @purpose The version this engine writes
 @type str
-@value "1.6"
+@value "1.8"
 @source_file crates/concordia-interchange/src/version.rs
 @source_line 8
 
@@ -71,6 +71,16 @@
 @implements [Debug, Clone, PartialEq, Eq]
 @source_file crates/concordia-interchange/src/apply.rs
 @source_line 23
+
+---
+
+@type CompanionNames
+@kind alias
+@purpose Names the files a source reads beside it, from its source-relative path and bytes
+@fields
+  (alias): dyn fn(Path, bytes) -> [str]
+@source_file crates/concordia-interchange/src/companions.rs
+@source_line 14
 
 ---
 
@@ -480,7 +490,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 445
+@source_line 449
 
 ---
 
@@ -489,7 +499,7 @@
 @calls [read_source, license_report]
 @trait_impl Method
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 476
+@source_line 480
 
 ---
 
@@ -503,7 +513,7 @@
   fab_cache: str? — The Fab cache folder (else `fab_cache` in `import/licenses.toml`); needs `scan_fab_cache`
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 450
+@source_line 454
 
 ---
 
@@ -514,7 +524,7 @@
   report: LicenseReport — The report `import.run` would write as `license-report.ron`.
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 465
+@source_line 469
 
 ---
 
@@ -970,6 +980,15 @@
 
 ---
 
+@fn ImportPlan.add_companions
+@purpose Plans each copied asset's companions (from `source_root`) as copies beside it
+@sig (mut self, source_root: Path, companions: CompanionNames) -> None ! IxError
+@calls [companion_copy, copy_exists, concordia-interchange/lower.ImportPlan.add_report_entries]
+@source_file crates/concordia-interchange/src/companions.rs
+@source_line 20
+
+---
+
 @trait IxFormat
 @purpose A source format, e.g. `godot` or `unreal`
 @extends Send, Sync
@@ -1074,19 +1093,28 @@
 ---
 
 @fn staged_sidecar
-@purpose The sidecar text for `file`, from importing a staged copy
-@sig (engine: Engine, root: Path, file: PlannedFile, asset: PlannedAsset, bytes: bytes) -> str ! ApiError
-@calls [concordia-api.Engine.state_mut, apply::invalid, overlay, io_error, concordia-assets.Sidecar.path_for]
+@purpose The sidecar text for `file`, from importing a staged copy (its planned companions beside it)
+@sig (engine: Engine, root: Path, plan: ImportPlan, file: PlannedFile, asset: PlannedAsset, bytes: bytes) -> str ! ApiError
+@calls [concordia-api.Engine.state_mut, apply::invalid, overlay, io_error, stage_companions, concordia-assets.Sidecar.path_for]
 @source_file crates/concordia-interchange/src/apply.rs
 @source_line 84
 
 ---
 
-@fn overlay
-@purpose `planned` over the importer's `defaults`: each planned key replaces its default; a planned value that isn't an object replaces them all
-@sig (defaults: serde_json.Value, planned: serde_json.Value)
+@fn stage_companions
+@purpose Stages the planned companions `file`'s importer names in its `bytes` beside its staged copy (one that isn't planned...
+@sig (db: AssetDb, root: Path, plan: ImportPlan, file: PlannedFile, bytes: bytes) -> None ! ApiError
+@calls [concordia-assets.AssetDb.companions, concordia-assets.companion_path, apply::invalid, io_error, content]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 117
+@source_line 119
+
+---
+
+@fn overlay
+@purpose `planned` over the importer's `defaults`: each planned key replaces its default; a planned value that isn't an...
+@sig (defaults: Value, planned: Value) -> None
+@source_file crates/concordia-interchange/src/apply.rs
+@source_line 142
 
 ---
 
@@ -1095,7 +1123,7 @@
 @sig (docs: ProjectDocuments, path: str, text: str) -> EditOp? ! ApiError
 @calls [concordia-command.ProjectDocuments.read]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 116
+@source_line 154
 
 ---
 
@@ -1104,7 +1132,7 @@
 @sig (docs: ProjectDocuments, file: PlannedFile, bytes: bytes) -> EditOp? ! ApiError
 @calls [concordia-command.ProjectDocuments.read, text_op, concordia-command.ProjectDocuments.read_bytes, concordia-command.bytes_hash, concordia-command.ProjectDocuments.put_blob]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 128
+@source_line 166
 
 ---
 
@@ -1113,7 +1141,7 @@
 @sig (engine: Engine, plan: ImportPlan) -> None ! ApiError
 @calls [concordia-api.Engine.state_mut, apply::invalid]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 167
+@source_line 205
 
 ---
 
@@ -1121,7 +1149,7 @@
 @sig (message: str) -> ApiError
 @calls [concordia-api.ApiError.new]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 178
+@source_line 216
 
 ---
 
@@ -1129,7 +1157,32 @@
 @sig (path: Path, e: io.Error) -> ApiError
 @calls [concordia-api.ApiError.new]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 182
+@source_line 220
+
+---
+
+@fn companion_copy
+@purpose The copy of companion `name` of `asset` (read from `source`), or why it can't be copied
+@sig (source_root: Path, source: Path, asset: PlannedFile, name: str) -> PlannedFile ! ReportEntry
+@calls [ReportEntry.new, slash_path, concordia-assets.companion_path]
+@source_file crates/concordia-interchange/src/companions.rs
+@source_line 57
+
+---
+
+@fn copy_exists
+@purpose Whether a planned copy's source exists
+@sig (file: PlannedFile) -> bool
+@source_file crates/concordia-interchange/src/companions.rs
+@source_line 86
+
+---
+
+@fn slash_path
+@purpose A relative path with `/` separators
+@sig (path: Path) -> str
+@source_file crates/concordia-interchange/src/companions.rs
+@source_line 91
 
 ---
 
@@ -1275,7 +1328,7 @@
 @sig (engine: Engine, reader: dyn IxFormat, source: Path, doc: IxDocument, opt_in: CacheOptIn) -> LicenseReport ! ApiError
 @calls [concordia-interchange/license.LicenseDeclarations.load, concordia-api.Engine.project, license_scan, IxFormat.license_evidence, concordia-interchange/lower.source_label, IxFormat.name, concordia-interchange/license.build_report]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 388
+@source_line 392
 
 ---
 
@@ -1284,7 +1337,7 @@
 @sig (engine: Engine, declarations: LicenseDeclarations, opt_in: CacheOptIn) -> LicenseScan ! ApiError
 @calls [module::invalid, concordia-api.Engine.project]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 408
+@source_line 412
 
 ---
 

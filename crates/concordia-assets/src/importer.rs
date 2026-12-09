@@ -185,9 +185,11 @@ pub trait Importer: Send + Sync {
     fn extensions(&self) -> &'static [&'static str];
     /// Settings for a new sidecar.
     fn default_settings(&self) -> serde_json::Value;
-    /// Files beside the source (names relative to its directory) that are part of the import key,
-    /// so editing one re-imports it (a VFX module's `.slang` beside its descriptor).
-    fn companions(&self, _path: &Path) -> Vec<String> {
+    /// Files the source reads beside it, from its bytes (names relative to its directory, `..`
+    /// allowed within the project): part of the import key and watched, so editing one
+    /// re-imports it, and copied with the source by project imports (a VFX module's `.slang`, a
+    /// `.gltf`'s external buffers and images). See [`crate::companion_path`].
+    fn companions(&self, _path: &Path, _bytes: &[u8]) -> Vec<String> {
         Vec::new()
     }
     /// Imported assets the source reads (a VFX effect's project modules), from its bytes: their

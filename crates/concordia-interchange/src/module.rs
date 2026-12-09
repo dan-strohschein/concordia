@@ -378,6 +378,10 @@ fn plan_with_licenses(
     let mut plan = lower(&doc, &opts).map_err(invalid)?;
     plan.add_units(&doc.scripts, formats.units.as_ref())
         .map_err(invalid)?;
+    if let Some(db) = engine.state::<concordia_assets::AssetDb>() {
+        plan.add_companions(&source, &|rel, bytes| db.companions(rel, bytes))
+            .map_err(invalid)?;
+    }
     let licenses = license_report(engine, reader.as_ref(), &source, &doc, opt_in)?;
     let table = Implications::standard().map_err(invalid)?;
     plan.add_license_report(&licenses, table).map_err(invalid)?;

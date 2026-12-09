@@ -2195,6 +2195,16 @@
 
 ---
 
+@fn companion_path
+@purpose The project-relative path of `name`, a file `source` reads beside it (`..` may climb within the project) (M21 21.1). `read_relative`, the import key and `source_files` resolve companions through it
+@sig (source: Path, name: str) -> PathBuf ! AssetError
+@calls [relative]
+@source_file crates/concordia-assets/src/db.rs
+@errors AssetError::Escapes when `name` is absolute, climbs above the project root, or resolves to the source's folder itself (empty, `.`); AssetError::Path when `source` itself isn't project-relative
+@post Purely lexical, like `relative`: symlinks aren't resolved
+
+---
+
 @fn relative
 @purpose A project-relative path without `..`, roots or prefixes
 @sig (path: Path) -> PathBuf ! AssetError
@@ -2529,6 +2539,7 @@
 @variants
   | Io(str) — A file could not be read or written
   | Path(str) — A path is absolute or leaves the project
+  | Escapes(source_path: PathBuf, name: str) — A file a source reads beside it is absolute or climbs out of the root (M21 21.1)
   | NoImporter(path: PathBuf, extension: str, known: str) — No importer handles the file's extension
   | ModuleOff(path: PathBuf, extension: str, module: str) — The file's importer belongs to a project module that is off
   | Import(path: PathBuf, reason: str) — An importer rejected the source
@@ -3019,12 +3030,12 @@
   fn default_settings(self) -> Value
   fn import(self, input: ImportInput) -> ImportOutput ! AssetError
 @provided
-  fn companions(self, path: Path) -> [str] — default empty
+  fn companions(self, path: Path, bytes: bytes) -> [str] — default empty
 @implementors [AnimGraphImporter, ImageImporter, LutImporter, MaterialImporter, CueImporter, SoundImporter, FbxImporter, GltfImporter, FontImporter, ThemeImporter, EffectImporter, concordia-sparx.VfxModuleImporter, concordia-rig.RigImporter]
 @source_file crates/concordia-assets/src/importer.rs
 @source_line 167
 @pre What implementors must guarantee [src: crates/concordia-assets/src/importer.rs:160-169] [src: crates/concordia-assets/src/key.rs:22-29] [src: crates/concordia-assets/src/db.rs:183-190]. name() is unique and stable, since it is written to sidecars and hashed into the key. version() is bumped whenever output changes, or stale DDC entries keep being served. import() is deterministic given its bytes, settings and read_relative files. Keys that default_settings() sets to null take the project's defaults
-@pre Files read through read_relative are not in the import key. If the output depends on them, a change to one of them alone doesn't change the key [src: crates/concordia-assets/src/key.rs:13-29] [src: crates/concordia-assets/src/db.rs:298-301]
+@pre Files read through read_relative are in the import key only when `companions` names them. If the output depends on one it doesn't name, a change to that file alone doesn't change the key [src: crates/concordia-assets/src/key.rs:13-29] [src: crates/concordia-assets/src/db.rs:298-301]
 
 ---
 
@@ -3061,8 +3072,8 @@
 ---
 
 @fn Importer.companions
-@purpose Files beside the source (names relative to its directory) that are part of the import key, so editing one re-imports it; default none. VfxModuleImporter names the module's `.slang` [src: crates/concordia-assets/src/importer.rs:170-174]
-@sig (self, _path: Path) -> [str]
+@purpose Files the source reads beside it, named from its bytes (relative to its directory, `..` allowed within the project): part of the import key, watched, and copied with the source by project imports; default none. VfxModuleImporter names the module's `.slang`; GltfImporter a `.gltf`'s external buffers and images (M21 21.1) [src: crates/concordia-assets/src/importer.rs:188-195]
+@sig (self, _path: Path, _bytes: bytes) -> [str]
 @source_file crates/concordia-assets/src/importer.rs
 @source_line 178
 
@@ -3855,9 +3866,18 @@
 ---
 
 @fn AssetDb.source_files
-@purpose A record's files: its source, its sidecar and its companions
+@purpose A record's files: its source, its sidecar and its companions (those that stay inside the project; the source is read for their names)
 @sig (self, record: Record) -> [PathBuf]
-@calls [AssetDb.importer_for, Sidecar.path_for]
+@calls [AssetDb.companions, Sidecar.path_for, companion_path]
+
+---
+
+@fn AssetDb.companions
+@purpose The files `rel`'s importer reads beside it, as named in its `bytes` and relative to its folder (M21 21.1); none when no importer claims `rel`
+@sig (self, rel: Path, bytes: bytes) -> [str]
+@calls [AssetDb.importer_for, Importer.companions]
+@source_file crates/concordia-assets/src/db.rs
+@source_line 966
 @source_file crates/concordia-assets/src/db.rs
 @source_line 786
 

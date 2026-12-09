@@ -1,0 +1,7 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://models/tri.gltf" id="1_tri"]
+
+[node name="Main" type="Node3D"]
+
+[node name="Tri" parent="." instance=ExtResource("1_tri")]
