@@ -14,7 +14,7 @@
 @type str
 @value ".concordia/import-staging"
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 19
+@source_line 25
 
 ---
 
@@ -70,7 +70,18 @@
   files_written: u32 — Files written or changed (sidecars included)
 @implements [Debug, Clone, PartialEq, Eq]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 23
+@source_line 29
+
+---
+
+@type Failure
+@kind enum
+@purpose Why a planned file's ops couldn't be made
+@variants
+  | Project(ApiError) — The project itself can't be written: the import stops
+  | File(ApiError) — This file can't be read or staged: it is left out and reported
+@source_file crates/concordia-interchange/src/apply.rs
+@source_line 86
 
 ---
 
@@ -391,7 +402,7 @@
 
 @fn ImportRun.call
 @sig (engine: Engine, ctx: CallCtx, p: ImportRunParams) -> ImportRunResult ! ApiError
-@calls [plan_with_licenses, apply, report_path]
+@calls [plan_with_licenses, apply, module::report_path]
 @trait_impl Method
 @source_file crates/concordia-interchange/src/module.rs
 @source_line 206
@@ -437,16 +448,16 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 231
+@source_line 232
 
 ---
 
 @fn ImportReportMethod.call
 @sig (engine: Engine, _: CallCtx, p: ImportReportParams) -> ImportReportResult ! ApiError
-@calls [concordia-interchange/lower.LowerOptions.new, report_path, concordia-api.Engine.read_text, module::invalid, concordia-scene.read_document]
+@calls [concordia-interchange/lower.LowerOptions.new, module::report_path, concordia-api.Engine.read_text, module::invalid, concordia-scene.read_document]
 @trait_impl Method
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 254
+@source_line 255
 
 ---
 
@@ -457,7 +468,7 @@
   dest: str — The import's project-relative folder
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 236
+@source_line 237
 
 ---
 
@@ -468,7 +479,7 @@
   report: ImportReport — The report
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 243
+@source_line 244
 
 ---
 
@@ -480,7 +491,7 @@
   fab_cache: str?
 @implements [Debug, Clone, Default]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 314
+@source_line 315
 
 ---
 
@@ -490,7 +501,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 449
+@source_line 450
 
 ---
 
@@ -499,7 +510,7 @@
 @calls [read_source, license_report]
 @trait_impl Method
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 480
+@source_line 481
 
 ---
 
@@ -513,7 +524,7 @@
   fab_cache: str? — The Fab cache folder (else `fab_cache` in `import/licenses.toml`); needs `scan_fab_cache`
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 454
+@source_line 455
 
 ---
 
@@ -524,7 +535,7 @@
   report: LicenseReport — The report `import.run` would write as `license-report.ron`.
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 469
+@source_line 470
 
 ---
 
@@ -1068,18 +1079,71 @@
 @fn plan_ops
 @purpose The edit ops that write `plan` into the engine's project (copied bytes go to the blob store, sidecars come from the...
 @sig (engine: Engine, plan: ImportPlan) -> [EditOp] ! ApiError
-@calls [concordia-api.Engine.project, concordia-command.ProjectDocuments.new, content, staged_sidecar, text_op, file_op]
+@calls [require_asset_db, concordia-api.Engine.project, concordia-command.ProjectDocuments.new, apply::report_path, file_ops, blocked, leave_out, report_op]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 30
+@source_line 37
 
 ---
 
 @fn apply
-@purpose Writes `plan` as one transaction by `ctx`'s actor, then imports its assets
+@purpose Writes `plan` as one transaction by `ctx`'s actor, then imports its assets; `plan` ends up with what was written and...
 @sig (engine: Engine, ctx: CallCtx, plan: ImportPlan) -> AppliedImport ! ApiError
-@calls [plan_ops, concordia-api.Engine.commit_edits, import_assets]
+@calls [plan_ops, concordia-api.Engine.commit_edits, import_assets, leave_out, concordia-command.ProjectDocuments.new, concordia-api.Engine.project, report_op]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 52
+@source_line 62
+
+---
+
+@fn file_ops
+@purpose The ops writing one planned file (and its sidecar, from a staged import)
+@sig (engine: Engine, root: Path, docs: ProjectDocuments, plan: ImportPlan, file: PlannedFile) -> [EditOp] ! Failure
+@calls [content, staged_sidecar, text_op, file_op]
+@source_file crates/concordia-interchange/src/apply.rs
+@source_line 94
+
+---
+
+@fn require_asset_db
+@purpose Asset files need the asset database; without it nothing is imported
+@sig (engine: Engine, plan: ImportPlan) -> None ! ApiError
+@calls [concordia-api.Engine.state, apply::invalid]
+@source_file crates/concordia-interchange/src/apply.rs
+@source_line 114
+
+---
+
+@fn leave_out
+@purpose Removes the `failed` files (by path) from `plan` and adds their entries to its report
+@sig (plan: ImportPlan, failed: [(str, ReportEntry)]) -> None ! ApiError
+@calls [concordia-interchange/lower.PlanSummary.forget_missing, concordia-interchange/lower.ImportPlan.add_report_entries, apply::invalid]
+@source_file crates/concordia-interchange/src/apply.rs
+@source_line 124
+
+---
+
+@fn blocked
+@purpose The `Blocked` entry for a planned file that couldn't be read, staged or imported
+@sig (file: PlannedFile, error: ApiError) -> ReportEntry
+@calls [ReportEntry.new]
+@source_file crates/concordia-interchange/src/apply.rs
+@source_line 136
+
+---
+
+@fn apply::report_path
+@purpose `<dest>/import-report.ron`.
+@sig (plan: ImportPlan) -> str
+@source_file crates/concordia-interchange/src/apply.rs
+@source_line 151
+
+---
+
+@fn report_op
+@purpose The op writing the plan's report as it stands, if it changed
+@sig (docs: ProjectDocuments, plan: ImportPlan) -> EditOp? ! ApiError
+@calls [apply::report_path, file_op, content]
+@source_file crates/concordia-interchange/src/apply.rs
+@source_line 156
 
 ---
 
@@ -1088,7 +1152,7 @@
 @sig (file: PlannedFile) -> bytes ! ApiError
 @calls [apply::invalid]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 67
+@source_line 165
 
 ---
 
@@ -1097,7 +1161,7 @@
 @sig (engine: Engine, root: Path, plan: ImportPlan, file: PlannedFile, asset: PlannedAsset, bytes: bytes) -> str ! ApiError
 @calls [concordia-api.Engine.state_mut, apply::invalid, overlay, io_error, stage_companions, concordia-assets.Sidecar.path_for]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 84
+@source_line 182
 
 ---
 
@@ -1106,7 +1170,7 @@
 @sig (db: AssetDb, root: Path, plan: ImportPlan, file: PlannedFile, bytes: bytes) -> None ! ApiError
 @calls [concordia-assets.AssetDb.companions, concordia-assets.companion_path, apply::invalid, io_error, content]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 119
+@source_line 215
 
 ---
 
@@ -1114,7 +1178,7 @@
 @purpose `planned` over the importer's `defaults`: each planned key replaces its default; a planned value that isn't an...
 @sig (defaults: Value, planned: Value) -> None
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 142
+@source_line 238
 
 ---
 
@@ -1123,7 +1187,7 @@
 @sig (docs: ProjectDocuments, path: str, text: str) -> EditOp? ! ApiError
 @calls [concordia-command.ProjectDocuments.read]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 154
+@source_line 250
 
 ---
 
@@ -1132,16 +1196,16 @@
 @sig (docs: ProjectDocuments, file: PlannedFile, bytes: bytes) -> EditOp? ! ApiError
 @calls [concordia-command.ProjectDocuments.read, text_op, concordia-command.ProjectDocuments.read_bytes, concordia-command.bytes_hash, concordia-command.ProjectDocuments.put_blob]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 166
+@source_line 262
 
 ---
 
 @fn import_assets
-@purpose Imports the committed assets (cache hits after staging), so the database knows their paths
-@sig (engine: Engine, plan: ImportPlan) -> None ! ApiError
-@calls [concordia-api.Engine.state_mut, apply::invalid]
+@purpose Imports the committed assets (cache hits after staging), so the database knows their paths; returns each that failed...
+@sig (engine: Engine, plan: ImportPlan) -> [(str, ReportEntry)]
+@calls [concordia-api.Engine.state_mut, apply::invalid, blocked]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 205
+@source_line 302
 
 ---
 
@@ -1149,7 +1213,7 @@
 @sig (message: str) -> ApiError
 @calls [concordia-api.ApiError.new]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 216
+@source_line 317
 
 ---
 
@@ -1157,7 +1221,7 @@
 @sig (path: Path, e: io.Error) -> ApiError
 @calls [concordia-api.ApiError.new]
 @source_file crates/concordia-interchange/src/apply.rs
-@source_line 220
+@source_line 321
 
 ---
 
@@ -1263,10 +1327,10 @@
 
 ---
 
-@fn report_path
+@fn module::report_path
 @sig (dest: str) -> str
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 269
+@source_line 270
 
 ---
 
@@ -1274,7 +1338,7 @@
 @sig (e: impl Display) -> ApiError
 @calls [concordia-api.ApiError.new]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 273
+@source_line 274
 
 ---
 
@@ -1283,7 +1347,7 @@
 @sig (engine: Engine, scripts: [IxScriptRef], units: dyn UnitWriter) -> dict[str, ScriptAttachment] ! ApiError
 @calls [UnitWriter.unit, concordia-api.Engine.read_text, UnitWriter.binding, concordia-api.Engine.registry, concordia-reflect.TypeRegistry.get_by_name, concordia-reflect.TypeRegistration.json_builder]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 279
+@source_line 280
 
 ---
 
@@ -1292,7 +1356,7 @@
 @sig (engine: Engine, format: str) -> Arc[dyn IxFormat] ! ApiError
 @calls [concordia-api.Engine.state, module::invalid]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 320
+@source_line 321
 
 ---
 
@@ -1301,7 +1365,7 @@
 @sig (engine: Engine, format: str, source: str) -> (Arc[dyn IxFormat], PathBuf, IxDocument) ! ApiError
 @calls [format_named, module::invalid, concordia-api.Engine.project, IxFormat.read]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 339
+@source_line 340
 
 ---
 
@@ -1310,7 +1374,7 @@
 @sig (engine: Engine, format: str, source: str, dest: str, opt_in: CacheOptIn) -> ImportPlan ! ApiError
 @calls [plan_with_licenses]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 354
+@source_line 355
 
 ---
 
@@ -1319,7 +1383,7 @@
 @sig (engine: Engine, format: str, source: str, dest: str, opt_in: CacheOptIn) -> (ImportPlan, LicenseReport) ! ApiError
 @calls [read_source, concordia-api.Engine.state, module::invalid, concordia-interchange/lower.LowerOptions.new, IxFormat.name, attachments, concordia-interchange/lower.lower, license_report, concordia-interchange/license.Implications.standard]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 365
+@source_line 366
 
 ---
 
@@ -1328,7 +1392,7 @@
 @sig (engine: Engine, reader: dyn IxFormat, source: Path, doc: IxDocument, opt_in: CacheOptIn) -> LicenseReport ! ApiError
 @calls [concordia-interchange/license.LicenseDeclarations.load, concordia-api.Engine.project, license_scan, IxFormat.license_evidence, concordia-interchange/lower.source_label, IxFormat.name, concordia-interchange/license.build_report]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 392
+@source_line 393
 
 ---
 
@@ -1337,7 +1401,7 @@
 @sig (engine: Engine, declarations: LicenseDeclarations, opt_in: CacheOptIn) -> LicenseScan ! ApiError
 @calls [module::invalid, concordia-api.Engine.project]
 @source_file crates/concordia-interchange/src/module.rs
-@source_line 412
+@source_line 413
 
 ---
 

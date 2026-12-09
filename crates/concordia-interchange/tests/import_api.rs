@@ -96,17 +96,25 @@ impl Rig {
         module: ImportModule,
         extra: Vec<Arc<dyn concordia_api::EngineModule>>,
     ) -> Self {
+        Self::with_importer(module, extra, None)
+    }
+
+    /// The rig with `extra` modules, and `importer` registered beside the glTF importer.
+    fn with_importer(
+        module: ImportModule,
+        extra: Vec<Arc<dyn concordia_api::EngineModule>>,
+        importer: Option<Arc<dyn concordia_assets::Importer>>,
+    ) -> Self {
         let project = tempfile::tempdir().unwrap();
         let source = tempfile::tempdir().unwrap();
         write_source(source.path());
         let mut config = EngineConfig::new(project.path());
-        config.modules = vec![
-            Arc::new(
-                AssetsModule::new(project.path())
-                    .with_importer(Arc::new(concordia_import_gltf::GltfImporter)),
-            ),
-            Arc::new(module),
-        ];
+        let mut assets = AssetsModule::new(project.path())
+            .with_importer(Arc::new(concordia_import_gltf::GltfImporter));
+        if let Some(importer) = importer {
+            assets = assets.with_importer(importer);
+        }
+        config.modules = vec![Arc::new(assets), Arc::new(module)];
         config.modules.extend(extra);
         let mut engine = Engine::new(config).unwrap();
         let session = engine.open_session();
@@ -765,4 +773,163 @@ fn import_run_offers_the_cache_only_when_opted_in() {
         *recorder.offered.lock().unwrap(),
         [None, Some(rig.project.path().join("cache"))]
     );
+}
+
+/// The import report the run wrote, parsed.
+fn written_report(rig: &Rig) -> ImportReport {
+    let text =
+        std::fs::read_to_string(rig.project.path().join(DEST).join("import-report.ron")).unwrap();
+    concordia_scene::read_document(&text).unwrap()
+}
+
+/// M21 21.3: one asset that fails to stage is left out with a `Blocked` entry; the rest is
+/// written in the one transaction, the report is written, and undo still removes it all.
+#[test]
+fn a_corrupt_asset_is_blocked_and_the_rest_imports() {
+    let mut rig = Rig::new();
+    std::fs::write(
+        rig.source.path().join("models/ball.glb"),
+        b"glTF not really",
+    )
+    .unwrap();
+    let before = rig.tree();
+    let run = rig.run();
+    assert_eq!(run["entries"]["blocked"], 1, "{run}");
+    assert_eq!(run["summary"]["assets"], 1, "{run}");
+    let after = rig.tree();
+    let assets = format!("{DEST}/assets");
+    assert!(!after.contains_key(&format!("{assets}/models/ball.glb")));
+    assert!(!after.contains_key(&format!("{assets}/models/ball.glb.import.ron")));
+    for file in [
+        format!("{assets}/textures/crate.png"),
+        format!("{assets}/textures/crate.png.import.ron"),
+        format!("{DEST}/scenes/godot-level.scene.ron"),
+    ] {
+        assert!(after.contains_key(&file), "{file}");
+    }
+    let report = written_report(&rig);
+    let [entry] = report
+        .entries
+        .iter()
+        .filter(|e| e.severity == Severity::Blocked)
+        .collect::<Vec<_>>()[..]
+    else {
+        panic!("{:?}", report.entries)
+    };
+    assert_eq!(entry.category, ReportCategory::Asset);
+    assert_eq!(entry.source_ref.file, "models/ball.glb");
+    assert!(entry.message.contains("ball.glb"), "{}", entry.message);
+    assert_eq!(report.summary.blocked, 1);
+    assert_eq!(commits(&mut rig).len(), 1, "still one transaction");
+    rig.ok("txn.undo", json!({"actor": ACTOR}));
+    assert_eq!(rig.tree(), before, "undo removes everything it wrote");
+    assert!(
+        !rig.project
+            .path()
+            .join(".concordia/import-staging")
+            .exists(),
+        "staging is cleaned up"
+    );
+}
+
+/// A source file that vanished after planning is reported like an asset that failed.
+#[test]
+fn an_unreadable_source_file_is_blocked() {
+    let mut rig = Rig::new();
+    std::fs::remove_file(rig.source.path().join("textures/crate.png")).unwrap();
+    let run = rig.run();
+    assert!(run["entries"]["blocked"].as_u64().unwrap() >= 1, "{run}");
+    let report = written_report(&rig);
+    assert!(
+        report
+            .entries
+            .iter()
+            .any(|e| e.severity == Severity::Blocked && e.source_ref.file == "textures/crate.png"),
+        "{:?}",
+        report.entries
+    );
+    assert!(
+        rig.project
+            .path()
+            .join(DEST)
+            .join("assets/models/ball.glb.import.ron")
+            .is_file(),
+        "the model still imports"
+    );
+}
+
+/// `*.flaky`: imports from the staging copy, fails from anywhere else (a companion named only
+/// while staged keeps the committed import from being a cache hit).
+struct Flaky;
+
+impl concordia_assets::Importer for Flaky {
+    fn name(&self) -> &'static str {
+        "test-flaky"
+    }
+    fn version(&self) -> u32 {
+        1
+    }
+    fn extensions(&self) -> &'static [&'static str] {
+        &["flaky"]
+    }
+    fn default_settings(&self) -> serde_json::Value {
+        json!({})
+    }
+    fn companions(&self, path: &Path, _bytes: &[u8]) -> Vec<String> {
+        match path.starts_with(".concordia") {
+            true => vec!["staged-only".into()],
+            false => Vec::new(),
+        }
+    }
+    fn import(
+        &self,
+        input: concordia_assets::ImportInput<'_>,
+    ) -> Result<concordia_assets::ImportOutput, concordia_assets::AssetError> {
+        match input.path.starts_with(".concordia") {
+            true => Ok(concordia_assets::ImportOutput::default()),
+            false => Err(concordia_assets::AssetError::Import {
+                path: input.path.to_path_buf(),
+                reason: "flaky outside staging".into(),
+            }),
+        }
+    }
+}
+
+/// An asset whose committed copy fails to import becomes a `Blocked` entry in the written
+/// report (a second, report-only edit), not a bare error.
+#[test]
+fn a_failure_after_commit_is_reported() {
+    let mut rig = Rig::with_importer(ImportModule::new(), Vec::new(), Some(Arc::new(Flaky)));
+    std::fs::write(rig.source.path().join("odd.flaky"), b"x").unwrap();
+    let json_path = rig.source.path().join("interchange.json");
+    let mut d = from_json(&std::fs::read_to_string(&json_path).unwrap())
+        .unwrap()
+        .document;
+    d.assets.push(IxAsset {
+        id: id("res://odd.flaky"),
+        path: "odd.flaky".into(),
+        kind: IxAssetKind::Other,
+        generate_lods: None,
+        generate_uv1: None,
+    });
+    std::fs::write(&json_path, to_json(&d).unwrap()).unwrap();
+    let run = rig.run();
+    assert_eq!(run["entries"]["blocked"], 1, "{run}");
+    let report = written_report(&rig);
+    let entry = report
+        .entries
+        .iter()
+        .find(|e| e.severity == Severity::Blocked)
+        .unwrap();
+    assert_eq!(entry.source_ref.file, "odd.flaky");
+    assert!(
+        entry.message.contains("committed copy"),
+        "{}",
+        entry.message
+    );
+    let labels: Vec<Value> = commits(&mut rig)
+        .iter()
+        .map(|c| c["label"].clone())
+        .collect();
+    assert_eq!(labels, [json!("import.run"), json!("import.report")]);
 }

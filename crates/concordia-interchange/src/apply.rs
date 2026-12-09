@@ -6,6 +6,11 @@
 //! `.concordia/import-staging/`: that fills the derived data cache and yields the sidecar text
 //! (sub-assets included) the transaction writes. Importing the committed file is then a cache
 //! hit that rewrites the same text.
+//!
+//! A file that can't be read or staged doesn't abort the import: it is left out with a
+//! `Blocked` entry, the rest is still written in the one transaction, and `import-report.ron`
+//! is always written. An asset whose committed copy then fails to import is reported the same
+//! way, and the report is rewritten in a second, report-only edit.
 
 use std::path::{Path, PathBuf};
 
@@ -14,6 +19,7 @@ use concordia_assets::{AssetDb, Sidecar, companion_path};
 use concordia_command::{Documents, EditOp, ProjectDocuments, bytes_hash};
 
 use crate::lower::{ImportPlan, PlannedAsset, PlannedContent, PlannedFile};
+use crate::report::{ReportCategory, ReportEntry, Severity, SourceRef};
 
 /// Where staging copies go, under the project root.
 const STAGING: &str = ".concordia/import-staging";
@@ -26,41 +32,133 @@ pub struct AppliedImport {
 }
 
 /// The edit ops that write `plan` into the engine's project (copied bytes go to the blob store,
-/// sidecars come from the asset database); unchanged files have none.
-pub fn plan_ops(engine: &mut Engine, plan: &ImportPlan) -> Result<Vec<EditOp>, ApiError> {
+/// sidecars come from the asset database); unchanged files have none. A file that can't be read
+/// or staged is removed from `plan` with a `Blocked` entry; the report's op comes last.
+pub fn plan_ops(engine: &mut Engine, plan: &mut ImportPlan) -> Result<Vec<EditOp>, ApiError> {
+    require_asset_db(engine, plan)?;
     let root = engine.project().to_path_buf();
     let docs = ProjectDocuments::new(&root);
-    let staging = root.join(STAGING);
     let result = (|| {
         let mut ops = Vec::new();
-        for file in &plan.files {
-            let bytes = content(file)?;
-            if let Some(asset) = &file.asset {
-                let sidecar = staged_sidecar(engine, &root, plan, file, asset, &bytes)?;
-                let path = format!("{}{}", file.path, Sidecar::SUFFIX);
-                ops.extend(text_op(&docs, &path, sidecar)?);
+        let mut failed = Vec::new();
+        let report = report_path(plan);
+        for file in plan.files.iter().filter(|f| f.path != report) {
+            match file_ops(engine, &root, &docs, plan, file) {
+                Ok(file_ops) => ops.extend(file_ops),
+                Err(Failure::Project(e)) => return Err(e),
+                Err(Failure::File(e)) => failed.push((file.path.clone(), blocked(file, &e))),
             }
-            ops.extend(file_op(&docs, file, bytes)?);
         }
+        leave_out(plan, failed)?;
+        ops.extend(report_op(&docs, plan)?);
         Ok(ops)
     })();
-    let _ = std::fs::remove_dir_all(&staging);
+    let _ = std::fs::remove_dir_all(root.join(STAGING));
     result
 }
 
-/// Writes `plan` as one transaction by `ctx`'s actor, then imports its assets.
+/// Writes `plan` as one transaction by `ctx`'s actor, then imports its assets; `plan` ends up
+/// with what was written and every entry, as `import-report.ron` holds them.
 pub fn apply(
     engine: &mut Engine,
     ctx: &CallCtx,
-    plan: &ImportPlan,
+    plan: &mut ImportPlan,
 ) -> Result<AppliedImport, ApiError> {
     let ops = plan_ops(engine, plan)?;
-    let files_written = ops.len() as u32;
+    let mut files_written = ops.len() as u32;
     if !ops.is_empty() {
         engine.commit_edits(ctx, "import.run", ops)?;
     }
-    import_assets(engine, plan)?;
+    let failed = import_assets(engine, plan);
+    if !failed.is_empty() {
+        leave_out(plan, failed)?;
+        let docs = ProjectDocuments::new(engine.project());
+        let ops: Vec<EditOp> = report_op(&docs, plan)?.into_iter().collect();
+        files_written += ops.len() as u32;
+        if !ops.is_empty() {
+            engine.commit_edits(ctx, "import.report", ops)?;
+        }
+    }
     Ok(AppliedImport { files_written })
+}
+
+/// Why a planned file's ops couldn't be made.
+enum Failure {
+    /// The project itself can't be written: the import stops.
+    Project(ApiError),
+    /// This file can't be read or staged: it is left out and reported.
+    File(ApiError),
+}
+
+/// The ops writing one planned file (and its sidecar, from a staged import).
+fn file_ops(
+    engine: &mut Engine,
+    root: &Path,
+    docs: &ProjectDocuments,
+    plan: &ImportPlan,
+    file: &PlannedFile,
+) -> Result<Vec<EditOp>, Failure> {
+    let bytes = content(file).map_err(Failure::File)?;
+    let mut ops = Vec::new();
+    if let Some(asset) = &file.asset {
+        let sidecar =
+            staged_sidecar(engine, root, plan, file, asset, &bytes).map_err(Failure::File)?;
+        let path = format!("{}{}", file.path, Sidecar::SUFFIX);
+        ops.extend(text_op(docs, &path, sidecar).map_err(Failure::Project)?);
+    }
+    ops.extend(file_op(docs, file, bytes).map_err(Failure::Project)?);
+    Ok(ops)
+}
+
+/// Asset files need the asset database; without it nothing is imported.
+fn require_asset_db(engine: &Engine, plan: &ImportPlan) -> Result<(), ApiError> {
+    match plan.files.iter().any(|f| f.asset.is_some()) && engine.state::<AssetDb>().is_none() {
+        true => Err(invalid(
+            "import.run needs the asset database (an [assets] section in concordia.toml)".into(),
+        )),
+        false => Ok(()),
+    }
+}
+
+/// Removes the `failed` files (by path) from `plan` and adds their entries to its report.
+fn leave_out(plan: &mut ImportPlan, failed: Vec<(String, ReportEntry)>) -> Result<(), ApiError> {
+    if failed.is_empty() {
+        return Ok(());
+    }
+    let paths: std::collections::BTreeSet<&str> = failed.iter().map(|(p, _)| p.as_str()).collect();
+    plan.files.retain(|f| !paths.contains(f.path.as_str()));
+    plan.summary.forget_missing(&plan.files);
+    plan.add_report_entries(failed.into_iter().map(|(_, e)| e))
+        .map_err(|e| invalid(e.to_string()))
+}
+
+/// The `Blocked` entry for a planned file that couldn't be read, staged or imported.
+fn blocked(file: &PlannedFile, error: &ApiError) -> ReportEntry {
+    ReportEntry::new(
+        Severity::Blocked,
+        ReportCategory::Asset,
+        SourceRef {
+            file: file.origin.clone().unwrap_or_else(|| file.path.clone()),
+            object: String::new(),
+            property_path: String::new(),
+        },
+        "import",
+        format!("{} is not imported: {}", file.path, error.message),
+    )
+}
+
+/// `<dest>/import-report.ron`.
+fn report_path(plan: &ImportPlan) -> String {
+    format!("{}/import-report.ron", plan.dest)
+}
+
+/// The op writing the plan's report as it stands, if it changed.
+fn report_op(docs: &ProjectDocuments, plan: &ImportPlan) -> Result<Option<EditOp>, ApiError> {
+    let report = report_path(plan);
+    match plan.files.iter().find(|f| f.path == report) {
+        Some(file) => file_op(docs, file, content(file)?),
+        None => Ok(None),
+    }
 }
 
 /// The bytes a planned file holds.
@@ -89,11 +187,9 @@ fn staged_sidecar(
     asset: &PlannedAsset,
     bytes: &[u8],
 ) -> Result<String, ApiError> {
-    let db = engine.state_mut::<AssetDb>().ok_or_else(|| {
-        invalid(
-            "import.run needs the asset database (an [assets] section in concordia.toml)".into(),
-        )
-    })?;
+    let db = engine
+        .state_mut::<AssetDb>()
+        .ok_or_else(|| invalid("import.run needs the asset database".into()))?;
     let staged = PathBuf::from(STAGING).join(&file.path);
     let mut sidecar = db
         .sidecar_for(&staged, asset.id)
@@ -201,16 +297,21 @@ fn file_op(
     }
 }
 
-/// Imports the committed assets (cache hits after staging), so the database knows their paths.
-fn import_assets(engine: &mut Engine, plan: &ImportPlan) -> Result<(), ApiError> {
+/// Imports the committed assets (cache hits after staging), so the database knows their paths;
+/// returns each that failed with its entry.
+fn import_assets(engine: &mut Engine, plan: &ImportPlan) -> Vec<(String, ReportEntry)> {
     let Some(db) = engine.state_mut::<AssetDb>() else {
-        return Ok(());
+        return Vec::new();
     };
-    for file in plan.files.iter().filter(|f| f.asset.is_some()) {
-        db.import(Path::new(&file.path))
-            .map_err(|e| invalid(format!("importing {} failed: {e}", file.path)))?;
-    }
-    Ok(())
+    plan.files
+        .iter()
+        .filter(|f| f.asset.is_some())
+        .filter_map(|file| {
+            let error = db.import(Path::new(&file.path)).err()?;
+            let error = invalid(format!("importing the committed copy failed: {error}"));
+            Some((file.path.clone(), blocked(file, &error)))
+        })
+        .collect()
 }
 
 fn invalid(message: String) -> ApiError {
