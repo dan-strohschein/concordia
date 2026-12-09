@@ -8,6 +8,7 @@ Turns device events into per-tick action states deterministically, and serves `i
 - `InputSampler` (`push(tick, event)`, `sample(tick)`, `check`) and `tick_for_time`
 - `InputEvent`, `ActionValue`, `ActionState`, `ActionStates` (play-world resource), `InputFrame`
 - `KeyCode`, `MouseButton`, `Modifier`
+- Gamepads (M21 21.7): `GamepadButton`, `GamepadAxis`, `GamepadStick`, `AxisSide`; `Binding::{GamepadButton, GamepadAxis, GamepadStick}`; `InputEvent::{GamepadButton, GamepadAxis, GamepadDisconnected}`; `DEFAULT_DEAD_ZONE`, `apply_dead_zone`, `apply_radial_dead_zone`, `is_valid_dead_zone`
 - `pointer_ray(cursor, viewport, inv_view_proj)`
 - `InputModule` (EngineModule) and the `input.inject` method types
 - `InputActions` (component) and `mirror_action`: the watched actions mirrored for gameplay scripts by the `input.actions` system (`ACTIONS`), 2.10a
@@ -23,6 +24,7 @@ Turns device events into per-tick action states deterministically, and serves `i
 - Pointer rays assume reverse-Z, Y-up NDC (Metal); they work for orthographic and perspective cameras.
 - Rays as input (2.5b.2a, ADR-0078): `InputEvent::PointerRay` and `Binding::PointerRay` (only on `Ray` actions); directions are normalized when they arrive, and non-finite or zero rays are refused (`InputError::Pointer`), as events and as action values. A ray action is idle until its first ray, then pressed. The simulation never sees pixels for clicks: the lens is `concordia-render`'s `camera_ray`.
 - `InputActions` (2.10a, ADR-0062 update): `input.actions` runs in `PrePhysics` after `input.sample` and `ui.interact`, before `nav.click` (each when scheduled), and fills each entity's watched states. Unknown names are absent. Consumed actions read as released with the kind's zero value; edges come from the mirror's own previous state (`mirror_action`), so a consumed press reports `just_released` and an action seen again while held reports `just_pressed`. It is hashed play state, so replays reproduce it.
+- Gamepads (21.7, Enhanced Input semantics): a device-neutral standard layout (face buttons by position, shoulders, stick clicks, d-pad, Start/Select/Guide; sticks -1..1 with up and right positive, triggers 0..1). Bindings read every connected pad as one: buttons if any pad holds them, axes and sticks from the pad pushing furthest (lowest id on ties). `GamepadAxis` fits Button (pushed past the dead zone) and Axis1d; `AxisSide::{Positive, Negative}` read one half as 0..1; `GamepadStick` fits Axis2d. Dead zones are per binding (default 0.2), axial for axes, radial for sticks, and rescale the live range to 0..1 (the Dead Zone modifier with upper threshold 1); the map refuses any outside 0..1 (`InputError::DeadZone`). Axis events outside their range or non-finite are refused (`InputError::Gamepad`). `GamepadDisconnected` releases that pad's buttons and rests its axes. The backend (gilrs) lives in `concordia-platform`; this crate sees only `InputEvent`s, so injected, replayed and OS gamepad input are one path.
 - `InputMap::starter()` is the map `concordia new` writes: `move` (left click) and `pointer_ray`, `ClickToMove`'s defaults.
 
 ## How to test
@@ -30,6 +32,7 @@ Turns device events into per-tick action states deterministically, and serves `i
 
 ## Common tasks
 - **Add a key:** add it to `KeyCode`, map it in `concordia-platform/src/keys.rs`, and extend the key test.
+- **Add a gamepad button or axis:** add it to `GamepadButton` / `GamepadAxis` (axes: bump `GamepadAxis::COUNT`), map it in `concordia-platform/src/gamepad.rs` and in `concordia-interchange`'s `lower/input.rs` if Godot has it.
 - **Add a binding type:** add a `Binding` variant, say which kinds it fits in `Binding::fits`, compute it in `sampler.rs`, and test it in `tests/sample.rs`.
 
 ## Don'ts
@@ -38,10 +41,11 @@ Turns device events into per-tick action states deterministically, and serves `i
 
 ## References
 - Input-only replays recorded after binding: GGPO's public documentation; Glenn Fiedler, "Deterministic Lockstep".
+- Enhanced Input semantics (21.7): Epic's public docs, https://dev.epicgames.com/documentation/en-us/unreal-engine/enhanced-input-in-unreal-engine (actions and value types, mapping contexts, modifiers including the Dead Zone modifier, player-mappable configs) and https://dev.epicgames.com/documentation/en-us/unreal-engine/API/Plugins/EnhancedInput/UInputModifierDeadZone (lower and upper thresholds, axial and radial types). Standard gamepad layout by position: the W3C Gamepad API "standard" mapping (https://www.w3.org/TR/gamepad/#remapping) and SDL's game-controller button and axis order (zlib-licensed public headers), which Godot's `JOY_BUTTON_*`/`JOY_AXIS_*` follow.
 - Fixed-step input sampling practice (Glenn Fiedler, "Fix Your Timestep!", gafferongames.com); reverse-Z unprojection (standard projective geometry).
 
 ## Status
-M1 phase 1.1; M2 phase 2.8 (playback for replays); M2 phase 2.5b.2a (the `Ray` kind, `PointerRay`, the starter map); M2 phase 2.7b.2 (`InputEvent::Viewport` and `Binding::Viewport`, so the window size replays like any action; `ConsumedActions` with `ActionStates::unconsumed`, cleared by `input.sample`; the starter map gains the UI's `ui_*` actions; `KeyCode` gains `PageUp`, `PageDown`, `Home`, `End`; `tests/ui_input.rs`); M2 phase 2.7b.3 (`InputEvent::Text` with `TextInput::{Insert, Edit}` and `EditKey`, checked (1..=4096 bytes, no control characters but newline and tab); `InputSampler::typed` and `play_back_text`; the `TypedText` resource published by `input.sample`; `ConsumedActions::consume_keys`; `ui_shift` and `ui_ctrl` in the starter map; `tests/text_input.rs`); M2 phase 2.10a (`InputActions` and `input.actions` for scripts, `tests/input_actions.rs`; the module registers its component). M3 phase 3.1a: `InputModule::fingerprints` reports the map (`input/map`, BLAKE3 of its canonical text), so a replay recorded with other bindings is a mismatch.
+M1 phase 1.1; M2 phase 2.8 (playback for replays); M2 phase 2.5b.2a (the `Ray` kind, `PointerRay`, the starter map); M2 phase 2.7b.2 (`InputEvent::Viewport` and `Binding::Viewport`, so the window size replays like any action; `ConsumedActions` with `ActionStates::unconsumed`, cleared by `input.sample`; the starter map gains the UI's `ui_*` actions; `KeyCode` gains `PageUp`, `PageDown`, `Home`, `End`; `tests/ui_input.rs`); M2 phase 2.7b.3 (`InputEvent::Text` with `TextInput::{Insert, Edit}` and `EditKey`, checked (1..=4096 bytes, no control characters but newline and tab); `InputSampler::typed` and `play_back_text`; the `TypedText` resource published by `input.sample`; `ConsumedActions::consume_keys`; `ui_shift` and `ui_ctrl` in the starter map; `tests/text_input.rs`); M2 phase 2.10a (`InputActions` and `input.actions` for scripts, `tests/input_actions.rs`; the module registers its component). M21 21.7: gamepads (`gamepad.rs` vocabulary and dead zones, `pads.rs` merged pad state, the three bindings and three events; `tests/gamepad.rs`). M3 phase 3.1a: `InputModule::fingerprints` reports the map (`input/map`, BLAKE3 of its canonical text), so a replay recorded with other bindings is a mismatch.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

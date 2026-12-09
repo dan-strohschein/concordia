@@ -6,7 +6,10 @@ mod common;
 use std::path::Path;
 
 use common::*;
-use concordia_input::{ActionKind, Binding, InputMap, KeyCode, Modifier, MouseButton};
+use concordia_input::{
+    ActionKind, AxisSide, Binding, DEFAULT_DEAD_ZONE, GamepadAxis, GamepadButton, InputMap,
+    KeyCode, Modifier, MouseButton,
+};
 use concordia_interchange::testing::assert_no_silent_drop;
 use concordia_interchange::*;
 
@@ -83,7 +86,10 @@ fn input_actions_lower_to_an_engine_input_map() {
     );
     assert_eq!(
         def("attack").bindings,
-        [Binding::MouseButton(MouseButton::Left)]
+        [
+            Binding::MouseButton(MouseButton::Left),
+            Binding::GamepadButton(GamepadButton::West)
+        ]
     );
     assert_eq!(def("skill_1").bindings, [Binding::Key(KeyCode::Digit1)]);
     assert_eq!(def("zoom_in").bindings, [Binding::Key(KeyCode::Equal)]);
@@ -103,7 +109,6 @@ fn input_actions_lower_to_an_engine_input_map() {
             .find(|e| e.source_ref.object == object && e.feature == feature)
             .unwrap_or_else(|| panic!("{object} {feature}: {:?}", plan.report.entries))
     };
-    assert_eq!(entry("attack", "gamepad").severity, Severity::Dropped);
     assert_eq!(entry("skill_1", "key").severity, Severity::Dropped);
     assert_eq!(entry("aim", "mouse_chord").severity, Severity::Dropped);
     assert_eq!(
@@ -113,6 +118,115 @@ fn input_actions_lower_to_an_engine_input_map() {
     let wire = entry("input", "input_map");
     assert_eq!(wire.severity, Severity::NeedsAgent);
     assert!(wire.message.contains(MAP), "{}", wire.message);
+}
+
+fn pad_axis(axis: u32, direction: f64) -> IxInputBinding {
+    IxInputBinding::GamepadAxis { axis, direction }
+}
+
+#[test]
+fn gamepad_bindings_lower_onto_the_standard_layout() {
+    let mut d = doc();
+    let mut with_dead_zone = |name: &str, deadzone: Option<f64>, bindings| {
+        let mut a = action(name, bindings);
+        a.deadzone = deadzone;
+        d.input.push(a);
+    };
+    let buttons = (0..15)
+        .map(|button| IxInputBinding::GamepadButton { button })
+        .collect();
+    with_dead_zone("buttons", None, buttons);
+    with_dead_zone(
+        "axes",
+        Some(0.35),
+        vec![
+            pad_axis(0, -1.0),
+            pad_axis(1, 1.0),
+            pad_axis(2, 1.0),
+            pad_axis(3, -1.0),
+            pad_axis(4, 1.0),
+            pad_axis(5, 1.0),
+        ],
+    );
+    with_dead_zone(
+        "extras",
+        Some(1.0),
+        vec![
+            IxInputBinding::GamepadButton { button: 16 },
+            pad_axis(6, 1.0),
+            pad_axis(0, 1.0),
+        ],
+    );
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    assert_no_silent_drop(&d, &plan);
+    let map = InputMap::parse(text(&plan, MAP)).unwrap();
+    use GamepadButton::*;
+    let expected: Vec<Binding> = [
+        South,
+        East,
+        West,
+        North,
+        Select,
+        Guide,
+        Start,
+        LeftStick,
+        RightStick,
+        LeftShoulder,
+        RightShoulder,
+        DPadUp,
+        DPadDown,
+        DPadLeft,
+        DPadRight,
+    ]
+    .into_iter()
+    .map(Binding::GamepadButton)
+    .collect();
+    assert_eq!(
+        map.actions["buttons"].bindings, expected,
+        "SDL button order"
+    );
+    let axis = |axis, side| Binding::GamepadAxis {
+        axis,
+        side,
+        dead_zone: 0.35,
+    };
+    assert_eq!(
+        map.actions["axes"].bindings,
+        [
+            axis(GamepadAxis::LeftX, AxisSide::Negative),
+            axis(GamepadAxis::LeftY, AxisSide::Negative),
+            axis(GamepadAxis::RightX, AxisSide::Positive),
+            axis(GamepadAxis::RightY, AxisSide::Positive),
+            axis(GamepadAxis::LeftTrigger, AxisSide::Positive),
+            axis(GamepadAxis::RightTrigger, AxisSide::Positive),
+        ],
+        "SDL's y axes point down; the engine's up"
+    );
+    assert_eq!(
+        map.actions["extras"].bindings,
+        [Binding::GamepadAxis {
+            axis: GamepadAxis::LeftX,
+            side: AxisSide::Positive,
+            dead_zone: DEFAULT_DEAD_ZONE
+        }],
+        "a dead zone of 1 falls back to the default"
+    );
+    let features: Vec<(&str, &str, Severity)> = plan
+        .report
+        .entries
+        .iter()
+        .filter(|e| e.feature.starts_with("gamepad"))
+        .map(|e| (e.source_ref.object.as_str(), e.feature.as_str(), e.severity))
+        .collect();
+    assert_eq!(
+        features,
+        [
+            ("extras", "gamepad_axis", Severity::Dropped),
+            ("extras", "gamepad_button", Severity::Dropped),
+            ("extras", "gamepad_dead_zone", Severity::Approximated),
+        ],
+        "only the unmappable are reported"
+    );
 }
 
 #[test]

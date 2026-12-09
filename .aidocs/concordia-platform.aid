@@ -3,9 +3,8 @@
 @module concordia-platform
 @lang rust
 @version 0.0.0
-@purpose Windowing (winit) and file watching, behind engine-owned types
+@purpose Windowing (winit), gamepads (gilrs) and file watching, behind engine-owned types
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -23,7 +22,16 @@
 @type Duration
 @value Duration::from_millis(50)
 @source_file crates/concordia-platform/src/window.rs
-@source_line 179
+@source_line 180
+
+---
+
+@const GAMEPAD_POLL
+@purpose How often gamepads are polled while a gamepad backend is open (about 250 Hz)
+@type Duration
+@value Duration::from_millis(4)
+@source_file crates/concordia-platform/src/window.rs
+@source_line 183
 
 ---
 
@@ -50,6 +58,60 @@
 @implements [Debug, Error]
 @source_file crates/concordia-platform/src/error.rs
 @source_line 5
+
+---
+
+@type Gamepads
+@kind struct
+@purpose Connected gamepads (hot-plug included); empty when the platform has no gamepad support
+@fields
+  gilrs: Gilrs?
+@methods fmt, new, available, poll, default
+@implements [Debug, Default]
+@source_file crates/concordia-platform/src/gamepad.rs
+@source_line 8
+
+---
+
+@fn Gamepads.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-platform/src/gamepad.rs
+@source_line 13
+
+---
+
+@fn Gamepads.new
+@purpose Opens the gamepad backend; without one (no support, no permissions) it reports nothing
+@sig () -> Gamepads
+@source_file crates/concordia-platform/src/gamepad.rs
+@source_line 22
+
+---
+
+@fn Gamepads.available
+@purpose Whether a backend is open (the event loop then wakes to poll it)
+@sig (self) -> bool
+@source_file crates/concordia-platform/src/gamepad.rs
+@source_line 35
+
+---
+
+@fn Gamepads.poll
+@purpose Every gamepad event since the last poll, in order
+@sig (mut self) -> [InputEvent]
+@calls [log_hot_plug, gamepad_input]
+@source_file crates/concordia-platform/src/gamepad.rs
+@source_line 40
+
+---
+
+@fn Gamepads.default
+@sig () -> Gamepads
+@calls [Gamepads.new]
+@trait_impl Default
+@source_file crates/concordia-platform/src/gamepad.rs
+@source_line 58
 
 ---
 
@@ -227,7 +289,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-platform/src/window.rs
-@source_line 29
+@source_line 30
 
 ---
 
@@ -235,7 +297,7 @@
 @sig () -> WindowDesc
 @trait_impl Default
 @source_file crates/concordia-platform/src/window.rs
-@source_line 44
+@source_line 45
 
 ---
 
@@ -250,7 +312,7 @@
 @methods from_raw
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-platform/src/window.rs
-@source_line 58
+@source_line 59
 
 ---
 
@@ -258,7 +320,7 @@
 @purpose The view behind a window and display handle pair, if the platform has one
 @sig (window: RawWindowHandle, display: RawDisplayHandle) -> NativeView?
 @source_file crates/concordia-platform/src/window.rs
-@source_line 86
+@source_line 87
 
 ---
 
@@ -272,10 +334,10 @@
   | Focused(bool) — Keyboard focus gained (true) or lost
   | CloseRequested — The user asked to close the window
   | Closing — The window is about to be destroyed (sent once, on every exit path): release anything that refers to it, such as a...
-  | Input(InputEvent) — Keyboard, mouse or scroll input (pointer positions in logical pixels)
+  | Input(InputEvent) — Keyboard, mouse, scroll or gamepad input (pointer positions in logical pixels)
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-platform/src/window.rs
-@source_line 114
+@source_line 115
 
 ---
 
@@ -287,7 +349,7 @@
   | Exit — Close the window and return from [`run_window`]
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-platform/src/window.rs
-@source_line 151
+@source_line 152
 
 ---
 
@@ -299,7 +361,7 @@
   stop: Arc[AtomicBool]? — Close once another thread sets this (checked every [`STOP_POLL`])
 @implements [Debug, Clone, Default]
 @source_file crates/concordia-platform/src/window.rs
-@source_line 171
+@source_line 172
 
 ---
 
@@ -313,11 +375,12 @@
   modifiers: Modifiers
   deadline: Instant?
   stop: Arc[AtomicBool]?
+  gamepads: Gamepads
   error: PlatformError?
-@methods send, open, scale, resumed, window_event, device_event, exiting, about_to_wait
+@methods send, open, poll_gamepads, scale, resumed, window_event, device_event, exiting, about_to_wait
 @implements [ApplicationHandler]
 @source_file crates/concordia-platform/src/window.rs
-@source_line 204
+@source_line 209
 
 ---
 
@@ -325,7 +388,7 @@
 @sig (mut self, event_loop: ActiveEventLoop, event: WindowEvent) -> None
 @calls [WindowApp.event, WindowApp.cursor, cursor_to_winit]
 @source_file crates/concordia-platform/src/window.rs
-@source_line 216
+@source_line 222
 
 ---
 
@@ -333,14 +396,23 @@
 @sig (mut self, event_loop: ActiveEventLoop) -> WindowEvent ! PlatformError
 @calls [native_view]
 @source_file crates/concordia-platform/src/window.rs
-@source_line 229
+@source_line 235
+
+---
+
+@fn Runner.poll_gamepads
+@purpose Sends every gamepad event since the last turn
+@sig (mut self, event_loop: ActiveEventLoop) -> None
+@calls [Gamepads.poll, Runner.send]
+@source_file crates/concordia-platform/src/window.rs
+@source_line 263
 
 ---
 
 @fn Runner.scale
 @sig (self) -> f64
 @source_file crates/concordia-platform/src/window.rs
-@source_line 256
+@source_line 269
 
 ---
 
@@ -349,7 +421,7 @@
 @calls [Runner.open, Runner.send]
 @trait_impl ApplicationHandler
 @source_file crates/concordia-platform/src/window.rs
-@source_line 262
+@source_line 275
 
 ---
 
@@ -358,7 +430,7 @@
 @calls [convert, Runner.scale, Runner.send, typed]
 @trait_impl ApplicationHandler
 @source_file crates/concordia-platform/src/window.rs
-@source_line 275
+@source_line 288
 
 ---
 
@@ -367,7 +439,7 @@
 @calls [Runner.send]
 @trait_impl ApplicationHandler
 @source_file crates/concordia-platform/src/window.rs
-@source_line 296
+@source_line 309
 
 ---
 
@@ -376,15 +448,16 @@
 @calls [WindowApp.event]
 @trait_impl ApplicationHandler
 @source_file crates/concordia-platform/src/window.rs
-@source_line 306
+@source_line 319
 
 ---
 
 @fn Runner.about_to_wait
 @sig (mut self, event_loop: ActiveEventLoop) -> None
+@calls [Runner.poll_gamepads, Gamepads.available]
 @trait_impl ApplicationHandler
 @source_file crates/concordia-platform/src/window.rs
-@source_line 312
+@source_line 325
 
 ---
 
@@ -396,7 +469,7 @@
   fn cursor(self) -> CursorIcon
 @implementors [Viewer]
 @source_file crates/concordia-platform/src/window.rs
-@source_line 159
+@source_line 160
 
 ---
 
@@ -404,7 +477,7 @@
 @purpose Handles one event
 @sig (mut self, event: WindowEvent) -> Flow
 @source_file crates/concordia-platform/src/window.rs
-@source_line 161
+@source_line 162
 
 ---
 
@@ -412,7 +485,7 @@
 @purpose The cursor to show (asked after every event)
 @sig (self) -> CursorIcon
 @source_file crates/concordia-platform/src/window.rs
-@source_line 164
+@source_line 165
 
 ---
 
@@ -421,6 +494,81 @@
 @sig (icon: CursorIcon) -> CursorIcon
 @source_file crates/concordia-platform/src/cursor.rs
 @source_line 16
+
+---
+
+@fn log_hot_plug
+@sig (gamepad: u32, event: EventType) -> None
+@source_file crates/concordia-platform/src/gamepad.rs
+@source_line 63
+
+---
+
+@fn gamepad_input
+@purpose A gilrs event as an engine event (`None` for events bindings don't read)
+@sig (gamepad: u32, event: EventType) -> InputEvent?
+@calls [button_input, trigger_input, axis_input]
+@source_file crates/concordia-platform/src/gamepad.rs
+@source_line 76
+
+---
+
+@fn button_input
+@purpose A digital button press or release (analog triggers are read as axes instead)
+@sig (gamepad: u32, button: Button, pressed: bool) -> InputEvent?
+@calls [gamepad_button_from_gilrs]
+@source_file crates/concordia-platform/src/gamepad.rs
+@source_line 88
+
+---
+
+@fn trigger_input
+@purpose An analog trigger's new value (0..1) as a trigger axis; other buttons give `None`
+@sig (gamepad: u32, button: Button, value: f32) -> InputEvent?
+@calls [trigger_from_gilrs, clamp_to]
+@source_file crates/concordia-platform/src/gamepad.rs
+@source_line 97
+
+---
+
+@fn axis_input
+@purpose A stick axis's new value (-1..1, up positive)
+@sig (gamepad: u32, axis: Axis, value: f32) -> InputEvent?
+@calls [gamepad_axis_from_gilrs, clamp_to]
+@source_file crates/concordia-platform/src/gamepad.rs
+@source_line 106
+
+---
+
+@fn clamp_to
+@purpose `value` within `min..=1` (NaN reads as rest)
+@sig (value: f32, min: f32) -> f32
+@source_file crates/concordia-platform/src/gamepad.rs
+@source_line 115
+
+---
+
+@fn gamepad_button_from_gilrs
+@purpose A gilrs digital button on the standard layout (analog triggers are axes; see [`trigger_from_gilrs`])
+@sig (button: Button) -> GamepadButton?
+@source_file crates/concordia-platform/src/gamepad.rs
+@source_line 124
+
+---
+
+@fn trigger_from_gilrs
+@purpose gilrs's analog trigger buttons as trigger axes
+@sig (button: Button) -> GamepadAxis?
+@source_file crates/concordia-platform/src/gamepad.rs
+@source_line 151
+
+---
+
+@fn gamepad_axis_from_gilrs
+@purpose A gilrs stick axis on the standard layout (gilrs already reports up as positive)
+@sig (axis: Axis) -> GamepadAxis?
+@source_file crates/concordia-platform/src/gamepad.rs
+@source_line 160
 
 ---
 
@@ -519,8 +667,9 @@
 @fn run_window
 @purpose Opens the window and runs the event loop until the app exits; must be called on the main thread
 @sig (desc: WindowDesc, options: RunOptions, app: dyn WindowApp) -> None ! PlatformError
+@calls [Gamepads.new]
 @source_file crates/concordia-platform/src/window.rs
-@source_line 182
+@source_line 186
 
 ---
 
@@ -528,7 +677,7 @@
 @sig (window: Window) -> NativeView?
 @calls [NativeView.from_raw]
 @source_file crates/concordia-platform/src/window.rs
-@source_line 329
+@source_line 344
 
 ---
 
@@ -536,7 +685,7 @@
 @sig (event: WindowEvent, scale: f64) -> WindowEvent?
 @calls [input]
 @source_file crates/concordia-platform/src/window.rs
-@source_line 337
+@source_line 352
 
 ---
 
@@ -545,7 +694,7 @@
 @sig (event: WindowEvent, mods: Modifiers) -> TextInput?
 @calls [key_from_winit, text_from_key, insert]
 @source_file crates/concordia-platform/src/window.rs
-@source_line 354
+@source_line 369
 
 ---
 
@@ -553,4 +702,4 @@
 @sig (event: WindowEvent, scale: f64) -> InputEvent?
 @calls [key_from_winit, mouse_button_from_winit, scroll_from_winit]
 @source_file crates/concordia-platform/src/window.rs
-@source_line 372
+@source_line 387

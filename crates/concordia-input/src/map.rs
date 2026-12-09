@@ -8,6 +8,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::device::{KeyCode, Modifier, MouseButton};
 use crate::error::InputError;
+use crate::gamepad::{
+    AxisSide, GamepadAxis, GamepadButton, GamepadStick, default_dead_zone, is_valid_dead_zone,
+};
 
 /// What an action produces.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
@@ -64,13 +67,47 @@ pub enum Binding {
     PointerRay,
     /// The viewport's size in logical pixels (Axis2d; zero until the first `Viewport` event).
     Viewport,
+    /// A button on any gamepad (Button: pressed; Axis1d: +1).
+    GamepadButton(GamepadButton),
+    /// A gamepad axis, or one side of it, after an axial dead zone (Button: pushed past the dead
+    /// zone; Axis1d: the value, rescaled to 0..1 beyond the dead zone).
+    GamepadAxis {
+        /// The axis.
+        axis: GamepadAxis,
+        /// The part of the axis read (`Positive` and `Negative` read 0..1).
+        side: AxisSide,
+        /// Values up to this magnitude read 0 (0..1; default 0.2).
+        #[serde(default = "default_dead_zone")]
+        dead_zone: f32,
+    },
+    /// A thumbstick after a radial dead zone (Axis2d; up and right positive).
+    GamepadStick {
+        /// The stick.
+        stick: GamepadStick,
+        /// Deflections up to this length read zero (0..1; default 0.2).
+        #[serde(default = "default_dead_zone")]
+        dead_zone: f32,
+    },
 }
 
 impl Binding {
+    /// The binding's dead zone, if it reads an analog gamepad input.
+    pub fn dead_zone(&self) -> Option<f32> {
+        match self {
+            Self::GamepadAxis { dead_zone, .. } | Self::GamepadStick { dead_zone, .. } => {
+                Some(*dead_zone)
+            }
+            _ => None,
+        }
+    }
+
     fn fits(&self, kind: ActionKind) -> bool {
         use ActionKind::{Axis1d, Axis2d, Button};
         match self {
-            Self::Key(_) => matches!(kind, Button | Axis1d),
+            Self::Key(_) | Self::GamepadButton(_) | Self::GamepadAxis { .. } => {
+                matches!(kind, Button | Axis1d)
+            }
+            Self::GamepadStick { .. } => kind == Axis2d,
             Self::MouseButton(_) | Self::Chord { .. } => kind == Button,
             Self::KeyAxis { .. } => kind == Axis1d,
             Self::KeyAxis2d { .. } | Self::PointerPosition | Self::MouseDelta | Self::Viewport => {
@@ -126,7 +163,7 @@ impl InputMap {
         write_document(self).map_err(|e| InputError::Parse(e.to_string()))
     }
 
-    /// Checks action names and that every binding fits its action's kind.
+    /// Checks action names, that every binding fits its action's kind, and dead zones (0..1).
     pub fn validate(&self) -> Result<(), InputError> {
         for (name, def) in &self.actions {
             validate_name(name)?;
@@ -137,6 +174,7 @@ impl InputMap {
                     binding: format!("{bad:?}"),
                 });
             }
+            validate_dead_zones(name, def)?;
         }
         Ok(())
     }
@@ -238,6 +276,21 @@ impl InputMap {
     /// An action by name.
     pub fn action(&self, name: &str) -> Option<&ActionDef> {
         self.actions.get(name)
+    }
+}
+
+fn validate_dead_zones(action: &str, def: &ActionDef) -> Result<(), InputError> {
+    let bad = def
+        .bindings
+        .iter()
+        .filter_map(Binding::dead_zone)
+        .find(|dz| !is_valid_dead_zone(*dz));
+    match bad {
+        Some(dead_zone) => Err(InputError::DeadZone {
+            action: action.to_owned(),
+            dead_zone,
+        }),
+        None => Ok(()),
     }
 }
 

@@ -1,7 +1,9 @@
 //! `project.godot` settings (M5 5.4b): the input map, autoloads, display stretch, layer names
 //! and the physics tick.
 
-use concordia_input::{Binding, InputMap, KeyCode, Modifier, MouseButton};
+use concordia_input::{
+    AxisSide, Binding, GamepadAxis, GamepadButton, InputMap, KeyCode, Modifier, MouseButton,
+};
 use concordia_interchange::testing::assert_no_silent_drop;
 use concordia_interchange::*;
 
@@ -122,7 +124,16 @@ fn project_godot_input_map_maps_to_engine_bindings() {
     let map = InputMap::parse(text).unwrap();
     assert_eq!(
         map.actions["move_forward"].bindings,
-        [Binding::Key(KeyCode::W), Binding::Key(KeyCode::ArrowUp)]
+        [
+            Binding::Key(KeyCode::W),
+            Binding::Key(KeyCode::ArrowUp),
+            Binding::GamepadAxis {
+                axis: GamepadAxis::LeftY,
+                side: AxisSide::Positive,
+                dead_zone: 0.2
+            }
+        ],
+        "Godot's left stick up (axis 1, -1) is the engine's +y; the action's deadzone carries over"
     );
     assert_eq!(
         map.actions["quick_save"].bindings,
@@ -133,15 +144,19 @@ fn project_godot_input_map_maps_to_engine_bindings() {
     );
     assert_eq!(
         map.actions["attack"].bindings,
-        [Binding::MouseButton(MouseButton::Left)]
+        [
+            Binding::MouseButton(MouseButton::Left),
+            Binding::GamepadButton(GamepadButton::West)
+        ],
+        "JOY_BUTTON_X (2) is the west face button"
     );
-    let gamepad = plan
+    let dropped: Vec<_> = plan
         .report
         .entries
         .iter()
-        .filter(|e| e.feature == "gamepad")
-        .count();
-    assert_eq!(gamepad, 2, "joypad events are reported, not kept");
+        .filter(|e| e.severity == Severity::Dropped && e.feature.starts_with("gamepad"))
+        .collect();
+    assert!(dropped.is_empty(), "joypad bindings are kept: {dropped:?}");
 }
 
 #[test]

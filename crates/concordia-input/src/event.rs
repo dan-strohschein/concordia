@@ -5,6 +5,7 @@ use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
 use crate::device::{KeyCode, MouseButton};
+use crate::gamepad::{GamepadAxis, GamepadButton};
 use crate::text::TextInput;
 use crate::value::ActionValue;
 
@@ -60,6 +61,30 @@ pub enum InputEvent {
         width: f32,
         /// Height in logical pixels.
         height: f32,
+    },
+    /// A gamepad button changed.
+    GamepadButton {
+        /// Which gamepad (stable while it stays connected).
+        gamepad: u32,
+        /// The button.
+        button: GamepadButton,
+        /// Down (true) or up.
+        pressed: bool,
+    },
+    /// A gamepad axis moved (sticks -1..1, up and right positive; triggers 0..1); it holds until
+    /// the next.
+    GamepadAxis {
+        /// Which gamepad.
+        gamepad: u32,
+        /// The axis.
+        axis: GamepadAxis,
+        /// The new raw value (dead zones apply when bindings read it).
+        value: f32,
+    },
+    /// A gamepad was unplugged: its buttons release and its axes return to rest.
+    GamepadDisconnected {
+        /// Which gamepad.
+        gamepad: u32,
     },
     /// Typed text or an editing command (text fields).
     Text(TextInput),

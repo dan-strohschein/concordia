@@ -170,7 +170,7 @@ Preview the report without importing with `import.licenses {"format": "godot", "
 - Rigid body damping follows Godot's damp mode: added to the project default (`DAMP_MODE_COMBINE`) or replacing it.
 
 **Gaps** (reported, never silent; values kept in provenance):
-- Gamepad bindings are dropped: the engine has no gamepad input yet.
+- Gamepad bindings beyond the standard layout (paddles, touchpad, misc buttons) are `Dropped`. Joypad buttons and axes on it import as `GamepadButton` and `GamepadAxis` bindings, with the action's `deadzone` as their dead zone.
 - `BaseMaterial3D` detail, rim, anisotropy, subsurface, refraction and heightmap are `Dropped`. Custom shaders are a stand-in (`NeedsAgent`): there is no gdshader translator.
 - Binary `.res` resources aren't read.
 - `WorldBoundaryShape3D` becomes a 2 km box and `SeparationRayShape3D` a small capsule, without the plane's normal or the ray's direction.

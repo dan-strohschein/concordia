@@ -8,8 +8,10 @@ mod consumed;
 mod device;
 mod error;
 mod event;
+mod gamepad;
 mod map;
 mod module;
+mod pads;
 mod pointer;
 mod sampler;
 mod text;
@@ -20,6 +22,10 @@ pub use consumed::ConsumedActions;
 pub use device::{KeyCode, Modifier, MouseButton};
 pub use error::InputError;
 pub use event::InputEvent;
+pub use gamepad::{
+    AxisSide, DEFAULT_DEAD_ZONE, GamepadAxis, GamepadButton, GamepadStick, apply_dead_zone,
+    apply_radial_dead_zone, is_valid_dead_zone,
+};
 pub use map::{ActionDef, ActionKind, Binding, InputMap};
 pub use module::{InjectedEvent, InputInject, InputInjectParams, InputInjectResult, InputModule};
 pub use pointer::pointer_ray;

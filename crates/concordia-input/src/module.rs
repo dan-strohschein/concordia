@@ -88,7 +88,7 @@ fn sample_input(world: &mut World, ctx: &SystemCtx<'_>) {
     world.insert_resource(typed);
 }
 
-/// Queue input for the play world (keys, mouse, pointer, scroll, or action values) at a tick; creates a paused play world if none exists. Never changes the scene.
+/// Queue input for the play world (keys, mouse, pointer, scroll, gamepad buttons and axes, or action values) at a tick; creates a paused play world if none exists. Never changes the scene.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 pub struct InputInject;
 

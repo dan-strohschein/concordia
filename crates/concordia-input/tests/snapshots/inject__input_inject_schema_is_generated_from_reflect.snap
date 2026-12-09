@@ -155,6 +155,104 @@ expression: params_schema(method)
       "title": "EditKey",
       "x-concordia-type": "EditKey"
     },
+    "GamepadAxis": {
+      "description": "A gamepad axis on the standard layout: sticks are -1..1 with up and right positive, triggers\n0..1.",
+      "oneOf": [
+        {
+          "const": "LeftX",
+          "description": "Left stick, right is +1."
+        },
+        {
+          "const": "LeftY",
+          "description": "Left stick, up is +1."
+        },
+        {
+          "const": "RightX",
+          "description": "Right stick, right is +1."
+        },
+        {
+          "const": "RightY",
+          "description": "Right stick, up is +1."
+        },
+        {
+          "const": "LeftTrigger",
+          "description": "Left trigger, released 0 to pulled 1."
+        },
+        {
+          "const": "RightTrigger",
+          "description": "Right trigger, released 0 to pulled 1."
+        }
+      ],
+      "title": "GamepadAxis",
+      "x-concordia-type": "GamepadAxis"
+    },
+    "GamepadButton": {
+      "description": "A gamepad button on the standard layout, named by position (south is Xbox A, PlayStation cross).",
+      "oneOf": [
+        {
+          "const": "South",
+          "description": "Bottom face button."
+        },
+        {
+          "const": "East",
+          "description": "Right face button."
+        },
+        {
+          "const": "West",
+          "description": "Left face button."
+        },
+        {
+          "const": "North",
+          "description": "Top face button."
+        },
+        {
+          "const": "LeftShoulder",
+          "description": "Left bumper."
+        },
+        {
+          "const": "RightShoulder",
+          "description": "Right bumper."
+        },
+        {
+          "const": "LeftStick",
+          "description": "Left stick pressed in."
+        },
+        {
+          "const": "RightStick",
+          "description": "Right stick pressed in."
+        },
+        {
+          "const": "DPadUp",
+          "description": "D-pad up."
+        },
+        {
+          "const": "DPadDown",
+          "description": "D-pad down."
+        },
+        {
+          "const": "DPadLeft",
+          "description": "D-pad left."
+        },
+        {
+          "const": "DPadRight",
+          "description": "D-pad right."
+        },
+        {
+          "const": "Start",
+          "description": "Start / Options / Menu."
+        },
+        {
+          "const": "Select",
+          "description": "Select / Back / Share / View."
+        },
+        {
+          "const": "Guide",
+          "description": "Guide / Home / PS."
+        }
+      ],
+      "title": "GamepadButton",
+      "x-concordia-type": "GamepadButton"
+    },
     "InjectedEvent": {
       "additionalProperties": false,
       "description": "One event and the tick it applies at.",
@@ -392,6 +490,101 @@ expression: params_schema(method)
           },
           "required": [
             "Viewport"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A gamepad button changed.",
+          "properties": {
+            "GamepadButton": {
+              "additionalProperties": false,
+              "properties": {
+                "button": {
+                  "$ref": "#/$defs/GamepadButton",
+                  "description": "The button."
+                },
+                "gamepad": {
+                  "description": "Which gamepad (stable while it stays connected).",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "pressed": {
+                  "description": "Down (true) or up.",
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "gamepad",
+                "button",
+                "pressed"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "GamepadButton"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A gamepad axis moved (sticks -1..1, up and right positive; triggers 0..1); it holds until\nthe next.",
+          "properties": {
+            "GamepadAxis": {
+              "additionalProperties": false,
+              "properties": {
+                "axis": {
+                  "$ref": "#/$defs/GamepadAxis",
+                  "description": "The axis."
+                },
+                "gamepad": {
+                  "description": "Which gamepad.",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "value": {
+                  "description": "The new raw value (dead zones apply when bindings read it).",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "gamepad",
+                "axis",
+                "value"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "GamepadAxis"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A gamepad was unplugged: its buttons release and its axes return to rest.",
+          "properties": {
+            "GamepadDisconnected": {
+              "additionalProperties": false,
+              "properties": {
+                "gamepad": {
+                  "description": "Which gamepad.",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "gamepad"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "GamepadDisconnected"
           ],
           "type": "object"
         },

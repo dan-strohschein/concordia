@@ -7,6 +7,7 @@ OS integration behind engine-owned types: one winit window reporting `WindowEven
 - `run_window(&WindowDesc, RunOptions, &mut dyn WindowApp)`, `WindowApp`, `Flow`, `WindowEvent`, `WindowDesc` (reflected; `[window]` in `concordia.toml`)
 - `FileWatcher` (`new(root, debounce, ignores)`, `recv_timeout`, `try_iter`), `FileChanged`, `ChangeKind`, `FileWatcher::DEFAULT_IGNORES`
 - `key_from_winit`, `mouse_button_from_winit`, `scroll_from_winit` (`SCROLL_LINE_PX`)
+- `Gamepads` (gilrs; `new`, `available`, `poll`), `gamepad_input`, `button_input`, `trigger_input`, `axis_input`, `gamepad_button_from_gilrs`, `gamepad_axis_from_gilrs`; `GAMEPAD_POLL` (M21 21.7)
 - `RunOptions { exit_after, stop }`: a timer, or a flag another thread sets (polled every `STOP_POLL`)
 - `NativeView::{AppKit, Xlib, Xcb, Wayland}` and `NativeView::from_raw(window, display)` (M4 4.1v(b)): what `WindowEvent::Opened` carries for attaching a GPU surface
 
@@ -15,6 +16,8 @@ OS integration behind engine-owned types: one winit window reporting `WindowEven
 - winit types never leave this crate's API (except the conversion helpers).
 - File changes are judged by modification time and size, not OS event kinds, so each OS gives the same result and replayed or spurious events produce nothing. Ignore globs like `target/**` also cover the directory itself.
 - Key repeats are dropped; pointer positions are logical pixels.
+- Gamepads (21.7): `run_window` opens gilrs (without its default filters, so its dead zone never stacks on the bindings') and polls it each loop turn, waking every `GAMEPAD_POLL` (4 ms) while a backend is open. Events arrive as `WindowEvent::Input` with gilrs's gamepad id; analog triggers (`LeftTrigger2`/`RightTrigger2`) become trigger axes, bumpers are shoulders, hat d-pads become d-pad buttons; values are clamped into the layout's range (NaN rests). A disconnect sends `GamepadDisconnected`; connects only log. No backend (unsupported platform, no permissions) logs one warning and reports nothing; headless runs never open it.
+- Building on Linux needs `libudev-dev` (through `pkg-config`) for gilrs's `libudev-sys`; CI installs it beside `libasound2-dev`.
 - `WindowEvent::Closing` is sent once, from winit's `exiting`, while the window still exists, on every exit path (close, `Flow::Exit`, the timer, the stop flag): apps release surfaces then, since an X11 or Wayland window dies with the event loop.
 - `Scroll` is always in lines: a trackpad's pixels are divided by `SCROLL_LINE_PX` (20 logical px), so `ui_scroll` means the same from a wheel or a trackpad and replays are unchanged.
 
@@ -29,10 +32,10 @@ OS integration behind engine-owned types: one winit window reporting `WindowEven
 - Don't trust `notify` event kinds for create/modify/remove decisions.
 
 ## References
-- winit 0.30 `ApplicationHandler` documentation; notify / notify-debouncer-full documentation.
+- winit 0.30 `ApplicationHandler` documentation; notify / notify-debouncer-full documentation; gilrs 0.11 documentation (MIT/Apache-2.0).
 
 ## Status
-M1 phase 1.1. M2 phase 2.7b.2: `CursorIcon` (`cursor_to_winit`) and `WindowApp::cursor`, which the runner applies after every event; `PageUp`, `PageDown`, `Home` and `End` map to engine keys. M2 phase 2.7b.3: key presses also become typed text (`text_from_key`, `Modifiers`, `insert`): editing keys and Ctrl/Cmd shortcuts are `Edit` commands (repeats kept), other keys insert the OS's text; the runner tracks modifiers. M3 phase 3.0b: trackpad pixels arrive as lines (`scroll_from_winit`, `tests/scroll.rs`); `RunOptions::stop` lets the latency bench close the window when it is done. M4 4.1v(b): `NativeView` becomes an enum with Xlib, XCB and Wayland handles (`tests/window.rs`); `WindowEvent::Closing`.
+M1 phase 1.1. M2 phase 2.7b.2: `CursorIcon` (`cursor_to_winit`) and `WindowApp::cursor`, which the runner applies after every event; `PageUp`, `PageDown`, `Home` and `End` map to engine keys. M2 phase 2.7b.3: key presses also become typed text (`text_from_key`, `Modifiers`, `insert`): editing keys and Ctrl/Cmd shortcuts are `Edit` commands (repeats kept), other keys insert the OS's text; the runner tracks modifiers. M3 phase 3.0b: trackpad pixels arrive as lines (`scroll_from_winit`, `tests/scroll.rs`); `RunOptions::stop` lets the latency bench close the window when it is done. M4 4.1v(b): `NativeView` becomes an enum with Xlib, XCB and Wayland handles (`tests/window.rs`); `WindowEvent::Closing`. M21 21.7: gamepads through gilrs (`gamepad.rs`, `tests/gamepad.rs`).
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

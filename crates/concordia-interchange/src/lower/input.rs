@@ -1,9 +1,13 @@
 //! Input actions to the engine's input map (`<dest>/project.input.ron`): every action a button
-//! with the same name, keys and mouse buttons as bindings; what the engine can't read is reported.
+//! with the same name, keys, mouse buttons and gamepad inputs as bindings; what the engine can't
+//! read is reported.
 
 use std::collections::BTreeMap;
 
-use concordia_input::{ActionDef, ActionKind, Binding, InputMap, KeyCode, Modifier, MouseButton};
+use concordia_input::{
+    ActionDef, ActionKind, AxisSide, Binding, DEFAULT_DEAD_ZONE, GamepadAxis, GamepadButton,
+    InputMap, KeyCode, Modifier, MouseButton, is_valid_dead_zone,
+};
 
 use super::ctx::{Ctx, entry, source};
 use super::{PlannedContent, PlannedFile};
@@ -22,10 +26,11 @@ pub(crate) fn input_map(
     let mut map = InputMap::default();
     for action in &doc.input {
         let name = action_name(action, ctx);
+        let dead_zone = dead_zone(action, ctx);
         let bindings = action
             .bindings
             .iter()
-            .filter_map(|b| binding(&action.name, b, ctx))
+            .filter_map(|b| binding(&action.name, b, dead_zone, ctx))
             .collect();
         map.actions.insert(
             name,
@@ -89,7 +94,28 @@ fn action_name(action: &IxInputAction, ctx: &mut Ctx<'_>) -> String {
     name
 }
 
-fn binding(action: &str, b: &IxInputBinding, ctx: &mut Ctx<'_>) -> Option<Binding> {
+/// The action's dead zone for its gamepad axes: its own when usable, else the engine's default.
+fn dead_zone(action: &IxInputAction, ctx: &mut Ctx<'_>) -> f32 {
+    let Some(given) = action.deadzone else {
+        return DEFAULT_DEAD_ZONE;
+    };
+    let value = given as f32;
+    if is_valid_dead_zone(value) {
+        return value;
+    }
+    ctx.report(entry(
+        Severity::Approximated,
+        ReportCategory::Document,
+        source("", &action.name, "deadzone"),
+        "gamepad_dead_zone",
+        format!(
+            "dead zones are at least 0 and below 1; {given} became the default {DEFAULT_DEAD_ZONE}"
+        ),
+    ));
+    DEFAULT_DEAD_ZONE
+}
+
+fn binding(action: &str, b: &IxInputBinding, dead_zone: f32, ctx: &mut Ctx<'_>) -> Option<Binding> {
     let dropped = |ctx: &mut Ctx<'_>, feature: &str, message: String| {
         ctx.report(entry(
             Severity::Dropped,
@@ -122,11 +148,65 @@ fn binding(action: &str, b: &IxInputBinding, ctx: &mut Ctx<'_>) -> Option<Bindin
                 format!("{button:?} is the wheel; bind the action to Scroll instead"),
             ),
         },
-        IxInputBinding::GamepadButton { .. } | IxInputBinding::GamepadAxis { .. } => dropped(
-            ctx,
-            "gamepad",
-            format!("the engine has no gamepad input yet; {b:?} is not kept"),
-        ),
+        IxInputBinding::GamepadButton { button } => match gamepad_button(*button) {
+            Some(b) => Some(Binding::GamepadButton(b)),
+            None => dropped(
+                ctx,
+                "gamepad_button",
+                format!("gamepad button {button} (paddle, touchpad or misc) has no engine button"),
+            ),
+        },
+        IxInputBinding::GamepadAxis { axis, direction } => match gamepad_axis(*axis) {
+            Some(a) => Some(Binding::GamepadAxis {
+                axis: a,
+                side: axis_side(a, *direction),
+                dead_zone,
+            }),
+            None => dropped(
+                ctx,
+                "gamepad_axis",
+                format!("gamepad axis {axis} has no engine axis"),
+            ),
+        },
+    }
+}
+
+/// An SDL game-controller button index (Godot's `JOY_BUTTON_*`) on the standard layout.
+fn gamepad_button(index: u32) -> Option<GamepadButton> {
+    use GamepadButton::*;
+    const BY_INDEX: [GamepadButton; 15] = [
+        South,
+        East,
+        West,
+        North,
+        Select,
+        Guide,
+        Start,
+        LeftStick,
+        RightStick,
+        LeftShoulder,
+        RightShoulder,
+        DPadUp,
+        DPadDown,
+        DPadLeft,
+        DPadRight,
+    ];
+    BY_INDEX.get(usize::try_from(index).ok()?).copied()
+}
+
+/// An SDL game-controller axis index (Godot's `JOY_AXIS_*`) on the standard layout.
+fn gamepad_axis(index: u32) -> Option<GamepadAxis> {
+    use GamepadAxis::*;
+    const BY_INDEX: [GamepadAxis; 6] = [LeftX, LeftY, RightX, RightY, LeftTrigger, RightTrigger];
+    BY_INDEX.get(usize::try_from(index).ok()?).copied()
+}
+
+/// The side a Godot axis direction reads; SDL's y axes point down, the engine's up.
+fn axis_side(axis: GamepadAxis, direction: f64) -> AxisSide {
+    let flipped = matches!(axis, GamepadAxis::LeftY | GamepadAxis::RightY);
+    match (direction < 0.0) != flipped {
+        true => AxisSide::Negative,
+        false => AxisSide::Positive,
     }
 }
 
