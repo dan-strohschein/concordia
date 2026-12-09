@@ -1,4 +1,4 @@
-// The material editor's settings (ADR-0385): the surface (alpha, sides, unlit), then the chosen
+// The material editor's settings (ADR-0385): the surface (alpha, culling, depth, unlit), then the chosen
 // layer's fields in sections, every control live on the preview while it moves.
 import type { Field, Widget } from "../inspector/widgets";
 import { LiveRow } from "./LiveField";
@@ -18,11 +18,11 @@ interface Props {
   actions?: React.ReactNode;
 }
 
-const SURFACE = ["alpha_mode", "double_sided", "unlit"];
+const SURFACE = ["alpha_mode", "cull", "depth_test", "depth_write", "unlit"];
 
 export const fieldsOf = (widget: Widget): Field[] => (widget.kind === "struct" ? widget.fields : []);
 
-/** The material's surface settings (alpha, sides, unlit). */
+/** The material's surface settings (alpha, culling, depth, unlit). */
 export function SurfaceRows({
   material,
   materialWidget,

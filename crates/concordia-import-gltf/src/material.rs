@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 
 use concordia_assets::{
-    AlphaMode, Artifact, AssetError, AssetKind, AssetRef, ImportOutput, Material, Slab, SubIds,
-    TextureUv, UvSet, decode_image, encode,
+    AlphaMode, Artifact, AssetError, AssetKind, AssetRef, FaceCull, ImportOutput, Material, Slab,
+    SubIds, TextureUv, UvSet, decode_image, encode,
 };
 use concordia_import_model::TextureUsage as Usage;
 
@@ -91,7 +91,7 @@ pub(crate) fn materials(
         let Some(index) = m.index() else { continue };
         let material = Material {
             alpha_mode: alpha_mode(&m),
-            double_sided: m.double_sided(),
+            cull: FaceCull::from_double_sided(m.double_sided()),
             unlit: m.unlit(),
             ..Material::from_slab(Slab {
                 emissive_strength: slab(&m, &texture).emissive_strength * emission_scale,
@@ -197,7 +197,7 @@ fn alpha_mode(m: &gltf::Material<'_>) -> AlphaMode {
     match m.alpha_mode() {
         gltf::material::AlphaMode::Opaque => AlphaMode::Opaque,
         gltf::material::AlphaMode::Mask => AlphaMode::Mask {
-            cutoff: m.alpha_cutoff().unwrap_or(0.5),
+            cutoff: m.alpha_cutoff().unwrap_or(0.5).clamp(0.0, 1.0),
         },
         gltf::material::AlphaMode::Blend => AlphaMode::Blend,
     }

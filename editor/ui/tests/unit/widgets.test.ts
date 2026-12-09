@@ -106,7 +106,13 @@ test("struct_variant_enum_maps_to_a_variant_widget_with_each_variants_fields", (
     ["Opaque", undefined],
     ["Mask", "struct"],
     ["Blend", undefined],
+    ["Additive", undefined],
+    ["Premultiplied", undefined],
   ]);
+  // The render state (M21 21.12) reaches the inspector from the schema alone.
+  expect(fields["cull"]).toMatchObject({ kind: "enum", options: ["Back", "Front", "Disabled"] });
+  expect(fields["depth_test"]?.kind).toBe("bool");
+  expect(fields["depth_write"]).toMatchObject({ kind: "enum", options: ["Auto", "On", "Off"] });
 });
 
 test("named_node_map_maps_to_a_map_widget_and_odd_maps_fall_back_to_json", () => {

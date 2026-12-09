@@ -1,0 +1,161 @@
+//! A Godot shader's `render_mode` names, read from its code (comments skipped), and the material
+//! state they and `BaseMaterial3D`'s blend, cull and depth properties set (M21 21.12).
+
+use concordia_assets::{DepthWrite, FaceCull};
+use concordia_interchange::{IxAlphaMode, IxPbr};
+
+/// Every name the shader's `render_mode` statements list, in order.
+pub(crate) fn render_modes(code: &str) -> Vec<String> {
+    let code = without_comments(code);
+    let mut modes = Vec::new();
+    let mut rest = code.as_str();
+    while let Some(at) = find_word(rest, "render_mode") {
+        let after = &rest[at + "render_mode".len()..];
+        let (list, tail) = after.split_once(';').unwrap_or((after, ""));
+        modes.extend(
+            list.split(',')
+                .map(str::trim)
+                .filter(|m| !m.is_empty())
+                .map(str::to_owned),
+        );
+        rest = tail;
+    }
+    modes
+}
+
+/// What a render mode does to the material, or why it can't.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Applied {
+    /// Set on the material (or already its default).
+    Mapped,
+    /// Not a blend, cull, depth or shading mode this maps; the shader's translation handles it.
+    Other,
+    /// A blend the engine has no mode for (subtract, multiply): left as the transparency says.
+    Unsupported,
+}
+
+/// Applies one render mode name to `pbr`.
+pub(crate) fn apply(mode: &str, pbr: &mut IxPbr) -> Applied {
+    match mode {
+        "blend_mix" | "cull_back" => {}
+        "blend_add" => pbr.alpha_mode = IxAlphaMode::Additive,
+        "blend_premul_alpha" => pbr.alpha_mode = IxAlphaMode::Premultiplied,
+        "blend_sub" | "blend_mul" => return Applied::Unsupported,
+        "cull_front" => pbr.cull = Some(FaceCull::Front),
+        "cull_disabled" => pbr.double_sided = true,
+        "depth_draw_opaque" => pbr.depth_write = DepthWrite::Auto,
+        "depth_draw_always" => pbr.depth_write = DepthWrite::On,
+        "depth_draw_never" => pbr.depth_write = DepthWrite::Off,
+        "depth_test_disabled" => pbr.depth_test = false,
+        "unshaded" => pbr.unlit = true,
+        _ => return Applied::Other,
+    }
+    Applied::Mapped
+}
+
+/// `BaseMaterial3D.blend_mode`'s render mode (mix is the default: none).
+pub(crate) fn blend_mode(value: i64) -> Option<&'static str> {
+    match value {
+        1 => Some("blend_add"),
+        2 => Some("blend_sub"),
+        3 => Some("blend_mul"),
+        4 => Some("blend_premul_alpha"),
+        _ => None,
+    }
+}
+
+/// `BaseMaterial3D.cull_mode`'s render mode (back is the default: none).
+pub(crate) fn cull_mode(value: i64) -> Option<&'static str> {
+    match value {
+        1 => Some("cull_front"),
+        2 => Some("cull_disabled"),
+        _ => None,
+    }
+}
+
+/// `BaseMaterial3D.depth_draw_mode`'s render mode (opaque only is the default: none).
+pub(crate) fn depth_draw_mode(value: i64) -> Option<&'static str> {
+    match value {
+        1 => Some("depth_draw_always"),
+        2 => Some("depth_draw_never"),
+        _ => None,
+    }
+}
+
+/// `code` with its `//` and `/* */` comments blanked.
+fn without_comments(code: &str) -> String {
+    let mut out = String::with_capacity(code.len());
+    let mut rest = code;
+    loop {
+        let line = rest.find("//");
+        let block = rest.find("/*");
+        let (at, end) = match (line, block) {
+            (Some(l), Some(b)) if b < l => (b, rest[b..].find("*/").map(|e| b + e + 2)),
+            (Some(l), _) => (l, rest[l..].find('\n').map(|e| l + e)),
+            (None, Some(b)) => (b, rest[b..].find("*/").map(|e| b + e + 2)),
+            (None, None) => break,
+        };
+        out.push_str(&rest[..at]);
+        out.push(' ');
+        match end {
+            Some(end) => rest = &rest[end..],
+            None => return out,
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Where `word` starts in `text` as a whole identifier.
+fn find_word(text: &str, word: &str) -> Option<usize> {
+    let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    text.match_indices(word).map(|(i, _)| i).find(|&i| {
+        let before = text[..i].chars().next_back().is_none_or(|c| !ident(c));
+        let after = text[i + word.len()..]
+            .chars()
+            .next()
+            .is_none_or(|c| !ident(c));
+        before && after
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn modes_are_listed_past_comments() {
+        let code = "shader_type spatial;\n// render_mode blend_sub;\n/* render_mode cull_front; */\n\
+                    render_mode blend_add, cull_disabled ,unshaded;\nvoid fragment() {}";
+        assert_eq!(
+            render_modes(code),
+            ["blend_add", "cull_disabled", "unshaded"]
+        );
+    }
+
+    #[test]
+    fn identifiers_containing_the_keyword_are_not_statements() {
+        assert!(render_modes("uniform float my_render_mode_x; void f() {}").is_empty());
+    }
+
+    #[test]
+    fn modes_set_the_state() {
+        let mut pbr = IxPbr::default();
+        for mode in [
+            "blend_add",
+            "cull_front",
+            "depth_draw_never",
+            "depth_test_disabled",
+        ] {
+            assert_eq!(apply(mode, &mut pbr), Applied::Mapped, "{mode}");
+        }
+        assert_eq!(pbr.alpha_mode, IxAlphaMode::Additive);
+        assert_eq!(pbr.cull, Some(FaceCull::Front));
+        assert_eq!(pbr.depth_write, DepthWrite::Off);
+        assert!(!pbr.depth_test);
+        assert_eq!(apply("blend_premul_alpha", &mut pbr), Applied::Mapped);
+        assert_eq!(pbr.alpha_mode, IxAlphaMode::Premultiplied);
+        assert_eq!(apply("blend_mul", &mut pbr), Applied::Unsupported);
+        assert_eq!(apply("specular_toon", &mut pbr), Applied::Other);
+    }
+}

@@ -4,8 +4,8 @@
 use std::collections::BTreeMap;
 
 use concordia_assets::{
-    AlphaMode, AssetRef, Material, MaterialNode, NormalBlend, ProjectionSpace, Slab, Triplanar,
-    write_material,
+    AlphaMode, AssetRef, FaceCull, Material, MaterialNode, NormalBlend, ProjectionSpace, Slab,
+    Triplanar, write_material,
 };
 use concordia_core::id::AssetId;
 use concordia_import_model::TextureUsage;
@@ -207,7 +207,11 @@ fn substrate(id: &str, pbr: &IxPbr, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) 
         nodes,
         root,
         alpha_mode,
-        double_sided: pbr.double_sided,
+        cull: pbr
+            .cull
+            .unwrap_or(FaceCull::from_double_sided(pbr.double_sided)),
+        depth_test: pbr.depth_test,
+        depth_write: pbr.depth_write,
         unlit: pbr.unlit,
         shader: None,
     }
@@ -328,6 +332,8 @@ fn alpha(id: &str, mode: IxAlphaMode, ctx: &mut Ctx<'_>) -> AlphaMode {
     match mode {
         IxAlphaMode::Opaque => AlphaMode::Opaque,
         IxAlphaMode::Blend => AlphaMode::Blend,
+        IxAlphaMode::Additive => AlphaMode::Additive,
+        IxAlphaMode::Premultiplied => AlphaMode::Premultiplied,
         IxAlphaMode::Mask { cutoff } => AlphaMode::Mask {
             cutoff: ctx.clamp(
                 ReportCategory::Material,

@@ -52,9 +52,9 @@ pub use builtin::{Builtin, BuiltinAsset};
 pub use cloth::{ClothBinding, ClothRenderer};
 pub use cube::{CubeError, parse_cube};
 pub use data::{
-    AlphaMode, CameraData, Channel, ChannelPath, ClipData, ClipEvent, Interpolation, LightData,
-    MeshData, MeshRenderer, Mobility, NotifyLayout, PieceRenderer, SkinData, Skinned, TextureData,
-    TextureFormat, validate_events,
+    AlphaMode, CameraData, Channel, ChannelPath, ClipData, ClipEvent, DepthWrite, FaceCull,
+    Interpolation, LightData, MeshData, MeshRenderer, Mobility, NotifyLayout, PieceRenderer,
+    SkinData, Skinned, TextureData, TextureFormat, validate_events,
 };
 pub use data_doc::{
     DATA_DOC_VERSION, DataDoc, DataDocError, DataObject, DataValue, read_data_doc, write_data_doc,

@@ -17,7 +17,8 @@ impl Importer for MaterialImporter {
     fn version(&self) -> u32 {
         // 3 (M5 5.0): texture slots' UV settings and triplanar projection.
         // 4 (M18 18.27a): the shader graph.
-        4
+        // 5 (M21 21.12): additive and premultiplied blending, cull and depth state.
+        5
     }
 
     fn extensions(&self) -> &'static [&'static str] {

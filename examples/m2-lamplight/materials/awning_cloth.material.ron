@@ -1,6 +1,6 @@
 Material(
     alpha_mode: Opaque,
-    double_sided: true,
+    cull: Disabled,
     nodes: {
         "cloth": Horizontal(
             a: "cream",

@@ -1,6 +1,7 @@
 //! What a mapper sees of one node, and what it hands back.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 use concordia_interchange::{
     IxAnimGraph, IxAnimation, IxAsset, IxComponent, IxId, IxMesh, IxRig, IxTrs, ReportCategory,
@@ -18,6 +19,8 @@ use crate::text::{GodotVariant, Property, PropertyList, ResourceRef};
 /// What mappers may consult besides the node: the files its values refer to, the table and
 /// project defaults.
 pub struct MapContext<'a> {
+    /// The project folder, for files read on demand (shader code).
+    pub root: &'a Path,
     /// The files by `SourceId` (`FlatScene::sources`).
     pub sources: &'a [ResPath],
     /// Every parsed scene (model scenes included) and the project's uids.

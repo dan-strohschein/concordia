@@ -1,7 +1,7 @@
 //! Textures and materials: glTF-style metallic-roughness inputs on the wire (D2), lowered to a
 //! Substrate slab.
 
-use concordia_assets::ChannelMap;
+use concordia_assets::{ChannelMap, DepthWrite, FaceCull};
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
@@ -89,6 +89,16 @@ pub struct IxPbr {
     /// Render both faces.
     #[serde(default)]
     pub double_sided: bool,
+    /// Which faces are culled, when the source says more than `double_sided` can (front faces);
+    /// overrides it when given (since 1.10).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cull: Option<FaceCull>,
+    /// Test depth against what is drawn before (since 1.10).
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub depth_test: bool,
+    /// Whether depth is written (since 1.10).
+    #[serde(default, skip_serializing_if = "is_auto")]
+    pub depth_write: DepthWrite,
     /// Ignore lighting.
     #[serde(default)]
     pub unlit: bool,
@@ -113,6 +123,18 @@ fn one() -> f32 {
     1.0
 }
 
+fn yes() -> bool {
+    true
+}
+
+fn is_yes(value: &bool) -> bool {
+    *value
+}
+
+fn is_auto(value: &DepthWrite) -> bool {
+    *value == DepthWrite::Auto
+}
+
 impl Default for IxPbr {
     fn default() -> Self {
         Self {
@@ -132,6 +154,9 @@ impl Default for IxPbr {
             transmission: 0.0,
             alpha_mode: IxAlphaMode::Opaque,
             double_sided: false,
+            cull: None,
+            depth_test: true,
+            depth_write: DepthWrite::Auto,
             unlit: false,
             triplanar: None,
         }
@@ -161,6 +186,10 @@ pub enum IxAlphaMode {
     },
     /// Alpha-blended.
     Blend,
+    /// Added to what is behind, scaled by alpha (since 1.10).
+    Additive,
+    /// Premultiplied-alpha over (since 1.10).
+    Premultiplied,
 }
 
 /// A texture slot: which texture, which UV set, its UV transform and channel repacking.

@@ -65,7 +65,7 @@ fn m1_material_file_reads_as_one_slab() {
     assert_eq!(material.nodes.len(), 1);
     assert_eq!(material.root, SURFACE);
     assert_eq!(material.alpha_mode, AlphaMode::Mask { cutoff: 0.4 });
-    assert!(material.double_sided);
+    assert_eq!(material.cull, concordia_assets::FaceCull::Disabled);
     let s = slab(&material, SURFACE);
     assert_eq!(s.base_color, [0.8, 0.1, 0.1, 0.5]);
     assert_eq!((s.metallic, s.roughness, s.specular), (0.25, 0.7, 0.5));
@@ -119,8 +119,8 @@ fn m1_text_keeps_every_m1_field() {
     let (material, format) = read_material_with_format(&m1).unwrap();
     assert_eq!(format, MaterialFormat::M1);
     assert_eq!(
-        (material.alpha_mode, material.double_sided, material.unlit),
-        (AlphaMode::Blend, true, true)
+        (material.alpha_mode, material.cull, material.unlit),
+        (AlphaMode::Blend, concordia_assets::FaceCull::Disabled, true)
     );
     let s = slab(&material, SURFACE);
     let expected = Slab {

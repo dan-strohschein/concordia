@@ -1,7 +1,7 @@
 {
   "$defs": {
     "AlphaMode": {
-      "description": "How alpha is used.",
+      "description": "How alpha is used: the blend mode (Unreal's Opaque, Masked, Translucent, Additive and\nAlphaComposite).",
       "oneOf": [
         {
           "const": "Opaque",
@@ -16,6 +16,8 @@
               "properties": {
                 "cutoff": {
                   "description": "Cutoff (glTF default 0.5).",
+                  "maximum": 1.0,
+                  "minimum": 0.0,
                   "type": "number"
                 }
               },
@@ -33,10 +35,56 @@
         {
           "const": "Blend",
           "description": "Alpha-blended (sorted back to front)."
+        },
+        {
+          "const": "Additive",
+          "description": "Added to what is behind, scaled by alpha (sorted with `Blend`; casts no shadow)."
+        },
+        {
+          "const": "Premultiplied",
+          "description": "Premultiplied-alpha over: the colour is added as it is, alpha dims what is behind."
         }
       ],
       "title": "AlphaMode",
       "x-concordia-type": "AlphaMode"
+    },
+    "DepthWrite": {
+      "description": "Whether a material writes depth.",
+      "oneOf": [
+        {
+          "const": "Auto",
+          "description": "By the alpha mode: opaque and masked surfaces write, translucent ones don't."
+        },
+        {
+          "const": "On",
+          "description": "Always."
+        },
+        {
+          "const": "Off",
+          "description": "Never."
+        }
+      ],
+      "title": "DepthWrite",
+      "x-concordia-type": "DepthWrite"
+    },
+    "FaceCull": {
+      "description": "Which faces of a material are culled.",
+      "oneOf": [
+        {
+          "const": "Back",
+          "description": "Back faces (counter-clockwise is front)."
+        },
+        {
+          "const": "Front",
+          "description": "Front faces."
+        },
+        {
+          "const": "Disabled",
+          "description": "None: both faces are drawn."
+        }
+      ],
+      "title": "FaceCull",
+      "x-concordia-type": "FaceCull"
     },
     "Fuzz": {
       "additionalProperties": false,
@@ -804,11 +852,19 @@
   "properties": {
     "alpha_mode": {
       "$ref": "#/$defs/AlphaMode",
-      "description": "Alpha handling."
+      "description": "Alpha handling: the blend mode."
     },
-    "double_sided": {
-      "description": "Render both faces.",
+    "cull": {
+      "$ref": "#/$defs/FaceCull",
+      "description": "Which faces are culled (`Disabled` draws both; replaces `double_sided`, still read)."
+    },
+    "depth_test": {
+      "description": "Test depth against what is drawn before (off: drawn over it).",
       "type": "boolean"
+    },
+    "depth_write": {
+      "$ref": "#/$defs/DepthWrite",
+      "description": "Whether it writes depth (`Auto`: as its alpha mode does)."
     },
     "nodes": {
       "additionalProperties": {

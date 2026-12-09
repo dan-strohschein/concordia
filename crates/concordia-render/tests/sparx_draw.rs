@@ -1191,7 +1191,7 @@ fn lit_smoke_under_tinted_glass_takes_its_tint() {
             ..concordia_assets::Slab::default()
         });
         glass.alpha_mode = AlphaMode::Blend;
-        glass.double_sided = true;
+        glass.cull = concordia_assets::FaceCull::Disabled;
         let glass = scene.material("glass", glass);
         scene.mesh(
             "cube",

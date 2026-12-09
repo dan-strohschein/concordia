@@ -63,7 +63,7 @@ pub struct DepthState {
 }
 
 /// Face culling.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum CullMode {
     /// Draw both faces.
     None,
@@ -74,7 +74,7 @@ pub enum CullMode {
 }
 
 /// Color blending.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum BlendMode {
     /// Overwrite.
     Opaque,

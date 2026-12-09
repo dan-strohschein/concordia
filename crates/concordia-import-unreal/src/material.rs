@@ -669,8 +669,12 @@ fn surface(
             traced.get("OpacityMask")
         }
         "BLEND_TRANSLUCENT" | "BLEND_ADDITIVE" | "BLEND_MODULATE" | "BLEND_ALPHA_COMPOSITE" => {
-            pbr.alpha_mode = IxAlphaMode::Blend;
-            if r.blend_mode != "BLEND_TRANSLUCENT" {
+            pbr.alpha_mode = match r.blend_mode.as_str() {
+                "BLEND_ADDITIVE" => IxAlphaMode::Additive,
+                "BLEND_ALPHA_COMPOSITE" => IxAlphaMode::Premultiplied,
+                _ => IxAlphaMode::Blend,
+            };
+            if r.blend_mode == "BLEND_MODULATE" {
                 cx.report.add(
                     Severity::Approximated,
                     C,

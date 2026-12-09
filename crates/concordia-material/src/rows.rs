@@ -23,8 +23,12 @@ pub type Row = [u32; 4];
 pub const FLAG_UNLIT: u32 = 1;
 /// Header flag: alpha-tested.
 pub const FLAG_MASK: u32 = 2;
-/// Header flag: alpha-blended.
+/// Header flag: translucent, blended over what is behind (any translucent alpha mode).
 pub const FLAG_BLEND: u32 = 4;
+/// Header flag: premultiplied, so coverage doesn't scale the shading (with `FLAG_BLEND`).
+pub const FLAG_PREMUL: u32 = 8;
+/// Header flag: additive, so the fog adds no light of its own (with `FLAG_BLEND`).
+pub const FLAG_ADDITIVE: u32 = 16;
 
 /// Op: push a slab.
 pub const OP_SLAB: u32 = 0;
@@ -295,6 +299,8 @@ fn flags(material: &Material) -> (u32, f32) {
             cutoff = c;
         }
         AlphaMode::Blend => flags |= FLAG_BLEND,
+        AlphaMode::Additive => flags |= FLAG_BLEND | FLAG_ADDITIVE,
+        AlphaMode::Premultiplied => flags |= FLAG_BLEND | FLAG_PREMUL,
     }
     (flags, cutoff)
 }

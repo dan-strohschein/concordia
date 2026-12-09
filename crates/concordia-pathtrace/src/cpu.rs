@@ -389,12 +389,13 @@ fn walk(
         let m = &scene.materials[surf.material as usize];
         let sh = Shading::at(scene, m, &surf.at, hit.instance, -ray.dir);
         match meet(m, &sh, rng) {
-            Meet::Through if passes < MAX_PASSES => {
+            Meet::Through(weight) if passes < MAX_PASSES => {
                 passes += 1;
+                beta *= weight;
                 ray.origin = surf.p + ray.dir * offset(surf.p);
                 continue;
             }
-            Meet::Through => {}
+            Meet::Through(_) => {}
             Meet::Surface(weight) => beta *= weight,
         }
         passes = 0;
@@ -447,15 +448,19 @@ fn walk(
 
 /// What a path does at a surface.
 enum Meet {
-    /// Passes through a cut-out (below its cutoff) or a blended surface (by 1 − coverage).
-    Through,
+    /// Passes through a cut-out (below its cutoff) or a translucent surface, its throughput
+    /// scaled by this.
+    Through(f32),
     /// Meets it, its throughput scaled by this.
     Surface(f32),
 }
 
-/// Whether the path passes `m` at a point shaded `sh`. A blended surface is met with probability
-/// alpha, and its shading is premultiplied by alpha, so meeting it weighs 1 / alpha: on average
-/// it shows alpha × the surface, as premultiplied blending draws it (M9 9.8a1).
+/// Whether the path passes `m` at a point shaded `sh`. A translucent surface shows its shading
+/// over `behind` × what is behind it (as the rasterizer blends it), so the path meets it with
+/// probability `q`, weighed 1 / q, and else passes, weighed `behind` / (1 − q). A blended surface
+/// uses q = alpha (its shading is premultiplied, so on average it shows alpha × the surface, M9
+/// 9.8a1); additive (behind 1) and premultiplied (behind 1 − alpha) ones, whose shading isn't
+/// alpha × a surface, use q = 1/2 (M21 21.12).
 fn meet(m: &SceneMaterial, sh: &Shading, rng: &mut SampleStream) -> Meet {
     if m.alpha == AlphaMode::Opaque {
         return Meet::Surface(1.0);
@@ -463,19 +468,29 @@ fn meet(m: &SceneMaterial, sh: &Shading, rng: &mut SampleStream) -> Meet {
     let alpha = sh.program.unlit().alpha;
     match m.alpha {
         AlphaMode::Opaque => Meet::Surface(1.0),
-        AlphaMode::Mask { cutoff } if alpha < cutoff => Meet::Through,
+        AlphaMode::Mask { cutoff } if alpha < cutoff => Meet::Through(1.0),
         AlphaMode::Mask { .. } => Meet::Surface(1.0),
         AlphaMode::Blend => match rng.next_f32() {
-            u if u >= alpha => Meet::Through,
+            u if u >= alpha => Meet::Through(1.0),
             // u < alpha, so alpha > 0.
             _ => Meet::Surface(1.0 / alpha),
         },
+        AlphaMode::Additive => split(1.0, rng),
+        AlphaMode::Premultiplied => split(1.0 - alpha, rng),
+    }
+}
+
+/// An even split between meeting a translucent surface and passing it with `behind` of the light.
+fn split(behind: f32, rng: &mut SampleStream) -> Meet {
+    match rng.next_f32() < 0.5 {
+        true => Meet::Surface(2.0),
+        false => Meet::Through(2.0 * behind),
     }
 }
 
 /// The light a shadow ray carries past a surface it meets, per channel: none past an opaque one or
-/// a cut-out at or above its cutoff, all past one below it, its hue × (1 − alpha) past a blended
-/// one (`blended_transmittance`, M10 10.3).
+/// a cut-out at or above its cutoff, all past one below it or an additive one, its hue ×
+/// (1 − alpha) past a blended or premultiplied one (`blended_transmittance`, M10 10.3).
 fn shadow_through(scene: &Scene, hit: &InstanceHit, view: Vec3) -> Vec3 {
     let inst = &scene.instances[hit.instance as usize];
     let m = &scene.materials[inst.material as usize];
@@ -489,7 +504,10 @@ fn shadow_through(scene: &Scene, hit: &InstanceHit, view: Vec3) -> Vec3 {
     match m.alpha {
         AlphaMode::Opaque => Vec3::ZERO,
         AlphaMode::Mask { cutoff } => Vec3::splat(f32::from(u8::from(shown.alpha < cutoff))),
-        AlphaMode::Blend => concordia_material::blended_transmittance(shown.color, shown.alpha),
+        AlphaMode::Blend | AlphaMode::Premultiplied => {
+            concordia_material::blended_transmittance(shown.color, shown.alpha)
+        }
+        AlphaMode::Additive => Vec3::ONE,
     }
 }
 

@@ -515,7 +515,7 @@ ImportReport(
         ),
     ],
     importer: "unreal",
-    schema_version: "1.9",
+    schema_version: "1.10",
     source: "Unreal 5.4",
     summary: (
         approximated: 16,

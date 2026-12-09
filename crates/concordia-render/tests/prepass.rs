@@ -180,7 +180,7 @@ fn checker_screen(s: &mut Scene, graph: bool) -> concordia_assets::AssetRef {
             }
         }
     };
-    m.double_sided = true;
+    m.cull = concordia_assets::FaceCull::Disabled;
     s.material(
         if graph {
             "graph screen"

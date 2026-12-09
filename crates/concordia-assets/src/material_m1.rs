@@ -71,7 +71,7 @@ impl M1Material {
         };
         Material {
             alpha_mode: self.alpha_mode,
-            double_sided: self.double_sided,
+            cull: crate::data::FaceCull::from_double_sided(self.double_sided),
             unlit: self.unlit,
             ..Material::from_slab(slab)
         }

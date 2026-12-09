@@ -93,7 +93,7 @@ impl Programs {
             return false;
         };
         crate::shadow_layer::CasterKind::of(f.material.alpha_mode)
-            .mask_pass(true)
+            .and_then(|k| k.mask_pass(true))
             .zip(f.shape.as_ref())
             .and_then(|(pass, shape)| shape.pass(pass.drives()))
             .is_some_and(|s| s.per_frame())

@@ -982,7 +982,7 @@ fn cut_out_shadow(r: &mut Renderer, uv: UvSet) -> (u32, u32) {
         &unique("cut"),
         Material {
             alpha_mode: concordia_assets::AlphaMode::Mask { cutoff: 0.5 },
-            double_sided: true,
+            cull: concordia_assets::FaceCull::Disabled,
             ..one(Slab {
                 base_color_texture: Some(map),
                 base_color_uv: set(uv),

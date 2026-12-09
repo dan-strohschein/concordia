@@ -113,6 +113,7 @@ impl IxFormat for GodotFormat {
         let resources = read_resources(source, &files, &mut report);
         let models = self.read_models(source, &files, &mut library, &mut report);
         let ctx = MapContext {
+            root: source,
             sources: &[],
             library: &library,
             models: &models.keys().cloned().collect(),

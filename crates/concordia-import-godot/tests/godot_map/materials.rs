@@ -461,3 +461,101 @@ fn godot_light_baking_off_keeps_uvs() {
     let texel = entry_at(&about, "meshes/lightmap_texel_size").expect("reported");
     assert_eq!(texel.severity, Severity::Dropped);
 }
+
+const GLOW: &str = r#"[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+blend_mode = 1
+cull_mode = 1
+depth_draw_mode = 2
+no_depth_test = true
+"#;
+
+const MUL: &str = r#"[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+transparency = 1
+blend_mode = 3
+"#;
+
+const VEIL: &str = r#"[gd_resource type="ShaderMaterial" format=3]
+
+[sub_resource type="Shader" id="Shader_veil"]
+code = "shader_type spatial;
+// render_mode blend_add;
+render_mode blend_premul_alpha, cull_disabled, depth_draw_always;
+void fragment() { ALPHA = 0.5; }
+"
+
+[resource]
+shader = SubResource("Shader_veil")
+"#;
+
+const SPARK: &str = r#"[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/spark.gdshader" id="1_spark"]
+
+[resource]
+shader = ExtResource("1_spark")
+"#;
+
+/// Blend, cull and depth (M21 21.12): `BaseMaterial3D`'s properties and a shader's render modes
+/// (embedded or in a `.gdshader`) set the material's state; subtract and multiply are reported.
+#[test]
+fn blend_cull_and_depth_map_from_properties_and_render_modes() {
+    let p = project();
+    p.write("materials/glow.tres", GLOW);
+    p.write("materials/mul.tres", MUL);
+    p.write("materials/veil.tres", VEIL);
+    p.write("materials/spark.tres", SPARK);
+    p.write(
+        "shaders/spark.gdshader",
+        "shader_type spatial;\nrender_mode unshaded, blend_add, depth_test_disabled;\n",
+    );
+    let doc = p.read();
+    let glow = material(&doc, "godot:res://materials/glow.tres")
+        .model
+        .as_ref()
+        .unwrap();
+    assert_eq!(glow.alpha_mode, IxAlphaMode::Additive);
+    assert_eq!(glow.cull, Some(concordia_assets::FaceCull::Front));
+    assert_eq!(glow.depth_write, concordia_assets::DepthWrite::Off);
+    assert!(!glow.depth_test);
+    let glow_id = material(&doc, "godot:res://materials/glow.tres").id.clone();
+    assert!(
+        !entries(&doc.report.entries, glow_id.as_str())
+            .iter()
+            .any(|e| [
+                "blend_mode",
+                "cull_mode",
+                "depth_draw_mode",
+                "no_depth_test"
+            ]
+            .contains(&e.source_ref.property_path.as_str())),
+        "mapped properties aren't reported"
+    );
+    let mul = material(&doc, "godot:res://materials/mul.tres");
+    assert_eq!(mul.model.as_ref().unwrap().alpha_mode, IxAlphaMode::Blend);
+    assert!(
+        entries(&doc.report.entries, mul.id.as_str())
+            .iter()
+            .any(|e| e.source_ref.property_path == "blend_mode"
+                && e.severity == Severity::Approximated),
+        "multiply is approximated"
+    );
+    let veil = &material(&doc, "godot:res://materials/veil.tres")
+        .fallback
+        .as_ref()
+        .unwrap()
+        .nearest;
+    assert_eq!(veil.alpha_mode, IxAlphaMode::Premultiplied);
+    assert!(veil.double_sided);
+    assert_eq!(veil.depth_write, concordia_assets::DepthWrite::On);
+    let spark = &material(&doc, "godot:res://materials/spark.tres")
+        .fallback
+        .as_ref()
+        .unwrap()
+        .nearest;
+    assert_eq!(spark.alpha_mode, IxAlphaMode::Additive);
+    assert!(spark.unlit && !spark.depth_test);
+}

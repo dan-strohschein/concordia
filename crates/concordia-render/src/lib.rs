@@ -59,6 +59,7 @@ mod shape;
 mod skinning;
 pub mod sparx;
 mod stats;
+mod surface_state;
 mod templates;
 pub mod temporal;
 #[cfg(test)]

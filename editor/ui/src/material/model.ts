@@ -7,7 +7,9 @@ export interface MaterialJson {
   nodes: Record<string, unknown>;
   root: string;
   alpha_mode: unknown;
-  double_sided: boolean;
+  cull?: string;
+  depth_test?: boolean;
+  depth_write?: string;
   unlit: boolean;
   [extra: string]: unknown;
 }

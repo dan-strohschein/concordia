@@ -32,7 +32,8 @@ impl Importer for FbxImporter {
         // 4 (M4 4.2): meshlets (`meshlets: auto | true | false`).
         // 5 (M5 5.0): the second UV set; materials carry UV settings.
         // 6 (M15 15.2b): `uvs` / `uv1` / `uv_resolution` UV generation and import notes.
-        6
+        // 7 (M21 21.12): materials' cull and depth state.
+        7
     }
 
     fn extensions(&self) -> &'static [&'static str] {
