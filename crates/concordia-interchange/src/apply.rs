@@ -231,6 +231,7 @@ mod tests {
             path: "imported/terrain/chunk_0_0.glb".into(),
             content: PlannedContent::Bytes(vec![b'g', b'l', b'T', b'F', 0, 1]),
             asset: None,
+            origin: None,
         };
         assert_eq!(content(&file).unwrap(), b"glTF\0\x01");
     }

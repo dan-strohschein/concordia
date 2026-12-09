@@ -28,7 +28,7 @@ use crate::instance::{SceneLibrary, flatten};
 use crate::project::ProjectSettings;
 use crate::res_path::ResPath;
 use crate::text::GodotVariant;
-use crate::uid::{UidIndex, project_files};
+use crate::uid::{ProjectFiles, SkippedFolder, UidIndex, project_files};
 
 /// Reads Godot 4 projects for `import.*` and `concordia import godot`.
 #[derive(Clone)]
@@ -103,11 +103,12 @@ impl IxFormat for GodotFormat {
     fn read(&self, source: &Path) -> Result<IxDocument, IxError> {
         let settings = read_project(source)?;
         let mut report = Vec::new();
+        let ProjectFiles { files, skipped } = project_files(source);
+        report_skipped(source, &skipped, &mut report);
         let mut library = SceneLibrary {
-            uids: scan_uids(source, &mut report)?,
+            uids: scan_uids(source, &files, &mut report),
             ..SceneLibrary::default()
         };
-        let files = project_files(source);
         let scenes = read_scenes(source, &files, &mut library, &mut report);
         let resources = read_resources(source, &files, &mut report);
         let models = self.read_models(source, &files, &mut library, &mut report);
@@ -252,11 +253,12 @@ fn read_project(source: &Path) -> Result<ProjectSettings, IxError> {
     })
 }
 
-fn scan_uids(source: &Path, report: &mut Vec<ReportEntry>) -> Result<UidIndex, IxError> {
-    let scan = UidIndex::scan(source).map_err(|e| IxError::Source {
-        path: source.display().to_string(),
-        reason: e.to_string(),
-    })?;
+fn scan_uids(
+    source: &Path,
+    files: &[std::path::PathBuf],
+    report: &mut Vec<ReportEntry>,
+) -> UidIndex {
+    let scan = UidIndex::scan_files(source, files);
     for issue in scan.issues {
         let file = ResPath::from_fs(source, &issue.file)
             .map_or_else(|| issue.file.display().to_string(), |p| p.to_string());
@@ -272,7 +274,40 @@ fn scan_uids(source: &Path, report: &mut Vec<ReportEntry>) -> Result<UidIndex, I
             format!("{}; references by this uid resolve by path", issue.problem),
         ));
     }
-    Ok(scan.index)
+    scan.index
+}
+
+/// One `Info` entry per folder left out of the project, as Godot leaves it out.
+fn report_skipped(
+    source: &Path,
+    skipped: &[(std::path::PathBuf, SkippedFolder)],
+    report: &mut Vec<ReportEntry>,
+) {
+    for (dir, why) in skipped {
+        let folder = ResPath::from_fs(source, dir)
+            .map_or_else(|| dir.display().to_string(), |p| format!("{p}/"));
+        let (feature, message) = match why {
+            SkippedFolder::GdIgnore => (
+                "gdignore",
+                "the folder has a .gdignore, so Godot skips it; it is not imported",
+            ),
+            SkippedFolder::NestedProject => (
+                "nested_project",
+                "the folder holds its own project.godot (a separate project); it is not imported",
+            ),
+        };
+        report.push(entry(
+            Severity::Info,
+            ReportCategory::Document,
+            SourceRef {
+                file: folder,
+                object: String::new(),
+                property_path: String::new(),
+            },
+            feature,
+            message,
+        ));
+    }
 }
 
 /// Parses every `.tscn`; returns the scene paths, sorted.

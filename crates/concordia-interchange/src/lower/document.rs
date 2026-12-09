@@ -125,7 +125,7 @@ fn prefabs(
             entities,
         })
         .map_err(|e| IxError::Write(format!("{path}: {e}")))?;
-        out.push(text_file(path, text));
+        out.push(text_file(path, text, Some(p.id.as_str())));
     }
     Ok(out)
 }
@@ -163,7 +163,7 @@ fn scenes(
             entities,
         })
         .map_err(|e| IxError::Write(format!("{path}: {e}")))?;
-        out.push(text_file(path, text));
+        out.push(text_file(path, text, Some(s.id.as_str())));
     }
     Ok(out)
 }
@@ -264,12 +264,54 @@ fn pairs_toml(pairs: &[[u32; 2]]) -> String {
     format!("[{}]", inner.join(", "))
 }
 
-fn text_file(path: String, text: String) -> PlannedFile {
+fn text_file(path: String, text: String, origin: Option<&str>) -> PlannedFile {
     PlannedFile {
         path,
         content: PlannedContent::Text(text),
         asset: None,
+        origin: origin.map(str::to_owned),
     }
+}
+
+/// `files` with one file per output path: exact copies are kept once, and files from different
+/// sources that map to one path are all left out with a `Blocked` entry naming them.
+fn unique_outputs(mut files: Vec<PlannedFile>, ctx: &mut Ctx<'_>) -> Vec<PlannedFile> {
+    files.sort_by(|a, b| a.path.cmp(&b.path));
+    files.dedup();
+    let mut out: Vec<PlannedFile> = Vec::with_capacity(files.len());
+    let mut iter = files.into_iter().peekable();
+    while let Some(first) = iter.next() {
+        let mut same = vec![first];
+        while let Some(next) = iter.next_if(|f| f.path == same[0].path) {
+            same.push(next);
+        }
+        match same.len() {
+            1 => out.extend(same),
+            _ => {
+                ctx.report(collision(&same));
+            }
+        }
+    }
+    out
+}
+
+/// The `Blocked` entry for files from different sources that map to one output path.
+fn collision(files: &[PlannedFile]) -> crate::report::ReportEntry {
+    let names: Vec<&str> = files
+        .iter()
+        .map(|f| f.origin.as_deref().unwrap_or("a generated file"))
+        .collect();
+    let path = &files[0].path;
+    entry(
+        Severity::Blocked,
+        ReportCategory::Document,
+        source("", path, ""),
+        "output_path",
+        format!(
+            "{} map to {path}; none of them is written (rename or exclude one of the sources)",
+            names.join(" and ")
+        ),
+    )
 }
 
 /// A short description of the source, for the report and provenance.
@@ -288,10 +330,12 @@ pub(crate) fn source_label(source: &IxSource) -> String {
 /// Adds the report and provenance files and sorts everything.
 fn finish(
     doc: &IxDocument,
-    ctx: Ctx<'_>,
-    mut files: Vec<PlannedFile>,
+    mut ctx: Ctx<'_>,
+    files: Vec<PlannedFile>,
     mut summary: PlanSummary,
 ) -> Result<ImportPlan, IxError> {
+    let mut files = unique_outputs(files, &mut ctx);
+    summary.forget_missing(&files);
     let dest = ctx.opts.dest.clone();
     let label = source_label(&doc.source);
     let mut report = ctx.report;
@@ -309,10 +353,12 @@ fn finish(
     files.push(text_file(
         format!("{dest}/import-report.ron"),
         report.to_ron()?,
+        None,
     ));
     files.push(text_file(
         format!("{dest}/import-provenance.ron"),
         provenance.to_ron()?,
+        None,
     ));
     files.sort_by(|a, b| a.path.cmp(&b.path));
     summary.files = files.len() as u32;
@@ -329,4 +375,47 @@ fn finish(
         summary,
         inventory,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn file(path: &str, text: &str, origin: Option<&str>) -> PlannedFile {
+        text_file(path.into(), text.into(), origin)
+    }
+
+    #[test]
+    fn exact_copies_are_kept_once_without_an_entry() {
+        let opts = LowerOptions::new("imported/x", "/src", "test").unwrap();
+        let mut ctx = Ctx::new(&opts);
+        let a = file("imported/x/a.ron", "same", Some("one"));
+        let b = file("imported/x/b.ron", "b", None);
+        let out = unique_outputs(vec![a.clone(), b, a], &mut ctx);
+        assert_eq!(out.len(), 2);
+        assert!(ctx.report.entries.is_empty());
+    }
+
+    #[test]
+    fn colliding_files_are_all_left_out_and_named() {
+        let opts = LowerOptions::new("imported/x", "/src", "test").unwrap();
+        let mut ctx = Ctx::new(&opts);
+        let files = vec![
+            file("imported/x/a.ron", "1", Some("godot:res://a.tscn")),
+            file("imported/x/a.ron", "2", None),
+            file("imported/x/a.ron", "3", Some("godot:res://sub/a.tscn")),
+        ];
+        assert!(unique_outputs(files, &mut ctx).is_empty());
+        let [entry] = ctx.report.entries.as_slice() else {
+            panic!("{:?}", ctx.report.entries)
+        };
+        assert_eq!(entry.severity, Severity::Blocked);
+        for name in [
+            "godot:res://a.tscn",
+            "a generated file",
+            "godot:res://sub/a.tscn",
+        ] {
+            assert!(entry.message.contains(name), "{}", entry.message);
+        }
+    }
 }

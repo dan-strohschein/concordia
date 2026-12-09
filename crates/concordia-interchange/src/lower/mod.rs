@@ -133,6 +133,8 @@ pub struct PlannedFile {
     pub content: PlannedContent,
     /// Set for files that are assets: they get an `.import.ron` sidecar with this id.
     pub asset: Option<PlannedAsset>,
+    /// What it was made from (an interchange id or a source file), naming it in reports.
+    pub origin: Option<String>,
 }
 
 /// A planned file's content.
@@ -193,6 +195,25 @@ pub struct PlanSummary {
     pub files: u32,
 }
 
+impl PlanSummary {
+    /// Recounts scene, prefab, material and copied-asset files from what is still planned
+    /// (entities are not recounted).
+    pub(crate) fn forget_missing(&mut self, files: &[PlannedFile]) {
+        let count =
+            |pred: &dyn Fn(&PlannedFile) -> bool| files.iter().filter(|f| pred(f)).count() as u32;
+        self.scenes = self.scenes.min(count(&|f| f.path.ends_with(".scene.ron")));
+        self.prefabs = self
+            .prefabs
+            .min(count(&|f| f.path.ends_with(".prefab.ron")));
+        self.materials = self
+            .materials
+            .min(count(&|f| f.path.ends_with(".material.ron")));
+        self.assets = self
+            .assets
+            .min(count(&|f| matches!(f.content, PlannedContent::Copy(_))));
+    }
+}
+
 impl ImportPlan {
     /// Adds a translation unit for each of `scripts`, written only where none exists yet.
     pub fn add_units(
@@ -216,6 +237,7 @@ impl ImportPlan {
                 path: unit.path,
                 content: PlannedContent::TextIfAbsent(unit.text),
                 asset: None,
+                origin: Some(script.unit_id.clone()),
             });
         }
         self.files.sort_by(|a, b| a.path.cmp(&b.path));
@@ -243,6 +265,7 @@ impl ImportPlan {
                     path,
                     content: PlannedContent::Text(text),
                     asset: None,
+                    origin: None,
                 });
                 self.files.sort_by(|a, b| a.path.cmp(&b.path));
                 self.summary.files = self.files.len() as u32;
@@ -266,6 +289,7 @@ impl ImportPlan {
                 path,
                 content: PlannedContent::Text(text),
                 asset: None,
+                origin: None,
             });
         }
         self.files.sort_by(|a, b| a.path.cmp(&b.path));

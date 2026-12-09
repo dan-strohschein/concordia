@@ -59,6 +59,7 @@ pub(crate) fn lower_materials(
             path: format!("{}/materials/{name}.material.ron", ctx.opts.dest),
             content: PlannedContent::Text(text),
             asset: Some(PlannedAsset { id, settings: None }),
+            origin: Some(m.id.as_str().to_owned()),
         });
         out.ids
             .insert(m.id.as_str().to_owned(), AssetRef::Asset { id, sub: None });

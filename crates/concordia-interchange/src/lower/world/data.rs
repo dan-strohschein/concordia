@@ -26,6 +26,7 @@ pub(crate) fn data_docs(docs: &[IxDataDoc], ctx: &mut Ctx<'_>) -> Vec<PlannedFil
                 path: format!("{}/data/{name}.data.ron", ctx.opts.dest),
                 content: PlannedContent::Text(text),
                 asset: None,
+                origin: Some(d.id.as_str().to_owned()),
             }),
             Err(e) => {
                 ctx.report(entry(

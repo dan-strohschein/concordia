@@ -290,6 +290,7 @@ fn written(
                 path: format!("{}/{FOLDER}/{file}", ctx.opts.dest),
                 content: PlannedContent::Text(text),
                 asset: Some(PlannedAsset { id, settings: None }),
+                origin: Some(item.to_owned()),
             });
             Some(id)
         }

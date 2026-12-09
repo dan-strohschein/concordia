@@ -69,6 +69,7 @@ pub(crate) fn themes(
             path: format!("{}/ui/{name}.theme.ron", ctx.opts.dest),
             content: PlannedContent::Text(text),
             asset: Some(PlannedAsset { id, settings: None }),
+            origin: Some(t.id.as_str().to_owned()),
         });
         let classes = t.classes.keys().cloned().collect();
         refs.insert(t.id.as_str().to_owned(), ThemeRef { id, classes });

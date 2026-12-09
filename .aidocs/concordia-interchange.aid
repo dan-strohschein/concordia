@@ -1174,7 +1174,7 @@
 @purpose Whether a planned copy's source exists
 @sig (file: PlannedFile) -> bool
 @source_file crates/concordia-interchange/src/companions.rs
-@source_line 86
+@source_line 87
 
 ---
 
@@ -1182,7 +1182,7 @@
 @purpose A relative path with `/` separators
 @sig (path: Path) -> str
 @source_file crates/concordia-interchange/src/companions.rs
-@source_line 91
+@source_line 92
 
 ---
 

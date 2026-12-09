@@ -23,6 +23,7 @@ Reads Godot 4 text formats into a typed document model: tscn and tres (`Resource
 - `PackedByteArray` reads both spellings in any file; `emit_variant` writes inline for `Format::V3` and base64 for `Format::V4`.
 - Sub-resources must be declared above their users and ext-resources before theirs; ids are unique per kind. A scene has exactly one root, first.
 - Attributes and keys the model does not name are kept verbatim in `extra`; nothing is dropped.
+- The project's files (`uid::project_files`, walked once per read) skip hidden folders, folders holding a `.gdignore` (as Godot's editor does) and folders below the root holding their own `project.godot` (another project, such as a vendored checkout's test project) with everything under them (M21 21.2). Each skipped folder is one `Info` entry (`gdignore` / `nested_project`, file `res://<folder>/`); `UidIndex::scan` skips the same folders.
 - A known uid wins over a written `path`; an unknown uid falls back to the path (`ResolvedBy::UnknownUid`), as Godot does.
 - `flatten`: properties merge in document order (base scene first, each override after; a key keeps its first position). Every `FlatProperty` carries the `SourceId` of the file whose `ExtResource`/`SubResource` ids it uses. Overrides of missing nodes go to `unresolved`, never an error.
 - Format 2 (Godot 3) is rejected with `UnsupportedFormat`.

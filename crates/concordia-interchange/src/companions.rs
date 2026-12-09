@@ -77,8 +77,9 @@ fn companion_copy(
     let to = companion_path(Path::new(&asset.path), name).map_err(refuse)?;
     Ok(PlannedFile {
         path: slash_path(&to),
-        content: PlannedContent::Copy(source_root.join(from)),
+        content: PlannedContent::Copy(source_root.join(&from)),
         asset: None,
+        origin: Some(slash_path(&from)),
     })
 }
 
@@ -123,6 +124,7 @@ mod tests {
                         .unwrap(),
                     settings: None,
                 }),
+                origin: None,
             })
             .collect();
         let plan = ImportPlan {
@@ -226,6 +228,7 @@ mod tests {
             path: format!("{DEST}/assets/m/gen.gltf"),
             content: PlannedContent::Bytes(b"{}".to_vec()),
             asset: None,
+            origin: None,
         });
         plan.files.push(PlannedFile {
             path: format!("{DEST}/assets/m/elsewhere.gltf"),
@@ -234,6 +237,7 @@ mod tests {
                 id: concordia_core::id::name_based(concordia_core::id::Uuid::nil(), b"t").unwrap(),
                 settings: None,
             }),
+            origin: None,
         });
         plan.add_companions(dir.path(), &names).unwrap();
         assert_eq!(plan.files.len(), 2, "{:?}", paths(&plan));

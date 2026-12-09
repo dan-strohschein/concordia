@@ -119,6 +119,7 @@ impl<'o> Ctx<'o> {
             path,
             content: PlannedContent::Text(text),
             asset: Some(PlannedAsset { id, settings: None }),
+            origin: None,
         });
         Some(id)
     }
