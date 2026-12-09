@@ -78,6 +78,13 @@ impl EngineModule for AnimModule {
 
     fn documents_changed(&self, engine: &mut Engine, changes: &[DocumentChange]) {
         let paths: Vec<&str> = changes.iter().map(|c| c.path.as_str()).collect();
+        // A graph preview sees its own graph's edits; anything else may be a clip it plays.
+        if paths
+            .iter()
+            .any(|p| !p.ends_with(crate::graph_edits::ANIMGRAPH_EXTENSION))
+        {
+            self.previews.graphs().mark_stale();
+        }
         self.previews.refresh(engine, &paths);
     }
 

@@ -54,15 +54,15 @@ impl Playback {
     }
 }
 
-/// One clip event crossed this evaluation, before shares are known.
+/// One clip event crossed this evaluation, or (traced) one node visit, before shares are known.
 #[derive(Debug, Clone, Copy)]
 struct Fired {
     /// How far through its clip's step it was crossed.
     at: f32,
-    /// The clip node.
+    /// The clip node (a visit: the node visited).
     node: usize,
-    /// Index into the clip's events.
-    event: usize,
+    /// Index into the clip's events (none: a node visit, recorded when tracing).
+    event: Option<usize>,
     /// The clip's share of the output pose.
     weight: f32,
 }
@@ -90,6 +90,8 @@ pub(crate) struct Eval<'a> {
     used_seeks: RefCell<Vec<String>>,
     /// Int parameters the graph writes back (auto-advance's `select`, G7).
     ints: RefCell<BTreeMap<String, i32>>,
+    /// Record each node visit, to report node weights (previews only).
+    trace: bool,
 }
 
 /// A one-shot's request this tick: one at most, abort over fade-out over fire (Godot's one
@@ -121,7 +123,23 @@ impl<'a> Eval<'a> {
             seek: Cell::new(None),
             used_seeks: RefCell::new(Vec::new()),
             ints: RefCell::new(BTreeMap::new()),
+            trace: false,
         }
+    }
+
+    /// Records node visits too, so [`Self::weights`] can report each node's share.
+    pub(crate) fn traced(mut self) -> Self {
+        self.trace = true;
+        self
+    }
+
+    /// Each node's share of the output pose this evaluation (traced evaluations; 0 when unvisited).
+    pub(crate) fn weights(&self) -> Vec<f32> {
+        let mut weights = vec![0.0; self.graph.nodes.len()];
+        for f in self.fired.borrow().iter().filter(|f| f.event.is_none()) {
+            weights[f.node] += f.weight;
+        }
+        weights
     }
 
     /// The seek request parameters this evaluation used (to reset to −1).
@@ -139,7 +157,7 @@ impl<'a> Eval<'a> {
     pub(crate) fn events(self) -> Vec<AnimEvent> {
         let mut fired: Vec<(usize, Fired)> =
             self.fired.into_inner().into_iter().enumerate().collect();
-        fired.retain(|(_, f)| f.weight > 0.0);
+        fired.retain(|(_, f)| f.event.is_some() && f.weight > 0.0);
         fired.sort_by(|(i, a), (j, b)| {
             a.at.total_cmp(&b.at)
                 .then(a.node.cmp(&b.node))
@@ -154,7 +172,7 @@ impl<'a> Eval<'a> {
                 else {
                     return None;
                 };
-                let event = clip.events().get(f.event)?;
+                let event = clip.events().get(f.event?)?;
                 Some(AnimEvent {
                     name: event.name.clone(),
                     clip: reference.clone(),
@@ -173,7 +191,7 @@ impl<'a> Eval<'a> {
             .extend(crossed.into_iter().map(|c| Fired {
                 at: c.at,
                 node: n,
-                event: c.event,
+                event: Some(c.event),
                 weight: 1.0,
             }));
     }
@@ -213,6 +231,14 @@ impl<'a> Eval<'a> {
         state: &mut [NodeState],
         out: &mut Pose,
     ) -> Playback {
+        if self.trace {
+            self.fired.borrow_mut().push(Fired {
+                at: 0.0,
+                node: n,
+                event: None,
+                weight: 1.0,
+            });
+        }
         if let (Some(seek), Node::Clip { clip, looping, .. }) =
             (self.seek.get(), &self.graph.nodes[n])
         {

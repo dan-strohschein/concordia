@@ -246,6 +246,7 @@ impl EngineModule for RenderModule {
             MethodInfo::of::<CaptureScreenshot>(),
             MethodInfo::of::<crate::preview::MaterialPreview>(),
             MethodInfo::of::<crate::preview::AnimRender>(),
+            MethodInfo::of::<crate::preview::AnimGraphPreview>(),
             MethodInfo::of::<ViewportPick>(),
             MethodInfo::of::<ViewportDrop>(),
             MethodInfo::of::<ViewportPresent>(),

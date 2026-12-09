@@ -18,6 +18,7 @@ mod graph_edits;
 mod graph_eval;
 mod graph_params;
 mod graph_player;
+mod graph_preview;
 mod key_methods;
 mod library;
 mod methods;
@@ -58,6 +59,10 @@ pub use graph_edits::{
 pub use graph_params::GraphParams;
 pub use graph_player::{
     AnimGraphPlayer, AnimGraphState, ExpressionError, ExpressionResult, NodeState,
+};
+pub use graph_preview::{
+    GraphInputs, GraphSessions, GraphSource, GraphStepped, MAX_ADVANCE, PREVIEW_STEP,
+    resolve_graph, step_graph,
 };
 pub use key_methods::{
     AnimKeyDelete, AnimKeyGet, AnimKeySet, CLIP_EXTENSION, ChannelReport, KeyDeleteParams,

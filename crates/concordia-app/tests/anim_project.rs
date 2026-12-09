@@ -45,8 +45,17 @@ pub struct Stage {
 
 impl Stage {
     pub fn new() -> Self {
+        Self::with_manifest(MANIFEST)
+    }
+
+    /// The project with the render module too (previews that draw).
+    pub fn rendering() -> Self {
+        Self::with_manifest(&format!("{MANIFEST}\n[render]\n"))
+    }
+
+    fn with_manifest(manifest: &str) -> Self {
         let dir = tempfile::tempdir().unwrap();
-        std::fs::write(dir.path().join("concordia.toml"), MANIFEST).unwrap();
+        std::fs::write(dir.path().join("concordia.toml"), manifest).unwrap();
         let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/m12-rig");
         for file in FILES {
             for name in [file.to_owned(), format!("{file}.import.ron")] {

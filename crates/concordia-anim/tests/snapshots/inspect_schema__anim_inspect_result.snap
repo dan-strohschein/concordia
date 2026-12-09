@@ -391,6 +391,17 @@ expression: result_schema(&method)
           ],
           "description": "The input or state fading out."
         },
+        "progress": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Transitions and state machines: the cross-fade from `previous` so far (0..1)."
+        },
         "remaining": {
           "anyOf": [
             {
@@ -423,6 +434,19 @@ expression: result_schema(&method)
             }
           ],
           "description": "TimeSeek nodes: the pending request (seconds; −1, or any negative, is none)."
+        },
+        "via": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          ],
+          "description": "State machines: the transition being faded (its index in the machine's list)."
         }
       },
       "required": [

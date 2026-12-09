@@ -123,6 +123,10 @@ pub struct NodeReport {
     pub previous: Option<String>,
     /// Seconds into the fade (one-shots: into a requested fade-out).
     pub fade: f32,
+    /// Transitions and state machines: the cross-fade from `previous` so far (0..1).
+    pub progress: Option<f32>,
+    /// State machines: the transition being faded (its index in the machine's list).
+    pub via: Option<u32>,
     /// TimeSeek nodes: the pending request (seconds; −1, or any negative, is none).
     pub seek_request: Option<f32>,
     /// TimeSeek nodes: a seek fires the events it passes (false: it teleports).
@@ -380,6 +384,11 @@ fn node_report(
         current,
         previous,
         fade: state.fade,
+        progress: crossfade_progress(node, &state),
+        via: match node {
+            Node::Machine(_) => state.via,
+            _ => None,
+        },
         seek_request: None,
         explicit_elapse: None,
         pending,
@@ -403,6 +412,21 @@ fn node_report(
             _ => None,
         },
     }
+}
+
+/// How far a running cross-fade is (0..1); none when nothing fades out.
+fn crossfade_progress(node: &Node, state: &NodeState) -> Option<f32> {
+    state.previous?;
+    let xfade = match node {
+        Node::Transition { xfade, .. } => *xfade,
+        Node::Machine(m) => m.edges.get(state.via? as usize)?.xfade,
+        _ => return None,
+    };
+    Some(if xfade > 0.0 {
+        (state.fade / xfade).clamp(0.0, 1.0)
+    } else {
+        1.0
+    })
 }
 
 /// A machine's last evaluated expressions, with their transitions' ends and text.
