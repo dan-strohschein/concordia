@@ -1,5 +1,5 @@
 # M20: Animation editors (the Sequence and Blueprint editors)
-Status: **In progress** (20.0 merged #477; 20.1 merged #478; 20.2 merged #480; 20.3 merged #481; 20.4 merged #482; 20.5 merged #483; 20.6 merged #484; 20.7 merged #485; 20.8 merged #486; 20.9 merged #487: Phase 1, the Sequence editor, is complete; 20.10 merged #488; 20.11 done 2026-12-08). **Not test-first:** by the author's order (2026-12-08), each step is built first, then its tests (quality, acceptance and performance) are written and run at the end of that step, before its PR · Depends on: M2 (clips 2.4, animgraphs 2.4.3, `anim.*` tools 2.4.4), M12 (`.clip.ron`, `anim.key_*`, `anim.preview`, auto-key, rig baking), M13 (animgraph v2), M18 (Nightfall, the tabbed workspace ADR-0381, the material editor's preview slot ADR-0385) · Detail level: **Refined (20.0)** · Estimated effort: Phase 1 ~18–22 days, Phase 2 ~12–15 days, author plus agents
+Status: **In progress** (20.0 merged #477; 20.1 merged #478; 20.2 merged #480; 20.3 merged #481; 20.4 merged #482; 20.5 merged #483; 20.6 merged #484; 20.7 merged #485; 20.8 merged #486; 20.9 merged #487: Phase 1, the Sequence editor, is complete; 20.10 merged #488; 20.11 merged #490; 20.12 done 2026-12-08). **Not test-first:** by the author's order (2026-12-08), each step is built first, then its tests (quality, acceptance and performance) are written and run at the end of that step, before its PR · Depends on: M2 (clips 2.4, animgraphs 2.4.3, `anim.*` tools 2.4.4), M12 (`.clip.ron`, `anim.key_*`, `anim.preview`, auto-key, rig baking), M13 (animgraph v2), M18 (Nightfall, the tabbed workspace ADR-0381, the material editor's preview slot ADR-0385) · Detail level: **Refined (20.0)** · Estimated effort: Phase 1 ~18–22 days, Phase 2 ~12–15 days, author plus agents
 
 > Added on 2026-12-08 by the author's decision. ADR block 0420–0439.
 
@@ -694,6 +694,26 @@ These choices are recorded in ADR-0420 (the editors), ADR-0421 (the clip format 
   - `concordia-app/tests/animgraph_preview.rs` (8 tests): the report through an Idle → Walk cross-fade (state, previous, transition, progress, weights summing to 1); a one-shot trigger fires once and shares the pose; a clip event added to the imported walk reaches a playing preview; players are per session and graph, nothing is journaled, and `reset` restores defaults; a saved graph edit keeps playback; 17 refusals at their pointers; stepping cost (debug: a 1/60 s step well under 50 ms, 600 steps under 2 s); and a GPU render of idle, walk and wave.
   - `concordia-anim/tests/graph.rs`: traced and plain evaluation match tick by tick, with the cross-fade and Blend2 shares checked.
   - Performance (release, `#[ignore]`d `a_live_step_stays_within_the_playback_budget`): 25.1 calls a second at 512² (a 1/60 s step and a quick frame each), against the 20 a second target; `anim.render` alone ran at 29.8 fps in the same run (Linux Vulkan, RTX 3090, 2026-12-08).
+
+### 20.12 The Blueprint graph UI
+- The `animgraph:<path>` tab opens on a double-click of an `.animgraph.ron` in the FileSystem (`animgraph/files.ts`). Its layout:
+  - left: the Viewport (an `animgraph.preview` with `reset: true` through `FrameQueue`; a graph that does not compile shows why instead of a picture) over My Blueprint (Graphs; Variables, with Add Variable for Float, Int, Bool and Trigger, and each variable's name, default value and Delete);
+  - centre: the breadcrumbs, the palette (Unreal's names) and the React Flow graph;
+  - right: Details | Preview Scene Settings, over the Asset Browser (a double-click adds a Sequence Player).
+- Toolbar:
+  - Compile: a live status (Compiled, Compiled with warnings, Compile errors) whose results dialog lists the engine's diagnostics;
+  - Find: dims cards that don't match; Enter selects and centres the first match;
+  - Tidy: lays every card out again.
+- `animgraph/graphModel.ts` is pure. It holds the cards, pins and wires, and builds the edits:
+  - every pose input is a pin; a list (Blend Multi, Blend Poses by Int) shows one free pin at its end;
+  - a connection that would make a loop is refused before the engine sees it; a node played elsewhere is unplugged there in the same call; a state's node stays a state; the Output Pose makes a node the root;
+  - layout is dagre, right to left from the Output Pose, and saved positions win.
+- Each gesture is one `animgraph.apply` (so one undo step): palette add, connect, unplug, delete, drag (on release only), rename, a Details field, a variable edit, and Tidy (a `SetPosition` per node).
+- Details are built from the `AnimNode` schema. Parameter fields pick from the graph's variables of the right kind (Amount, Scale and Seek Request take a Float; Select takes an Int; Request, Abort and Fade Out Request take a Trigger). A Sequence Player's clip picks from `anim.clips`.
+- Nodes the root never reaches are an engine error (they "are not reachable from the root"), so a freshly added node turns Compile red until it is wired in, and the viewport says why.
+- Tests:
+  - `editor/ui/tests/unit/animgraph.test.tsx` (8): cards, pins and wires for every kind; layout keeps saved positions and is stable; Tidy; loops refused, a played node moved, a state's node kept, unplugging; the tab id; the layout, labels, compile status and results; a compile error shown instead of the preview; palette, Details and variable edits each one apply; an engine refusal shown; Find.
+  - `editor/ui/tests/e2e/animgraph.spec.ts`: an agent writes a graph; it opens from the FileSystem, previews, and takes a palette add (Compile errors, named in the results), a rename (the root follows), a new variable and Tidy. Screenshots are in `target/m20/20.12`.
 
 ## References (clean room)
 Epic's public documentation only (layout, panel names, menu wording; no code, no art). Checked 2026-12-08.

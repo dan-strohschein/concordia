@@ -3,6 +3,7 @@
 // animation editor; clicking a material or a rig shows it in the Inspector; files that can be
 // imported show an Import button; models can be dragged into the viewport. The listing refreshes
 // when a scene is saved or opened and when an asset is written or imported.
+import { isAnimGraph } from "../animgraph/files";
 import { isCodeFile } from "../code/languages";
 import { useCallback, useEffect, useState } from "react";
 
@@ -56,6 +57,8 @@ interface FileSystemProps {
   onOpenMaterial?: (path: string) => void;
   /** Called when a `.clip.ron` or a model's clip is double-clicked (opened in an animation tab). */
   onOpenClip?: (clip: string) => void;
+  /** Called when an `.animgraph.ron` is double-clicked (opened in an Animation Blueprint tab). */
+  onOpenAnimGraph?: (path: string) => void;
   /** Called when a material or a rig is clicked (shown in the Inspector). */
   onSelectFile?: (path: string) => void;
   /** The file the Inspector shows, highlighted. */
@@ -63,7 +66,8 @@ interface FileSystemProps {
 }
 
 export function FileSystem(props: FileSystemProps) {
-  const { session, onOpenScene, onOpenGraph, onOpenCode, onOpenMaterial, onOpenClip, onSelectFile, selected } = props;
+  const { session, onOpenScene, onOpenGraph, onOpenCode, onOpenMaterial, onOpenClip, onOpenAnimGraph } = props;
+  const { onSelectFile, selected } = props;
   const [root, setRoot] = useState<FolderNode>();
   const [clips, setClips] = useState<ModelClips>({});
   const [error, setError] = useState<string>();
@@ -101,6 +105,7 @@ export function FileSystem(props: FileSystemProps) {
         onOpenCode={onOpenCode}
         onOpenMaterial={onOpenMaterial}
         onOpenClip={onOpenClip}
+        onOpenAnimGraph={onOpenAnimGraph}
         clips={clips}
         onImport={onImport}
         onSelectFile={onSelectFile ?? (() => undefined)}
@@ -117,6 +122,7 @@ interface RowProps {
   onOpenCode: ((path: string) => void) | undefined;
   onOpenMaterial: ((path: string) => void) | undefined;
   onOpenClip: ((clip: string) => void) | undefined;
+  onOpenAnimGraph: ((path: string) => void) | undefined;
   /** Each model's imported clips, by model path. */
   clips: ModelClips;
   onImport: (file: ProjectFile) => void;
@@ -155,6 +161,7 @@ function File({
   onOpenCode,
   onOpenMaterial,
   onOpenClip,
+  onOpenAnimGraph,
   clips,
   onImport,
   onSelectFile,
@@ -181,6 +188,7 @@ function File({
           else if (isGraph(file.path)) onOpenGraph?.(file.path);
           else if (file.kind === "material") onOpenMaterial?.(file.path);
           else if (isClipFile(file.path)) onOpenClip?.(file.path);
+          else if (isAnimGraph(file.path)) onOpenAnimGraph?.(file.path);
           else if (code) onOpenCode?.(file.path);
         }}
         className="cn-row"

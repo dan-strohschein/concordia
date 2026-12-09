@@ -2,6 +2,7 @@
 import { useRef, useState } from "react";
 
 import { clipName } from "../anim/clip";
+import { animGraphName } from "../animgraph/files";
 import type { IconName } from "../icons/Icon";
 import { IconButton } from "../ui/IconButton";
 import { dropdown, MenuList, useDismiss } from "../ui/Menu";
@@ -49,6 +50,7 @@ function item(tab: WorkspaceTab, sceneName: string): Omit<TabItem, "agent"> {
     return { id, label: graph ? `${name} graph` : name, icon: graph ? "graph" : "material", closable: true };
   }
   if (tab.kind === "anim") return { id, label: clipName(tab.clip), icon: "anim", closable: true };
+  if (tab.kind === "animgraph") return { id, label: animGraphName(tab.path), icon: "person", closable: true };
   const [label, icon] = FIXED[tab.kind];
   return { id, label, icon, closable: true };
 }

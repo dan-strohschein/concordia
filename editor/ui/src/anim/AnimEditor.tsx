@@ -544,7 +544,14 @@ function DropButton({ label, icon, items }: { label: string; icon: IconName; ite
   );
 }
 
-function PaneTabs<T extends string>({ tabs, children }: { tabs: readonly T[]; children: (tab: T) => React.ReactNode }) {
+/** Tabs over one pane (Details | Preview Scene Settings); the panel is `children(active)`. */
+export function PaneTabs<T extends string>({
+  tabs,
+  children,
+}: {
+  tabs: readonly T[];
+  children: (tab: T) => React.ReactNode;
+}) {
   const [active, setActive] = useState<T>(tabs[0] as T);
   return (
     <>

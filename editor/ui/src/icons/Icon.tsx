@@ -2,8 +2,12 @@
 // Components use `Icon`, never the package; each glyph is imported on its own to keep the bundle small.
 import { ArrowClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowClockwise";
 import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react/dist/csr/ArrowCounterClockwise";
+import { PersonSimpleIcon } from "@phosphor-icons/react/dist/csr/PersonSimple";
+import { ShuffleSimpleIcon } from "@phosphor-icons/react/dist/csr/ShuffleSimple";
+import { XCircleIcon } from "@phosphor-icons/react/dist/csr/XCircle";
 import { ChatCircleIcon } from "@phosphor-icons/react/dist/csr/ChatCircle";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
+import { CheckCircleIcon } from "@phosphor-icons/react/dist/csr/CheckCircle";
 import { CubeIcon } from "@phosphor-icons/react/dist/csr/Cube";
 import { EyeIcon } from "@phosphor-icons/react/dist/csr/Eye";
 import { FolderIcon } from "@phosphor-icons/react/dist/csr/Folder";
@@ -51,10 +55,13 @@ const GLYPHS = {
   agent: SparkleIcon,
   anim: FilmStripIcon,
   approve: CheckIcon,
+  blend: ShuffleSimpleIcon,
   board: KanbanIcon,
   caretDown: CaretDownIcon,
   caretRight: CaretRightIcon,
   close: XIcon,
+  compiled: CheckCircleIcon,
+  compileError: XCircleIcon,
   code: FileCodeIcon,
   copy: CopyIcon,
   grip: DotsSixVerticalIcon,
@@ -71,6 +78,7 @@ const GLYPHS = {
   material: PaletteIcon,
   move: ArrowsOutCardinalIcon,
   pause: PauseIcon,
+  person: PersonSimpleIcon,
   play: PlayIcon,
   popout: ArrowSquareOutIcon,
   prefab: PackageIcon,

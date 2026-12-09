@@ -2,6 +2,7 @@
 // per document. The engine holds one scene at a time, so scene tabs follow its `scene` events, and
 // showing another scene's tab means opening that scene.
 import { isClipRef } from "../anim/clip";
+import { isAnimGraph } from "../animgraph/files";
 import { isCodeFile } from "../code/languages";
 import { isGraph } from "../files/FileSystem";
 import { isMaterial } from "../material/model";
@@ -17,6 +18,7 @@ export type WorkspaceTab =
   | { kind: "material"; path: string }
   | { kind: "material-graph"; path: string }
   | { kind: "anim"; clip: string }
+  | { kind: "animgraph"; path: string }
   | { kind: "board" }
   | { kind: PanelKind };
 
@@ -27,13 +29,14 @@ export interface Workspace {
   scene?: string;
 }
 
-/** A tab's stable id: `scene`, `scene:<path>`, `board`, `activity`, `questions`, `graph:<path>`, `code:<path>`, `material:<path>`, `material-graph:<path>` or `anim:<clip>`. */
+/** A tab's stable id: `scene`, `scene:<path>`, `board`, `activity`, `questions`, `graph:<path>`, `code:<path>`, `material:<path>`, `material-graph:<path>`, `anim:<clip>` or `animgraph:<path>`. */
 export const tabId = (tab: WorkspaceTab): string => {
   if (tab.kind === "graph") return `graph:${tab.path}`;
   if (tab.kind === "code") return `code:${tab.path}`;
   if (tab.kind === "material") return `material:${tab.path}`;
   if (tab.kind === "material-graph") return `material-graph:${tab.path}`;
   if (tab.kind === "anim") return `anim:${tab.clip}`;
+  if (tab.kind === "animgraph") return `animgraph:${tab.path}`;
   if (tab.kind === "scene" && tab.path !== undefined) return `scene:${tab.path}`;
   return tab.kind;
 };
@@ -45,6 +48,7 @@ const valid = (tab: WorkspaceTab) => {
   if (tab.kind === "code") return isCodeFile(tab.path);
   if (tab.kind === "material" || tab.kind === "material-graph") return isMaterial(tab.path);
   if (tab.kind === "anim") return isClipRef(tab.clip);
+  if (tab.kind === "animgraph") return isAnimGraph(tab.path);
   return true;
 };
 
