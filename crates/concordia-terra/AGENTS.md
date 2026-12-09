@@ -21,6 +21,7 @@
 - Introspection (2.0c): `World::entity_storage` (`EntityStorage`: archetype, chunk, storage kinds, pending signals), `Schedule::waves` / `observers`, `SimLoop::schedule`, `ReflectComponent::register_shared` (type-erased shared registration for templates)
 
 - Opaque components (M6 6.5a, ADR-0142): `OpaqueTable` (`in_world`, `of`, `get`, `set`, `take`, `iter`), a world resource of a missing plugin's component values as JSON; `state_hash`/`state_digest` include it (`@opaque`) only when it is non-empty.
+- Inactive state (M21 21.6, ADR-0442): `InactiveInHierarchy` (a derived tag; `concordia-scene`'s `scene.activity` keeps it), `set_inactive_in_hierarchy(world, ids)`; `World::entities_with::<C>()` and `World::iter::<C>()` read entities and values straight from the archetypes (no entity lookups).
 
 ## Invariants
 - No `unsafe` in this crate. Columns are `Vec<T>` behind the `Column` trait; keep it that way unless an ADR says otherwise.
@@ -48,6 +49,7 @@
 - Named batches visit archetypes then rows in the same order as typed queries. `write_batch` is atomic: every entity must be in the view with the component and every row must decode, or nothing is written.
 - Migrating a script type converts every stored value, its tag value and its pending and delivered signals, staged across all requested types before anything commits; a failure leaves the world unchanged. A type can't move between dense and tag storage. Migrated archetypes get a new change tick.
 - Archetype moves never drop component values; despawn and remove drop or return them exactly once.
+- **Inactive entities aren't simulated:** a processor's view leaves out every archetype tagged `InactiveInHierarchy` (one check per archetype, no per-row cost), so its queries, batches and `for_each_of` never see them; observers still do. Exclusive systems filter for themselves (`Without<InactiveInHierarchy>`).
 
 ## How to test
 `cargo nextest run -p concordia-terra` (debug; the crate builds at `opt-level = 1` in dev so the 100k-entity tests stay fast; `tests/lod.rs` holds hand-computed due ticks, levels and elapsed times), `just perf-smoke` (release perf guard), `just bench -p concordia-terra` (criterion; update `benches/BASELINE.md` when numbers move meaningfully).
@@ -83,6 +85,7 @@
 - Timothy Ford, "Overwatch Gameplay Architecture and Netcode", GDC 2017.
 - Richard Fabian, *Data-Oriented Design*.
 - Glenn Fiedler, "Fix Your Timestep!" and "Floating Point Determinism" (Gaffer on Games).
+- M21 21.6 (the inactive state, ADR-0442), public docs only: https://dev.epicgames.com/documentation/en-us/unreal-engine/actor-ticking-in-unreal-engine, https://docs.unity3d.com/ScriptReference/GameObject-activeInHierarchy.html.
 
 ## Status
 M0 phase 0.3 complete; renamed to Terra in M7 Phase 7.0 (2026-11-18); M2 phases 2.0 (processors, ADR-0063) and 2.0b (storage kinds, commands, signals, observers, ADR-0069) and 2.6a (script types and named access, ADR-0062) complete; 2.6b added `ReflectComponent::from_wire` for script commands; 2.6c added type-version migration; 2.8 added state digests and end-of-tick hooks (ADR-0072); 2.4.4 added `World::pending_signals` (read-only, for inspection) and `JsonComponent` (a registry-free component codec, which `World::set_json` uses); 2.4b.1 added simulation LOD (ADR-0076); 2.4b.2 made `World::get` do one lookup of each kind and worlds learn presentation-only types from reflection; 2.5c.1 added `View::query_filtered` and five- and six-element queries; 2.7b.2 let exclusive systems order themselves (`FnSystem::after_if_present` / `before_if_present`, `System::order_if_present`) around nodes that may not be scheduled. M3 phase 3.1c: `Schedule::run_observed` and `SimLoop::step_observed` (a tick observed after each wave and phase flush, for replay diagnostics; `observed_ticks_report_each_system_and_phase_flush`), and `World::is_presentation` (3.1b).

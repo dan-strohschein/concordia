@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use concordia_core::id::EntityId;
 use concordia_core::math::Vec3;
-use concordia_scene::builtin::{Parent, world_transform};
+use concordia_scene::builtin::{Activity, Parent, world_transform};
 use concordia_terra::{Component, World};
 
 use crate::controls::{
@@ -138,6 +138,7 @@ impl UiScene {
         }
         let mut gather = Gather {
             world,
+            activity: Activity::of(world),
             children,
             seen: BTreeSet::new(),
             problems: Vec::new(),
@@ -180,6 +181,8 @@ impl UiScene {
 
 struct Gather<'w> {
     world: &'w World,
+    /// Hidden and inactive entities (and their subtrees) show no UI.
+    activity: Activity,
     children: BTreeMap<EntityId, Vec<EntityId>>,
     seen: BTreeSet<EntityId>,
     problems: Vec<(EntityId, UiError)>,
@@ -203,7 +206,10 @@ impl Gather<'_> {
     }
 
     fn element(&mut self, id: EntityId, is_root: bool) -> Option<UiElement> {
-        if !self.seen.insert(id) || (!is_root && self.world.get::<UiRoot>(id).is_some()) {
+        if !self.activity.is_drawn(id)
+            || !self.seen.insert(id)
+            || (!is_root && self.world.get::<UiRoot>(id).is_some())
+        {
             return None;
         }
         let present = self.world.get::<UiNode>(id).is_some();

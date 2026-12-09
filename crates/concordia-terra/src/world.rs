@@ -228,6 +228,38 @@ impl World {
         self.entities.ids().collect()
     }
 
+    /// Every entity with `C`, archetype by archetype (sort them for a deterministic order); a
+    /// scan of the archetypes, not the entities.
+    pub fn entities_with<C: Component>(&self) -> impl Iterator<Item = EntityId> + '_ {
+        self.iter::<C>().map(|(id, _)| id)
+    }
+
+    /// Every entity with `C` and its value, archetype by archetype, read straight from the
+    /// columns (no entity lookups); sort for a deterministic order.
+    pub fn iter<C: Component>(&self) -> impl Iterator<Item = (EntityId, &C)> + '_ {
+        let cid = self.components.id_of(TypeId::of::<C>());
+        let shared = &self.shared;
+        let none: &[C] = &[];
+        self.archetypes.list.iter().flat_map(move |a| {
+            let (dense, one) = match cid {
+                None => (none, None),
+                Some(c) => match a.column_index(c) {
+                    Some(col) => (typed::<C>(&*a.table.columns[col]).as_slice(), None),
+                    None => (none, a.shared_value(c).and_then(|v| shared.get::<C>(c, v))),
+                },
+            };
+            let ids = if one.is_some() || !dense.is_empty() {
+                &a.table.ids[..]
+            } else {
+                &[]
+            };
+            ids.iter().enumerate().map(move |(row, &id)| match one {
+                Some(value) => (id, value),
+                None => (id, &dense[row]),
+            })
+        })
+    }
+
     /// Number of archetypes (distinct component sets ever seen, including the empty one).
     pub fn archetype_count(&self) -> usize {
         self.archetypes.list.len()

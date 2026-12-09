@@ -3,6 +3,7 @@
 
 mod anim;
 mod edges;
+mod inactive;
 mod instances;
 mod license;
 mod materials;

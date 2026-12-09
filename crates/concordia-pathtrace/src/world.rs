@@ -10,7 +10,7 @@ use concordia_material::MaterialProgram;
 use concordia_render_types::{
     Camera, DirectionalLight, Environment, Fog, PointLight, Projection, SpotLight, pick_camera,
 };
-use concordia_scene::builtin::world_transforms;
+use concordia_scene::builtin::{Activity, world_transforms};
 use concordia_terra::World;
 
 use crate::env::EnvMap;
@@ -40,6 +40,7 @@ pub fn scene_from_world(
     view: &View,
 ) -> Result<Scene, PathTraceError> {
     let transforms = world_transforms(world);
+    let activity = Activity::of(world);
     let mut reader = Reader {
         builder: SceneBuilder::new(),
         meshes: BTreeMap::new(),
@@ -50,6 +51,9 @@ pub fn scene_from_world(
     };
     let mut fog: Option<Fog> = None;
     for id in world.entity_ids_sorted() {
+        if !activity.is_drawn(id) {
+            continue;
+        }
         if fog.is_none() {
             fog = world.get::<Fog>(id).cloned();
         }

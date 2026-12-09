@@ -9,8 +9,10 @@
     nodes: [
         (
             godot_type: "Node",
+            mapper: Some("node"),
             components: [],
             property_map: {
+                "process_mode": "IxNode.active: PROCESS_MODE_DISABLED → Inactive (its subtree inherits it, as INHERIT does); WHEN_PAUSED and ALWAYS are Approximated",
                 "script": "a Script component and a translation unit; the node's other properties are the script's exported values",
             },
             status: Partial,
@@ -23,7 +25,7 @@
             components: [],
             property_map: {
                 "transform": "IxNode.transform (basis rows and origin → translation, rotation, scale)",
-                "visible": "IxNode.active",
+                "visible": "IxNode.visible → Hidden (its subtree inherits it)",
             },
             status: Mapped,
             notes: "Godot is right-handed, +Y up, -Z forward, metres: the same as engine space.",

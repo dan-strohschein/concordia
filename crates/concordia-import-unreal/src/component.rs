@@ -191,6 +191,7 @@ fn glb_node(c: &Component<'_>, component: IxComponent, cx: &Cx<'_>) -> IxNode {
         parent: Some(IxId::new(c.node_id.clone())),
         transform: cx.glb_node,
         active: true,
+        visible: true,
         tags: Vec::new(),
         layer: None,
         components: vec![component],

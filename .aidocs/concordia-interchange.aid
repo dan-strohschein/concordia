@@ -48,7 +48,7 @@
 @const CURRENT_MINOR
 @purpose The newest minor version this engine knows (newer minors load, with unknown fields reported)
 @type u32
-@value 9
+@value 11
 @source_file crates/concordia-interchange/src/version.rs
 @source_line 6
 
@@ -57,7 +57,7 @@
 @const CURRENT_VERSION
 @purpose The version this engine writes
 @type str
-@value "1.9"
+@value "1.11"
 @source_file crates/concordia-interchange/src/version.rs
 @source_line 8
 
@@ -1559,7 +1559,7 @@
 @sig (b: Basis, collider: IxCollider) -> None
 @calls [Basis.point, Basis.sizes, Basis.length, Basis.shape_axis]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 435
+@source_line 439
 
 ---
 
@@ -1567,7 +1567,7 @@
 @sig (b: Basis, terrain: IxTerrain) -> None
 @calls [Basis.length, Basis.axis]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 480
+@source_line 484
 
 ---
 
@@ -1576,7 +1576,7 @@
 @sig (b: Basis, o: IxOverride) -> None
 @calls [property]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 491
+@source_line 495
 
 ---
 
@@ -1585,7 +1585,7 @@
 @sig (b: Basis, t: IxBehaviorTrace) -> None
 @calls [property]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 496
+@source_line 500
 
 ---
 
@@ -1594,7 +1594,7 @@
 @sig (b: Basis, path: str, value: Value) -> None
 @calls [Basis.trs, Basis.point, Basis.rotation, Basis.sizes]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 503
+@source_line 507
 
 ---
 

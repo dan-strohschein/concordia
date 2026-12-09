@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use concordia_anim::PoseSource;
 use concordia_core::id::EntityId;
 use concordia_core::math::Mat4;
+use concordia_scene::builtin::Parent;
 use concordia_terra::World;
 
 use crate::{EntityItems, RenderWorld};
@@ -36,7 +37,10 @@ pub struct SceneCache {
     /// The pose source's generation at the last update.
     poses: u64,
     items: SceneItems,
+    /// The hierarchy of every entity seen, rendered or not (an inactive subtree comes back
+    /// whole).
     children: BTreeMap<EntityId, BTreeSet<EntityId>>,
+    parents: BTreeMap<EntityId, EntityId>,
 }
 
 impl SceneCache {
@@ -66,17 +70,15 @@ impl SceneCache {
         }
         let (mut upserts, mut removed) = (Vec::new(), Vec::new());
         for id in dirty {
+            self.link(id, world.get::<Parent>(id).map(|p| p.0));
             match crate::extract::placement(world, id) {
                 Some(matrix) => {
                     let items = EntityItems::extract_with(world, id, matrix, poses);
-                    self.link(id, items.parent);
                     self.items.insert(id, items.clone());
                     upserts.push((id, items));
                 }
                 None => {
-                    if self.items.contains_key(&id) {
-                        self.unlink(id);
-                        self.items.remove(&id);
+                    if self.items.remove(&id).is_some() {
                         removed.push(id);
                     }
                 }
@@ -89,9 +91,14 @@ impl SceneCache {
         self.world = Some(world.identity());
         self.items.clear();
         self.children.clear();
-        for (id, matrix) in crate::extract::placements(world) {
-            let items = EntityItems::extract_with(world, id, matrix, poses);
-            self.link(id, items.parent);
+        self.parents.clear();
+        for (id, parent) in world.iter::<Parent>() {
+            self.link(id, Some(parent.0));
+        }
+        let activity = concordia_scene::builtin::Activity::of(world);
+        for (id, matrix) in crate::extract::placements(world, &activity) {
+            let drawn = activity.is_drawn(id);
+            let items = EntityItems::extract_shown(world, id, matrix, poses, drawn);
             self.items.insert(id, items);
         }
         SceneDelta::Full(self.items.clone())
@@ -111,18 +118,16 @@ impl SceneCache {
         }
     }
 
+    /// Records `id`'s parent (`None`: a root, or despawned).
     fn link(&mut self, id: EntityId, parent: Option<EntityId>) {
-        self.unlink(id);
-        if let Some(parent) = parent {
-            self.children.entry(parent).or_default().insert(id);
-        }
-    }
-
-    fn unlink(&mut self, id: EntityId) {
-        if let Some(old) = self.items.get(&id).and_then(|i| i.parent)
+        if let Some(old) = self.parents.remove(&id)
             && let Some(siblings) = self.children.get_mut(&old)
         {
             siblings.remove(&id);
+        }
+        if let Some(parent) = parent {
+            self.children.entry(parent).or_default().insert(id);
+            self.parents.insert(id, parent);
         }
     }
 }

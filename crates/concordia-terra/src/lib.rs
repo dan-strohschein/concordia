@@ -22,6 +22,7 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
+mod active;
 mod command;
 mod component;
 mod dynamic;
@@ -44,6 +45,7 @@ mod timer;
 mod view;
 mod world;
 
+pub use active::{InactiveInHierarchy, set_inactive_in_hierarchy};
 pub use command::{ApplyReport, CommandBuffer, Pending, Target, TerraStats};
 pub use component::{Component, ReflectComponent, register_component, register_dynamic_component};
 pub use dynamic::{DynamicQuery, JsonComponent, component_from_json};

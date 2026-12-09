@@ -205,6 +205,7 @@ fn map_node(
         parent: parent_path(&n.path).map(IxId::new),
         transform: out.transform.unwrap_or(IxTrs::IDENTITY),
         active: out.active.unwrap_or(true),
+        visible: out.visible.unwrap_or(true),
         tags: n.groups.clone(),
         layer: out.collision.and_then(|b| layer(b, at, extras)),
         components,

@@ -34,7 +34,7 @@ impl NodeMapper for Node3d {
             ),
         }
         if node.get("visible").is_some() {
-            out.active = Some(boolean(node, out, ReportCategory::Node, "visible", true));
+            out.visible = Some(boolean(node, out, ReportCategory::Node, "visible", true));
         }
     }
 }

@@ -4,6 +4,7 @@ mod camera;
 mod light;
 mod mesh;
 mod mesh_data;
+mod node;
 mod node3d;
 mod physics;
 mod shape;
@@ -22,6 +23,7 @@ use crate::text::GodotVariant;
 /// Every mapper 5.4 registers, then 5.5's animation mappers and 5.6's.
 pub(crate) fn standard() -> Vec<Arc<dyn NodeMapper>> {
     let own: Vec<Arc<dyn NodeMapper>> = vec![
+        Arc::new(node::Node),
         Arc::new(node3d::Node3d),
         Arc::new(mesh::MeshInstance),
         Arc::new(light::Light),

@@ -212,11 +212,10 @@ fn material_of(all: &[IxId], k: usize) -> Vec<IxId> {
     all.get(k).cloned().into_iter().collect()
 }
 
-/// What a surface's child entity takes from its node.
+/// What a surface's child entity takes from its node (activity and visibility it inherits).
 struct SurfaceParent {
     id: IxId,
     name: String,
-    active: bool,
     layer: Option<u32>,
 }
 
@@ -225,7 +224,6 @@ impl SurfaceParent {
         Self {
             id: node.id.clone(),
             name: node.name.clone(),
-            active: node.active,
             layer: node.layer,
         }
     }
@@ -237,7 +235,8 @@ impl SurfaceParent {
             name: format!("{}_surface_{k}", self.name),
             parent: Some(self.id.clone()),
             transform: IxTrs::IDENTITY,
-            active: self.active,
+            active: true,
+            visible: true,
             tags: Vec::new(),
             layer: self.layer,
             components: vec![IxComponent::MeshRenderer {

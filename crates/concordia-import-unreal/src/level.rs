@@ -444,6 +444,7 @@ fn map_actor(n: &IxNode, scale: DVec3, cx: &mut Cx<'_>) -> Vec<IxNode> {
                     parent: Some(parent),
                     transform: raw.transform,
                     active: true,
+                    visible: true,
                     tags: Vec::new(),
                     layer: mapped.layer,
                     components,

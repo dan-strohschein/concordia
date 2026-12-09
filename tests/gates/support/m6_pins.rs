@@ -64,12 +64,53 @@ pub(super) struct Deliberate {
     pub apply: fn(&mut Pins),
 }
 
-/// M6's deliberate changes, in merge order.
-pub(super) const DELIBERATE: &[Deliberate] = &[Deliberate {
-    what: "the `plugin` actor kind: every actor `pattern` and its doc line gain `plugin`",
-    pr: "#422 (6.2a)",
-    apply: plugin_actor_kind,
-}];
+/// Deliberate changes since the pins (M6's, then later milestones'), in merge order.
+pub(super) const DELIBERATE: &[Deliberate] = &[
+    Deliberate {
+        what: "the `plugin` actor kind: every actor `pattern` and its doc line gain `plugin`",
+        pr: "#422 (6.2a)",
+        apply: plugin_actor_kind,
+    },
+    Deliberate {
+        what: "the inactive state: core components `Hidden`, `Inactive` and the derived \
+               `InactiveInHierarchy` (ADR-0442)",
+        pr: "M21 21.6",
+        apply: inactive_state,
+    },
+];
+
+/// M21 21.6: three core components join the schema index (components and types), by name.
+fn inactive_state(pins: &mut Pins) {
+    let added = [
+        (
+            "Hidden",
+            true,
+            "Not drawn, with its subtree, but still simulated (Godot's `visible = false`).",
+        ),
+        (
+            "Inactive",
+            true,
+            "Neither drawn nor simulated, with its subtree (Godot's disabled process mode).",
+        ),
+        (
+            "InactiveInHierarchy",
+            false,
+            "Derived: the entity or an ancestor is `Inactive`; processors skip it. Never author it.",
+        ),
+    ];
+    let schema = &mut pins.schema_index["schema"];
+    for (name, addable, description) in added {
+        let component = json!({"addable": addable, "category": "Core", "description": description, "name": name});
+        let ty =
+            json!({"category": "Core", "description": description, "kind": "struct", "name": name});
+        for (list, entry) in [("components", component), ("types", ty)] {
+            if let Some(items) = schema[list].as_array_mut() {
+                let at = items.partition_point(|i| i["name"].as_str() < Some(name));
+                items.insert(at, entry);
+            }
+        }
+    }
+}
 
 /// 6.2a: `ActorKind::Plugin` joins the actor grammar wherever a schema states it.
 fn plugin_actor_kind(pins: &mut Pins) {

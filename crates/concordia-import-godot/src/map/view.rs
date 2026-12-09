@@ -312,8 +312,10 @@ pub struct Note {
 pub struct MappedNode {
     /// The local transform (none: identity).
     pub transform: Option<IxTrs>,
-    /// Whether it is active (none: yes).
+    /// Whether it is active, i.e. processed (none: yes).
     pub active: Option<bool>,
+    /// Whether it is drawn (none: yes).
+    pub visible: Option<bool>,
     /// Components on the node.
     pub components: Vec<IxComponent>,
     /// Components for the node's parent (collision shapes).

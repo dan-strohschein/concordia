@@ -478,6 +478,55 @@ fn primitives_and_array_meshes_lower_to_generated_glbs() {
     assert_eq!(plan.files, again.files, "a re-import writes the same bytes");
 }
 
+/// M21 21.6: a hidden or disabled `MeshInstance3D` with a two-surface `ArrayMesh` hides (or
+/// switches off) every surface: the surface child inherits through `Parent`, and shows again
+/// with its node.
+#[test]
+fn a_hidden_multi_surface_mesh_hides_every_surface() {
+    use concordia_scene::builtin::{Hidden, Inactive, Name, is_drawn, is_simulated};
+    for (property, marker) in [
+        ("visible = false", "Hidden"),
+        ("process_mode = 4", "Inactive"),
+    ] {
+        let p = Project::new();
+        p.write(
+            "scenes/arrays.tscn",
+            &format!("{}{property}\n", array_scene()),
+        );
+        let plan = p.lower(&p.read());
+        let path = format!("{DEST}/scenes/arrays.scene.ron");
+        let file = plan.files.iter().find(|f| f.path == path).unwrap();
+        let PlannedContent::Text(text) = &file.content else {
+            panic!("text")
+        };
+        let reg = crate::support::registry();
+        let doc = concordia_scene::read_scene(text, &reg).unwrap();
+        let mut world = concordia_terra::World::new();
+        concordia_scene::load_into_world(&doc, &mut world, &reg).unwrap();
+        let named = |name: &str| {
+            let found = world.iter::<Name>().find(|(_, n)| n.0 == name);
+            found.unwrap_or_else(|| panic!("no {name} in {text}")).0
+        };
+        let (ground, surface) = (named("Ground"), named("Ground_surface_1"));
+        assert!(text.contains(marker), "{text}");
+        assert!(world.get::<Hidden>(surface).is_none() && world.get::<Inactive>(surface).is_none());
+        for id in [ground, surface] {
+            assert!(!is_drawn(&world, id), "{property}: {id:?} is drawn");
+        }
+        let inactive = marker == "Inactive";
+        assert_eq!(is_simulated(&world, surface), !inactive, "{property}");
+        if inactive {
+            world.remove::<Inactive>(ground).unwrap();
+        } else {
+            world.remove::<Hidden>(ground).unwrap();
+        }
+        assert!(
+            is_drawn(&world, surface),
+            "{property}: the surface shows with its node"
+        );
+    }
+}
+
 /// Malformed surfaces become report entries, never panics.
 #[test]
 fn malformed_surfaces_are_reported_not_panics() {

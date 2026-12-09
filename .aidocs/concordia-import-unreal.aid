@@ -75,7 +75,7 @@
 @purpose The body-instance properties of primitive components
 @type [str; 10]
 @source_file crates/concordia-import-unreal/src/component.rs
-@source_line 576
+@source_line 577
 
 ---
 
@@ -517,14 +517,14 @@
   rotation: [f64; 4]
 @methods centred
 @source_file crates/concordia-import-unreal/src/component.rs
-@source_line 468
+@source_line 469
 
 ---
 
 @fn Shape.centred
 @sig (shape: IxShape) -> Shape
 @source_file crates/concordia-import-unreal/src/component.rs
-@source_line 475
+@source_line 476
 
 ---
 
@@ -1514,7 +1514,7 @@
 @sig (asset: str, at: At, cx: Cx) -> (str, str?)?
 @calls [Cx.outline]
 @source_file crates/concordia-import-unreal/src/component.rs
-@source_line 203
+@source_line 204
 
 ---
 
@@ -1522,7 +1522,7 @@
 @sig (c: Component, instanced: bool, cx: Cx, out: Out) -> None
 @calls [Props.bool, Props.get, Props.consume, instances, Props.str, Report.add, At.with, body_and_collision, engine_path, engine_mesh, first_part, concordia-interchange.IxId.new, mesh_materials, conjugate, instance_report, glb_node, body_shapes]
 @source_file crates/concordia-import-unreal/src/component.rs
-@source_line 213
+@source_line 214
 
 ---
 
@@ -1531,7 +1531,7 @@
 @sig (c: Component, materials: [str], baked: IxMeshRef?, cx: Cx) -> [IxId]
 @calls [engine_path, report, At.with, Cx.material]
 @source_file crates/concordia-import-unreal/src/component.rs
-@source_line 298
+@source_line 299
 
 ---
 
@@ -1539,7 +1539,7 @@
 @sig (c: Component, path: str, materials: [str], cast_shadows: bool, instances: [IxTrs]?, cx: Cx, out: Out) -> None
 @calls [At.with, mesh, Report.add, body_and_collision, report, concordia-interchange.IxId.new, mesh_materials]
 @source_file crates/concordia-import-unreal/src/component.rs
-@source_line 320
+@source_line 321
 
 ---
 
@@ -1548,7 +1548,7 @@
 @sig (c: Component, cx: Cx) -> [IxTrs]?
 @calls [Props.get, Report.add, At.with]
 @source_file crates/concordia-import-unreal/src/component.rs
-@source_line 366
+@source_line 367
 
 ---
 
@@ -1556,7 +1556,7 @@
 @sig (c: Component, cx: Cx) -> None
 @calls [Props.get, Report.add, At.with]
 @source_file crates/concordia-import-unreal/src/component.rs
-@source_line 383
+@source_line 384
 
 ---
 
@@ -1564,7 +1564,7 @@
 @purpose `t` re-expressed for a node under the GLB correction `k`: k⁻¹ · t · k
 @sig (t: IxTrs, k: IxTrs) -> IxTrs
 @source_file crates/concordia-import-unreal/src/component.rs
-@source_line 399
+@source_line 400
 
 ---
 
@@ -1572,7 +1572,7 @@
 @sig (c: Component, cx: Cx, out: Out) -> None
 @calls [Props.consume, Props.str, Report.add, engine_path, first_part, concordia-interchange.IxId.new, glb_node]
 @source_file crates/concordia-import-unreal/src/component.rs
-@source_line 415
+@source_line 416
 
 ---
 
@@ -1581,7 +1581,7 @@
 @sig (b: BodySetup, mesh: str, c: Component, cx: Cx) -> [Shape]
 @calls [At.with, Bundle.path, triangles, Shape.centred, Report.add]
 @source_file crates/concordia-import-unreal/src/component.rs
-@source_line 485
+@source_line 486
 
 ---
 
@@ -1590,7 +1590,7 @@
 @sig (c: Component, shapes: [Shape], setup_material: str?, cx: Cx, out: Out) -> None
 @calls [Props.str, physical_material, profile_layer, collider, Props.bool, mobility, Props.consume, Props.f64]
 @source_file crates/concordia-import-unreal/src/component.rs
-@source_line 590
+@source_line 591
 
 ---
 
@@ -1599,7 +1599,7 @@
 @sig (s: Shape, sensor: bool, material: IxId?, c: Component, cx: Cx) -> IxCollider
 @calls [Report.add, At.with]
 @source_file crates/concordia-import-unreal/src/component.rs
-@source_line 652
+@source_line 653
 
 ---
 
@@ -1608,7 +1608,7 @@
 @sig (profile: str, c: Component, cx: Cx) -> u32
 @calls [Report.fallback, At.with]
 @source_file crates/concordia-import-unreal/src/component.rs
-@source_line 733
+@source_line 734
 
 ---
 
@@ -1617,7 +1617,7 @@
 @sig (path: str, at: At, cx: Cx) -> IxId?
 @calls [engine_path, report, concordia-interchange.IxId.new, Report.add, At.new, At.with]
 @source_file crates/concordia-import-unreal/src/component.rs
-@source_line 763
+@source_line 764
 
 ---
 
@@ -1626,7 +1626,7 @@
 @sig (c: Component, cx: Cx, out: Out) -> None
 @calls [Props.consume, Props.get, Props.f64, body_and_collision]
 @source_file crates/concordia-import-unreal/src/component.rs
-@source_line 840
+@source_line 841
 
 ---
 
@@ -1635,7 +1635,7 @@
 @sig (c: Component) -> [f32; 3]?
 @calls [Props.get, linear]
 @source_file crates/concordia-import-unreal/src/component.rs
-@source_line 872
+@source_line 873
 
 ---
 
@@ -1643,7 +1643,7 @@
 @purpose sRGB 0–255 to linear
 @sig (v: f64) -> f32
 @source_file crates/concordia-import-unreal/src/component.rs
-@source_line 880
+@source_line 881
 
 ---
 
@@ -1651,7 +1651,7 @@
 @sig (c: Component, cx: Cx, out: Out) -> None
 @calls [color, light_extras, Props.f64, Props.str, Props.consume, candela, rect, local_light_extras, Props.bool]
 @source_file crates/concordia-import-unreal/src/component.rs
-@source_line 890
+@source_line 891
 
 ---
 
@@ -1660,7 +1660,7 @@
 @sig (value: f64, units: str, solid_angle: f64, c: Component, cx: Cx) -> IxLightIntensity
 @calls [Report.add, At.with]
 @source_file crates/concordia-import-unreal/src/component.rs
-@source_line 935
+@source_line 936
 
 ---
 
@@ -1669,7 +1669,7 @@
 @sig (c: Component, value: f64, units: str, range: f64, cx: Cx) -> (IxLightKind, IxLightIntensity)
 @calls [Props.f64, Props.consume, Report.add, candela]
 @source_file crates/concordia-import-unreal/src/component.rs
-@source_line 964
+@source_line 965
 
 ---
 
@@ -1677,7 +1677,7 @@
 @sig (c: Component, cx: Cx) -> None
 @calls [At.with, Props.bool, Props.f64, Report.add]
 @source_file crates/concordia-import-unreal/src/component.rs
-@source_line 990
+@source_line 991
 
 ---
 
@@ -1685,7 +1685,7 @@
 @sig (c: Component, cx: Cx) -> None
 @calls [Props.bool, Report.add, At.with, Props.consume, Props.f64]
 @source_file crates/concordia-import-unreal/src/component.rs
-@source_line 1029
+@source_line 1030
 
 ---
 
@@ -1693,7 +1693,7 @@
 @sig (c: Component, cx: Cx, out: Out) -> None
 @calls [Props.f64, Props.consume, cine_lens, camera_post, Props.str, Report.add]
 @source_file crates/concordia-import-unreal/src/component.rs
-@source_line 1055
+@source_line 1056
 
 ---
 
@@ -1702,7 +1702,7 @@
 @sig (c: Component, post: IxPost?) -> IxPost?
 @calls [Props.f64]
 @source_file crates/concordia-import-unreal/src/component.rs
-@source_line 1110
+@source_line 1111
 
 ---
 
@@ -1710,7 +1710,7 @@
 @sig (c: Component, cx: Cx, out: Out) -> None
 @calls [At.with, Props.str, engine_path, Report.add, Bundle.skipped, concordia-interchange.IxId.new, Props.bool, Props.get, Props.f64]
 @source_file crates/concordia-import-unreal/src/component.rs
-@source_line 1133
+@source_line 1138
 
 ---
 
@@ -1845,7 +1845,7 @@
 @sig (r: ActorRecord, actor: IxNode, at: At, cx: Cx) -> None
 @calls [Report.add, At.with, Bundle.skipped]
 @source_file crates/concordia-import-unreal/src/level.rs
-@source_line 469
+@source_line 470
 
 ---
 
@@ -1854,7 +1854,7 @@
 @sig (c: Component, full_class: str) -> [IxComponent]
 @calls [Props.leftovers]
 @source_file crates/concordia-import-unreal/src/level.rs
-@source_line 514
+@source_line 515
 
 ---
 
@@ -2074,7 +2074,7 @@
 @sig (path: str, baked: IxMeshRef?, cx: MaterialCx) -> IxMaterial
 @calls [resolve, fallback, concordia-interchange/model.IxPbr.default, trace_pbr, concordia-interchange.IxId.new, Report.add, baked_id]
 @source_file crates/concordia-import-unreal/src/material.rs
-@source_line 714
+@source_line 718
 
 ---
 
@@ -2083,7 +2083,7 @@
 @sig (path: str, mesh: IxMeshRef) -> IxId
 @calls [concordia-interchange.IxId.new]
 @source_file crates/concordia-import-unreal/src/material.rs
-@source_line 764
+@source_line 768
 
 ---
 
@@ -2091,7 +2091,7 @@
 @sig (path: str, name: str, why: str, nearest: IxPbr, shader: str, cx: MaterialCx) -> IxMaterial
 @calls [Report.add, concordia-interchange.IxId.new]
 @source_file crates/concordia-import-unreal/src/material.rs
-@source_line 768
+@source_line 772
 
 ---
 
@@ -2108,7 +2108,7 @@
 @purpose Keeps a volume's record in provenance
 @sig (actor: IxNode, volume: Map[str, Value]) -> None
 @source_file crates/concordia-import-unreal/src/post.rs
-@source_line 85
+@source_line 87
 
 ---
 
@@ -2117,7 +2117,7 @@
 @sig (props: Props, at: At, cx: Cx) -> IxPost?
 @calls [Props.f64, Props.get, settings_post, At.with]
 @source_file crates/concordia-import-unreal/src/post.rs
-@source_line 93
+@source_line 95
 
 ---
 
@@ -2126,7 +2126,7 @@
 @sig (settings: Map[str, Value], at: At, cx: Cx) -> IxPost
 @calls [Props.new, concordia-interchange/model.IxPost.default, bloom, exposure, depth_of_field, motion_blur, grading, lens, Props.leftovers, Report.add, At.with]
 @source_file crates/concordia-import-unreal/src/post.rs
-@source_line 105
+@source_line 107
 
 ---
 
@@ -2134,7 +2134,7 @@
 @sig (p: Props, post: IxPost, at: At, cx: Cx) -> None
 @calls [Props.f64, Report.add, At.with]
 @source_file crates/concordia-import-unreal/src/post.rs
-@source_line 126
+@source_line 128
 
 ---
 
@@ -2142,7 +2142,7 @@
 @sig (p: Props, post: IxPost, at: At, cx: Cx) -> None
 @calls [Props.f64, Report.add, At.with, Props.bool, Props.str]
 @source_file crates/concordia-import-unreal/src/post.rs
-@source_line 149
+@source_line 151
 
 ---
 
@@ -2150,7 +2150,7 @@
 @sig (p: Props, post: IxPost) -> None
 @calls [Props.f64]
 @source_file crates/concordia-import-unreal/src/post.rs
-@source_line 200
+@source_line 202
 
 ---
 
@@ -2158,7 +2158,7 @@
 @sig (p: Props, post: IxPost) -> None
 @calls [Props.f64]
 @source_file crates/concordia-import-unreal/src/post.rs
-@source_line 210
+@source_line 212
 
 ---
 
@@ -2166,7 +2166,7 @@
 @sig (p: Props, post: IxPost, at: At, cx: Cx) -> None
 @calls [Props.f64, Props.str, correction, Report.add, At.with]
 @source_file crates/concordia-import-unreal/src/post.rs
-@source_line 217
+@source_line 219
 
 ---
 
@@ -2174,7 +2174,7 @@
 @sig (p: Props, range: str) -> IxColorCorrection
 @calls [Props.get]
 @source_file crates/concordia-import-unreal/src/post.rs
-@source_line 255
+@source_line 257
 
 ---
 
@@ -2182,7 +2182,7 @@
 @sig (p: Props, post: IxPost, at: At, cx: Cx) -> None
 @calls [Props.f64, Report.add, At.with, Props.str, dirt_mask]
 @source_file crates/concordia-import-unreal/src/post.rs
-@source_line 269
+@source_line 271
 
 ---
 
@@ -2191,4 +2191,4 @@
 @sig (path: str, at: At, cx: Cx) -> IxId?
 @calls [concordia-interchange.IxId.new, Bundle.skipped, Report.add, At.with]
 @source_file crates/concordia-import-unreal/src/post.rs
-@source_line 301
+@source_line 307

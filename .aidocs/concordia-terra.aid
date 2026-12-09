@@ -81,6 +81,15 @@
 
 ---
 
+@type InactiveInHierarchy
+@kind struct
+@purpose Derived: the entity or an ancestor is `Inactive`; processors skip it
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-terra/src/active.rs
+@source_line 16
+
+---
+
 @type Pending
 @kind newtype
 @purpose An entity a buffer will spawn; valid only within that buffer
@@ -2870,7 +2879,7 @@
   signals: SignalQueue — Signals raised and delivered (ADR-0069)
   structural: StructuralLog — Adds and removals of observed component types (ADR-0069)
   shared: SharedStore — Shared and tag component values (ADR-0069)
-@methods get_dyn, get_json, stores, insert_dyn, insert_reflected, set_json, remove_dyn, state_hash, state_digest, hash_into, hash_entity, has_opaque, hash_opaque, hash_clock, hash_rng, migrate_dynamic, migrate_dynamic_all, stage, check_kind, commit, signal, signal_dynamic, signals, pending_signal_count, pending_signals, entity_storage, register_shared, storage_kind, storage_stats, chunk, set_chunk, default, clone, fmt, new, note_presentation, register_presentation, is_presentation, identity, change_tick, changes_since, touch, len, is_empty, contains, entity, id_of, entity_ids_sorted, archetype_count, spawn, spawn_with_id, despawn, insert, insert_dynamic, insert_dense, remove, get, get_mut, component_names, query, query_filtered, check_writes, insert_resource, resource, resource_mut, remove_resource, resource_scope, validate_storage, remove_component, relocate, insert_shared, set_shared, remove_shared, reflect_of, column_of
+@methods get_dyn, get_json, stores, insert_dyn, insert_reflected, set_json, remove_dyn, state_hash, state_digest, hash_into, hash_entity, has_opaque, hash_opaque, hash_clock, hash_rng, migrate_dynamic, migrate_dynamic_all, stage, check_kind, commit, signal, signal_dynamic, signals, pending_signal_count, pending_signals, entity_storage, register_shared, storage_kind, storage_stats, chunk, set_chunk, default, clone, fmt, new, note_presentation, register_presentation, is_presentation, identity, change_tick, changes_since, touch, len, is_empty, contains, entity, id_of, entity_ids_sorted, entities_with, iter, archetype_count, spawn, spawn_with_id, despawn, insert, insert_dynamic, insert_dense, remove, get, get_mut, component_names, query, query_filtered, check_writes, insert_resource, resource, resource_mut, remove_resource, resource_scope, validate_storage, remove_component, relocate, insert_shared, set_shared, remove_shared, reflect_of, column_of
 @implements [Default, Clone, Debug]
 @source_file crates/concordia-terra/src/world.rs
 @source_line 21
@@ -2987,7 +2996,7 @@
 @sig (self, h: Hasher) -> None
 @calls [World.resource]
 @source_file crates/concordia-terra/src/hash.rs
-@source_line 186
+@source_line 187
 
 ---
 
@@ -2995,7 +3004,7 @@
 @sig (self, h: Hasher) -> None
 @calls [World.resource]
 @source_file crates/concordia-terra/src/hash.rs
-@source_line 201
+@source_line 202
 
 ---
 
@@ -3003,7 +3012,7 @@
 @sig (self, h: Hasher) -> None
 @calls [World.resource]
 @source_file crates/concordia-terra/src/hash.rs
-@source_line 216
+@source_line 217
 
 ---
 
@@ -3248,11 +3257,29 @@
 
 ---
 
+@fn World.entities_with
+@purpose Every entity with `C`, archetype by archetype (sort them for a deterministic order); a scan of the archetypes, not...
+@sig [C: Component](self) -> impl Iterator[Item=EntityId]
+@calls [World.iter]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 233
+
+---
+
+@fn World.iter
+@purpose Every entity with `C` and its value, archetype by archetype, read straight from the columns (no entity lookups);...
+@sig [C: Component](self) -> impl Iterator[Item=(EntityId, C)]
+@calls [ComponentIndex.id_of, concordia-terra/storage.Archetype.column_index, concordia-terra/storage.typed, concordia-terra/storage.Archetype.shared_value, concordia-terra/storage.SharedStore.get]
+@source_file crates/concordia-terra/src/world.rs
+@source_line 239
+
+---
+
 @fn World.archetype_count
 @purpose Number of archetypes (distinct component sets ever seen, including the empty one)
 @sig (self) -> usize
 @source_file crates/concordia-terra/src/world.rs
-@source_line 232
+@source_line 264
 
 ---
 
@@ -3261,7 +3288,7 @@
 @sig (mut self, ids: impl IdSource) -> EntityId ! EcsError
 @calls [concordia-core.IdSource.next_id, World.spawn_with_id]
 @source_file crates/concordia-terra/src/world.rs
-@source_line 237
+@source_line 269
 
 ---
 
@@ -3270,7 +3297,7 @@
 @sig (mut self, id: EntityId) -> EntityWorldMut ! EcsError
 @calls [World.contains, EntityTable.alloc, World.touch]
 @source_file crates/concordia-terra/src/world.rs
-@source_line 244
+@source_line 276
 
 ---
 
@@ -3279,7 +3306,7 @@
 @sig (mut self, id: EntityId) -> None ! EcsError
 @calls [EntityTable.location, StructuralLog.is_idle, concordia-terra/storage.Archetype.all_components, ComponentIndex.info, StructuralLog.record, concordia-terra/storage.Archetypes.remove_row, EntityTable.set_location, EntityTable.free, ChangeLog.bump]
 @source_file crates/concordia-terra/src/world.rs
-@source_line 260
+@source_line 292
 
 ---
 
@@ -3288,7 +3315,7 @@
 @sig [C: Component](mut self, id: EntityId, component: C) -> C? ! EcsError
 @calls [EntityTable.location, ComponentIndex.register, World.note_presentation, ComponentIndex.info, World.insert_shared, World.insert_dense]
 @source_file crates/concordia-terra/src/world.rs
-@source_line 285
+@source_line 317
 
 ---
 
@@ -3297,7 +3324,7 @@
 @sig (mut self, id: EntityId, value: DynamicValue) -> DynamicValue? ! EcsError
 @calls [EntityTable.location, ComponentIndex.register_dynamic, concordia-reflect.DynamicValue.info, ComponentIndex.info, concordia-terra/storage.SharedStore.intern_dynamic, concordia-terra/storage.Archetype.shared_value, concordia-terra/storage.SharedStore.get_dynamic, World.set_shared, World.insert_dense]
 @source_file crates/concordia-terra/src/world.rs
-@source_line 301
+@source_line 333
 
 ---
 
@@ -3306,7 +3333,7 @@
 @sig [V](mut self, id: EntityId, loc: Location, cid: ComponentId, value: V, values: fn(dyn Column) -> [V]) -> V?
 @calls [World.touch, concordia-terra/storage.Archetype.column_index, concordia-terra/storage.Archetypes.with_added, World.relocate, StructuralLog.record, ComponentIndex.info]
 @source_file crates/concordia-terra/src/world.rs
-@source_line 319
+@source_line 351
 
 ---
 
@@ -3315,7 +3342,7 @@
 @sig [C: Component](mut self, id: EntityId) -> C? ! EcsError
 @calls [ComponentIndex.id_of, EntityTable.location, World.remove_component]
 @source_file crates/concordia-terra/src/world.rs
-@source_line 347
+@source_line 379
 
 ---
 
@@ -3324,7 +3351,7 @@
 @sig [C: Component](self, id: EntityId) -> C?
 @calls [ComponentIndex.id_of, EntityTable.location, concordia-terra/storage.Archetype.column_index, concordia-terra/storage.typed, concordia-terra/storage.SharedStore.get, concordia-terra/storage.Archetype.shared_value]
 @source_file crates/concordia-terra/src/world.rs
-@source_line 358
+@source_line 390
 
 ---
 
@@ -3333,7 +3360,7 @@
 @sig [C: Component](mut self, id: EntityId) -> C?
 @calls [World.column_of, World.touch, concordia-terra/storage.typed_mut]
 @source_file crates/concordia-terra/src/world.rs
-@source_line 370
+@source_line 402
 
 ---
 
@@ -3342,7 +3369,7 @@
 @sig (self, id: EntityId) -> [str]?
 @calls [EntityTable.location, ComponentIndex.info, concordia-terra/storage.Archetype.component_at]
 @source_file crates/concordia-terra/src/world.rs
-@source_line 378
+@source_line 410
 
 ---
 
@@ -3351,7 +3378,7 @@
 @sig [D: QueryData](self) -> QueryState[D] ! QueryError
 @calls [World.check_writes, concordia-terra/query.QueryState.new]
 @source_file crates/concordia-terra/src/world.rs
-@source_line 390
+@source_line 422
 
 ---
 
@@ -3360,7 +3387,7 @@
 @sig [D: QueryData, F: QueryFilter](self) -> QueryState[D, F] ! QueryError
 @calls [World.check_writes, concordia-terra/query.QueryState.new]
 @source_file crates/concordia-terra/src/world.rs
-@source_line 396
+@source_line 428
 
 ---
 
@@ -3369,7 +3396,7 @@
 @sig [D: QueryData](self) -> None ! QueryError
 @calls [concordia-terra/query.QueryData.elems, ComponentIndex.id_of, ComponentIndex.info]
 @source_file crates/concordia-terra/src/world.rs
-@source_line 404
+@source_line 436
 
 ---
 
@@ -3378,7 +3405,7 @@
 @sig [R: Resource + Clone](mut self, value: R) -> R?
 @calls [Resources.insert]
 @source_file crates/concordia-terra/src/world.rs
-@source_line 418
+@source_line 450
 
 ---
 
@@ -3387,7 +3414,7 @@
 @sig [R: Resource](self) -> R?
 @calls [Resources.get]
 @source_file crates/concordia-terra/src/world.rs
-@source_line 423
+@source_line 455
 
 ---
 
@@ -3396,7 +3423,7 @@
 @sig [R: Resource](mut self) -> R?
 @calls [Resources.get_mut]
 @source_file crates/concordia-terra/src/world.rs
-@source_line 428
+@source_line 460
 
 ---
 
@@ -3405,7 +3432,7 @@
 @sig [R: Resource](mut self) -> R?
 @calls [Resources.remove]
 @source_file crates/concordia-terra/src/world.rs
-@source_line 433
+@source_line 465
 
 ---
 
@@ -3414,7 +3441,7 @@
 @sig [R: Resource + Clone, T](mut self, f: fn(World, R) -> T) -> T?
 @calls [World.remove_resource, World.insert_resource]
 @source_file crates/concordia-terra/src/world.rs
-@source_line 438
+@source_line 470
 
 ---
 
@@ -3423,7 +3450,7 @@
 @sig (self) -> None ! str
 @calls [concordia-terra/storage.Column.len, EntityTable.location, World.len]
 @source_file crates/concordia-terra/src/world.rs
-@source_line 449
+@source_line 481
 
 ---
 
@@ -3431,7 +3458,7 @@
 @sig (mut self, id: EntityId, cid: ComponentId) -> dyn DynReflect? ! EcsError
 @calls [EntityTable.location, World.touch, concordia-terra/storage.Archetype.column_index, World.remove_shared, concordia-terra/storage.Column.swap_remove_boxed, concordia-terra/storage.Archetypes.with_removed, World.relocate, ComponentIndex.info, StructuralLog.record]
 @source_file crates/concordia-terra/src/world.rs
-@source_line 473
+@source_line 505
 
 ---
 
@@ -3440,7 +3467,7 @@
 @sig (mut self, id: EntityId, loc: Location, dst: usize, skip: usize?) -> Location
 @calls [concordia-terra/storage.Archetypes.move_row, EntityTable.set_location]
 @source_file crates/concordia-terra/src/world.rs
-@source_line 495
+@source_line 527
 
 ---
 
@@ -3449,7 +3476,7 @@
 @sig [C: Component](mut self, id: EntityId, loc: Location, cid: ComponentId, component: C) -> C? ! EcsError
 @calls [concordia-terra/storage.SharedStore.intern, concordia-terra/storage.Archetype.shared_value, concordia-terra/storage.SharedStore.get, World.set_shared]
 @source_file crates/concordia-terra/src/world.rs
-@source_line 515
+@source_line 547
 
 ---
 
@@ -3458,7 +3485,7 @@
 @sig (mut self, id: EntityId, loc: Location, cid: ComponentId, value: u32, old: u32?) -> None
 @calls [World.touch, concordia-terra/storage.Archetypes.with_shared, World.relocate, StructuralLog.record, ComponentIndex.info]
 @source_file crates/concordia-terra/src/world.rs
-@source_line 530
+@source_line 562
 
 ---
 
@@ -3467,7 +3494,7 @@
 @sig (mut self, id: EntityId, loc: Location, cid: ComponentId) -> dyn DynReflect?
 @calls [concordia-terra/storage.Archetype.shared_value, concordia-terra/storage.SharedStore.get_reflect, concordia-reflect.DynReflect.clone_dyn, concordia-terra/storage.Archetypes.with_removed, World.relocate, ComponentIndex.info, StructuralLog.record]
 @source_file crates/concordia-terra/src/world.rs
-@source_line 552
+@source_line 584
 
 ---
 
@@ -3476,7 +3503,7 @@
 @sig (self, loc: Location, cid: ComponentId) -> dyn DynReflect?
 @calls [concordia-terra/storage.Archetype.column_index, concordia-terra/storage.Column.get_reflect, concordia-terra/storage.SharedStore.get_reflect, concordia-terra/storage.Archetype.shared_value]
 @source_file crates/concordia-terra/src/world.rs
-@source_line 570
+@source_line 602
 
 ---
 
@@ -3484,7 +3511,7 @@
 @sig (self, id: EntityId, type_id: TypeId) -> (Location, usize)?
 @calls [EntityTable.location, ComponentIndex.id_of, concordia-terra/storage.Archetype.column_index]
 @source_file crates/concordia-terra/src/world.rs
-@source_line 578
+@source_line 610
 
 ---
 
@@ -3793,6 +3820,23 @@
 
 ---
 
+@fn set_inactive_in_hierarchy
+@purpose Tags exactly the living entities of `wanted` with [`InactiveInHierarchy`], in id order (dead ids are skipped);...
+@sig (world: World, wanted: impl IntoIterator[Item=EntityId]) -> usize
+@calls [sorted, World.entities_with, World.remove, World.insert]
+@source_file crates/concordia-terra/src/active.rs
+@source_line 20
+
+---
+
+@fn sorted
+@purpose `ids` sorted, without repeats
+@sig (ids: impl IntoIterator[Item=EntityId]) -> [EntityId]
+@source_file crates/concordia-terra/src/active.rs
+@source_line 41
+
+---
+
 @fn resolve
 @sig (spawned: [EntityId?], target: Target) -> EntityId?
 @source_file crates/concordia-terra/src/command.rs
@@ -4039,7 +4083,7 @@
 @fn build_views
 @purpose One view per processor, holding only its declared columns, resources and signals
 @sig (world: World, decls: [ProcessorDecl], lent: [(TypeId, dyn Resource)]) -> [View]
-@calls [CommandBuffer.new, lend_resources, Access.written, Access.touched, ComponentIndex.by_name, ComponentIndex.info, concordia-terra/storage.SharedStore.get_reflect]
+@calls [CommandBuffer.new, lend_resources, Access.written, Access.touched, ComponentIndex.by_name, ComponentIndex.info, ComponentIndex.id_of, concordia-terra/storage.Archetype.has, concordia-terra/storage.SharedStore.get_reflect]
 @source_file crates/concordia-terra/src/schedule.rs
 @source_line 703
 
@@ -4050,7 +4094,7 @@
 @sig (views: [View], decls: [ProcessorDecl], lent: [(TypeId, dyn Resource)]) -> None
 @calls [Access.resources]
 @source_file crates/concordia-terra/src/schedule.rs
-@source_line 804
+@source_line 807
 
 ---
 
@@ -4059,7 +4103,7 @@
 @sig (world: World, touched: [[[usize]]]) -> None
 @calls [ChangeLog.bump]
 @source_file crates/concordia-terra/src/schedule.rs
-@source_line 836
+@source_line 839
 
 ---
 

@@ -11,7 +11,7 @@ use concordia_physics::{
 };
 use concordia_reflect::{DynReflect, Reflect};
 use concordia_scene::EntityDoc;
-use concordia_scene::builtin::{Name, Parent, Tags, Transform};
+use concordia_scene::builtin::{Hidden, Inactive, Name, Parent, Tags, Transform};
 
 use super::CoverageOutcome;
 use super::assets::Assets;
@@ -226,13 +226,12 @@ fn node_components(
         out.insert(k, v);
     }
     if !n.node.active {
-        ctx.report(entry(
-            Severity::Approximated,
-            ReportCategory::Node,
-            at("active"),
-            "inactive",
-            "the node is inactive in the source; entities have no inactive state, so it imports active",
-        ));
+        let (k, v) = named(Inactive {});
+        out.insert(k, v);
+    }
+    if !n.node.visible {
+        let (k, v) = named(Hidden {});
+        out.insert(k, v);
     }
     let has_collider = n
         .node

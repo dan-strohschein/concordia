@@ -58,6 +58,7 @@ Reads Godot 4 text formats into a typed document model: tscn and tres (`Resource
 - Don't map to engine types here: the readers produce the Godot model and `map` produces interchange; lowering to the engine is `concordia-interchange`'s.
 - Don't copy Godot files into fixtures: write them by hand (you may check them with the prebuilt binary).
 - Don't put the reference port's names or paths in tests or fixtures.
+- **Visibility and process mode** (M21 21.6): `Node3D.visible` → `IxNode.visible` (`Hidden`); `Node.process_mode` (the `node` mapper) `DISABLED` → `IxNode.active = false` (`Inactive`), `INHERIT`/`PAUSABLE` → nothing (the hierarchy decides), `WHEN_PAUSED`/`ALWAYS` Approximated, anything else Dropped.
 
 ## References
 - Godot docs (MIT, stable 4.7): "TSCN file format" and the class reference (`ProjectSettings`, `InputEventKey`, `ResourceUID`, `ResourceLoader`).
@@ -70,6 +71,7 @@ Reads Godot 4 text formats into a typed document model: tscn and tres (`Resource
 - Light baking (M15 15.2c): the "Import configuration" page of the Godot 4.7 docs (`meshes/light_baking`, `lightmap_texel_size`) and the `GeometryInstance3D.gi_mode` class reference. No Godot source was read.
 - Meshes held as data (M21 21.4): the class reference for `Mesh` (`ArrayType`, `ArrayFormat`, `PrimitiveType`), `ArrayMesh`, `PrimitiveMesh` and each primitive (parameters and defaults). The docs don't give the surface byte layout, so it was read from Godot's MIT-licensed source (`servers/rendering_server.cpp`: `mesh_surface_make_offsets_from_format`, `_get_array_from_surface`, `_get_tbn_from_axis_angle`, `fix_surface_compatibility`; `core/math/vector3.cpp`: the octahedral codecs) and the primitives' UV layouts and seams from `scene/resources/3d/primitive_meshes.cpp`; the code here is our own.
 - Licence evidence (5.13): the Godot docs' "Making plugins" (`plugin.cfg` keys) and "Complying with licenses". No Godot source was read.
+- M21 21.6 (the inactive state, ADR-0442), public docs only: https://docs.godotengine.org/en/stable/classes/class_node.html#enum-node-processmode, https://docs.godotengine.org/en/stable/classes/class_node3d.html#class-node3d-property-visible.
 
 ## Status
 M5 5.2 (readers), 5.4a (nodes, physics, instancing, scripts), 5.4b (project settings, `.import` params, materials, every shape, the inventory `import.scan` counts), 5.6 (navigation, UI and themes, audio and buses, particles, environment, data resources), 5.5 (animation, skeleton modifiers), 5.13 (licence evidence); M21 21.4 (ArrayMesh surfaces and primitive meshes). `NavigationLink3D`, rich text and bus effects stay unmapped and reported.
