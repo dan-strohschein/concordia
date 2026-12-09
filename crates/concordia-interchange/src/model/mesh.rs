@@ -1,0 +1,66 @@
+//! Meshes a source holds as data rather than as model files (since 1.9): parametric primitives
+//! and vertex arrays. Lowering writes each surface as a generated GLB.
+
+use concordia_assets::Primitive;
+use concordia_reflect::Reflect;
+use serde::{Deserialize, Serialize};
+
+use crate::id::IxId;
+
+/// A mesh in the document; components name it by `id` in `IxMeshRef.asset`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxMesh {
+    /// Source-stable id.
+    pub id: IxId,
+    /// Display name.
+    pub name: String,
+    /// Its geometry.
+    pub geometry: IxMeshGeometry,
+}
+
+/// How a mesh's geometry is given.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub enum IxMeshGeometry {
+    /// A parametric primitive (one surface), laid out along the document's axes.
+    Primitive {
+        /// The shape.
+        shape: Primitive,
+        /// Turned inside out.
+        #[serde(default)]
+        flip_faces: bool,
+    },
+    /// Vertex arrays, one entry per surface (in document space).
+    Surfaces(Vec<IxMeshSurface>),
+}
+
+/// One surface's triangles (document space; triangles counter-clockwise from outside).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxMeshSurface {
+    /// Positions.
+    pub positions: Vec<[f32; 3]>,
+    /// Unit normals (empty: computed from the triangles).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub normals: Vec<[f32; 3]>,
+    /// Tangents, xyz and the bitangent sign (empty: MikkTSpace).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tangents: Vec<[f32; 4]>,
+    /// First UV set, V down (empty: zeros).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub uv0: Vec<[f32; 2]>,
+    /// Second UV set.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub uv1: Vec<[f32; 2]>,
+    /// Linear vertex colours.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub colors: Vec<[f32; 4]>,
+    /// Four joint indices per vertex.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub joints: Vec<[u16; 4]>,
+    /// Four joint weights per vertex.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub weights: Vec<[f32; 4]>,
+    /// Triangle list.
+    pub indices: Vec<u32>,
+}

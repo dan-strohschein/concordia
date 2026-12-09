@@ -6,8 +6,8 @@ use glam::{DMat3, DMat4, DQuat, DVec3};
 use crate::error::IxError;
 use crate::model::{
     Axis, IxBehaviorTrace, IxCamera, IxCollider, IxComponent, IxCoordSys, IxDocument, IxEmission,
-    IxEnvironment, IxLightKind, IxNavVolume, IxNode, IxOverride, IxParticles, IxProjection,
-    IxShape, IxShapeAxis, IxTerrain, IxTrs,
+    IxEnvironment, IxLightKind, IxMesh, IxMeshGeometry, IxMeshSurface, IxNavVolume, IxNode,
+    IxOverride, IxParticles, IxProjection, IxShape, IxShapeAxis, IxTerrain, IxTrs,
 };
 
 /// A change of basis between two coordinate systems.
@@ -154,6 +154,7 @@ pub fn normalize(doc: IxDocument) -> Result<IxDocument, IxError> {
             .iter_mut()
             .for_each(|o| override_value(&b, o));
     }
+    doc.meshes.iter_mut().for_each(|m| mesh(&b, m));
     if let Some(g) = &mut doc.physics.gravity {
         *g = b.point(*g);
     }
@@ -384,6 +385,53 @@ fn camera_lengths(b: &Basis, camera: &mut IxCamera) {
             *height = b.length(*height);
             *near = b.length(*near);
             *far = b.length(*far);
+        }
+    }
+}
+
+/// A mesh in engine space: a primitive is built first (its layout follows the document's axes).
+fn mesh(b: &Basis, m: &mut IxMesh) {
+    if let IxMeshGeometry::Primitive { shape, flip_faces } = &m.geometry {
+        let Ok(mut data) = shape.build() else {
+            return;
+        };
+        if *flip_faces {
+            concordia_assets::flip_faces(&mut data);
+        }
+        m.geometry = IxMeshGeometry::Surfaces(vec![IxMeshSurface {
+            positions: data.positions,
+            normals: data.normals,
+            uv0: data.uv0,
+            indices: data.indices,
+            ..IxMeshSurface::default()
+        }]);
+    }
+    if let IxMeshGeometry::Surfaces(surfaces) = &mut m.geometry {
+        surfaces.iter_mut().for_each(|s| mesh_surface(b, s));
+    }
+}
+
+fn mesh_surface(b: &Basis, s: &mut IxMeshSurface) {
+    let turn = |v: [f32; 3]| {
+        (b.axes * DVec3::from_array(v.map(f64::from)))
+            .as_vec3()
+            .to_array()
+    };
+    for p in &mut s.positions {
+        *p = b.point(p.map(f64::from)).map(|c| c as f32);
+    }
+    for n in &mut s.normals {
+        *n = turn(*n);
+    }
+    let mirror = b.axes.determinant() < 0.0;
+    for t in &mut s.tangents {
+        let [x, y, z] = turn([t[0], t[1], t[2]]);
+        *t = [x, y, z, if mirror { -t[3] } else { t[3] }];
+    }
+    // A mirroring basis turns counter-clockwise into clockwise.
+    if mirror {
+        for tri in s.indices.as_chunks_mut::<3>().0 {
+            tri.swap(1, 2);
         }
     }
 }

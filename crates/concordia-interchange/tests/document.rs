@@ -60,13 +60,19 @@ fn ix_rejects_unknown_major_version() {
 #[test]
 fn ix_accepts_newer_minor_with_unknown_fields_reported() {
     let mut d = doc();
-    d.schema_version = "1.9".into();
+    d.schema_version = "1.10".into();
     d.scenes.push(scene("level", vec![node("a", None)]));
     let mut value: serde_json::Value = serde_json::from_str(&to_json(&d).unwrap()).unwrap();
     value["scenes"][0]["nodes"][0]["lightmap_index"] = 3.into();
     value["future_section"] = serde_json::json!({"x": 1});
     let loaded = from_json(&value.to_string()).unwrap();
-    assert_eq!(loaded.version, SchemaVersion { major: 1, minor: 9 });
+    assert_eq!(
+        loaded.version,
+        SchemaVersion {
+            major: 1,
+            minor: 10
+        }
+    );
     assert_eq!(loaded.document.scenes[0].nodes[0].id, id("a"));
     let fields: Vec<&str> = loaded
         .entries
@@ -272,9 +278,9 @@ fn ix_rejects_unusable_node_ids() {
 }
 
 #[test]
-fn interchange_version_is_1_8() {
-    // 1.8 (M15 15.2c) added IxAsset.generate_uv1.
-    assert_eq!(CURRENT_VERSION, "1.8");
-    assert_eq!(version::CURRENT_MINOR, 8);
-    assert_eq!(doc().schema_version, "1.8");
+fn interchange_version_is_1_9() {
+    // 1.9 (M21 21.4) added IxDocument.meshes.
+    assert_eq!(CURRENT_VERSION, "1.9");
+    assert_eq!(version::CURRENT_MINOR, 9);
+    assert_eq!(doc().schema_version, "1.9");
 }

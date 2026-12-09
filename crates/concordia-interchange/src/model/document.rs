@@ -35,6 +35,9 @@ pub struct IxDocument {
     /// Materials.
     #[serde(default)]
     pub materials: Vec<IxMaterial>,
+    /// Meshes held as data: primitives and vertex arrays (since 1.9).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub meshes: Vec<super::mesh::IxMesh>,
     /// Skeletons.
     #[serde(default)]
     pub skeletons: Vec<IxSkeleton>,

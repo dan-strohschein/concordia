@@ -3667,6 +3667,82 @@
       "type": "object",
       "x-concordia-type": "IxMaterial"
     },
+    "IxMesh": {
+      "additionalProperties": false,
+      "description": "A mesh in the document; components name it by `id` in `IxMeshRef.asset`.",
+      "properties": {
+        "geometry": {
+          "$ref": "#/$defs/IxMeshGeometry",
+          "description": "Its geometry."
+        },
+        "id": {
+          "$ref": "#/$defs/IxId",
+          "description": "Source-stable id."
+        },
+        "name": {
+          "description": "Display name.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "geometry"
+      ],
+      "title": "IxMesh",
+      "type": "object",
+      "x-concordia-type": "IxMesh"
+    },
+    "IxMeshGeometry": {
+      "description": "How a mesh's geometry is given.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A parametric primitive (one surface), laid out along the document's axes.",
+          "properties": {
+            "Primitive": {
+              "additionalProperties": false,
+              "properties": {
+                "flip_faces": {
+                  "description": "Turned inside out.",
+                  "type": "boolean"
+                },
+                "shape": {
+                  "$ref": "#/$defs/Primitive",
+                  "description": "The shape."
+                }
+              },
+              "required": [
+                "shape"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Primitive"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Vertex arrays, one entry per surface (in document space).",
+          "properties": {
+            "Surfaces": {
+              "items": {
+                "$ref": "#/$defs/IxMeshSurface"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "Surfaces"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "IxMeshGeometry",
+      "x-concordia-type": "IxMeshGeometry"
+    },
     "IxMeshRef": {
       "additionalProperties": false,
       "description": "A mesh inside a model asset.",
@@ -3686,6 +3762,126 @@
       "title": "IxMeshRef",
       "type": "object",
       "x-concordia-type": "IxMeshRef"
+    },
+    "IxMeshSurface": {
+      "additionalProperties": false,
+      "description": "One surface's triangles (document space; triangles counter-clockwise from outside).",
+      "properties": {
+        "colors": {
+          "description": "Linear vertex colours.",
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "indices": {
+          "description": "Triangle list.",
+          "items": {
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "joints": {
+          "description": "Four joint indices per vertex.",
+          "items": {
+            "items": {
+              "maximum": 65535,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "normals": {
+          "description": "Unit normals (empty: computed from the triangles).",
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "positions": {
+          "description": "Positions.",
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "tangents": {
+          "description": "Tangents, xyz and the bitangent sign (empty: MikkTSpace).",
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "uv0": {
+          "description": "First UV set, V down (empty: zeros).",
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "uv1": {
+          "description": "Second UV set.",
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "weights": {
+          "description": "Four joint weights per vertex.",
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "positions",
+        "indices"
+      ],
+      "title": "IxMeshSurface",
+      "type": "object",
+      "x-concordia-type": "IxMeshSurface"
     },
     "IxModifier": {
       "description": "A modifier key, either side.",
@@ -6623,6 +6819,25 @@
       "title": "Parameter",
       "x-concordia-type": "Parameter"
     },
+    "PlaneFacing": {
+      "description": "The axis a plane faces.",
+      "oneOf": [
+        {
+          "const": "X",
+          "description": "+X."
+        },
+        {
+          "const": "Y",
+          "description": "+Y (a floor)."
+        },
+        {
+          "const": "Z",
+          "description": "+Z (a quad facing the default camera)."
+        }
+      ],
+      "title": "PlaneFacing",
+      "x-concordia-type": "PlaneFacing"
+    },
     "PoseSpace": {
       "description": "The space a bone transform is read or written in.",
       "oneOf": [
@@ -6641,6 +6856,329 @@
       ],
       "title": "PoseSpace",
       "x-concordia-type": "PoseSpace"
+    },
+    "Primitive": {
+      "description": "A parametric mesh, centred on the origin unless an offset says otherwise.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A box; UVs in a 3×2 atlas (front, right, back / left, top, bottom).",
+          "properties": {
+            "Box": {
+              "additionalProperties": false,
+              "properties": {
+                "size": {
+                  "description": "Width, height, depth.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                "subdivide": {
+                  "description": "Extra cuts along X, Y, Z.",
+                  "items": {
+                    "maximum": 4294967295,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "size",
+                "subdivide"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Box"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A UV sphere (an ellipsoid when `height` ≠ 2 × radius).",
+          "properties": {
+            "Sphere": {
+              "additionalProperties": false,
+              "properties": {
+                "height": {
+                  "description": "Full height (the hemisphere's height when `hemisphere`).",
+                  "type": "number"
+                },
+                "hemisphere": {
+                  "description": "Only the upper half, closed by a flat disc.",
+                  "type": "boolean"
+                },
+                "radial_segments": {
+                  "description": "Steps around (≥ 3).",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "radius": {
+                  "description": "Radius.",
+                  "type": "number"
+                },
+                "rings": {
+                  "description": "Latitude rows between the poles (≥ 1).",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "radius",
+                "height",
+                "radial_segments",
+                "rings",
+                "hemisphere"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Sphere"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A cylinder capped by hemispheres, along Y; UVs in thirds (top cap, side, bottom cap).",
+          "properties": {
+            "Capsule": {
+              "additionalProperties": false,
+              "properties": {
+                "height": {
+                  "description": "Total height, caps included.",
+                  "type": "number"
+                },
+                "radial_segments": {
+                  "description": "Steps around (≥ 3).",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "radius": {
+                  "description": "Radius (at most half the height).",
+                  "type": "number"
+                },
+                "rings": {
+                  "description": "Extra rows per section.",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "radius",
+                "height",
+                "radial_segments",
+                "rings"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Capsule"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A cylinder or cone along Y; the side takes the upper half of the UVs, the caps the lower.",
+          "properties": {
+            "Cylinder": {
+              "additionalProperties": false,
+              "properties": {
+                "bottom_radius": {
+                  "description": "Bottom radius (0: a point).",
+                  "type": "number"
+                },
+                "cap_bottom": {
+                  "description": "Closes the bottom.",
+                  "type": "boolean"
+                },
+                "cap_top": {
+                  "description": "Closes the top.",
+                  "type": "boolean"
+                },
+                "height": {
+                  "description": "Height.",
+                  "type": "number"
+                },
+                "radial_segments": {
+                  "description": "Steps around (≥ 3).",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "rings": {
+                  "description": "Extra rows along the side.",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "top_radius": {
+                  "description": "Top radius (0: a point).",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "top_radius",
+                "bottom_radius",
+                "height",
+                "radial_segments",
+                "rings",
+                "cap_top",
+                "cap_bottom"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Cylinder"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A flat rectangle.",
+          "properties": {
+            "Plane": {
+              "additionalProperties": false,
+              "properties": {
+                "center_offset": {
+                  "description": "Moves the plane off the origin.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                "facing": {
+                  "$ref": "#/$defs/PlaneFacing",
+                  "description": "The axis it faces."
+                },
+                "size": {
+                  "description": "Extent along the plane's two axes.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                "subdivide": {
+                  "description": "Extra cuts along its two axes.",
+                  "items": {
+                    "maximum": 4294967295,
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "size",
+                "subdivide",
+                "center_offset",
+                "facing"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Plane"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A triangular prism along Z (apex at the top); UVs in the box's 3×2 atlas.",
+          "properties": {
+            "Prism": {
+              "additionalProperties": false,
+              "properties": {
+                "left_to_right": {
+                  "description": "Where the apex sits across the width, 0 (left) to 1 (right).",
+                  "type": "number"
+                },
+                "size": {
+                  "description": "Width, height, depth.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "left_to_right",
+                "size"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Prism"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A torus around Y.",
+          "properties": {
+            "Torus": {
+              "additionalProperties": false,
+              "properties": {
+                "inner_radius": {
+                  "description": "Hole radius.",
+                  "type": "number"
+                },
+                "outer_radius": {
+                  "description": "Outer radius.",
+                  "type": "number"
+                },
+                "ring_segments": {
+                  "description": "Steps around the tube (≥ 3).",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "rings": {
+                  "description": "Steps around Y (≥ 3).",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "inner_radius",
+                "outer_radius",
+                "rings",
+                "ring_segments"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Torus"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "Primitive",
+      "x-concordia-type": "Primitive"
     },
     "ReportCategory": {
       "description": "What kind of source feature an entry is about.",
@@ -8629,6 +9167,13 @@
       },
       "type": "array"
     },
+    "meshes": {
+      "description": "Meshes held as data: primitives and vertex arrays (since 1.9).",
+      "items": {
+        "$ref": "#/$defs/IxMesh"
+      },
+      "type": "array"
+    },
     "physics": {
       "$ref": "#/$defs/IxPhysicsSettings",
       "description": "Project physics settings."
@@ -8720,6 +9265,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.8",
+  "x-concordia-schema-version": "1.9",
   "x-concordia-type": "IxDocument"
 }

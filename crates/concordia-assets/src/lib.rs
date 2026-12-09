@@ -29,6 +29,7 @@ mod mesh_parts;
 mod meshlet_stats;
 mod module;
 mod prefab_method;
+mod primitive;
 mod reference;
 pub mod shapes;
 mod sidecar;
@@ -94,6 +95,7 @@ pub use module::{
     AssetImport, AssetImportParams, AssetImportResult, AssetList, AssetsModule, WatchFactory,
 };
 pub use prefab_method::{PrefabInstantiate, load_prefab, prefab_skins};
+pub use primitive::{MAX_PRIMITIVE_VERTICES, PlaneFacing, Primitive, PrimitiveError, flip_faces};
 pub use reference::AssetRef;
 pub use sidecar::{Provenance, Sidecar};
 pub use source::AssetSource;

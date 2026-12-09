@@ -125,6 +125,7 @@ fn document(
         assets: assets.into_values().collect(),
         textures: cx.textures.textures.into_values().collect(),
         materials: cx.materials.into_values().collect(),
+        meshes: Vec::new(),
         skeletons: Vec::new(),
         animations: Vec::new(),
         anim_controllers: Vec::new(),

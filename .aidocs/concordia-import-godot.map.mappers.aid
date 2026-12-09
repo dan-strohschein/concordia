@@ -6,7 +6,6 @@
 @purpose The mappers 5.4 ships, and the typed property readers they share
 @depends [concordia-import-godot/map, concordia-import-godot/map/anim, concordia-import-godot/map/world, concordia-interchange]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -50,7 +49,7 @@
 @type i64
 @value 0
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 12
+@source_line 17
 
 ---
 
@@ -58,7 +57,7 @@
 @type i64
 @value 2
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 13
+@source_line 18
 
 ---
 
@@ -66,7 +65,7 @@
 @type i64
 @value 3
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 14
+@source_line 19
 
 ---
 
@@ -75,7 +74,23 @@
 @type str
 @value "surfaces"
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
+@source_line 22
+
+---
+
+@const C
+@type ReportCategory
+@value ReportCategory::Asset
+@source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
 @source_line 17
+
+---
+
+@const PRIMITIVES
+@purpose The Godot classes mapped as primitives
+@type [str; 8]
+@source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
+@source_line 20
 
 ---
 
@@ -174,7 +189,7 @@
 @methods name, map
 @implements [NodeMapper]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 20
+@source_line 25
 
 ---
 
@@ -182,16 +197,126 @@
 @sig (self) -> str
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 23
+@source_line 28
 
 ---
 
 @fn MeshInstance.map
 @sig (self, node: NodeView, out: MappedNode) -> None
-@calls [mesh, materials, cast_shadows, concordia-import-godot/map.NodeView.get]
+@calls [mesh, data_materials, materials, cast_shadows, concordia-import-godot/map.NodeView.get]
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 27
+@source_line 32
+
+---
+
+@type Drawn
+@kind struct
+@purpose What a node draws: a model's mesh, or a mesh held as data with its surfaces' materials
+@fields
+  mesh: IxMeshRef
+  surfaces: [IxId?]?
+@source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
+@source_line 59
+
+---
+
+@type DataMesh
+@kind struct
+@purpose A mesh in the document and its surfaces' own materials (none: Godot's default material)
+@fields
+  mesh: IxMeshRef — What the node draws
+  materials: [IxId?] — Each drawn surface's material
+@source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
+@source_line 32
+
+---
+
+@type Params
+@kind struct
+@purpose Reads a primitive's parameters, noting each it clamps
+@fields
+  res: Res
+  out: MappedNode
+@methods float, vec3, vec2, count, cuts, clamped, capsule, plane, prism
+@source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
+@source_line 221
+
+---
+
+@fn Params.float
+@sig (self, key: str, default: f32) -> f32
+@calls [concordia-import-godot/map/world.Res.float]
+@source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
+@source_line 227
+
+---
+
+@fn Params.vec3
+@sig (self, key: str, default: [f32; 3]) -> [f32; 3]
+@calls [concordia-import-godot/map/world.Res.get]
+@source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
+@source_line 231
+
+---
+
+@fn Params.vec2
+@sig (self, key: str, default: [f32; 2]) -> [f32; 2]
+@calls [concordia-import-godot/map/world.Res.get]
+@source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
+@source_line 238
+
+---
+
+@fn Params.count
+@purpose A segment count, raised to `least` (with a note) when below it
+@sig (mut self, key: str, default: i64, least: u32) -> u32
+@calls [concordia-import-godot/map/world.Res.int, Params.clamped]
+@source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
+@source_line 246
+
+---
+
+@fn Params.cuts
+@sig [const N: usize](mut self, keys: [str; N]) -> [u32; N]
+@calls [Params.count]
+@source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
+@source_line 255
+
+---
+
+@fn Params.clamped
+@sig (mut self, key: str, message: str) -> None
+@calls [concordia-import-godot/map.MappedNode.note]
+@source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
+@source_line 259
+
+---
+
+@fn Params.capsule
+@purpose Godot keeps the radius at most half the height
+@sig (mut self) -> Primitive
+@calls [Params.float, Params.clamped, Params.count]
+@source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
+@source_line 265
+
+---
+
+@fn Params.plane
+@purpose `QuadMesh` is a `PlaneMesh` facing +Z, 1 m square by default
+@sig (mut self) -> Primitive
+@calls [Params.vec2, concordia-import-godot/map/world.Res.int, Params.clamped, Params.cuts, Params.vec3]
+@source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
+@source_line 284
+
+---
+
+@fn Params.prism
+@purpose A prism's subdivisions only add vertices on its flat faces; they are left out
+@sig (mut self) -> Primitive
+@calls [Params.cuts, Params.clamped, Params.float, Params.vec3]
+@source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
+@source_line 305
 
 ---
 
@@ -348,20 +473,55 @@
 ---
 
 @fn mesh
-@purpose The mesh of an instanced model, else `None` (rejected unless absent)
-@sig (node: NodeView, out: MappedNode) -> IxMeshRef?
-@calls [concordia-import-godot/map.NodeView.resource, concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.reject, concordia-import-godot/map.MappedNode.note, concordia-import-godot/map.file_id, concordia-import-godot/map.file_asset]
+@purpose The mesh the node draws, else `None` (rejected unless absent)
+@sig (node: NodeView, out: MappedNode) -> Drawn?
+@calls [concordia-import-godot/map.NodeView.resource, model_mesh, concordia-import-godot/map.NodeView.get, concordia-import-godot/map/world.Res.from_resolved, data_mesh, concordia-import-godot/map.MappedNode.reject]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 50
+@source_line 65
+
+---
+
+@fn model_mesh
+@purpose The first surface of an instanced model's mesh
+@sig (file: ResPath, resource: SubResource, out: MappedNode) -> IxMeshRef?
+@calls [concordia-import-godot/map.MappedNode.reject, concordia-import-godot/map.MappedNode.note, concordia-import-godot/map.file_id, concordia-import-godot/map.file_asset]
+@source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
+@source_line 109
+
+---
+
+@fn data_materials
+@purpose A data mesh's material per surface: `material_override` for all, else each surface's override, else the mesh's own,...
+@sig (node: NodeView, out: MappedNode, own: [IxId?]) -> [IxId]
+@calls [concordia-import-godot/map.NodeView.get, material, surface_overrides, concordia-import-godot/map.MappedNode.reject]
+@source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
+@source_line 147
+
+---
+
+@fn default_material
+@purpose The engine's default material, which Godot's matches (white, rough, not metallic)
+@sig () -> IxId
+@calls [concordia-interchange.IxId.new]
+@source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
+@source_line 172
+
+---
+
+@fn surface_overrides
+@purpose The `surface_material_override/<i>` keys, by surface index
+@sig (node: NodeView) -> [(usize, str)]
+@source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
+@source_line 177
 
 ---
 
 @fn materials
 @purpose The material ids: `material_override`, else the surface overrides in surface order
 @sig (node: NodeView, out: MappedNode) -> [IxId]
-@calls [concordia-import-godot/map.NodeView.get, material, concordia-import-godot/map.MappedNode.reject]
+@calls [concordia-import-godot/map.NodeView.get, material, surface_overrides, concordia-import-godot/map.MappedNode.reject]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 110
+@source_line 195
 
 ---
 
@@ -370,7 +530,7 @@
 @sig (node: NodeView, out: MappedNode, key: str) -> IxId?
 @calls [concordia-import-godot/map.NodeView.resource, concordia-import-godot/map.file_id, concordia-interchange.IxId.new, concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.reject]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 145
+@source_line 217
 
 ---
 
@@ -378,7 +538,77 @@
 @sig (node: NodeView, out: MappedNode) -> bool
 @calls [int, concordia-import-godot/map.MappedNode.note]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 164
+@source_line 236
+
+---
+
+@fn data_mesh
+@purpose The mesh `res` holds, if it is an `ArrayMesh` or a primitive; problems are noted on `out`
+@sig (res: Res, out: MappedNode) -> DataMesh?
+@calls [array_mesh, primitive, concordia-import-godot/map/world.Res.boolean, concordia-import-godot/map/world.Res.get, material_id, concordia-import-godot/map/world.Res.id, name]
+@source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
+@source_line 40
+
+---
+
+@fn material_id
+@purpose The id of the material `value` (written in `res`'s file) names
+@sig (res: Res, value: GodotVariant) -> IxId?
+@calls [concordia-import-godot/map/world.Res.follow_value, concordia-import-godot/map/world.Res.id]
+@source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
+@source_line 67
+
+---
+
+@fn name
+@purpose `resource_name`, else the sub-resource id or file name
+@sig (res: Res) -> str
+@calls [concordia-import-godot/map/world.Res.get, concordia-import-godot/map/world.Res.id, concordia-interchange.IxId.as_str]
+@source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
+@source_line 72
+
+---
+
+@fn array_mesh
+@purpose An `ArrayMesh`'s surfaces; a surface that can't be read is a `Dropped` entry
+@sig (res: Res, out: MappedNode) -> (IxMeshGeometry, [IxId?])?
+@calls [concordia-import-godot/map/world.Res.get, concordia-import-godot/map.MappedNode.reject, concordia-import-godot/map/world.Res.id, concordia-import-godot/map.decode_surfaces, surface_note, material_id, concordia-import-godot/map.MappedNode.note, report_unread]
+@source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
+@source_line 84
+
+---
+
+@fn surface_note
+@sig (out: MappedNode, k: usize, n: SurfaceNote) -> None
+@calls [concordia-import-godot/map.MappedNode.note]
+@source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
+@source_line 118
+
+---
+
+@fn report_unread
+@purpose What the mesh resource holds that nothing reads, each a report entry (kept in provenance)
+@sig (res: Res, read: [str], out: MappedNode) -> None
+@calls [concordia-import-godot/map/world.Res.keep_unread]
+@source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
+@source_line 128
+
+---
+
+@fn primitive
+@purpose Godot's parameters for a primitive, clamped as its setters clamp them
+@sig (res: Res, out: MappedNode) -> Primitive?
+@calls [Params.vec3, Params.cuts, Params.float, Params.count, concordia-import-godot/map/world.Res.boolean, Params.capsule, Params.plane, Params.prism, report_unread, primitive_keys, concordia-import-godot/map.MappedNode.reject, concordia-import-godot/map/world.Res.id]
+@source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
+@source_line 142
+
+---
+
+@fn primitive_keys
+@purpose The properties a primitive class reads
+@sig (type_name: str) -> [str]
+@source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
+@source_line 186
 
 ---
 
@@ -387,7 +617,7 @@
 @sig () -> [Arc[dyn NodeMapper]]
 @calls [concordia-import-godot/map/anim.mappers, concordia-import-godot/map/world.node_mappers]
 @source_file crates/concordia-import-godot/src/map/mappers/mod.rs
-@source_line 22
+@source_line 23
 
 ---
 
@@ -396,7 +626,7 @@
 @sig (node: NodeView, out: MappedNode, category: ReportCategory, key: str, default: f64) -> f64
 @calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.number, concordia-import-godot/map.MappedNode.reject]
 @source_file crates/concordia-import-godot/src/map/mappers/mod.rs
-@source_line 40
+@source_line 41
 
 ---
 
@@ -405,7 +635,7 @@
 @sig (node: NodeView, out: MappedNode, category: ReportCategory, key: str, default: i64) -> i64
 @calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.reject]
 @source_file crates/concordia-import-godot/src/map/mappers/mod.rs
-@source_line 61
+@source_line 62
 
 ---
 
@@ -414,7 +644,7 @@
 @sig (node: NodeView, out: MappedNode, category: ReportCategory, key: str, default: bool) -> bool
 @calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.reject]
 @source_file crates/concordia-import-godot/src/map/mappers/mod.rs
-@source_line 83
+@source_line 84
 
 ---
 
