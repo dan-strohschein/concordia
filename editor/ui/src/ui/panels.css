@@ -1698,3 +1698,88 @@
 .cn-machine-canvas .react-flow__edgelabel-renderer {
   z-index: 5;
 }
+
+/* The live preview (M20 20.14): the active state glows, the state fading out dims its glow, a
+   running cross-fade fills its arrow, and each card shows the weight it played with. */
+.cn-state[data-live="active"] {
+  border-color: var(--c-pulse);
+  box-shadow: 0 0 14px 2px color-mix(in srgb, var(--c-pulse) 55%, transparent);
+}
+.cn-state[data-live="fading"] {
+  border-color: color-mix(in srgb, var(--c-pulse) 55%, var(--n-machine));
+}
+.cn-transition-progress {
+  fill: none;
+  stroke: var(--c-pulse);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+.cn-transition-rule[data-live="true"] {
+  border-color: var(--c-pulse);
+  color: var(--c-pulse);
+}
+.cn-anim-card[data-live="true"] {
+  box-shadow: 0 0 calc(4px + 12px * var(--weight)) 0 color-mix(in srgb, var(--c-pulse) 45%, transparent);
+}
+.cn-anim-card[data-live="true"][data-selected="true"] {
+  box-shadow:
+    0 0 0 2px var(--c-ion),
+    0 0 calc(4px + 12px * var(--weight)) 0 color-mix(in srgb, var(--c-pulse) 45%, transparent);
+}
+.cn-anim-card-weight {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--c-pulse);
+}
+.cn-preview-editor {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+.cn-preview-editor-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-bottom: 1px solid var(--c-rim);
+}
+.cn-preview-editor-rows {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-1);
+  overflow: auto;
+}
+.cn-preview-editor-row {
+  display: grid;
+  grid-template-columns: minmax(70px, 1fr) 2fr;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 2px 0;
+}
+.cn-preview-editor-row[data-changed="true"] .cn-preview-editor-name {
+  color: var(--c-amber);
+}
+.cn-preview-editor-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cn-preview-editor-float {
+  display: grid;
+  grid-template-columns: 1fr 64px;
+  gap: var(--space-1);
+  align-items: center;
+}
+.cn-preview-editor-row input[type="number"] {
+  min-width: 0;
+  background: var(--c-void);
+  border: 1px solid var(--c-rim);
+  border-radius: var(--radius-sm);
+  color: var(--c-starlight);
+  padding: 2px var(--space-1);
+}
+.cn-preview-editor-row input[type="range"] {
+  min-width: 0;
+  accent-color: var(--c-ion);
+}

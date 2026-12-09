@@ -1,8 +1,9 @@
-// The Animation Blueprint editor end to end (M20 20.12–20.13, ADR-0422): a graph an agent wrote
+// The Animation Blueprint editor end to end (M20 20.12–20.14, ADR-0422): a graph an agent wrote
 // opens from the FileSystem in its own tab; the viewport plays it; the palette, Details, My
 // Blueprint and Tidy each write the .animgraph.ron through `animgraph.apply`. A State Machine opens
 // on a double-click: states are added, transitions drawn rim to rim, rules checked as they are
-// typed, and a state's own graph opened.
+// typed, and a state's own graph opened. Live (20.14): the Anim Preview Editor's values and
+// triggers move the glowing state, and a clip dragged from the Asset Browser becomes a Sequence Player.
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -156,4 +157,87 @@ test("a_state_machine_takes_states_transitions_and_rules", async ({ page, engine
   await expect.poll(() => readFileSync(file, "utf8")).toMatch(/"State": "\w+"/);
   await expect(editor.getByRole("status", { name: "Compile status" })).toHaveText("Compiled", { timeout: 10_000 });
   await page.screenshot({ path: join(shots, "state-graph.png") });
+});
+
+test("the_live_preview_follows_variables_and_triggers", async ({ page, engine }) => {
+  const shots = join(REPO, "target/m20/20.14");
+  mkdirSync(shots, { recursive: true });
+  await engine.agent.call("animgraph.apply", {
+    path: GRAPH,
+    actor: "agent:test#1",
+    edits: [
+      { AddParameter: { name: "speed", value: { Float: 0 } } },
+      { AddParameter: { name: "stop", value: "Trigger" } },
+      { AddNode: { name: "idle", node: { Clip: { clip: `${MODEL}#clip/idle` } } } },
+      { AddNode: { name: "walk", node: { Clip: { clip: `${MODEL}#clip/walk` } } } },
+      {
+        AddNode: {
+          name: "locomotion",
+          node: {
+            StateMachine: {
+              states: { Idle: "idle", Walk: "walk" },
+              start: "Idle",
+              transitions: [
+                { from: "Idle", to: "Walk", advance: "Auto", expression: "speed > 0.5", xfade: 0.6 },
+                { from: "Walk", to: "Idle", advance: "Auto", condition: "stop", xfade: 0.6 },
+              ],
+            },
+          },
+        },
+      },
+      { SetRoot: { name: "locomotion" } },
+    ],
+  });
+  const file = join(engine.dir, GRAPH);
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto(`/?engine=${encodeURIComponent(engine.url)}`);
+  const files = page.getByRole("tree", { name: "Project files" });
+  await expect(files.getByText("hero.animgraph.ron")).toBeVisible({ timeout: 30_000 });
+  await files.getByText("hero.animgraph.ron").dblclick();
+  const editor = page.getByLabel(`Animation Blueprint: ${GRAPH}`);
+  await expect(editor.getByRole("status", { name: "Compile status" })).toHaveText("Compiled", { timeout: 30_000 });
+  // The machine plays live: its card weighs in at 100%, and Idle, the start, glows.
+  await expect(editor.getByLabel("locomotion weight")).toHaveText("100%", { timeout: 30_000 });
+  await editor.getByTestId("anim-card-locomotion").dblclick();
+  const machine = editor.getByLabel("State machine locomotion");
+  await expect(machine.getByTestId("state-Idle")).toHaveAttribute("data-live", "active", { timeout: 30_000 });
+  await expect(machine.getByTestId("state-Walk")).not.toHaveAttribute("data-live", "active");
+  const panel = editor.getByRole("tabpanel", { name: "Anim Preview Editor" });
+  const time = Number.parseFloat((await panel.getByLabel("Preview time").textContent()) ?? "0");
+  await expect
+    .poll(async () => Number.parseFloat((await panel.getByLabel("Preview time").textContent()) ?? "0"), {
+      timeout: 30_000,
+    })
+    .toBeGreaterThan(time);
+
+  // speed > 0.5: the machine crosses to Walk, which glows; the variable is changed, not saved.
+  await panel.getByLabel("speed", { exact: true }).fill("1");
+  await expect(machine.getByTestId("state-Walk")).toHaveAttribute("data-live", "active", { timeout: 30_000 });
+  await page.screenshot({ path: join(shots, "walking.png") });
+  expect(readFileSync(file, "utf8")).toMatch(/"speed": Float\(0(\.0)?\)/);
+
+  // Only stop leaves Walk: speed back to 0 keeps it there; Fire stop goes back to Idle.
+  await panel.getByLabel("speed", { exact: true }).fill("0");
+  await page.waitForTimeout(500);
+  await expect(machine.getByTestId("state-Walk")).toHaveAttribute("data-live", "active");
+  await panel.getByRole("button", { name: "Fire stop" }).click();
+  await expect(machine.getByTestId("state-Idle")).toHaveAttribute("data-live", "active", { timeout: 30_000 });
+  await page.screenshot({ path: join(shots, "fired.png") });
+
+  // Apply to Defaults saves the preview value (one apply).
+  await panel.getByLabel("speed", { exact: true }).fill("0.25");
+  await panel.getByRole("button", { name: "Apply to Defaults" }).click();
+  await expect.poll(() => readFileSync(file, "utf8"), { timeout: 30_000 }).toMatch(/"speed": Float\(0\.25\)/);
+  await expect(panel.getByRole("button", { name: "Apply to Defaults" })).toBeDisabled();
+
+  // A state's graph: the playing node's card shows its weight. A clip dragged in from the Asset
+  // Browser becomes a Sequence Player where it is dropped.
+  await machine.getByTestId("state-Walk").dblclick();
+  await expect(editor.getByLabel("walk weight")).toBeVisible({ timeout: 30_000 });
+  await page.screenshot({ path: join(shots, "state-live.png") });
+  await editor.getByRole("tab", { name: "Asset Browser" }).click();
+  const canvas = editor.getByLabel("State graph", { exact: true });
+  await editor.getByRole("option", { name: /^idle/ }).dragTo(canvas, { targetPosition: { x: 200, y: 200 } });
+  await expect.poll(() => readFileSync(file, "utf8"), { timeout: 30_000 }).toMatch(/"idle_2": Clip/);
+  await page.screenshot({ path: join(shots, "dropped.png") });
 });

@@ -207,6 +207,8 @@ export interface EdgeData extends Record<string, unknown> {
   /** The type colour at the output end, and at the input end. */
   from: PinKind;
   to: PinKind;
+  /** The stroke width (default 2): the Animation Blueprint draws a node's weight with it. */
+  width?: number;
 }
 
 /** A connection a user drew (React Flow's shape). */

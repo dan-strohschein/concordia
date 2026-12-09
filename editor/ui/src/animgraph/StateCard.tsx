@@ -5,6 +5,7 @@ import { Handle, Position, useConnection, type Node, type NodeProps } from "@xyf
 import { createContext, useContext } from "react";
 
 import { Icon } from "../icons/Icon";
+import { LiveContext } from "./livePreview";
 import "../ui/styles";
 import type { StateData } from "./machineModel";
 
@@ -34,9 +35,13 @@ function Rims({ id }: { id: string }) {
 
 export function StateCard({ id, data, selected }: NodeProps<Node<StateData>>) {
   const { open, remove } = useContext(MachineActions);
+  const report = useContext(LiveContext)?.nodes[data.machine];
+  // The last preview's state: playing, or fading out of a cross-fade.
+  const live = report?.current === data.name ? "active" : report?.previous === data.name ? "fading" : undefined;
   return (
     <div
       className="cn-state"
+      data-live={live}
       data-testid={`state-${data.name}`}
       data-selected={selected === true}
       data-start={data.start}

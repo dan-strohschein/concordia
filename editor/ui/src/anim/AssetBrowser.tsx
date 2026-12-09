@@ -9,6 +9,9 @@ import "../ui/styles";
 
 export type ClipRow = MethodAnimClipsResult["clips"][number];
 
+/** The drag type a clip row carries (its asset ref): a graph makes a Sequence Player of it. */
+export const CLIP_DRAG = "application/x-concordia-clip";
+
 interface Props {
   session: EditorSession;
   /** The model clips are matched against (its skeleton). */
@@ -71,6 +74,11 @@ export function AssetBrowser({ session, mesh, current, previewing, onPreview, on
             data-selected={r.clip === previewing}
             onClick={() => onPreview(r.clip === previewing ? undefined : r.clip)}
             onDoubleClick={() => onOpen(r.clip)}
+            draggable
+            onDragStart={(e) => {
+              e.dataTransfer.setData(CLIP_DRAG, r.clip);
+              e.dataTransfer.effectAllowed = "copy";
+            }}
           >
             <Icon name="anim" size={12} />
             <span className="cn-row-label">{r.name}</span>

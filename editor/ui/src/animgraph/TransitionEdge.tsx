@@ -6,6 +6,7 @@ import { useContext } from "react";
 
 import { Icon } from "../icons/Icon";
 import type { TransitionData } from "./machineModel";
+import { LiveContext } from "./livePreview";
 import { MachineActions } from "./StateCard";
 
 type Point = { x: number; y: number };
@@ -44,6 +45,7 @@ export function arrowEnds(
 
 export function TransitionEdge({ id, source, target, data, selected }: EdgeProps<Edge<TransitionData>>) {
   const { select } = useContext(MachineActions);
+  const report = useContext(LiveContext)?.nodes[data?.machine ?? ""];
   const s = useInternalNode(source);
   const t = useInternalNode(target);
   if (s === undefined || t === undefined || data === undefined) return null;
@@ -54,6 +56,10 @@ export function TransitionEdge({ id, source, target, data, selected }: EdgeProps
   const back = { x: tip.x - dir.x * head, y: tip.y - dir.y * head };
   const wing = { x: -dir.y * head * 0.55, y: dir.x * head * 0.55 };
   const mid = { x: (a.x + back.x) / 2, y: (a.y + back.y) / 2 };
+  // The cross-fade this transition is running in the last preview, as far as it has got.
+  const progress = !entry && report?.via === data.index && report.progress != null ? report.progress : undefined;
+  const reached =
+    progress === undefined ? undefined : { x: a.x + (back.x - a.x) * progress, y: a.y + (back.y - a.y) * progress };
   return (
     <>
       <path
@@ -63,6 +69,9 @@ export function TransitionEdge({ id, source, target, data, selected }: EdgeProps
         data-problem={data.problem}
         d={`M ${a.x} ${a.y} L ${back.x} ${back.y}`}
       />
+      {reached !== undefined && (
+        <path className="cn-transition-progress" d={`M ${a.x} ${a.y} L ${reached.x} ${reached.y}`} />
+      )}
       <path
         className="react-flow__edge-interaction"
         d={`M ${a.x} ${a.y} L ${back.x} ${back.y}`}
@@ -81,6 +90,7 @@ export function TransitionEdge({ id, source, target, data, selected }: EdgeProps
             className="nodrag nopan cn-transition-rule"
             data-selected={selected === true}
             data-problem={data.problem}
+            data-live={progress !== undefined}
             aria-label={`transition ${source} to ${target}`}
             title={data.rule === "" ? `${source} → ${target}` : `${source} → ${target}: ${data.rule}`}
             style={{ transform: `translate(-50%, -50%) translate(${mid.x}px, ${mid.y}px)` }}
