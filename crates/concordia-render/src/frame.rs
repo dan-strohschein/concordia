@@ -130,6 +130,9 @@ pub(crate) struct FrameParams<'a> {
     pub(crate) mip_bias: f32,
     /// Simulated seconds, for material shader graphs (ADR-0386).
     pub(crate) time: f32,
+    /// Simulated seconds last frame (a World Position Offset's motion vectors; `time` without one;
+    /// M21 21.13).
+    pub(crate) prev_time: f32,
     /// Virtual shadow maps' bindless indices: depth views, parameters, page table, and the level
     /// count (None: off).
     pub(crate) vsm: Option<[u32; 4]>,
@@ -253,6 +256,8 @@ pub(crate) fn frame_block(p: &FrameParams<'_>) -> Vec<u8> {
     ];
     out.extend(fog.iter().flat_map(|w| w.to_le_bytes()));
     out.extend(p.layers.words().iter().flat_map(|w| w.to_le_bytes()));
+    // The clock (M21 21.13), the last row.
+    push_rows(&mut out, &[Vec4::new(p.prev_time, 0.0, 0.0, 0.0)]);
     out
 }
 

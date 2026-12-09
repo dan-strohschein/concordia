@@ -33,6 +33,9 @@ pub(crate) struct ShaderShape {
     apply: Vec<(u32, u32, u32)>,
     /// Per drive: whether it changes between frames on a still surface (follows from the code).
     per_frame: Arc<[bool]>,
+    /// The vertex-stage drive (World Position Offset, M21 21.13), if any: every pass that
+    /// places the material's vertices runs it (follows from the code).
+    wpo: Option<usize>,
 }
 
 /// Which drives a pass other than the forward pass reads (ADR-0386): it runs the material's
@@ -74,6 +77,19 @@ impl ShaderShape {
         &self.code
     }
 
+    /// Whether the graph offsets vertices (World Position Offset, M21 21.13).
+    pub(crate) fn displaces(&self) -> bool {
+        self.wpo.is_some()
+    }
+
+    /// The part the forward vertex stage runs: the offset alone (`None`: it offsets nothing).
+    pub(crate) fn vertex(&self) -> Option<Self> {
+        self.wpo.map(|_| Self {
+            apply: Vec::new(),
+            ..self.clone()
+        })
+    }
+
     /// `SHAPE_SHADER` and the drive table: what specializes a pass other than the forward pass.
     pub(crate) fn defines(&self) -> BTreeMap<String, String> {
         shader_defines(self).into_iter().collect()
@@ -82,12 +98,12 @@ impl ShaderShape {
     /// Whether a drive in the table changes between frames on a still surface (its cached
     /// shadows must be redrawn every frame).
     pub(crate) fn per_frame(&self) -> bool {
-        self.apply
-            .iter()
-            .any(|(d, ..)| self.per_frame.get(*d as usize).copied().unwrap_or(false))
+        let moving = |d: usize| self.per_frame.get(d).copied().unwrap_or(false);
+        self.wpo.is_some_and(moving) || self.apply.iter().any(|(d, ..)| moving(*d as usize))
     }
 
-    /// The part `pass` reads: the drive uses of the fields it reads (`None` without any).
+    /// The part `pass` reads: the drive uses of the fields it reads, and any offset (`None`
+    /// without either).
     fn for_pass(&self, pass: PassDrives) -> Option<Self> {
         let apply: Vec<(u32, u32, u32)> = self
             .apply
@@ -95,7 +111,7 @@ impl ShaderShape {
             .copied()
             .filter(|(_, _, f)| DRIVE_FIELDS.get(*f as usize).is_some_and(|f| pass.reads(f)))
             .collect();
-        (!apply.is_empty()).then(|| Self {
+        (!apply.is_empty() || self.displaces()).then(|| Self {
             apply,
             ..self.clone()
         })
@@ -141,6 +157,7 @@ impl ShaderShape {
             per_frame: (0..shader.drives().len())
                 .map(|d| shader.per_frame(d))
                 .collect(),
+            wpo: shader.vertex_drive(),
         })
     }
 }
@@ -160,6 +177,11 @@ impl ProgramShape {
     /// The shader graph's part, if any.
     pub(crate) fn shader(&self) -> Option<&ShaderShape> {
         self.shader.as_ref()
+    }
+
+    /// Whether its graph offsets vertices (World Position Offset, M21 21.13).
+    pub(crate) fn displaces(&self) -> bool {
+        self.shader.as_ref().is_some_and(ShaderShape::displaces)
     }
 
     /// The shader graph's part `pass` reads, if any (`None`: the pass keeps its base shader).
@@ -184,7 +206,8 @@ impl ProgramShape {
     }
 }
 
-/// `SHAPE_SHADER` and the drive table (one entry at least: Slang has no empty arrays).
+/// `SHAPE_SHADER` and the drive table (one entry at least: Slang has no empty arrays), and
+/// `SHAPE_WPO` when the graph offsets vertices.
 fn shader_defines(s: &ShaderShape) -> Vec<(String, String)> {
     let table: Vec<(u32, u32, u32)> = match s.apply.is_empty() {
         true => vec![(0, u32::MAX, u32::MAX)],
@@ -198,6 +221,7 @@ fn shader_defines(s: &ShaderShape) -> Vec<(String, String)> {
         ("SHAPE_DRIVE_FIELD", list(table.iter().map(|t| t.2))),
     ]
     .into_iter()
+    .chain(s.displaces().then(|| ("SHAPE_WPO", "1".to_owned())))
     .map(|(k, v)| (k.to_owned(), v))
     .collect()
 }
@@ -585,6 +609,109 @@ mod tests {
                             {
                                 refused.push(format!("{what}: {log}"));
                             }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(refused.is_empty(), "{}", refused.join("\n"));
+    }
+
+    /// A masked slab whose top sways along x over time (World Position Offset, M21 21.13), its
+    /// roughness from noise; `swaying` false offsets by the object position only (still).
+    fn displaced(swaying: bool) -> Material {
+        let wave = match swaying {
+            true => r#""wave": (op: "input.time_sine"),"#,
+            false => r#""wave": (op: "input.object_random"),"#,
+        };
+        read_material(&format!(
+            r#"(
+            nodes: {{ "surface": Slab(()) }},
+            root: "surface",
+            alpha_mode: Mask(cutoff: 0.5),
+            shader: (
+                nodes: {{
+                    {wave}
+                    "nrm": (op: "input.normal"),
+                    "off": (op: "math.mul", inputs: {{"a": Link("wave", "out"), "b": Link("nrm", "out")}}),
+                    "n": (op: "noise.value"),
+                }},
+                drives: {{
+                    "vertex.world_position_offset": Link("off", "out"),
+                    "surface.roughness": Link("n", "out"),
+                }},
+            ),
+        )"#
+        ))
+        .unwrap()
+    }
+
+    /// An offset joins every pass's part (each pass places the vertices), with `SHAPE_WPO`; the
+    /// forward vertex stage's part is the offset alone; a time-varying offset is per-frame.
+    #[test]
+    fn every_pass_keeps_the_offset() {
+        let full = shape(&displaced(true)).unwrap();
+        assert!(full.displaces());
+        assert_eq!(full.defines()["SHAPE_WPO"], "1");
+        for pass in [PassDrives::Mask, PassDrives::Tint, PassDrives::Normals] {
+            let p = full.pass(pass).expect("the offset keeps the pass shaped");
+            assert_eq!(p.defines()["SHAPE_WPO"], "1", "{pass:?}");
+            assert!(p.per_frame(), "{pass:?}: the sway moves its shadow");
+        }
+        let vertex = full.shader().unwrap().vertex().unwrap();
+        assert_eq!(vertex.defines()["SHAPE_DRIVE_USES"], "1", "no drive uses");
+        assert_eq!(vertex.defines()["SHAPE_DRIVE_SRC"], "0");
+        assert!(vertex.per_frame());
+        let still = shape(&displaced(false)).unwrap();
+        assert!(!still.shader().unwrap().vertex().unwrap().per_frame());
+        assert!(!still.pass(PassDrives::Mask).unwrap().per_frame());
+        let plain = shape(&checker_cut(None)).unwrap();
+        assert!(!plain.displaces());
+        assert!(plain.shader().unwrap().vertex().is_none());
+        assert!(!plain.defines().contains_key("SHAPE_WPO"));
+    }
+
+    /// The offset's vertex stages (forward, cascade casters, VSM pages) compile for Metal and to
+    /// SPIR-V the Vulkan backend accepts.
+    #[test]
+    fn offset_vertex_stages_compile_for_metal_and_vulkan() {
+        use crate::pipelines::MaskPass;
+        use concordia_shaders::{CompileRequest, ShaderCode, ShaderCompiler, Stage, Target};
+        let compiler = concordia_testkit::shaders::shader_compiler();
+        let full = shape(&displaced(true)).unwrap();
+        let mut stages: Vec<(ShaderShape, &str, Stage)> = vec![(
+            full.shader().unwrap().vertex().unwrap(),
+            "vs",
+            Stage::Vertex,
+        )];
+        for p in MaskPass::ALL {
+            let (vs, fs) = p.entries();
+            let part = full.pass(p.drives()).unwrap();
+            stages.push((part.clone(), vs, Stage::Vertex));
+            stages.push((part, fs, Stage::Fragment));
+        }
+        let mut refused = Vec::new();
+        for (part, entry, stage) in stages {
+            let dir = tempfile::tempdir().unwrap();
+            std::fs::write(dir.path().join("shader_graph.slang"), part.code()).unwrap();
+            let mut dirs = crate::pipelines::include_dirs();
+            dirs.push(dir.path().to_path_buf());
+            for target in [Target::Msl, Target::SpirV] {
+                let request = CompileRequest {
+                    path: crate::shader_dir().join("forward.slang"),
+                    entry: entry.into(),
+                    stage,
+                    target,
+                    defines: part.defines(),
+                    include_dirs: dirs.clone(),
+                };
+                match compiler.compile(&request) {
+                    Err(e) => refused.push(format!("{entry} {target:?}: {e}")),
+                    Ok(module) => {
+                        if let ShaderCode::SpirV(words) = module.code
+                            && let Err(log) = concordia_rhi_vulkan::check_spirv_module(&words)
+                        {
+                            refused.push(format!("{entry} {target:?}: {log}"));
                         }
                     }
                 }

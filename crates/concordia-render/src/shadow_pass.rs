@@ -139,6 +139,8 @@ pub struct ShadowMaterialPush {
     pub uvs: u32,
     /// The second UV stream (M5 5.0).
     pub uv1s: u32,
+    /// Normal stream (a World Position Offset reads it, M21 21.13).
+    pub normals: u32,
 }
 
 concordia_shaders::shader_struct!(ShadowMaterialPush {
@@ -153,7 +155,8 @@ concordia_shaders::shader_struct!(ShadowMaterialPush {
     materials,
     material,
     uvs,
-    uv1s
+    uv1s,
+    normals
 });
 
 /// A cut-out or blended caster's material (M10 10.3): how it is drawn, the materials buffer, its
@@ -165,6 +168,8 @@ pub(crate) struct CasterMaterial {
     pub(crate) material: u32,
     pub(crate) uvs: u32,
     pub(crate) uv1s: u32,
+    /// Its normal stream (World Position Offset, M21 21.13).
+    pub(crate) normals: u32,
     /// The pipeline running its shader graph's mask or tint in place of its kind's (ADR-0386).
     pub(crate) shaped: Option<Pipeline>,
 }
@@ -173,6 +178,17 @@ impl CasterMaterial {
     /// Its pipeline: the shader graph's, else `base`.
     pub(crate) fn pipeline(&self, base: Pipeline) -> Pipeline {
         self.shaped.unwrap_or(base)
+    }
+
+    /// The push words following a caster's own: `ShadowMaterialPush`'s and `VsmPagePush`'s tail.
+    pub(crate) fn words(&self) -> [u32; 5] {
+        [
+            self.materials,
+            self.material,
+            self.uvs,
+            self.uv1s,
+            self.normals,
+        ]
     }
 }
 
@@ -201,9 +217,7 @@ impl ShadowDraw {
         };
         let mut out = push.bytes();
         if let Some(m) = self.material {
-            [m.materials, m.material, m.uvs, m.uv1s]
-                .iter()
-                .for_each(|w| out.extend(w.to_le_bytes()));
+            m.words().iter().for_each(|w| out.extend(w.to_le_bytes()));
         }
         out
     }

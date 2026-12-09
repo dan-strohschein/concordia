@@ -2022,16 +2022,24 @@
 @fn trace_pbr
 @purpose Traces every root input into PBR inputs (rules 1 and 2)
 @sig (r: Resolved, cx: MaterialCx) -> IxPbr ! Untraced
-@calls [Tracer.new, Report.add, At.with, Tracer.trace, assign]
+@calls [Tracer.new, Report.add, At.with, dropped_input, Tracer.trace, assign]
 @source_file crates/concordia-import-unreal/src/material.rs
 @source_line 512
+
+---
+
+@fn dropped_input
+@purpose Why root input `input` is dropped: World Position Offset (M21 21.13) has an engine equivalent, but expression graphs...
+@sig (input: str) -> str
+@source_file crates/concordia-import-unreal/src/material.rs
+@source_line 534
 
 ---
 
 @fn scalar
 @sig (v: Traced) -> f32?
 @source_file crates/concordia-import-unreal/src/material.rs
-@source_line 532
+@source_line 544
 
 ---
 
@@ -2039,7 +2047,7 @@
 @sig (traced: dict[str, Traced], r: Resolved, cx: MaterialCx) -> IxPbr
 @calls [concordia-interchange/model.IxPbr.default, MaterialCx.slot, spread, metal_rough, Report.add, At.with, surface]
 @source_file crates/concordia-import-unreal/src/material.rs
-@source_line 539
+@source_line 551
 
 ---
 
@@ -2047,7 +2055,7 @@
 @purpose A texture's channels as a colour: one channel fills R, G and B
 @sig (t: TexRead) -> ChannelMap
 @source_file crates/concordia-import-unreal/src/material.rs
-@source_line 593
+@source_line 605
 
 ---
 
@@ -2056,7 +2064,7 @@
 @sig (pbr: IxPbr, metallic: Traced?, roughness: Traced?, cx: MaterialCx) -> None
 @calls [Report.add, At.with, MaterialCx.slot]
 @source_file crates/concordia-import-unreal/src/material.rs
-@source_line 605
+@source_line 617
 
 ---
 
@@ -2065,7 +2073,7 @@
 @sig (pbr: IxPbr, traced: dict[str, Traced], r: Resolved, cx: MaterialCx) -> None
 @calls [Report.add, At.with]
 @source_file crates/concordia-import-unreal/src/material.rs
-@source_line 657
+@source_line 669
 
 ---
 
@@ -2074,7 +2082,7 @@
 @sig (path: str, baked: IxMeshRef?, cx: MaterialCx) -> IxMaterial
 @calls [resolve, fallback, concordia-interchange/model.IxPbr.default, trace_pbr, concordia-interchange.IxId.new, Report.add, baked_id]
 @source_file crates/concordia-import-unreal/src/material.rs
-@source_line 718
+@source_line 730
 
 ---
 
@@ -2083,7 +2091,7 @@
 @sig (path: str, mesh: IxMeshRef) -> IxId
 @calls [concordia-interchange.IxId.new]
 @source_file crates/concordia-import-unreal/src/material.rs
-@source_line 768
+@source_line 780
 
 ---
 
@@ -2091,7 +2099,7 @@
 @sig (path: str, name: str, why: str, nearest: IxPbr, shader: str, cx: MaterialCx) -> IxMaterial
 @calls [Report.add, concordia-interchange.IxId.new]
 @source_file crates/concordia-import-unreal/src/material.rs
-@source_line 772
+@source_line 784
 
 ---
 

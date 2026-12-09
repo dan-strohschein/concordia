@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::data::{AlphaMode, DepthWrite, FaceCull};
 use crate::material_m1::M1Material;
 use crate::reference::AssetRef;
-use concordia_material_graph::{ShaderError, ShaderGraph, ShaderProgram};
+use concordia_material_graph::{ShaderError, ShaderGraph, ShaderProgram, WORLD_POSITION_OFFSET};
 
 /// A layered material: named nodes, the root node, and how the surface is drawn.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
@@ -29,6 +29,10 @@ pub struct Material {
     pub depth_write: DepthWrite,
     /// Ignore lighting: the root's base color plus emission.
     pub unlit: bool,
+    /// The longest World Position Offset in metres (M21 21.13): the shader graph's
+    /// `vertex.world_position_offset` is clamped to it, and culling bounds grow by it.
+    #[reflect(range(min = 0.0, max = 1000.0))]
+    pub max_world_position_offset: f32,
     /// Per-pixel expression nodes driving node inputs (ADR-0386); left out of the text when absent.
     pub shader: Option<ShaderGraph>,
 }
@@ -412,6 +416,7 @@ impl Default for Material {
             depth_test: true,
             depth_write: DepthWrite::Auto,
             unlit: false,
+            max_world_position_offset: Material::DEFAULT_MAX_WORLD_POSITION_OFFSET,
             shader: None,
         }
     }
@@ -486,6 +491,11 @@ pub const SLAB_TARGETS: [(&str, u8); 9] = [
 pub const SURFACE: &str = "surface";
 
 impl Material {
+    /// The default World Position Offset bound, in metres.
+    pub const DEFAULT_MAX_WORLD_POSITION_OFFSET: f32 = 1.0;
+    /// The largest World Position Offset bound, in metres.
+    pub const MAX_WORLD_POSITION_OFFSET: f32 = 1000.0;
+
     /// Checks names, references, cycles, reachability and value ranges.
     pub fn validate(&self) -> Result<(), MaterialError> {
         for name in self.nodes.keys() {
@@ -520,6 +530,12 @@ impl Material {
             .iter()
             .try_for_each(|(name, node)| node.check_ranges(name))?;
         self.check_cutoff()?;
+        in_range(
+            "max_world_position_offset",
+            self.max_world_position_offset,
+            0.0,
+            Self::MAX_WORLD_POSITION_OFFSET,
+        )?;
         self.shader_program().map(|_| ())
     }
 
@@ -556,7 +572,17 @@ impl Material {
                 out.insert(format!("{name}.{field}"), *width);
             }
         }
+        out.insert(WORLD_POSITION_OFFSET.to_owned(), 3);
         out
+    }
+
+    /// The World Position Offset bound when the shader graph drives the offset (M21 21.13):
+    /// how far any vertex may move, so culling bounds grow by it (`None`: nothing moves).
+    pub fn displacement(&self) -> Option<f32> {
+        self.shader
+            .as_ref()
+            .is_some_and(|g| g.drives.contains_key(WORLD_POSITION_OFFSET))
+            .then_some(self.max_world_position_offset)
     }
 
     /// The compiled shader graph (`None` without one).
@@ -945,6 +971,10 @@ fn omit_state_defaults(fields: &mut serde_json::Map<String, serde_json::Value>) 
         ("cull", serde_json::to_value(defaults.cull)),
         ("depth_test", serde_json::to_value(defaults.depth_test)),
         ("depth_write", serde_json::to_value(defaults.depth_write)),
+        (
+            "max_world_position_offset",
+            serde_json::to_value(defaults.max_world_position_offset),
+        ),
     ];
     for (name, default) in state {
         if default.is_ok_and(|d| fields.get(name) == Some(&d)) {

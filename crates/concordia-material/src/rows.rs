@@ -108,7 +108,8 @@ pub struct ShaderSection {
     pub emission: usize,
     /// The graph's textures, four per row.
     pub textures: usize,
-    /// Its literal slots, one per row.
+    /// Its literal slots, one per row; with a World Position Offset, its bound follows them
+    /// (M21 21.13).
     pub slots: usize,
     /// The row after the section.
     pub end: usize,
@@ -124,12 +125,13 @@ pub fn shader_section(program: &MaterialProgram) -> Option<ShaderSection> {
         emission,
         textures,
         slots,
-        end: slots + shader.slots().len(),
+        end: slots + shader.slots().len() + usize::from(program.displacement().is_some()),
     })
 }
 
 /// A shader graph's rows (ADR-0386), after the closures: per closure its emission before
-/// strength and the strength; the graph's textures, four per row; its literal slots.
+/// strength and the strength; the graph's textures, four per row; its literal slots; with a World
+/// Position Offset, its bound.
 fn shader_rows(program: &MaterialProgram, texture: &dyn Fn(&AssetRef) -> Option<u32>) -> Vec<Row> {
     let Some(shader) = program.shader() else {
         return Vec::new();
@@ -164,6 +166,10 @@ fn shader_rows(program: &MaterialProgram, texture: &dyn Fn(&AssetRef) -> Option<
             .map(|c| std::array::from_fn(|i| c.get(i).copied().unwrap_or(NO_TEXTURE))),
     );
     rows.extend(shader.slots().iter().map(|s| bits(*s)));
+    // The World Position Offset's bound, the slot after the literals (`SHADER_WPO_BOUND`).
+    if let Some(bound) = program.displacement() {
+        rows.push(bits([bound, 0.0, 0.0, 0.0]));
+    }
     rows
 }
 

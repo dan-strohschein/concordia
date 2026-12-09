@@ -14,6 +14,8 @@ Evaluates Substrate-style materials (ADR-0068): compiles a `concordia_assets::Ma
 - `dfg`: `integrate_brdf` / `brdf_lut(_cached)` (split-sum IBL table, moved from `concordia-render`), `direct_albedo` / `integrate_direct` (the direct lobe's albedo), `sheen_albedo` / `integrate_sheen` / `sheen_lut(_cached)`, `specular_albedo`. `sampling`: `hammersley`, `importance_ggx`.
 - `MaterialProgram::textured(texel)` applies sampled texels to the factors exactly as the renderer's `load_closure` and Slang `apply_texels` do (base × rgb, alpha × a, emission × rgb, metallic × b, roughness × g, mix × r); `sampled_textures()` and `samples_textures()` list what it applies (M4 4.1b4).
 
+- World Position Offset (M21 21.13): `MaterialProgram::displacement()` (the bound when the graph drives the offset) and `world_position_offset(&ShaderIn)` (clamped; the CPU oracle of the renderer's vertex stage and what the path tracer bakes). `driven` ignores vertex-stage drives. `rows::shader_rows` adds the bound as the row after the literal slots (`SHADER_WPO_BOUND`; `ShaderSection::end` includes it).
+
 ## Invariants
 - **Energy:** under uniform white light no slab or stack reflects more than it receives (furnace tests, ±2% integration error). Diffuse is scaled by 1 − E_spec(N·V) from the direct-lobe table (not M1's 1 − F(V·H), which gained up to 11% at grazing views); sheen is divided by max(1, E_sheen) and scales what is under it by 1 − max(color)·E_sheen; a layer passes (1 − E_spec(μ)) × transmittance^(1/μ) × (1 − sheen) of the light.
 - **Programs:** postfix over a stack; one closure per slab *use* (a node used twice counts twice). Slab alpha is coverage only for `Blend` materials; otherwise it only feeds the mask test. Results are premultiplied when blending.

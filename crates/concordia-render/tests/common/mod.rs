@@ -512,3 +512,30 @@ pub fn differing(a: &Image, b: &Image, steps: u8) -> usize {
         .filter(|(x, y)| x.iter().zip(*y).any(|(p, q)| p.abs_diff(*q) > steps))
         .count()
 }
+
+/// A flat `n`×`n` grid of quads in the XY plane, 1 × 1, facing +Z.
+pub fn grid(n: u32) -> concordia_assets::MeshData {
+    let step = 1.0 / n as f32;
+    let mut vertices = Vec::new();
+    for y in 0..=n {
+        for x in 0..=n {
+            let p = [x as f32 * step - 0.5, y as f32 * step - 0.5, 0.0];
+            vertices.push((p, [0.0, 0.0, 1.0], [1.0, 0.0, 0.0, 1.0], [0.0, 0.0]));
+        }
+    }
+    let at = |x: u32, y: u32| y * (n + 1) + x;
+    let indices = (0..n)
+        .flat_map(|y| (0..n).map(move |x| (x, y)))
+        .flat_map(|(x, y)| {
+            [
+                at(x, y),
+                at(x + 1, y),
+                at(x + 1, y + 1),
+                at(x, y),
+                at(x + 1, y + 1),
+                at(x, y + 1),
+            ]
+        })
+        .collect();
+    concordia_assets::shapes::mesh(vertices, indices)
+}

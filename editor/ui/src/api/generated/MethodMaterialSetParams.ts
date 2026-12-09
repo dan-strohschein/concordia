@@ -166,6 +166,11 @@ export interface Material {
   depth_test?: boolean;
   depth_write?: DepthWrite;
   /**
+   * The longest World Position Offset in metres (M21 21.13): the shader graph's
+   * `vertex.world_position_offset` is clamped to it, and culling bounds grow by it.
+   */
+  max_world_position_offset?: number;
+  /**
    * Slabs and the operators combining them, by name.
    */
   nodes?: {

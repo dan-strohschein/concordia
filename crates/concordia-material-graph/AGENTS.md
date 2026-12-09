@@ -9,6 +9,7 @@ Material shader graphs (M18 18.27, ADR-0386): per-pixel expression nodes that dr
 - `ShaderProgram::eval(&ShaderIn, sample)` → `Vec<Driven>`: each drive's value at the target's width.
 - `material_library()` → a `concordia_graph::NodeLibrary` in `graph.list_nodes`'s JSON shape (`material.list_nodes`). `ops()` / `op(name)` give the `OpSpec`s: inputs with fallbacks, result width, outputs as selections of the result, CPU `eval` and the `slang` template.
 - `noise`: `hash` (lowbias32), `value_noise`, `gradient_noise`, `fbm`, `voronoi`, `checker`.
+- **The vertex stage (M21 21.13, ADR-0441):** `Stage::of(target)` (targets under `vertex.` run per vertex), `WORLD_POSITION_OFFSET` (`vertex.world_position_offset`, 3 wide, world space). `ShaderProgram::vertex_drive()`, `reached(roots)` (steps a set of arguments reaches; `per_frame` walks it), `eval_offset(&ShaderIn, bound)` (only the steps the offset reaches, its length clamped by `clamp_length` exactly as `sg_clamp_length`), `OpSpec::pixel_only()` (ops sampling a texture, `scene`-family ops, derivatives). The checker refuses a pixel-only op a vertex drive reaches, at its node, naming the stage. With a vertex drive `emit_slang` also writes `float3 shader_wpo<D>(ShaderCx<D>)` (the offset's steps, clamped by `cx.d.slot(SHADER_WPO_BOUND)`, the slot after the literals, which `concordia-material`'s rows fill with the material's bound) and `shader_run` computes only what the pixel drives reach (the offset's slot is written 0); a graph without one emits exactly as before.
 
 ## Invariants
 - **Values** are float vectors of width 1–4. A generic (`Num`) op works at its widest generic input; a single number splats into any width; other widths must match. Fixed pins take their width or a single number. `Point` pins take any width (missing components are 0).
@@ -19,6 +20,7 @@ Material shader graphs (M18 18.27, ADR-0386): per-pixel expression nodes that dr
 - Noise uses integer hashing so the CPU and GPU agree on the lattice.
 
 ## References
+- World Position Offset (M21 21.13): Epic's public "World Position Offset" and "Max World Position Offset Displacement" material documentation (https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-material-properties: behaviour only: an offset added to each vertex's world position after skinning, bounded for culling); Godot's public spatial shader reference (`vertex()`: `VERTEX`, `NORMAL`, `TIME`). No engine code read.
 Formulas from public papers and textbooks only; node concepts are the common vocabulary of node-based material editors, never another engine's code.
 - Hash: Chris Wellons, "Prospecting for Hash Functions" (2018, public domain), `lowbias32`.
 - Gradient noise: Ken Perlin, "Improving Noise" (SIGGRAPH 2002): quintic fade, twelve edge gradients.

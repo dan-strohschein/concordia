@@ -11,6 +11,7 @@ pub mod noise;
 mod ops;
 mod program;
 mod spec;
+mod stage;
 mod value;
 
 pub use emit::{EMIT_VERSION, emit_slang, slang_type};
@@ -20,6 +21,7 @@ pub use format::ShaderGraph;
 pub use library::material_library;
 pub use program::{Arg, ArgKind, Drive, ShaderProgram, Step};
 pub use spec::{Fallback, InSpec, OpSpec, OutSpec, PinTy, Res, Sel};
+pub use stage::{Stage, WORLD_POSITION_OFFSET, clamp_length};
 pub use value::Value;
 
 /// The folder holding `shader_lib.slang`, the helpers generated code imports (add it to the

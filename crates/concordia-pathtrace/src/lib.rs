@@ -4,6 +4,7 @@
 
 mod backend;
 pub mod cpu;
+mod displace;
 pub mod env;
 mod error;
 pub mod gpu;

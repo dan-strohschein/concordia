@@ -354,3 +354,25 @@ fn additive_and_alpha_composite_keep_their_blend_mode() {
         assert_eq!(reported, blend == "BLEND_MODULATE", "{blend}");
     }
 }
+
+/// A linked World Position Offset (M21 21.13) is dropped with a reason naming the engine's
+/// equivalent, the material otherwise imported as before.
+#[test]
+fn world_position_offset_is_reported_with_its_equivalent() {
+    let doc = ground_with(
+        vec![expr("Constant", "Lift", json!({}), json!({"r": 0.5}))],
+        &[("WorldPositionOffset", "Lift", 0)],
+    );
+    let dropped: Vec<_> = entries(&doc, "root_input")
+        .into_iter()
+        .filter(|e| e.message.contains("WorldPositionOffset"))
+        .collect();
+    assert_eq!(dropped.len(), 1, "{:?}", doc.report.entries);
+    assert_eq!(dropped[0].severity, Severity::Dropped);
+    assert!(
+        dropped[0].message.contains("vertex.world_position_offset"),
+        "{}",
+        dropped[0].message
+    );
+    assert!(material(&doc, M_GROUND).model.is_some());
+}

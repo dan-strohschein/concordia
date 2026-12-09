@@ -14,6 +14,8 @@ pub(crate) struct MotionHistory {
     /// Joint palettes by pose owner.
     palettes: HashMap<EntityId, Vec<Mat4>>,
     view_proj: Option<Mat4>,
+    /// The simulated time (World Position Offset, M21 21.13).
+    time: Option<f32>,
 }
 
 impl MotionHistory {
@@ -30,6 +32,18 @@ impl MotionHistory {
     /// The camera's view-projection last frame, or `current` on the first frame.
     pub(crate) fn previous_view_proj(&self, current: &Mat4) -> Mat4 {
         self.view_proj.unwrap_or(*current)
+    }
+
+    /// The simulated time last frame, or `current` on the first frame (M21 21.13).
+    pub(crate) fn previous_time(&self, current: f32) -> f32 {
+        self.time.unwrap_or(current)
+    }
+
+    /// Makes `time` last frame's; returns whether it differs from it (false without one).
+    pub(crate) fn advance_time(&mut self, time: f32) -> bool {
+        let ticked = self.time.is_some_and(|before| before != time);
+        self.time = Some(time);
+        ticked
     }
 
     /// Makes this frame's `worlds`, `palettes` and `view_proj` the previous frame's (entities not
@@ -57,6 +71,7 @@ impl MotionHistory {
         self.worlds.clear();
         self.palettes.clear();
         self.view_proj = None;
+        self.time = None;
     }
 }
 

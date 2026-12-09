@@ -170,6 +170,8 @@ type BuiltMesh = (Bvh, Vec<[Vec3; 3]>, [Vec<[Vec2; 3]>; 2]);
 #[derive(Debug, Default)]
 pub struct SceneBuilder {
     meshes: Vec<BuiltMesh>,
+    /// Each mesh's streams, for instances whose material offsets its vertices (M21 21.13).
+    sources: Vec<MeshData>,
     textures: Vec<SceneTexture>,
     texture_ids: BTreeMap<AssetRef, u32>,
     materials: Vec<SceneMaterial>,
@@ -189,36 +191,8 @@ impl SceneBuilder {
 
     /// Adds a triangle mesh (positions and indices; missing normals are flat).
     pub fn mesh(&mut self, mesh: &MeshData) -> Result<MeshId, PathTraceError> {
-        let bad = |m: String| Err(PathTraceError::Mesh(m));
-        if !mesh.indices.len().is_multiple_of(3) {
-            return bad(format!(
-                "{} indices is not a triangle list",
-                mesh.indices.len()
-            ));
-        }
-        let n = mesh.positions.len();
-        if mesh.indices.iter().any(|&i| i as usize >= n) {
-            return bad(format!("an index is past the {n} positions"));
-        }
-        if mesh.positions.iter().flatten().any(|c| !c.is_finite()) {
-            return bad("positions must be finite".into());
-        }
-        let smooth = mesh.normals.len() == n;
-        let uvs = [&mesh.uv0, &mesh.uv1].map(|set| corner_uvs(set, &mesh.indices, n));
-        let (mut triangles, mut normals) = (Vec::new(), Vec::new());
-        for t in mesh.indices.as_chunks::<3>().0 {
-            let v = [0, 1, 2].map(|k| Vec3::from_array(mesh.positions[t[k] as usize]));
-            let flat = (v[1] - v[0]).cross(v[2] - v[0]).normalize_or_zero();
-            normals.push([0, 1, 2].map(|k| {
-                if smooth {
-                    Vec3::from_array(mesh.normals[t[k] as usize]).normalize_or(flat)
-                } else {
-                    flat
-                }
-            }));
-            triangles.push(Triangle { v });
-        }
-        self.meshes.push((Bvh::build(&triangles), normals, uvs));
+        self.meshes.push(built(mesh)?);
+        self.sources.push(crate::displace::traced_streams(mesh));
         Ok(MeshId(self.meshes.len() as u32 - 1))
     }
 
@@ -338,8 +312,9 @@ impl SceneBuilder {
     }
 
     /// The scene.
-    pub fn build(self) -> Result<Scene, PathTraceError> {
+    pub fn build(mut self) -> Result<Scene, PathTraceError> {
         let camera = self.camera.ok_or(PathTraceError::NoCamera)?;
+        self.displace(camera.world.w_axis.truncate())?;
         let (mut bvhs, mut normals, mut uvs, mut uv1s) =
             (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for (bvh, n, [uv0, uv1]) in self.meshes {
@@ -379,6 +354,62 @@ impl SceneBuilder {
             time: self.time,
         })
     }
+}
+
+impl SceneBuilder {
+    /// Gives each instance whose material offsets its vertices its own displaced mesh, at the
+    /// scene's time (M21 21.13).
+    fn displace(&mut self, eye: Vec3) -> Result<(), PathTraceError> {
+        for k in 0..self.instances.len() {
+            let (instance, material, random) = self.instances[k];
+            let program = &self.materials[material as usize].program;
+            let at = crate::displace::OffsetInputs {
+                time: self.time,
+                random,
+                eye,
+            };
+            let source = &self.sources[instance.mesh as usize];
+            if let Some(moved) = crate::displace::displaced(source, instance.world, program, at) {
+                self.meshes.push(built(&moved)?);
+                self.instances[k].0.mesh = self.meshes.len() as u32 - 1;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// A mesh's BVH, corner normals and corner UVs (missing normals are flat).
+fn built(mesh: &MeshData) -> Result<BuiltMesh, PathTraceError> {
+    let bad = |m: String| Err(PathTraceError::Mesh(m));
+    if !mesh.indices.len().is_multiple_of(3) {
+        return bad(format!(
+            "{} indices is not a triangle list",
+            mesh.indices.len()
+        ));
+    }
+    let n = mesh.positions.len();
+    if mesh.indices.iter().any(|&i| i as usize >= n) {
+        return bad(format!("an index is past the {n} positions"));
+    }
+    if mesh.positions.iter().flatten().any(|c| !c.is_finite()) {
+        return bad("positions must be finite".into());
+    }
+    let smooth = mesh.normals.len() == n;
+    let uvs = [&mesh.uv0, &mesh.uv1].map(|set| corner_uvs(set, &mesh.indices, n));
+    let (mut triangles, mut normals) = (Vec::new(), Vec::new());
+    for t in mesh.indices.as_chunks::<3>().0 {
+        let v = [0, 1, 2].map(|k| Vec3::from_array(mesh.positions[t[k] as usize]));
+        let flat = (v[1] - v[0]).cross(v[2] - v[0]).normalize_or_zero();
+        normals.push([0, 1, 2].map(|k| {
+            if smooth {
+                Vec3::from_array(mesh.normals[t[k] as usize]).normalize_or(flat)
+            } else {
+                flat
+            }
+        }));
+        triangles.push(Triangle { v });
+    }
+    Ok((Bvh::build(&triangles), normals, uvs))
 }
 
 /// GGX alphas of a program's slabs (roughness clamped like the shader's).

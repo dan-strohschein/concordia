@@ -1,7 +1,8 @@
 //! The Slang emitter: a compiled program as one generic function, `shader_run`, that writes each
 //! drive's value. The code depends only on [`ShaderProgram::shape`]: literal values come from
 //! `cx.d.slot(n)` and textures from `cx.d.sample(k, uv)`, which each caller implements
-//! (`IShaderData` in `shaders/shader_lib.slang`).
+//! (`IShaderData` in `shaders/shader_lib.slang`). A vertex-stage drive (M21 21.13) gets its own
+//! function, `shader_wpo`, and `shader_run` leaves it and what only it reaches out.
 
 use std::fmt::Write;
 
@@ -45,24 +46,67 @@ pub fn emit_slang(program: &ShaderProgram) -> String {
         out,
         "void shader_run<D : IShaderData>(ShaderCx<D> cx, out float4 drives[SHADER_DRIVE_SLOTS])\n{{"
     );
-    for (i, step) in program.steps().iter().enumerate() {
-        let ty = slang_type(step.width);
-        let _ = writeln!(out, "    // {} ({})", step.node, step.op.op);
-        let _ = writeln!(out, "    {ty} s{i} = {ty}({});", expression(step));
-    }
+    let vertex = program.vertex_drive();
+    let pixel: Vec<Arg> = program
+        .drives()
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| Some(*i) != vertex)
+        .map(|(_, d)| d.arg)
+        .collect();
+    let reached = match vertex {
+        None => vec![true; program.steps().len()],
+        Some(_) => program.reached(pixel),
+    };
+    steps(&mut out, program, &reached);
     if drives == 0 {
         out.push_str("    drives[0] = float4(0.0);\n");
     }
     for (i, d) in program.drives().iter().enumerate() {
         let _ = writeln!(out, "    // {}", d.target);
-        let _ = writeln!(
-            out,
-            "    drives[{i}] = {};",
-            widen(&arg(&d.arg), d.arg.width, d.width)
-        );
+        let value = match Some(i) == vertex {
+            true => "float4(0.0)".to_owned(),
+            false => widen(&arg(&d.arg), d.arg.width, d.width),
+        };
+        let _ = writeln!(out, "    drives[{i}] = {value};");
     }
     out.push_str("}\n");
+    if let Some(v) = vertex {
+        vertex_stage(&mut out, program, v);
+    }
     out
+}
+
+/// The steps marked in `reached`, as locals `s<i>`.
+fn steps(out: &mut String, program: &ShaderProgram, reached: &[bool]) {
+    for (i, step) in program.steps().iter().enumerate() {
+        if !reached.get(i).copied().unwrap_or(false) {
+            continue;
+        }
+        let ty = slang_type(step.width);
+        let _ = writeln!(out, "    // {} ({})", step.node, step.op.op);
+        let _ = writeln!(out, "    {ty} s{i} = {ty}({});", expression(step));
+    }
+}
+
+/// `shader_wpo`: the vertex-stage drive `drive` (World Position Offset), its length clamped to
+/// the bound in the slot after the literals (M21 21.13).
+fn vertex_stage(out: &mut String, program: &ShaderProgram, drive: usize) {
+    let d = &program.drives()[drive];
+    let _ = writeln!(
+        out,
+        "\nstatic const uint SHADER_WPO_BOUND = {};\n",
+        program.slots().len()
+    );
+    out.push_str("float3 shader_wpo<D : IShaderData>(ShaderCx<D> cx)\n{\n");
+    steps(out, program, &program.reached([d.arg]));
+    let _ = writeln!(out, "    // {}", d.target);
+    let _ = writeln!(
+        out,
+        "    return sg_clamp_length(float3({}), cx.d.slot(SHADER_WPO_BOUND).x);",
+        arg(&d.arg)
+    );
+    out.push_str("}\n");
 }
 
 /// The step's template with each input replaced by its argument, cast to the pin's type.
