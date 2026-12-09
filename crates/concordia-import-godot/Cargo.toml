@@ -39,6 +39,7 @@ concordia-nav.workspace = true
 concordia-physics.workspace = true
 concordia-render-types.workspace = true
 concordia-sparx.workspace = true
+concordia-terra.workspace = true
 concordia-ui.workspace = true
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 insta.workspace = true

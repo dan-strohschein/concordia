@@ -290,7 +290,8 @@ fn check_values(doc: &IxDocument, level: &IxScene) {
     );
     assert!(r[1] * r[3] > 0.0, "+90° about +Y: {r:?}");
     assert_eq!(pivot.transform.translation, [1.0, 2.0, 3.0]);
-    assert!(!pivot.active);
+    assert!(!pivot.visible, "visible = false hides the node (M21 21.6)");
+    assert!(pivot.active, "a hidden node still runs");
     assert_eq!(node(level, "Pivot/Crate").parent, Some(IxId::new("Pivot")));
     // A mesh of an instanced model, with its override material and shadow setting.
     let IxComponent::MeshRenderer {

@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {},
+  "description": "Neither drawn nor simulated, with its subtree (Godot's disabled process mode).",
+  "properties": {},
+  "title": "Inactive",
+  "type": "object",
+  "x-concordia-category": "Core",
+  "x-concordia-type": "Inactive"
+}

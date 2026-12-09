@@ -5,8 +5,15 @@ use std::num::NonZeroUsize;
 use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Vec3};
 use concordia_reflect::{Reflect, RegistryError, TypeRegistry};
-use concordia_terra::{Phase, Schedule, SystemCtx, World, lod_system, register_component, system};
+use concordia_terra::{
+    InactiveInHierarchy, Phase, Schedule, SystemCtx, Without, World, lod_system,
+    register_component, system,
+};
 use serde::{Deserialize, Serialize};
+
+mod activity;
+
+pub use activity::{ACTIVITY, Activity, is_drawn, is_simulated, propagate_activity};
 
 /// Human-readable entity name. Not required to be unique.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect)]
@@ -65,12 +72,27 @@ impl Tags {
     }
 }
 
+/// Not drawn, with its subtree, but still simulated (Godot's `visible = false`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(category = "Core", default)]
+#[serde(deny_unknown_fields)]
+pub struct Hidden {}
+
+/// Neither drawn nor simulated, with its subtree (Godot's disabled process mode).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(category = "Core", default)]
+#[serde(deny_unknown_fields)]
+pub struct Inactive {}
+
 /// Registers the built-in components.
 pub fn register(registry: &mut TypeRegistry) -> Result<(), RegistryError> {
     register_component::<Name>(registry)?;
     register_component::<Tags>(registry)?;
     register_component::<Transform>(registry)?;
     register_component::<Parent>(registry)?;
+    register_component::<Hidden>(registry)?;
+    register_component::<Inactive>(registry)?;
+    register_component::<InactiveInHierarchy>(registry)?;
     register_component::<Velocity>(registry)
 }
 
@@ -94,10 +116,12 @@ impl Driven {
 }
 
 /// Moves and rotates every entity with `Transform` and `Velocity` by one fixed step, except
-/// those a simulation drives ([`Driven`]).
+/// those a simulation drives ([`Driven`]) and inactive ones.
 pub fn integrate_velocity(world: &mut World, ctx: &SystemCtx<'_>) {
     let driven = world.resource::<Driven>().cloned().unwrap_or_default();
-    let Ok(mut query) = world.query::<(&mut Transform, &Velocity)>() else {
+    let Ok(mut query) =
+        world.query_filtered::<(&mut Transform, &Velocity), Without<InactiveInHierarchy>>()
+    else {
         return;
     };
     let dt = ctx.dt;
@@ -113,10 +137,11 @@ pub fn integrate_velocity(world: &mut World, ctx: &SystemCtx<'_>) {
     });
 }
 
-/// The default headless schedule: `terra.lod` (first in `PrePhysics`, from world positions) and
-/// `integrate_velocity`.
+/// The default headless schedule: `scene.activity` and `terra.lod` (first in `PrePhysics`, from
+/// world positions) and `integrate_velocity`.
 pub fn headless_schedule() -> Schedule {
     let mut schedule = Schedule::new();
+    schedule.add_in(Phase::PrePhysics, system(ACTIVITY, propagate_activity));
     schedule.add_in(Phase::PrePhysics, lod_system(lod_position));
     schedule.add(system("integrate_velocity", integrate_velocity));
     schedule

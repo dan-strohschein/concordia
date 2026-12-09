@@ -50,9 +50,11 @@ Safe, deterministic rigid-body physics for Terra worlds over Jolt (via `jolt-sys
 - Don't store Jolt handles in the ECS.
 - Don't read wall-clock time or use thread-dependent ordering.
 - Don't loosen the determinism tests; if a platform differs, record per-platform snapshots in ADR-0041.
+- **Inactive entities have no body or character** (M21 21.6, ADR-0442): `in_physics` is `PhysicsDisabled` absent and `InactiveInHierarchy` absent, so an inactive entity (or one under an inactive parent) leaves the Jolt world like a disabled one and returns where it was. `PhysicsDisabled` stays the physics-only switch (destruction swaps pieces with it while they still draw and tick); `Inactive` implies it through the same path.
 
 ## References
 - Jolt Physics documentation and samples (MIT); Jorrit Rouwé, "Architecting Jolt Physics for Horizon Forbidden West" (GDC 2022); Glenn Fiedler, "Fix Your Timestep!".
+- M21 21.6 (the inactive state, ADR-0442), public docs only: https://dev.epicgames.com/documentation/en-us/unreal-engine/actor-ticking-in-unreal-engine.
 
 ## Status
 M2 phase 2.10a: characters' inner bodies for sensors; `tests/sensors.rs` (static and kinematic sensors with moving kinematic bodies and characters; no solid contacts) and `raycasts_ignore_a_characters_inner_body`; characters still pass through each other. M2 phase 2.5a: `static_solids` for navigation. M2 phase 2.5b.2a: `PhysicsQueries`, a play resource processors raycast through (bodies as of the last step; nothing on tick 0; not hashed). M1 phase 1.7b. M5 5.4b: `ColliderShape::TriMesh`. M8 8.11c2: `ContactImpact.normal`, from the shim's event normal (which points from its `a` to its `b`), flipped per side and when entity order differs from Jolt's body order. M5 5.4b: `ColliderShape::TriMesh` and `check_triangle_mesh` (`tests/shapes.rs`).

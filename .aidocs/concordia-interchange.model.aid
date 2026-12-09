@@ -707,6 +707,9 @@
   transmission: f32 — Transmission 0..1 (glass-like see-through)
   alpha_mode: IxAlphaMode — Alpha handling
   double_sided: bool — Render both faces
+  cull: FaceCull? — Which faces are culled, when the source says more than `double_sided` can (front faces); overrides it when given...
+  depth_test: bool — Test depth against what is drawn before (since 1.10).
+  depth_write: DepthWrite — Whether depth is written (since 1.10).
   unlit: bool — Ignore lighting
   triplanar: IxTriplanar? — Project textures from three axes instead of reading UVs (since 1.2).
 @methods default
@@ -720,7 +723,7 @@
 @sig () -> IxPbr
 @trait_impl Default
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 117
+@source_line 139
 
 ---
 
@@ -733,7 +736,7 @@
   sharpness: f32 — Blend sharpness between the axes (higher is sharper)
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 103
+@source_line 113
 
 ---
 
@@ -745,7 +748,7 @@
   roughness: f32 — Coat roughness 0..1.
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 144
+@source_line 169
 
 ---
 
@@ -756,9 +759,11 @@
   | Opaque — Opaque
   | Mask(cutoff: f32) — Alpha-tested
   | Blend — Alpha-blended
+  | Additive — Added to what is behind, scaled by alpha (since 1.10).
+  | Premultiplied — Premultiplied-alpha over (since 1.10).
 @implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 153
+@source_line 178
 
 ---
 
@@ -772,7 +777,7 @@
   channels: ChannelMap — Swizzle and invert, e.g. a DirectX normal map's green
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 169
+@source_line 198
 
 ---
 
@@ -786,7 +791,7 @@
 @methods default
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 186
+@source_line 215
 
 ---
 
@@ -794,7 +799,7 @@
 @sig () -> IxUvTransform
 @trait_impl Default
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 205
+@source_line 234
 
 ---
 
@@ -806,7 +811,7 @@
   nearest: IxPbr — The closest PBR inputs
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 213
+@source_line 242
 
 ---
 
@@ -1437,7 +1442,8 @@
   name: str — Display name
   parent: IxId? — Parent node (none: a root)
   transform: IxTrs — Local transform
-  active: bool — Whether the node is active (inactive nodes import with a report entry)
+  active: bool — Whether the node is active (an inactive node lowers to `Inactive`, its subtree with it)
+  visible: bool — Whether the node is drawn (a hidden node lowers to `Hidden`, its subtree with it; since 1.11).
   tags: [str] — Tags and groups
   layer: u32? — Physics layer index
   components: [IxComponent] — Components, in source order
@@ -1474,7 +1480,7 @@
 @methods kind
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/scene.rs
-@source_line 77
+@source_line 85
 
 ---
 
@@ -1482,7 +1488,7 @@
 @purpose The variant name (report features and provenance use it)
 @sig (self) -> str
 @source_file crates/concordia-interchange/src/model/scene.rs
-@source_line 186
+@source_line 194
 
 ---
 
@@ -1499,7 +1505,7 @@
   added_nodes: [IxNode] — Nodes added under the base's nodes
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/scene.rs
-@source_line 213
+@source_line 221
 
 ---
 
@@ -1513,7 +1519,7 @@
   added_nodes: [IxNode] — Nodes added under the prefab's nodes (parents are prefab node ids)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/scene.rs
-@source_line 239
+@source_line 247
 
 ---
 
@@ -1526,7 +1532,7 @@
   value: Value — The new value, as the property's JSON
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/scene.rs
-@source_line 257
+@source_line 265
 
 ---
 
@@ -1538,7 +1544,7 @@
   index: u32 — The component's index in the node's source list
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/scene.rs
-@source_line 269
+@source_line 277
 
 ---
 
@@ -1896,7 +1902,28 @@
 @fn material::one
 @sig () -> f32
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 112
+@source_line 122
+
+---
+
+@fn material::yes
+@sig () -> bool
+@source_file crates/concordia-interchange/src/model/material.rs
+@source_line 126
+
+---
+
+@fn material::is_yes
+@sig (value: bool) -> bool
+@source_file crates/concordia-interchange/src/model/material.rs
+@source_line 130
+
+---
+
+@fn is_auto
+@sig (value: DepthWrite) -> bool
+@source_file crates/concordia-interchange/src/model/material.rs
+@source_line 134
 
 ---
 
@@ -1932,14 +1959,21 @@
 @fn scene::yes
 @sig () -> bool
 @source_file crates/concordia-interchange/src/model/scene.rs
-@source_line 67
+@source_line 71
+
+---
+
+@fn scene::is_yes
+@sig (value: bool) -> bool
+@source_file crates/concordia-interchange/src/model/scene.rs
+@source_line 75
 
 ---
 
 @fn scene::one
 @sig () -> f32
 @source_file crates/concordia-interchange/src/model/scene.rs
-@source_line 180
+@source_line 188
 
 ---
 

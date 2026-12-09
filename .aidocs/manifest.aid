@@ -635,6 +635,12 @@
 
 ---
 
+@package concordia-scene.builtin
+@aid_file concordia-scene.builtin.aid
+@layer skeleton
+
+---
+
 @package concordia-scene.syntax
 @aid_file concordia-scene.syntax.aid
 @layer skeleton

@@ -4268,7 +4268,7 @@
       "description": "One object in a scene or prefab.",
       "properties": {
         "active": {
-          "description": "Whether the node is active (inactive nodes import with a report entry).",
+          "description": "Whether the node is active (an inactive node lowers to `Inactive`, its subtree with it).",
           "type": "boolean"
         },
         "components": {
@@ -4338,6 +4338,10 @@
         "transform": {
           "$ref": "#/$defs/IxTrs",
           "description": "Local transform."
+        },
+        "visible": {
+          "description": "Whether the node is drawn (a hidden node lowers to `Hidden`, its subtree with it; since\n1.11).",
+          "type": "boolean"
         }
       },
       "required": [
@@ -4350,7 +4354,7 @@
     },
     "IxOverride": {
       "additionalProperties": false,
-      "description": "One property change. Paths: `name`, `active`, `tags`, `layer`, `transform`,\n`transform.translation|rotation|scale`, `components[<index>]`.",
+      "description": "One property change. Paths: `name`, `active`, `visible`, `tags`, `layer`, `transform`,\n`transform.translation|rotation|scale`, `components[<index>]`.",
       "properties": {
         "property_path": {
           "description": "Which property.",
@@ -9330,6 +9334,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.10",
+  "x-concordia-schema-version": "1.11",
   "x-concordia-type": "IxDocument"
 }

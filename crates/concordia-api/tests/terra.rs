@@ -301,7 +301,8 @@ fn terra_stats_reports_lod_buckets() {
         .iter()
         .find(|p| p["phase"] == "PrePhysics")
         .unwrap();
-    assert_eq!(pre["waves"][1], json!(["terra.lod"]), "{stats}");
+    assert_eq!(pre["waves"][1], json!(["scene.activity"]), "{stats}");
+    assert_eq!(pre["waves"][2], json!(["terra.lod"]), "{stats}");
     let edit = h.ok("terra.stats", json!({}));
     assert_eq!(
         edit["lod"],

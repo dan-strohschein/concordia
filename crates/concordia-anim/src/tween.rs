@@ -4,7 +4,9 @@
 use std::collections::BTreeMap;
 
 use concordia_reflect::{Reflect, TypeRegistry};
-use concordia_terra::{JsonComponent, Phase, Schedule, SystemCtx, World, system};
+use concordia_terra::{
+    InactiveInHierarchy, JsonComponent, Phase, Schedule, SystemCtx, Without, World, system,
+};
 use serde::{Deserialize, Serialize};
 
 /// `anim.tween`: advances every entity's tweens (an exclusive system, before `anim.pose`).
@@ -236,10 +238,11 @@ pub fn add_tweens(schedule: &mut Schedule, registry: &TypeRegistry) {
 
 type Codecs = BTreeMap<&'static str, JsonComponent>;
 
-/// Advances every entity's tweens by `dt`, in entity order; finished and broken ones are removed.
+/// Advances every active entity's tweens by `dt`, in entity order; finished and broken ones are
+/// removed.
 fn tick_tweens(codecs: &Codecs, world: &mut World, dt: f32) {
     let mut ids = Vec::new();
-    if let Ok(mut query) = world.query::<&Tweens>() {
+    if let Ok(mut query) = world.query_filtered::<&Tweens, Without<InactiveInHierarchy>>() {
         query.for_each(world, |id, _| ids.push(id));
     }
     ids.sort_unstable();

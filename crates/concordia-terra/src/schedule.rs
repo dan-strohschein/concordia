@@ -749,7 +749,9 @@ fn build_views<'w>(
                 .collect()
         })
         .collect();
+    let inactive = components.id_of(TypeId::of::<crate::InactiveInHierarchy>());
     for (index, arch) in archetypes.list.iter_mut().enumerate() {
+        let dormant = inactive.is_some_and(|c| arch.has(c));
         let comps = &arch.components;
         let table = &mut arch.table;
         let ids: &'w [_] = &table.ids;
@@ -787,8 +789,9 @@ fn build_views<'w>(
                 }
             }
         }
-        for (view, columns) in views.iter_mut().zip(per_view) {
-            if !columns.is_empty() {
+        for ((view, columns), decl) in views.iter_mut().zip(per_view).zip(decls) {
+            // Inactive entities aren't simulated; observers still see them (ADR-0442).
+            if !columns.is_empty() && (!dormant || decl.is_observer()) {
                 view.archetypes.push(ViewArch {
                     index,
                     ids,

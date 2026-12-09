@@ -7,7 +7,7 @@ use std::num::NonZeroUsize;
 use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Ray, Vec3};
 use concordia_scene::builtin::{Transform, Velocity};
-use concordia_terra::World;
+use concordia_terra::{InactiveInHierarchy, World};
 use jolt_sys as j;
 
 use crate::components::{
@@ -315,6 +315,7 @@ impl PhysicsRuntime {
         let wanted: BTreeMap<EntityId, (Vec3, CharacterController)> = world
             .entity_ids_sorted()
             .into_iter()
+            .filter(|&id| in_physics(world, id))
             .filter_map(|id| {
                 let t = world.get::<Transform>(id)?;
                 let c = world.get::<CharacterController>(id)?;
@@ -455,8 +456,13 @@ impl PhysicsRuntime {
 /// pushes the higher id.
 type Contact = (EntityId, EntityId, bool, bool, f32, Vec3, Vec3);
 
+/// Whether `id` takes part in physics: not `PhysicsDisabled` and not inactive (ADR-0442).
+fn in_physics(world: &World, id: EntityId) -> bool {
+    world.get::<PhysicsDisabled>(id).is_none() && world.get::<InactiveInHierarchy>(id).is_none()
+}
+
 pub(crate) fn source_of(world: &World, id: EntityId) -> Option<(Transform, Source)> {
-    if world.get::<PhysicsDisabled>(id).is_some() {
+    if !in_physics(world, id) {
         return None;
     }
     let t = *world.get::<Transform>(id)?;

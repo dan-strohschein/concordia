@@ -54,6 +54,7 @@ The engine-neutral import model (interchange v1, ADR-0120): every source format 
 - Don't write files outside `apply`, and don't let the asset database rewrite a sidecar after the commit (undo would conflict): `apply` stages assets under `.concordia/import-staging/` first.
 - Don't add engine-specific fields to the model; use `IxComponent::Unknown` and report it.
 - Never copy reference-port names, paths or content into tests or fixtures.
+- **Inactive and hidden nodes** (M21 21.6, v1.11): `IxNode.active = false` lowers to `Inactive`, `IxNode.visible = false` (new, written only when false) to `Hidden`, on that node only; the subtree inherits them at run time. Overrides may set `visible`. Unity's inactive GameObjects come through `active`.
 
 ## References
 - glTF 2.0 specification (Khronos, CC-BY 4.0): PBR metallic-roughness inputs, alpha modes, `KHR_materials_clearcoat`, `KHR_texture_transform`, `KHR_lights_punctual` units.
@@ -64,6 +65,7 @@ The engine-neutral import model (interchange v1, ADR-0120): every source format 
 - Unity manual (public): left-handed, Y up, metres. Godot 4 documentation: right-handed, Y up, -Z forward, metres.
 - JSON Pointer, RFC 6901 (unknown-field paths).
 - ADR-0280/0282 and the `.clip.ron`, `.animgraph.ron` and `.rig.ron` formats (`concordia-anim`, `concordia-assets`, `concordia-rig`) for animation lowering.
+- M21 21.6 (the inactive state, ADR-0442), public docs only: https://docs.unity3d.com/ScriptReference/GameObject-activeInHierarchy.html, https://docs.godotengine.org/en/stable/classes/class_node.html#enum-node-processmode.
 
 ## Status
 M21 21.12: v1.10 (`IxAlphaMode::Additive` and `Premultiplied`; `IxPbr.cull`, `depth_test`, `depth_write`). M21 21.4: v1.9 (`IxDocument.meshes`: primitives and vertex arrays lowered to generated GLBs; `Ctx::generate_content` shares `generate`'s dedup for bytes; terrain chunks share `meshes::glb_bytes`). M15 15.2c: v1.8 (`IxAsset.generate_uv1`: a model's copy gets `uv1: generate` in its sidecar; on another kind it is `Dropped`). Planned asset settings are overlaid on the importer's defaults key by key (`apply::overlay`), so a model keeps its other defaults. M16 16.8: v1.7 (`IxExposure.calibration_ev`, the auto meter's calibration). M5 step 5.1 (interchange v1 core); 5.4a: v1.1 (`IxNode.instance_of`, translation units, character controllers); 5.4b: v1.2 (shapes, hoisted bodies, input map, UI scaling, singletons, model LOD setting, triplanar, inventory); 5.6: v1.3 (world systems); 5.5: v1.4 (animation: sampled clips, graphs and rigs); 5.11: v1.5 (raw-grid terrains, built-in meshes, model materials); 5.12: instanced meshes expand to entities (still v1.5); 5.13: the licence report (its own layout version 1.0; the interchange schema is unchanged). The Godot and Unreal formats are in `concordia-import-godot` (5.4) and `concordia-import-unreal` (5.11). Texture slots' UV sets and transforms are written to the slab's slot UVs since 5.0 (`lower::assets::slot_uv`); a set past 1 or a non-finite transform falls back to set 0 or the identity, reported `Approximated` (`uv_set`, `uv_transform`).

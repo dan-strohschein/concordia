@@ -70,6 +70,7 @@ fn instance_node(
         parent: Some(node.id.clone()),
         transform,
         active: node.active,
+        visible: node.visible,
         tags: Vec::new(),
         layer: node.layer,
         components: vec![IxComponent::MeshRenderer {

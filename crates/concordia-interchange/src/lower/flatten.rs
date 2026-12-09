@@ -366,6 +366,7 @@ fn apply_override(node: &mut IxNode, o: &IxOverride) -> Result<(), String> {
     match o.property_path.as_str() {
         "name" => node.name = parse(v)?,
         "active" => node.active = parse(v)?,
+        "visible" => node.visible = parse(v)?,
         "tags" => node.tags = parse(v)?,
         "layer" => node.layer = parse(v)?,
         "transform" => node.transform = parse::<IxTrs>(v)?,

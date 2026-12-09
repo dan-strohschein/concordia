@@ -6,7 +6,9 @@ use concordia_anim::{AnimLibrary, Pose, PoseSource, PresentedPose, Skeleton};
 use concordia_assets::{AssetRef, ClothRenderer, MeshRenderer, PieceRenderer, Skinned};
 use concordia_core::id::EntityId;
 use concordia_core::math::{Mat4, Vec3};
-use concordia_scene::builtin::{Parent, Transform, world_transform, world_transforms};
+use concordia_scene::builtin::{
+    Activity, Parent, Transform, is_drawn, is_simulated, world_transform, world_transforms,
+};
 use concordia_terra::{SimLod, World};
 
 use crate::{Camera, DirectionalLight, Environment, Fog, PointLight, RenderError, SpotLight};
@@ -162,11 +164,12 @@ impl RenderWorld {
     /// [`RenderWorld::extract`] asking `poses` for the poses of characters `world` doesn't pose
     /// (edit views, M12 12.6a).
     pub fn extract_with(world: &World, poses: Option<&dyn PoseSource>) -> Self {
-        let mut out = Self::assemble_owned(
-            placements(world)
-                .iter()
-                .map(|(&entity, &matrix)| EntityItems::extract_with(world, entity, matrix, poses)),
-        );
+        let activity = Activity::of(world);
+        let mut out = Self::assemble_owned(placements(world, &activity).iter().map(
+            |(&entity, &matrix)| {
+                EntityItems::extract_shown(world, entity, matrix, poses, activity.is_drawn(entity))
+            },
+        ));
         out.time = world
             .resource::<concordia_terra::SimClock>()
             .map_or(0.0, |c| c.time as f32);
@@ -252,8 +255,11 @@ pub struct EntityItems {
     pub parent: Option<EntityId>,
 }
 
-/// Every rendered entity's matrix, in id order (see [`placement`]).
-pub(crate) fn placements(world: &World) -> std::collections::BTreeMap<EntityId, Mat4> {
+/// Every rendered entity's matrix, in id order (see [`placement`]); inactive ones are left out.
+pub(crate) fn placements(
+    world: &World,
+    activity: &Activity,
+) -> std::collections::BTreeMap<EntityId, Mat4> {
     let mut placed: std::collections::BTreeMap<EntityId, Mat4> = world_transforms(world)
         .iter()
         .map(|(&entity, &matrix)| (entity, matrix))
@@ -263,12 +269,18 @@ pub(crate) fn placements(world: &World) -> std::collections::BTreeMap<EntityId, 
             placed.entry(id).or_insert(Mat4::IDENTITY);
         }
     }
+    if !activity.is_empty() {
+        placed.retain(|&id, _| activity.is_simulated(id));
+    }
     placed
 }
 
 /// Where `id` is drawn from: its world matrix, or the origin for an `Environment` without a
-/// `Transform` (it has no position); `None` when it is not rendered.
+/// `Transform` (it has no position); `None` when it is not rendered or inactive.
 pub(crate) fn placement(world: &World, id: EntityId) -> Option<Mat4> {
+    if !is_simulated(world, id) {
+        return None;
+    }
     match world.get::<Transform>(id) {
         Some(_) => world_transform(world, id),
         None => (world.get::<Environment>(id).is_some() || world.get::<Fog>(id).is_some())
@@ -453,6 +465,24 @@ impl EntityItems {
         matrix: Mat4,
         poses: Option<&dyn PoseSource>,
     ) -> Self {
+        Self::extract_shown(world, entity, matrix, poses, is_drawn(world, entity))
+    }
+
+    /// The items of `entity`; a hidden one (`drawn` false) keeps only its camera and parent.
+    pub(crate) fn extract_shown(
+        world: &World,
+        entity: EntityId,
+        matrix: Mat4,
+        poses: Option<&dyn PoseSource>,
+        drawn: bool,
+    ) -> Self {
+        if !drawn {
+            return Self {
+                camera: camera_view(world, entity, matrix),
+                parent: world.get::<Parent>(entity).map(|p| p.0),
+                ..Self::default()
+            };
+        }
         let position = matrix.transform_point3(Vec3::ZERO);
         let forward = matrix
             .transform_vector3(Vec3::NEG_Z)
@@ -513,11 +543,7 @@ impl EntityItems {
             punctual,
             environment: world.get::<Environment>(entity).cloned(),
             fog: world.get::<Fog>(entity).cloned(),
-            camera: world.get::<Camera>(entity).map(|camera| CameraView {
-                entity,
-                world: matrix,
-                camera: camera.clone(),
-            }),
+            camera: camera_view(world, entity, matrix),
             pose: pose_view(world, entity, matrix, poses),
             pieces: world.get::<PieceRenderer>(entity).and_then(|r| {
                 crate::PieceItems::of(entity, matrix, r, |m| {
@@ -528,4 +554,13 @@ impl EntityItems {
             parent: world.get::<Parent>(entity).map(|p| p.0),
         }
     }
+}
+
+/// `entity`'s camera at `matrix`, if it has one.
+fn camera_view(world: &World, entity: EntityId, matrix: Mat4) -> Option<CameraView> {
+    world.get::<Camera>(entity).map(|camera| CameraView {
+        entity,
+        world: matrix,
+        camera: camera.clone(),
+    })
 }

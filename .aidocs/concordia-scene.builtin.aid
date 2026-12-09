@@ -1,0 +1,197 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-scene/builtin
+@lang rust
+@version 0.0.0
+@purpose Built-in components every Concordia project has, and the default headless schedule
+@depends [concordia-reflect, concordia-terra]
+@aid_version 0.2
+
+---
+
+@const ACTIVITY
+@purpose Name of the system that derives `InactiveInHierarchy` each tick
+@type str
+@value "scene.activity"
+@source_file crates/concordia-scene/src/builtin/activity.rs
+@source_line 14
+
+---
+
+@type Activity
+@kind struct
+@purpose Which entities aren't drawn and which aren't simulated, with the hierarchy applied
+@fields
+  hidden: [EntityId] — Hidden or inactive, itself or an ancestor; sorted
+  inactive: [EntityId] — Inactive, itself or an ancestor; sorted
+@methods of, is_drawn, is_simulated, inactive, is_empty
+@implements [Debug, Clone, Default, PartialEq, Eq]
+@source_file crates/concordia-scene/src/builtin/activity.rs
+@source_line 18
+
+---
+
+@fn Activity.of
+@purpose One pass over `world`; with no entity marked, no hierarchy index is built
+@sig (world: World) -> Activity
+@calls [marked, Tree.of, Tree.subtrees]
+@source_file crates/concordia-scene/src/builtin/activity.rs
+@source_line 27
+
+---
+
+@fn Activity.is_drawn
+@purpose Whether `id` is drawn (neither it nor an ancestor is hidden or inactive)
+@sig (self, id: EntityId) -> bool
+@source_file crates/concordia-scene/src/builtin/activity.rs
+@source_line 42
+
+---
+
+@fn Activity.is_simulated
+@purpose Whether `id` is simulated (neither it nor an ancestor is inactive)
+@sig (self, id: EntityId) -> bool
+@source_file crates/concordia-scene/src/builtin/activity.rs
+@source_line 47
+
+---
+
+@fn Activity.inactive
+@purpose The inactive entities, inherited ones included, in id order
+@sig (self) -> [EntityId]
+@source_file crates/concordia-scene/src/builtin/activity.rs
+@source_line 52
+
+---
+
+@fn Activity.is_empty
+@purpose Whether every entity is drawn and simulated
+@sig (self) -> bool
+@source_file crates/concordia-scene/src/builtin/activity.rs
+@source_line 57
+
+---
+
+@type Inputs
+@kind struct
+@purpose What `scene.activity` last derived from: a world resource, never hashed (a cache)
+@fields
+  roots: [EntityId]
+  links: [(EntityId, EntityId)]
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-scene/src/builtin/activity.rs
+@source_line 101
+
+---
+
+@type Tree
+@kind newtype
+@purpose The hierarchy as (parent, child) links sorted by parent
+@fields
+  0: [(EntityId, EntityId)]
+@methods of, from_links, children, subtrees
+@source_file crates/concordia-scene/src/builtin/activity.rs
+@source_line 136
+
+---
+
+@fn Tree.of
+@sig (world: World) -> Tree
+@calls [Tree.from_links, links]
+@source_file crates/concordia-scene/src/builtin/activity.rs
+@source_line 139
+
+---
+
+@fn Tree.from_links
+@sig (links: [(EntityId, EntityId)]) -> Tree
+@source_file crates/concordia-scene/src/builtin/activity.rs
+@source_line 143
+
+---
+
+@fn Tree.children
+@sig (self, id: EntityId) -> impl Iterator[Item=EntityId]
+@source_file crates/concordia-scene/src/builtin/activity.rs
+@source_line 148
+
+---
+
+@fn Tree.subtrees
+@purpose The roots and all their descendants, sorted (a cycle is visited once)
+@sig (self, roots: [EntityId]) -> [EntityId]
+@calls [Tree.children]
+@source_file crates/concordia-scene/src/builtin/activity.rs
+@source_line 157
+
+---
+
+@fn is_drawn
+@purpose Whether `id` is drawn, walking up its parents (one entity; [`Activity::of`] for many)
+@sig (world: World, id: EntityId) -> bool
+@calls [concordia-terra.World.get, stores, ancestry]
+@source_file crates/concordia-scene/src/builtin/activity.rs
+@source_line 63
+
+---
+
+@fn is_simulated
+@purpose Whether `id` is simulated, walking up its parents (one entity; [`Activity::of`] for many)
+@sig (world: World, id: EntityId) -> bool
+@calls [concordia-terra.World.get, stores, ancestry]
+@source_file crates/concordia-scene/src/builtin/activity.rs
+@source_line 69
+
+---
+
+@fn propagate_activity
+@purpose The `scene.activity` system (first in `PrePhysics`): tags the inactive subtrees with `InactiveInHierarchy`, so...
+@sig (world: World, _: SystemCtx) -> None
+@calls [marked, concordia-terra.World.remove_resource, concordia-terra.set_inactive_in_hierarchy, concordia-terra.World.resource, link_iter, Tree.of, Tree.subtrees, links, concordia-terra.World.insert_resource]
+@source_file crates/concordia-scene/src/builtin/activity.rs
+@source_line 77
+
+---
+
+@fn stores
+@purpose Whether `world` ever stored `C` (a cheap guard before walking parents)
+@sig [C: Reflect](world: World) -> bool
+@calls [concordia-terra.World.stores, concordia-reflect.Reflect.type_info]
+@source_file crates/concordia-scene/src/builtin/activity.rs
+@source_line 107
+
+---
+
+@fn ancestry
+@purpose `id`, then its parents up to a root (a cycle ends the walk)
+@sig (world: World, id: EntityId) -> impl Iterator[Item=EntityId]
+@calls [concordia-terra.World.get]
+@source_file crates/concordia-scene/src/builtin/activity.rs
+@source_line 112
+
+---
+
+@fn marked
+@purpose Every entity with `C`
+@sig [C: Component](world: World) -> [EntityId]
+@calls [concordia-terra.World.entities_with]
+@source_file crates/concordia-scene/src/builtin/activity.rs
+@source_line 119
+
+---
+
+@fn links
+@purpose Every (parent, child) link, read straight from the columns
+@sig (world: World) -> [(EntityId, EntityId)]
+@calls [link_iter]
+@source_file crates/concordia-scene/src/builtin/activity.rs
+@source_line 124
+
+---
+
+@fn link_iter
+@purpose [`links`], lazily
+@sig (world: World) -> impl Iterator[Item=(EntityId, EntityId)]
+@calls [concordia-terra.World.iter]
+@source_file crates/concordia-scene/src/builtin/activity.rs
+@source_line 129

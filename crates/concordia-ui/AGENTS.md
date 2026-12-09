@@ -56,6 +56,7 @@ The in-game UI (M2 phase 2.7b, ADR-0060): retained widgets as ECS components on 
 - Don't read system fonts or the clock; don't keep layout or atlas state in the world.
 - Don't read raw device events or the window in `ui.interact`; only actions replay.
 - Don't add GPU or `unsafe` code here: drawing is the renderer's (`concordia-render`'s UI pass, through `concordia_api::UiDrawList`).
+- **Hidden and inactive entities show no UI** (M21 21.6): `UiScene::gather` leaves out every element whose entity is hidden or inactive, itself or through an ancestor (`concordia_scene::builtin::Activity`), so it is neither drawn nor interactive.
 
 ## References
 - CSS Flexible Box Layout Level 1, CSS Grid Layout Level 1, CSS Backgrounds and Borders Level 3 (radii, `border-image`), CSS Images Level 3 (gradients).

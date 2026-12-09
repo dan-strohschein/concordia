@@ -43,9 +43,13 @@ pub struct IxNode {
     /// Local transform.
     #[serde(default)]
     pub transform: IxTrs,
-    /// Whether the node is active (inactive nodes import with a report entry).
+    /// Whether the node is active (an inactive node lowers to `Inactive`, its subtree with it).
     #[serde(default = "yes")]
     pub active: bool,
+    /// Whether the node is drawn (a hidden node lowers to `Hidden`, its subtree with it; since
+    /// 1.11).
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub visible: bool,
     /// Tags and groups.
     #[serde(default)]
     pub tags: Vec<String>,
@@ -66,6 +70,10 @@ pub struct IxNode {
 
 fn yes() -> bool {
     true
+}
+
+fn is_yes(value: &bool) -> bool {
+    *value
 }
 
 /// Everything a node can carry. `Unknown` keeps what nothing else expresses.
@@ -250,7 +258,7 @@ pub struct IxPrefabInstance {
     pub added_nodes: Vec<IxNode>,
 }
 
-/// One property change. Paths: `name`, `active`, `tags`, `layer`, `transform`,
+/// One property change. Paths: `name`, `active`, `visible`, `tags`, `layer`, `transform`,
 /// `transform.translation|rotation|scale`, `components[<index>]`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]

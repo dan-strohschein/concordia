@@ -82,7 +82,7 @@
 @type ReportCategory
 @value ReportCategory::Asset
 @source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
-@source_line 17
+@source_line 15
 
 ---
 
@@ -90,7 +90,34 @@
 @purpose The Godot classes mapped as primitives
 @type [str; 8]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
-@source_line 20
+@source_line 18
+
+---
+
+@const INHERIT
+@purpose Godot's `PROCESS_MODE_INHERIT`
+@type i64
+@value 0
+@source_file crates/concordia-import-godot/src/map/mappers/node.rs
+@source_line 10
+
+---
+
+@const PAUSABLE
+@purpose Godot's `PROCESS_MODE_PAUSABLE`
+@type i64
+@value 1
+@source_file crates/concordia-import-godot/src/map/mappers/node.rs
+@source_line 12
+
+---
+
+@const DISABLED
+@purpose Godot's `PROCESS_MODE_DISABLED`
+@type i64
+@value 4
+@source_file crates/concordia-import-godot/src/map/mappers/node.rs
+@source_line 14
 
 ---
 
@@ -228,7 +255,7 @@
   mesh: IxMeshRef — What the node draws
   materials: [IxId?] — Each drawn surface's material
 @source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
-@source_line 32
+@source_line 30
 
 ---
 
@@ -240,7 +267,7 @@
   out: MappedNode
 @methods float, vec3, vec2, count, cuts, clamped, capsule, plane, prism
 @source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
-@source_line 221
+@source_line 244
 
 ---
 
@@ -248,7 +275,7 @@
 @sig (self, key: str, default: f32) -> f32
 @calls [concordia-import-godot/map/world.Res.float]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
-@source_line 227
+@source_line 250
 
 ---
 
@@ -256,7 +283,7 @@
 @sig (self, key: str, default: [f32; 3]) -> [f32; 3]
 @calls [concordia-import-godot/map/world.Res.get]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
-@source_line 231
+@source_line 254
 
 ---
 
@@ -264,7 +291,7 @@
 @sig (self, key: str, default: [f32; 2]) -> [f32; 2]
 @calls [concordia-import-godot/map/world.Res.get]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
-@source_line 238
+@source_line 261
 
 ---
 
@@ -273,7 +300,7 @@
 @sig (mut self, key: str, default: i64, least: u32) -> u32
 @calls [concordia-import-godot/map/world.Res.int, Params.clamped]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
-@source_line 246
+@source_line 269
 
 ---
 
@@ -281,7 +308,7 @@
 @sig [const N: usize](mut self, keys: [str; N]) -> [u32; N]
 @calls [Params.count]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
-@source_line 255
+@source_line 278
 
 ---
 
@@ -289,7 +316,7 @@
 @sig (mut self, key: str, message: str) -> None
 @calls [concordia-import-godot/map.MappedNode.note]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
-@source_line 259
+@source_line 282
 
 ---
 
@@ -298,7 +325,7 @@
 @sig (mut self) -> Primitive
 @calls [Params.float, Params.clamped, Params.count]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
-@source_line 265
+@source_line 289
 
 ---
 
@@ -307,7 +334,7 @@
 @sig (mut self) -> Primitive
 @calls [Params.vec2, concordia-import-godot/map/world.Res.int, Params.clamped, Params.cuts, Params.vec3]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
-@source_line 284
+@source_line 311
 
 ---
 
@@ -316,7 +343,34 @@
 @sig (mut self) -> Primitive
 @calls [Params.cuts, Params.clamped, Params.float, Params.vec3]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
-@source_line 305
+@source_line 335
+
+---
+
+@type Node
+@kind struct
+@purpose Maps `process_mode`: `DISABLED` makes the node (and so its subtree) inactive
+@methods name, map
+@implements [NodeMapper]
+@source_file crates/concordia-import-godot/src/map/mappers/node.rs
+@source_line 17
+
+---
+
+@fn Node.name
+@sig (self) -> str
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/mappers/node.rs
+@source_line 20
+
+---
+
+@fn Node.map
+@sig (self, node: NodeView, out: MappedNode) -> None
+@calls [concordia-import-godot/map.NodeView.get, int, concordia-import-godot/map.MappedNode.note, concordia-import-godot/map.MappedNode.reject]
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/mappers/node.rs
+@source_line 24
 
 ---
 
@@ -504,7 +558,7 @@
 @sig () -> IxId
 @calls [concordia-interchange.IxId.new]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 172
+@source_line 178
 
 ---
 
@@ -512,7 +566,7 @@
 @purpose The `surface_material_override/<i>` keys, by surface index
 @sig (node: NodeView) -> [(usize, str)]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 177
+@source_line 183
 
 ---
 
@@ -521,7 +575,7 @@
 @sig (node: NodeView, out: MappedNode) -> [IxId]
 @calls [concordia-import-godot/map.NodeView.get, material, surface_overrides, concordia-import-godot/map.MappedNode.reject]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 195
+@source_line 201
 
 ---
 
@@ -530,7 +584,7 @@
 @sig (node: NodeView, out: MappedNode, key: str) -> IxId?
 @calls [concordia-import-godot/map.NodeView.resource, concordia-import-godot/map.file_id, concordia-interchange.IxId.new, concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.reject]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 217
+@source_line 223
 
 ---
 
@@ -538,7 +592,7 @@
 @sig (node: NodeView, out: MappedNode) -> bool
 @calls [int, concordia-import-godot/map.MappedNode.note]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 236
+@source_line 242
 
 ---
 
@@ -547,7 +601,7 @@
 @sig (res: Res, out: MappedNode) -> DataMesh?
 @calls [array_mesh, primitive, concordia-import-godot/map/world.Res.boolean, concordia-import-godot/map/world.Res.get, material_id, concordia-import-godot/map/world.Res.id, name]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
-@source_line 40
+@source_line 38
 
 ---
 
@@ -556,7 +610,7 @@
 @sig (res: Res, value: GodotVariant) -> IxId?
 @calls [concordia-import-godot/map/world.Res.follow_value, concordia-import-godot/map/world.Res.id]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
-@source_line 67
+@source_line 68
 
 ---
 
@@ -565,7 +619,7 @@
 @sig (res: Res) -> str
 @calls [concordia-import-godot/map/world.Res.get, concordia-import-godot/map/world.Res.id, concordia-interchange.IxId.as_str]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
-@source_line 72
+@source_line 73
 
 ---
 
@@ -574,7 +628,7 @@
 @sig (res: Res, out: MappedNode) -> (IxMeshGeometry, [IxId?])?
 @calls [concordia-import-godot/map/world.Res.get, concordia-import-godot/map.MappedNode.reject, concordia-import-godot/map/world.Res.id, concordia-import-godot/map.decode_surfaces, surface_note, material_id, concordia-import-godot/map.MappedNode.note, report_unread]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
-@source_line 84
+@source_line 85
 
 ---
 
@@ -582,7 +636,7 @@
 @sig (out: MappedNode, k: usize, n: SurfaceNote) -> None
 @calls [concordia-import-godot/map.MappedNode.note]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
-@source_line 118
+@source_line 120
 
 ---
 
@@ -591,7 +645,7 @@
 @sig (res: Res, read: [str], out: MappedNode) -> None
 @calls [concordia-import-godot/map/world.Res.keep_unread]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
-@source_line 128
+@source_line 136
 
 ---
 
@@ -600,7 +654,7 @@
 @sig (res: Res, out: MappedNode) -> Primitive?
 @calls [Params.vec3, Params.cuts, Params.float, Params.count, concordia-import-godot/map/world.Res.boolean, Params.capsule, Params.plane, Params.prism, report_unread, primitive_keys, concordia-import-godot/map.MappedNode.reject, concordia-import-godot/map/world.Res.id]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
-@source_line 142
+@source_line 153
 
 ---
 
@@ -608,7 +662,7 @@
 @purpose The properties a primitive class reads
 @sig (type_name: str) -> [str]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh_data.rs
-@source_line 186
+@source_line 198
 
 ---
 
@@ -617,7 +671,7 @@
 @sig () -> [Arc[dyn NodeMapper]]
 @calls [concordia-import-godot/map/anim.mappers, concordia-import-godot/map/world.node_mappers]
 @source_file crates/concordia-import-godot/src/map/mappers/mod.rs
-@source_line 23
+@source_line 24
 
 ---
 
@@ -626,7 +680,7 @@
 @sig (node: NodeView, out: MappedNode, category: ReportCategory, key: str, default: f64) -> f64
 @calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.number, concordia-import-godot/map.MappedNode.reject]
 @source_file crates/concordia-import-godot/src/map/mappers/mod.rs
-@source_line 41
+@source_line 43
 
 ---
 
@@ -635,7 +689,7 @@
 @sig (node: NodeView, out: MappedNode, category: ReportCategory, key: str, default: i64) -> i64
 @calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.reject]
 @source_file crates/concordia-import-godot/src/map/mappers/mod.rs
-@source_line 62
+@source_line 64
 
 ---
 
@@ -644,7 +698,7 @@
 @sig (node: NodeView, out: MappedNode, category: ReportCategory, key: str, default: bool) -> bool
 @calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.reject]
 @source_file crates/concordia-import-godot/src/map/mappers/mod.rs
-@source_line 84
+@source_line 86
 
 ---
 

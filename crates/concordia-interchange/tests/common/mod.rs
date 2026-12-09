@@ -46,6 +46,7 @@ pub fn node(node_id: &str, parent: Option<&str>) -> IxNode {
         parent: parent.map(id),
         transform: IxTrs::IDENTITY,
         active: true,
+        visible: true,
         tags: Vec::new(),
         layer: None,
         components: Vec::new(),
