@@ -1340,3 +1340,216 @@
   color: var(--c-plasma);
   border-color: var(--c-plasma);
 }
+
+/* The Animation Blueprint editor (M20 20.12, ADR-0422). */
+.cn-animgraph .cn-graph-body {
+  grid-template-columns: 140px minmax(0, 1fr);
+}
+.cn-animgraph .cn-graph-option > span {
+  white-space: normal;
+}
+.cn-animgraph-left,
+.cn-animgraph-right {
+  display: flex;
+  flex-direction: column;
+}
+.cn-animgraph-viewport {
+  display: flex;
+  flex: none;
+  min-height: 0;
+  border-bottom: 1px solid var(--c-rim);
+}
+.cn-animgraph-details {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.cn-animgraph-browser {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  min-height: 0;
+  overflow: hidden;
+}
+.cn-animgraph-centre .cn-graph-body {
+  flex: 1;
+}
+.cn-animgraph-crumbs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--c-rim);
+  color: var(--c-mute);
+}
+.cn-animgraph-crumbs button {
+  background: none;
+  border: none;
+  padding: 0 2px;
+  color: var(--c-haze);
+  cursor: pointer;
+}
+.cn-animgraph-crumbs [aria-current="page"] {
+  color: var(--c-starlight);
+}
+.cn-animgraph-compile[data-status="ok"] {
+  color: var(--c-pulse);
+}
+.cn-animgraph-compile[data-status="warn"] {
+  color: var(--c-amber);
+}
+.cn-animgraph-compile[data-status="error"] {
+  color: var(--c-plasma);
+}
+.cn-animgraph-status {
+  font-size: var(--size-xs);
+  color: var(--c-haze);
+}
+.cn-animgraph-status[data-status="error"] {
+  color: var(--c-plasma);
+}
+.cn-animgraph-status[data-status="warn"] {
+  color: var(--c-amber);
+}
+.cn-animgraph-problems {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  min-width: 320px;
+  max-width: 480px;
+  padding: var(--space-2);
+  background: var(--c-deck);
+  border: 1px solid var(--c-rim);
+  border-radius: var(--radius-md);
+  color: var(--c-starlight);
+}
+.cn-animgraph-problems ul {
+  margin: 0;
+  padding-left: 1.2em;
+}
+.cn-animgraph-find {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--c-haze);
+}
+.cn-animgraph-find input {
+  width: 160px;
+  background: var(--c-void);
+  border: 1px solid var(--c-rim);
+  border-radius: var(--radius-sm);
+  color: var(--c-starlight);
+  padding: 2px var(--space-1);
+}
+.cn-anim-card {
+  min-width: 200px;
+}
+.cn-anim-card[data-selected="true"] {
+  box-shadow: 0 0 0 2px var(--c-ion);
+}
+.cn-anim-card[data-loose="true"] {
+  opacity: 0.55;
+  border-style: dashed;
+}
+.cn-anim-card-kind {
+  margin-left: auto;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--node);
+}
+.cn-anim-card-summary {
+  padding: 4px 10px 8px;
+  font-size: 11px;
+  color: var(--c-haze);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 260px;
+}
+.cn-anim-card-problem {
+  padding: 4px 10px 8px;
+  font-size: 11px;
+  color: var(--c-plasma);
+  max-width: 260px;
+}
+.react-flow__node.cn-anim-dim {
+  opacity: 0.3;
+}
+.cn-anim-blueprint {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.cn-anim-section {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--size-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--c-mute);
+}
+.cn-anim-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 var(--space-1);
+}
+.cn-anim-list-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px var(--space-2) 2px var(--space-3);
+  color: var(--c-starlight);
+  cursor: pointer;
+}
+.cn-anim-list-row:hover {
+  background: var(--c-deck);
+}
+.cn-anim-list-row[aria-selected="true"] {
+  background: color-mix(in srgb, var(--c-ion) 18%, transparent);
+}
+.cn-anim-var-kind {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--t-generic);
+}
+.cn-anim-var-kind[data-kind="float"] {
+  background: var(--t-float);
+}
+.cn-anim-var-kind[data-kind="int"] {
+  background: var(--t-int);
+}
+.cn-anim-var-kind[data-kind="bool"] {
+  background: var(--t-bool);
+}
+.cn-anim-var-kind[data-kind="trigger"] {
+  background: var(--t-exec);
+}
+.cn-anim-hint {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  color: var(--c-mute);
+  font-size: var(--size-xs);
+}
+.cn-anim-details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+}
+.cn-anim-details select {
+  min-width: 0;
+  background: var(--c-void);
+  border: 1px solid var(--c-rim);
+  color: var(--c-starlight);
+}
+.cn-anim-details select[aria-invalid="true"] {
+  border-color: var(--c-plasma);
+}
