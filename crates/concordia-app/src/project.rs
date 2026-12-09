@@ -332,6 +332,25 @@ impl Project {
         }
     }
 
+    /// With `[render]`, Slang materials compile on import for the project's backend when the
+    /// Slang toolchain is found (M21 21.14a); otherwise they are checked without compiling.
+    fn slang_materials(&self, assets: AssetsModule) -> Result<AssetsModule, AppError> {
+        if self.manifest.render.is_none() {
+            return Ok(assets);
+        }
+        Ok(
+            match concordia_render::slang_material_compiler(&self.root, self.render_backend()?) {
+                Ok(compile) => assets.with_importer(Arc::new(
+                    concordia_assets::MaterialImporter::with_compile(compile),
+                )),
+                Err(e) => {
+                    tracing::warn!(target: "concordia::assets", error = %e, "no Slang toolchain: Slang materials are checked without compiling");
+                    assets
+                }
+            },
+        )
+    }
+
     /// The `vfx` module: kernels compile for the project's backend when the Slang toolchain is
     /// found (else `vfx.validate` generates without compiling, and says so), and the SDF
     /// clipmap's interfaces are available only with Photon's GI.
@@ -415,6 +434,7 @@ impl Project {
                 .chain(rig_importer)
                 .fold(AssetsModule::new(&self.root), AssetsModule::with_importer);
             let assets = self.gate_off_module_importers(assets);
+            let assets = self.slang_materials(assets)?;
             // Imported emission converts at the main camera's exposure unless a sidecar says
             // otherwise (ADR-0102).
             let assets = match self.watch_files {

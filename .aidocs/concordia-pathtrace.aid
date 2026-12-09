@@ -507,7 +507,7 @@
 
 @type GraphCode
 @kind struct
-@purpose One shader graph's generated module (`emit_slang`), named by its hash
+@purpose One shader graph's generated module (`emit_stand_in_slang`: a Slang material's CPU stand-in, so the kernels shade it...
 @fields
   hash: [u8; 32]
   code: str
@@ -515,7 +515,7 @@
 @methods file
 @implements [Debug]
 @source_file crates/concordia-pathtrace/src/gpu.rs
-@source_line 259
+@source_line 260
 
 ---
 
@@ -524,7 +524,7 @@
 @sig (self) -> str
 @calls [hex]
 @source_file crates/concordia-pathtrace/src/gpu.rs
-@source_line 268
+@source_line 269
 
 ---
 
@@ -537,15 +537,15 @@
 @methods of
 @implements [Debug, Default]
 @source_file crates/concordia-pathtrace/src/gpu.rs
-@source_line 276
+@source_line 277
 
 ---
 
 @fn Graphs.of
 @sig (scene: Scene) -> Graphs
-@calls [concordia-material.MaterialProgram.shader, concordia-material-graph.emit_slang, concordia-material-graph.ShaderProgram.drives]
+@calls [concordia-material.MaterialProgram.shader, concordia-material-graph.emit_stand_in_slang, concordia-material-graph.ShaderProgram.drives]
 @source_file crates/concordia-pathtrace/src/gpu.rs
-@source_line 282
+@source_line 283
 
 ---
 
@@ -577,7 +577,7 @@
 @methods of, header
 @implements [Debug, Default]
 @source_file crates/concordia-pathtrace/src/gpu.rs
-@source_line 413
+@source_line 414
 
 ---
 
@@ -585,7 +585,7 @@
 @sig (scene: Scene, graphs: Graphs) -> Packed ! PathTraceError
 @calls [concordia-bvh.GpuBvh.pack, concordia-bvh.Accel.meshes, f4, concordia-bvh.Bvh.triangles, shading_rows, material_rows_of, EnvMap.distributions, EnvMap.texels, bytes_of, floats, light_rows, table_rows]
 @source_file crates/concordia-pathtrace/src/gpu.rs
-@source_line 458
+@source_line 459
 
 ---
 
@@ -594,7 +594,7 @@
 @sig (self, ids: [u32], scene: Scene, s: Settings, tlas: u32) -> [Row; HEADER_ROWS]
 @calls [f4, EnvMap.size, fog_rows, FireflyCap.nits]
 @source_file crates/concordia-pathtrace/src/gpu.rs
-@source_line 532
+@source_line 533
 
 ---
 
@@ -1730,7 +1730,7 @@
 @sig (codes: [GraphCode]) -> str
 @calls [GraphCode.file]
 @source_file crates/concordia-pathtrace/src/gpu.rs
-@source_line 324
+@source_line 325
 
 ---
 
@@ -1739,7 +1739,7 @@
 @sig (codes: [GraphCode]) -> PathBuf ! PathTraceError
 @calls [dispatcher, hex, GraphCode.file, write_once]
 @source_file crates/concordia-pathtrace/src/gpu.rs
-@source_line 364
+@source_line 365
 
 ---
 
@@ -1748,42 +1748,42 @@
 @sig (dir: Path, name: str, text: str) -> None ! PathTraceError
 @calls [gpu]
 @source_file crates/concordia-pathtrace/src/gpu.rs
-@source_line 381
+@source_line 382
 
 ---
 
 @fn hex
 @sig (bytes: bytes) -> str
 @source_file crates/concordia-pathtrace/src/gpu.rs
-@source_line 393
+@source_line 394
 
 ---
 
 @fn gpu::validate
 @sig (s: Settings) -> None ! PathTraceError
 @source_file crates/concordia-pathtrace/src/gpu.rs
-@source_line 397
+@source_line 398
 
 ---
 
 @fn f4
 @sig (v: [f32; 4]) -> Row
 @source_file crates/concordia-pathtrace/src/gpu.rs
-@source_line 442
+@source_line 443
 
 ---
 
 @fn bytes_of
 @sig (rows: [Row]) -> bytes
 @source_file crates/concordia-pathtrace/src/gpu.rs
-@source_line 446
+@source_line 447
 
 ---
 
 @fn floats
 @sig (values: [f32]) -> bytes
 @source_file crates/concordia-pathtrace/src/gpu.rs
-@source_line 453
+@source_line 454
 
 ---
 
@@ -1792,7 +1792,7 @@
 @sig (scene: Scene) -> [Row; 2]
 @calls [Scene.active_fog, f4]
 @source_file crates/concordia-pathtrace/src/gpu.rs
-@source_line 595
+@source_line 596
 
 ---
 
@@ -1801,14 +1801,14 @@
 @sig (scene: Scene) -> [Row]
 @calls [concordia-bvh.Accel.instances, f4, row3]
 @source_file crates/concordia-pathtrace/src/gpu.rs
-@source_line 612
+@source_line 613
 
 ---
 
 @fn row3
 @sig (m: Mat3, r: usize) -> [f32; 4]
 @source_file crates/concordia-pathtrace/src/gpu.rs
-@source_line 623
+@source_line 624
 
 ---
 
@@ -1817,7 +1817,7 @@
 @sig (scene: Scene, graphs: Graphs) -> ([Row], [Row]) ! PathTraceError
 @calls [concordia-material.material_rows, f4, concordia-material.drive_uses, concordia-material.shader_section]
 @source_file crates/concordia-pathtrace/src/gpu.rs
-@source_line 629
+@source_line 630
 
 ---
 
@@ -1826,7 +1826,7 @@
 @sig (lights: [Light]) -> [Row]
 @calls [f4]
 @source_file crates/concordia-pathtrace/src/gpu.rs
-@source_line 683
+@source_line 684
 
 ---
 
@@ -1835,7 +1835,7 @@
 @sig () -> [Row]
 @calls [concordia-material.direct_lut_cached, concordia-material.sheen_lut_cached, f4]
 @source_file crates/concordia-pathtrace/src/gpu.rs
-@source_line 727
+@source_line 728
 
 ---
 
@@ -1844,7 +1844,7 @@
 @sig (device: dyn Device, data: bytes) -> Buffer ! PathTraceError
 @calls [concordia-rhi.upload]
 @source_file crates/concordia-pathtrace/src/gpu.rs
-@source_line 740
+@source_line 741
 
 ---
 
@@ -1852,7 +1852,7 @@
 @sig (device: dyn Device, buffer: Buffer, size: u64) -> bytes ! PathTraceError
 @calls [concordia-rhi.download]
 @source_file crates/concordia-pathtrace/src/gpu.rs
-@source_line 744
+@source_line 745
 
 ---
 
@@ -1860,14 +1860,14 @@
 @sig (device: dyn Device, list: CommandList) -> None ! PathTraceError
 @calls [concordia-rhi.submit_and_wait]
 @source_file crates/concordia-pathtrace/src/gpu.rs
-@source_line 748
+@source_line 749
 
 ---
 
 @fn push
 @sig (words: [u32]) -> Command
 @source_file crates/concordia-pathtrace/src/gpu.rs
-@source_line 752
+@source_line 753
 
 ---
 

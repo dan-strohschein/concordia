@@ -1,0 +1,33 @@
+(
+    nodes: {
+        "surface": Slab((
+            base_color: (1.0, 1.0, 1.0, 1.0),
+            roughness: 0.5,
+        )),
+    },
+    root: "surface",
+    shader: (
+        nodes: {
+            "amplitude": (op: "param.float"),
+            "speed": (op: "param.float"),
+            "tint": (op: "param.color"),
+            "t": (op: "input.time"),
+            "phase": (op: "math.mul", inputs: {"a": Link("t", "out"), "b": Link("speed", "out")}),
+            "wave": (op: "math.sin", inputs: {"x": Link("phase", "out")}),
+            "sway": (op: "math.mul", inputs: {"a": Link("wave", "out"), "b": Link("amplitude", "out")}),
+            "off": (op: "vector.combine", inputs: {"x": Link("sway", "out")}),
+        },
+        drives: {
+            "surface.base_color": Link("tint", "out"),
+            "surface.roughness": Value(Float(0.6)),
+            "vertex.world_position_offset": Link("off", "xyz"),
+        },
+    ),
+    slang: (
+        file: "wobble.slang",
+        parameters: {
+            "tint": Color((0.1, 0.4, 0.9, 1.0)),
+        },
+        stand_in: Matches(tolerance: 0.02),
+    ),
+)

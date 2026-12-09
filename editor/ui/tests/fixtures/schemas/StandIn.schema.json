@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "How the CPU stand-in (the material's graph) compares with its Slang on the GPU.",
+  "oneOf": [
+    {
+      "additionalProperties": false,
+      "description": "It computes the same drives: the oracle checks the GPU against it within `tolerance`\n(per colour channel).",
+      "properties": {
+        "Matches": {
+          "additionalProperties": false,
+          "properties": {
+            "tolerance": {
+              "description": "The largest per-channel difference allowed.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            }
+          },
+          "required": [
+            "tolerance"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "Matches"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "It only approximates the Slang (the CPU, the path tracer and the oracle say so).",
+      "properties": {
+        "Approximate": {
+          "additionalProperties": false,
+          "properties": {
+            "reason": {
+              "description": "What it leaves out.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "Approximate"
+      ],
+      "type": "object"
+    }
+  ],
+  "title": "StandIn",
+  "x-concordia-type": "StandIn"
+}

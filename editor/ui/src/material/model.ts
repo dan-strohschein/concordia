@@ -140,3 +140,65 @@ export function previewParams(
   const side = (n: number) => clamp(Math.round(n), 1, 1024);
   return { material, ...view, width: side(width), height: side(height), ...(quick ? { frames: 1 } : {}) };
 }
+
+/** One parameter a Slang material's file declares (M21 21.14a), as the Details panel shows it. */
+export interface SlangParameter {
+  field: Field;
+  /** The parameter's kind (`Float`, `Color`, …): its value's wrapper in `slang.parameters`. */
+  kind: string;
+  /** The material's override, else the file's default. */
+  value: unknown;
+}
+
+const record = (v: unknown): Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+
+/** The widget a parameter kind edits with (its declared range on a `Float`). */
+function slangWidget(kind: string, declared: Record<string, unknown>): Field["widget"] {
+  const bound = (k: string) => (typeof declared[k] === "number" ? declared[k] : undefined);
+  switch (kind) {
+    case "Float": {
+      const [min, max] = [bound("min"), bound("max")];
+      return {
+        kind: "number",
+        integer: false,
+        ...(min === undefined ? {} : { min }),
+        ...(max === undefined ? {} : { max }),
+      };
+    }
+    case "Vec3":
+      return { kind: "vec3" };
+    case "Color":
+      return { kind: "color", alpha: true };
+    case "Texture":
+      return { kind: "asset" };
+    default:
+      return { kind: "json" };
+  }
+}
+
+/** A Slang material's file and its reflected parameters (`undefined` for other materials). */
+export function slangParameters(material: MaterialJson): { file: string; parameters: SlangParameter[] } | undefined {
+  const slang = material["slang"];
+  if (typeof slang !== "object" || slang === null) return undefined;
+  const s = record(slang);
+  const declared = record(record(record(s["module"])["header"])["parameters"]);
+  const overrides = record(s["parameters"]);
+  const parameters = Object.entries(declared).map(([name, raw]) => {
+    const p = record(raw);
+    const [kind, fallback] = Object.entries(record(p["default"]))[0] ?? ["Float", 0];
+    const override = record(overrides[name])[kind];
+    const label = typeof p["label"] === "string" ? p["label"] : name;
+    const doc = typeof p["docs"] === "string" ? p["docs"] : "";
+    const field: Field = { name, label, doc, widget: slangWidget(kind, p), optional: false };
+    return { field, kind, value: override ?? fallback };
+  });
+  return { file: typeof s["file"] === "string" ? s["file"] : "", parameters };
+}
+
+/** `material` with Slang parameter `name` (of `kind`) overridden to `value`. */
+export function withSlangParameter(material: MaterialJson, name: string, kind: string, value: unknown): MaterialJson {
+  const slang = record(material["slang"]);
+  const parameters = { ...record(slang["parameters"]), [name]: { [kind]: value } };
+  return { ...material, slang: { ...slang, parameters } };
+}

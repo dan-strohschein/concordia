@@ -1,0 +1,45 @@
+// Compiles a material's generated module on its own (M21 21.14a): a Slang material is checked on
+// import by compiling `shader_run` in a fragment entry and `shader_wpo` in a vertex entry, the
+// stages every pass runs them in. The data is placeholder; nothing here is drawn.
+import shader_lib;
+import shader_graph;
+
+struct CheckData : IShaderData
+{
+    float4 slot(uint n) { return float4(float(n)); }
+    float4 sample(uint k, float2 uv) { return float4(uv, float(k), 1.0); }
+};
+
+ShaderCx<CheckData> check_cx(float4 p)
+{
+    ShaderCx<CheckData> cx;
+    cx.i.uv0 = p.xy;
+    cx.i.uv1 = p.yx;
+    cx.i.world = p.xyz;
+    cx.i.object = p.zyx;
+    cx.i.normal = normalize(p.xyz + 1.0);
+    cx.i.object_normal = normalize(p.zyx + 1.0);
+    cx.i.view = normalize(p.yzx + 1.0);
+    cx.i.camera = p.xyz * 2.0;
+    cx.i.time = p.w;
+    cx.i.random = frac(p.x);
+    return cx;
+}
+
+[shader("fragment")]
+float4 check_pixel(float4 p : SV_Position) : SV_Target
+{
+    float4 d[SHADER_DRIVE_SLOTS];
+    shader_run(check_cx(p), d);
+    float4 sum = float4(0.0);
+    for (uint i = 0; i < SHADER_DRIVE_SLOTS; i++) { sum += d[i]; }
+    return sum;
+}
+
+#ifdef SHAPE_WPO
+[shader("vertex")]
+float4 check_vertex(float4 p : POSITION) : SV_Position
+{
+    return float4(p.xyz + shader_wpo(check_cx(p)), 1.0);
+}
+#endif

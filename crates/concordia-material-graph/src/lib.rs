@@ -10,18 +10,22 @@ mod library;
 pub mod noise;
 mod ops;
 mod program;
+pub mod slang;
 mod spec;
 mod stage;
 mod value;
 
-pub use emit::{EMIT_VERSION, emit_slang, slang_type};
+pub use emit::{EMIT_VERSION, emit_slang, emit_stand_in_slang, slang_type};
 pub use error::ShaderError;
 pub use eval::{Driven, ShaderIn};
 pub use format::ShaderGraph;
 pub use library::material_library;
 pub use program::{Arg, ArgKind, Drive, ShaderProgram, Step};
+pub use slang::{
+    ParamValue, SlangCompile, SlangHeader, SlangModule, SlangParam, SlangProblem, StandIn,
+};
 pub use spec::{Fallback, InSpec, OpSpec, OutSpec, PinTy, Res, Sel};
-pub use stage::{Stage, WORLD_POSITION_OFFSET, clamp_length};
+pub use stage::{Stage, WORLD_POSITION_OFFSET, clamp_length, pixel_only_code};
 pub use value::Value;
 
 /// The folder holding `shader_lib.slang`, the helpers generated code imports (add it to the

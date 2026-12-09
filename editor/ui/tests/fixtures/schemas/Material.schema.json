@@ -720,6 +720,325 @@
       "type": "object",
       "x-concordia-type": "Slab"
     },
+    "SlangHeader": {
+      "additionalProperties": false,
+      "description": "A Slang material's header block: what the code declares, read before it compiles.",
+      "properties": {
+        "drives": {
+          "description": "The drive targets the code writes, as `<node>.<field>` (`vertex.world_position_offset`\nfor the vertex function).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "max_world_position_offset": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "The longest World Position Offset in metres (the material's own bound when absent)."
+        },
+        "parameters": {
+          "additionalProperties": {
+            "$ref": "#/$defs/SlangParam"
+          },
+          "description": "Parameters by name (a Slang identifier); their values are material data.",
+          "type": "object"
+        },
+        "per_frame": {
+          "description": "The code changes between frames on a still surface (also found from its reads of\n`cx.i.time`, `cx.i.camera` and `cx.i.view`).",
+          "type": "boolean"
+        }
+      },
+      "title": "SlangHeader",
+      "type": "object",
+      "x-concordia-type": "SlangHeader"
+    },
+    "SlangMaterial": {
+      "additionalProperties": false,
+      "description": "A material's Slang source: the file, the parameter values it overrides and its stand-in.",
+      "properties": {
+        "file": {
+          "description": "The `.slang` file, relative to the material's folder.",
+          "type": "string"
+        },
+        "module": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/SlangModule"
+            }
+          ],
+          "description": "The file as read on import (or by `material.get`): its code and reflected header; left out\nof the text."
+        },
+        "parameters": {
+          "additionalProperties": {
+            "$ref": "#/$defs/SlangParamValue"
+          },
+          "description": "Values overriding the file's parameter defaults, by name (an instance's overrides).",
+          "type": "object"
+        },
+        "stand_in": {
+          "$ref": "#/$defs/StandIn",
+          "description": "How the CPU stand-in (the material's `shader` graph) compares with the Slang."
+        }
+      },
+      "title": "SlangMaterial",
+      "type": "object",
+      "x-concordia-type": "SlangMaterial"
+    },
+    "SlangModule": {
+      "additionalProperties": false,
+      "description": "A Slang material's source as imported: its file, its text and its header.",
+      "properties": {
+        "code": {
+          "description": "The whole file (the header is a comment in it).",
+          "type": "string"
+        },
+        "file": {
+          "description": "The project-relative path diagnostics name.",
+          "type": "string"
+        },
+        "header": {
+          "$ref": "#/$defs/SlangHeader",
+          "description": "The parsed header."
+        }
+      },
+      "required": [
+        "file",
+        "code",
+        "header"
+      ],
+      "title": "SlangModule",
+      "type": "object",
+      "x-concordia-type": "SlangModule"
+    },
+    "SlangParam": {
+      "additionalProperties": false,
+      "description": "A declared parameter: its default and how the editor shows it.",
+      "properties": {
+        "default": {
+          "$ref": "#/$defs/SlangParamValue",
+          "description": "The kind and default value."
+        },
+        "docs": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "A one-line description (the editor's tooltip)."
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "The editor's label (the name when absent)."
+        },
+        "max": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "The slider's highest value (a `Float` only)."
+        },
+        "min": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "The slider's lowest value (a `Float` only)."
+        }
+      },
+      "required": [
+        "default"
+      ],
+      "title": "SlangParam",
+      "type": "object",
+      "x-concordia-type": "SlangParam"
+    },
+    "SlangParamValue": {
+      "description": "A parameter's kind with its value (a default in the header, an override in a material).",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A number (`float`).",
+          "properties": {
+            "Float": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "Float"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Two numbers (`float2`).",
+          "properties": {
+            "Vec2": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Vec2"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Three numbers (`float3`).",
+          "properties": {
+            "Vec3": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Vec3"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Four numbers (`float4`).",
+          "properties": {
+            "Vec4": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Vec4"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A linear colour with alpha (`float4`), shown as a colour picker.",
+          "properties": {
+            "Color": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Color"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A texture reference (`asset:<id>` or `builtin:texture/<name>`), read with\n`cx.d.sample(p.<name>, uv)` (its index is a `uint`).",
+          "properties": {
+            "Texture": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "Texture"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "SlangParamValue",
+      "x-concordia-type": "SlangParamValue"
+    },
+    "StandIn": {
+      "description": "How the CPU stand-in (the material's graph) compares with its Slang on the GPU.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "It computes the same drives: the oracle checks the GPU against it within `tolerance`\n(per colour channel).",
+          "properties": {
+            "Matches": {
+              "additionalProperties": false,
+              "properties": {
+                "tolerance": {
+                  "description": "The largest per-channel difference allowed.",
+                  "maximum": 1.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "tolerance"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Matches"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "It only approximates the Slang (the CPU, the path tracer and the oracle say so).",
+          "properties": {
+            "Approximate": {
+              "additionalProperties": false,
+              "properties": {
+                "reason": {
+                  "description": "What it leaves out.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "reason"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Approximate"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "StandIn",
+      "x-concordia-type": "StandIn"
+    },
     "Subsurface": {
       "additionalProperties": false,
       "description": "Subsurface scattering: wrapped diffuse per channel from the mean free path.",
@@ -892,7 +1211,18 @@
           "$ref": "#/$defs/ShaderGraph"
         }
       ],
-      "description": "Per-pixel expression nodes driving node inputs (ADR-0386); left out of the text when absent."
+      "description": "Per-pixel expression nodes driving node inputs (ADR-0386); left out of the text when absent.\nWith `slang`, the CPU stand-in of the Slang code."
+    },
+    "slang": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/SlangMaterial"
+        }
+      ],
+      "description": "A hand-written Slang file the GPU runs in place of the graph (M21 21.14a); left out of the\ntext when absent."
     },
     "unlit": {
       "description": "Ignore lighting: the root's base color plus emission.",

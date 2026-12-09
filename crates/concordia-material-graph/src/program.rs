@@ -3,12 +3,14 @@
 //! what each drive takes. [`ShaderProgram::shape`] hashes everything but the values.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use concordia_graph::{Input, Literal};
 
 use crate::ShaderError;
 use crate::format::ShaderGraph;
 use crate::ops;
+use crate::slang::SlangPart;
 use crate::spec::{Fallback, OpSpec, PinTy, Res, Sel};
 use crate::stage::Stage;
 
@@ -77,15 +79,17 @@ pub struct Drive {
 }
 
 /// Shader inputs that change between frames on a still surface, as op templates read them.
-const PER_FRAME_INPUTS: [&str; 3] = ["cx.i.time", "cx.i.camera", "cx.i.view"];
+pub(crate) const PER_FRAME_INPUTS: [&str; 3] = ["cx.i.time", "cx.i.camera", "cx.i.view"];
 
-/// A compiled shader graph.
+/// A compiled shader graph; for a Slang material (M21 21.14a), the graph is its CPU stand-in and
+/// the GPU runs the material's own Slang ([`ShaderProgram::slang`]).
 #[derive(Debug, Clone, PartialEq)]
 pub struct ShaderProgram {
-    steps: Vec<Step>,
-    slots: Vec<[f32; 4]>,
-    textures: Vec<String>,
-    drives: Vec<Drive>,
+    pub(crate) steps: Vec<Step>,
+    pub(crate) slots: Vec<[f32; 4]>,
+    pub(crate) textures: Vec<String>,
+    pub(crate) drives: Vec<Drive>,
+    pub(crate) slang: Option<Arc<SlangPart>>,
 }
 
 /// A node's checked type.
@@ -146,11 +150,15 @@ impl ShaderProgram {
     }
 
     /// Whether drive `drive` can change between frames on a still surface: what it reaches reads
-    /// the time, the camera or the view direction (false for no such drive).
+    /// the time, the camera or the view direction (false for no such drive). A Slang material's
+    /// drives follow its source.
     pub fn per_frame(&self, drive: usize) -> bool {
         let Some(d) = self.drives.get(drive) else {
             return false;
         };
+        if let Some(part) = &self.slang {
+            return part.per_frame;
+        }
         let reads_time = |a: &Arg| matches!(a.kind, ArgKind::Input(Fallback::Time));
         let reached = self.reached([d.arg]);
         reads_time(&d.arg)
@@ -172,9 +180,17 @@ impl ShaderProgram {
             .position(|d| Stage::of(&d.target) == Stage::Vertex)
     }
 
+    /// The Slang material part, when the GPU runs hand-written Slang (M21 21.14a).
+    pub fn slang(&self) -> Option<&SlangPart> {
+        self.slang.as_deref()
+    }
+
     /// A hash of the code: ops, wiring, widths and fallbacks, but not slot values or textures.
     pub fn shape(&self) -> [u8; 32] {
         let mut h = blake3::Hasher::new();
+        if let Some(part) = &self.slang {
+            h.update(&part.shape());
+        }
         for s in &self.steps {
             h.update(format!("{}:{}:{}|", s.op.op, s.generic, s.width).as_bytes());
             for a in &s.args {
@@ -223,6 +239,7 @@ impl<'g> Compiler<'g> {
                 slots: Vec::new(),
                 textures: Vec::new(),
                 drives: Vec::new(),
+                slang: None,
             },
             errors: Vec::new(),
             done: BTreeMap::new(),

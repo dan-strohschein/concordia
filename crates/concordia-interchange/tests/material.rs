@@ -233,7 +233,7 @@ proptest! {
             prop_assert!(m.validate().is_ok(), "{path}: {:?}", m.validate());
             // The engine's material importer loads it.
             let out = concordia_assets::Importer::import(
-                &concordia_assets::MaterialImporter,
+                &concordia_assets::MaterialImporter::new(),
                 concordia_assets::ImportInput {
                     path: Path::new(path),
                     bytes: text(&plan, path).as_bytes(),
