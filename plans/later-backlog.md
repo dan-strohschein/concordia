@@ -8,6 +8,14 @@ Rules that still apply to everything here: subscription-first (no item may *requ
 
 > **Evolve (M6):** items below described as "optional plugin crates" (Steamworks, MetalFX/DLSS, relays, local-model providers) ship as Evolve plugins once M6 lands.
 
+## Urgent bugs (fix before the next port attempt)
+Found on 2026-12-08 by a whole-project `concordia import godot` of the reference port (details in `private/`). Each one stops a real Godot project from importing at all.
+- **A `.gltf` with an external buffer fails to import.** A text `.gltf` whose data is in a separate file (`"uri": "buffer.bin"`) is copied into `.concordia/import-staging/` without its buffer, so the asset import fails with "No such file or directory". The fix is to stage every file a `.gltf` references (buffers and images, by relative URI). Test: a fixture `.gltf` with an external `.bin` and an external texture imports.
+- **A nested Godot project collides with the real one.** A second `project.godot` deeper in the tree (for example a vendored godot-cpp checkout's `test/project/`) is imported as part of the outer project. Its `main.tscn` maps to the same `scenes/main.scene.ron` as the game's own `Main.tscn`, and the import aborts with "changed since it was read". The fix:
+  - skip any folder holding its own `project.godot` (and folders with a `.gdignore`, as Godot does), reported as `Info`;
+  - make two sources that map to one output path a clear error naming both, never a document conflict.
+- **One failing asset aborts the whole import without a report.** Keeping the import all-or-nothing is right, but it must still write `import-report.ron` with the failure as a `Blocked` entry (and everything scanned before it), so the user sees every problem in one run instead of one per attempt.
+
 ## 0. Plugins
 - **Evolve plugin registry** (after M6). Public index of plugins with signing, yanking, version search and license metadata; `concordia plugin add <id>` resolves through it. Needs ADR-0141 trust rules.
 - **Evolve editor panels and render passes** (deferred from M6 6.0, D1, 2026-12-05). Editor panels come after M18 reworks the shell. There is no panel registry today, and `WorkspaceTab` is a closed union, so the recommended design is an isolated iframe with a postMessage capability bridge. Render passes need a public pass hook in `concordia-render`, whose frame graph is private today. Both names are reserved in `evolve.toml` and refused with a pointer here (ADR-0140).
@@ -94,10 +102,10 @@ Rules that still apply to everything here: subscription-first (no item may *requ
 - **Upscaling and frame generation** (after M4). FSR (MIT) in core; MetalFX and DLSS as optional platform plugins.
 - **Terrain, foliage, water, volumetrics** (after M4). Each a separate plan; terrain ties into world partition.
 - **Motion matching, full-body IK, physics-based animation** (after M2, realistically after M4). Extends `concordia-anim`. *Note (2026-11-20, ADR-0016):* M12 brings the rig runtime and limb IK (two-bone, FABRIK, CCD); full-body IK would extend `concordia-rig`.
-- **Rig follow-ups** (after M12). Retargeting between skeletons, stateful units (springs, secondary motion), WASM rig units, a visual rig view in M4's graph panel, and a timeline or dope-sheet panel (M12 open questions 1, 9, 12–14).
+- **Rig follow-ups** (after M12). Retargeting between skeletons (now planned in M25a 25a.8), stateful units (springs, secondary motion), WASM rig units, a visual rig view in M4's graph panel, and a timeline or dope-sheet panel (M12 open questions 1, 9, 12–14).
 - **Control clips blended inside animation graphs** (after M13's `.animgraph.ron` version 2; M12 R18, 2026-12-02). M12 plays control clips through a rig-side `RigClipPlayer` and layers rigs after `anim.sample`; a graph clip node that samples control channels (blending them with bone clips in one tree) waits until M13 has changed the format, so it changes once. *M13 refinement (2026-12-03):* version 2 reserves no clip-node variant; M13 13.6a re-assesses this row once version 2 has landed. *Re-assessed in M13 13.6a (2026-12-03):* still open, and M13 did not make it harder. What version 2 changed: a top-level `version` with an in-memory migration from older text (ADR-0281), `deny_unknown_fields` on every node, and new fields and one new node (`TimeSeek`) added the same way; `Clip` is unchanged (one `AssetRef` bound by bone name). So a control-channel clip node is a new `AnimNode` variant (or a `Clip` field) refused in older text, exactly as `TimeSeek` is, with no format break; it needs no version 3 unless an existing field's meaning changes. Meanwhile a rigged `.clip.ron` imports as baked bone `ClipData` through the rig's `ClipBaker`, so a graph `Clip` node can already play it; what stays open is blending control channels *before* the rig solves (graph-side channel poses, then one `rig.solve`), which needs `concordia-anim` to carry channel values beside `Pose` without depending on `concordia-rig`.
 - **Godot `AnimationTree` nodes M13 left out** *(M5 5.5 reports them as unmapped)* (M13 refinement OQ2, 2026-12-03; after M13). M13 took `TimeSeek` (13.7); these stay out until a port or import needs them, and M5's AnimationTree import reports them unmapped: blend spaces (`AnimationNodeBlendSpace1D`, `AnimationNodeBlendSpace2D`); `Add2`, `Add3` and `Sub2` (M13's additive op, `Pose::add_offset`, and `OneShot.mix: Add` are the base for them); `Sync` (Godot's `sync` on blend nodes; graphs always advance every blend input); end states; nested and grouped state machine types (`STATE_MACHINE_TYPE_NESTED`, `STATE_MACHINE_TYPE_GROUPED`); and the playback calls `start`, `stop` and `next` (graphs are steered by parameters, triggers and `travel` through `component.patch` with `"world": "play"`). If the author's class counts from the port show one in use, it becomes an M13-style step (format field or node with a version 2 migration rule, oracle case, docs).
-- **Cinematic sequencer** (after M12). Multi-entity tracks for transforms, cameras, audio and events over M12's clips and curves.
+- ~~**Cinematic sequencer** (after M12).~~ Planned as M25 (2026-12-08): [M25a](M25a-cinematics-engine.md) (engine), [M25b](M25b-script-room.md) (script room and timeline view), [M25c](M25c-cinematics-crew.md) (crew) and [M25d](M25d-first-film.md) (first film).
 - **Web export via WebGPU** (after M1). Investigate a `wgpu`-style backend or WebGPU RHI for browser demos; WASM host already exists.
 - **Jolt GPU strand hair** (after M8). Wrap Jolt's Cosserat-rod hair (v5.6, work in progress upstream) once stable, bridging its compute interface to `concordia-rhi`.
 - **Flesh, muscles and panel-sewn garments** (after M8). Volumetric soft tissue and 2D-pattern garment authoring.
@@ -115,7 +123,7 @@ Rules that still apply to everything here: subscription-first (no item may *requ
 - **Graph call overhead bench** (deferred from M4 4.10, J11, defer-heavy-perf). The plan's `graph_call_overhead_within_1_5x_of_equivalent_rust_wasm` needs a hand-written Rust guest doing the same work as a bench graph; 4.10 recorded only compile time (500 nodes in 5.4 ms, debug).
 - **npm licence check** (found in M4 4.11, 2026-11-27). ADR-0022 allows permissive licences only, but nothing checks the editor's npm dependencies (`cargo deny` covers Rust); 4.11 checked `@xyflow/react` and `@dagrejs/dagre` by hand (`third_party/README.md`). A CI step over `pnpm licenses list --json` against an allowlist would enforce it.
 - **LLM providers** (deferred from M4 4.12d, M9). The `LlmProvider` trait, the mock and the replay path are in; still to do: the WASM provider interface (`concordia:ai-plugin/llm-provider`, a WIT world for sandboxed providers) and `concordia-ai-llm-local` (a local model through a permissively licensed runtime, behind its own feature so the default build stays free of it), and `DialogueRequest` consumers (no task uses dialogue yet).
-- **Utility graphs on the AI runtime** (deferred from M4 4.12e, M10). Behavior graphs compile to behavior trees; Utility-kind graphs as scorers (a utility selector option scored by a compiled Function graph) need a scorer seam in the pure runtime, and utility selectors as graph nodes need per-option considerations as pins. Until then utility selectors are written in `.bt.ron`.
+- **Utility graphs on the AI runtime** (deferred from M4 4.12e, M10; *now part of §14, Enemy AI round two*). Behavior graphs compile to behavior trees; Utility-kind graphs as scorers (a utility selector option scored by a compiled Function graph) need a scorer seam in the pure runtime, and utility selectors as graph nodes need per-option considerations as pins. Until then utility selectors are written in `.bt.ron`.
 - **Fracture: convex decomposition and faster Voronoi** (deferred from M8 8.1, ADR-0180). A concave piece collides as its convex hull; a decomposition (CoACD, MIT, or V-HACD, BSD-3) into a `ColliderShape::Compound` waits until a test or scene needs tighter collision. Voronoi cells clip against every other site's bisector (O(n²) planes); pruning sites beyond the cell's current reach would make large cell counts cheap.
 - **VSM texel remainders** (found in M8 8.12b). `forward.slang`'s `t % int(VSM_PAGE_TEXELS)` (four sites) takes a signed remainder of a world texel coordinate; a negative `t` would read the wrong texel on every driver (and NVIDIA miscomputes negative `OpSRem` besides). The VSM goldens pass, so `t` stays non-negative in practice; switch to `wrap` with a test that puts a lit caster at negative world pages.
 - **Particles casting shadows** (M11 V8, approved 2026-11-30; after M10 10.3; **moved to M10 10.3b** on 2026-12-01; **done for sprites in 10.3b**, see its As built; ribbons, mesh particles and volumetric self-shadowing are the next entry). M11's lit particles receive shadows but cast none. M10's translucent-shadow transmittance layers (M10 S5) are the seam: particles would write their coverage into those layers as other blended casters do. Needs M10 10.3 first.
@@ -146,3 +154,73 @@ Follow-ups from M20 (ADR-0420–0422, 2026-12-08). Each comes with the engine wo
 - **Retargeting, Edit In Sequencer, the Mesh editor and the Physics asset editor.**
 - **Resample, crop and insert frames.**
 - **A second native viewport slot,** if streamed playback is too slow.
+
+## 14. Enemy AI, round two (next after M20)
+The author's decision (2026-12-08): this is the next task once M20 is done, so the two never overlap. It builds on `concordia-ai` (M4 4.12: behavior trees, blackboard, utility, perception, Behavior graphs) and gets its own plan and ADR block when it starts.
+- **Environment queries (EQS-style):**
+  - Generate candidate points (a grid, a ring, navmesh samples, cover points), filter them, then score them with tests (distance, line of sight to the target, path length, on the navmesh, a dot product).
+  - The result goes to a blackboard key.
+  - Uses: flanking, cover, kiting and searching.
+  - The queries are deterministic and time-sliced, like `ai.think`.
+- **Group tactics:**
+  - Squads with shared blackboards and roles.
+  - **Attack tokens**, so enemies take turns instead of all attacking at once.
+  - Coordinated flanks and surrounds.
+  - Calls for help, propagated through perception (`ai.Noise`) or squad signals.
+- **Utility selectors as graph nodes:** §12's "Utility graphs on the AI runtime": per-option considerations as pins, curve editing, and a scorer seam so Function graphs can score.
+- **Richer task kinds:** strafe, dodge, take cover (from an EQS result), call for help, flee, patrol routes, and investigate a noise. Each one is added to `TaskKind`, `EngineHost` and the `behavior.*` graph library, as `concordia-ai`'s AGENTS.md says.
+- **A behavior tree editor** (M20-style, clean-room from Epic's public Behavior Tree docs, in the Nightfall look):
+  - a top-down tree view with numbered execution order
+  - decorators and services on nodes
+  - a blackboard panel
+  - **live debugging** while playing, built on `ai.inspect` and `ai.trace`: the running branch lit up, blackboard values, the reasons for aborts, and utility scores shown as bars
+  - viewport gizmos for perception: sight cones, hearing radii, memory and the last-known position
+  - an EQS overlay showing the scored points
+
+## 15. Engine gaps found by porting a full Godot game
+Found on 2026-12-08 by importing a large Godot 4 action RPG. These are generic engine features; the game is named only in `private/`. They are listed in the order the author recommends building them. Together they are a candidate milestone.
+1. **Runtime content creation from gameplay scripts.** Scripts can spawn entities, set components and raise signals, but cannot create new meshes, materials, lights or instanced (multi-mesh) scatter while the game runs. Procedural levels, runtime decals, generated UI and scatter all need this. This is the biggest gap.
+   - Add script commands that make transient assets (a mesh from vertex and index arrays, a material from parameters, an instance buffer).
+   - Release them with the world, never through the asset database.
+2. **Material features** (each buildable on Substrate plus the ADR-0386 shader graph):
+   - **Vertex offset** (world position offset): wind, waves, wobble. Shadows, velocity and meshlet culling bounds must follow it.
+   - **Additive and premultiplied blending**, beside Opaque, Mask and Blend.
+   - **Scene colour and scene depth reads** for translucent materials: refraction, water, outlines, soft edges.
+   - **Per-instance parameters**, set per entity without a new material.
+   - **Material domains for sky and fog volumes**, so a shader graph can drive the sky and volumetric fog.
+   - **A custom-lighting or toon shading slab**, the clean answer to Godot's `light()` functions.
+   - **An escape hatch:** a hand-written Slang material behind a checked interface.
+3. **Animation tracks that aren't bones:** clips that key any reflected property, such as visibility, material colour, emitter on and off, or a node's transform. The keys are sampled by the shared curves; M20's clip format would grow a property-track section. The importer then maps Godot value, position and rotation tracks on non-bone nodes.
+4. **Decals:** projected decals (base colour, normal, roughness, emission) with fade and sort order; blood, scorch marks and ground marks.
+5. **Billboards and 3D text:** camera-facing sprites (Sprite3D), and 3D text (Label3D) using the in-game UI's text stack.
+6. **Gamepad input:** buttons, axes, dead zones and remapping in the input map. The importer then keeps Godot's gamepad bindings, which it drops today.
+7. **An inactive state for entities:** present but neither simulated nor drawn (Godot's hidden or disabled nodes), toggled at run time.
+8. **Importer mappings:**
+   - primitive meshes placed in scenes (Box, Capsule, Quad, Sphere, Cylinder, Plane, and inline ArrayMesh)
+   - skinned meshes and AnimationPlayer / AnimationTree players wired for playback (today they're kept in provenance only)
+   - GPUParticles3D scale and alpha curves, and ring emission
+   - BBCode rich text
+   - StyleBoxFlat border blend
+9. **A converter for script-built particle systems:** effects authored as GDScript module graphs, such as an addon that compiles graphs to GPUParticles3D, translated into Sparx effects.
+
+> **Note: every gap but one has an Unreal-class answer** (2026-12-08). The author's goal is for the reference port to reach modern AAA isometric-ARPG fidelity, beyond what it has in Godot. So these gaps are built the Unreal way, clean room as always:
+>
+> | Gap | Unreal's equivalent |
+> |---|---|
+> | Runtime meshes, materials, scatter | Procedural / Dynamic Mesh components, Dynamic Material Instances, Instanced Static Meshes |
+> | Vertex offset | World Position Offset |
+> | Additive blending | Additive blend mode |
+> | Scene colour and depth reads | SceneColor and SceneDepth nodes |
+> | Per-instance values | Per-Instance Custom Data |
+> | Sky and fog shaders | Sky Atmosphere and volumetric-fog materials |
+> | Property animation | Timelines and Sequencer property tracks, curve assets |
+> | Decals | Deferred decals |
+> | Billboards and 3D text | Billboard and Text Render components |
+> | Gamepad | Enhanced Input |
+> | Inactive state | Hidden and tick-disabled actors |
+> | Scripted particles | Niagara (our Sparx) |
+> | **Custom lighting functions** (Godot's `light()`) | **None:** Unreal fakes it with unlit materials, post-process cel shading or engine edits. Concordia goes beyond Unreal here with a toon / custom shading slab inside Substrate |
+>
+> Two more points:
+> - **Shader source built at run time:** when a script embeds constant shader source and builds the shader at run time, the importer extracts it so it can be precompiled. Neither Unreal nor M19's player compiles shaders on the player's machine.
+> - **An exact Godot look is a non-goal:** Photon, physical light units and the M16 post stack aim past Godot's look. A "Godot look" compatibility mode (screen-space AO and reflections, Godot's fog and falloff) is built only if the author asks for it.
