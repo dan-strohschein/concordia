@@ -202,3 +202,25 @@ Found on 2026-12-08 by importing a large Godot 4 action RPG. These are generic e
    - BBCode rich text
    - StyleBoxFlat border blend
 9. **A converter for script-built particle systems:** effects authored as GDScript module graphs, such as an addon that compiles graphs to GPUParticles3D, translated into Sparx effects.
+
+> **Note: every gap but one has an Unreal-class answer** (2026-12-08). The author's goal is for the reference port to reach modern AAA isometric-ARPG fidelity, beyond what it has in Godot. So these gaps are built the Unreal way, clean room as always:
+>
+> | Gap | Unreal's equivalent |
+> |---|---|
+> | Runtime meshes, materials, scatter | Procedural / Dynamic Mesh components, Dynamic Material Instances, Instanced Static Meshes |
+> | Vertex offset | World Position Offset |
+> | Additive blending | Additive blend mode |
+> | Scene colour and depth reads | SceneColor and SceneDepth nodes |
+> | Per-instance values | Per-Instance Custom Data |
+> | Sky and fog shaders | Sky Atmosphere and volumetric-fog materials |
+> | Property animation | Timelines and Sequencer property tracks, curve assets |
+> | Decals | Deferred decals |
+> | Billboards and 3D text | Billboard and Text Render components |
+> | Gamepad | Enhanced Input |
+> | Inactive state | Hidden and tick-disabled actors |
+> | Scripted particles | Niagara (our Sparx) |
+> | **Custom lighting functions** (Godot's `light()`) | **None:** Unreal fakes it with unlit materials, post-process cel shading or engine edits. Concordia goes beyond Unreal here with a toon / custom shading slab inside Substrate |
+>
+> Two more points:
+> - **Shader source built at run time:** when a script embeds constant shader source and builds the shader at run time, the importer extracts it so it can be precompiled. Neither Unreal nor M19's player compiles shaders on the player's machine.
+> - **An exact Godot look is a non-goal:** Photon, physical light units and the M16 post stack aim past Godot's look. A "Godot look" compatibility mode (screen-space AO and reflections, Godot's fog and falloff) is built only if the author asks for it.
