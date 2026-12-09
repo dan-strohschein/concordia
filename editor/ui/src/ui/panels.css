@@ -1553,3 +1553,148 @@
 .cn-anim-details select[aria-invalid="true"] {
   border-color: var(--c-plasma);
 }
+
+/* State machines (M20 20.13): rounded states with a rim to drag transitions from, Entry, arrows. */
+.cn-state {
+  position: relative;
+  min-width: 150px;
+  border-radius: 14px;
+  background: var(--c-deck);
+  border: 2px solid var(--n-machine);
+  color: var(--c-starlight);
+}
+.cn-state[data-selected="true"] {
+  box-shadow: 0 0 0 2px var(--c-ion);
+}
+.cn-state[data-state="invalid"] {
+  border-color: var(--c-plasma);
+}
+.cn-state-entry {
+  min-width: 80px;
+  border-radius: var(--radius-lg);
+  border-color: var(--c-haze);
+}
+.cn-state-body {
+  position: relative;
+  z-index: 1;
+  padding: 6px 10px 8px;
+  border-radius: 12px;
+  background: var(--c-deck);
+}
+.cn-state-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-weight: 600;
+}
+.cn-state-title > span {
+  flex: 1;
+}
+.cn-state-plays {
+  font-size: 11px;
+  color: var(--c-haze);
+}
+.react-flow__node .cn-state-rim,
+.react-flow__node .cn-state-landing {
+  position: absolute;
+  inset: -12px;
+  width: auto;
+  height: auto;
+  min-width: 0;
+  min-height: 0;
+  transform: none;
+  border: none;
+  border-radius: 24px;
+  background: transparent;
+}
+.react-flow__node .cn-state-rim {
+  z-index: 0;
+  cursor: crosshair;
+}
+.react-flow__node .cn-state-rim:hover {
+  background: color-mix(in srgb, var(--n-machine) 30%, transparent);
+}
+.react-flow__node .cn-state-landing {
+  z-index: 2;
+  opacity: 0;
+}
+.cn-transition {
+  fill: none;
+  stroke: var(--n-machine);
+  stroke-width: 2;
+}
+.cn-transition-head {
+  fill: var(--n-machine);
+}
+.cn-transition[data-selected="true"] {
+  stroke: var(--c-ion);
+}
+.cn-transition-head[data-selected="true"] {
+  fill: var(--c-ion);
+}
+.cn-transition[data-problem="true"] {
+  stroke: var(--c-plasma);
+}
+.cn-transition-rule {
+  position: absolute;
+  pointer-events: all;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--n-machine);
+  background: var(--c-deck);
+  color: var(--n-machine);
+  cursor: pointer;
+}
+.cn-transition-rule[data-selected="true"] {
+  border-color: var(--c-ion);
+  color: var(--c-ion);
+}
+.cn-transition-rule[data-problem="true"] {
+  border-color: var(--c-plasma);
+  color: var(--c-plasma);
+}
+.cn-animgraph-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.cn-animgraph-expression {
+  min-width: 0;
+  font-family: var(--font-mono);
+  background: var(--c-void);
+  border: 1px solid var(--c-rim);
+  border-radius: var(--radius-sm);
+  color: var(--c-starlight);
+  padding: 2px var(--space-1);
+}
+.cn-animgraph-expression[aria-invalid="true"] {
+  border-color: var(--c-plasma);
+}
+.cn-animgraph-check {
+  margin: 0;
+  min-height: 1.2em;
+  font-size: var(--size-xs);
+  color: var(--c-mute);
+}
+.cn-animgraph-check[data-state="ok"] {
+  color: var(--c-pulse);
+}
+.cn-animgraph-check[data-state="error"] {
+  color: var(--c-plasma);
+}
+.cn-anim-actions {
+  display: flex;
+  gap: var(--space-1);
+  padding-top: var(--space-1);
+}
+.cn-anim-dim-text {
+  color: var(--c-mute);
+  font-size: var(--size-xs);
+}
+.cn-machine-canvas .react-flow__edgelabel-renderer {
+  z-index: 5;
+}

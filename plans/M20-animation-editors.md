@@ -1,5 +1,5 @@
 # M20: Animation editors (the Sequence and Blueprint editors)
-Status: **In progress** (20.0 merged #477; 20.1 merged #478; 20.2 merged #480; 20.3 merged #481; 20.4 merged #482; 20.5 merged #483; 20.6 merged #484; 20.7 merged #485; 20.8 merged #486; 20.9 merged #487: Phase 1, the Sequence editor, is complete; 20.10 merged #488; 20.11 merged #490; 20.12 done 2026-12-08). **Not test-first:** by the author's order (2026-12-08), each step is built first, then its tests (quality, acceptance and performance) are written and run at the end of that step, before its PR · Depends on: M2 (clips 2.4, animgraphs 2.4.3, `anim.*` tools 2.4.4), M12 (`.clip.ron`, `anim.key_*`, `anim.preview`, auto-key, rig baking), M13 (animgraph v2), M18 (Nightfall, the tabbed workspace ADR-0381, the material editor's preview slot ADR-0385) · Detail level: **Refined (20.0)** · Estimated effort: Phase 1 ~18–22 days, Phase 2 ~12–15 days, author plus agents
+Status: **In progress** (20.0 merged #477; 20.1 merged #478; 20.2 merged #480; 20.3 merged #481; 20.4 merged #482; 20.5 merged #483; 20.6 merged #484; 20.7 merged #485; 20.8 merged #486; 20.9 merged #487: Phase 1, the Sequence editor, is complete; 20.10 merged #488; 20.11 merged #490; 20.12 merged #491; 20.13 done 2026-12-08). **Not test-first:** by the author's order (2026-12-08), each step is built first, then its tests (quality, acceptance and performance) are written and run at the end of that step, before its PR · Depends on: M2 (clips 2.4, animgraphs 2.4.3, `anim.*` tools 2.4.4), M12 (`.clip.ron`, `anim.key_*`, `anim.preview`, auto-key, rig baking), M13 (animgraph v2), M18 (Nightfall, the tabbed workspace ADR-0381, the material editor's preview slot ADR-0385) · Detail level: **Refined (20.0)** · Estimated effort: Phase 1 ~18–22 days, Phase 2 ~12–15 days, author plus agents
 
 > Added on 2026-12-08 by the author's decision. ADR block 0420–0439.
 
@@ -714,6 +714,38 @@ These choices are recorded in ADR-0420 (the editors), ADR-0421 (the clip format 
 - Tests:
   - `editor/ui/tests/unit/animgraph.test.tsx` (8): cards, pins and wires for every kind; layout keeps saved positions and is stable; Tidy; loops refused, a played node moved, a state's node kept, unplugging; the tab id; the layout, labels, compile status and results; a compile error shown instead of the preview; palette, Details and variable edits each one apply; an engine refusal shown; Find.
   - `editor/ui/tests/e2e/animgraph.spec.ts`: an agent writes a graph; it opens from the FileSystem, previews, and takes a palette add (Compile errors, named in the results), a rename (the root follows), a new variable and Tidy. Screenshots are in `target/m20/20.12`.
+
+### 20.13 The state machine view
+- The centre shows one of three graphs, chosen by double-click, by My Blueprint's Graphs (each machine with its states nested under it) or by the breadcrumbs (file › AnimGraph › machine › state):
+  - the AnimGraph: its own nodes; nodes a state plays live in that state's graph. Nodes nothing plays show in every pose graph, so they can be wired in;
+  - a State Machine: Entry, states as rounded boxes, transitions as arrows;
+  - a state's graph: the nodes it plays and the Output Animation Pose, which is the machine's `states/<state>` pin (`Connect`). Its first added node becomes its pose.
+- Machine gestures, one `animgraph.apply` each:
+  - drag from a state's rim (12 px outside its edge) to another state: `AddTransition`; from Entry: `SetStart`;
+  - the palette's State, or a clip dropped from the Asset Browser: `AddState` (with a Sequence Player for the clip);
+  - Delete removes a state with the nodes it plays (Unreal deletes a state's graph), or transitions, highest index first.
+- Transition Details:
+  - Condition picks a Bool or Trigger variable;
+  - Expression is checked with `animgraph.validate` 250 ms after typing rests ("Column 8: expected a value, …" or "✓ Valid") and saved on Enter or blur;
+  - the other fields come from the `StateTransition` schema, in Unreal's words where they differ (Crossfade Duration, Blend Curve, Priority Order).
+- State Details: rename, what it plays, Start State, its transitions out (click to select one), Open Graph and Delete.
+- Arrows run rim to rim; arrows joining the same states take lanes, so A→B and B→A sit apart; a round rule icon in the middle selects one and draws above the states.
+- Fixed on the way (both canvases):
+  - Cards keep their measured size when rebuilt. React Flow hides a node it hasn't measured, so a card blinked out for a frame after each selection and a double-click's second click fell through to the pane.
+  - Adding a card first pins the view's unplaced cards (in the same apply), so the automatic layout never moves them.
+  - A palette click places the card near the view's centre, clear of the others (80 px around a state, for its arrows).
+- Tests:
+  - `editor/ui/tests/unit/animgraph-machine.test.tsx` (10):
+    - what each graph shows, and a state's output pin;
+    - links (transition, start, self and unknown refused);
+    - removals;
+    - the machine graph's lanes and problems;
+    - layout, Tidy and pins;
+    - rule text and error wording;
+    - arrow geometry and free spots;
+    - a 150-state, 300-transition machine laid out under 500 ms;
+    - the tab: opening, My Blueprint's nesting, State and Transition Details, the live check, an empty state's first node.
+  - `editor/ui/tests/e2e/animgraph.spec.ts`: an agent writes a two-state machine. It opens from its card, a state is added, a transition is dragged rim to rim, its rule is checked live and saved, and the new state's graph takes a Sequence Player and compiles. Screenshots are in `target/m20/20.13`.
 
 ## References (clean room)
 Epic's public documentation only (layout, panel names, menu wording; no code, no art). Checked 2026-12-08.

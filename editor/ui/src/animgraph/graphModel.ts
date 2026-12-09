@@ -172,14 +172,44 @@ export function reached(graph: AnimGraph): Set<string> {
 export type Plan = { edits: AnimGraphEdit[] } | { refused: string };
 
 /**
+ * A pose graph as the centre shows it: the AnimGraph's own nodes and its Output Pose (the root), or
+ * a state's nodes and its Output Animation Pose (the machine's `states/<state>` pin).
+ */
+export interface PoseView {
+  nodes: ReadonlySet<string>;
+  /** The node the output card plays ("" when none). */
+  output: string;
+  /** Where the output plugs in: undefined for the root. */
+  slot?: { node: string; pin: string } | undefined;
+  /** The output card's title. */
+  label: string;
+}
+
+/** Every node, played by the Output Pose. */
+export const wholeGraph = (graph: AnimGraph): PoseView => ({
+  nodes: new Set(Object.keys(graph.nodes)),
+  output: graph.root,
+  label: "Output Pose",
+});
+
+/**
  * The edits that play `child` from `target`'s `pin` (the Output Pose's: make it the root). A child
  * played elsewhere moves (unplugged there first); a loop is refused.
  */
-export function connectEdits(graph: AnimGraph, child: string, target: string, pin: string): Plan {
+export function connectEdits(graph: AnimGraph, child: string, target: string, pin: string, view?: PoseView): Plan {
   if (!(child in graph.nodes)) return { refused: `${child} isn't a node` };
   if (target === OUTPUT) {
-    if (graph.root === child) return { edits: [] };
-    return { edits: [...unplugFrom(graph, child), { SetRoot: { name: child } }] };
+    const slot = view?.slot;
+    if (slot === undefined) {
+      if (graph.root === child) return { edits: [] };
+      return { edits: [...unplugFrom(graph, child), { SetRoot: { name: child } }] };
+    }
+    if (view?.output === child) return { edits: [] };
+    if (child === slot.node || plays(graph, child, slot.node))
+      return { refused: `That wire would make a loop: ${child} already plays ${slot.node}.` };
+    if (parentOf(graph, child)?.pin.startsWith("states/") === true)
+      return { refused: `${child} is already a state's pose: a node plays in one place.` };
+    return { edits: [...unplugFrom(graph, child), { Connect: { node: slot.node, pin: slot.pin, child } }] };
   }
   const node = graph.nodes[target];
   if (node === undefined || !pins(node).includes(pin)) return { refused: `${target} has no input ${pin}` };
@@ -202,8 +232,13 @@ function unplugFrom(graph: AnimGraph, child: string): AnimGraphEdit[] {
 }
 
 /** The edit that unplugs `target`'s `pin` (none for the Output Pose: the root is replaced, not cleared). */
-export function unplugEdits(graph: AnimGraph, target: string, pin: string): AnimGraphEdit[] {
-  if (target === OUTPUT) return [];
+export function unplugEdits(graph: AnimGraph, target: string, pin: string, view?: PoseView): AnimGraphEdit[] {
+  if (target === OUTPUT) {
+    const slot = view?.slot;
+    return slot === undefined || view?.output === ""
+      ? []
+      : [{ Connect: { node: slot.node, pin: slot.pin, child: null } }];
+  }
   const node = graph.nodes[target];
   if (node === undefined || childAt(node, pin) === undefined) return [];
   return [{ Connect: { node: target, pin, child: null } }];
@@ -294,19 +329,20 @@ const PIN_H = 22;
 const heightOf = (pinCount: number) => CARD_H + pinCount * PIN_H;
 
 /** Positions for every node: saved ones from `graph.layout`, the rest from dagre (right to left). */
-export function layout(graph: AnimGraph): Record<string, { x: number; y: number }> {
+export function layout(graph: AnimGraph, view = wholeGraph(graph)): Record<string, { x: number; y: number }> {
   const g = new dagre.graphlib.Graph();
   g.setGraph({ rankdir: "RL", nodesep: 40, ranksep: 90 });
   g.setDefaultEdgeLabel(() => ({}));
   g.setNode(OUTPUT, { width: 160, height: CARD_H });
-  for (const [name, node] of Object.entries(graph.nodes))
-    g.setNode(name, { width: CARD_W, height: heightOf(pins(node).length) });
-  if (graph.root in graph.nodes) g.setEdge(OUTPUT, graph.root);
-  for (const [name, node] of Object.entries(graph.nodes))
-    if (variantOf(node)[0] !== "StateMachine") for (const child of children(node)) g.setEdge(name, child);
+  const shown = Object.entries(graph.nodes).filter(([name]) => view.nodes.has(name));
+  for (const [name, node] of shown) g.setNode(name, { width: CARD_W, height: heightOf(pins(node).length) });
+  if (view.nodes.has(view.output)) g.setEdge(OUTPUT, view.output);
+  for (const [name, node] of shown)
+    if (variantOf(node)[0] !== "StateMachine")
+      for (const child of children(node)) if (view.nodes.has(child)) g.setEdge(name, child);
   dagre.layout(g);
   const out: Record<string, { x: number; y: number }> = {};
-  for (const name of [OUTPUT, ...Object.keys(graph.nodes)]) {
+  for (const name of [OUTPUT, ...shown.map(([n]) => n)]) {
     const saved = graph.layout[name];
     if (saved !== undefined) {
       out[name] = { x: saved[0], y: saved[1] };
@@ -315,10 +351,10 @@ export function layout(graph: AnimGraph): Record<string, { x: number; y: number 
     const n = g.node(name);
     out[name] = { x: n.x - n.width / 2, y: n.y - n.height / 2 };
   }
-  // The Output Pose sits right of the root wherever the root was placed.
-  const root = out[graph.root];
-  if (root !== undefined && graph.layout[graph.root] !== undefined)
-    out[OUTPUT] = { x: root.x + CARD_W + 90, y: root.y };
+  // The output sits right of the node it plays wherever that was placed.
+  const played = out[view.output];
+  if (played !== undefined && graph.layout[view.output] !== undefined)
+    out[OUTPUT] = { x: played.x + CARD_W + 90, y: played.y };
   return out;
 }
 
@@ -327,22 +363,31 @@ export const moveEdit = (node: string, at: { x: number; y: number }): AnimGraphE
   SetPosition: { node, at: pair(at.x, at.y) },
 });
 
+/** Saves where the view's unplaced cards are now, so adding a card doesn't move them. */
+export function pinEdits(graph: AnimGraph, view = wholeGraph(graph)): AnimGraphEdit[] {
+  const now = layout(graph, view);
+  return [...view.nodes]
+    .filter((n) => graph.layout[n] === undefined && now[n] !== undefined)
+    .map((n) => moveEdit(n, now[n] ?? { x: 0, y: 0 }));
+}
+
 /** dagre's positions for every node, ignoring saved ones (Tidy), as one SetPosition each. */
-export function tidyEdits(graph: AnimGraph): AnimGraphEdit[] {
-  const fresh = layout({ ...graph, layout: {} });
-  return Object.keys(graph.nodes).map((node) => {
+export function tidyEdits(graph: AnimGraph, view = wholeGraph(graph)): AnimGraphEdit[] {
+  const fresh = layout({ ...graph, layout: {} }, view);
+  return [...view.nodes].map((node) => {
     const at = fresh[node] ?? { x: 0, y: 0 };
     return { SetPosition: { node, at: pair(at.x, at.y) } };
   });
 }
 
-/** The cards and wires of the AnimGraph (state machines show as one card; their states are 20.13's). */
+/** The cards and wires of a pose graph (a state machine shows as one card; its states have their own graph). */
 export function toGraph(
   graph: AnimGraph,
   diagnostics: readonly AnimGraphDiagnostic[],
   at: Readonly<Record<string, { x: number; y: number }>> = {},
+  view = wholeGraph(graph),
 ): { nodes: Node<CardData>[]; edges: Edge[] } {
-  const auto = layout(graph);
+  const auto = layout(graph, view);
   const used = reached(graph);
   const problems = (name: string) => diagnostics.filter((d) => d.node === name).map((d) => d.message);
   const nodes: Node<CardData>[] = [
@@ -351,21 +396,23 @@ export function toGraph(
       type: "anim",
       position: at[OUTPUT] ?? auto[OUTPUT] ?? { x: 0, y: 0 },
       deletable: false,
-      data: { name: "Output Pose", variant: "Output", pins: ["pose"], loose: false, problems: [] },
+      data: { name: view.label, variant: "Output", pins: ["pose"], loose: false, problems: [] },
     },
-    ...Object.entries(graph.nodes).map(([name, node]) => ({
-      id: name,
-      type: "anim",
-      position: at[name] ?? auto[name] ?? { x: 0, y: 0 },
-      data: {
-        name,
-        variant: variantOf(node)[0],
-        node,
-        pins: pins(node),
-        loose: !used.has(name),
-        problems: problems(name),
-      },
-    })),
+    ...Object.entries(graph.nodes)
+      .filter(([name]) => view.nodes.has(name))
+      .map(([name, node]) => ({
+        id: name,
+        type: "anim",
+        position: at[name] ?? auto[name] ?? { x: 0, y: 0 },
+        data: {
+          name,
+          variant: variantOf(node)[0],
+          node,
+          pins: pins(node),
+          loose: !used.has(name),
+          problems: problems(name),
+        },
+      })),
   ];
   const wire = (from: string, to: string, pin: string): Edge => ({
     id: `${from}->${to}:${pin}`,
@@ -377,12 +424,13 @@ export function toGraph(
     data: { exec: false, from: "pose", to: "pose" },
   });
   const edges: Edge[] = [];
-  if (graph.root in graph.nodes) edges.push(wire(graph.root, OUTPUT, "pose"));
+  if (view.nodes.has(view.output)) edges.push(wire(view.output, OUTPUT, "pose"));
   for (const [name, node] of Object.entries(graph.nodes))
-    for (const pin of pins(node)) {
-      const child = childAt(node, pin);
-      if (child !== undefined && child in graph.nodes) edges.push(wire(child, name, pin));
-    }
+    if (view.nodes.has(name))
+      for (const pin of pins(node)) {
+        const child = childAt(node, pin);
+        if (child !== undefined && view.nodes.has(child)) edges.push(wire(child, name, pin));
+      }
   return { nodes, edges };
 }
 
