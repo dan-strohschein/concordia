@@ -127,7 +127,7 @@ export function NodeDetails({ graph, name, nodeWidget, clips, apply, onRenamed }
 }
 
 /** A field naming a parameter: a pick from the graph's parameters of `kind`. */
-function ParameterPick(props: {
+export function ParameterPick(props: {
   label: string;
   doc: string;
   value: string;
@@ -149,11 +149,13 @@ function ParameterPick(props: {
       >
         <option value="">{optional ? "None" : `Choose a ${kind} variable`}</option>
         {missing && <option value={value}>{value} (missing)</option>}
-        {options.map((o) => (
-          <option key={o} value={o}>
-            {o}
-          </option>
-        ))}
+        {[...options]
+          .sort((x, y) => x.localeCompare(y))
+          .map((o) => (
+            <option key={o} value={o}>
+              {o}
+            </option>
+          ))}
       </select>
     </label>
   );

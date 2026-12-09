@@ -1,5 +1,5 @@
-// My Blueprint (M20 20.12, ADR-0422), as Unreal lays it out: Graphs (the AnimGraph, then each State
-// Machine) and Variables (the graph's parameters). Variables add by kind, rename (the engine
+// My Blueprint (M20 20.12–20.13, ADR-0422), as Unreal lays it out: Graphs (the AnimGraph, then each
+// State Machine with its states under it) and Variables (the graph's parameters). Variables add by kind, rename (the engine
 // rewrites every reference), set their default and delete (refused while something reads them).
 import { useState } from "react";
 
@@ -18,15 +18,16 @@ import {
   type Parameter,
   parameterKind,
 } from "./graphModel";
+import { machineOf, type Scope, TOP } from "./machineModel";
 
-/** The graph shown in the centre: the AnimGraph, or a state machine's (20.13). */
+/** The AnimGraph's name in Graphs and the breadcrumbs. */
 export const ANIM_GRAPH = "AnimGraph";
 
 interface Props {
   graph: AnimGraph;
   /** The graph the centre shows. */
-  open: string;
-  onOpen: (graph: string) => void;
+  open: Scope;
+  onOpen: (scope: Scope) => void;
   /** The variable selected (its Details show), if any. */
   selected?: string | undefined;
   onSelect: (variable: string) => void;
@@ -48,10 +49,17 @@ export function MyBlueprint({ graph, open, onOpen, selected, onSelect, apply }: 
       <section aria-label="Graphs">
         <div className="cn-anim-section">Graphs</div>
         <ul className="cn-anim-list" role="listbox" aria-label="Graphs">
-          {[ANIM_GRAPH, ...machines(graph)].map((g) => (
-            <li key={g} role="option" aria-selected={g === open} className="cn-anim-list-row" onClick={() => onOpen(g)}>
-              <Icon name="graph" size={12} />
-              <span>{g}</span>
+          {graphRows(graph).map(({ scope, label, depth }) => (
+            <li
+              key={`${depth}:${label}`}
+              role="option"
+              aria-selected={sameScope(scope, open)}
+              className="cn-anim-list-row"
+              style={{ paddingLeft: `calc(var(--space-3) + ${depth * 14}px)` }}
+              onClick={() => onOpen(scope)}
+            >
+              <Icon name={scope.kind === "state" ? "person" : "graph"} size={12} />
+              <span>{label}</span>
             </li>
           ))}
         </ul>
@@ -97,6 +105,23 @@ export function MyBlueprint({ graph, open, onOpen, selected, onSelect, apply }: 
     </div>
   );
 }
+
+/** Graphs' rows: the AnimGraph, then each machine with its states indented under it. */
+function graphRows(graph: AnimGraph): { scope: Scope; label: string; depth: number }[] {
+  return [
+    { scope: TOP, label: ANIM_GRAPH, depth: 0 },
+    ...machines(graph).flatMap((machine) => [
+      { scope: { kind: "machine", machine } as Scope, label: machine, depth: 1 },
+      ...Object.keys(machineOf(graph, machine)?.states ?? {}).map((state) => ({
+        scope: { kind: "state", machine, state } as Scope,
+        label: state,
+        depth: 2,
+      })),
+    ]),
+  ];
+}
+
+export const sameScope = (a: Scope, b: Scope): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 /** A variable's Details: its name, default and Delete. */
 export function VariableDetails({

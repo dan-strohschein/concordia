@@ -99,7 +99,7 @@ export function AnimCard({ data, selected }: NodeProps<Node<CardData>>) {
           }
           size={12}
         />
-        <span className="cn-graph-node-name">{output ? "Output Pose" : data.name}</span>
+        <span className="cn-graph-node-name">{data.name}</span>
         {!output && <span className="cn-anim-card-kind">{LABELS[data.variant as keyof typeof LABELS]}</span>}
         {!output && (
           <button

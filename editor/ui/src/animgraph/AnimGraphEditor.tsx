@@ -1,20 +1,10 @@
-// The Animation Blueprint editor (M20 20.12, ADR-0422), laid out like Unreal's: the toolbar
-// (Compile as a live status, Find), the viewport over My Blueprint on the left, the AnimGraph with
-// its breadcrumbs in the centre, Details | Preview Scene Settings on the right over the Asset
-// Browser. Every gesture is one `animgraph.apply` (one undo step); the graph is written while it
-// doesn't compile yet, and the tab re-reads on edit and asset events.
-import {
-  Background,
-  Controls,
-  ReactFlow,
-  type Connection,
-  type Edge,
-  type Node,
-  type NodeChange,
-  type ReactFlowInstance,
-} from "@xyflow/react";
-import "@xyflow/react/dist/style.css";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+// The Animation Blueprint editor (M20 20.12–20.13, ADR-0422), laid out like Unreal's: the toolbar
+// (Compile as a live status, Find, Tidy), the viewport over My Blueprint on the left, the open graph
+// with its breadcrumbs in the centre (the AnimGraph, a State Machine, or a state's graph), Details |
+// Preview Scene Settings on the right over the Asset Browser. Every gesture is one `animgraph.apply`
+// (one undo step); the graph is written while it doesn't compile yet, and the tab re-reads on edit
+// and asset events.
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { PaneTabs } from "../anim/AnimEditor";
 import { AssetBrowser } from "../anim/AssetBrowser";
@@ -23,38 +13,46 @@ import { PreviewSettings } from "../anim/PreviewSettings";
 import type { MethodAnimClipsResult } from "../api/generated/MethodAnimClipsResult";
 import type { MethodAnimgraphApplyResult } from "../api/generated/MethodAnimgraphApplyResult";
 import type { MethodAnimgraphReadResult } from "../api/generated/MethodAnimgraphReadResult";
+import type { MethodAnimgraphValidateResult } from "../api/generated/MethodAnimgraphValidateResult";
 import { EDITOR_ACTOR, type EditorSession } from "../engine/session";
-import { GraphWire } from "../graph/GraphWire";
 import { Icon } from "../icons/Icon";
 import { widgetFor, type Widget } from "../inspector/widgets";
 import { Button } from "../ui/Button";
 import { Splitter, usePaneSize } from "../ui/Splitter";
 import "../ui/styles";
-import { AnimCard, AnimCardActions } from "./AnimCard";
 import { AnimGraphViewport } from "./AnimGraphViewport";
 import {
   type AnimGraph,
   type AnimGraphDiagnostic,
   type AnimGraphEdit,
   addEdits,
-  type CardData,
   clipLabel,
   compile,
-  connectEdits,
   freshName,
   freshNode,
   fromJson,
+  isName,
   LABELS,
-  moveEdit,
-  OUTPUT,
-  PALETTE,
+  pinEdits,
   tidyEdits,
-  toGraph,
-  unplugEdits,
   type Variant,
 } from "./graphModel";
+import { MachineCanvas, type MachinePick } from "./MachineCanvas";
+import { StateDetails, TransitionDetails } from "./MachineDetails";
+import {
+  addStateEdits,
+  freshState,
+  machineOf,
+  pinStateEdits,
+  poseView,
+  type Scope,
+  scopeExists,
+  tidyMachineEdits,
+  TOP,
+} from "./machineModel";
 import { ANIM_GRAPH, MyBlueprint, VariableDetails } from "./MyBlueprint";
 import { NodeDetails } from "./NodeDetails";
+import { type CanvasRequests, PoseCanvas } from "./PoseCanvas";
 
 interface Props {
   session: EditorSession;
@@ -63,19 +61,15 @@ interface Props {
   shown: boolean;
 }
 
-const nodeTypes = { anim: AnimCard };
-const edgeTypes = { wire: GraphWire };
-const DRAG_TYPE = "application/x-concordia-anim-node";
-const NO_MOVES: Record<string, { x: number; y: number }> = {};
-
 interface Loaded {
   graph: AnimGraph;
   diagnostics: AnimGraphDiagnostic[];
   nodeWidget: Widget;
+  transitionWidget: Widget;
 }
 
-/** What Details shows: a node or a variable. */
-type Selection = { node: string } | { variable: string } | undefined;
+/** What Details shows: a node, a variable, or (in a State Machine) a state or a transition. */
+type Selection = { node: string } | { variable: string } | { state: string } | { transition: number } | undefined;
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -89,6 +83,7 @@ async function load(session: EditorSession, path: string): Promise<Loaded> {
     graph: fromJson(read.graph),
     diagnostics: read.diagnostics,
     nodeWidget: widgetFor(defs["AnimNode"], defs),
+    transitionWidget: widgetFor(defs["StateTransition"], defs),
   };
 }
 
@@ -97,20 +92,12 @@ export function AnimGraphEditor({ session, path, shown }: Props) {
   const [error, setError] = useState<string>();
   const [revision, setRevision] = useState(0);
   const [selection, setSelection] = useState<Selection>();
-  const [open, setOpen] = useState(ANIM_GRAPH);
+  const [scope, setScope] = useState<Scope>(TOP);
   const [view, setView] = useState<AnimView>(DEFAULT_VIEW);
   const [scene, setScene] = useState<SceneSettings>(DEFAULT_SCENE);
   const [clips, setClips] = useState<string[]>([]);
-  const [find, setFind] = useState("");
+  const [requests, setRequests] = useState<CanvasRequests>({ refit: 0, find: "", findNext: 0 });
   const [problemsShown, setProblemsShown] = useState(false);
-  // Cards being dragged, until the engine's layout has them (the revision they were dragged in).
-  const [dragging, setDragging] = useState<{ revision: number; at: Record<string, { x: number; y: number }> }>({
-    revision: 0,
-    at: {},
-  });
-  const [flowApi, setFlowApi] = useState<ReactFlowInstance<Node<CardData>>>();
-  // Tidy fits the view once the engine's new layout is read back.
-  const refit = useRef(false);
   const [left, setLeft] = usePaneSize("animgraph.left", 300, 200, 560);
   const [right, setRight] = usePaneSize("animgraph.right", 300, 200, 560);
   const [viewportHeight, setViewportHeight] = useState(260);
@@ -154,93 +141,76 @@ export function AnimGraphEditor({ session, path, shown }: Props) {
     },
     [session, path],
   );
+  const validate = useCallback(
+    (graph: AnimGraph) =>
+      session.call<MethodAnimgraphValidateResult>("animgraph.validate", { graph }).then((r) => r.diagnostics),
+    [session],
+  );
 
   const graph = loaded?.graph;
   const diagnostics = useMemo(() => loaded?.diagnostics ?? [], [loaded]);
   const compiled = useMemo(() => (graph === undefined ? undefined : compile(graph, diagnostics)), [graph, diagnostics]);
-  useEffect(() => {
-    if (!refit.current || flowApi === undefined) return;
-    refit.current = false;
-    requestAnimationFrame(() => void flowApi.fitView({ padding: 0.2, duration: 200 }));
-  }, [graph, flowApi]);
-  const moved = dragging.revision === revision ? dragging.at : NO_MOVES;
-  const cards = useMemo(
-    () => (graph === undefined ? { nodes: [], edges: [] } : toGraph(graph, diagnostics, moved)),
-    [graph, diagnostics, moved],
-  );
-  const selectedNode = selection !== undefined && "node" in selection ? selection.node : undefined;
-  const found = find.trim().toLowerCase();
-  const nodes = useMemo(
-    () =>
-      cards.nodes.map((n) => ({
-        ...n,
-        selected: n.id === selectedNode,
-        className: found !== "" && !n.data.name.toLowerCase().includes(found) ? "cn-anim-dim" : "",
-      })),
-    [cards, selectedNode, found],
-  );
+  // A rename or delete may take the open graph away: fall back to the AnimGraph.
+  const open = graph !== undefined && scopeExists(graph, scope) ? scope : TOP;
+  const pose = useMemo(() => (graph === undefined ? undefined : poseView(graph, open)), [graph, open]);
 
-  if (loaded === undefined || graph === undefined || compiled === undefined)
+  if (loaded === undefined || graph === undefined || compiled === undefined || pose === undefined)
     return <p className="cn-anim-loading">{error ?? "Opening…"}</p>;
 
-  const add = (variant: Variant, where?: { x: number; y: number }, clip?: string) => {
+  const openScope = (next: Scope) => {
+    setScope(next);
+    setSelection(undefined);
+  };
+  /** Adds a node to the open pose graph; the first node of an empty state becomes its pose. */
+  const addNode = (variant: Variant, where?: { x: number; y: number }, clip?: string) => {
     const node = freshNode(variant, clip ?? clips[0]);
     if (node === undefined) {
       setError("A Sequence Player needs an animation: import one first.");
       return;
     }
     const name = freshName(graph, variant === "Clip" ? clipLabel(clip ?? clips[0] ?? "clip") : LABELS[variant]);
-    const at = where ?? { x: -300, y: Object.keys(graph.nodes).length * 40 };
-    apply(addEdits(graph, node, name, at));
+    const at = where ?? { x: -300, y: pose.nodes.size * 40 };
+    const slot = pose.slot;
+    const pins = pinEdits(graph, pose);
+    if (slot !== undefined && pose.output === "")
+      apply([
+        ...pins,
+        { AddNode: { name, node, at: [Math.round(at.x), Math.round(at.y)] as unknown as never[] } },
+        { Connect: { node: slot.node, pin: slot.pin, child: name } },
+      ]);
+    else apply([...pins, ...addEdits(graph, node, name, at)]);
     setSelection({ node: name });
   };
-  const remove = (name: string) => {
-    if (selectedNode === name) setSelection(undefined);
-    apply([{ RemoveNode: { name } }]);
-  };
-  const onConnect = (c: Connection) => {
-    // A wire drawn from an input pin to an output arrives reversed: the pose flows source → target.
-    const plan = connectEdits(graph, c.source, c.target, c.targetHandle ?? "");
-    if ("refused" in plan) setError(plan.refused);
-    else apply(plan.edits);
-  };
-  const onEdgesDelete = (edges: Edge[]) =>
-    apply(edges.flatMap((e) => unplugEdits(graph, e.target, e.targetHandle ?? "")));
-  const onNodesChange = (changes: NodeChange<Node<CardData>>[]) => {
-    for (const c of changes) {
-      if (c.type === "position" && c.position !== undefined) {
-        const to = c.position;
-        setDragging((d) => ({ revision, at: { ...(d.revision === revision ? d.at : {}), [c.id]: to } }));
-      }
-      if (c.type === "select" && c.selected) setSelection(c.id === OUTPUT ? undefined : { node: c.id });
+  /** Adds a state to the open machine; from a clip, with a Sequence Player playing it. */
+  const addState = (where?: { x: number; y: number }, clip?: string) => {
+    if (open.kind !== "machine") return;
+    const m = machineOf(graph, open.machine);
+    if (m === undefined) return;
+    const base = clip === undefined ? "State" : clipLabel(clip).replace(/[^A-Za-z0-9_-]/g, "_");
+    const state = freshState(m, isName(base) ? base : "State");
+    const at = where ?? { x: 0, y: Object.keys(m.states).length * 90 };
+    const pins = pinStateEdits(graph, open.machine);
+    if (clip === undefined) apply([...pins, ...addStateEdits(open.machine, state, at)]);
+    else {
+      const node = freshName(graph, clipLabel(clip));
+      apply([
+        ...pins,
+        { AddNode: { name: node, node: { Clip: { clip } } } },
+        ...addStateEdits(open.machine, state, at, node),
+      ]);
     }
+    setSelection({ state });
   };
-  // Let go: the position is saved (cosmetic, one undo step); the Output Pose isn't a node.
-  const onNodeDragStop = (_: unknown, node: Node<CardData>) => {
-    if (node.id !== OUTPUT) apply([moveEdit(node.id, node.position)]);
-  };
-  const drop = (e: React.DragEvent) => {
-    const at = flowApi?.screenToFlowPosition({ x: e.clientX, y: e.clientY });
-    const clip = e.dataTransfer.getData("application/x-concordia-clip");
-    if (clip !== "") {
-      e.preventDefault();
-      add("Clip", at, clip);
-      return;
-    }
-    const variant = e.dataTransfer.getData(DRAG_TYPE) as Variant;
-    if (!PALETTE.some((p) => p.variant === variant)) return;
-    e.preventDefault();
-    add(variant, at);
-  };
-  const findNext = () => {
-    const hit = cards.nodes.find((n) => n.id !== OUTPUT && n.data.name.toLowerCase().includes(found));
-    if (hit === undefined) return;
-    setSelection({ node: hit.id });
-    void flowApi?.fitView({ nodes: [{ id: hit.id }], padding: 0.6, duration: 200 });
+  const tidy = () => {
+    setRequests((r) => ({ ...r, refit: r.refit + 1 }));
+    apply(open.kind === "machine" ? tidyMachineEdits(graph, open.machine) : tidyEdits(graph, pose));
   };
 
   const status = compiled.status;
   const statusLabel = status === "ok" ? "Compiled" : status === "warn" ? "Compiled with warnings" : "Compile errors";
+  const selectedNode = selection !== undefined && "node" in selection ? selection.node : undefined;
+  const machinePick: MachinePick =
+    selection !== undefined && ("state" in selection || "transition" in selection) ? selection : undefined;
   return (
     <div className="cn-anim cn-animgraph" aria-label={`Animation Blueprint: ${path}`}>
       <div role="toolbar" aria-label="Animation Blueprint toolbar" className="cn-anim-toolbar">
@@ -278,19 +248,13 @@ export function AnimGraphEditor({ session, path, shown }: Props) {
           <input
             aria-label="Find"
             placeholder="Find"
-            value={find}
-            onChange={(e) => setFind(e.target.value)}
-            onKeyDown={(e) => (e.key === "Enter" ? findNext() : undefined)}
+            value={requests.find}
+            onChange={(e) => setRequests((r) => ({ ...r, find: e.target.value }))}
+            onKeyDown={(e) => e.key === "Enter" && setRequests((r) => ({ ...r, findNext: r.findNext + 1 }))}
           />
         </label>
         <span className="cn-anim-spacer" />
-        <Button
-          title="Lays the nodes out again"
-          onClick={() => {
-            refit.current = true;
-            apply(tidyEdits(graph));
-          }}
-        >
+        <Button title="Lays the open graph out again" onClick={tidy}>
           Tidy
         </Button>
       </div>
@@ -330,7 +294,7 @@ export function AnimGraphEditor({ session, path, shown }: Props) {
           <MyBlueprint
             graph={graph}
             open={open}
-            onOpen={setOpen}
+            onOpen={openScope}
             selected={selection !== undefined && "variable" in selection ? selection.variable : undefined}
             onSelect={(variable) => setSelection({ variable })}
             apply={apply}
@@ -345,84 +309,38 @@ export function AnimGraphEditor({ session, path, shown }: Props) {
           onSize={setLeft}
         />
         <section className="cn-anim-centre cn-animgraph-centre" aria-label="Graph">
-          <nav aria-label="Breadcrumbs" className="cn-animgraph-crumbs">
-            <button onClick={() => setOpen(ANIM_GRAPH)}>{path.slice(path.lastIndexOf("/") + 1)}</button>
-            <span>›</span>
-            <button aria-current={open === ANIM_GRAPH ? "page" : undefined} onClick={() => setOpen(ANIM_GRAPH)}>
-              {ANIM_GRAPH}
-            </button>
-            {open !== ANIM_GRAPH && (
-              <>
-                <span>›</span>
-                <span aria-current="page">{open}</span>
-              </>
-            )}
-          </nav>
-          <div className="cn-graph-body">
-            <div className="cn-graph-palette">
-              <div className="cn-graph-palette-hint">Drag a node onto the graph</div>
-              <ul role="listbox" aria-label="Anim nodes" className="cn-graph-options">
-                {PALETTE.map(({ variant, doc }) => (
-                  <li
-                    key={variant}
-                    role="option"
-                    aria-selected={false}
-                    title={doc}
-                    className="cn-graph-option"
-                    data-effect="edge"
-                    draggable
-                    onDragStart={(e) => {
-                      e.dataTransfer.setData(DRAG_TYPE, variant);
-                      e.dataTransfer.effectAllowed = "copy";
-                    }}
-                    onClick={() => add(variant)}
-                  >
-                    <Icon name="grip" size={14} />
-                    <span>{LABELS[variant]}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div
-              className="cn-graph-canvas"
-              aria-label="AnimGraph"
-              onDragOver={(e) => {
-                const types = e.dataTransfer.types;
-                if (types.includes(DRAG_TYPE) || types.includes("application/x-concordia-clip")) {
-                  e.preventDefault();
-                  e.dataTransfer.dropEffect = "copy";
-                }
-              }}
-              onDrop={drop}
-            >
-              <AnimCardActions.Provider value={{ remove }}>
-                <ReactFlow
-                  onInit={setFlowApi}
-                  fitViewOptions={{ padding: 0.2 }}
-                  minZoom={0.1}
-                  nodes={nodes}
-                  edges={cards.edges}
-                  nodeTypes={nodeTypes}
-                  edgeTypes={edgeTypes}
-                  connectionLineStyle={{ stroke: "var(--t-pose)", strokeWidth: 2 }}
-                  colorMode="dark"
-                  fitView
-                  onNodesChange={onNodesChange}
-                  onNodeDragStop={onNodeDragStop}
-                  onConnect={onConnect}
-                  onEdgesDelete={onEdgesDelete}
-                  onPaneClick={() => setSelection(undefined)}
-                  deleteKeyCode={["Backspace", "Delete"]}
-                  onNodesDelete={(ns) =>
-                    apply(ns.filter((n) => n.id !== OUTPUT).map((n) => ({ RemoveNode: { name: n.id } })))
-                  }
-                >
-                  <Background gap={20} size={1.6} />
-                  <Controls showInteractive={false} />
-                </ReactFlow>
-              </AnimCardActions.Provider>
-            </div>
-          </div>
+          <Breadcrumbs file={path.slice(path.lastIndexOf("/") + 1)} open={open} onOpen={openScope} />
+          {open.kind === "machine" ? (
+            <MachineCanvas
+              key={`machine:${open.machine}`}
+              graph={graph}
+              machine={open.machine}
+              diagnostics={diagnostics}
+              revision={revision}
+              requests={requests}
+              selected={machinePick}
+              onSelect={setSelection}
+              apply={apply}
+              onAddState={addState}
+              onRefused={setError}
+              onOpenState={(state) => openScope({ kind: "state", machine: open.machine, state })}
+            />
+          ) : (
+            <PoseCanvas
+              key={open.kind === "state" ? `state:${open.machine}/${open.state}` : "graph"}
+              graph={graph}
+              diagnostics={diagnostics}
+              view={pose}
+              revision={revision}
+              requests={requests}
+              selected={selectedNode}
+              onSelect={(node) => setSelection(node === undefined ? undefined : { node })}
+              apply={apply}
+              onAdd={addNode}
+              onRefused={setError}
+              onOpenMachine={(machine) => openScope({ kind: "machine", machine })}
+            />
+          )}
         </section>
         <Splitter
           orientation="vertical"
@@ -438,25 +356,17 @@ export function AnimGraphEditor({ session, path, shown }: Props) {
             <PaneTabs tabs={["Details", "Preview Scene Settings"]}>
               {(tab) =>
                 tab === "Details" ? (
-                  selection !== undefined && "node" in selection ? (
-                    <NodeDetails
-                      graph={graph}
-                      name={selection.node}
-                      nodeWidget={loaded.nodeWidget}
-                      clips={clips}
-                      apply={apply}
-                      onRenamed={(to) => setSelection({ node: to })}
-                    />
-                  ) : selection !== undefined ? (
-                    <VariableDetails
-                      graph={graph}
-                      name={selection.variable}
-                      apply={apply}
-                      onRenamed={(to) => setSelection({ variable: to })}
-                    />
-                  ) : (
-                    <p className="cn-anim-hint">Select a node or a variable.</p>
-                  )
+                  <Details
+                    graph={graph}
+                    loaded={loaded}
+                    open={open}
+                    selection={selection}
+                    clips={clips}
+                    apply={apply}
+                    validate={validate}
+                    onSelect={setSelection}
+                    onOpen={openScope}
+                  />
                 ) : (
                   <PreviewSettings
                     scene={scene}
@@ -483,12 +393,95 @@ export function AnimGraphEditor({ session, path, shown }: Props) {
               session={session}
               current=""
               onPreview={() => undefined}
-              onOpen={(clip) => add("Clip", undefined, clip)}
+              onOpen={(clip) =>
+                open.kind === "machine" ? addState(undefined, clip) : addNode("Clip", undefined, clip)
+              }
               revision={revision}
             />
           </section>
         </aside>
       </div>
     </div>
+  );
+}
+
+/** The path to the open graph: file › AnimGraph › machine › state. */
+function Breadcrumbs({ file, open, onOpen }: { file: string; open: Scope; onOpen: (scope: Scope) => void }) {
+  const crumbs: { label: string; scope: Scope }[] = [{ label: ANIM_GRAPH, scope: TOP }];
+  if (open.kind !== "graph") crumbs.push({ label: open.machine, scope: { kind: "machine", machine: open.machine } });
+  if (open.kind === "state") crumbs.push({ label: open.state, scope: open });
+  return (
+    <nav aria-label="Breadcrumbs" className="cn-animgraph-crumbs">
+      <button onClick={() => onOpen(TOP)}>{file}</button>
+      {crumbs.map((c, i) => (
+        <span key={c.label + String(i)} className="cn-animgraph-crumb">
+          <span>›</span>
+          <button aria-current={i === crumbs.length - 1 ? "page" : undefined} onClick={() => onOpen(c.scope)}>
+            {c.label}
+          </button>
+        </span>
+      ))}
+    </nav>
+  );
+}
+
+/** Details for what is selected: a node, a variable, a state or a transition. */
+function Details(props: {
+  graph: AnimGraph;
+  loaded: Loaded;
+  open: Scope;
+  selection: Selection;
+  clips: readonly string[];
+  apply: (edits: AnimGraphEdit[]) => void;
+  validate: (graph: AnimGraph) => Promise<AnimGraphDiagnostic[]>;
+  onSelect: (selection: Selection) => void;
+  onOpen: (scope: Scope) => void;
+}) {
+  const { graph, loaded, open, selection, clips, apply, validate, onSelect, onOpen } = props;
+  if (selection === undefined) return <p className="cn-anim-hint">Select a node, a state or a variable.</p>;
+  if ("node" in selection)
+    return (
+      <NodeDetails
+        graph={graph}
+        name={selection.node}
+        nodeWidget={loaded.nodeWidget}
+        clips={clips}
+        apply={apply}
+        onRenamed={(to) => onSelect({ node: to })}
+      />
+    );
+  if ("variable" in selection)
+    return (
+      <VariableDetails
+        graph={graph}
+        name={selection.variable}
+        apply={apply}
+        onRenamed={(to) => onSelect({ variable: to })}
+      />
+    );
+  if (open.kind !== "machine") return <p className="cn-anim-hint">Select a node, a state or a variable.</p>;
+  const machine = open.machine;
+  if ("state" in selection)
+    return (
+      <StateDetails
+        graph={graph}
+        machine={machine}
+        state={selection.state}
+        apply={apply}
+        onRenamed={(to) => onSelect({ state: to })}
+        onOpen={() => onOpen({ kind: "state", machine, state: selection.state })}
+        onTransition={(transition) => onSelect({ transition })}
+      />
+    );
+  return (
+    <TransitionDetails
+      graph={graph}
+      machine={machine}
+      index={selection.transition}
+      widget={loaded.transitionWidget}
+      apply={apply}
+      validate={validate}
+      onRemoved={() => onSelect(undefined)}
+    />
   );
 }

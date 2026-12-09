@@ -18,12 +18,14 @@ import {
   fromJson,
   layout,
   OUTPUT,
+  pinEdits,
   parentOf,
   pins,
   plays,
   tidyEdits,
   toGraph,
   unplugEdits,
+  wholeGraph,
 } from "../../src/animgraph/graphModel";
 import { EditorSession } from "../../src/engine/session";
 import { INITIAL, openTab, tabId } from "../../src/workspace/tabs";
@@ -251,7 +253,9 @@ test("palette_details_and_variables_each_make_one_apply", async () => {
   // A palette click adds a node (not the root: the graph has one).
   fireEvent.click(within(screen.getByRole("listbox", { name: "Anim nodes" })).getByText("Blend"));
   await waitFor(() => expect(applied).toHaveLength(1));
+  // The unplaced cards are pinned first (adding one moves none), then the new node.
   expect(applied[0]).toEqual([
+    ...pinEdits(hero(), wholeGraph(hero())),
     { AddNode: { name: "blend", node: { Blend2: { a: "", b: "", amount: "" } }, at: expect.any(Array) } },
   ]);
 
