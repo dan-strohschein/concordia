@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Which faces of a material are culled.",
+  "oneOf": [
+    {
+      "const": "Back",
+      "description": "Back faces (counter-clockwise is front)."
+    },
+    {
+      "const": "Front",
+      "description": "Front faces."
+    },
+    {
+      "const": "Disabled",
+      "description": "None: both faces are drawn."
+    }
+  ],
+  "title": "FaceCull",
+  "x-concordia-type": "FaceCull"
+}

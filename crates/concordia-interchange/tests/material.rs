@@ -60,7 +60,7 @@ fn ix_material_lowers_to_substrate_slab() {
         m.alpha_mode,
         concordia_assets::AlphaMode::Mask { cutoff: 0.3 }
     );
-    assert!(m.double_sided);
+    assert_eq!(m.cull, concordia_assets::FaceCull::Disabled);
     let MaterialNode::Slab(base) = &m.nodes["base"] else {
         panic!("base is a slab: {m:?}")
     };
@@ -436,4 +436,44 @@ fn texture_slot_uv_sets_and_transforms_are_written_to_the_slab() {
             .any(|e| e.feature == "uv_set_transform"),
         "transforms are applied, not reported"
     );
+}
+
+/// Since 1.9 (M21 21.12): the new alpha modes and render state lower onto the material; `cull`
+/// overrides `double_sided` when given.
+#[test]
+fn render_state_lowers_onto_the_material() {
+    let mut d = doc();
+    let mut glow = pbr();
+    glow.alpha_mode = IxAlphaMode::Additive;
+    glow.double_sided = true;
+    glow.cull = Some(concordia_assets::FaceCull::Front);
+    glow.depth_test = false;
+    glow.depth_write = concordia_assets::DepthWrite::On;
+    d.materials.push(material("mat:glow", Some(glow)));
+    let mut veil = pbr();
+    veil.alpha_mode = IxAlphaMode::Premultiplied;
+    d.materials.push(material("mat:veil", Some(veil)));
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    assert_no_silent_drop(&d, &plan);
+    let m = read_material(&plan, "imported/materials/mat-glow.material.ron");
+    assert_eq!(m.alpha_mode, concordia_assets::AlphaMode::Additive);
+    assert_eq!(m.cull, concordia_assets::FaceCull::Front);
+    assert!(!m.depth_test);
+    assert_eq!(m.depth_write, concordia_assets::DepthWrite::On);
+    let v = read_material(&plan, "imported/materials/mat-veil.material.ron");
+    assert_eq!(v.alpha_mode, concordia_assets::AlphaMode::Premultiplied);
+    assert_eq!(v.cull, concordia_assets::FaceCull::Back);
+    assert!(v.depth_test);
+}
+
+/// Documents written before 1.9 read with the default render state, and a default one writes
+/// none of the new fields.
+#[test]
+fn render_state_defaults_stay_out_of_documents() {
+    let json = serde_json::to_string(&pbr()).unwrap();
+    for field in ["\"cull\"", "depth_test", "depth_write"] {
+        assert!(!json.contains(field), "{field} in {json}");
+    }
+    let read: IxPbr = serde_json::from_str(&json).unwrap();
+    assert!(read.depth_test && read.cull.is_none());
 }

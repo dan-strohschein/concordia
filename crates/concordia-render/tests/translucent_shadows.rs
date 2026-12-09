@@ -31,7 +31,7 @@ fn slab(color: [f32; 3], alpha: f32, mode: AlphaMode) -> Material {
         ..Slab::default()
     });
     m.alpha_mode = mode;
-    m.double_sided = true;
+    m.cull = concordia_assets::FaceCull::Disabled;
     m
 }
 
@@ -370,7 +370,7 @@ fn checker_panel(s: &mut Scene) -> Material {
         ..Slab::default()
     });
     m.alpha_mode = AlphaMode::Mask { cutoff: 0.5 };
-    m.double_sided = true;
+    m.cull = concordia_assets::FaceCull::Disabled;
     m
 }
 
@@ -439,7 +439,7 @@ fn graph_panel(speed: f32) -> Material {
     )"#
     ))
     .unwrap();
-    m.double_sided = true;
+    m.cull = concordia_assets::FaceCull::Disabled;
     m
 }
 
@@ -543,7 +543,7 @@ fn driven_glass_tints_its_shadow_like_its_factors() {
         )"#,
         )
         .unwrap();
-        m.double_sided = true;
+        m.cull = concordia_assets::FaceCull::Disabled;
         m
     };
     for (technique, mut r) in renderers() {

@@ -33,7 +33,8 @@ impl Importer for ObjImporter {
 
     fn version(&self) -> u32 {
         // 2 (M15 15.2b): `uvs` defaults to `generate_if_missing`; UV generation and import notes.
-        2
+        // 3 (M21 21.12): materials' cull and depth state.
+        3
     }
 
     fn extensions(&self) -> &'static [&'static str] {

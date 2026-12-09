@@ -258,7 +258,7 @@ fn importer_identity_is_pinned() {
     use concordia_assets::Importer;
     use concordia_import_obj::ObjImporter;
     assert_eq!(ObjImporter.name(), "obj");
-    assert_eq!(ObjImporter.version(), 2);
+    assert_eq!(ObjImporter.version(), 3);
     assert_eq!(ObjImporter.extensions(), ["obj"]);
     let mut defaults = ModelSettings::defaults();
     defaults["uvs"] = "generate_if_missing".into();

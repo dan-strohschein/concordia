@@ -2,7 +2,7 @@
 //! operators combine results on a small stack. The GPU interprets the same program.
 
 use concordia_assets::{
-    AlphaMode, AssetRef, Material, MaterialError, MaterialNode, Slab, TextureUv, Triplanar,
+    AssetRef, Material, MaterialError, MaterialNode, Slab, TextureUv, Triplanar,
 };
 use concordia_core::math::Vec3;
 use concordia_material_graph::{ShaderIn, ShaderProgram};
@@ -86,7 +86,7 @@ impl MaterialProgram {
             slabs: Vec::new(),
             ops: Vec::new(),
             op_nodes: Vec::new(),
-            blend: material.alpha_mode == AlphaMode::Blend,
+            blend: material.alpha_mode.scales_by_alpha(),
             shader: material.shader_program()?,
             shader_textures: Vec::new(),
         };
@@ -278,7 +278,7 @@ impl MaterialProgram {
         slabs.chain(mixes).flatten().chain(&self.shader_textures)
     }
 
-    /// Whether slab alpha is coverage (alpha-blended materials).
+    /// Whether slab alpha is coverage (blended and additive materials).
     pub fn blends(&self) -> bool {
         self.blend
     }

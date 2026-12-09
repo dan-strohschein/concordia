@@ -688,6 +688,25 @@
       "type": "object",
       "x-concordia-type": "CurvePoint"
     },
+    "DepthWrite": {
+      "description": "Whether a material writes depth.",
+      "oneOf": [
+        {
+          "const": "Auto",
+          "description": "By the alpha mode: opaque and masked surfaces write, translucent ones don't."
+        },
+        {
+          "const": "On",
+          "description": "Always."
+        },
+        {
+          "const": "Off",
+          "description": "Never."
+        }
+      ],
+      "title": "DepthWrite",
+      "x-concordia-type": "DepthWrite"
+    },
     "EulerOrder": {
       "description": "The order Euler angles apply in (the first letter first).",
       "oneOf": [
@@ -718,6 +737,25 @@
       ],
       "title": "EulerOrder",
       "x-concordia-type": "EulerOrder"
+    },
+    "FaceCull": {
+      "description": "Which faces of a material are culled.",
+      "oneOf": [
+        {
+          "const": "Back",
+          "description": "Back faces (counter-clockwise is front)."
+        },
+        {
+          "const": "Front",
+          "description": "Front faces."
+        },
+        {
+          "const": "Disabled",
+          "description": "None: both faces are drawn."
+        }
+      ],
+      "title": "FaceCull",
+      "x-concordia-type": "FaceCull"
     },
     "FadeCurve": {
       "description": "How a fade's progress (0..1) becomes a blend weight (0..1): Unreal's `EAlphaBlendOption`\nshapes or a custom curve (ADR-0282 point 4 gives each closed form).",
@@ -972,6 +1010,14 @@
         {
           "const": "Blend",
           "description": "Alpha-blended."
+        },
+        {
+          "const": "Additive",
+          "description": "Added to what is behind, scaled by alpha (since 1.10)."
+        },
+        {
+          "const": "Premultiplied",
+          "description": "Premultiplied-alpha over (since 1.10)."
         }
       ],
       "title": "IxAlphaMode",
@@ -4531,6 +4577,25 @@
             }
           ],
           "description": "Clear coat."
+        },
+        "cull": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/FaceCull"
+            }
+          ],
+          "description": "Which faces are culled, when the source says more than `double_sided` can (front faces);\noverrides it when given (since 1.10)."
+        },
+        "depth_test": {
+          "description": "Test depth against what is drawn before (since 1.10).",
+          "type": "boolean"
+        },
+        "depth_write": {
+          "$ref": "#/$defs/DepthWrite",
+          "description": "Whether depth is written (since 1.10)."
         },
         "double_sided": {
           "description": "Render both faces.",
@@ -9265,6 +9330,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.9",
+  "x-concordia-schema-version": "1.10",
   "x-concordia-type": "IxDocument"
 }

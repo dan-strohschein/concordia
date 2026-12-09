@@ -79,7 +79,7 @@ fn three_panels(order: [usize; 3], side: f32) -> Scene {
     let colors = [[0.9, 0.1, 0.1], [0.1, 0.9, 0.1], [0.1, 0.1, 0.9]];
     for i in order {
         let mut m = slab(colors[i], 0.6, 0.6);
-        m.double_sided = true;
+        m.cull = concordia_assets::FaceCull::Disabled;
         let m = s.material(&format!("panel{i}"), m);
         let z = 0.6 - 0.6 * i as f32;
         s.mesh(

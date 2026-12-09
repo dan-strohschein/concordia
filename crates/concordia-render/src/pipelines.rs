@@ -14,6 +14,7 @@ use concordia_shaders::{CompileRequest, ShaderCompiler, ShaderModule, Stage, Tar
 use crate::RenderError;
 use crate::post::grade::TonemapFeatures;
 use crate::shape::{PassDrives, ProgramShape, ShaderShape};
+use crate::surface_state::SurfaceState;
 
 /// HDR scene color.
 pub(crate) const HDR: Format = Format::Rgba16Float;
@@ -437,14 +438,14 @@ pub(crate) struct Pipelines {
     /// The surface cache's capture fragment shader per program shape (M9 9.3b), compiled on use.
     capture_shaped: BTreeMap<Option<ProgramShape>, ShaderSource>,
     /// Its pipelines by face culling and shape.
-    captures: BTreeMap<(bool, Option<ProgramShape>), Pipeline>,
+    captures: BTreeMap<(CullMode, Option<ProgramShape>), Pipeline>,
     /// The pipeline clearing a card's rectangle.
     capture_clear: Option<Pipeline>,
     /// Full-screen pipelines by fragment shader and sample count.
     skies: BTreeMap<(Fullscreen, u8), Pipeline>,
     grid: (ShaderSource, ShaderSource),
     grids: BTreeMap<u8, Pipeline>,
-    variants: BTreeMap<(u8, bool, bool, Option<ProgramShape>, Geometry), Pipeline>,
+    variants: BTreeMap<(u8, SurfaceState, Option<ProgramShape>, Geometry), Pipeline>,
     debug: BTreeMap<(u8, bool, Geometry), Pipeline>,
 }
 
@@ -804,6 +805,12 @@ impl Pipelines {
         self.shaped.len()
     }
 
+    /// How many forward pipelines exist: one per surface state, shape, sample count and vertex
+    /// source in use.
+    pub(crate) fn forward_pipelines(&self) -> usize {
+        self.variants.len()
+    }
+
     /// The forward fragment shader for `shape` (the base shader for one-slab programs).
     fn fragment(
         &mut self,
@@ -865,15 +872,15 @@ impl Pipelines {
     }
 
     /// The surface cache's capture pipeline (M9 9.3b) for M1 draws of a program `shape`: the
-    /// atlas's three targets, single-sample, depth-tested, back faces culled unless
-    /// `double_sided`, the forward pass's push constants.
+    /// atlas's three targets, single-sample, depth-tested, the material's `cull`, the forward
+    /// pass's push constants.
     pub(crate) fn card_capture(
         &mut self,
         device: &dyn Device,
-        double_sided: bool,
+        cull: CullMode,
         shape: Option<&ProgramShape>,
     ) -> Result<Pipeline, RenderError> {
-        let key = (double_sided, shape.cloned());
+        let key = (cull, shape.cloned());
         if let Some(p) = self.captures.get(&key) {
             return Ok(*p);
         }
@@ -896,10 +903,7 @@ impl Pipelines {
                 write: true,
             },
             samples: SampleCount::X1,
-            cull: match double_sided {
-                true => CullMode::None,
-                false => CullMode::Back,
-            },
+            cull,
             blend: BlendMode::Opaque,
             color_writes: ColorWrites::ALL,
             label: format!(
@@ -1052,7 +1056,7 @@ impl Pipelines {
         self.variants
             .iter()
             .find(|(_, p)| **p == forward)
-            .and_then(|(key, _)| key.3.as_ref())
+            .and_then(|(key, _)| key.2.as_ref())
     }
 
     /// Depth-only pipeline for shadow casters.
@@ -1260,7 +1264,7 @@ impl Pipelines {
         &mut self,
         device: &dyn Device,
         view_mode: crate::ViewMode,
-        variant: (SampleCount, bool, bool),
+        variant: (SampleCount, SurfaceState),
         shape: Option<&ProgramShape>,
         geometry: Geometry,
     ) -> Result<Pipeline, RenderError> {
@@ -1273,16 +1277,16 @@ impl Pipelines {
         }
     }
 
-    /// The forward pipeline for a sample count, face culling, blending (premultiplied alpha, no
-    /// depth write), program shape and vertex source.
+    /// The forward pipeline for a sample count, a material's surface state (culling, blending,
+    /// depth), program shape and vertex source; one per combination used (ADR-0162's typed key).
     pub(crate) fn forward(
         &mut self,
         device: &dyn Device,
-        (samples, double_sided, blend): (SampleCount, bool, bool),
+        (samples, state): (SampleCount, SurfaceState),
         shape: Option<&ProgramShape>,
         geometry: Geometry,
     ) -> Result<Pipeline, RenderError> {
-        let key = (samples.get(), double_sided, blend, shape.cloned(), geometry);
+        let key = (samples.get(), state, shape.cloned(), geometry);
         if let Some(p) = self.variants.get(&key) {
             return Ok(*p);
         }
@@ -1292,37 +1296,56 @@ impl Pipelines {
             colors: vec![HDR, MOTION],
             depth: DepthState {
                 format: DEPTH,
-                compare: CompareOp::GreaterEqual,
-                write: !blend,
+                compare: match state.depth_test {
+                    true => CompareOp::GreaterEqual,
+                    false => CompareOp::Always,
+                },
+                write: state.depth_write,
             },
             samples,
-            cull: if double_sided {
-                CullMode::None
-            } else {
-                CullMode::Back
+            cull: state.cull,
+            blend: state.blend,
+            color_writes: match state.blended() {
+                true => color_only(),
+                false => ColorWrites::ALL,
             },
-            blend: if blend {
-                BlendMode::PremultipliedAlpha
-            } else {
-                BlendMode::Opaque
-            },
-            color_writes: if blend {
-                color_only()
-            } else {
-                ColorWrites::ALL
-            },
-            label: format!(
-                "forward x{}{}{}{} {geometry:?}",
-                samples.get(),
-                if double_sided { " double-sided" } else { "" },
-                if blend { " blended" } else { "" },
-                if shape.is_some() { " layered" } else { "" }
-            ),
+            label: forward_label(samples, state, shape.is_some(), geometry),
         };
         let pipeline = self.create(device, geometry, raster)?;
         self.variants.insert(key, pipeline);
         Ok(pipeline)
     }
+}
+
+/// A forward pipeline's debug label, naming the state that isn't the opaque default.
+fn forward_label(
+    samples: SampleCount,
+    state: SurfaceState,
+    layered: bool,
+    geometry: Geometry,
+) -> String {
+    let opaque = SurfaceState::OPAQUE;
+    let mut label = format!("forward x{}", samples.get());
+    if state.cull != opaque.cull {
+        label.push_str(&format!(" cull {:?}", state.cull));
+    }
+    if state.blend != opaque.blend {
+        label.push_str(&format!(" {:?}", state.blend));
+    }
+    if !state.depth_test {
+        label.push_str(" untested");
+    }
+    // Opaque surfaces write depth and blended ones don't, unless the material says otherwise.
+    if state.depth_write == state.blended() {
+        label.push_str(match state.depth_write {
+            true => " depth-written",
+            false => " depth-unwritten",
+        });
+    }
+    if layered {
+        label.push_str(" layered");
+    }
+    format!("{label} {geometry:?}")
 }
 
 /// Compiles the mesh-shader path's stages and creates its shadow pipeline (4.3b).

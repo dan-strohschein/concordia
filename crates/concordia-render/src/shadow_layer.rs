@@ -33,12 +33,14 @@ pub(crate) enum CasterKind {
 }
 
 impl CasterKind {
-    /// The kind of a caster with alpha mode `mode`.
-    pub(crate) fn of(mode: AlphaMode) -> Self {
+    /// The kind of a caster with alpha mode `mode`; `None` for additive surfaces, which cast
+    /// nothing (they add light and block none).
+    pub(crate) fn of(mode: AlphaMode) -> Option<Self> {
         match mode {
-            AlphaMode::Opaque => Self::Opaque,
-            AlphaMode::Mask { .. } => Self::Cutout,
-            AlphaMode::Blend => Self::Translucent,
+            AlphaMode::Opaque => Some(Self::Opaque),
+            AlphaMode::Mask { .. } => Some(Self::Cutout),
+            AlphaMode::Blend | AlphaMode::Premultiplied => Some(Self::Translucent),
+            AlphaMode::Additive => None,
         }
     }
 
@@ -99,7 +101,7 @@ pub(crate) fn blended_spheres<'a>(
             *casts
                 && materials
                     .get(*material)
-                    .is_some_and(|m| m.alpha_mode == AlphaMode::Blend)
+                    .is_some_and(|m| CasterKind::of(m.alpha_mode) == Some(CasterKind::Translucent))
         })
         .map(|(_, _, sphere)| sphere)
         .collect()
@@ -189,12 +191,24 @@ mod tests {
 
     #[test]
     fn kinds_follow_the_alpha_mode() {
-        assert_eq!(CasterKind::of(AlphaMode::Opaque), CasterKind::Opaque);
+        assert_eq!(CasterKind::of(AlphaMode::Opaque), Some(CasterKind::Opaque));
         assert_eq!(
             CasterKind::of(AlphaMode::Mask { cutoff: 0.5 }),
-            CasterKind::Cutout
+            Some(CasterKind::Cutout)
         );
-        assert_eq!(CasterKind::of(AlphaMode::Blend), CasterKind::Translucent);
+        assert_eq!(
+            CasterKind::of(AlphaMode::Blend),
+            Some(CasterKind::Translucent)
+        );
+        assert_eq!(
+            CasterKind::of(AlphaMode::Premultiplied),
+            Some(CasterKind::Translucent)
+        );
+        assert_eq!(
+            CasterKind::of(AlphaMode::Additive),
+            None,
+            "additive casts nothing"
+        );
     }
 
     #[test]

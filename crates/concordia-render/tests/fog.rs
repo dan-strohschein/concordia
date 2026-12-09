@@ -423,7 +423,7 @@ fn screen_scene() -> Scene {
         ..concordia_assets::Slab::default()
     });
     screen.alpha_mode = concordia_assets::AlphaMode::Blend;
-    screen.double_sided = true;
+    screen.cull = concordia_assets::FaceCull::Disabled;
     let screen = s.material("screen", screen);
     let plate = s
         .world

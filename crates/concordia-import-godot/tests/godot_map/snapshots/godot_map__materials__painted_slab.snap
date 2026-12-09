@@ -6,7 +6,7 @@ Material(
     alpha_mode: Mask(
         cutoff: 0.3,
     ),
-    double_sided: true,
+    cull: Disabled,
     nodes: {
         "base": Slab((
             base_color: (1.0, 0.21404114, 0.05087609, 0.8),

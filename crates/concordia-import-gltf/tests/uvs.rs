@@ -65,7 +65,8 @@ fn artifacts_hash(out: &ImportOutput) -> String {
 }
 
 /// Hand-made fixtures and Khronos samples, with their artifact hash and their import key at the
-/// pinned version, captured on main before 15.2b.
+/// pinned version, captured on main before 15.2b; models with materials re-pinned in M21 21.12
+/// (their cull and depth state).
 const PINS: [(&str, &str, &str); 14] = [
     (
         "fixtures/light.gltf",
@@ -84,52 +85,52 @@ const PINS: [(&str, &str, &str); 14] = [
     ),
     (
         "AlphaBlendModeTest/glTF-Binary/AlphaBlendModeTest.glb",
-        "22357416492b29a98c220f2c1db0475eabbc8eee614d40d68184a7c7e8aeb549",
+        "476f27177c5dfd02be75a725be743f99005116af9d875f2719cd84f040e0dce0",
         "d464cc5935602ef6e0c98fdb5aaf613c318a22e6810551bf2cd3417e8d3918b6",
     ),
     (
         "BoomBox/glTF-Binary/BoomBox.glb",
-        "6bec896c36081f0b484244ddeeaef14722825024cfa476f8dae80d678939cb02",
+        "0f36b4bd350d157a340b1e46cd2824e5f48a156f8425379f90a1bc93622504c2",
         "3b71c52b7b593ca7afb8c3b4b393b9d64735d213ddea8ecc24bc06e2b1263699",
     ),
     (
         "Box/glTF-Binary/Box.glb",
-        "7371b9a3f4c3d154b5689ec6c4aea1a51014974df25e041f655ef27e039aea16",
+        "f90aaf6de240b4f9f3076e1444087bc4b4e3d36dbb30394d9311168d862c1f06",
         "8075c0f27b9afb8df801d80c525c5813cb7c039142b69d9d3c9b35d10f787d88",
     ),
     (
         "FlightHelmet/glTF/FlightHelmet.gltf",
-        "91b946a9795bfd2c06eae086f0fb55a19ee45f1ef47f7fc196ce3c2bf40614ce",
+        "4a794c63e8517ac82f081a0d4a474c370c801c8d95500b62e737aa45dcc4af57",
         "af5744f0086525953473eb80210d830fac6784367ceffadafd289e6a8221b0fc",
     ),
     (
         "Fox/glTF-Binary/Fox.glb",
-        "0c5fb4fcf1135d92d062052f09ea9e234e66b483b4b80c849cd7101dbf985b28",
+        "b3e67ae0aa527ff2ac41535ac4ca137784ed39575dbf956af9d4fab9e4853ae7",
         "07174632581ac3dd7b64be2b8b8dbb8d2b7243ea80e11e19783b2477b79cf013",
     ),
     (
         "MetalRoughSpheres/glTF-Binary/MetalRoughSpheres.glb",
-        "a836597828ef9e10f6ecc10fad35b162b6799ff8794d97b8f1a64aa1346f52ca",
+        "2aead15bf1e63a3d4553d28bb9364e3f7c784dcf3167e209b2357bdca817c024",
         "b709ab451b1d91b4fdb94a2ca43b8581387bab1695fde8f13cc7f0da4d3f513f",
     ),
     (
         "MetalRoughSpheresNoTextures/glTF-Binary/MetalRoughSpheresNoTextures.glb",
-        "0f25cb2a5ee805f6abecd52e27fb85e7dfd8a9ae92e9ef6959a41d5d3ac7cad1",
+        "f953265c8e956ec4335b2893cd373d10fe8d3e7fa35a7fd4fb12f0b37fa75ec9",
         "bbbcecf3da2ec8023ad5bb57aff44acaa8e9a9779eeeed7228532c1ea258810f",
     ),
     (
         "NormalTangentMirrorTest/glTF-Binary/NormalTangentMirrorTest.glb",
-        "d9469e33a6b93fa71aaa3dbbb5561b7e6bb2e03d748a5ac840babc55feac39fc",
+        "2a8b5f4008fa4025908e5f75273ff324aca8c95219166fbae7e1c023a2aa48c8",
         "aa2475e92a6089ed223f0e9c1f2700db6438d02a17f8bd7bab453b2a952b80eb",
     ),
     (
         "NormalTangentTest/glTF-Binary/NormalTangentTest.glb",
-        "442253b5147d9f48493d201f5a756f7576d5086697fd2cf9d2523414c522bfa1",
+        "e8e3c8e3840d8448779e8db8e7ac2bf5304010f0218cb3bf6a7919b9b2d80010",
         "f1222b3c22ac76f133a63a0238d1a4d09e0102f8215d308539d74db84bd6ac28",
     ),
     (
         "OrientationTest/glTF-Binary/OrientationTest.glb",
-        "a003888f9737413c7afeba9d82c6e832d65be586386697035e3a5f1cca5fe6a1",
+        "4eabb5c600c3b9cb0480ba0474f35ff5185ea6c9df8c6a643bd5273452bd59d5",
         "a818f30d21a29faa9d903cc74bdac6a66121b8447ebe05a753753c2b74a76e0c",
     ),
     (
@@ -305,8 +306,8 @@ fn import_report_names_the_generated_sets() {
 }
 
 #[test]
-fn gltf_importer_version_is_7() {
-    assert_eq!(GltfImporter.version(), 7);
+fn gltf_importer_version_is_8() {
+    assert_eq!(GltfImporter.version(), 8);
 }
 
 /// What `asset.unwrap` does to a real model (M15 15.4c): the edited settings import into the DDC

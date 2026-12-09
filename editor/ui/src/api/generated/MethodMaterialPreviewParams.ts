@@ -9,7 +9,7 @@ export type PreviewBackground = "sky" | "dark" | "checker";
  */
 export type PreviewLighting = "studio" | "outdoor" | "night";
 /**
- * Alpha handling.
+ * Alpha handling: the blend mode.
  */
 export type AlphaMode =
   | "Opaque"
@@ -21,7 +21,17 @@ export type AlphaMode =
         cutoff: number;
       };
     }
-  | "Blend";
+  | "Blend"
+  | "Additive"
+  | "Premultiplied";
+/**
+ * Which faces are culled (`Disabled` draws both; replaces `double_sided`, still read).
+ */
+export type FaceCull = "Back" | "Front" | "Disabled";
+/**
+ * Whether it writes depth (`Auto`: as its alpha mode does).
+ */
+export type DepthWrite = "Auto" | "On" | "Off";
 /**
  * One node of a material: a slab or an operator over other nodes (by name).
  */
@@ -187,10 +197,12 @@ export interface MethodMaterialPreviewParams {
  */
 export interface Material {
   alpha_mode?: AlphaMode;
+  cull?: FaceCull;
   /**
-   * Render both faces.
+   * Test depth against what is drawn before (off: drawn over it).
    */
-  double_sided?: boolean;
+  depth_test?: boolean;
+  depth_write?: DepthWrite;
   /**
    * Slabs and the operators combining them, by name.
    */

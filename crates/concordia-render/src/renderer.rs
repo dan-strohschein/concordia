@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::num::{NonZeroU32, NonZeroU64};
 use std::sync::Arc;
 
-use concordia_assets::{AlphaMode, AssetRef, Material};
+use concordia_assets::{AssetRef, Material};
 use concordia_core::id::EntityId;
 use concordia_core::math::{Mat4, Vec3};
 use concordia_material::{ClosureBudget, ClosureReport};
@@ -37,6 +37,7 @@ use crate::shadow_pass::{
 };
 use crate::shape::ShaderShape;
 use crate::skinning::{Placement, SkinFrame};
+use crate::surface_state::SurfaceState;
 use crate::{CameraView, Msaa, RenderError, RenderWorld, Tonemap};
 
 /// The largest capture side.
@@ -276,10 +277,10 @@ impl std::fmt::Debug for FrameCallbacks {
 struct DrawOrder {
     item: usize,
     material: u32,
-    double_sided: bool,
-    blend: bool,
-    /// How it casts by its alpha mode (M10 10.3).
-    caster: CasterKind,
+    /// Its material's culling, blending and depth (M21 21.12).
+    state: SurfaceState,
+    /// How it casts by its alpha mode (M10 10.3); `None`: it casts no shadow (additive).
+    caster: Option<CasterKind>,
     /// Inside the camera's view.
     visible: bool,
     /// Its mesh's mesh-table row, when it takes the meshlet path.
@@ -305,7 +306,7 @@ struct CaptureSource {
     push: DrawPush,
     vertices: u32,
     shape: Option<crate::shape::ProgramShape>,
-    double_sided: bool,
+    cull: concordia_rhi::CullMode,
 }
 
 struct FramePlan<'a> {
@@ -1484,6 +1485,12 @@ impl Renderer {
         self.pipelines.material_variants()
     }
 
+    /// How many forward pipelines exist: one per material surface state (cull, blend, depth),
+    /// program shape, sample count and vertex source drawn so far.
+    pub fn forward_pipelines(&self) -> usize {
+        self.pipelines.forward_pipelines()
+    }
+
     /// The last frame's particle materials fitted to the particles' closure budget of 1 (M11
     /// 11.8.3), with what was merged.
     pub fn particle_material_reports(&self) -> Vec<(AssetRef, ClosureReport)> {
@@ -1870,7 +1877,7 @@ impl Renderer {
         let cache_table = gi.as_ref().and_then(|p| p.radiance);
         let mut gi_update = gi.map(|p| p.passes);
         // Lit particles read the lighting volume as blended surfaces do (M11 11.8.2).
-        let translucent = order.iter().any(|d| d.blend)
+        let translucent = order.iter().any(|d| d.state.blended())
             || (particles_on
                 && crate::sparx::effects::Particles::wants_volume_light(
                     &world.effects,
@@ -2005,8 +2012,7 @@ impl Renderer {
             DrawOrder {
                 item,
                 material: material_index,
-                double_sided,
-                blend,
+                state,
                 caster: kind,
                 visible,
                 meshlet_row,
@@ -2019,10 +2025,11 @@ impl Renderer {
                 garments.deformed[item],
             );
             let placed = &skinning.placements[item];
-            let casts = world.draws[item].cast_shadows;
+            // Additive surfaces cast nothing (M21 21.12).
+            let casts = world.draws[item].cast_shadows && kind.is_some();
             let shape = self.programs.shape(&world.draws[item].material).cloned();
             // The shader graph's part its mask or tint runs in its shadow passes (ADR-0386).
-            let caster_pass = kind.mask_pass(vsm_on);
+            let caster_pass = kind.and_then(|k| k.mask_pass(vsm_on));
             let caster_shader = caster_pass
                 .zip(shape.as_ref())
                 .and_then(|(p, s)| s.pass(p.drives()));
@@ -2047,7 +2054,7 @@ impl Renderer {
                         .for_each(|m| hash_matrix(m, &mut casting));
                 }
             }
-            let variant = (samples, double_sided, blend);
+            let variant = (samples, state);
             let push = DrawPush {
                 frame: frame_i,
                 instances: inst_i,
@@ -2068,7 +2075,7 @@ impl Renderer {
                     push,
                     vertices: mesh.count,
                     shape: shape.clone(),
-                    double_sided,
+                    cull: state.cull,
                 });
             }
             if let (Some(mesh_row), Some((_, info))) = (meshlet_row, mesh.meshlets) {
@@ -2083,15 +2090,18 @@ impl Renderer {
                 )?;
                 // A cut-out casts through the M1 cut-out pipeline: the meshlet shadow pipelines
                 // draw whole meshlets (M10 10.3). Blended draws never take the meshlet path.
-                debug_assert_ne!(kind, CasterKind::Translucent, "a blended meshlet-path draw");
-                let whole = casts && kind == CasterKind::Opaque;
+                debug_assert!(
+                    state.prepass(),
+                    "a blended or depth-stated meshlet-path draw"
+                );
+                let whole = casts && kind == Some(CasterKind::Opaque);
                 path_draws.push(crate::meshlet::PathDraw {
                     instance,
                     mesh_row,
                     info,
                     forward: Some((pipeline, material_index)),
                     casts: whole,
-                    double_sided,
+                    double_sided: state.cull != concordia_rhi::CullMode::Back,
                 });
                 if whole && local_on {
                     // Local maps draw meshlet-path casters whole (4.7c, C8).
@@ -2101,7 +2111,7 @@ impl Renderer {
                     ));
                     append_caster(&mut local_casters, caster_draw(instance, &mesh));
                 }
-                if casts && !whole {
+                if let Some(kind) = kind.filter(|_| casts && !whole) {
                     if vsm_on {
                         caster_spheres.push((
                             crate::vsm::world_sphere(placed.bounds, &placed.world),
@@ -2113,7 +2123,7 @@ impl Renderer {
                 }
                 continue;
             }
-            if casts {
+            if let Some(kind) = kind.filter(|_| casts) {
                 if vsm_on {
                     caster_spheres.push((
                         crate::vsm::world_sphere(placed.bounds, &placed.world),
@@ -2129,21 +2139,24 @@ impl Renderer {
             if vsm_on {
                 // Opaque draws into the prepass; blended ones into their own depth, so VSM marks
                 // pages where translucent surfaces stand too (M9 9.8a1). Masked draws keep their
-                // holes, with a shader graph the graph's (ADR-0386).
+                // holes, with a shader graph the graph's (ADR-0386). Opaque draws with their own
+                // depth state (untested or unwritten, M21 21.12) stay out of the prepass.
                 let mut depth = match kind {
-                    CasterKind::Cutout => {
+                    Some(CasterKind::Cutout) => {
                         let graph = caster_shader
                             .as_ref()
                             .map(|s| self.pipelines.mask_pass(device, MaskPass::Cutout, s))
                             .transpose()?;
-                        shadow_caster(instance, &mesh, material_index, (kind, graph))
+                        let cutout = (CasterKind::Cutout, graph);
+                        shadow_caster(instance, &mesh, material_index, cutout)
                     }
-                    CasterKind::Opaque | CasterKind::Translucent => caster_draw(instance, &mesh),
+                    _ => caster_draw(instance, &mesh),
                 };
                 depth.push.cascade = crate::meshlet_pass::CAMERA_DEPTH_VIEW;
-                match blend {
-                    false => append_caster(&mut prepass_draws, depth),
-                    true => append_caster(&mut translucent_depth_draws, depth),
+                if state.blended() {
+                    append_caster(&mut translucent_depth_draws, depth);
+                } else if state.prepass() {
+                    append_caster(&mut prepass_draws, depth);
                 }
             }
             let pipeline = self.pipelines.for_view(
@@ -2173,7 +2186,7 @@ impl Renderer {
                         instances: 1,
                         batch,
                         first: instance,
-                        blend,
+                        blend: state.blended(),
                         command: None,
                     }
                 }),
@@ -3134,8 +3147,7 @@ impl Renderer {
             .map(|(item, d)| DrawOrder {
                 item,
                 material: indices[&d.material],
-                double_sided: materials[&d.material].double_sided,
-                blend: materials[&d.material].alpha_mode == AlphaMode::Blend,
+                state: SurfaceState::of(&materials[&d.material]),
                 caster: CasterKind::of(materials[&d.material].alpha_mode),
                 visible: {
                     let (lo, hi) = placements[item].bounds;
@@ -3150,13 +3162,18 @@ impl Renderer {
             view.transform_point3(placed.world.transform_point3((lo + hi) / 2.0))
                 .z
         };
-        order.sort_by(|a, b| match (a.blend, b.blend) {
-            // Opaque: grouped by pipeline, material and mesh (so repeats instance), culled last
-            // (so the visible ones stay one run), then entity.
+        order.sort_by(|a, b| match (a.state.blended(), b.state.blended()) {
+            // Opaque: those with their own depth state last (untested ones draw over the rest,
+            // unwritten ones aren't painted over by what is behind them), grouped by pipeline,
+            // material and mesh (so repeats instance), culled last (so the visible ones stay one
+            // run), then entity.
             (false, false) => {
                 let key = |d: &DrawOrder| {
                     (
-                        d.double_sided,
+                        !d.state.prepass(),
+                        // Back-face culled first, as before the cull mode joined the key.
+                        d.state.cull != concordia_rhi::CullMode::Back,
+                        d.state,
                         d.material,
                         &world.draws[d.item].mesh,
                         !d.visible,
@@ -3289,7 +3306,7 @@ impl Renderer {
             draws.push(capture::CaptureDraw {
                 pipeline: self.pipelines.card_capture(
                     device,
-                    source.double_sided,
+                    source.cull,
                     source.shape.as_ref(),
                 )?,
                 push: push.bytes(),
@@ -3512,7 +3529,8 @@ impl Renderer {
             let mesh = &self.assets.meshes[reference];
             let skinned = placements[d.item].pose.is_some() || mesh.joint_count > 0;
             let info = mesh.meshlets.map(|(_, info)| info);
-            if !crate::meshlet::takes_path(self.meshlets, info, skinned, d.blend) {
+            // The meshlet path draws opaque, prepassed surfaces only.
+            if !crate::meshlet::takes_path(self.meshlets, info, skinned, !d.state.prepass()) {
                 continue;
             }
             let next = rows.len() as u32;

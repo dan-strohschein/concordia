@@ -37,7 +37,7 @@ const carPaint = (): MaterialJson => ({
   },
   root: "coated",
   alpha_mode: "Opaque",
-  double_sided: false,
+  cull: "Back",
   unlit: false,
 });
 

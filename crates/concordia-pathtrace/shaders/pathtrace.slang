@@ -20,6 +20,7 @@ static const uint OP_VERTICAL = 1;
 static const uint OP_HORIZONTAL = 2;
 static const uint OP_COVERAGE = 3;
 static const uint FLAG_BLEND = 4;
+static const uint FLAG_PREMUL = 8;
 static const uint CLOSURE_ROWS = 10;
 // Rows per instance in `shading`: the normal matrix (3), [mesh, material], object → world (3).
 static const uint SHADING_ROWS = 7;
@@ -350,7 +351,8 @@ Closure load_slab(Ctx c, uint mat, uint4* rows, uint k, Point p) {
 Entry run_program(Ctx c, uint mat, Point p, uint mode, float3 n, float3 v, float3 l) {
     uint4* rows = c.mrows + c.mtab[mat * MTAB_ROWS].x;
     uint ops = rows[0].y;
-    bool blend = (rows[0].z & FLAG_BLEND) != 0;
+    // Coverage scales the shading of blended and additive materials, not premultiplied ones.
+    bool blend = (rows[0].z & FLAG_BLEND) != 0 && (rows[0].z & FLAG_PREMUL) == 0;
     Tables tables;
     tables.rows = c.tables_index;
     Entry stack[MAX_STACK];
@@ -614,6 +616,7 @@ float3 shadow_through(Ctx c, Hit h, float3 view) {
     if (mode == 0) return float3(0.0);
     Entry e = shown(c, mat, point_at(c, h.inst, h.prim, h.u, h.w, view));
     if (mode == 1) return float3(e.alpha < asfloat(c.mtab[mat * MTAB_ROWS + 1].x) ? 1.0 : 0.0);
+    if (mode == 3) return float3(1.0); // additive: casts nothing
     return blended_transmittance(e.color, e.alpha);
 }
 
@@ -837,21 +840,28 @@ float3 walk(Ctx c, Ray ray, float3 beta, uint bounce, bool camera, inout Rng rng
         uint4 m0 = c.mtab[s.mat * MTAB_ROWS];
         Entry sh = shown(c, s.mat, s.pt);
         // `cpu.rs` `meet`: a blended surface met with probability alpha weighs 1 / alpha (its
-        // shading is premultiplied), so on average it shows alpha x the surface.
+        // shading is premultiplied), so on average it shows alpha x the surface; additive and
+        // premultiplied ones split evenly, passing with 1 or 1 - alpha of what is behind.
         bool through = false;
         float weight = 1.0;
+        float through_weight = 1.0;
         if (m0.z == 1) through = sh.alpha < asfloat(c.mtab[s.mat * MTAB_ROWS + 1].x);
         else if (m0.z == 2) {
             float u = next(rng);
             through = u >= sh.alpha;
             if (!through) weight = 1.0 / sh.alpha;
+        } else if (m0.z >= 3) {
+            through = next(rng) >= 0.5;
+            weight = 2.0;
+            through_weight = 2.0 * (m0.z == 3 ? 1.0 : 1.0 - sh.alpha);
         }
         if (through && passes < MAX_PASSES) {
             passes++;
+            beta *= through_weight;
             ray.o = s.p + ray.d * offset_of(s.p);
             continue;
         }
-        beta *= weight;
+        if (!through) beta *= weight;
         passes = 0;
         float3 emission = sh.emissive;
         if (m0.w != 0) {

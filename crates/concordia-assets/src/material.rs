@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
-use crate::data::AlphaMode;
+use crate::data::{AlphaMode, DepthWrite, FaceCull};
 use crate::material_m1::M1Material;
 use crate::reference::AssetRef;
 use concordia_material_graph::{ShaderError, ShaderGraph, ShaderProgram};
@@ -19,10 +19,14 @@ pub struct Material {
     pub nodes: BTreeMap<String, MaterialNode>,
     /// The node whose result is the surface.
     pub root: String,
-    /// Alpha handling.
+    /// Alpha handling: the blend mode.
     pub alpha_mode: AlphaMode,
-    /// Render both faces.
-    pub double_sided: bool,
+    /// Which faces are culled (`Disabled` draws both; replaces `double_sided`, still read).
+    pub cull: FaceCull,
+    /// Test depth against what is drawn before (off: drawn over it).
+    pub depth_test: bool,
+    /// Whether it writes depth (`Auto`: as its alpha mode does).
+    pub depth_write: DepthWrite,
     /// Ignore lighting: the root's base color plus emission.
     pub unlit: bool,
     /// Per-pixel expression nodes driving node inputs (ADR-0386); left out of the text when absent.
@@ -350,6 +354,9 @@ pub enum MaterialError {
         /// Highest allowed.
         max: f32,
     },
+    /// A mask cutoff outside 0..=1 or not finite.
+    #[error("alpha_mode.cutoff: {0} is outside 0..=1")]
+    Cutoff(f32),
     /// The text is not a material.
     #[error("material text: {0}")]
     Parse(String),
@@ -375,6 +382,7 @@ impl MaterialError {
     pub fn field(&self) -> Option<&str> {
         match self {
             Self::OutOfRange { field, .. } => Some(field),
+            Self::Cutoff(_) => Some("alpha_mode.cutoff"),
             Self::Shader { first, .. } => first.drive.as_deref(),
             _ => None,
         }
@@ -389,7 +397,7 @@ impl MaterialError {
             Self::Cycle { path } => path.first().map(String::as_str),
             Self::OutOfRange { field, .. } => field.split('.').next(),
             Self::Shader { first, .. } => first.node.as_deref(),
-            Self::MissingRoot { .. } | Self::Parse(_) => None,
+            Self::MissingRoot { .. } | Self::Cutoff(_) | Self::Parse(_) => None,
         }
     }
 }
@@ -400,7 +408,9 @@ impl Default for Material {
             nodes: BTreeMap::from([(SURFACE.to_owned(), MaterialNode::Slab(Slab::default()))]),
             root: SURFACE.to_owned(),
             alpha_mode: AlphaMode::Opaque,
-            double_sided: false,
+            cull: FaceCull::Back,
+            depth_test: true,
+            depth_write: DepthWrite::Auto,
             unlit: false,
             shader: None,
         }
@@ -509,7 +519,27 @@ impl Material {
         self.nodes
             .iter()
             .try_for_each(|(name, node)| node.check_ranges(name))?;
+        self.check_cutoff()?;
         self.shader_program().map(|_| ())
+    }
+
+    /// A mask's cutoff must be in 0..=1.
+    fn check_cutoff(&self) -> Result<(), MaterialError> {
+        match self.alpha_mode {
+            AlphaMode::Mask { cutoff } if !(0.0..=1.0).contains(&cutoff) => {
+                Err(MaterialError::Cutoff(cutoff))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Whether it writes depth, `Auto` resolved by the alpha mode.
+    pub fn writes_depth(&self) -> bool {
+        match self.depth_write {
+            DepthWrite::Auto => !self.alpha_mode.is_translucent(),
+            DepthWrite::On => true,
+            DepthWrite::Off => false,
+        }
     }
 
     /// The inputs a shader graph may drive, as `<node>.<field>`, with their widths.
@@ -805,22 +835,70 @@ pub fn read_material(text: &str) -> Result<Material, MaterialError> {
 
 /// [`read_material`], also saying which format the text was in.
 pub fn read_material_with_format(text: &str) -> Result<(Material, MaterialFormat), MaterialError> {
-    let read = match concordia_scene::read_document::<Material>(text) {
+    let read = match read_layered(text) {
         Ok(material) => (material, MaterialFormat::Layered),
         Err(layered) => match concordia_scene::read_document::<M1Material>(text) {
             Ok(m1) => (m1.migrate(), MaterialFormat::M1),
-            Err(_) => return Err(MaterialError::Parse(layered.to_string())),
+            Err(_) => return Err(layered),
         },
     };
     read.0.validate()?;
     Ok(read)
 }
 
-/// Writes a material as canonical `.material.ron` text (default UV settings and an absent shader
-/// graph are left out).
+/// Layered text; text spelling the cull as `double_sided` (before M21 21.12) is migrated.
+fn read_layered(text: &str) -> Result<Material, MaterialError> {
+    let parse = |e: String| MaterialError::Parse(e);
+    let error = match concordia_scene::read_document::<Material>(text) {
+        Ok(material) => return Ok(material),
+        Err(e) => parse(e.to_string()),
+    };
+    let Ok(mut json) = concordia_scene::document_json::<Material>(text) else {
+        return Err(error);
+    };
+    match migrate_double_sided(&mut json) {
+        Ok(false) => Err(error),
+        Ok(true) => {
+            let info = <Material as concordia_reflect::Reflect>::type_info();
+            concordia_reflect::validate_json(&json, info)
+                .map_err(|e| parse(format!("Material: {e}")))?;
+            serde_json::from_value(json).map_err(|e| parse(format!("Material: {e}")))
+        }
+        Err(e) => Err(e),
+    }
+}
+
+/// Rewrites a `double_sided` flag as `cull`; whether there was one. Both at once are refused.
+fn migrate_double_sided(json: &mut serde_json::Value) -> Result<bool, MaterialError> {
+    let Some(fields) = json.as_object_mut() else {
+        return Ok(false);
+    };
+    let Some(flag) = fields.remove("double_sided") else {
+        return Ok(false);
+    };
+    if fields.contains_key("cull") {
+        return Err(MaterialError::Parse(
+            "both double_sided and cull are given; double_sided is the old spelling of cull: \
+             Disabled, so keep only cull"
+                .to_owned(),
+        ));
+    }
+    let Some(both) = flag.as_bool() else {
+        return Err(MaterialError::Parse(format!(
+            "double_sided: expected true or false, got {flag}"
+        )));
+    };
+    let cull = serde_json::to_value(FaceCull::from_double_sided(both))
+        .map_err(|e| MaterialError::Parse(e.to_string()))?;
+    fields.insert("cull".to_owned(), cull);
+    Ok(true)
+}
+
+/// Writes a material as canonical `.material.ron` text (default UV settings, an absent shader
+/// graph and default render state are left out).
 pub fn write_material(material: &Material) -> Result<String, MaterialError> {
     material.validate()?;
-    concordia_scene::write_document_with(material, omit_uv_defaults)
+    concordia_scene::write_document_with(material, omit_defaults)
         .map_err(|e| MaterialError::Parse(e.to_string()))
 }
 
@@ -834,13 +912,14 @@ const UV_FIELDS: [&str; 6] = [
     "mix_uv",
 ];
 
-/// Removes default UV settings and an absent shader graph from a material's JSON, so files written
-/// before them don't change.
-fn omit_uv_defaults(json: &mut serde_json::Value) {
-    if let Some(fields) = json.as_object_mut()
-        && fields.get("shader").is_some_and(serde_json::Value::is_null)
-    {
-        fields.remove("shader");
+/// Removes default UV settings, an absent shader graph and default render state from a material's
+/// JSON, so files written before them don't change.
+fn omit_defaults(json: &mut serde_json::Value) {
+    if let Some(fields) = json.as_object_mut() {
+        if fields.get("shader").is_some_and(serde_json::Value::is_null) {
+            fields.remove("shader");
+        }
+        omit_state_defaults(fields);
     }
     let Some(nodes) = json.get_mut("nodes").and_then(|n| n.as_object_mut()) else {
         return;
@@ -854,6 +933,22 @@ fn omit_uv_defaults(json: &mut serde_json::Value) {
             .filter_map(serde_json::Value::as_object_mut)
         {
             omit_node_defaults(fields);
+        }
+    }
+}
+
+/// Drops the render state at its defaults (back faces culled, depth tested and written as the
+/// alpha mode says), so text written before it is unchanged but for `double_sided`.
+fn omit_state_defaults(fields: &mut serde_json::Map<String, serde_json::Value>) {
+    let defaults = Material::default();
+    let state = [
+        ("cull", serde_json::to_value(defaults.cull)),
+        ("depth_test", serde_json::to_value(defaults.depth_test)),
+        ("depth_write", serde_json::to_value(defaults.depth_write)),
+    ];
+    for (name, default) in state {
+        if default.is_ok_and(|d| fields.get(name) == Some(&d)) {
+            fields.remove(name);
         }
     }
 }

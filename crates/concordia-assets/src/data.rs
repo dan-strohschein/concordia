@@ -181,7 +181,8 @@ impl MeshData {
     }
 }
 
-/// How alpha is used.
+/// How alpha is used: the blend mode (Unreal's Opaque, Masked, Translucent, Additive and
+/// AlphaComposite).
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect)]
 pub enum AlphaMode {
     /// Fully opaque.
@@ -190,10 +191,92 @@ pub enum AlphaMode {
     /// Alpha-tested at a cutoff.
     Mask {
         /// Cutoff (glTF default 0.5).
+        #[reflect(range(min = 0.0, max = 1.0))]
         cutoff: f32,
     },
     /// Alpha-blended (sorted back to front).
     Blend,
+    /// Added to what is behind, scaled by alpha (sorted with `Blend`; casts no shadow).
+    Additive,
+    /// Premultiplied-alpha over: the colour is added as it is, alpha dims what is behind.
+    Premultiplied,
+}
+
+impl AlphaMode {
+    /// Drawn after the opaque surfaces, back to front, blended over them.
+    pub fn is_translucent(self) -> bool {
+        matches!(self, Self::Blend | Self::Additive | Self::Premultiplied)
+    }
+
+    /// Whether shading is scaled by alpha before blending (premultiplied by the program).
+    pub fn scales_by_alpha(self) -> bool {
+        matches!(self, Self::Blend | Self::Additive)
+    }
+
+    /// Whether it casts shadows (additive surfaces add light and block none).
+    pub fn casts_shadow(self) -> bool {
+        self != Self::Additive
+    }
+}
+
+/// Which faces of a material are culled.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    Default,
+    Serialize,
+    Deserialize,
+    Reflect,
+)]
+pub enum FaceCull {
+    /// Back faces (counter-clockwise is front).
+    #[default]
+    Back,
+    /// Front faces.
+    Front,
+    /// None: both faces are drawn.
+    Disabled,
+}
+
+impl FaceCull {
+    /// M1 and glTF's `double_sided`: both faces, else back faces culled.
+    pub fn from_double_sided(double_sided: bool) -> Self {
+        match double_sided {
+            true => Self::Disabled,
+            false => Self::Back,
+        }
+    }
+}
+
+/// Whether a material writes depth.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    Default,
+    Serialize,
+    Deserialize,
+    Reflect,
+)]
+pub enum DepthWrite {
+    /// By the alpha mode: opaque and masked surfaces write, translucent ones don't.
+    #[default]
+    Auto,
+    /// Always.
+    On,
+    /// Never.
+    Off,
 }
 
 /// Draws an imported or built-in mesh with a material (read by the renderer).

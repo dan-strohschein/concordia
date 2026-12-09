@@ -19,6 +19,8 @@ static const uint NO_TEXTURE = 0xffffffff;
 static const uint FLAG_UNLIT = 1;
 static const uint FLAG_MASK = 2;
 static const uint FLAG_BLEND = 4;
+static const uint FLAG_PREMUL = 8;
+static const uint FLAG_ADDITIVE = 16;
 static const uint OP_SLAB = 0;
 static const uint OP_VERTICAL = 1;
 static const uint OP_HORIZONTAL = 2;
@@ -1863,6 +1865,14 @@ float4 finish(bool blend, float3 color, float alpha) {
     return blend ? float4(color, alpha) : float4(color, 1.0);
 }
 
+// How much of the fog's own light a surface of `alpha` adds over what is behind (M21 21.12): all
+// of it when opaque, `alpha` when blended or premultiplied, none when additive (what is behind
+// already carries it).
+float fog_coverage(uint flags, float alpha) {
+    if ((flags & FLAG_BLEND) == 0) { return 1.0; }
+    return (flags & FLAG_ADDITIVE) != 0 ? 0.0 : alpha;
+}
+
 // The forward fragment shader's color (`fs` adds the motion).
 float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     Frame* frame = (Frame*)g_buffers.ptr[push.frame];
@@ -1872,6 +1882,8 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     uint count = min(rows[0].x, MAX_CLOSURES);
     uint flags = rows[0].z;
     bool blend = (flags & FLAG_BLEND) != 0;
+    // Coverage scales the shading (premultiplying it), unless the colour arrives premultiplied.
+    bool cover = blend && (flags & FLAG_PREMUL) == 0;
     float3 v = normalize(frame.eye.xyz - i.world);
     // The mask test comes first, from alphas alone: discarding after the closures are written to
     // `g_closures` miscompiles on Metal (every masked fragment is dropped).
@@ -1916,11 +1928,11 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
 #else
         float coverage = program_alpha(rows, g_at);
 #endif
-        return finish(blend, fogged(frame, i.position, i.world, float3(0.0), blend ? coverage : 1.0), coverage);
+        return finish(blend, fogged(frame, i.position, i.world, float3(0.0), fog_coverage(flags, coverage)), coverage);
     }
     if (mode == 1 || (flags & FLAG_UNLIT) != 0) {
-        Entry surface = run(frame, rows, EVAL_ALBEDO, v, v, g_at, 0, blend);
-        float3 shown = fogged(frame, i.position, i.world, surface.color + surface.emissive, blend ? surface.alpha : 1.0);
+        Entry surface = run(frame, rows, EVAL_ALBEDO, v, v, g_at, 0, cover);
+        float3 shown = fogged(frame, i.position, i.world, surface.color + surface.emissive, fog_coverage(flags, surface.alpha));
         return finish(blend, shown, surface.alpha);
     }
     if (mode == 3) { return float4(c0.n * 0.5 + 0.5, 1.0); }
@@ -1950,7 +1962,7 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     // What the sun's transmittance layers let through (1 without them).
     float3 sun_layers = float3(1.0);
     if (any(frame.light_radiance.rgb > 0.0)) {
-        float3 sun = single ? lit_single(frame, c0, v, to_sun, blend) : run(frame, rows, EVAL_LIGHT, v, to_sun, g_at, 0, blend).color;
+        float3 sun = single ? lit_single(frame, c0, v, to_sun, cover) : run(frame, rows, EVAL_LIGHT, v, to_sun, g_at, 0, cover).color;
         float shadow = frame.vsm.x != 0 ? vsm_sun_shadow(frame, i.world, geometric, to_sun, i.position.xy) : sun_shadow(frame, i.world, geometric, to_sun);
         if (mode == MODE_SHADOW_MASK) { return float4(float3(shadow), 1.0); }
         lit = sun * frame.light_radiance.rgb * shadow;
@@ -1959,7 +1971,7 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     } else if (mode == MODE_SHADOW_MASK) {
         return float4(1.0, 1.0, 1.0, 1.0);
     }
-    lit += single ? punctual_single(frame, i.position, i.world, geometric, c0, v, blend) : punctual(frame, i.position, i.world, geometric, rows, v, g_at, blend);
+    lit += single ? punctual_single(frame, i.position, i.world, geometric, c0, v, cover) : punctual(frame, i.position, i.world, geometric, rows, v, g_at, cover);
     if (frame.gi.x != 0) {
         g_gi_irradiance = gi_irradiance(gi_volume(frame.gi.x - 1), i.world, geometric, v) * asfloat(frame.debug.y);
     }
@@ -1976,10 +1988,10 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
         load_reflections(frame, i.position.xy, distance(frame.eye.xyz, i.world), has(c0, FEATURE_HAZE), second_hazy);
     }
     if (mode == MODE_SCREEN_GATHER) { return float4(g_gi_irradiance / 3.14159265, 1.0); }
-    Entry ambient_light = single ? covered(slab_entry(frame, c0, 0, EVAL_AMBIENT, v, v, 0, false), blend)
-                                 : run(frame, rows, EVAL_AMBIENT, v, v, g_at, 0, blend);
+    Entry ambient_light = single ? covered(slab_entry(frame, c0, 0, EVAL_AMBIENT, v, v, 0, false), cover)
+                                 : run(frame, rows, EVAL_AMBIENT, v, v, g_at, 0, cover);
     if (mode == MODE_GI_ONLY) {
-        float3 shown = fogged(frame, i.position, i.world, ambient_light.color, blend ? ambient_light.alpha : 1.0);
+        float3 shown = fogged(frame, i.position, i.world, ambient_light.color, fog_coverage(flags, ambient_light.alpha));
         return finish(blend, shown, ambient_light.alpha);
     }
     lit += ambient_light.color;
@@ -2003,7 +2015,7 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
         float shade = dot(lit, float3(0.2126, 0.7152, 0.0722));
         return float4(lerp(float3(shade), cluster_heat(frame, i.position, i.world), 0.7), 1.0);
     }
-    return finish(blend, fogged(frame, i.position, i.world, lit + emissive, blend ? alpha : 1.0), alpha);
+    return finish(blend, fogged(frame, i.position, i.world, lit + emissive, fog_coverage(flags, alpha)), alpha);
 }
 
 // The editor's ground grid (ADR-0047): a quad on y = 0 under the eye, depth-tested against the

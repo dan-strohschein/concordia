@@ -10,6 +10,7 @@ use concordia_interchange::{
     IxTextureRef, IxTriplanar, IxUvTransform, ReportCategory, ReportEntry, Severity, SourceRef,
 };
 
+use super::render_mode;
 use super::scene::entry;
 use super::value::{file_asset, file_id, number, srgb_to_linear};
 use super::view::{MapContext, Resolved, ResourceView};
@@ -69,8 +70,12 @@ impl Materials {
             Some(Resolved::Internal { file, resource }) => format!("{file}::{}", resource.id),
             None => "no shader".to_owned(),
         };
+        let code = view
+            .resource("shader", ctx)
+            .and_then(|r| shader_code(&r, ctx));
         let mut m = Reader::new(self, view, ctx);
-        let (nearest, guessed, unguessed) = m.nearest();
+        let (mut nearest, guessed, unguessed) = m.nearest();
+        m.shader_render_modes(code.as_deref(), &mut nearest);
         let reason = format!(
             "custom shader {shader}: the stand-in is guessed from its uniforms ({}); not guessed: \
              {}",
@@ -118,6 +123,20 @@ impl Materials {
             );
         }
         Ok(id)
+    }
+}
+
+/// A shader's code: a `Shader` resource's `code`, or a `.gdshader` file's text.
+fn shader_code(shader: &Resolved<'_>, ctx: &MapContext<'_>) -> Option<String> {
+    if let Some(view) = ctx.load(shader) {
+        return match view.get("code") {
+            Some(GodotVariant::String(code)) => Some(code.clone()),
+            _ => None,
+        };
+    }
+    match shader {
+        Resolved::External { path, .. } => std::fs::read_to_string(path.to_fs(ctx.root)).ok(),
+        Resolved::Internal { .. } => None,
     }
 }
 
@@ -429,19 +448,7 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
             }
         };
         self.read.insert("alpha_hash_scale");
-        pbr.double_sided = match self.int("cull_mode") {
-            0 => false,
-            2 => true,
-            _ => {
-                self.report(
-                    Severity::Approximated,
-                    "cull_mode",
-                    "cull_mode",
-                    "front-face culling draws both faces".to_owned(),
-                );
-                true
-            }
-        };
+        self.render_state(pbr);
         let shading = self.get("shading_mode").map_or(1, |v| match v {
             GodotVariant::Int(i) => *i,
             _ => 1,
@@ -462,6 +469,52 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
             });
         }
         self.read.extend(["clearcoat", "clearcoat_roughness"]);
+    }
+
+    /// Blend mode, culling and depth (`blend_mode`, `cull_mode`, `depth_draw_mode`,
+    /// `no_depth_test`), mapped as their shader render modes are.
+    fn render_state(&mut self, pbr: &mut IxPbr) {
+        let modes = [
+            (
+                "blend_mode",
+                render_mode::blend_mode(self.int("blend_mode")),
+            ),
+            ("cull_mode", render_mode::cull_mode(self.int("cull_mode"))),
+            (
+                "depth_draw_mode",
+                render_mode::depth_draw_mode(self.int("depth_draw_mode")),
+            ),
+            (
+                "no_depth_test",
+                self.flag("no_depth_test").then_some("depth_test_disabled"),
+            ),
+        ];
+        for (property, mode) in modes {
+            if let Some(mode) = mode {
+                self.render_mode(property, mode, pbr);
+            }
+        }
+    }
+
+    /// Applies one render mode, reporting a blend the engine lacks against `property`.
+    fn render_mode(&mut self, property: &str, mode: &str, pbr: &mut IxPbr) {
+        if render_mode::apply(mode, pbr) == render_mode::Applied::Unsupported {
+            self.report(
+                Severity::Approximated,
+                property,
+                "blend_mode",
+                format!(
+                    "{mode} has no engine blend mode; the surface blends as its transparency says"
+                ),
+            );
+        }
+    }
+
+    /// A shader's render modes that set the stand-in's blend, cull, depth and shading.
+    fn shader_render_modes(&mut self, code: Option<&str>, pbr: &mut IxPbr) {
+        for mode in code.map(render_mode::render_modes).unwrap_or_default() {
+            self.render_mode("shader", &mode, pbr);
+        }
     }
 
     fn triplanar(&mut self, pbr: &mut IxPbr) {

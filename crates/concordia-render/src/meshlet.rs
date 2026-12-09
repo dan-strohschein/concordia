@@ -46,14 +46,14 @@ pub(crate) fn spheres(blob: &[u8]) -> Vec<(Vec3, f32)> {
 }
 
 /// Whether a draw takes the meshlet path: the path is on, the mesh has meshlets, and the draw is
-/// neither skinned nor blended (those stay on the M1 path).
+/// neither skinned nor `m1_only` (blended or with its own depth state: those stay on the M1 path).
 pub(crate) fn takes_path(
     enabled: bool,
     meshlets: Option<MeshletInfo>,
     skinned: bool,
-    blend: bool,
+    m1_only: bool,
 ) -> bool {
-    enabled && !skinned && !blend && meshlets.is_some_and(|m| m.meshlets > 0)
+    enabled && !skinned && !m1_only && meshlets.is_some_and(|m| m.meshlets > 0)
 }
 
 /// How meshlet buckets reach the rasterizer this frame (ADR-0100).
