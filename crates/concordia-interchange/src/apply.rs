@@ -10,7 +10,7 @@
 use std::path::{Path, PathBuf};
 
 use concordia_api::{ApiError, ApiErrorKind, CallCtx, Engine};
-use concordia_assets::{AssetDb, Sidecar};
+use concordia_assets::{AssetDb, Sidecar, companion_path};
 use concordia_command::{Documents, EditOp, ProjectDocuments, bytes_hash};
 
 use crate::lower::{ImportPlan, PlannedAsset, PlannedContent, PlannedFile};
@@ -36,7 +36,7 @@ pub fn plan_ops(engine: &mut Engine, plan: &ImportPlan) -> Result<Vec<EditOp>, A
         for file in &plan.files {
             let bytes = content(file)?;
             if let Some(asset) = &file.asset {
-                let sidecar = staged_sidecar(engine, &root, file, asset, &bytes)?;
+                let sidecar = staged_sidecar(engine, &root, plan, file, asset, &bytes)?;
                 let path = format!("{}{}", file.path, Sidecar::SUFFIX);
                 ops.extend(text_op(&docs, &path, sidecar)?);
             }
@@ -80,10 +80,11 @@ fn content(file: &PlannedFile) -> Result<Vec<u8>, ApiError> {
     }
 }
 
-/// The sidecar text for `file`, from importing a staged copy.
+/// The sidecar text for `file`, from importing a staged copy (its planned companions beside it).
 fn staged_sidecar(
     engine: &mut Engine,
     root: &Path,
+    plan: &ImportPlan,
     file: &PlannedFile,
     asset: &PlannedAsset,
     bytes: &[u8],
@@ -104,12 +105,36 @@ fn staged_sidecar(
     let io = |e: std::io::Error| io_error(&abs, e);
     std::fs::create_dir_all(abs.parent().unwrap_or(root)).map_err(io)?;
     std::fs::write(&abs, bytes).map_err(io)?;
+    stage_companions(db, root, plan, file, bytes)?;
     sidecar
         .write(&Sidecar::path_for(&abs))
         .map_err(|e| invalid(e.to_string()))?;
     db.import(&staged)
         .map_err(|e| invalid(format!("importing {} failed: {e}", file.path)))?;
     std::fs::read_to_string(Sidecar::path_for(&abs)).map_err(|e| io_error(&abs, e))
+}
+
+/// Stages the planned companions `file`'s importer names in its `bytes` beside its staged copy
+/// (one that isn't planned is left for the import to report).
+fn stage_companions(
+    db: &AssetDb,
+    root: &Path,
+    plan: &ImportPlan,
+    file: &PlannedFile,
+    bytes: &[u8],
+) -> Result<(), ApiError> {
+    let path = Path::new(&file.path);
+    for name in db.companions(path, bytes) {
+        let target = companion_path(path, &name).map_err(|e| invalid(e.to_string()))?;
+        let Some(companion) = plan.files.iter().find(|f| Path::new(&f.path) == target) else {
+            continue;
+        };
+        let abs = root.join(STAGING).join(&target);
+        let io = |e: std::io::Error| io_error(&abs, e);
+        std::fs::create_dir_all(abs.parent().unwrap_or(root)).map_err(io)?;
+        std::fs::write(&abs, content(companion)?).map_err(io)?;
+    }
+    Ok(())
 }
 
 /// `planned` over the importer's `defaults`: each planned key replaces its default; a planned

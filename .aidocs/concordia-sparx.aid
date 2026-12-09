@@ -6,7 +6,6 @@
 @purpose Sparx particle effects without the GPU: the `.vfx.ron` effect format and its validation
 @depends [concordia-assets, concordia-core, concordia-reflect, concordia-scene, concordia-sparx/codegen, concordia-sparx/interface, concordia-sparx/reference]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -942,7 +941,7 @@
 ---
 
 @fn VfxModuleImporter.companions
-@sig (self, path: Path) -> [str]
+@sig (self, path: Path, _bytes: bytes) -> [str]
 @calls [module_name]
 @trait_impl Importer
 @source_file crates/concordia-sparx/src/module_import.rs

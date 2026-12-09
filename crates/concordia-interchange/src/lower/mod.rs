@@ -223,6 +223,34 @@ impl ImportPlan {
         Ok(())
     }
 
+    /// Adds entries found after lowering to the report and rewrites `import-report.ron`.
+    pub fn add_report_entries(
+        &mut self,
+        entries: impl IntoIterator<Item = crate::report::ReportEntry>,
+    ) -> Result<(), IxError> {
+        let before = self.report.entries.len();
+        self.report.entries.extend(entries);
+        if self.report.entries.len() == before {
+            return Ok(());
+        }
+        self.report.finish();
+        let path = format!("{}/import-report.ron", self.dest);
+        let text = self.report.to_ron()?;
+        match self.files.iter_mut().find(|f| f.path == path) {
+            Some(file) => file.content = PlannedContent::Text(text),
+            None => {
+                self.files.push(PlannedFile {
+                    path,
+                    content: PlannedContent::Text(text),
+                    asset: None,
+                });
+                self.files.sort_by(|a, b| a.path.cmp(&b.path));
+                self.summary.files = self.files.len() as u32;
+            }
+        }
+        Ok(())
+    }
+
     /// Adds `license-report.ron` and `license-report.md` under the destination (M5 5.13).
     pub fn add_license_report(
         &mut self,

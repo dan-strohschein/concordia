@@ -36,7 +36,7 @@
 @type GltfImporter
 @kind struct
 @purpose The glTF importer
-@methods name, version, extensions, default_settings, import, outline_extensions, outline
+@methods name, version, extensions, default_settings, companions, import, outline_extensions, outline
 @implements [Debug, Clone, Copy, Default, Importer, OutlineReader]
 @source_file crates/concordia-import-gltf/src/lib.rs
 @source_line 31
@@ -76,12 +76,21 @@
 
 ---
 
+@fn GltfImporter.companions
+@sig (self, _path: Path, bytes: bytes) -> [str]
+@calls [external_files]
+@trait_impl Importer
+@source_file crates/concordia-import-gltf/src/lib.rs
+@source_line 55
+
+---
+
 @fn GltfImporter.import
 @sig (self, input: ImportInput) -> ImportOutput ! AssetError
 @calls [buffers, Names.of, textures, concordia-import-model.ModelSettings.from_json, materials, meshes, lights_and_cameras, prefab, skins_and_clips, concordia-assets.SubIds.id]
 @trait_impl Importer
 @source_file crates/concordia-import-gltf/src/lib.rs
-@source_line 55
+@source_line 59
 
 ---
 
@@ -285,16 +294,33 @@
 
 ---
 
+@fn external_files
+@purpose The relative files a glTF's buffers and images name (percent-decoded, in order, each once): `data:` URIs, URLs with...
+@sig (bytes: bytes) -> [str]
+@calls [is_file_uri, percent_decode]
+@source_file crates/concordia-import-gltf/src/source.rs
+@source_line 25
+
+---
+
+@fn is_file_uri
+@purpose A URI naming a file relative to the glTF (no scheme, not rooted)
+@sig (uri: str) -> bool
+@source_file crates/concordia-import-gltf/src/source.rs
+@source_line 48
+
+---
+
 @fn uri_bytes
 @purpose Bytes of a `data:` URI or a relative file
 @sig (uri: str, read_relative: dyn fn(str) -> Result[bytes, AssetError]) -> bytes ! str
 @calls [percent_decode]
 @source_file crates/concordia-import-gltf/src/source.rs
-@source_line 23
+@source_line 56
 
 ---
 
 @fn percent_decode
 @sig (uri: str) -> str
 @source_file crates/concordia-import-gltf/src/source.rs
-@source_line 40
+@source_line 73

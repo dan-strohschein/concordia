@@ -11,6 +11,17 @@ pub enum AssetError {
     /// A path is absolute or leaves the project.
     #[error("asset path {0:?} must be relative and inside the project")]
     Path(String),
+    /// A file a source reads beside it is absolute or climbs out of the root.
+    #[error(
+        "{source_path} reads {name:?}, which is not a file inside the project (absolute, or \
+         climbing out of it)"
+    )]
+    Escapes {
+        /// The source reading it.
+        source_path: PathBuf,
+        /// The name as the source gives it.
+        name: String,
+    },
     /// No importer handles the file's extension.
     #[error("no importer for {path} (extension {extension:?}); known: {known}")]
     NoImporter {

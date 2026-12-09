@@ -52,6 +52,10 @@ impl Importer for GltfImporter {
         ModelSettings::defaults()
     }
 
+    fn companions(&self, _path: &std::path::Path, bytes: &[u8]) -> Vec<String> {
+        source::external_files(bytes)
+    }
+
     fn import(&self, input: ImportInput<'_>) -> Result<ImportOutput, AssetError> {
         let fail = |reason: String| AssetError::Import {
             path: input.path.to_path_buf(),

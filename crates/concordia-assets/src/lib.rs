@@ -58,7 +58,9 @@ pub use data::{
 pub use data_doc::{
     DATA_DOC_VERSION, DataDoc, DataDocError, DataObject, DataValue, read_data_doc, write_data_doc,
 };
-pub use db::{AssetDb, AssetInfo, FileChanges, ImportReport, prefab_doc, prefab_doc_with};
+pub use db::{
+    AssetDb, AssetInfo, FileChanges, ImportReport, companion_path, prefab_doc, prefab_doc_with,
+};
 pub use embedding::{
     Deformed, Embedded, Embedding, corners as triangle_corners, triangle_normal, vertex_normals,
 };

@@ -451,9 +451,9 @@ impl AssetDb {
         key: &DdcKey,
         dependencies: &BTreeMap<AssetRef, Artifact>,
     ) -> Result<(BTreeMap<String, AssetId>, Vec<String>), AssetError> {
-        let dir = self.root.join(rel.parent().unwrap_or(Path::new("")));
+        let root = &self.root;
         let read_relative = move |name: &str| -> Result<Vec<u8>, AssetError> {
-            let file = dir.join(relative(Path::new(name))?);
+            let file = root.join(companion_path(rel, name)?);
             std::fs::read(&file).map_err(|e| io(&file, e))
         };
         let mut sub_ids = SubIds::new(sidecar.id, sidecar.sub_assets.clone());
@@ -708,16 +708,15 @@ impl AssetDb {
         bytes: &[u8],
         depth: usize,
     ) -> Result<Vec<u8>, AssetError> {
-        let companions = importer.companions(rel);
+        let companions = importer.companions(rel, bytes);
         let dependencies = importer.dependencies(rel, bytes);
         if companions.is_empty() && dependencies.is_empty() {
             return Ok(bytes.to_vec());
         }
-        let dir = self.root.join(rel.parent().unwrap_or(Path::new("")));
         let mut keyed = (bytes.len() as u64).to_le_bytes().to_vec();
         keyed.extend_from_slice(bytes);
         for name in companions {
-            let file = dir.join(relative(Path::new(&name))?);
+            let file = self.root.join(companion_path(rel, &name)?);
             keyed.extend_from_slice(&(name.len() as u64).to_le_bytes());
             keyed.extend_from_slice(name.as_bytes());
             match std::fs::read(&file) {
@@ -946,17 +945,28 @@ impl AssetDb {
         (relative, reloaded)
     }
 
-    /// A record's files: its source, its sidecar and its companions.
+    /// A record's files: its source, its sidecar and its companions (those that stay inside
+    /// the project).
     fn source_files(&self, record: &Record) -> Vec<PathBuf> {
         let abs = self.root.join(&record.path);
-        let dir = abs.parent().map(Path::to_path_buf).unwrap_or_default();
-        let companions = self
-            .importer_for(&record.path)
-            .map(|i| i.companions(&record.path))
-            .unwrap_or_default();
+        let bytes = std::fs::read(&abs).unwrap_or_default();
+        let companions = self.companions(&record.path, &bytes);
         let mut files = vec![Sidecar::path_for(&abs), abs];
-        files.extend(companions.iter().map(|c| dir.join(c)));
+        files.extend(
+            companions
+                .iter()
+                .filter_map(|c| companion_path(&record.path, c).ok())
+                .map(|c| self.root.join(c)),
+        );
         files
+    }
+
+    /// The files `rel`'s importer reads beside it, as named in its `bytes` and relative to its
+    /// folder ([`Importer::companions`]); none when no importer claims `rel`.
+    pub fn companions(&self, rel: &Path, bytes: &[u8]) -> Vec<String> {
+        self.importer_for(rel)
+            .map(|i| i.companions(rel, bytes))
+            .unwrap_or_default()
     }
 
     /// An imported asset's sub-asset paths and effective import settings (crate-internal).
@@ -992,6 +1002,31 @@ fn asset_id(reference: &AssetRef) -> Option<AssetId> {
     match reference {
         AssetRef::Asset { id, .. } => Some(*id),
         AssetRef::Builtin { .. } => None,
+    }
+}
+
+/// The project-relative path of `name`, a file `source` reads beside it (`..` may climb within
+/// the project); absolute names and names that climb out of the project are refused.
+pub fn companion_path(source: &Path, name: &str) -> Result<PathBuf, AssetError> {
+    let escapes = || AssetError::Escapes {
+        source_path: source.to_path_buf(),
+        name: name.to_owned(),
+    };
+    let source = relative(source)?;
+    let mut out: PathBuf = source.parent().map(Path::to_path_buf).unwrap_or_default();
+    for component in Path::new(name).components() {
+        match component {
+            Component::Normal(part) => out.push(part),
+            Component::CurDir => {}
+            Component::ParentDir if out.pop() => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                return Err(escapes());
+            }
+        }
+    }
+    match out.as_os_str().is_empty() || out == source.parent().unwrap_or(Path::new("")) {
+        true => Err(escapes()),
+        false => Ok(out),
     }
 }
 

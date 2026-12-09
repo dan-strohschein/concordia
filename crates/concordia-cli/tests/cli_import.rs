@@ -479,3 +479,64 @@ fn import_help_names_the_project_formats_and_file_kinds() {
         }
     }
 }
+
+/// `concordia import godot <source>` into `project` under `dest` (M21 regressions).
+fn import_godot(
+    project: &std::path::Path,
+    source: &std::path::Path,
+    dest: &str,
+) -> std::process::Output {
+    run(
+        &[
+            "import",
+            "godot",
+            source.to_str().unwrap(),
+            "--dest",
+            dest,
+            "--project",
+            project.to_str().unwrap(),
+        ],
+        project,
+    )
+}
+
+/// A fixture Godot project under `tests/fixtures/godot/`.
+fn godot_fixture(name: &str) -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures/godot")
+        .join(name)
+}
+
+/// M21 21.1: a text `.gltf` whose buffer (a percent-encoded name) and texture (in `../textures/`)
+/// are separate files imports whole; both are copied beside the model, and re-importing over the
+/// committed files changes nothing.
+#[test]
+fn godot_gltf_with_external_buffer_and_texture_imports() {
+    let project = tempfile::tempdir().unwrap();
+    std::fs::write(project.path().join("concordia.toml"), "[assets]\n").unwrap();
+    let source = godot_fixture("external_gltf");
+    let output = import_godot(project.path(), &source, "imported/ext");
+    assert!(output.status.success(), "{}", stderr(&output));
+    let assets = project.path().join("imported/ext/assets");
+    for file in [
+        "models/tri.gltf",
+        "models/tri.gltf.import.ron",
+        "models/tri+data.bin",
+        "textures/tri.png",
+    ] {
+        assert!(assets.join(file).is_file(), "{file}\n{}", stdout(&output));
+    }
+    assert!(
+        !project.path().join(".concordia/import-staging").exists(),
+        "staging is cleaned up"
+    );
+    let sidecar = std::fs::read_to_string(assets.join("models/tri.gltf.import.ron")).unwrap();
+    assert!(sidecar.contains("texture/tri"), "{sidecar}");
+    let again = import_godot(project.path(), &source, "imported/ext");
+    assert!(again.status.success(), "{}", stderr(&again));
+    assert!(
+        stdout(&again).contains("0 files written"),
+        "{}",
+        stdout(&again)
+    );
+}
