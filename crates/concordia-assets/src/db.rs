@@ -997,12 +997,9 @@ impl AssetDb {
     }
 }
 
-/// The asset a reference names (`None` for built-ins).
+/// The asset a reference names (`None` for built-ins and transient assets).
 fn asset_id(reference: &AssetRef) -> Option<AssetId> {
-    match reference {
-        AssetRef::Asset { id, .. } => Some(*id),
-        AssetRef::Builtin { .. } => None,
-    }
+    reference.id()
 }
 
 /// The project-relative path of `name`, a file `source` reads beside it (`..` may climb within

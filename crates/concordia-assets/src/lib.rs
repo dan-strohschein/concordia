@@ -34,6 +34,7 @@ mod reference;
 pub mod shapes;
 mod sidecar;
 mod source;
+pub mod transient;
 mod unwrap_method;
 mod uv_layout;
 mod uv_provenance;
@@ -99,6 +100,10 @@ pub use primitive::{MAX_PRIMITIVE_VERTICES, PlaneFacing, Primitive, PrimitiveErr
 pub use reference::AssetRef;
 pub use sidecar::{Provenance, Sidecar};
 pub use source::AssetSource;
+pub use transient::{
+    MaterialInstance, MeshRange, TextureRegion, TransientAssets, TransientError, TransientOp,
+    TransientRef, TransientSession,
+};
 pub use unwrap_method::{AssetUnwrap, AssetUnwrapParams, AssetUnwrapResult};
 pub use uv_layout::{
     AssetUvLayout, AssetUvLayoutParams, AssetUvLayoutResult, LAYOUT_COVERED, LAYOUT_PADDING,

@@ -121,6 +121,7 @@ pub(crate) fn apply(
     docs: Docs<'_>,
     op: &EditOp,
 ) -> Result<Vec<EditOp>, ApplyError> {
+    refuse_transient(op)?;
     Ok(match op {
         EditOp::Spawn { id, components } => spawn(world, reg, *id, components)?,
         EditOp::Despawn { id } => despawn(world, *id)?,
@@ -147,6 +148,30 @@ pub(crate) fn apply(
             value,
         } => opaque(world, *id, component, value.clone())?,
     })
+}
+
+/// Refuses a component value naming a transient asset: those live only in a play world (M21
+/// 21.8, ADR-0440), and an edit world is saved.
+fn refuse_transient(op: &EditOp) -> Result<(), EcsError> {
+    let values: Vec<(&str, &Value)> = match op {
+        EditOp::Spawn { components, .. } => {
+            components.iter().map(|(n, v)| (n.as_str(), v)).collect()
+        }
+        EditOp::SetComponent {
+            component, value, ..
+        } => vec![(component.as_str(), value)],
+        _ => Vec::new(),
+    };
+    match values.into_iter().find_map(|(name, value)| {
+        concordia_core::transient::find_transient(value).map(|(at, id)| (name, at, id))
+    }) {
+        Some((name, at, id)) => Err(EcsError::InvalidValue {
+            what: "an edit-world component value",
+            expected: "free of transient assets (they live only in the play world)",
+            value: format!("{name}{at} = {id}"),
+        }),
+        None => Ok(()),
+    }
 }
 
 /// Stores or clears an opaque value (ADR-0142); the inverse puts the previous one back. The

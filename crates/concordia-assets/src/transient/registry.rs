@@ -1,0 +1,462 @@
+//! `TransientAssets`: the assets one play session made at run time, by transient id, with a
+//! generation per change so readers (the renderer) re-send only what changed.
+
+use std::collections::{BTreeMap, VecDeque};
+use std::num::NonZeroU64;
+use std::sync::Arc;
+
+use concordia_command::{Actor, PlayStamp};
+use concordia_core::transient::{TransientId, TransientKind};
+use concordia_reflect::Reflect;
+use serde::{Deserialize, Serialize};
+
+use super::mesh::{MeshChanges, MeshRange, checked_mesh};
+use super::texture::{TextureRegion, checked_texture};
+use super::{MaterialInstance, TransientError, TransientRef};
+use crate::data::{MeshData, TextureData};
+use crate::material::Material;
+use crate::reference::AssetRef;
+use crate::source::AssetSource;
+
+/// Range updates kept per mesh, so a reader a few changes behind re-sends only their ranges.
+const MESH_HISTORY: usize = 64;
+
+/// The transient assets of one play session (ADR-0440): never written to the asset database
+/// or disk, and dropped with the play world.
+#[derive(Debug, Clone, Default)]
+pub struct TransientAssets {
+    entries: BTreeMap<TransientId, Entry>,
+    /// The last serial given (ids are given in command order, so replays match).
+    serial: u64,
+    /// The last generation given (one per change, across the registry).
+    clock: u64,
+}
+
+#[derive(Debug, Clone)]
+struct Entry {
+    content: Content,
+    generation: u64,
+    created: PlayStamp,
+    /// Mesh range updates after `floor`, oldest first.
+    history: VecDeque<(u64, MeshChanges)>,
+    /// The generation since which `history` holds every change.
+    floor: u64,
+}
+
+#[derive(Debug, Clone)]
+enum Content {
+    Mesh(Arc<MeshData>),
+    Material(Arc<(MaterialInstance, Material)>),
+    Texture(Arc<TextureData>),
+}
+
+impl Content {
+    fn kind(&self) -> TransientKind {
+        match self {
+            Self::Mesh(_) => TransientKind::Mesh,
+            Self::Material(_) => TransientKind::Material,
+            Self::Texture(_) => TransientKind::Texture,
+        }
+    }
+
+    /// Bytes of vertex, index and texel data.
+    fn bytes(&self) -> u64 {
+        let size = |n: usize, each: usize| (n * each) as u64;
+        match self {
+            Self::Mesh(m) => {
+                size(m.positions.len() + m.normals.len(), 12)
+                    + size(m.tangents.len() + m.colors.len() + m.weights.len(), 16)
+                    + size(m.uv0.len() + m.uv1.len() + m.joints.len(), 8)
+                    + size(m.indices.len(), 4)
+            }
+            Self::Material(_) => 0,
+            Self::Texture(t) => t.mips.iter().map(|m| m.len() as u64).sum(),
+        }
+    }
+}
+
+/// One live transient asset, as `asset.transient_list` and the leak report show it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct TransientInfo {
+    /// Its reference (`transient:<kind>/<n>`).
+    pub reference: TransientRef,
+    /// Its generation (moves on every change).
+    pub generation: u64,
+    /// Bytes of vertex, index and texel data it holds.
+    pub bytes: u64,
+    /// Who made it.
+    pub created_by: Actor,
+    /// The play world's tick when it was made.
+    pub created_tick: u64,
+}
+
+impl TransientAssets {
+    /// Adds a mesh (checked; meshlets dropped, bounds recomputed).
+    pub fn create_mesh(
+        &mut self,
+        mesh: MeshData,
+        stamp: &PlayStamp,
+    ) -> Result<TransientId, TransientError> {
+        let mesh = checked_mesh(mesh)?;
+        self.insert(Content::Mesh(Arc::new(mesh)), stamp)
+    }
+
+    /// Adds a texture (checked: size, mips, finite texels).
+    pub fn create_texture(
+        &mut self,
+        texture: TextureData,
+        stamp: &PlayStamp,
+    ) -> Result<TransientId, TransientError> {
+        let texture = checked_texture(texture)?;
+        self.insert(Content::Texture(Arc::new(texture)), stamp)
+    }
+
+    /// Adds a material instance, resolved against its parent (looked up here when transient,
+    /// else in `parents`).
+    pub fn create_material(
+        &mut self,
+        instance: MaterialInstance,
+        parents: &mut dyn AssetSource,
+        stamp: &PlayStamp,
+    ) -> Result<TransientId, TransientError> {
+        let resolved = self.resolve(&instance, parents)?;
+        self.insert(Content::Material(Arc::new((instance, resolved))), stamp)
+    }
+
+    /// Replaces a mesh whole.
+    pub fn replace_mesh(&mut self, id: TransientId, mesh: MeshData) -> Result<(), TransientError> {
+        self.mesh_of(id)?;
+        let mesh = checked_mesh(mesh)?;
+        self.change(id, Content::Mesh(Arc::new(mesh)), None);
+        Ok(())
+    }
+
+    /// Updates part of a mesh's vertex streams and index list.
+    pub fn update_mesh(
+        &mut self,
+        id: TransientId,
+        range: &MeshRange,
+    ) -> Result<(), TransientError> {
+        self.mesh_of(id)?;
+        let Some(Content::Mesh(mesh)) = self.entries.get_mut(&id).map(|e| &mut e.content) else {
+            return Err(TransientError::Unknown(id));
+        };
+        let changes = range.apply(Arc::make_mut(mesh))?;
+        let content = Content::Mesh(Arc::clone(mesh));
+        self.change(id, content, Some(changes));
+        Ok(())
+    }
+
+    /// Replaces a texture whole.
+    pub fn replace_texture(
+        &mut self,
+        id: TransientId,
+        texture: TextureData,
+    ) -> Result<(), TransientError> {
+        self.texture_of(id)?;
+        let texture = checked_texture(texture)?;
+        self.change(id, Content::Texture(Arc::new(texture)), None);
+        Ok(())
+    }
+
+    /// Writes a region of a single-mip texture.
+    pub fn update_texture(
+        &mut self,
+        id: TransientId,
+        region: &TextureRegion,
+    ) -> Result<(), TransientError> {
+        region.check(self.texture_of(id)?)?;
+        let Some(Content::Texture(texture)) = self.entries.get_mut(&id).map(|e| &mut e.content)
+        else {
+            return Err(TransientError::Unknown(id));
+        };
+        region.write(Arc::make_mut(texture));
+        let content = Content::Texture(Arc::clone(texture));
+        self.change(id, content, None);
+        Ok(())
+    }
+
+    /// Merges parameter `changes` into a material instance (`null` removes one) and resolves it
+    /// again.
+    pub fn update_material(
+        &mut self,
+        id: TransientId,
+        changes: &BTreeMap<String, serde_json::Value>,
+        parents: &mut dyn AssetSource,
+    ) -> Result<(), TransientError> {
+        let instance = self.instance_of(id)?.merged(changes);
+        let resolved = self.resolve(&instance, parents)?;
+        self.change(id, Content::Material(Arc::new((instance, resolved))), None);
+        Ok(())
+    }
+
+    /// Releases an asset; readers drop their copies when they next look.
+    pub fn release(&mut self, id: TransientId) -> Result<(), TransientError> {
+        self.entries
+            .remove(&id)
+            .map(|_| ())
+            .ok_or(TransientError::Unknown(id))
+    }
+
+    /// Whether `id` is live.
+    pub fn contains(&self, id: TransientId) -> bool {
+        self.entries.contains_key(&id)
+    }
+
+    /// How many assets are live.
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// Whether none are live.
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// `id`'s generation, if live.
+    pub fn generation(&self, id: TransientId) -> Option<u64> {
+        self.entries.get(&id).map(|e| e.generation)
+    }
+
+    /// The live assets, by id.
+    pub fn list(&self) -> Vec<TransientInfo> {
+        self.entries
+            .iter()
+            .map(|(id, e)| TransientInfo {
+                reference: (*id).into(),
+                generation: e.generation,
+                bytes: e.content.bytes(),
+                created_by: e.created.actor.clone(),
+                created_tick: e.created.tick,
+            })
+            .collect()
+    }
+
+    /// What mesh `id` changed since `generation`: its ranges when only range updates happened
+    /// since (and are still remembered), `None` when a reader must re-send it whole.
+    pub fn mesh_changes_since(&self, id: TransientId, generation: u64) -> Option<MeshChanges> {
+        let entry = self.entries.get(&id)?;
+        if generation < entry.floor || generation > entry.generation {
+            return None;
+        }
+        Some(
+            entry
+                .history
+                .iter()
+                .filter(|(at, _)| *at > generation)
+                .fold(MeshChanges::default(), |all, (_, c)| all.union(c)),
+        )
+    }
+
+    /// A BLAKE3 hash of every live asset's id and content (equal for equal command runs).
+    pub fn content_hash(&self) -> String {
+        let mut hasher = blake3::Hasher::new();
+        for (id, entry) in &self.entries {
+            hasher.update(id.to_string().as_bytes());
+            let bytes = match &entry.content {
+                Content::Mesh(m) => postcard::to_allocvec(m.as_ref()),
+                Content::Material(m) => postcard::to_allocvec(&m.1),
+                Content::Texture(t) => postcard::to_allocvec(t.as_ref()),
+            };
+            hasher.update(&bytes.unwrap_or_default());
+        }
+        hasher.finalize().to_hex().to_string()
+    }
+
+    /// Mesh `id`.
+    pub fn mesh_of(&self, id: TransientId) -> Result<&MeshData, TransientError> {
+        match self.content(id, TransientKind::Mesh)? {
+            Content::Mesh(m) => Ok(m),
+            _ => Err(TransientError::Unknown(id)),
+        }
+    }
+
+    /// Texture `id`.
+    pub fn texture_of(&self, id: TransientId) -> Result<&TextureData, TransientError> {
+        match self.content(id, TransientKind::Texture)? {
+            Content::Texture(t) => Ok(t),
+            _ => Err(TransientError::Unknown(id)),
+        }
+    }
+
+    /// Material `id`, resolved.
+    pub fn material_of(&self, id: TransientId) -> Result<&Material, TransientError> {
+        match self.content(id, TransientKind::Material)? {
+            Content::Material(m) => Ok(&m.1),
+            _ => Err(TransientError::Unknown(id)),
+        }
+    }
+
+    /// Material `id`'s parent and overrides.
+    pub fn instance_of(&self, id: TransientId) -> Result<&MaterialInstance, TransientError> {
+        match self.content(id, TransientKind::Material)? {
+            Content::Material(m) => Ok(&m.0),
+            _ => Err(TransientError::Unknown(id)),
+        }
+    }
+
+    /// This registry in front of `rest`: transient references are read here, others there.
+    pub fn over<'a>(&'a self, rest: &'a mut dyn AssetSource) -> WithTransient<'a> {
+        WithTransient { assets: self, rest }
+    }
+
+    fn content(
+        &self,
+        id: TransientId,
+        expected: TransientKind,
+    ) -> Result<&Content, TransientError> {
+        let entry = self.entries.get(&id).ok_or(TransientError::Unknown(id))?;
+        match entry.content.kind() {
+            found if found == expected => Ok(&entry.content),
+            found => Err(TransientError::WrongKind {
+                id,
+                expected,
+                found,
+            }),
+        }
+    }
+
+    /// `instance`'s parent with its overrides; transient texture overrides must be live.
+    fn resolve(
+        &self,
+        instance: &MaterialInstance,
+        parents: &mut dyn AssetSource,
+    ) -> Result<Material, TransientError> {
+        for (name, value) in &instance.parameters {
+            if let Some((_, id)) = concordia_core::transient::find_transient(value) {
+                self.texture_of(id)
+                    .map_err(|e| TransientError::material(name.clone(), e.to_string()))?;
+            }
+        }
+        let parent = match instance.parent.transient() {
+            Some(id) => self.material_of(id).cloned(),
+            None => parents
+                .material(&instance.parent)
+                .map_err(|e| TransientError::material("parent", e)),
+        }?;
+        instance.resolve(&parent)
+    }
+
+    fn insert(
+        &mut self,
+        content: Content,
+        stamp: &PlayStamp,
+    ) -> Result<TransientId, TransientError> {
+        let serial = self.serial.checked_add(1).and_then(NonZeroU64::new);
+        let serial = serial.ok_or(TransientError::Exhausted)?;
+        let id = TransientId::new(content.kind(), serial);
+        self.serial = serial.get();
+        self.clock += 1;
+        self.entries.insert(
+            id,
+            Entry {
+                content,
+                generation: self.clock,
+                created: stamp.clone(),
+                history: VecDeque::new(),
+                floor: self.clock,
+            },
+        );
+        Ok(id)
+    }
+
+    /// Stores `content` as `id`'s next generation; `ranges` for a mesh range update.
+    fn change(&mut self, id: TransientId, content: Content, ranges: Option<MeshChanges>) {
+        self.clock += 1;
+        let Some(entry) = self.entries.get_mut(&id) else {
+            return;
+        };
+        entry.content = content;
+        entry.generation = self.clock;
+        match ranges {
+            Some(ranges) => {
+                entry.history.push_back((self.clock, ranges));
+                while entry.history.len() > MESH_HISTORY {
+                    if let Some((dropped, _)) = entry.history.pop_front() {
+                        entry.floor = dropped;
+                    }
+                }
+            }
+            None => {
+                entry.history.clear();
+                entry.floor = self.clock;
+            }
+        }
+    }
+}
+
+fn not_transient(reference: &AssetRef) -> String {
+    TransientError::NotTransient(reference.to_string()).to_string()
+}
+
+impl AssetSource for TransientAssets {
+    fn mesh(&mut self, reference: &AssetRef) -> Result<MeshData, String> {
+        let id = reference
+            .transient()
+            .ok_or_else(|| not_transient(reference))?;
+        self.mesh_of(id).cloned().map_err(|e| e.to_string())
+    }
+
+    fn material(&mut self, reference: &AssetRef) -> Result<Material, String> {
+        let id = reference
+            .transient()
+            .ok_or_else(|| not_transient(reference))?;
+        self.material_of(id).cloned().map_err(|e| e.to_string())
+    }
+
+    fn texture(&mut self, reference: &AssetRef) -> Result<TextureData, String> {
+        let id = reference
+            .transient()
+            .ok_or_else(|| not_transient(reference))?;
+        self.texture_of(id).cloned().map_err(|e| e.to_string())
+    }
+}
+
+/// A registry in front of another source ([`TransientAssets::over`]).
+pub struct WithTransient<'a> {
+    assets: &'a TransientAssets,
+    rest: &'a mut dyn AssetSource,
+}
+
+impl AssetSource for WithTransient<'_> {
+    fn artifact(
+        &mut self,
+        reference: &AssetRef,
+        kind: crate::importer::AssetKind,
+    ) -> Result<Vec<u8>, String> {
+        self.rest.artifact(reference, kind)
+    }
+
+    fn mesh(&mut self, reference: &AssetRef) -> Result<MeshData, String> {
+        match reference.transient() {
+            Some(id) => self.assets.mesh_of(id).cloned().map_err(|e| e.to_string()),
+            None => self.rest.mesh(reference),
+        }
+    }
+
+    fn material(&mut self, reference: &AssetRef) -> Result<Material, String> {
+        match reference.transient() {
+            Some(id) => self
+                .assets
+                .material_of(id)
+                .cloned()
+                .map_err(|e| e.to_string()),
+            None => self.rest.material(reference),
+        }
+    }
+
+    fn texture(&mut self, reference: &AssetRef) -> Result<TextureData, String> {
+        match reference.transient() {
+            Some(id) => self
+                .assets
+                .texture_of(id)
+                .cloned()
+                .map_err(|e| e.to_string()),
+            None => self.rest.texture(reference),
+        }
+    }
+
+    fn lut(&mut self, reference: &AssetRef) -> Result<crate::lut::LutData, String> {
+        self.rest.lut(reference)
+    }
+}

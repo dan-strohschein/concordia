@@ -24,7 +24,7 @@ use concordia_assets::AssetRef;
 pub use crate::frame_log::FrameRecord;
 use crate::frame_log::{FrameLog, push_frame, remove_frame, unix_ms};
 use crate::orbit::{OrbitCamera, Preset};
-use crate::thread::{RenderThread, SceneUpdate, ViewportFrame};
+use crate::thread::{RenderThread, SceneUpdate, TransientChanges, ViewportFrame};
 use crate::{Image, MemoryAssets, RenderError, RenderRequest, RenderWorld, Renderer};
 use crate::{SceneCache, SceneDelta};
 
@@ -287,6 +287,20 @@ impl EngineModule for RenderModule {
         };
         if let Err(e) = queue_present(engine, look, target) {
             tracing::warn!(target: "concordia::render", error = %e.message, "play viewport redraw failed");
+        }
+    }
+
+    /// Frees the ended play session's transient assets on the render thread (M21 21.8).
+    fn stop_play(&self, engine: &mut Engine, _: &mut concordia_terra::World) {
+        let Some(state) = engine.state_mut::<RenderState>() else {
+            return;
+        };
+        let released = crate::transient::take_all(&mut state.generations, &mut state.shipped);
+        if released.is_empty() {
+            return;
+        }
+        if let Some(Err(e)) = state.thread.as_ref().map(|t| t.release(released)) {
+            tracing::warn!(target: "concordia::render", error = %e, "freeing the play session's transient assets failed");
         }
     }
 
@@ -815,14 +829,15 @@ pub(crate) fn shipped_update(
             RenderWorld::assemble(upserts.iter().map(|(_, i)| i))
         }
     };
-    match ship(engine, &changed, extra) {
-        Ok(assets) => Ok(SceneUpdate {
+    match ship(engine, slot, &changed, extra) {
+        Ok((assets, transient)) => Ok(SceneUpdate {
             slot,
             delta,
             assets,
             tick,
             time: 0.0,
             particle_steps,
+            transient,
         }),
         Err(e) => {
             forget_scene(engine, slot);
@@ -882,13 +897,15 @@ pub(crate) fn forget_scene(engine: &mut Engine, slot: usize) {
 
 /// The asset data `world` needs that the render thread has not been sent yet, plus imported
 /// meshes, materials and textures whose content changed since they were sent (hot reload,
-/// `material.set`, `asset.import`).
+/// `material.set`, `asset.import`), and, for the play world, its transient assets' changes
+/// (M21 21.8: released ones, range updates, and changed ones re-sent whole).
 fn ship(
     engine: &mut Engine,
+    slot: usize,
     world: &RenderWorld,
     extra: &mut MemoryAssets,
-) -> Result<MemoryAssets, ApiError> {
-    let (shipped, mut generations) = engine
+) -> Result<(MemoryAssets, TransientChanges), ApiError> {
+    let (mut shipped, mut generations) = engine
         .state_mut::<RenderState>()
         .map(|s| {
             (
@@ -897,25 +914,22 @@ fn ship(
             )
         })
         .unwrap_or_default();
-    let held = |r: &AssetRef| shipped.contains(r);
-    let resolved = match engine.state_mut::<AssetDb>() {
-        Some(db) => {
-            let stale = stale_assets(&generations, db);
-            let mut source = crate::assets::Layered {
-                top: extra,
-                rest: db,
-            };
-            crate::resolve(world, &mut source, &held).and_then(|mut assets| {
-                let changed =
-                    crate::assets::reload(&stale, db, &|r| held(r) || assets.contains(r))?;
-                assets.merge(changed);
-                note_generations(&assets, db, &mut generations);
-                Ok(assets)
-            })
-        }
-        None => crate::resolve(world, extra, &held),
+    let (db, play) = engine.state_and_play_mut::<AssetDb>();
+    let transient = play
+        .filter(|_| slot == crate::thread::PLAY_SLOT)
+        .and_then(|w| w.resource::<concordia_assets::TransientSession>())
+        .map(|s| &s.assets);
+    let (changes, stale) = match transient {
+        Some(t) => crate::transient::changes(&mut generations, &mut shipped, t),
+        None => Default::default(),
     };
-    let mut shipped = shipped;
+    let held = |r: &AssetRef| shipped.contains(r);
+    let sources = Sources {
+        extra,
+        db,
+        transient,
+    };
+    let resolved = sources.resolve(world, &held, &mut generations, stale);
     if let Ok(assets) = &resolved {
         shipped.extend(assets.refs().cloned());
     }
@@ -923,7 +937,56 @@ fn ship(
         state.shipped = shipped;
         state.generations = generations;
     }
-    resolved.map_err(api_error)
+    resolved.map(|a| (a, changes)).map_err(api_error)
+}
+
+/// Where a scene update's assets come from, first to last: the caller's own (a preview's), the
+/// play world's transient assets, then the project's (or only the built-ins without one).
+struct Sources<'a> {
+    extra: &'a mut MemoryAssets,
+    db: Option<&'a mut AssetDb>,
+    transient: Option<&'a concordia_assets::TransientAssets>,
+}
+
+impl Sources<'_> {
+    /// What `world` needs that isn't `held`, plus `stale` assets and the imported ones whose
+    /// content moved on, re-sent; notes each one's generation in `generations`.
+    fn resolve(
+        mut self,
+        world: &RenderWorld,
+        held: &dyn Fn(&AssetRef) -> bool,
+        generations: &mut crate::transient::Generations,
+        mut stale: Vec<(AssetRef, AssetKind)>,
+    ) -> Result<MemoryAssets, RenderError> {
+        if let Some(db) = self.db.as_deref() {
+            stale.extend(stale_assets(generations, db));
+        }
+        let assets = {
+            let mut builtins = concordia_assets::Builtin;
+            let base: &mut dyn crate::AssetSource = match self.db.as_deref_mut() {
+                Some(db) => db,
+                None => &mut builtins,
+            };
+            let mut over;
+            let rest: &mut dyn crate::AssetSource = match self.transient {
+                Some(t) => {
+                    over = t.over(base);
+                    &mut over
+                }
+                None => base,
+            };
+            let mut source = crate::assets::Layered {
+                top: self.extra,
+                rest: &mut *rest,
+            };
+            let mut assets = crate::resolve(world, &mut source, held)?;
+            let changed = crate::assets::reload(&stale, rest, &|r| held(r) || assets.contains(r))?;
+            assets.merge(changed);
+            assets
+        };
+        note_generations(&assets, self.db.as_deref(), self.transient, generations);
+        Ok(assets)
+    }
 }
 
 /// Sent assets whose asset was re-imported with new content.
@@ -938,24 +1001,26 @@ fn stale_assets(
         .collect()
 }
 
-/// Records the kind and generation of every imported asset in `assets`.
+/// Records the kind and generation of every imported or transient asset in `assets`.
 fn note_generations(
     assets: &MemoryAssets,
-    db: &AssetDb,
+    db: Option<&AssetDb>,
+    transient: Option<&concordia_assets::TransientAssets>,
     into: &mut BTreeMap<AssetRef, (AssetKind, u64)>,
 ) {
     for (reference, kind) in assets.kinds() {
-        if let Some(id) = asset_id(reference) {
-            into.insert(reference.clone(), (kind, db.generation(id)));
+        let generation = match (asset_id(reference), db) {
+            (Some(id), Some(db)) => Some(db.generation(id)),
+            _ => crate::transient::generation(transient, reference),
+        };
+        if let Some(generation) = generation {
+            into.insert(reference.clone(), (kind, generation));
         }
     }
 }
 
 fn asset_id(reference: &AssetRef) -> Option<concordia_core::id::AssetId> {
-    match reference {
-        AssetRef::Asset { id, .. } => Some(*id),
-        AssetRef::Builtin { .. } => None,
-    }
+    reference.id()
 }
 
 /// Deterministic PNG bytes (RGBA8, default compression).

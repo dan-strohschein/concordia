@@ -7,7 +7,7 @@ use crate::error::AssetError;
 use crate::reference::AssetRef;
 
 /// Pixel format of imported textures.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
 pub enum TextureFormat {
     /// 8-bit RGBA, sRGB-encoded (color).
     Rgba8Srgb,

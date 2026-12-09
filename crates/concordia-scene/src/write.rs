@@ -146,7 +146,24 @@ fn component(entity: EntityId, name: &str, value: &dyn DynReflect) -> Result<Str
             pointer,
         });
     }
-    Ok(Writer { indent: 4 }.value(&value.to_json()?, value.info()))
+    let json = value.to_json()?;
+    refuse_transient(&json, || format!("{name} on {entity}"))?;
+    Ok(Writer { indent: 4 }.value(&json, value.info()))
+}
+
+/// Refuses a value naming a transient asset (play world only; M21 21.8): nothing saved holds one.
+pub(crate) fn refuse_transient(
+    json: &Value,
+    document: impl FnOnce() -> String,
+) -> Result<(), SceneError> {
+    match concordia_core::transient::find_transient(json) {
+        Some((pointer, id)) => Err(SceneError::TransientReference {
+            document: document(),
+            pointer,
+            reference: id.to_string(),
+        }),
+        None => Ok(()),
+    }
 }
 
 /// Writes `name: { "Key": value, ... },` at one level of indent, values `levels` deep.
@@ -168,7 +185,9 @@ pub(crate) fn named_values(
                 pointer,
             });
         }
-        let text = Writer { indent: 2 }.value(&value.to_json()?, value.info());
+        let json = value.to_json()?;
+        refuse_transient(&json, || format!("{document} {name}"))?;
+        let text = Writer { indent: 2 }.value(&json, value.info());
         out.push_str(&format!("{INDENT}{INDENT}{}: {text},\n", quote(name)));
     }
     out.push_str(&format!("{INDENT}}},\n"));

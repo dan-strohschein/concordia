@@ -66,6 +66,7 @@ pub mod temporal;
 mod test_gpu;
 mod thread;
 pub mod tonemap;
+mod transient;
 mod ui_pass;
 mod view;
 mod view_mode;

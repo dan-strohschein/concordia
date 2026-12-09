@@ -181,6 +181,37 @@ impl Uploads {
         dst: Buffer,
         bytes: &[u8],
     ) -> Result<(), RhiError> {
+        self.copy_into(device, dst, 0, bytes)
+    }
+
+    /// Copies `bytes` into a shader-read buffer `dst` from byte `offset` (a transient mesh's
+    /// range update); the upload barrier makes the copy visible to shaders again.
+    pub(crate) fn write_at(
+        &mut self,
+        device: &dyn Device,
+        dst: Buffer,
+        offset: u64,
+        bytes: &[u8],
+    ) -> Result<(), RhiError> {
+        if bytes.is_empty() {
+            return Ok(());
+        }
+        // Earlier frames read it: their reads finish before the copy writes.
+        self.list.push(reread_barrier(dst));
+        self.copy_into(device, dst, offset, bytes)?;
+        if !self.buffers.contains(&dst) {
+            self.buffers.push(dst);
+        }
+        Ok(())
+    }
+
+    fn copy_into(
+        &mut self,
+        device: &dyn Device,
+        dst: Buffer,
+        offset: u64,
+        bytes: &[u8],
+    ) -> Result<(), RhiError> {
         if bytes.is_empty() {
             return Ok(());
         }
@@ -189,7 +220,7 @@ impl Uploads {
             src,
             src_offset: 0,
             dst,
-            dst_offset: 0,
+            dst_offset: offset,
             size: bytes.len() as u64,
         });
         Ok(())
@@ -429,6 +460,43 @@ impl GpuMesh {
         })
     }
 
+    /// Copies a transient mesh's range update into its buffers (only the changed bytes) and
+    /// takes `aabb`, its new bounds. Streams the mesh has no buffer for (colors) are skipped.
+    pub(crate) fn write_range(
+        &mut self,
+        device: &dyn Device,
+        up: &mut Uploads,
+        range: &concordia_assets::MeshRange,
+        aabb: ([f32; 3], [f32; 3]),
+    ) -> Result<(), RhiError> {
+        let floats = |values: &[f32]| {
+            values
+                .iter()
+                .flat_map(|f| f.to_le_bytes())
+                .collect::<Vec<u8>>()
+        };
+        let at = u64::from(range.first_vertex);
+        let streams: [(usize, u64, Vec<u8>); 5] = [
+            (1, 12, floats(range.positions.as_flattened())),
+            (2, 12, floats(range.normals.as_flattened())),
+            (3, 16, floats(range.tangents.as_flattened())),
+            (4, 8, floats(range.uv0.as_flattened())),
+            (5, 8, floats(range.uv1.as_flattened())),
+        ];
+        for (slot, stride, bytes) in streams {
+            if let Some(buffer) = self.buffers[slot].filter(|_| !bytes.is_empty()) {
+                up.write_at(device, buffer, at * stride, &bytes)?;
+            }
+        }
+        if let Some(buffer) = self.buffers[0].filter(|_| !range.indices.is_empty()) {
+            let bytes: Vec<u8> = range.indices.iter().flat_map(|i| i.to_le_bytes()).collect();
+            up.write_at(device, buffer, u64::from(range.first_index) * 4, &bytes)?;
+        }
+        self.aabb = (Vec3::from_array(aabb.0), Vec3::from_array(aabb.1));
+        self.caster_aabb = crate::vsm::caster_box(self.aabb, crate::meshlet::spheres(&[]));
+        Ok(())
+    }
+
     /// The index buffer (`INDEX` usage; indexed draws of the mesh).
     pub(crate) fn index_buffer(&self) -> Option<Buffer> {
         self.buffers[0]
@@ -503,6 +571,27 @@ impl GpuAssets {
 }
 
 /// Copy writes before shader reads, for freshly uploaded buffers and textures.
+/// Shader reads of `buffer` (earlier frames') before a copy writes it.
+fn reread_barrier(buffer: Buffer) -> Command {
+    use concordia_rhi::{Access, AccessFlags, BufferBarrier, Layout, Stages};
+    Command::Barrier {
+        buffers: vec![BufferBarrier {
+            buffer,
+            before: Access {
+                stages: Stages::VERTEX | Stages::FRAGMENT | Stages::COMPUTE,
+                access: AccessFlags::SHADER_READ | AccessFlags::INDEX_READ,
+                layout: Layout::General,
+            },
+            after: Access {
+                stages: Stages::COPY,
+                access: AccessFlags::COPY_WRITE,
+                layout: Layout::General,
+            },
+        }],
+        textures: Vec::new(),
+    }
+}
+
 fn upload_barrier(buffers: &[Buffer], textures: &[Texture]) -> Command {
     use concordia_rhi::{Access, AccessFlags, BufferBarrier, Layout, Stages, TextureBarrier};
     let copied = |layout| Access {

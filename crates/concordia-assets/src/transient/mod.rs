@@ -1,0 +1,46 @@
+//! Transient assets (M21 21.8, ADR-0440): meshes, material instances and textures a play world
+//! makes at run time. They live in the play world's `TransientSession`, are read through
+//! `AssetSource` like any asset, change through `TransientOp` commands, and are never saved.
+
+mod error;
+mod material;
+mod mesh;
+pub(crate) mod methods;
+mod op;
+mod reference;
+mod registry;
+mod texture;
+
+pub use error::TransientError;
+pub use material::MaterialInstance;
+pub use mesh::{MAX_TRANSIENT_VERTICES, MeshChanges, MeshRange};
+pub use methods::{
+    AssetTransientCreate, AssetTransientCreateParams, AssetTransientList, AssetTransientListParams,
+    AssetTransientListResult, AssetTransientRelease, AssetTransientReleaseParams,
+    AssetTransientUpdate, AssetTransientUpdateParams, MeshStreams, RegionBytes, TextureBytes,
+    TransientAssetDesc, TransientReleased, TransientResult, TransientUpdateDesc,
+};
+pub use op::{TransientAsset, TransientOp, TransientSession, TransientTarget, TransientUpdate};
+pub use reference::TransientRef;
+pub use registry::{TransientAssets, TransientInfo, WithTransient};
+pub use texture::{MAX_TRANSIENT_TEXTURE_SIZE, TextureRegion};
+
+/// Logs what a play session never released (its leak report) and returns it.
+pub fn report_leaks(assets: &TransientAssets) -> Vec<TransientInfo> {
+    let leaks = assets.list();
+    if !leaks.is_empty() {
+        let bytes: u64 = leaks.iter().map(|l| l.bytes).sum();
+        let references = leaks
+            .iter()
+            .map(|l| {
+                format!(
+                    "{} (by {} at tick {})",
+                    l.reference, l.created_by, l.created_tick
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        tracing::warn!(target: "concordia::assets", count = leaks.len(), bytes, references, "transient assets leaked: made and never released before play stopped");
+    }
+    leaks
+}

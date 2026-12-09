@@ -1,18 +1,20 @@
-//! `AssetRef`: `"asset:<uuid>"`, `"asset:<uuid>#<sub-path>"` or `"builtin:<kind>/<name>"`.
+//! `AssetRef`: `"asset:<uuid>"`, `"asset:<uuid>#<sub-path>"`, `"builtin:<kind>/<name>"` or, in a
+//! play world only, `"transient:<kind>/<serial>"` (M21 21.8).
 
 use std::fmt;
 use std::str::FromStr;
 use std::sync::OnceLock;
 
 use concordia_core::id::AssetId;
+use concordia_core::transient::{TRANSIENT_PREFIX, TransientId};
 use concordia_reflect::{Primitive, Reflect, Shape, TypeInfo};
 
 use crate::error::AssetError;
 
-/// JSON Schema pattern for asset references.
+/// JSON Schema pattern for saved asset references (transient ones are `TransientRef`'s).
 const PATTERN: &str = "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$";
 
-/// A reference to an imported asset, one of its sub-assets, or a built-in.
+/// A reference to an imported asset, one of its sub-assets, a built-in, or a transient asset.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum AssetRef {
     /// An imported asset (or a sub-asset at `sub`, e.g. `mesh/Body`).
@@ -29,6 +31,8 @@ pub enum AssetRef {
         /// Name, e.g. `cube`.
         name: String,
     },
+    /// An asset the play world made at run time (never saved; ADR-0440).
+    Transient(TransientId),
 }
 
 impl AssetRef {
@@ -36,16 +40,30 @@ impl AssetRef {
     pub fn sub_path(&self) -> Option<&str> {
         match self {
             Self::Asset { sub, .. } => sub.as_deref(),
-            Self::Builtin { .. } => None,
+            Self::Builtin { .. } | Self::Transient(_) => None,
         }
     }
 
-    /// The asset id, unless built-in.
+    /// The asset id, unless built-in or transient.
     pub fn id(&self) -> Option<AssetId> {
         match self {
             Self::Asset { id, .. } => Some(*id),
-            Self::Builtin { .. } => None,
+            Self::Builtin { .. } | Self::Transient(_) => None,
         }
+    }
+
+    /// The transient id, if it names a transient asset.
+    pub fn transient(&self) -> Option<TransientId> {
+        match self {
+            Self::Transient(id) => Some(*id),
+            Self::Asset { .. } | Self::Builtin { .. } => None,
+        }
+    }
+}
+
+impl From<TransientId> for AssetRef {
+    fn from(id: TransientId) -> Self {
+        Self::Transient(id)
     }
 }
 
@@ -55,6 +73,7 @@ impl fmt::Display for AssetRef {
             Self::Asset { id, sub: None } => write!(f, "asset:{id}"),
             Self::Asset { id, sub: Some(sub) } => write!(f, "asset:{id}#{sub}"),
             Self::Builtin { kind, name } => write!(f, "builtin:{kind}/{name}"),
+            Self::Transient(id) => id.fmt(f),
         }
     }
 }
@@ -76,10 +95,18 @@ impl FromStr for AssetRef {
             let id = id.parse().map_err(|_| bad("expected asset:<uuid>"))?;
             return Ok(Self::Asset { id, sub });
         }
+        if s.starts_with(TRANSIENT_PREFIX) {
+            return s
+                .parse()
+                .map(Self::Transient)
+                .map_err(|e| bad(&e.to_string()));
+        }
         let (kind, name) = s
             .strip_prefix("builtin:")
             .and_then(|r| r.split_once('/'))
-            .ok_or_else(|| bad("expected asset:<uuid>[#sub] or builtin:<kind>/<name>"))?;
+            .ok_or_else(|| {
+                bad("expected asset:<uuid>[#sub], builtin:<kind>/<name> or transient:<kind>/<serial>")
+            })?;
         let ok = |t: &str, extra: fn(char) -> bool| {
             !t.is_empty() && t.chars().all(|c| c.is_ascii_lowercase() || extra(c))
         };
