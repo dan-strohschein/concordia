@@ -213,7 +213,8 @@ impl Method for ImportRun {
             fab_cache: p.fab_cache,
         };
         let (plan, licenses) = plan_with_licenses(engine, &p.format, &p.source, &p.dest, &opt_in)?;
-        let applied = apply(engine, ctx, &plan)?;
+        let mut plan = plan;
+        let applied = apply(engine, ctx, &mut plan)?;
         Ok(ImportRunResult {
             summary: plan.summary.clone(),
             files_written: applied.files_written,

@@ -227,15 +227,80 @@ fn import_without_the_vfx_module_names_it() {
         ],
         project.path(),
     );
+    // Since M21 21.3 the effects are Blocked entries naming the module; the rest imports.
+    assert!(output.status.success(), "{}", stderr(&output));
+    let out = stdout(&output);
+    assert!(!out.contains(" 0 blocked"), "{out}");
+    let report =
+        std::fs::read_to_string(project.path().join("imported/sample/import-report.ron")).unwrap();
     assert!(
-        !output.status.success(),
-        "the sample's particles need [vfx]"
+        report.contains("need the `[vfx]` module") && report.contains("concordia.toml"),
+        "{report}"
     );
-    let err = stderr(&output);
     assert!(
-        err.contains("need the `[vfx]` module") && err.contains("concordia.toml"),
-        "{err}"
+        project
+            .path()
+            .join("imported/sample/scenes/grove.scene.ron")
+            .is_file(),
+        "the scenes still import"
     );
+}
+
+/// M21 21.3: a model that reads but fails to import (its buffer is gone) is a `Blocked` entry
+/// naming it and the error; everything else imports, and the report is written.
+#[test]
+fn godot_corrupt_asset_is_blocked_and_the_rest_imports() {
+    let project = tempfile::tempdir().unwrap();
+    std::fs::write(project.path().join("concordia.toml"), "[assets]\n").unwrap();
+    let source = tempfile::tempdir().unwrap();
+    copy_tree(&godot_fixture("external_gltf"), source.path());
+    std::fs::create_dir_all(source.path().join("broken")).unwrap();
+    let model = std::fs::read_to_string(source.path().join("models/tri.gltf")).unwrap();
+    std::fs::write(
+        source.path().join("broken/bad.gltf"),
+        model.replace("tri%2Bdata.bin", "gone.bin"),
+    )
+    .unwrap();
+    std::fs::write(
+        source.path().join("scenes/bad.tscn"),
+        "[gd_scene format=3]\n\n[ext_resource type=\"PackedScene\" path=\"res://broken/bad.gltf\" id=\"1_bad\"]\n\n[node name=\"Bad\" type=\"Node3D\"]\n\n[node name=\"Model\" parent=\".\" instance=ExtResource(\"1_bad\")]\n",
+    )
+    .unwrap();
+    let output = import_godot(project.path(), source.path(), "imported/ext");
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(
+        stdout(&output).contains(" 1 blocked"),
+        "{}",
+        stdout(&output)
+    );
+    let dest = project.path().join("imported/ext");
+    let report = std::fs::read_to_string(dest.join("import-report.ron")).unwrap();
+    assert!(
+        report.contains("Blocked")
+            && report.contains("feature: \"import\"")
+            && report.contains("broken/bad.gltf")
+            && report.contains("gone.bin"),
+        "{report}"
+    );
+    assert!(!dest.join("assets/broken/bad.gltf").exists());
+    assert!(dest.join("assets/models/tri.gltf.import.ron").is_file());
+    assert!(dest.join("scenes/main.scene.ron").is_file());
+}
+
+/// Copies the folder `from` into `to`, recursively.
+fn copy_tree(from: &std::path::Path, to: &std::path::Path) {
+    for entry in std::fs::read_dir(from).unwrap().flatten() {
+        let target = to.join(entry.file_name());
+        match entry.path().is_dir() {
+            true => {
+                std::fs::create_dir_all(&target).unwrap();
+                copy_tree(&entry.path(), &target);
+            }
+            false => {
+                std::fs::copy(entry.path(), target).unwrap();
+            }
+        }
+    }
 }
 
 /// `concordia import unreal tests/fixtures/unreal/sample.ixbundle` (M5 5.11): the bundle imports
