@@ -6,7 +6,6 @@
 @purpose Concordia's Godot 4 text-format readers: tscn, tres, `project.godot`, `.import` and `.uid` files into a typed...
 @depends [concordia-import-godot/text]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -1040,7 +1039,7 @@
 @purpose A uid → file map for one project
 @fields
   entries: dict[Uid, (ResPath, UidSource)]
-@methods new, scan, insert, get, source, len, is_empty, resolve
+@methods new, scan, scan_files, insert, get, source, len, is_empty, resolve
 @implements [Debug, Clone, PartialEq, Eq, Default]
 @source_file crates/concordia-import-godot/src/uid.rs
 @source_line 48
@@ -1058,9 +1057,17 @@
 @fn UidIndex.scan
 @purpose Scans the project at `root` for `.uid` files, `.import` files and tscn/tres headers
 @sig (root: Path) -> ScanReport ! io.Error
-@calls [project_files]
+@calls [UidIndex.scan_files, project_files]
 @source_file crates/concordia-import-godot/src/uid.rs
 @source_line 140
+
+---
+
+@fn UidIndex.scan_files
+@purpose Reads the uids `files` (under `root`, as [`project_files`] lists them) declare
+@sig (root: Path, files: [PathBuf]) -> ScanReport
+@source_file crates/concordia-import-godot/src/uid.rs
+@source_line 152
 
 ---
 
@@ -1068,7 +1075,7 @@
 @purpose Records that `uid` names `path`; an existing entry is kept and returned as an error
 @sig (mut self, uid: Uid, path: ResPath, source: UidSource) -> None ! ResPath
 @source_file crates/concordia-import-godot/src/uid.rs
-@source_line 155
+@source_line 161
 
 ---
 
@@ -1076,7 +1083,7 @@
 @purpose The file `uid` names
 @sig (self, uid: Uid) -> ResPath?
 @source_file crates/concordia-import-godot/src/uid.rs
-@source_line 167
+@source_line 173
 
 ---
 
@@ -1084,7 +1091,7 @@
 @purpose Which kind of file declared `uid`
 @sig (self, uid: Uid) -> UidSource?
 @source_file crates/concordia-import-godot/src/uid.rs
-@source_line 173
+@source_line 179
 
 ---
 
@@ -1092,7 +1099,7 @@
 @purpose How many uids are known
 @sig (self) -> usize
 @source_file crates/concordia-import-godot/src/uid.rs
-@source_line 179
+@source_line 185
 
 ---
 
@@ -1100,7 +1107,7 @@
 @purpose True when no uid is known
 @sig (self) -> bool
 @source_file crates/concordia-import-godot/src/uid.rs
-@source_line 185
+@source_line 191
 
 ---
 
@@ -1109,7 +1116,7 @@
 @sig (self, uid: Uid?, path: ResPath) -> Resolution
 @calls [UidIndex.get]
 @source_file crates/concordia-import-godot/src/uid.rs
-@source_line 191
+@source_line 197
 
 ---
 
@@ -1156,7 +1163,40 @@
 @sig (mut self, root: Path, file: Path) -> None
 @calls [classify, declared_uid, UidIndex.insert]
 @source_file crates/concordia-import-godot/src/uid.rs
-@source_line 250
+@source_line 304
+
+---
+
+@type ProjectFiles
+@kind struct
+@purpose A project's files, and the folders left out as Godot leaves them out
+@fields
+  files: [PathBuf] — Every file kept, sorted
+  skipped: [(PathBuf, SkippedFolder)] — Folders skipped with their contents, sorted
+@implements [Debug, Clone, Default, PartialEq, Eq]
+@source_file crates/concordia-import-godot/src/uid.rs
+@source_line 209
+
+---
+
+@type SkippedFolder
+@kind enum
+@purpose Why a folder under the project root is not part of it
+@variants
+  | GdIgnore — It holds a `.gdignore`, which Godot's editor skips
+  | NestedProject — It holds its own `project.godot`: another project (a vendored checkout's test project)
+@methods of
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-import-godot/src/uid.rs
+@source_line 218
+
+---
+
+@fn SkippedFolder.of
+@purpose Why `dir` is skipped, if it is (the project root never is)
+@sig (dir: Path) -> SkippedFolder?
+@source_file crates/concordia-import-godot/src/uid.rs
+@source_line 227
 
 ---
 
@@ -1401,10 +1441,11 @@
 ---
 
 @fn project_files
-@purpose Every visible file under `root`, sorted; hidden folders such as `.godot` are skipped
-@sig (root: Path) -> [PathBuf]
+@purpose Every visible file under `root`, sorted
+@sig (root: Path) -> ProjectFiles
+@calls [SkippedFolder.of]
 @source_file crates/concordia-import-godot/src/uid.rs
-@source_line 202
+@source_line 240
 
 ---
 
@@ -1413,7 +1454,7 @@
 @sig (root: Path, file: Path) -> (UidSource, ResPath)?
 @calls [ResPath.from_fs, ResPath.relative, ResPath.strip_suffix]
 @source_file crates/concordia-import-godot/src/uid.rs
-@source_line 219
+@source_line 273
 
 ---
 
@@ -1422,4 +1463,4 @@
 @sig (source: UidSource, src: str) -> Uid? ! ParseError
 @calls [parse_uid_file, ImportFile.parse, concordia-import-godot/text.parse_document, uid]
 @source_file crates/concordia-import-godot/src/uid.rs
-@source_line 234
+@source_line 288

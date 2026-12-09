@@ -176,6 +176,7 @@ impl<'d> Assets<'d> {
                         id: v.id,
                         settings: v.settings.clone(),
                     }),
+                    origin: Some(asset.path.clone()),
                 })),
                 None => {
                     if let Ok(id) = ctx.id("asset", asset.id.as_str()) {
@@ -186,6 +187,7 @@ impl<'d> Assets<'d> {
                                 id,
                                 settings: model_settings(asset),
                             }),
+                            origin: Some(asset.path.clone()),
                         });
                     }
                 }

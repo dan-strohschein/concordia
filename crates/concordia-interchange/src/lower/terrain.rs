@@ -362,6 +362,7 @@ fn glb_file(
         path,
         content: PlannedContent::Bytes(bytes),
         asset: Some(PlannedAsset { id, settings: None }),
+        origin: Some(gen_id.to_owned()),
     })
 }
 
@@ -479,6 +480,7 @@ pub(crate) fn materials(
                 ),
                 content: PlannedContent::Text(text),
                 asset: Some(PlannedAsset { id, settings: None }),
+                origin: Some(p.material.as_str().to_owned()),
             }),
             Err(e) => {
                 ctx.report(entry(
@@ -529,6 +531,7 @@ fn mix_file(
             id,
             settings: Some(settings),
         }),
+        origin: Some(p.material.as_str().to_owned()),
     };
     Ok((file, (AssetRef::Asset { id, sub: None }, uv)))
 }

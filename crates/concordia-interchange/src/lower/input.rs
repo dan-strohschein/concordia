@@ -63,6 +63,7 @@ pub(crate) fn input_map(
         path,
         content: PlannedContent::Text(text),
         asset: None,
+        origin: None,
     }))
 }
 

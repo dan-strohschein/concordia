@@ -159,6 +159,7 @@ pub(crate) fn buses(buses: &[IxAudioBus], ctx: &mut Ctx<'_>) -> Option<PlannedFi
                 path,
                 content: PlannedContent::Text(text),
                 asset: None,
+                origin: None,
             })
         }
         Err(e) => {

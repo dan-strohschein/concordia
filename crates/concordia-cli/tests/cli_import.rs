@@ -540,3 +540,41 @@ fn godot_gltf_with_external_buffer_and_texture_imports() {
         stdout(&again)
     );
 }
+
+/// M21 21.2: a vendored project's `project.godot` folder and a `.gdignore` folder are left out
+/// (one `Info` entry each), and two scenes that map to one output path are one `Blocked` entry
+/// naming both instead of aborting the import.
+#[test]
+fn godot_nested_project_and_gdignore_folder_are_skipped() {
+    let project = tempfile::tempdir().unwrap();
+    std::fs::write(project.path().join("concordia.toml"), "[assets]\n").unwrap();
+    let output = import_godot(
+        project.path(),
+        &godot_fixture("nested_project"),
+        "imported/nested",
+    );
+    assert!(output.status.success(), "{}", stderr(&output));
+    let dest = project.path().join("imported/nested");
+    assert!(dest.join("scenes/Main.scene.ron").is_file());
+    assert!(dest.join("scenes/x-2.scene.ron").is_file());
+    let scenes = std::fs::read_dir(dest.join("scenes")).unwrap().count();
+    assert_eq!(
+        scenes, 2,
+        "the nested project's main and the clash aren't written"
+    );
+    let report = std::fs::read_to_string(dest.join("import-report.ron")).unwrap();
+    for needle in [
+        "res://addons/lib/test/project/",
+        "nested_project",
+        "res://art/source/",
+        "gdignore",
+        "output_path",
+        "godot:res://levels/a/x.tscn",
+        "godot:res://levels/c/x-1.tscn",
+    ] {
+        assert!(report.contains(needle), "{needle} in\n{report}");
+    }
+    assert!(!report.contains("sketch.tscn"), "{report}");
+    assert_eq!(report.matches("nested_project").count(), 1, "{report}");
+    assert!(stdout(&output).contains(" 2 scenes"), "{}", stdout(&output));
+}

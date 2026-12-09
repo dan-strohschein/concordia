@@ -1324,3 +1324,50 @@ fn generate_uv1_lowers_to_the_model_uv1_setting() {
         .expect("generate_uv1 on an image is reported");
     assert_eq!(dropped.severity, Severity::Dropped);
 }
+
+/// M21 21.2: scenes `x`, `x` and `x-1` slug to `x-0`, `x-1` and `x-1`. The two that share a
+/// path are a `Blocked` entry naming both, neither is planned, and the rest still lowers.
+#[test]
+fn two_sources_mapping_to_one_output_are_blocked_by_name() {
+    let mut d = doc();
+    for (scene_id, name) in [("godot:a", "x"), ("godot:b", "x"), ("godot:c", "x-1")] {
+        let mut s = scene(scene_id, vec![node("root", None)]);
+        s.name = name.into();
+        d.scenes.push(s);
+    }
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    let paths: Vec<&str> = plan.files.iter().map(|f| f.path.as_str()).collect();
+    assert!(
+        paths.contains(&"imported/level1/scenes/x-0.scene.ron"),
+        "{paths:?}"
+    );
+    assert!(
+        !paths.contains(&"imported/level1/scenes/x-1.scene.ron"),
+        "{paths:?}"
+    );
+    let mut unique = paths.clone();
+    unique.dedup();
+    assert_eq!(unique, paths, "one file per output path");
+    let blocked: Vec<&ReportEntry> = plan
+        .report
+        .entries
+        .iter()
+        .filter(|e| e.feature == "output_path")
+        .collect();
+    let [entry] = blocked.as_slice() else {
+        panic!("{blocked:?}")
+    };
+    assert_eq!(entry.severity, Severity::Blocked);
+    assert_eq!(
+        entry.source_ref.object,
+        "imported/level1/scenes/x-1.scene.ron"
+    );
+    for source in ["godot:b", "godot:c"] {
+        assert!(entry.message.contains(source), "{}", entry.message);
+    }
+    assert!(
+        text(&plan, "imported/level1/import-report.ron").contains("output_path"),
+        "the written report has it"
+    );
+    assert_eq!(plan.summary.files as usize, plan.files.len());
+}
