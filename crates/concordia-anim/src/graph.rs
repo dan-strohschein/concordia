@@ -277,15 +277,52 @@ impl BoundGraph {
         skeleton: &Skeleton,
         pose: &mut Pose,
     ) -> Result<Vec<AnimEvent>, AnimError> {
+        Ok(self.run(dt, seed, player, state, skeleton, pose, false).0)
+    }
+
+    /// [`Self::evaluate`], also returning each node's share of the output pose, indexed like
+    /// [`Self::node_names`] (previews; gameplay doesn't pay for it).
+    pub fn evaluate_traced(
+        &self,
+        dt: f32,
+        seed: &GraphSeed,
+        player: &mut AnimGraphPlayer,
+        state: &mut AnimGraphState,
+        skeleton: &Skeleton,
+        pose: &mut Pose,
+    ) -> (Vec<AnimEvent>, Vec<f32>) {
+        self.run(dt, seed, player, state, skeleton, pose, true)
+    }
+
+    /// The node names, in the order states and weights index them.
+    pub fn node_names(&self) -> &[String] {
+        &self.names
+    }
+
+    #[allow(clippy::too_many_arguments, reason = "one evaluation's inputs")]
+    fn run(
+        &self,
+        dt: f32,
+        seed: &GraphSeed,
+        player: &mut AnimGraphPlayer,
+        state: &mut AnimGraphState,
+        skeleton: &Skeleton,
+        pose: &mut Pose,
+        trace: bool,
+    ) -> (Vec<AnimEvent>, Vec<f32>) {
         if state.nodes.len() != self.nodes.len() {
             *state = self.initial_state();
         }
         self.sanitize(state);
         let dt = if dt.is_finite() { dt } else { 0.0 };
-        let eval = Eval::new(self, player, skeleton, seed);
+        let mut eval = Eval::new(self, player, skeleton, seed);
+        if trace {
+            eval = eval.traced();
+        }
         eval.node(self.root, dt, &mut state.nodes, pose);
         let used = eval.used_seeks();
         let written = eval.written_ints();
+        let weights = if trace { eval.weights() } else { Vec::new() };
         let events = eval.events();
         for request in used {
             player.floats.insert(request, IDLE_SEEK);
@@ -293,7 +330,7 @@ impl BoundGraph {
         player.ints.extend(written);
         player.triggers.clear();
         player.travel.clear();
-        Ok(events)
+        (events, weights)
     }
 
     /// The node named `name`.

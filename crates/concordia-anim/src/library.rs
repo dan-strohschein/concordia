@@ -124,6 +124,19 @@ impl AnimLibrary {
         skeleton: &Skeleton,
     ) -> Result<(), AnimError> {
         let data: AnimGraph = db.load(graph, AssetKind::AnimGraph)?;
+        self.bind_graph(db, graph, &data, skin, skeleton)
+    }
+
+    /// Binds `data` (stored as `graph`) to `skeleton`, loading every clip it names that isn't
+    /// bound to `skin` yet; a clip that fails is named in the error.
+    pub fn bind_graph(
+        &mut self,
+        db: &mut AssetDb,
+        graph: &AssetRef,
+        data: &AnimGraph,
+        skin: &AssetRef,
+        skeleton: &Skeleton,
+    ) -> Result<(), AnimError> {
         let mut failed = BTreeMap::new();
         for clip in data.clips() {
             if self.clip(clip, skin).is_some() {
@@ -140,7 +153,7 @@ impl AnimLibrary {
                 }
             }
         }
-        let bound = BoundGraph::bind(&data, skeleton, &mut |clip| {
+        let bound = BoundGraph::bind(data, skeleton, &mut |clip| {
             if let Some(reason) = failed.get(clip) {
                 return Err(AnimError::ClipHeader {
                     clip: clip.to_string(),

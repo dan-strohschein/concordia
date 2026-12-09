@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::clip::BoundClip;
 use crate::clip_text::{Clip, ClipCurves};
+use crate::graph_preview::GraphSessions;
 use crate::key_methods::{clip_error, existing, invalid};
 use crate::library::load_skeleton;
 use crate::source::{PoseSource, SourcedPose};
@@ -77,6 +78,7 @@ struct State {
 pub struct Previews {
     state: Mutex<State>,
     rig: Option<Arc<dyn ClipRig>>,
+    graphs: GraphSessions,
 }
 
 impl Previews {
@@ -85,7 +87,13 @@ impl Previews {
         Self {
             state: Mutex::default(),
             rig,
+            graphs: GraphSessions::default(),
         }
+    }
+
+    /// The graphs `animgraph.preview` is playing.
+    pub fn graphs(&self) -> &GraphSessions {
+        &self.graphs
     }
 
     /// The rig module's side, if it was injected.

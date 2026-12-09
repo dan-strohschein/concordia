@@ -266,7 +266,7 @@ fn with_layers(
     Ok(Some(ClipInput::Draft(Box::new(draft))))
 }
 
-fn parse_ref(text: Option<&str>, at: &str) -> Result<Option<AssetRef>, ApiError> {
+pub(super) fn parse_ref(text: Option<&str>, at: &str) -> Result<Option<AssetRef>, ApiError> {
     text.map(|t| {
         t.parse::<AssetRef>()
             .map_err(|e| bad(at, format!("{t}: {e}")))
@@ -321,7 +321,7 @@ fn character_asset(
 }
 
 /// The model asset a sub-asset belongs to (`asset:<id>#clip/x` → `asset:<id>`).
-fn model_of(reference: &AssetRef) -> AssetRef {
+pub(super) fn model_of(reference: &AssetRef) -> AssetRef {
     match reference {
         AssetRef::Asset { id, .. } => AssetRef::Asset { id: *id, sub: None },
         builtin => builtin.clone(),
@@ -330,15 +330,15 @@ fn model_of(reference: &AssetRef) -> AssetRef {
 
 /// A model loaded for previews: its prefab, its skins and its size.
 #[derive(Debug)]
-struct Character {
+pub(super) struct Character {
     prefab: PrefabDoc,
     /// Each skinned entity's skin, in id order.
-    skins: Vec<(EntityId, AssetRef)>,
+    pub(super) skins: Vec<(EntityId, AssetRef)>,
     stats: RenderedStats,
 }
 
 impl Character {
-    fn load(engine: &mut Engine, mesh: &AssetRef) -> Result<Self, ApiError> {
+    pub(super) fn load(engine: &mut Engine, mesh: &AssetRef) -> Result<Self, ApiError> {
         let prefab = load_prefab(engine, mesh).map_err(|e| e.at("/mesh"))?;
         let skins = concordia_assets::prefab_skins(&prefab);
         let meshes: Vec<AssetRef> = prefab
@@ -405,9 +405,9 @@ fn mesh_stats(engine: &mut Engine, meshes: &[AssetRef]) -> RenderedStats {
 }
 
 /// The poses by skin, and the first skin's place in the clip.
-struct Posed {
-    poses: BTreeMap<AssetRef, SourcedPose>,
-    first: CharacterPose,
+pub(super) struct Posed {
+    pub(super) poses: BTreeMap<AssetRef, SourcedPose>,
+    pub(super) first: CharacterPose,
 }
 
 /// Answers each skinned entity of the preview world with its skin's pose.
@@ -422,7 +422,7 @@ impl PoseSource for SkinPoses {
 }
 
 /// Builds the world, frames the camera and renders.
-fn render(
+pub(super) fn render(
     engine: &mut Engine,
     p: &AnimRenderParams,
     character: &Character,

@@ -3,11 +3,13 @@
 //! preview slot, so editors show drafts without touching the open scene.
 
 mod anim;
+mod anim_graph;
 mod material;
 mod stage;
 
 pub use anim::{
     AnimOverlays, AnimRender, AnimRenderParams, AnimRenderResult, JointPoint, RenderedStats,
 };
+pub use anim_graph::{AnimGraphPreview, AnimGraphPreviewParams, AnimGraphPreviewResult};
 pub use material::{MaterialPreview, MaterialPreviewParams, MaterialPreviewResult, PreviewShape};
 pub use stage::{MAX_PREVIEW_SIZE, PreviewBackground, PreviewLighting};

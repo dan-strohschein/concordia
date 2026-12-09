@@ -1,5 +1,5 @@
 # M20: Animation editors (the Sequence and Blueprint editors)
-Status: **In progress** (20.0 merged #477; 20.1 merged #478; 20.2 merged #480; 20.3 merged #481; 20.4 merged #482; 20.5 merged #483; 20.6 merged #484; 20.7 merged #485; 20.8 merged #486; 20.9 merged #487: Phase 1, the Sequence editor, is complete; 20.10 done 2026-12-08). **Not test-first:** by the author's order (2026-12-08), each step is built first, then its tests (quality, acceptance and performance) are written and run at the end of that step, before its PR · Depends on: M2 (clips 2.4, animgraphs 2.4.3, `anim.*` tools 2.4.4), M12 (`.clip.ron`, `anim.key_*`, `anim.preview`, auto-key, rig baking), M13 (animgraph v2), M18 (Nightfall, the tabbed workspace ADR-0381, the material editor's preview slot ADR-0385) · Detail level: **Refined (20.0)** · Estimated effort: Phase 1 ~18–22 days, Phase 2 ~12–15 days, author plus agents
+Status: **In progress** (20.0 merged #477; 20.1 merged #478; 20.2 merged #480; 20.3 merged #481; 20.4 merged #482; 20.5 merged #483; 20.6 merged #484; 20.7 merged #485; 20.8 merged #486; 20.9 merged #487: Phase 1, the Sequence editor, is complete; 20.10 merged #488; 20.11 done 2026-12-08). **Not test-first:** by the author's order (2026-12-08), each step is built first, then its tests (quality, acceptance and performance) are written and run at the end of that step, before its PR · Depends on: M2 (clips 2.4, animgraphs 2.4.3, `anim.*` tools 2.4.4), M12 (`.clip.ron`, `anim.key_*`, `anim.preview`, auto-key, rig baking), M13 (animgraph v2), M18 (Nightfall, the tabbed workspace ADR-0381, the material editor's preview slot ADR-0385) · Detail level: **Refined (20.0)** · Estimated effort: Phase 1 ~18–22 days, Phase 2 ~12–15 days, author plus agents
 
 > Added on 2026-12-08 by the author's decision. ADR block 0420–0439.
 
@@ -329,7 +329,7 @@ These choices are recorded in ADR-0420 (the editors), ADR-0421 (the clip format 
 - *Quality:* invalid graphs give diagnostics; edits are all or nothing; each call is one undo step.
 
 #### 20.11: `animgraph.preview`
-**Params:** `path` or `graph`, `mesh?`, `params`, `fire`, `advance` (seconds) and `reset`, plus 20.1's camera fields.
+**Params:** `path` or `graph`, `mesh?`, `params` (as built: `floats`, `ints` and `bools`, like `AnimGraphPlayer`), `fire`, `travel`, `advance` (seconds) and `reset`, plus 20.1's camera fields.
 
 **Result:** an image, and a report with the active state, the transition progress, the node weights and the events.
 
@@ -682,6 +682,18 @@ These choices are recorded in ADR-0420 (the editors), ADR-0421 (the clip format 
 - Tests:
   - `concordia-assets/tests/anim_graph_edit.rs` (13 tests): every edit kind; 29 refusals, each at its pointer, with the graph unchanged; renaming every node, parameter and state of the M13 gate graph and back again restores it exactly; diagnostics; and performance: 801 edits building a 400-node chain apply and diagnose in well under 2 s in debug and 0.25 s in release.
   - `concordia-app/tests/animgraph_apply.rs` (5 tests): a graph is built in three calls (invalid, invalid, then valid) and imports; one undo restores a three-edit rename and redo reapplies it; refused lists add no undo step; read and validate return the same diagnostics, and validate writes nothing; version 1 text reads as version 2; text that isn't a graph is refused at `/path`.
+
+### 20.11 `animgraph.preview`
+- Lives in `concordia-render` (`preview/anim_graph.rs`) beside `anim.render`, whose character loading and drawing it reuses; the player is `concordia-anim`'s (`graph_preview.rs`: `resolve_graph`, `step_graph`, `GraphSessions`).
+- Players are kept in the anim module's `Previews`, by session and graph (`path`, or one slot for the inline draft), at most 32, least recently used dropped. They are view state: never saved, journaled or hashed.
+- Each call validates the graph (the first diagnostic, at `/path` or `/graph`), sets parameters (`floats`, `ints`, `bools`; each must be a declared parameter of that kind, at `/floats/<name>` etc.), fires triggers on the first step (`/fire/<i>`), takes travel requests (`/travel/<machine>`), then advances `advance` seconds (0..=10) in steps of at most 1/60 s, the play world's step. A call with no advance still takes one step, so its triggers land.
+- An edited graph keeps playing: it is rebound and keeps its playback while its node names are unchanged. Any non-graph document change (a clip edit, a reimport) marks every player to bind its clips again on its next call.
+- The report is `anim.inspect`'s `GraphReport` (no second report), which gained `progress` (a running cross-fade, 0..1) and `via` (the transition being faded) on each node. Node weights come from a traced evaluation (`BoundGraph::evaluate_traced`): each node visit is recorded and scaled by the same shares as clip events, so gameplay's `evaluate` pays nothing and plays identically (checked tick by tick). Events are the clip events crossed by the call.
+- `mesh` defaults to the first model one of the graph's clips belongs to; text clips belong to no model and are skipped. `render: false` steps and reports without drawing.
+- Tests:
+  - `concordia-app/tests/animgraph_preview.rs` (8 tests): the report through an Idle → Walk cross-fade (state, previous, transition, progress, weights summing to 1); a one-shot trigger fires once and shares the pose; a clip event added to the imported walk reaches a playing preview; players are per session and graph, nothing is journaled, and `reset` restores defaults; a saved graph edit keeps playback; 17 refusals at their pointers; stepping cost (debug: a 1/60 s step well under 50 ms, 600 steps under 2 s); and a GPU render of idle, walk and wave.
+  - `concordia-anim/tests/graph.rs`: traced and plain evaluation match tick by tick, with the cross-fade and Blend2 shares checked.
+  - Performance (release, `#[ignore]`d `a_live_step_stays_within_the_playback_budget`): 25.1 calls a second at 512² (a 1/60 s step and a quick frame each), against the 20 a second target; `anim.render` alone ran at 29.8 fps in the same run (Linux Vulkan, RTX 3090, 2026-12-08).
 
 ## References (clean room)
 Epic's public documentation only (layout, panel names, menu wording; no code, no art). Checked 2026-12-08.
