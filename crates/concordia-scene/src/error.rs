@@ -100,6 +100,18 @@ pub enum SceneError {
         /// JSON Pointer of the value.
         pointer: String,
     },
+    /// A value names a transient asset (M21 21.8), which lives only in a play world.
+    #[error(
+        "cannot save {document}: {reference} at {pointer:?} is a transient asset, made at run time in the play world and never saved; use an imported or built-in asset"
+    )]
+    TransientReference {
+        /// What was being saved (`<component> on <entity>`, or a document type).
+        document: String,
+        /// JSON Pointer of the reference.
+        pointer: String,
+        /// The transient reference.
+        reference: String,
+    },
     /// An opaque component (ADR-0142) is malformed: a bad name or a value that is not scene text.
     #[error("opaque component {component:?}: {message}")]
     InvalidOpaque {

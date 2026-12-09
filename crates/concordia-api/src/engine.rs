@@ -300,6 +300,13 @@ impl Engine {
         (&self.registry, state)
     }
 
+    /// A module's engine-lifetime state of type `T` and the play world (if any), borrowed
+    /// together (e.g. the asset database and the play world's transient assets).
+    pub fn state_and_play_mut<T: Any>(&mut self) -> (Option<&mut T>, Option<&mut World>) {
+        let state = self.states.iter_mut().find_map(|s| s.downcast_mut::<T>());
+        (state, self.play.as_mut().map(|p| &mut p.world))
+    }
+
     /// The state of type `T` a module created for the current play session, if any.
     pub fn play_state<T: Any>(&self) -> Option<&T> {
         self.play
@@ -480,8 +487,18 @@ impl Engine {
         &mut self,
         rate: Option<concordia_core::time::TickRate>,
     ) -> Result<&mut World, ApiError> {
-        self.play = None;
+        self.end_play();
         crate::methods::sim::ensure_play(self, rate).map(|play| &mut play.world)
+    }
+
+    /// Discards the play world, if any, after every module's [`EngineModule::stop_play`].
+    pub(crate) fn end_play(&mut self) {
+        let Some(mut play) = self.play.take() else {
+            return;
+        };
+        for module in self.modules.clone() {
+            module.stop_play(self, &mut play.world);
+        }
     }
 
     /// Advances the play world (created paused if needed) by `ticks` and returns its hash.

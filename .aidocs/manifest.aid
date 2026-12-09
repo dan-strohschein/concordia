@@ -77,6 +77,12 @@
 
 ---
 
+@package concordia-assets.transient
+@aid_file concordia-assets.transient.aid
+@layer skeleton
+
+---
+
 @package concordia-audio
 @aid_file concordia-audio.aid
 @layer skeleton

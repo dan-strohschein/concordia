@@ -174,7 +174,7 @@ impl Method for SceneNew {
         log.attach_journal(journal);
         log.attach_documents(project_documents(engine));
         let meta = SceneMeta { id, name: p.name };
-        engine.play = None;
+        engine.end_play();
         engine.scene = Some(OpenScene {
             meta,
             path: p.path.clone(),
@@ -224,7 +224,7 @@ impl Method for SceneOpen {
         };
         let entity_count = world.len() as u64;
         tracing::info!(target: "concordia::scene", path = %p.path, entities = entity_count, history, "scene opened");
-        engine.play = None;
+        engine.end_play();
         engine.scene = Some(OpenScene {
             meta: doc.meta(),
             path: p.path,
@@ -304,7 +304,7 @@ impl Method for SceneClose {
     ) -> Result<SceneCloseResult, ApiError> {
         let path = engine.scene()?.path.clone();
         ensure_replaceable(engine, ctx, p.discard)?;
-        engine.play = None;
+        engine.end_play();
         engine.scene = None;
         tracing::info!(target: "concordia::scene", path = %path, "scene closed");
         Ok(SceneCloseResult { path })

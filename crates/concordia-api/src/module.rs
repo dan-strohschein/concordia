@@ -106,6 +106,10 @@ pub trait EngineModule: Send + Sync + fmt::Debug {
         None
     }
 
+    /// Called once as a play world is discarded (`sim.stop`, a restart, a scene change), before it
+    /// is dropped, e.g. to report what the session leaked or free what it held elsewhere.
+    fn stop_play(&self, _engine: &mut crate::Engine, _world: &mut World) {}
+
     /// [`EngineModule::start_play`] with the engine in view (its registry, templates, seed and
     /// module states, e.g. to load assets); the engine calls this, and by default it calls `start_play`.
     fn start_play_in(

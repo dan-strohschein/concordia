@@ -95,6 +95,21 @@ impl MemoryAssets {
             || self.luts.contains_key(reference)
     }
 
+    /// Drops every asset stored under `reference` (a released transient asset).
+    pub fn remove(&mut self, reference: &AssetRef) {
+        self.meshes.remove(reference);
+        self.materials.remove(reference);
+        self.textures.remove(reference);
+        self.effects.remove(reference);
+        self.vfx_modules.remove(reference);
+        self.luts.remove(reference);
+    }
+
+    /// The stored mesh `reference`, for writing (a transient mesh's range update).
+    pub(crate) fn mesh_mut(&mut self, reference: &AssetRef) -> Option<&mut MeshData> {
+        self.meshes.get_mut(reference)
+    }
+
     /// Moves every asset of `other` in (replacing same references).
     pub fn merge(&mut self, other: MemoryAssets) {
         self.meshes.extend(other.meshes);

@@ -822,6 +822,7 @@ name = "concordia-assets"
 version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
+ "blake3",
  "concordia-api",
  "concordia-cluster",
  "concordia-command",

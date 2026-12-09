@@ -6,7 +6,6 @@
 @purpose The `rig` engine module (`[rig]`): custom units and the unit catalogue (12.7); `RigInstance`, the processors, the...
 @depends [concordia-anim, concordia-anim/clip_text, concordia-api, concordia-assets, concordia-rig, concordia-rig/pose_library, concordia-rig/program, concordia-rig/unit, concordia-rig/world, concordia-scene, concordia-terra]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -33,7 +32,7 @@
 @type str
 @value ".rig.ron"
 @source_file crates/concordia-rig/src/engine/module.rs
-@source_line 128
+@source_line 131
 
 ---
 
@@ -772,23 +771,44 @@
 
 ---
 
+@type Detached
+@kind alias
+@purpose A rig bound to a skin outside any world, with the asset revision it was bound at
+@fields
+  (alias): dict[(AssetRef, AssetRef), (u64, Arc[BoundRig])]
+@source_file crates/concordia-rig/src/engine/preview.rs
+@source_line 23
+
+---
+
 @type RigClipRig
 @kind struct
-@purpose Anim's view of the edit world's rigs
+@purpose Anim's view of the edit world's rigs, and of rigs bound on demand for `anim.render`.
 @fields
   rigs: Arc[EditRigs]
-@methods new, controls, pose
+  units: Arc[UnitRegistry]
+  detached: Arc[Mutex[Detached]]
+@methods new, bound, controls, pose, pose_rig, rig_skin
 @implements [Debug, Clone, ClipRig]
 @source_file crates/concordia-rig/src/engine/preview.rs
-@source_line 20
+@source_line 27
 
 ---
 
 @fn RigClipRig.new
-@purpose Poses through `rigs` (the rig module's edit-world rigs)
-@sig (rigs: Arc[EditRigs]) -> RigClipRig
+@purpose Poses through `rigs` (the rig module's edit-world rigs), binding others with `units`
+@sig (rigs: Arc[EditRigs], units: Arc[UnitRegistry]) -> RigClipRig
 @source_file crates/concordia-rig/src/engine/preview.rs
-@source_line 26
+@source_line 35
+
+---
+
+@fn RigClipRig.bound
+@purpose `rig` bound to `skin`, from the cache while the assets haven't changed
+@sig (self, engine: Engine, rig: AssetRef, skin: AssetRef) -> Arc[BoundRig] ! str
+@calls [concordia-api.Engine.registry_and_state_mut, RigLibrary.load, concordia-anim.load_skeleton, RigLibrary.get]
+@source_file crates/concordia-rig/src/engine/preview.rs
+@source_line 44
 
 ---
 
@@ -797,7 +817,7 @@
 @calls [concordia-api.Engine.state_mut]
 @trait_impl ClipRig
 @source_file crates/concordia-rig/src/engine/preview.rs
-@source_line 32
+@source_line 77
 
 ---
 
@@ -806,7 +826,25 @@
 @calls [ClipControls.new, EditRigs.pose, ClipControls.values]
 @trait_impl ClipRig
 @source_file crates/concordia-rig/src/engine/preview.rs
-@source_line 46
+@source_line 91
+
+---
+
+@fn RigClipRig.pose_rig
+@sig (self, engine: Engine, rig: AssetRef, skin: AssetRef, channels: dict[str, f32]) -> SourcedPose ! str
+@calls [RigClipRig.bound, ClipControls.new, RigInstance.new, ClipControls.values, BoundRig.animatable_controls, BoundRig.solve, BoundRig.skeleton, concordia-anim.Skeleton.rest_pose, concordia-scene.Transform.default]
+@trait_impl ClipRig
+@source_file crates/concordia-rig/src/engine/preview.rs
+@source_line 107
+
+---
+
+@fn RigClipRig.rig_skin
+@sig (self, engine: Engine, rig: AssetRef) -> AssetRef?
+@calls [concordia-api.Engine.state_mut]
+@trait_impl ClipRig
+@source_file crates/concordia-rig/src/engine/preview.rs
+@source_line 136
 
 ---
 
@@ -898,7 +936,7 @@
 @sig (self) -> Arc[dyn RigViewSource]
 @calls [RigViewer.new]
 @source_file crates/concordia-rig/src/engine/module.rs
-@source_line 46
+@source_line 49
 
 ---
 
@@ -907,7 +945,7 @@
 @sig (self, engine: Engine) -> None
 @calls [EditRigs.refresh]
 @source_file crates/concordia-rig/src/engine/module.rs
-@source_line 51
+@source_line 54
 
 ---
 
@@ -916,7 +954,7 @@
 @sig (self, engine: Engine, world: World) -> PlaySetup ! ApiError
 @calls [RigClips.load, rig_pairs, concordia-terra.World.resource, concordia-api.Engine.registry_and_state_mut, RigLibrary.load, concordia-anim.load_skeleton, RigLibrary.set_world, physics_world, prepare_world, PlayRigs.new, add_reloadable_processors, add_reloadable_clip_processor]
 @source_file crates/concordia-rig/src/engine/module.rs
-@source_line 57
+@source_line 60
 
 ---
 
@@ -925,7 +963,7 @@
 @sig (self, engine: Engine) -> None
 @calls [concordia-api.Engine.play_state, concordia-api.Engine.state_mut]
 @source_file crates/concordia-rig/src/engine/module.rs
-@source_line 96
+@source_line 99
 
 ---
 
@@ -934,7 +972,7 @@
 @sig (self, engine: Engine, paths: [str]) -> None
 @calls [concordia-api.Engine.read_text, concordia-rig.read_rig_with]
 @source_file crates/concordia-rig/src/engine/module.rs
-@source_line 106
+@source_line 109
 
 ---
 
@@ -1027,6 +1065,7 @@
 @fn euler_degrees
 @purpose `q` as Euler degrees about x, y and z, applied X, then Y, then Z about the fixed axes
 @sig (q: Quat) -> Vec3
+@calls [concordia-anim.euler_degrees]
 @source_file crates/concordia-rig/src/engine/clip_controls.rs
 @source_line 154
 
@@ -1237,7 +1276,7 @@
 @sig (_: World) -> Arc[dyn RigWorld]?
 @calls [concordia-terra.World.resource, concordia-rig/world.PhysicsRigWorld.new]
 @source_file crates/concordia-rig/src/engine/module.rs
-@source_line 132
+@source_line 135
 
 ---
 

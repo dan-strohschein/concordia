@@ -10,6 +10,7 @@ The single path for mutating an edit world. Every change is an `EditOp` (data, n
 - Applying, undoing, redoing and replaying take `&mut TypeRegistry` (2.6d): a `MigrateType` op registers the script type's new version, converts every stored value through reflect `migrate`, and its inverse (remove the component, return to the previous version, set every previous value) restores the exact previous version and values
 - `Actor` (`<human|agent|system|tool|script|plugin>:<name>[#n]`, reflected as a string with `ACTOR_PATTERN`) and `Author` (actor + session). `plugin:<id>` names an Evolve plugin by its id (`plugin:acme.hello`); the grammar is the same for every kind (M6 6.2a, ADR-0011)
 - `Journal` (`open`, `load`, `append`), `JournalEntry`, `Event`, `replay_journal`
+- Play-session commands (M21 21.8, ADR-0440; `play.rs`): `PlayOp<T>` (data applied to state a play world owns, e.g. its transient assets; `apply(target, stamp)`, unchanged on error), `PlayLog<O>` (`apply(target, actor, tick, op)`: an applied op takes the next `seq` and is recorded as a `PlayEntry { stamp: PlayStamp { seq, tick, actor }, op }`; `set_recording(false)` keeps only the order, for content regenerated on replay; `entries`, `applied`, `replay(entries, target)` → `PlayReplayError`). Never the edit world or its journal.
 - `CommandError`, `History`, `HistoryEntry`
 
 ## Invariants
@@ -22,6 +23,8 @@ The single path for mutating an edit world. Every change is an `EditOp` (data, n
 - Undo and redo are rejected while a transaction is open; any actor may undo, and the undo is attributed to that actor. `undo_to` is a run of ordinary undos (one journal entry each).
 - `HistoryEntry` carries the journal time and the entities a commit touched (undo/redo rows copy their target's); nothing new is journaled for them.
 - The journal is append-only JSONL with `v: 1`; `seq` increases by 1 across restarts; `ts_ms` is audit-only and never read by replay.
+
+- The edit world never holds a transient asset reference (M21 21.8): `Spawn` and `SetComponent` values naming one (`concordia_core::transient::find_transient`) are refused with `EcsError::InvalidValue` naming the component, pointer and reference.
 
 ## Journal format
 Path: `<project>/.concordia/journal/<scene-id>.cmdlog.jsonl`. One object per line:

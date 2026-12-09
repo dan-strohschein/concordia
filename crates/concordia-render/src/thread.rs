@@ -24,6 +24,9 @@ pub(crate) type SceneSlot = usize;
 /// The scenes the render thread keeps: edit, play and the material preview.
 pub(crate) const SCENE_SLOTS: usize = 3;
 
+/// The play world's scene.
+pub(crate) const PLAY_SLOT: SceneSlot = 1;
+
 /// The material preview's scene (`material.preview`).
 pub(crate) const PREVIEW_SLOT: SceneSlot = 2;
 
@@ -39,6 +42,18 @@ pub(crate) struct SceneUpdate {
     /// Particle steps the play world ran since the last update, and how many a frame keeps
     /// (`VfxPlay::take_frame`, `[vfx] max_catch_up_ticks`; M11 11.8).
     pub(crate) particle_steps: (Vec<concordia_sparx::engine::ParticleStep>, usize),
+    /// Transient assets released, and transient meshes' range updates (M21 21.8).
+    pub(crate) transient: TransientChanges,
+}
+
+/// What changed of the play world's transient assets since the thread last saw them, besides
+/// the assets re-sent whole (which travel in `SceneUpdate::assets`).
+#[derive(Debug, Default)]
+pub(crate) struct TransientChanges {
+    /// Released (or stale from an ended play session): dropped, their GPU copies freed.
+    pub(crate) released: Vec<concordia_assets::AssetRef>,
+    /// Meshes changed only in these ranges: only those bytes are copied.
+    pub(crate) patches: Vec<(concordia_assets::AssetRef, concordia_assets::MeshRange)>,
 }
 
 /// A viewport frame to present: the scene update, the view, and its `viewport.stats` record.
@@ -87,6 +102,8 @@ enum Job {
         target: SurfaceTarget,
         reply: mpsc::Sender<Result<(), RenderError>>,
     },
+    /// Drop assets (an ended play session's transient ones) and free their GPU copies.
+    Release(Vec<concordia_assets::AssetRef>),
     /// Release the viewport surface (its window is about to go).
     Detach {
         reply: mpsc::Sender<()>,
@@ -166,6 +183,14 @@ impl RenderThread {
             reply,
         })?;
         answer.recv().map_err(|_| stopped())?
+    }
+
+    /// Drops `released` assets and frees their GPU copies; returns at once.
+    pub(crate) fn release(
+        &self,
+        released: Vec<concordia_assets::AssetRef>,
+    ) -> Result<(), RenderError> {
+        self.send(Job::Release(released))
     }
 
     /// Switches the temporal resolve; returns at once.
@@ -399,6 +424,7 @@ impl Worker {
             tick: None,
             time: 0.0,
             particle_steps: Default::default(),
+            transient: TransientChanges::default(),
         };
         let id = self.own_ids;
         self.present(ViewportFrame {
@@ -513,6 +539,7 @@ impl Worker {
                         tick: None,
                         time: 0.0,
                         particle_steps: Default::default(),
+                        transient: TransientChanges::default(),
                     },
                     request,
                     log,
@@ -546,6 +573,10 @@ impl Worker {
                 }
                 latest
             }
+            Job::Release(released) => {
+                self.release(&released);
+                latest
+            }
             Job::Detach { reply } => {
                 if let Some(old) = self.surface.take() {
                     self.renderer.destroy_surface(old);
@@ -559,8 +590,13 @@ impl Worker {
     /// Applies a scene update (taking its delta and assets). An asset sent again changed (hot
     /// reload), so the renderer drops its GPU copy and uploads the new data.
     fn update(&mut self, scene: &mut SceneUpdate) {
+        let TransientChanges { released, patches } = std::mem::take(&mut scene.transient);
+        self.release(&released);
         scene.assets.refs().for_each(|r| self.renderer.forget(r));
         self.store.merge(std::mem::take(&mut scene.assets));
+        patches
+            .into_iter()
+            .for_each(|(r, range)| self.patch(&r, range));
         let empty = SceneDelta::Changes {
             upserts: Vec::new(),
             removed: Vec::new(),
@@ -582,6 +618,35 @@ impl Worker {
                 self.ticks[scene.slot] = Some((Instant::now(), dt));
             }
             None => self.scenes[scene.slot].apply(delta),
+        }
+    }
+
+    /// Drops `released` assets; the renderer frees their GPU copies once no frame reads them.
+    fn release(&mut self, released: &[concordia_assets::AssetRef]) {
+        for reference in released {
+            self.store.remove(reference);
+            self.renderer.forget(reference);
+        }
+    }
+
+    /// Writes a transient mesh's range update into the kept copy and queues its GPU copy; a
+    /// refused update drops the mesh, so the next frame that needs it fails visibly.
+    fn patch(
+        &mut self,
+        reference: &concordia_assets::AssetRef,
+        range: concordia_assets::MeshRange,
+    ) {
+        let Some(mesh) = self.store.mesh_mut(reference) else {
+            return;
+        };
+        let patched = range.apply(mesh).map_err(|e| e.to_string()).and_then(|_| {
+            self.renderer
+                .patch_mesh(reference, range, mesh)
+                .map_err(|e| e.to_string())
+        });
+        if let Err(error) = patched {
+            tracing::warn!(target: "concordia::render", %reference, error, "transient mesh range update refused");
+            self.release(std::slice::from_ref(reference));
         }
     }
 

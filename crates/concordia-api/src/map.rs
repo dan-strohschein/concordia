@@ -139,6 +139,9 @@ pub(crate) fn ecs(e: EcsError, hints: &Hints<'_>) -> ApiError {
         EcsError::Reflect(e) => {
             ApiError::new(ApiErrorKind::ValueInvalid, e.to_string()).at(pointer_of(&e))
         }
+        e @ EcsError::InvalidValue { .. } => {
+            ApiError::new(ApiErrorKind::ValueInvalid, e.to_string())
+        }
         other => crate::engine::internal(other),
     }
 }
@@ -221,6 +224,11 @@ pub(crate) fn scene(e: SceneError, hints: &Hints<'_>) -> ApiError {
         SceneError::UnsupportedFormat { .. } => ApiError::new(ApiErrorKind::SceneParse, message),
         SceneError::NonFinite { pointer, .. } => {
             ApiError::new(ApiErrorKind::ValueInvalid, message).at(pointer)
+        }
+        SceneError::TransientReference { pointer, .. } => {
+            ApiError::new(ApiErrorKind::ValueInvalid, message)
+                .at(pointer)
+                .suggest(["transient assets live only in the play world; reference an imported (asset:) or built-in asset in the edit world".to_owned()])
         }
         SceneError::InvalidOpaque { component, .. } => {
             ApiError::new(ApiErrorKind::ValueInvalid, message).with("component", json!(component))

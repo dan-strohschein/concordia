@@ -96,7 +96,7 @@ impl EngineModule for AssetsModule {
     }
 
     fn methods(&self) -> Vec<MethodInfo> {
-        vec![
+        let mut methods = vec![
             MethodInfo::of::<AssetImport>(),
             MethodInfo::of::<AssetList>(),
             MethodInfo::of::<crate::meshlet_stats::AssetMeshletStats>(),
@@ -109,7 +109,25 @@ impl EngineModule for AssetsModule {
             MethodInfo::of::<crate::material_method::MaterialSet>(),
             MethodInfo::of::<crate::material_method::MaterialEdit>(),
             MethodInfo::of::<crate::material_method::MaterialListNodes>(),
-        ]
+        ];
+        methods.extend(crate::transient::methods::methods());
+        methods
+    }
+
+    /// Gives each play world an empty transient asset session (M21 21.8).
+    fn start_play(
+        &self,
+        world: &mut concordia_terra::World,
+    ) -> Result<concordia_api::PlaySetup, ApiError> {
+        world.insert_resource(crate::transient::TransientSession::default());
+        Ok(concordia_api::PlaySetup::default())
+    }
+
+    /// Drops the play world's transient assets, reporting those never released.
+    fn stop_play(&self, _: &mut Engine, world: &mut concordia_terra::World) {
+        if let Some(session) = world.remove_resource::<crate::transient::TransientSession>() {
+            crate::transient::report_leaks(&session.assets);
+        }
     }
 
     /// Re-imports watched changes and tells `file` subscribers which files changed (ADR-0384).

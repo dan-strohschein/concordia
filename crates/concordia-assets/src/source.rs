@@ -29,6 +29,30 @@ pub trait AssetSource {
     }
 }
 
+/// The built-ins alone (a source without a project).
+impl AssetSource for Builtin {
+    fn mesh(&mut self, reference: &AssetRef) -> Result<MeshData, String> {
+        match Builtin::of(reference) {
+            Some(BuiltinAsset::Mesh(mesh)) => Ok(mesh),
+            _ => Err(format!("{reference} is not a built-in mesh")),
+        }
+    }
+
+    fn material(&mut self, reference: &AssetRef) -> Result<Material, String> {
+        match Builtin::of(reference) {
+            Some(BuiltinAsset::Material(material)) => Ok(material),
+            _ => Err(format!("{reference} is not a built-in material")),
+        }
+    }
+
+    fn texture(&mut self, reference: &AssetRef) -> Result<TextureData, String> {
+        match Builtin::of(reference) {
+            Some(BuiltinAsset::Texture(texture)) => Ok(texture),
+            _ => Err(format!("{reference} is not a built-in texture")),
+        }
+    }
+}
+
 impl AssetSource for AssetDb {
     fn artifact(&mut self, reference: &AssetRef, kind: AssetKind) -> Result<Vec<u8>, String> {
         let (found, bytes) = self.load_artifact(reference).map_err(|e| e.to_string())?;

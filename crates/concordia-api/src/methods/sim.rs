@@ -118,7 +118,7 @@ impl Method for SimStop {
 
     fn call(engine: &mut Engine, _: &CallCtx, _: SimControlParams) -> Result<SimState, ApiError> {
         let tick = tick_of(engine);
-        engine.play = None;
+        engine.end_play();
         Ok(SimState {
             state: "stopped".into(),
             tick,

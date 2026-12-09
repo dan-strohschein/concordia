@@ -124,6 +124,14 @@ pub struct Image {
     pub rgba: Vec<u8>,
 }
 
+/// A transient mesh's range update waiting for the next frame's uploads.
+#[derive(Debug)]
+struct MeshPatch {
+    reference: AssetRef,
+    range: concordia_assets::MeshRange,
+    aabb: ([f32; 3], [f32; 3]),
+}
+
 /// Renders `RenderWorld`s offscreen on one device; meshes and textures stay cached between frames.
 pub struct Renderer {
     /// The last frame's camera post settings (`render.stats` `post`, M16 16.7a).
@@ -216,6 +224,8 @@ pub struct Renderer {
     /// GPU copies of forgotten assets; the next frame takes them and frees them when it retires,
     /// after every earlier frame that may still read them.
     retired: FrameResources,
+    /// Transient meshes' range updates the next frame copies into their buffers (M21 21.8).
+    patches: Vec<MeshPatch>,
     /// Sparx's effects: simulation, definitions, queued particle steps (M11 11.8).
     particles: crate::sparx::effects::Particles,
     /// Frames numbered below this are known finished on the GPU (the readback rings' clock).
@@ -589,6 +599,7 @@ impl Renderer {
             vsm_res: Default::default(),
             programs,
             retired: FrameResources::default(),
+            patches: Vec::new(),
             particles: Default::default(),
             finished_frames: 0,
             adapted_ev100: None,
@@ -1480,6 +1491,38 @@ impl Renderer {
             .extend(self.environments.forget(reference));
     }
 
+    /// Queues a transient mesh's range update (`mesh` is its whole new data): the next frame
+    /// copies only the range into the GPU copy it holds; without one, the next frame uploads
+    /// `mesh` whole as usual.
+    pub fn patch_mesh(
+        &mut self,
+        reference: &AssetRef,
+        range: concordia_assets::MeshRange,
+        mesh: &concordia_assets::MeshData,
+    ) -> Result<(), RenderError> {
+        if !self.assets.meshes.contains_key(reference) {
+            return Ok(());
+        }
+        self.gi.add_mesh(reference, mesh)?;
+        self.patches.push(MeshPatch {
+            reference: reference.clone(),
+            range,
+            aabb: mesh.aabb,
+        });
+        Ok(())
+    }
+
+    /// Records the queued range updates into this frame's uploads.
+    fn write_patches(&mut self, up: &mut Uploads) -> Result<(), RenderError> {
+        let device = self.device.clone();
+        for patch in std::mem::take(&mut self.patches) {
+            if let Some(mesh) = self.assets.meshes.get_mut(&patch.reference) {
+                mesh.write_range(device.as_ref(), up, &patch.range, patch.aabb)?;
+            }
+        }
+        Ok(())
+    }
+
     /// How many forward shaders specialized to a layered program shape have been compiled.
     pub fn material_variants(&self) -> usize {
         self.pipelines.material_variants()
@@ -1558,6 +1601,7 @@ impl Renderer {
         let mut up = Uploads::pooled(self.recycle.pool.clone());
         let mut resolved = crate::assets::resolve(world, assets, &|r| self.holds(r))?;
         let mut materials = self.load_assets(&resolved, &mut up)?;
+        self.write_patches(&mut up)?;
         if view_mode.draws_particles() {
             self.particles
                 .fit_materials(&mut materials, &world.effects, resolved.effects())?;

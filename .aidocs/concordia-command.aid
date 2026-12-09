@@ -703,7 +703,7 @@
   stale: str?
   documents: Arc[dyn Documents]?
   changed: [DocumentChange]
-@methods new, attach_documents, take_changed_documents, attach_journal, undone, done, open_txn, can_undo, can_redo, history, begin, apply, commit, abort, apply_one, undo, undo_to, redo, record_save, resume, note_changed, ensure_closed, nothing_to_undo, record
+@methods new, attach_documents, take_changed_documents, attach_journal, undone, done, open_txn, can_undo, can_redo, history, begin, apply, apply_as, commit, abort, apply_one, undo, undo_to, redo, record_save, resume, note_changed, ensure_closed, nothing_to_undo, record
 @implements [Debug, Default]
 @source_file crates/concordia-command/src/log.rs
 @source_line 31
@@ -800,11 +800,20 @@
 ---
 
 @fn CommandLog.apply
-@purpose Applies `op` inside the open transaction
+@purpose Applies `op` inside the open transaction, by its author
 @sig (mut self, world: World, reg: TypeRegistry, op: EditOp) -> None ! CommandError
+@calls [CommandLog.apply_as]
+@source_file crates/concordia-command/src/log.rs
+@source_line 121
+
+---
+
+@fn CommandLog.apply_as
+@purpose [`CommandLog::apply`] by `actor` (`None`: the author)
+@sig (mut self, world: World, reg: TypeRegistry, op: EditOp, actor: Actor?) -> None ! CommandError
 @calls [apply, docs_of, CommandLog.note_changed, CommandLog.abort, ApplyError.op_failed]
 @source_file crates/concordia-command/src/log.rs
-@source_line 120
+@source_line 132
 
 ---
 
@@ -813,7 +822,7 @@
 @sig (mut self, world: World, reg: TypeRegistry) -> TxnId ! CommandError
 @calls [concordia-terra.World.state_hash, CommandLog.record, commit_event, revert, docs_of, CommandLog.note_changed, edits]
 @source_file crates/concordia-command/src/log.rs
-@source_line 147
+@source_line 165
 
 ---
 
@@ -822,7 +831,7 @@
 @sig (mut self, world: World, reg: TypeRegistry, reason: str) -> None ! CommandError
 @calls [revert, docs_of, CommandLog.note_changed, edits, CommandLog.record]
 @source_file crates/concordia-command/src/log.rs
-@source_line 179
+@source_line 197
 
 ---
 
@@ -831,7 +840,7 @@
 @sig (mut self, world: World, reg: TypeRegistry, author: Author, label: impl Into[str], op: EditOp, ids: impl IdSource) -> TxnId ! CommandError
 @calls [CommandLog.ensure_closed, concordia-core.IdSource.next_id, concordia-terra.World.state_hash, apply, docs_of, CommandLog.note_changed, CommandLog.commit]
 @source_file crates/concordia-command/src/log.rs
-@source_line 204
+@source_line 222
 
 ---
 
@@ -840,7 +849,7 @@
 @sig (mut self, world: World, reg: TypeRegistry, author: Author) -> TxnId ! CommandError
 @calls [CommandLog.ensure_closed, CommandLog.nothing_to_undo, revert, docs_of, concordia-terra.World.state_hash, CommandLog.record, reapply, CommandLog.note_changed, edits]
 @source_file crates/concordia-command/src/log.rs
-@source_line 231
+@source_line 253
 
 ---
 
@@ -849,7 +858,7 @@
 @sig (mut self, world: World, reg: TypeRegistry, author: Author, target: TxnId) -> [TxnId] ! CommandError
 @calls [CommandLog.ensure_closed, CommandLog.undo]
 @source_file crates/concordia-command/src/log.rs
-@source_line 263
+@source_line 285
 
 ---
 
@@ -858,7 +867,7 @@
 @sig (mut self, world: World, reg: TypeRegistry, author: Author) -> TxnId ! CommandError
 @calls [CommandLog.ensure_closed, reapply, docs_of, concordia-terra.World.state_hash, CommandLog.record, revert, CommandLog.note_changed, edits]
 @source_file crates/concordia-command/src/log.rs
-@source_line 282
+@source_line 304
 
 ---
 
@@ -867,7 +876,7 @@
 @sig (mut self, author: Author, path: str, hash: WorldHash) -> None ! CommandError
 @calls [CommandLog.record]
 @source_file crates/concordia-command/src/log.rs
-@source_line 312
+@source_line 334
 
 ---
 
@@ -876,7 +885,7 @@
 @sig (entries: [JournalEntry], current: WorldHash) -> (CommandLog, History)
 @calls [CommandLog.new, summarize, Event.hash_after, rebuild_stacks]
 @source_file crates/concordia-command/src/log.rs
-@source_line 327
+@source_line 349
 
 ---
 
@@ -884,21 +893,21 @@
 @purpose Remembers the documents `ops` wrote, attributed to `actor` (one entry per path, latest actor)
 @sig (mut self, ops: impl Iterator[Item=EditOp], actor: Actor) -> None
 @source_file crates/concordia-command/src/log.rs
-@source_line 360
+@source_line 382
 
 ---
 
 @fn CommandLog.ensure_closed
 @sig (self) -> None ! CommandError
 @source_file crates/concordia-command/src/log.rs
-@source_line 372
+@source_line 394
 
 ---
 
 @fn CommandLog.nothing_to_undo
 @sig (self) -> str
 @source_file crates/concordia-command/src/log.rs
-@source_line 383
+@source_line 405
 
 ---
 
@@ -906,7 +915,7 @@
 @sig (mut self, event: Event, author: Author) -> None ! CommandError
 @calls [now_ms, Journal.append, summarize]
 @source_file crates/concordia-command/src/log.rs
-@source_line 392
+@source_line 414
 
 ---
 
@@ -915,7 +924,7 @@
 @fields
   (alias): ([Transaction], [Transaction])
 @source_file crates/concordia-command/src/log.rs
-@source_line 421
+@source_line 443
 
 ---
 
@@ -968,10 +977,113 @@
 @fields
   op: EditOp — The op
   inverse: [EditOp] — Applying these in order reverts `op`
-  actor: Actor? — Who made `op`, when not the transaction's author (a plugin inside the caller's transaction); omitted from the journal when None
+  actor: Actor? — Who made `op`, when not the transaction's author (a plugin editing inside the caller's open transaction, ADR-0141);...
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-command/src/op.rs
 @source_line 122
+
+---
+
+@type PlayStamp
+@kind struct
+@purpose Who applied a play op, when, and in which order
+@fields
+  seq: u64 — Position in the session's command order (from 0; refused ops take none)
+  tick: u64 — The play world's tick when it applied
+  actor: Actor — Who applied it
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-command/src/play.rs
+@source_line 21
+
+---
+
+@type PlayEntry
+@kind struct
+@purpose An applied op and its stamp
+@generic_params O
+@fields
+  stamp: PlayStamp — Who, when and in which order
+  op: O — The op
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize]
+@source_file crates/concordia-command/src/play.rs
+@source_line 32
+
+---
+
+@type PlayLog
+@kind struct
+@purpose A play session's command order and its record of applied ops, dropped with the session
+@generic_params O
+@fields
+  entries: [PlayEntry[O]]
+  next: u64
+  recording: bool
+@methods default, apply, set_recording, entries, applied, replay
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-command/src/play.rs
+@source_line 41
+
+---
+
+@fn PlayLog.default
+@sig () -> PlayLog
+@trait_impl Default
+@source_file crates/concordia-command/src/play.rs
+@source_line 48
+
+---
+
+@fn PlayLog.apply
+@purpose Applies `op` to `target` as `actor` at `tick`; an applied op takes the next sequence number and, while recording, is...
+@sig [T: ?Sized, O: PlayOp[T]](mut self, target: T, actor: Actor, tick: u64, op: O) -> Output ! O.Error
+@calls [PlayOp.apply]
+@source_file crates/concordia-command/src/play.rs
+@source_line 72
+
+---
+
+@fn PlayLog.set_recording
+@purpose Records applied ops (the default) or only orders them
+@sig (mut self, on: bool) -> None
+@source_file crates/concordia-command/src/play.rs
+@source_line 97
+
+---
+
+@fn PlayLog.entries
+@purpose The recorded ops, in order
+@sig (self) -> [PlayEntry[O]]
+@source_file crates/concordia-command/src/play.rs
+@source_line 102
+
+---
+
+@fn PlayLog.applied
+@purpose Ops applied so far (recorded or not)
+@sig (self) -> u64
+@source_file crates/concordia-command/src/play.rs
+@source_line 107
+
+---
+
+@fn PlayLog.replay
+@purpose Re-applies recorded `entries` to a fresh `target`, in order, with their stamps
+@sig [T: ?Sized, O: PlayOp[T], O::Error: Display](entries: [PlayEntry[O]], target: T) -> None ! PlayReplayError
+@source_file crates/concordia-command/src/play.rs
+@source_line 112
+
+---
+
+@type PlayReplayError
+@kind struct
+@purpose A recorded op that a replay could not apply
+@fields
+  seq: u64 — The op's sequence number
+  actor: Actor — Who applied it
+  reason: str — Why it was refused
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-command/src/play.rs
+@source_line 60
 
 ---
 
@@ -985,9 +1097,18 @@
   ops: [AppliedOp] — Ops with inverses, in apply order
   hash_before: WorldHash — World hash before the first op
   hash_after: WorldHash — World hash after the last op
+@methods actor_of
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-command/src/txn.rs
 @source_line 11
+
+---
+
+@fn Transaction.actor_of
+@purpose Who made `op`, one of this transaction's ops: its own actor, else the author
+@sig (self, op: AppliedOp) -> Actor
+@source_file crates/concordia-command/src/txn.rs
+@source_line 28
 
 ---
 
@@ -1003,21 +1124,7 @@
 @methods op_count, ops
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-command/src/txn.rs
-@source_line 28
-
----
-
-@fn Transaction.actor_of
-@purpose Who made `op`, one of this transaction's ops: its own actor, else the author
-@sig (self, op: AppliedOp) -> Actor
-@source_file crates/concordia-command/src/txn.rs
-
----
-
-@fn CommandLog.apply_as
-@purpose Applies `op` inside the open transaction by `actor` (None: the author); another actor is recorded on the op, so the journal attributes it while undo still groups the transaction
-@sig (mut self, world: World, reg: TypeRegistry, op: EditOp, actor: Actor?) -> None ! CommandError
-@source_file crates/concordia-command/src/log.rs
+@source_line 35
 
 ---
 
@@ -1025,7 +1132,7 @@
 @purpose Ops applied so far
 @sig (self) -> usize
 @source_file crates/concordia-command/src/txn.rs
-@source_line 41
+@source_line 48
 
 ---
 
@@ -1033,7 +1140,7 @@
 @purpose The ops applied so far, in order
 @sig (self) -> [AppliedOp]
 @source_file crates/concordia-command/src/txn.rs
-@source_line 46
+@source_line 53
 
 ---
 
@@ -1048,7 +1155,7 @@
   | Save — A save
 @implements [Debug, Clone, Copy, PartialEq, Eq, Hash]
 @source_file crates/concordia-command/src/txn.rs
-@source_line 53
+@source_line 60
 
 ---
 
@@ -1068,7 +1175,7 @@
   entities: [EntityId] — Entities the transaction touched (commit, undo, redo), sorted and unique
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-command/src/txn.rs
-@source_line 68
+@source_line 75
 
 ---
 
@@ -1081,7 +1188,7 @@
   | None — No journal entries
 @implements [Debug, Clone, PartialEq, Eq]
 @source_file crates/concordia-command/src/txn.rs
-@source_line 93
+@source_line 100
 
 ---
 
@@ -1150,6 +1257,25 @@
 
 ---
 
+@trait PlayOp
+@purpose One change to play-session state `T`: data, applied in order
+@generic_params T: ?Sized
+@requires
+  fn apply(self, target: T, stamp: PlayStamp) -> Output ! Self.Error
+@implementors [TransientOp]
+@source_file crates/concordia-command/src/play.rs
+@source_line 10
+
+---
+
+@fn PlayOp.apply
+@purpose Applies it to `target`, stamped `stamp`; on error `target` is unchanged
+@sig (self, target: T, stamp: PlayStamp) -> Output ! Self.Error
+@source_file crates/concordia-command/src/play.rs
+@source_line 16
+
+---
+
 @fn parse_instance
 @purpose A positive integer without leading zeros (so `Display` round-trips)
 @sig (text: str) -> NonZeroU32?
@@ -1175,18 +1301,27 @@
 @fn apply
 @purpose Applies `op`; on error the world (and any document) is unchanged
 @sig (world: World, reg: TypeRegistry, docs: Docs, op: EditOp) -> [EditOp] ! ApplyError
-@calls [spawn, despawn, set, apply::remove, migrate_type, document, file, opaque]
+@calls [refuse_transient, spawn, despawn, set, apply::remove, migrate_type, document, file, opaque]
 @source_file crates/concordia-command/src/apply.rs
 @source_line 118
 
 ---
 
+@fn refuse_transient
+@purpose Refuses a component value naming a transient asset: those live only in a play world (M21 21.8, ADR-0440), and an...
+@sig (op: EditOp) -> None ! EcsError
+@calls [concordia-core.find_transient]
+@source_file crates/concordia-command/src/apply.rs
+@source_line 155
+
+---
+
 @fn opaque
 @purpose Stores or clears an opaque value (ADR-0142); the inverse puts the previous one back
-@sig (world: World, reg: TypeRegistry, id: EntityId, component: str, value: Value?) -> [EditOp] ! EcsError
-@calls [concordia-terra.World.contains, concordia-reflect.TypeRegistry.get_by_name, concordia-reflect.TypeRegistration.data, concordia-terra.World.resource, concordia-terra.OpaqueTable.in_world, concordia-terra.OpaqueTable.set]
+@sig (world: World, id: EntityId, component: str, value: Value?) -> [EditOp] ! EcsError
+@calls [concordia-terra.World.contains, concordia-terra.World.get_json, concordia-terra.World.resource, concordia-terra.OpaqueTable.in_world, concordia-terra.OpaqueTable.set]
 @source_file crates/concordia-command/src/apply.rs
-@source_line 153
+@source_line 179
 
 ---
 
@@ -1194,7 +1329,7 @@
 @purpose Replaces a file's bytes if it still hashes to `before`; `after` comes from the blob store
 @sig (docs: Docs, path: str, before: str?, after: str?) -> [EditOp] ! ApplyError
 @source_file crates/concordia-command/src/apply.rs
-@source_line 184
+@source_line 206
 
 ---
 
@@ -1202,7 +1337,7 @@
 @purpose Replaces a document if it still holds `before`; the inverse swaps the texts
 @sig (docs: Docs, path: str, before: str?, after: str?) -> [EditOp] ! ApplyError
 @source_file crates/concordia-command/src/apply.rs
-@source_line 231
+@source_line 253
 
 ---
 
@@ -1211,7 +1346,7 @@
 @sig (world: World, reg: TypeRegistry, docs: Docs, ops: [AppliedOp]) -> None ! RunError
 @calls [run]
 @source_file crates/concordia-command/src/apply.rs
-@source_line 269
+@source_line 291
 
 ---
 
@@ -1220,7 +1355,7 @@
 @sig (world: World, reg: TypeRegistry, docs: Docs, ops: [AppliedOp]) -> None ! RunError
 @calls [run]
 @source_file crates/concordia-command/src/apply.rs
-@source_line 279
+@source_line 301
 
 ---
 
@@ -1229,7 +1364,7 @@
 @sig (world: World, reg: TypeRegistry, docs: Docs, ops: impl IntoIterator[Item=EditOp]) -> None ! RunError
 @calls [apply, unwind]
 @source_file crates/concordia-command/src/apply.rs
-@source_line 289
+@source_line 311
 
 ---
 
@@ -1238,7 +1373,7 @@
 @sig (world: World, reg: TypeRegistry, docs: Docs, done: [[EditOp]]) -> None ! ApplyError
 @calls [apply]
 @source_file crates/concordia-command/src/apply.rs
-@source_line 311
+@source_line 333
 
 ---
 
@@ -1246,7 +1381,7 @@
 @sig (world: World, reg: TypeRegistry, id: EntityId, components: dict[str, Value]) -> [EditOp] ! EcsError
 @calls [concordia-terra.component_from_json, concordia-terra.World.spawn_with_id, concordia-terra.World.insert_dyn, concordia-terra.World.despawn]
 @source_file crates/concordia-command/src/apply.rs
-@source_line 323
+@source_line 345
 
 ---
 
@@ -1254,7 +1389,7 @@
 @sig (world: World, id: EntityId) -> [EditOp] ! EcsError
 @calls [concordia-terra.World.component_names, concordia-terra.World.get_json, concordia-terra.World.despawn, concordia-terra.World.resource_mut]
 @source_file crates/concordia-command/src/apply.rs
-@source_line 343
+@source_line 365
 
 ---
 
@@ -1262,7 +1397,7 @@
 @sig (world: World, reg: TypeRegistry, id: EntityId, component: str, value: Value) -> [EditOp] ! EcsError
 @calls [concordia-terra.World.set_json]
 @source_file crates/concordia-command/src/apply.rs
-@source_line 366
+@source_line 388
 
 ---
 
@@ -1270,7 +1405,7 @@
 @sig (world: World, reg: TypeRegistry, id: EntityId, component: str) -> [EditOp] ! EcsError
 @calls [concordia-terra.World.remove_dyn, concordia-terra.World.insert_dyn]
 @source_file crates/concordia-command/src/apply.rs
-@source_line 387
+@source_line 409
 
 ---
 
@@ -1279,7 +1414,7 @@
 @sig (world: World, reg: TypeRegistry, component: str, to: Value) -> [EditOp] ! EcsError
 @calls [current_description, concordia-terra.DynamicQuery.run, concordia-terra.World.get_json, concordia-terra.register_dynamic_component, concordia-terra.World.migrate_dynamic, concordia-reflect.migrate, restore_ops]
 @source_file crates/concordia-command/src/apply.rs
-@source_line 414
+@source_line 436
 
 ---
 
@@ -1287,7 +1422,7 @@
 @purpose Undoes a migration without converting back (which can't invent removed fields): remove the component, return the...
 @sig (component: str, old: Value, before: [(EntityId, Value)]) -> [EditOp]
 @source_file crates/concordia-command/src/apply.rs
-@source_line 454
+@source_line 476
 
 ---
 
@@ -1296,7 +1431,7 @@
 @sig (reg: TypeRegistry, component: str) -> TypeDesc ! EcsError
 @calls [concordia-reflect.TypeRegistry.get_by_name]
 @source_file crates/concordia-command/src/apply.rs
-@source_line 479
+@source_line 501
 
 ---
 
@@ -1372,7 +1507,7 @@
 @fn commit_event
 @sig (txn: Transaction) -> Event
 @source_file crates/concordia-command/src/log.rs
-@source_line 410
+@source_line 432
 
 ---
 
@@ -1380,14 +1515,14 @@
 @sig (entries: [JournalEntry]) -> Stacks ! CommandError
 @calls [move_top]
 @source_file crates/concordia-command/src/log.rs
-@source_line 423
+@source_line 445
 
 ---
 
 @fn move_top
 @sig (from: [Transaction], to: [Transaction], target: TxnId, seq: u64) -> None ! CommandError
 @source_file crates/concordia-command/src/log.rs
-@source_line 456
+@source_line 478
 
 ---
 
@@ -1396,7 +1531,7 @@
 @sig (entry: JournalEntry, earlier: [HistoryEntry]) -> HistoryEntry
 @calls [touched]
 @source_file crates/concordia-command/src/log.rs
-@source_line 472
+@source_line 494
 
 ---
 
@@ -1404,14 +1539,14 @@
 @purpose The entities `ops` touch, sorted and unique (a type migration names them in its inverse)
 @sig (ops: [AppliedOp]) -> [EntityId]
 @source_file crates/concordia-command/src/log.rs
-@source_line 536
+@source_line 558
 
 ---
 
 @fn now_ms
 @sig () -> u64
 @source_file crates/concordia-command/src/log.rs
-@source_line 545
+@source_line 567
 
 ---
 
@@ -1419,7 +1554,7 @@
 @purpose The ops a transaction applied
 @sig (ops: [AppliedOp]) -> impl Iterator[Item=EditOp]
 @source_file crates/concordia-command/src/log.rs
-@source_line 552
+@source_line 574
 
 ---
 
@@ -1427,7 +1562,7 @@
 @purpose Document access for the log's ops
 @sig (documents: Arc[dyn Documents]?) -> Docs
 @source_file crates/concordia-command/src/log.rs
-@source_line 557
+@source_line 579
 
 ---
 

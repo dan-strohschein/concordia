@@ -9,6 +9,32 @@
 
 ---
 
+@const TEXT_EXTENSIONS
+@purpose The text files a code tab may open, by extension (the editor's language table matches it)
+@type [str; 22]
+@source_file crates/concordia-api/src/methods/file.rs
+@source_line 15
+
+---
+
+@const MAX_TEXT_BYTES
+@purpose The largest file a code tab opens
+@type u64
+@value 2 * 1024 * 1024
+@source_file crates/concordia-api/src/methods/file.rs
+@source_line 21
+
+---
+
+@const SKIPPED_DIRS
+@purpose Folders a code tab never reads or writes: engine state, version control and build output
+@type [str; 2]
+@value ["target", "node_modules"]
+@source_file crates/concordia-api/src/methods/file.rs
+@source_line 24
+
+---
+
 @const DEFAULT_LIMIT
 @type u32
 @value 100
@@ -47,10 +73,10 @@
 
 @fn ComponentGet.call
 @sig (engine: Engine, _: CallCtx, p: ComponentGetParams) -> ValueResult ! ApiError
-@calls [unloaded_plugin, view, require_component, world_of, resolve, current]
+@calls [view, require_component, world_of, resolve, current]
 @trait_impl Method
 @source_file crates/concordia-api/src/methods/component.rs
-@source_line 132
+@source_line 133
 
 ---
 
@@ -90,10 +116,10 @@
 
 @fn ComponentAdd.call
 @sig (engine: Engine, ctx: CallCtx, p: ComponentAddParams) -> ValueResult ! ApiError
-@calls [refuse_write, require_component, default_of, concordia-api.Engine.scene, resolve, concordia-terra.World.get_json, already_has, edit, current]
+@calls [refuse_write, refuse_beside_opaque, require_component, default_of, concordia-api.Engine.scene, resolve, concordia-terra.World.get_json, already_has, edit, current]
 @trait_impl Method
 @source_file crates/concordia-api/src/methods/component.rs
-@source_line 157
+@source_line 156
 
 ---
 
@@ -122,7 +148,7 @@
 
 @fn ComponentSet.call
 @sig (engine: Engine, ctx: CallCtx, p: ComponentSetParams) -> SetResult ! ApiError
-@calls [refuse_write, require_component, write_play, concordia-api.Engine.scene, resolve, concordia-terra.World.get_json, edit]
+@calls [refuse_write, refuse_beside_opaque, require_component, write_play, concordia-api.Engine.scene, resolve, concordia-terra.World.get_json, edit]
 @trait_impl Method
 @source_file crates/concordia-api/src/methods/component.rs
 @source_line 188
@@ -170,7 +196,7 @@
 @calls [refuse_write, require_component, concordia-api.merge_patch, write_play, world_of, resolve, current, concordia-api.Engine.scene, edit]
 @trait_impl Method
 @source_file crates/concordia-api/src/methods/component.rs
-@source_line 220
+@source_line 221
 
 ---
 
@@ -204,7 +230,7 @@
 @calls [refuse_write, require_component, concordia-api.Engine.scene, resolve, current, edit]
 @trait_impl Method
 @source_file crates/concordia-api/src/methods/component.rs
-@source_line 262
+@source_line 263
 
 ---
 
@@ -322,7 +348,7 @@
 @calls [world_of, resolve, concordia-terra.World.component_names, concordia-terra.World.get_json]
 @trait_impl Method
 @source_file crates/concordia-api/src/methods/entity.rs
-@source_line 156
+@source_line 157
 
 ---
 
@@ -410,6 +436,94 @@
 
 ---
 
+@type FileRead
+@kind struct
+@purpose Read a project text file for a code tab
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/file.rs
+@source_line 28
+
+---
+
+@fn FileRead.call
+@sig (engine: Engine, _: CallCtx, p: FileReadParams) -> FileReadResult ! ApiError
+@calls [text_extension, check_size, concordia-api.Engine.read_text, io, version_of]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/file.rs
+@source_line 81
+
+---
+
+@type FileReadParams
+@kind struct
+@purpose `file.read` params
+@fields
+  path: str — Project-relative path, e.g. `scripts/wanderers/src/lib.rs`.
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/file.rs
+@source_line 32
+
+---
+
+@type FileReadResult
+@kind struct
+@purpose `file.read` result
+@fields
+  text: str — The file's text
+  version: str — The text's version: pass it back to `file.write`.
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/file.rs
+@source_line 39
+
+---
+
+@type FileWrite
+@kind struct
+@purpose Save a project text file from a code tab, unless it changed on disk since it was read
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/file.rs
+@source_line 48
+
+---
+
+@fn FileWrite.call
+@sig (engine: Engine, ctx: CallCtx, p: FileWriteParams) -> FileWriteResult ! ApiError
+@calls [text_extension, too_big, concordia-api.ApiError.at, concordia-api.Engine.read_text, concordia-api.Engine.write_text, write_plain, version_of]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/file.rs
+@source_line 105
+
+---
+
+@type FileWriteParams
+@kind struct
+@purpose `file.write` params
+@fields
+  path: str — Project-relative path, e.g. `scripts/wanderers/src/lib.rs`.
+  text: str — The new text
+  version: str? — The version `file.read` (or the last write) returned; `None` for a new file
+  force: bool? — Overwrite even when the file changed on disk since `version`
+  actor: Actor? — Actor (defaults to the session's)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/file.rs
+@source_line 52
+
+---
+
+@type FileWriteResult
+@kind struct
+@purpose `file.write` result
+@fields
+  saved: bool — The text was written; `false` when the file changed on disk since `version` (nothing written)
+  version: str — The version now on disk (the new text's when saved, else the changed file's)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/file.rs
+@source_line 67
+
+---
+
 @type EntityTemplates
 @kind struct
 @purpose List the ready-made entities (templates) that entity.create can spawn, with what each is for and its components
@@ -425,7 +539,7 @@
 @calls [concordia-api.catalog, concordia-terra-sim.TemplateCatalog.iter, concordia-api.Engine.registry]
 @trait_impl Method
 @source_file crates/concordia-api/src/methods/hierarchy.rs
-@source_line 53
+@source_line 54
 
 ---
 
@@ -461,7 +575,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-api/src/methods/hierarchy.rs
-@source_line 77
+@source_line 78
 
 ---
 
@@ -470,7 +584,7 @@
 @calls [concordia-api.compiled, concordia-api.Engine.scene, resolve_parent, concordia-terra-sim.CompiledTemplate.components_json, unique_name, concordia-core.IdSource.next_id, concordia-api.Engine.apply_edits]
 @trait_impl Method
 @source_file crates/concordia-api/src/methods/hierarchy.rs
-@source_line 111
+@source_line 112
 
 ---
 
@@ -485,7 +599,7 @@
   actor: Actor? — Actor (defaults to the session's)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-api/src/methods/hierarchy.rs
-@source_line 82
+@source_line 83
 
 ---
 
@@ -496,7 +610,7 @@
   id: EntityId — Its id
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-api/src/methods/hierarchy.rs
-@source_line 100
+@source_line 101
 
 ---
 
@@ -506,7 +620,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-api/src/methods/hierarchy.rs
-@source_line 145
+@source_line 146
 
 ---
 
@@ -515,7 +629,7 @@
 @calls [concordia-api.ApiError.new, concordia-api.ApiError.at, concordia-api.Engine.scene, resolve, top_most, children_of, subtree, concordia-core.IdSource.next_id, copy_ops, concordia-api.Engine.apply_edits]
 @trait_impl Method
 @source_file crates/concordia-api/src/methods/hierarchy.rs
-@source_line 170
+@source_line 171
 
 ---
 
@@ -527,7 +641,7 @@
   actor: Actor? — Actor (defaults to the session's)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-api/src/methods/hierarchy.rs
-@source_line 150
+@source_line 151
 
 ---
 
@@ -538,7 +652,7 @@
   ids: [EntityId] — The copies' root ids, in the order given
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-api/src/methods/hierarchy.rs
-@source_line 159
+@source_line 160
 
 ---
 
@@ -548,7 +662,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-api/src/methods/hierarchy.rs
-@source_line 210
+@source_line 211
 
 ---
 
@@ -557,7 +671,7 @@
 @calls [concordia-api.Engine.scene, resolve, resolve_parent, reject_cycle, concordia-terra.World.get, keep_world_op, concordia-api.Engine.apply_edits]
 @trait_impl Method
 @source_file crates/concordia-api/src/methods/hierarchy.rs
-@source_line 233
+@source_line 234
 
 ---
 
@@ -571,7 +685,7 @@
   actor: Actor? — Actor (defaults to the session's)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-api/src/methods/hierarchy.rs
-@source_line 215
+@source_line 216
 
 ---
 
@@ -590,7 +704,7 @@
 @calls [concordia-core.LogRing.tail, name]
 @trait_impl Method
 @source_file crates/concordia-api/src/methods/log.rs
-@source_line 76
+@source_line 77
 
 ---
 
@@ -657,7 +771,7 @@
 @methods type_info, resolve
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-api/src/methods/mod.rs
-@source_line 54
+@source_line 58
 
 ---
 
@@ -666,7 +780,7 @@
 @calls [concordia-reflect.TypeInfo.named]
 @trait_impl Reflect
 @source_file crates/concordia-api/src/methods/mod.rs
-@source_line 57
+@source_line 61
 
 ---
 
@@ -675,7 +789,7 @@
 @sig (self, world: World) -> EntityId ! ApiError
 @calls [resolve]
 @source_file crates/concordia-api/src/methods/mod.rs
-@source_line 87
+@source_line 91
 
 ---
 
@@ -687,7 +801,7 @@
   | play — The running simulation (exists after sim.play or sim.step).
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-api/src/methods/mod.rs
-@source_line 71
+@source_line 75
 
 ---
 
@@ -696,7 +810,37 @@
 @purpose No params or no result
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-api/src/methods/mod.rs
-@source_line 82
+@source_line 86
+
+---
+
+@type ProjectInfo
+@kind struct
+@purpose Name the open project and its root folder
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/project.rs
+@source_line 12
+
+---
+
+@fn ProjectInfo.call
+@sig (engine: Engine, _: CallCtx, _: Empty) -> ProjectInfoResult ! ApiError
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/project.rs
+@source_line 29
+
+---
+
+@type ProjectInfoResult
+@kind struct
+@purpose `project.info` result
+@fields
+  name: str — `[project] name` from `concordia.toml`, else the folder's name
+  root: str — The project's root folder
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/project.rs
+@source_line 16
 
 ---
 
@@ -715,7 +859,7 @@
 @calls [parse_conditions, require_component, world_of, concordia-terra.DynamicQuery.run, concordia-api.ecs, concordia-api.ApiError.new, concordia-api.ApiError.at, Parsed.holds, row]
 @trait_impl Method
 @source_file crates/concordia-api/src/methods/query.rs
-@source_line 100
+@source_line 101
 
 ---
 
@@ -799,7 +943,7 @@
   value: Value
 @methods holds
 @source_file crates/concordia-api/src/methods/query.rs
-@source_line 153
+@source_line 154
 
 ---
 
@@ -807,7 +951,7 @@
 @sig (self, world: World, id: EntityId) -> bool
 @calls [concordia-terra.World.get_json, compare]
 @source_file crates/concordia-api/src/methods/query.rs
-@source_line 161
+@source_line 162
 
 ---
 
@@ -866,10 +1010,10 @@
 
 @fn SceneNew.call
 @sig (engine: Engine, ctx: CallCtx, p: SceneNewParams) -> SceneNewResult ! ApiError
-@calls [ensure_replaceable, project_path, concordia-api.ApiError.new, concordia-api.ApiError.suggest, concordia-core.IdSource.next_id, open_journal, concordia-command.CommandLog.new, concordia-command.CommandLog.attach_journal, concordia-command.CommandLog.attach_documents, project_documents, concordia-terra.World.new]
+@calls [ensure_replaceable, project_path, concordia-api.ApiError.new, concordia-api.ApiError.suggest, concordia-core.IdSource.next_id, open_journal, concordia-command.CommandLog.new, concordia-command.CommandLog.attach_journal, concordia-command.CommandLog.attach_documents, project_documents, concordia-api.Engine.end_play, concordia-terra.World.new]
 @trait_impl Method
 @source_file crates/concordia-api/src/methods/scene.rs
-@source_line 135
+@source_line 154
 
 ---
 
@@ -911,10 +1055,10 @@
 
 @fn SceneOpen.call
 @sig (engine: Engine, ctx: CallCtx, p: SceneOpenParams) -> SceneOpenResult ! ApiError
-@calls [ensure_replaceable, project_path, concordia-api.io, concordia-scene.read_scene_with, concordia-api.Engine.scene_read_options, concordia-api.scene, concordia-terra.World.new, concordia-scene.load_into_world, open_journal, concordia-command.CommandLog.resume, concordia-terra.World.state_hash, concordia-command.CommandLog.attach_journal, concordia-command.CommandLog.attach_documents, project_documents, concordia-terra.World.len]
+@calls [ensure_replaceable, project_path, concordia-api.io, concordia-scene.read_scene_with, concordia-api.Engine.scene_read_options, concordia-api.scene, concordia-terra.World.new, concordia-scene.load_into_world, open_journal, concordia-command.CommandLog.resume, concordia-terra.World.state_hash, concordia-command.CommandLog.attach_journal, concordia-command.CommandLog.attach_documents, project_documents, concordia-terra.World.len, concordia-api.Engine.end_play]
 @trait_impl Method
 @source_file crates/concordia-api/src/methods/scene.rs
-@source_line 180
+@source_line 199
 
 ---
 
@@ -958,7 +1102,7 @@
 @calls [conflict, concordia-api.Engine.scene, concordia-api.ApiError.suggest, project_path, Engine.scene_text, write_atomically, concordia-api.io, concordia-terra.World.state_hash, concordia-api.Engine.scene_mut, concordia-command.CommandLog.record_save, concordia-api.ApiError.new]
 @trait_impl Method
 @source_file crates/concordia-api/src/methods/scene.rs
-@source_line 231
+@source_line 250
 
 ---
 
@@ -987,13 +1131,54 @@
 
 ---
 
+@type SceneClose
+@kind struct
+@purpose Close the open scene (ADR-0382); afterwards no scene is open
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-api/src/methods/scene.rs
+@source_line 97
+
+---
+
+@fn SceneClose.call
+@sig (engine: Engine, ctx: CallCtx, p: SceneCloseParams) -> SceneCloseResult ! ApiError
+@calls [concordia-api.Engine.scene, ensure_replaceable, concordia-api.Engine.end_play]
+@trait_impl Method
+@source_file crates/concordia-api/src/methods/scene.rs
+@source_line 300
+
+---
+
+@type SceneCloseParams
+@kind struct
+@purpose `scene.close` params
+@fields
+  discard: bool? — Throw away unsaved changes
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/scene.rs
+@source_line 102
+
+---
+
+@type SceneCloseResult
+@kind struct
+@purpose `scene.close` result
+@fields
+  path: str — The closed scene's project-relative path
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-api/src/methods/scene.rs
+@source_line 109
+
+---
+
 @type SceneInfo
 @kind struct
 @purpose Describe the open scene
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-api/src/methods/scene.rs
-@source_line 97
+@source_line 116
 
 ---
 
@@ -1002,7 +1187,7 @@
 @calls [concordia-api.Engine.scene, concordia-terra.World.entity_ids_sorted, concordia-terra.World.component_names, concordia-terra.World.len]
 @trait_impl Method
 @source_file crates/concordia-api/src/methods/scene.rs
-@source_line 281
+@source_line 321
 
 ---
 
@@ -1018,7 +1203,7 @@
   components_in_use: [str] — Component names used by at least one entity, sorted
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-api/src/methods/scene.rs
-@source_line 101
+@source_line 120
 
 ---
 
@@ -1028,7 +1213,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-api/src/methods/scene.rs
-@source_line 118
+@source_line 137
 
 ---
 
@@ -1037,7 +1222,7 @@
 @calls [concordia-api.Engine.scene, Engine.scene_text]
 @trait_impl Method
 @source_file crates/concordia-api/src/methods/scene.rs
-@source_line 313
+@source_line 354
 
 ---
 
@@ -1049,7 +1234,7 @@
   text: str — The scene file's text
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-api/src/methods/scene.rs
-@source_line 122
+@source_line 141
 
 ---
 
@@ -1068,7 +1253,7 @@
 @calls [concordia-reflect.TypeRegistry.schema_index, components, concordia-api.MethodRegistry.all_names, concordia-api.MethodRegistry.lookup, describe, concordia-reflect.TypeRegistry.schema_for, schema::unknown]
 @trait_impl Method
 @source_file crates/concordia-api/src/methods/schema.rs
-@source_line 38
+@source_line 39
 
 ---
 
@@ -1211,7 +1396,7 @@
 
 @fn SimStop.call
 @sig (engine: Engine, _: CallCtx, _: SimControlParams) -> SimState ! ApiError
-@calls [tick_of]
+@calls [tick_of, concordia-api.Engine.end_play]
 @trait_impl Method
 @source_file crates/concordia-api/src/methods/sim.rs
 @source_line 119
@@ -1385,7 +1570,7 @@
 @calls [concordia-api.Engine.world, concordia-terra/storage.World.storage_stats, concordia-terra.World.len, concordia-terra.World.resource, buckets]
 @trait_impl Method
 @source_file crates/concordia-api/src/methods/terra.rs
-@source_line 212
+@source_line 213
 
 ---
 
@@ -1448,7 +1633,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-api/src/methods/terra.rs
-@source_line 236
+@source_line 237
 
 ---
 
@@ -1457,7 +1642,7 @@
 @calls [concordia-api.Engine.world, concordia-terra/storage.World.entity_storage, concordia-api.ApiError.new, concordia-api.ApiError.at, storage_name]
 @trait_impl Method
 @source_file crates/concordia-api/src/methods/terra.rs
-@source_line 285
+@source_line 287
 
 ---
 
@@ -1469,7 +1654,7 @@
   world: WorldSel? — "edit" (default) or "play"
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-api/src/methods/terra.rs
-@source_line 241
+@source_line 242
 
 ---
 
@@ -1481,7 +1666,7 @@
   storage: str — dense, shared or tag
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-api/src/methods/terra.rs
-@source_line 250
+@source_line 251
 
 ---
 
@@ -1493,7 +1678,7 @@
   count: u32 — Pending count
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-api/src/methods/terra.rs
-@source_line 259
+@source_line 260
 
 ---
 
@@ -1507,7 +1692,7 @@
   pending_signals: [PendingSignal] — Delivered next tick
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-api/src/methods/terra.rs
-@source_line 268
+@source_line 269
 
 ---
 
@@ -1734,7 +1919,7 @@
 @calls [concordia-api.Engine.scene, concordia-command.CommandLog.undone, concordia-command.CommandLog.history, kind]
 @trait_impl Method
 @source_file crates/concordia-api/src/methods/txn.rs
-@source_line 396
+@source_line 397
 
 ---
 
@@ -1786,7 +1971,7 @@
 @sig (self) -> str ! ApiError
 @calls [concordia-api.Engine.scene, concordia-scene.snapshot_world, concordia-api.scene, concordia-scene.write_scene]
 @source_file crates/concordia-api/src/methods/scene.rs
-@source_line 327
+@source_line 368
 
 ---
 
@@ -1795,7 +1980,7 @@
 @sig (engine: Engine, ctx: CallCtx, method: str, entity: EntityRef, component: str, value: fn(Value?) -> Value?) -> Value? ! ApiError
 @calls [concordia-api.CallCtx.actor, concordia-api.Engine.registry_and_play_mut, concordia-api.ApiError.from_kind, resolve, missing, concordia-api.value_invalid, concordia-api.ecs]
 @source_file crates/concordia-api/src/methods/component.rs
-@source_line 289
+@source_line 290
 
 ---
 
@@ -1804,7 +1989,7 @@
 @sig (engine: Engine, component: str) -> Value ! ApiError
 @calls [concordia-reflect.TypeRegistry.get_by_name, concordia-reflect.TypeRegistration.info, concordia-api.internal, concordia-api.ApiError.new, concordia-api.ApiError.suggest, concordia-api.ApiError.see]
 @source_file crates/concordia-api/src/methods/component.rs
-@source_line 320
+@source_line 321
 
 ---
 
@@ -1812,7 +1997,7 @@
 @sig (id: EntityId, component: str) -> ApiError
 @calls [concordia-api.ApiError.new, concordia-api.ApiError.suggest]
 @source_file crates/concordia-api/src/methods/component.rs
-@source_line 338
+@source_line 339
 
 ---
 
@@ -1821,7 +2006,7 @@
 @sig (world: World, id: EntityId, component: str) -> Value ! ApiError
 @calls [concordia-terra.World.get_json, missing]
 @source_file crates/concordia-api/src/methods/component.rs
-@source_line 347
+@source_line 348
 
 ---
 
@@ -1830,7 +2015,7 @@
 @sig (world: World, id: EntityId, component: str) -> ApiError
 @calls [concordia-terra.World.component_names, concordia-api.ApiError.new, concordia-api.ApiError.suggest]
 @source_file crates/concordia-api/src/methods/component.rs
-@source_line 354
+@source_line 355
 
 ---
 
@@ -1838,7 +2023,7 @@
 @sig () -> [MethodInfo]
 @calls [concordia-api.MethodInfo.of]
 @source_file crates/concordia-api/src/methods/component.rs
-@source_line 363
+@source_line 364
 
 ---
 
@@ -1846,7 +2031,7 @@
 @purpose The JSON Pointer inside a component value that a reflect error refers to
 @sig (e: ReflectError) -> str
 @source_file crates/concordia-api/src/methods/entity.rs
-@source_line 174
+@source_line 175
 
 ---
 
@@ -1854,7 +2039,7 @@
 @sig () -> [MethodInfo]
 @calls [concordia-api.MethodInfo.of]
 @source_file crates/concordia-api/src/methods/entity.rs
-@source_line 185
+@source_line 186
 
 ---
 
@@ -1866,11 +2051,77 @@
 
 ---
 
+@fn version_of
+@purpose The text's version: a stable 64-bit FNV-1a hash of its bytes, in hex
+@sig (text: str) -> str
+@source_file crates/concordia-api/src/methods/file.rs
+@source_line 138
+
+---
+
+@fn text_extension
+@purpose The path's extension when it names a text file a code tab may open, inside the project
+@sig (path: str) -> str ! ApiError
+@calls [invalid]
+@source_file crates/concordia-api/src/methods/file.rs
+@source_line 146
+
+---
+
+@fn check_size
+@sig (engine: Engine, path: str) -> None ! ApiError
+@calls [concordia-api.Engine.project, too_big]
+@source_file crates/concordia-api/src/methods/file.rs
+@source_line 169
+
+---
+
+@fn write_plain
+@purpose Without an open scene there is no command log to undo in: the save goes straight to disk
+@sig (engine: Engine, path: str, extension: str, text: str) -> None ! ApiError
+@calls [concordia-api.Engine.project_file, io]
+@source_file crates/concordia-api/src/methods/file.rs
+@source_line 177
+
+---
+
+@fn invalid
+@sig (path: str, why: str) -> ApiError
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.at]
+@source_file crates/concordia-api/src/methods/file.rs
+@source_line 188
+
+---
+
+@fn too_big
+@sig (path: str) -> ApiError
+@calls [concordia-api.ApiError.new]
+@source_file crates/concordia-api/src/methods/file.rs
+@source_line 192
+
+---
+
+@fn io
+@sig (message: str) -> ApiError
+@calls [concordia-api.ApiError.new]
+@source_file crates/concordia-api/src/methods/file.rs
+@source_line 200
+
+---
+
+@fn file::methods
+@sig () -> [MethodInfo]
+@calls [concordia-api.MethodInfo.of]
+@source_file crates/concordia-api/src/methods/file.rs
+@source_line 204
+
+---
+
 @fn resolve_parent
 @sig (world: World, given: EntityRef) -> EntityId ! ApiError
 @calls [resolve, concordia-api.ApiError.new, concordia-api.ApiError.at]
 @source_file crates/concordia-api/src/methods/hierarchy.rs
-@source_line 271
+@source_line 272
 
 ---
 
@@ -1879,7 +2130,7 @@
 @sig (world: World) -> dict[EntityId, [EntityId]]
 @calls [concordia-terra.World.entity_ids_sorted, concordia-terra.World.get]
 @source_file crates/concordia-api/src/methods/hierarchy.rs
-@source_line 282
+@source_line 283
 
 ---
 
@@ -1887,7 +2138,7 @@
 @purpose `root` and all its descendants, parents before children (cycle-safe)
 @sig (children: dict[EntityId, [EntityId]], root: EntityId) -> [EntityId]
 @source_file crates/concordia-api/src/methods/hierarchy.rs
-@source_line 293
+@source_line 294
 
 ---
 
@@ -1896,7 +2147,7 @@
 @sig (world: World, given: [EntityId]) -> [EntityId]
 @calls [ancestors]
 @source_file crates/concordia-api/src/methods/hierarchy.rs
-@source_line 312
+@source_line 313
 
 ---
 
@@ -1905,7 +2156,7 @@
 @sig (world: World, id: EntityId) -> [EntityId]
 @calls [concordia-terra.World.get]
 @source_file crates/concordia-api/src/methods/hierarchy.rs
-@source_line 324
+@source_line 325
 
 ---
 
@@ -1913,7 +2164,7 @@
 @sig (world: World, id: EntityId, parent: EntityId) -> None ! ApiError
 @calls [ancestors, concordia-api.ApiError.new, concordia-api.ApiError.at]
 @source_file crates/concordia-api/src/methods/hierarchy.rs
-@source_line 337
+@source_line 338
 
 ---
 
@@ -1922,7 +2173,7 @@
 @sig (world: World, parent: EntityId?, base: str) -> str
 @calls [concordia-terra.World.entity_ids_sorted, concordia-terra.World.get, strip_number]
 @source_file crates/concordia-api/src/methods/hierarchy.rs
-@source_line 349
+@source_line 350
 
 ---
 
@@ -1930,7 +2181,7 @@
 @purpose "Crate 3" → "Crate"; other names unchanged
 @sig (name: str) -> str
 @source_file crates/concordia-api/src/methods/hierarchy.rs
-@source_line 367
+@source_line 368
 
 ---
 
@@ -1939,7 +2190,7 @@
 @sig (world: World, old: EntityId, mapping: dict[str, EntityId], root: bool) -> [EditOp] ! ApiError
 @calls [copy_op, concordia-scene.opaque_components]
 @source_file crates/concordia-api/src/methods/hierarchy.rs
-@source_line 376
+@source_line 377
 
 ---
 
@@ -1948,7 +2199,7 @@
 @sig (world: World, old: EntityId, mapping: dict[str, EntityId], root: bool) -> EditOp ! ApiError
 @calls [concordia-terra.World.component_names, concordia-terra.World.get_json, concordia-scene.remap, concordia-terra.World.get, unique_name]
 @source_file crates/concordia-api/src/methods/hierarchy.rs
-@source_line 394
+@source_line 395
 
 ---
 
@@ -1957,7 +2208,7 @@
 @sig (world: World, id: EntityId, parent: EntityId?) -> EditOp? ! ApiError
 @calls [concordia-scene.world_transform, concordia-api.ApiError.new, concordia-api.ApiError.at, snap]
 @source_file crates/concordia-api/src/methods/hierarchy.rs
-@source_line 416
+@source_line 417
 
 ---
 
@@ -1965,7 +2216,7 @@
 @purpose Rounds away float noise from matrix decomposition (1.0000001 → 1.0).
 @sig (v: Vec3) -> Vec3
 @source_file crates/concordia-api/src/methods/hierarchy.rs
-@source_line 451
+@source_line 452
 
 ---
 
@@ -1973,21 +2224,21 @@
 @sig () -> [MethodInfo]
 @calls [concordia-api.MethodInfo.of]
 @source_file crates/concordia-api/src/methods/hierarchy.rs
-@source_line 459
+@source_line 460
 
 ---
 
 @fn level
 @sig (level: Level) -> LogLevel
 @source_file crates/concordia-api/src/methods/log.rs
-@source_line 100
+@source_line 101
 
 ---
 
 @fn name
 @sig (level: LogLevel) -> str
 @source_file crates/concordia-api/src/methods/log.rs
-@source_line 110
+@source_line 111
 
 ---
 
@@ -1995,16 +2246,16 @@
 @sig () -> [MethodInfo]
 @calls [concordia-api.MethodInfo.of]
 @source_file crates/concordia-api/src/methods/log.rs
-@source_line 120
+@source_line 121
 
 ---
 
 @fn all
 @purpose Every core method (M0, plus `events.*` from M1)
 @sig () -> [MethodInfo]
-@calls [session::methods, scene::methods, entity::methods, hierarchy::methods, component::methods, query::methods, schema::methods, resource::methods, txn::methods, sim::methods, log::methods, events::methods, terra::methods]
+@calls [session::methods, scene::methods, project::methods, file::methods, entity::methods, hierarchy::methods, component::methods, query::methods, schema::methods, resource::methods, txn::methods, sim::methods, log::methods, events::methods, terra::methods]
 @source_file crates/concordia-api/src/methods/mod.rs
-@source_line 33
+@source_line 35
 
 ---
 
@@ -2012,7 +2263,7 @@
 @sig (world: World, given: EntityRef) -> EntityId ! ApiError
 @calls [concordia-terra.World.contains, concordia-api.entity_not_found]
 @source_file crates/concordia-api/src/methods/mod.rs
-@source_line 92
+@source_line 96
 
 ---
 
@@ -2021,7 +2272,7 @@
 @sig (engine: Engine, which: WorldSel?) -> World ! ApiError
 @calls [concordia-api.Engine.scene, concordia-api.ApiError.from_kind]
 @source_file crates/concordia-api/src/methods/mod.rs
-@source_line 100
+@source_line 104
 
 ---
 
@@ -2030,7 +2281,7 @@
 @sig (engine: Engine, name: str) -> None ! ApiError
 @calls [concordia-api.component_names, concordia-api.component_not_registered]
 @source_file crates/concordia-api/src/methods/mod.rs
-@source_line 112
+@source_line 116
 
 ---
 
@@ -2039,7 +2290,7 @@
 @sig (scene: OpenScene, ctx: CallCtx) -> ApiError?
 @calls [concordia-command.CommandLog.open_txn, concordia-api.ApiError.new, concordia-api.ApiError.with]
 @source_file crates/concordia-api/src/methods/mod.rs
-@source_line 120
+@source_line 124
 
 ---
 
@@ -2048,7 +2299,7 @@
 @sig (engine: Engine, ctx: CallCtx, label: str, op: EditOp, component: str?) -> None ! ApiError
 @calls [edit_all]
 @source_file crates/concordia-api/src/methods/mod.rs
-@source_line 144
+@source_line 148
 
 ---
 
@@ -2057,7 +2308,7 @@
 @sig (engine: Engine, ctx: CallCtx, label: str, ops: [EditOp], component: str?) -> None ! ApiError
 @calls [concordia-api.CallCtx.actor, concordia-api.ApiError.from_kind, conflict, apply_each, keep_refused, concordia-api.command, concordia-api.ApiError.suggest]
 @source_file crates/concordia-api/src/methods/mod.rs
-@source_line 155
+@source_line 159
 
 ---
 
@@ -2066,7 +2317,7 @@
 @sig (engine: Engine, actor: Actor, label: str, ops: [EditOp]) -> TxnId? ! ApiError
 @calls [concordia-api.ApiError.from_kind, concordia-api.ApiError.new, apply_each, concordia-api.command]
 @source_file crates/concordia-api/src/methods/mod.rs
-@source_line 227
+@source_line 231
 
 ---
 
@@ -2075,7 +2326,7 @@
 @sig (engine: Engine, actor: Actor, txn: TxnId) -> None ! ApiError
 @calls [concordia-api.ApiError.from_kind, concordia-api.ApiError.new, concordia-api.command]
 @source_file crates/concordia-api/src/methods/mod.rs
-@source_line 278
+@source_line 282
 
 ---
 
@@ -2084,16 +2335,16 @@
 @sig (scene: OpenScene, ctx: CallCtx) -> bool
 @calls [concordia-command.CommandLog.open_txn]
 @source_file crates/concordia-api/src/methods/mod.rs
-@source_line 318
+@source_line 322
 
 ---
 
 @fn apply_each
-@purpose Applies ops inside the open transaction (the log rolls it back on the first failure)
-@sig (scene: OpenScene, registry: TypeRegistry, ops: [EditOp]) -> None ! CommandError
-@calls [concordia-command.CommandLog.apply]
+@purpose Applies ops inside the open transaction (the log rolls it back on the first failure), by `actor` (`None`: the...
+@sig (scene: OpenScene, registry: TypeRegistry, ops: [EditOp], actor: Actor?) -> None ! CommandError
+@calls [concordia-command.CommandLog.apply_as]
 @source_file crates/concordia-api/src/methods/mod.rs
-@source_line 331
+@source_line 336
 
 ---
 
@@ -2102,7 +2353,7 @@
 @sig (text: str) -> TxnId ! ApiError
 @calls [concordia-api.ApiError.from_kind, concordia-api.ApiError.at]
 @source_file crates/concordia-api/src/methods/mod.rs
-@source_line 341
+@source_line 347
 
 ---
 
@@ -2115,12 +2366,21 @@
 
 ---
 
+@fn refuse_beside_opaque
+@purpose Refuses adding or replacing `component` on an entity that keeps it opaque: a value that didn't fit its type when its...
+@sig (engine: Engine, world: WorldSel?, entity: EntityRef, component: str) -> None ! ApiError
+@calls [view, concordia-api.ApiError.new, concordia-api.ApiError.with]
+@source_file crates/concordia-api/src/methods/opaque.rs
+@source_line 20
+
+---
+
 @fn unloaded_plugin
 @purpose The known plugin `component` belongs to when that plugin isn't loaded: its type is not registered, or the plugin is...
 @sig (engine: Engine, component: str) -> PluginId?
 @calls [concordia-api.Engine.scene_read_options, concordia-scene.ReadOptions.plugin_of, require_component, concordia-scene.ReadOptions.is_inactive]
 @source_file crates/concordia-api/src/methods/opaque.rs
-@source_line 20
+@source_line 41
 
 ---
 
@@ -2129,7 +2389,7 @@
 @sig (component: str, plugin: PluginId) -> ApiError
 @calls [concordia-api.ApiError.new, concordia-api.ApiError.with, concordia-evolve-api.PluginId.as_str]
 @source_file crates/concordia-api/src/methods/opaque.rs
-@source_line 28
+@source_line 49
 
 ---
 
@@ -2138,7 +2398,15 @@
 @sig (engine: Engine, world: WorldSel?, entity: EntityRef, component: str) -> Value? ! ApiError
 @calls [world_of, resolve, concordia-scene.opaque_components]
 @source_file crates/concordia-api/src/methods/opaque.rs
-@source_line 46
+@source_line 67
+
+---
+
+@fn project::methods
+@sig () -> [MethodInfo]
+@calls [concordia-api.MethodInfo.of]
+@source_file crates/concordia-api/src/methods/project.rs
+@source_line 53
 
 ---
 
@@ -2146,14 +2414,14 @@
 @sig (engine: Engine, conditions: [Condition]) -> [Parsed] ! ApiError
 @calls [concordia-api.ApiError.new, concordia-api.ApiError.at, require_component]
 @source_file crates/concordia-api/src/methods/query.rs
-@source_line 170
+@source_line 171
 
 ---
 
 @fn compare
 @sig (actual: Value, op: CmpOp, expected: Value) -> bool
 @source_file crates/concordia-api/src/methods/query.rs
-@source_line 199
+@source_line 200
 
 ---
 
@@ -2161,7 +2429,7 @@
 @sig (world: World, id: EntityId, select: [str]?) -> Row
 @calls [concordia-terra.World.component_names, concordia-terra.World.get_json]
 @source_file crates/concordia-api/src/methods/query.rs
-@source_line 224
+@source_line 225
 
 ---
 
@@ -2169,7 +2437,7 @@
 @sig () -> [MethodInfo]
 @calls [concordia-api.MethodInfo.of]
 @source_file crates/concordia-api/src/methods/query.rs
-@source_line 241
+@source_line 242
 
 ---
 
@@ -2194,7 +2462,7 @@
 @sig (engine: Engine, ctx: CallCtx, discard: bool?) -> None ! ApiError
 @calls [conflict, concordia-api.ApiError.new]
 @source_file crates/concordia-api/src/methods/scene.rs
-@source_line 339
+@source_line 380
 
 ---
 
@@ -2203,7 +2471,7 @@
 @sig (engine: Engine, path: str) -> PathBuf ! ApiError
 @calls [concordia-api.Engine.project_file]
 @source_file crates/concordia-api/src/methods/scene.rs
-@source_line 360
+@source_line 401
 
 ---
 
@@ -2212,7 +2480,7 @@
 @sig (engine: Engine) -> Arc[dyn Documents]
 @calls [concordia-command.ProjectDocuments.new, concordia-api.Engine.project]
 @source_file crates/concordia-api/src/methods/scene.rs
-@source_line 367
+@source_line 408
 
 ---
 
@@ -2220,7 +2488,7 @@
 @sig (engine: Engine, scene: SceneId) -> (Journal, Loaded) ! ApiError
 @calls [concordia-api.Engine.project, concordia-command.Journal.open, concordia-api.ApiError.new]
 @source_file crates/concordia-api/src/methods/scene.rs
-@source_line 371
+@source_line 412
 
 ---
 
@@ -2229,7 +2497,7 @@
 @sig (file: Path, text: str) -> None ! io.Error
 @calls [concordia-core.write_atomically]
 @source_file crates/concordia-api/src/methods/scene.rs
-@source_line 384
+@source_line 425
 
 ---
 
@@ -2237,7 +2505,7 @@
 @sig () -> [MethodInfo]
 @calls [concordia-api.MethodInfo.of]
 @source_file crates/concordia-api/src/methods/scene.rs
-@source_line 392
+@source_line 433
 
 ---
 
@@ -2246,7 +2514,7 @@
 @sig (engine: Engine) -> [Value]
 @calls [concordia-api.MethodRegistry.all]
 @source_file crates/concordia-api/src/methods/schema.rs
-@source_line 63
+@source_line 64
 
 ---
 
@@ -2254,15 +2522,7 @@
 @purpose A method's description; a dynamic method also names its owner
 @sig (method: AnyMethod) -> Value
 @source_file crates/concordia-api/src/methods/schema.rs
-@source_line 74
-
----
-
-@fn describe
-@purpose A method's description; a dynamic method also names its owner
-@sig (method: AnyMethod) -> Value
-@source_file crates/concordia-api/src/methods/schema.rs
-@source_line 63
+@source_line 75
 
 ---
 
@@ -2271,7 +2531,7 @@
 @sig (engine: Engine) -> Value
 @calls [concordia-api.component_names, concordia-reflect.TypeRegistry.get_by_name]
 @source_file crates/concordia-api/src/methods/schema.rs
-@source_line 89
+@source_line 90
 
 ---
 
@@ -2279,7 +2539,7 @@
 @sig (engine: Engine, name: str) -> ApiError
 @calls [concordia-api.MethodRegistry.all_names, concordia-reflect.TypeRegistry.names, concordia-core.did_you_mean, concordia-api.ApiError.new, concordia-api.ApiError.suggest, concordia-api.ApiError.see]
 @source_file crates/concordia-api/src/methods/schema.rs
-@source_line 106
+@source_line 107
 
 ---
 
@@ -2287,7 +2547,7 @@
 @sig () -> [MethodInfo]
 @calls [concordia-api.MethodInfo.of]
 @source_file crates/concordia-api/src/methods/schema.rs
-@source_line 121
+@source_line 122
 
 ---
 
@@ -2346,7 +2606,7 @@
 @sig (world: World) -> LodBuckets
 @calls [concordia-terra.lod_stats]
 @source_file crates/concordia-api/src/methods/terra.rs
-@source_line 318
+@source_line 320
 
 ---
 
@@ -2355,14 +2615,14 @@
 @sig (sim: SimLoop) -> [PhaseStats]
 @calls [concordia-terra.SimLoop.schedule, concordia-terra.Schedule.waves]
 @source_file crates/concordia-api/src/methods/terra.rs
-@source_line 328
+@source_line 330
 
 ---
 
 @fn storage_name
 @sig (kind: StorageKind) -> str
 @source_file crates/concordia-api/src/methods/terra.rs
-@source_line 342
+@source_line 344
 
 ---
 
@@ -2370,7 +2630,7 @@
 @sig () -> [MethodInfo]
 @calls [concordia-api.MethodInfo.of]
 @source_file crates/concordia-api/src/methods/terra.rs
-@source_line 350
+@source_line 352
 
 ---
 
@@ -2395,7 +2655,7 @@
 @fn kind
 @sig (kind: EntryKind) -> str
 @source_file crates/concordia-api/src/methods/txn.rs
-@source_line 424
+@source_line 425
 
 ---
 
@@ -2403,7 +2663,7 @@
 @sig (ctx: CallCtx) -> Author ! ApiError
 @calls [concordia-api.CallCtx.actor]
 @source_file crates/concordia-api/src/methods/txn.rs
-@source_line 434
+@source_line 435
 
 ---
 
@@ -2411,4 +2671,4 @@
 @sig () -> [MethodInfo]
 @calls [concordia-api.MethodInfo.of]
 @source_file crates/concordia-api/src/methods/txn.rs
-@source_line 441
+@source_line 442
