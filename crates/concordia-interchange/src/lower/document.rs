@@ -44,7 +44,9 @@ pub(crate) fn lower_document(
     let terrain_files =
         terrain_materials(&terrains.pending, &mut assets, &mut materials.ids, &mut ctx);
     let (theme_files, themes) = ui::themes(doc, &mut ctx);
+    let (anim_files, anim) = lower_anim(doc, &assets, &mut ctx);
     let refs = Refs {
+        anim: &anim,
         ui_root: doc
             .ui
             .as_ref()
@@ -69,7 +71,7 @@ pub(crate) fn lower_document(
     files.extend(terrains.files);
     files.extend(prefabs(doc, &flattener, &refs, &mut ctx, &mut summary)?);
     files.extend(scenes(doc, &flattener, &refs, &mut ctx, &mut summary)?);
-    files.extend(lower_anim(doc, &assets, &mut ctx));
+    files.extend(anim_files);
     files.extend(theme_files);
     files.extend(audio::buses(&doc.audio_buses, &mut ctx));
     files.extend(data::data_docs(&doc.data, &mut ctx));
@@ -170,8 +172,49 @@ fn scenes(
     Ok(out)
 }
 
+/// Skeletons are lowered with the skinned meshes and animators naming them (M21 21.5); one
+/// nothing names is reported.
+fn skeletons(doc: &IxDocument, ctx: &mut Ctx<'_>) {
+    let named: std::collections::BTreeSet<&str> = doc
+        .scenes
+        .iter()
+        .flat_map(|s| &s.nodes)
+        .chain(
+            doc.prefabs
+                .iter()
+                .flat_map(|p| p.nodes.iter().chain(&p.added_nodes)),
+        )
+        .flat_map(|n| &n.components)
+        .filter_map(|c| match c {
+            crate::model::IxComponent::SkinnedMesh { skeleton, .. } => skeleton.as_ref(),
+            crate::model::IxComponent::Animator(a) => a.skeleton.as_ref(),
+            _ => None,
+        })
+        .map(|s| s.as_str())
+        .collect();
+    for s in &doc.skeletons {
+        let at = source("", s.id.as_str(), "");
+        if named.contains(s.id.as_str()) {
+            ctx.cover(at, CoverageOutcome::Mapped);
+            continue;
+        }
+        ctx.report(entry(
+            Severity::Info,
+            ReportCategory::Animation,
+            at.clone(),
+            "skeleton",
+            format!(
+                "no skinned mesh or animator names skeleton {}; nothing needs it",
+                s.name
+            ),
+        ));
+        ctx.cover(at, CoverageOutcome::Reported);
+    }
+}
+
 /// Document parts interchange v1 carries but does not lower yet: each is reported.
 fn unlowered(doc: &IxDocument, ctx: &mut Ctx<'_>) {
+    skeletons(doc, ctx);
     // A unit bound to a registered component is attached where it is used (`lower::script`).
     let bound: std::collections::BTreeSet<String> = ctx
         .opts
@@ -191,14 +234,6 @@ fn unlowered(doc: &IxDocument, ctx: &mut Ctx<'_>) {
         ));
         ctx.cover(at, CoverageOutcome::Reported);
     };
-    for s in &doc.skeletons {
-        later(
-            ReportCategory::Animation,
-            s.id.as_str(),
-            "skeleton",
-            "the playable sample (M5 5.8)",
-        );
-    }
     for c in &doc.anim_controllers {
         later(
             ReportCategory::Animation,

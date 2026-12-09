@@ -9,6 +9,7 @@ mod expression;
 mod graph;
 mod player;
 mod rig;
+pub(crate) mod skeleton;
 mod track;
 mod tree;
 
@@ -29,6 +30,7 @@ pub(crate) fn mappers() -> Vec<Arc<dyn NodeMapper>> {
         Arc::new(rig::SkeletonIk),
         Arc::new(rig::LookAt),
         Arc::new(rig::Modifier),
+        Arc::new(skeleton::Skeleton3d),
     ]
 }
 

@@ -16,6 +16,7 @@ mod material;
 mod meshes;
 mod names;
 mod script;
+mod skins;
 mod terrain;
 mod ui;
 mod world;

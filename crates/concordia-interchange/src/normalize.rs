@@ -94,6 +94,12 @@ impl Basis {
         }
     }
 
+    /// A column-major matrix mapping between two document spaces, as B·M·B⁻¹.
+    pub fn conjugate(&self, m: &[f64; 16]) -> [f64; 16] {
+        let b = self.matrix();
+        (b * DMat4::from_cols_array(m) * b.inverse()).to_cols_array()
+    }
+
     /// A shape axis.
     pub fn shape_axis(&self, axis: IxShapeAxis) -> IxShapeAxis {
         let local = match axis {
@@ -163,6 +169,9 @@ pub fn normalize(doc: IxDocument) -> Result<IxDocument, IxError> {
         .iter_mut()
         .filter_map(|a| a.sampled.as_mut())
         .for_each(|s| sampled_clip(&b, s));
+    for rest in doc.skeletons.iter_mut().flat_map(|s| s.rests.iter_mut()) {
+        rest.transform = b.trs(&rest.transform);
+    }
     report_rigs(&mut doc);
     doc.coordinate_system = IxCoordSys::ENGINE;
     Ok(doc)
@@ -295,8 +304,12 @@ fn component(b: &Basis, c: &mut IxComponent) {
         }
         IxComponent::Particles(p) => particles(b, p),
         IxComponent::Environment(e) => environment(b, e),
+        IxComponent::SkinnedMesh { binds, .. } => {
+            for m in binds.iter_mut().filter_map(|j| j.inverse_bind.as_mut()) {
+                *m = b.conjugate(m);
+            }
+        }
         IxComponent::MeshRenderer { .. }
-        | IxComponent::SkinnedMesh { .. }
         | IxComponent::RigidBody(_)
         | IxComponent::Animator(_)
         | IxComponent::Script(_)

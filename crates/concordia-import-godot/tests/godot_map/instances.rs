@@ -163,13 +163,15 @@ fn model_instances_place_nodes_like_godot() {
     assert_eq!(kinds(mesh), ["SkinnedMesh"]);
     assert_eq!(
         kinds(node(grove, "Hero/Skeleton3D")),
-        ["Unknown"],
-        "skeletons are wired with the playable sample (5.8); their bones stay in provenance"
+        Vec::<&str>::new(),
+        "the skeleton is the document's (M21 21.5); its node is a plain entity"
     );
+    assert_eq!(doc.skeletons.len(), 1, "{:?}", doc.skeletons);
     assert_eq!(
         kinds(node(grove, "Hero/AnimationPlayer")),
         Vec::<&str>::new(),
-        "5.5 maps the player's libraries (its clips are the document's animations)"
+        "5.5 maps the player's libraries (its clips are the document's animations); \
+         nothing autoplays, so no animator"
     );
     assert_eq!(doc.animations.len(), 1, "the model's clip, by sub-path");
 }

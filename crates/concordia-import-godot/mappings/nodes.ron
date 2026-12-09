@@ -37,8 +37,8 @@
             components: ["MeshRenderer"],
             property_map: {
                 "mesh": "MeshRenderer.mesh: a mesh of an instanced glTF or FBX model (its importer's sub-asset), an ArrayMesh (sub-resource or .tres) or a primitive mesh, written as generated GLBs (one per surface; further surfaces draw on child entities)",
-                "skin": "a skinned mesh: SkinnedMesh instead of MeshRenderer (lowered by M5 5.5)",
-                "skeleton": "the Skeleton3D a skinned mesh follows (M5 5.5)",
+                "skin": "Skinned.skin: an instanced model's own skin, or a Skin resource's binds (names, else bone indices, and poses) for an ArrayMesh with bone weights, written with its skeleton into the generated GLB (M21 21.5)",
+                "skeleton": "the Skeleton3D a skinned mesh follows (default `..`); the player driving it goes on the mesh's entity (M21 21.5)",
                 "surface_material_override/*": "MeshRenderer.materials, by surface",
                 "material_override": "MeshRenderer.materials (every surface)",
                 "cast_shadow": "MeshRenderer.cast_shadows (SHADOW_CASTING_SETTING_OFF is off)",
@@ -199,7 +199,17 @@
             notes: "Every Shape3D maps (world boundary and separation ray approximated); .tres shapes load. A shape's rotation and scale are reported: colliders only offset.",
         ),
         (godot_type: "MultiMeshInstance3D", inherits: Some("Node3D"), components: [], property_map: {}, status: Unmapped, notes: "Not in the sample; interchange v1 does not lower instanced meshes yet."),
-        (godot_type: "Skeleton3D", inherits: Some("Node3D"), components: [], property_map: {}, status: Unmapped, notes: "Its bones are read by the skeleton modifiers' rigs (M5 5.5); skinned meshes and players are wired to skeletons with the playable sample (M5 5.8), so its data is kept in provenance."),
+        (
+            godot_type: "Skeleton3D",
+            inherits: Some("Node3D"),
+            mapper: Some("skeleton"),
+            components: [],
+            property_map: {
+                "bones/*": "IxDocument.skeletons: bone names (parents first), parents and rests; skinned ArrayMeshes are written with them; saved poses away from the rest are reported",
+            },
+            status: Partial,
+            notes: "M21 21.5: the skeleton skinned meshes follow and players drive; its bones are also read by the skeleton modifiers' rigs (M5 5.5). Other settings go to provenance.",
+        ),
         (godot_type: "BoneAttachment3D", inherits: Some("Node3D"), components: [], property_map: {}, status: Unmapped, notes: "Attachments follow skinned skeletons, wired with the playable sample (M5 5.8)."),
         (
             godot_type: "SkeletonModifier3D",
@@ -270,9 +280,13 @@
             components: [],
             property_map: {
                 "libraries": "IxDocument.animations: glTF/FBX clips by sub-path, resource clips sampled (`.clip.ron`)",
+                "autoplay": "AnimPlayer.clip on the skinned meshes of the skeleton it drives (M21 21.5)",
+                "current_animation": "AnimPlayer.clip when there is no autoplay",
+                "speed_scale": "AnimPlayer.speed",
+                "root_node": "where its bone tracks' node paths start (default `..`): the skeleton it drives",
             },
             status: Partial,
-            notes: "Playback settings (autoplay, speed, current animation) go to provenance; an AnimPlayer is wired to skinned skeletons with the playable sample (M5 5.8). Value, method, audio and node tracks are reported.",
+            notes: "M21 21.5: the starting clip plays as an AnimPlayer on every skinned mesh following the skeleton its bone tracks name (else the only Skeleton3D under root_node), looping as the clip does. Value, method, audio and node tracks are reported (planned: property tracks, M21 21.20).",
         ),
         (
             godot_type: "AnimationTree",
@@ -286,9 +300,10 @@
                 "parameters/*": "the graph's parameter defaults",
                 "active": "reported when false",
                 "callback_mode_process": "reported: graphs advance at the fixed step",
+                "root_node": "with no anim_player, where the skeleton it drives is found (default `..`)",
             },
             status: Partial,
-            notes: "The graph follows ADR-0282 with Godot's choices written explicitly; blend spaces, Add2/Add3/Sub2/Blend3, sync, End states and nested machines are reported (M13's backlog). The Animator names the graph; the engine's player is wired to the skinned entity with the playable sample (M5 5.8).",
+            notes: "The graph follows ADR-0282 with Godot's choices written explicitly; blend spaces, Add2/Add3/Sub2/Blend3, sync, End states and nested machines are reported (M13's backlog). The Animator names the graph and the skeleton it drives (the player's root_node and tracks); an AnimGraphPlayer goes on every skinned mesh following it (M21 21.5).",
         ),
         (
             godot_type: "GPUParticles3D",

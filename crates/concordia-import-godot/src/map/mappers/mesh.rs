@@ -1,10 +1,11 @@
 //! `MeshInstance3D` → a mesh renderer (or a skinned mesh) drawing a model's mesh, an `ArrayMesh`
-//! or a primitive mesh (`mesh_data`).
+//! or a primitive mesh (`mesh_data`), skinned as `skin` says.
 
 use concordia_interchange::{IxAssetKind, IxComponent, IxId, IxMeshRef, ReportCategory, Severity};
 
 use super::int;
 use super::mesh_data::data_mesh;
+use super::skin::{Drawn as SkinDrawn, skinning};
 use crate::document::SubResource;
 use crate::map::registry::NodeMapper;
 use crate::map::value::{file_asset, file_id};
@@ -39,11 +40,13 @@ impl NodeMapper for MeshInstance {
         };
         let mesh = drawn.mesh;
         let cast_shadows = cast_shadows(node, out);
-        let component = match node.get("skin") {
-            Some(_) => IxComponent::SkinnedMesh {
+        let component = match skinning(node, drawn.kind, out) {
+            Some(s) => IxComponent::SkinnedMesh {
                 mesh,
                 materials,
-                skeleton: None,
+                skeleton: s.skeleton,
+                skin: s.skin,
+                binds: s.binds,
             },
             None => IxComponent::MeshRenderer {
                 mesh,
@@ -59,6 +62,7 @@ impl NodeMapper for MeshInstance {
 struct Drawn {
     mesh: IxMeshRef,
     surfaces: Option<Vec<Option<IxId>>>,
+    kind: SkinDrawn,
 }
 
 /// The mesh the node draws, else `None` (rejected unless absent).
@@ -70,6 +74,7 @@ fn mesh(node: &NodeView<'_>, out: &mut MappedNode) -> Option<Drawn> {
         return model_mesh(file, resource, out).map(|mesh| Drawn {
             mesh,
             surfaces: None,
+            kind: SkinDrawn::Model,
         });
     }
     if resolved.is_none() && node.get("mesh").is_none() {
@@ -84,6 +89,9 @@ fn mesh(node: &NodeView<'_>, out: &mut MappedNode) -> Option<Drawn> {
         return Some(Drawn {
             mesh: data.mesh,
             surfaces: Some(data.materials),
+            kind: SkinDrawn::Data {
+                weighted: data.weighted,
+            },
         });
     }
     if out.rejected.iter().any(|r| r == "mesh") {

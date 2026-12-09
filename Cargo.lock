@@ -1348,6 +1348,7 @@ dependencies = [
  "concordia-terra",
  "concordia-ui",
  "glam",
+ "gltf",
  "image",
  "proptest",
  "serde",

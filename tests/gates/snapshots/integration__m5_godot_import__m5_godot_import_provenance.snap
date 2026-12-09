@@ -361,32 +361,7 @@ ImportProvenance(
             instance_of: [],
             output: "imported/sample/scenes/grove.scene.ron",
             source: "godot:res://scenes/grove.tscn/Player/AnimationTree",
-            unmapped: [
-                (
-                    feature: "Animator",
-                    report_key: "8ab61609426a1b1a",
-                    value: {
-                        "Animator": {
-                            "controller": "godot:res://scenes/grove.tscn#Player/AnimationTree",
-                            "skeleton": None,
-                        },
-                    },
-                ),
-                (
-                    feature: "Unknown:AnimationTree:properties",
-                    report_key: "afce39294740b3f5",
-                    value: {
-                        "Unknown": {
-                            "raw": {
-                                "root_node": {
-                                    "godot": "NodePath(\"../Character\")",
-                                },
-                            },
-                            "source_type": "AnimationTree:properties",
-                        },
-                    },
-                ),
-            ],
+            unmapped: [],
         ),
         (
             entity: Some("66add55c-2dd5-5ebe-bd29-9d481368892c"),
@@ -413,129 +388,7 @@ ImportProvenance(
             ],
             output: "imported/sample/scenes/grove.scene.ron",
             source: "godot:res://scenes/grove.tscn/Player/Character/Skeleton3D",
-            unmapped: [
-                (
-                    feature: "Unknown:Skeleton3D",
-                    report_key: "2c1f4c7f40f0bb2d",
-                    value: {
-                        "Unknown": {
-                            "raw": {
-                                "bones/0/name": "root",
-                                "bones/0/parent": -1,
-                                "bones/0/rest": {
-                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)",
-                                },
-                                "bones/1/name": "pelvis",
-                                "bones/1/parent": 0,
-                                "bones/1/rest": {
-                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.949999988079071, 0)",
-                                },
-                                "bones/10/name": "forearm_l",
-                                "bones/10/parent": 9,
-                                "bones/10/rest": {
-                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.019999995827674866, -0.28000009059906006, 0)",
-                                },
-                                "bones/11/name": "hand_l",
-                                "bones/11/parent": 10,
-                                "bones/11/rest": {
-                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.019999995827674866, -0.26999998092651367, 0)",
-                                },
-                                "bones/12/name": "index_l",
-                                "bones/12/parent": 11,
-                                "bones/12/rest": {
-                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.06999999284744263, 0.014999999664723873)",
-                                },
-                                "bones/13/name": "thumb_l",
-                                "bones/13/parent": 11,
-                                "bones/13/rest": {
-                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.029999971389770508, 0.03999999910593033)",
-                                },
-                                "bones/14/name": "thigh_r",
-                                "bones/14/parent": 1,
-                                "bones/14/rest": {
-                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.10000000149011612, -0.029999971389770508, 0)",
-                                },
-                                "bones/15/name": "shin_r",
-                                "bones/15/parent": 14,
-                                "bones/15/rest": {
-                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.42000001668930054, 0)",
-                                },
-                                "bones/16/name": "foot_r",
-                                "bones/16/parent": 15,
-                                "bones/16/rest": {
-                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.42000001668930054, 0)",
-                                },
-                                "bones/17/name": "upper_arm_r",
-                                "bones/17/parent": 3,
-                                "bones/17/rest": {
-                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.20000000298023224, 0.18000006675720215, 0)",
-                                },
-                                "bones/18/name": "forearm_r",
-                                "bones/18/parent": 17,
-                                "bones/18/rest": {
-                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.019999995827674866, -0.28000009059906006, 0)",
-                                },
-                                "bones/19/name": "hand_r",
-                                "bones/19/parent": 18,
-                                "bones/19/rest": {
-                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.019999995827674866, -0.26999998092651367, 0)",
-                                },
-                                "bones/2/name": "spine_1",
-                                "bones/2/parent": 1,
-                                "bones/2/rest": {
-                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.10999995470046997, 0)",
-                                },
-                                "bones/20/name": "index_r",
-                                "bones/20/parent": 19,
-                                "bones/20/rest": {
-                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.06999999284744263, 0.014999999664723873)",
-                                },
-                                "bones/21/name": "thumb_r",
-                                "bones/21/parent": 19,
-                                "bones/21/rest": {
-                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.029999971389770508, 0.03999999910593033)",
-                                },
-                                "bones/3/name": "spine_2",
-                                "bones/3/parent": 2,
-                                "bones/3/rest": {
-                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.21000003814697266, 0)",
-                                },
-                                "bones/4/name": "neck",
-                                "bones/4/parent": 3,
-                                "bones/4/rest": {
-                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.23000001907348633, 0)",
-                                },
-                                "bones/5/name": "head",
-                                "bones/5/parent": 4,
-                                "bones/5/rest": {
-                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.10000002384185791, 0)",
-                                },
-                                "bones/6/name": "thigh_l",
-                                "bones/6/parent": 1,
-                                "bones/6/rest": {
-                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.10000000149011612, -0.029999971389770508, 0)",
-                                },
-                                "bones/7/name": "shin_l",
-                                "bones/7/parent": 6,
-                                "bones/7/rest": {
-                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.42000001668930054, 0)",
-                                },
-                                "bones/8/name": "foot_l",
-                                "bones/8/parent": 7,
-                                "bones/8/rest": {
-                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.42000001668930054, 0)",
-                                },
-                                "bones/9/name": "upper_arm_l",
-                                "bones/9/parent": 3,
-                                "bones/9/rest": {
-                                    "godot": "Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.20000000298023224, 0.18000006675720215, 0)",
-                                },
-                            },
-                            "source_type": "Skeleton3D",
-                        },
-                    },
-                ),
-            ],
+            unmapped: [],
         ),
         (
             entity: Some("4b5b20a9-0184-5768-80a9-bf307ac94919"),
@@ -544,24 +397,7 @@ ImportProvenance(
             ],
             output: "imported/sample/scenes/grove.scene.ron",
             source: "godot:res://scenes/grove.tscn/Player/Character/Skeleton3D/mesh",
-            unmapped: [
-                (
-                    feature: "SkinnedMesh",
-                    report_key: "f4df8340c7904587",
-                    value: {
-                        "SkinnedMesh": {
-                            "materials": [
-                                "godot:res://materials/character.tres",
-                            ],
-                            "mesh": {
-                                "asset": "godot:res://assets/mannequin.glb",
-                                "sub_path": "mesh/mesh/0",
-                            },
-                            "skeleton": None,
-                        },
-                    },
-                ),
-            ],
+            unmapped: [],
         ),
         (
             entity: Some("b907f4dc-011e-5bee-b9e8-ef6bba669367"),
@@ -681,6 +517,6 @@ ImportProvenance(
             unmapped: [],
         ),
     ],
-    schema_version: "1.11",
+    schema_version: "1.12",
     source: "Godot 4.7",
 )

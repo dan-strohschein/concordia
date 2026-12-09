@@ -448,6 +448,8 @@ fn skeletal_mesh(c: &Component<'_>, cx: &mut Cx<'_>, out: &mut Out) {
         },
         materials: Vec::new(),
         skeleton: None,
+        skin: None,
+        binds: Vec::new(),
     };
     out.children.push(glb_node(c, component, cx));
     if c.props.str("collision_enabled").unwrap_or("NO_COLLISION") != "NO_COLLISION" {

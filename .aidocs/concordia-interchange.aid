@@ -48,7 +48,7 @@
 @const CURRENT_MINOR
 @purpose The newest minor version this engine knows (newer minors load, with unknown fields reported)
 @type u32
-@value 11
+@value 12
 @source_file crates/concordia-interchange/src/version.rs
 @source_line 6
 
@@ -57,7 +57,7 @@
 @const CURRENT_VERSION
 @purpose The version this engine writes
 @type str
-@value "1.11"
+@value "1.12"
 @source_file crates/concordia-interchange/src/version.rs
 @source_line 8
 
@@ -545,7 +545,7 @@
 @fields
   axes: DMat3 — The axis part: a signed permutation (orthonormal, det ±1)
   scale: f64 — Metres per unit of the source over the target's
-@methods between, matrix, point, length, rotation, sizes, trs, shape_axis, axis, is_identity
+@methods between, matrix, point, length, rotation, sizes, trs, conjugate, shape_axis, axis, is_identity
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-interchange/src/normalize.rs
 @source_line 15
@@ -610,11 +610,20 @@
 
 ---
 
+@fn Basis.conjugate
+@purpose A column-major matrix mapping between two document spaces, as B·M·B⁻¹
+@sig (self, m: [f64; 16]) -> [f64; 16]
+@calls [Basis.matrix]
+@source_file crates/concordia-interchange/src/normalize.rs
+@source_line 98
+
+---
+
 @fn Basis.shape_axis
 @purpose A shape axis
 @sig (self, axis: IxShapeAxis) -> IxShapeAxis
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 98
+@source_line 104
 
 ---
 
@@ -623,14 +632,14 @@
 @sig (self, axis: Axis) -> Axis
 @calls [concordia-interchange/model.Axis.vector]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 113
+@source_line 119
 
 ---
 
 @fn Basis.is_identity
 @sig (self) -> bool
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 127
+@source_line 133
 
 ---
 
@@ -1417,9 +1426,9 @@
 @fn normalize
 @purpose The document in engine space (unchanged when it already is)
 @sig (doc: IxDocument) -> IxDocument ! IxError
-@calls [Basis.between, check_rotations, Basis.is_identity, default_terrain_axes, terrains, node, override_value, mesh, Basis.point, trace, sampled_clip, report_rigs]
+@calls [Basis.between, check_rotations, Basis.is_identity, default_terrain_axes, terrains, node, override_value, mesh, Basis.point, trace, sampled_clip, Basis.trs, report_rigs]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 133
+@source_line 139
 
 ---
 
@@ -1428,7 +1437,7 @@
 @sig (sys: IxCoordSys) -> [Axis; 2]
 @calls [concordia-interchange/model.Axis.vector]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 172
+@source_line 181
 
 ---
 
@@ -1436,7 +1445,7 @@
 @purpose Every terrain component in the document's scenes and prefabs
 @sig (doc: IxDocument) -> impl Iterator[Item=IxTerrain]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 184
+@source_line 193
 
 ---
 
@@ -1445,7 +1454,7 @@
 @sig (b: Basis, clip: IxSampledClip) -> None
 @calls [Basis.point, Basis.rotation, Basis.sizes]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 200
+@source_line 209
 
 ---
 
@@ -1454,7 +1463,7 @@
 @sig (doc: IxDocument) -> None
 @calls [ImportReport.push, ReportEntry.new]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 209
+@source_line 218
 
 ---
 
@@ -1462,7 +1471,7 @@
 @purpose Rotations must be non-zero and finite (they are normalized, not trusted)
 @sig (doc: IxDocument) -> None ! IxError
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 226
+@source_line 235
 
 ---
 
@@ -1470,15 +1479,15 @@
 @sig (b: Basis, n: IxNode) -> None
 @calls [Basis.trs, component, override_value]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 247
+@source_line 256
 
 ---
 
 @fn component
 @sig (b: Basis, c: IxComponent) -> None
-@calls [Basis.trs, Basis.length, camera_lengths, collider_shape, terrain_lengths, nav_volume, half_extents, particles, environment]
+@calls [Basis.trs, Basis.length, camera_lengths, collider_shape, terrain_lengths, nav_volume, half_extents, particles, environment, Basis.conjugate]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 259
+@source_line 268
 
 ---
 
@@ -1486,7 +1495,7 @@
 @sig (b: Basis, h: [f64; 3]) -> [f64; 3]
 @calls [Basis.sizes, Basis.length]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 308
+@source_line 321
 
 ---
 
@@ -1494,7 +1503,7 @@
 @sig (b: Basis, v: IxNavVolume) -> None
 @calls [half_extents, Basis.length]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 312
+@source_line 325
 
 ---
 
@@ -1502,7 +1511,7 @@
 @purpose A direction: turned by the axes, never scaled
 @sig (b: Basis, d: [f64; 3]) -> [f64; 3]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 326
+@source_line 339
 
 ---
 
@@ -1510,7 +1519,7 @@
 @sig (b: Basis, p: IxParticles) -> None
 @calls [Basis.point, Basis.length, half_extents, direction]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 330
+@source_line 343
 
 ---
 
@@ -1518,7 +1527,7 @@
 @sig (b: Basis, e: IxEnvironment) -> None
 @calls [Basis.length, post_lengths]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 358
+@source_line 371
 
 ---
 
@@ -1526,7 +1535,7 @@
 @sig (b: Basis, post: IxPost) -> None
 @calls [Basis.length]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 369
+@source_line 382
 
 ---
 
@@ -1534,7 +1543,7 @@
 @sig (b: Basis, camera: IxCamera) -> None
 @calls [post_lengths, Basis.length]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 375
+@source_line 388
 
 ---
 
@@ -1543,7 +1552,7 @@
 @sig (b: Basis, m: IxMesh) -> None
 @calls [concordia-assets.Primitive.build, concordia-assets.flip_faces, mesh_surface]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 393
+@source_line 406
 
 ---
 
@@ -1551,7 +1560,7 @@
 @sig (b: Basis, s: IxMeshSurface) -> None
 @calls [Basis.point]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 414
+@source_line 427
 
 ---
 
@@ -1559,7 +1568,7 @@
 @sig (b: Basis, collider: IxCollider) -> None
 @calls [Basis.point, Basis.sizes, Basis.length, Basis.shape_axis]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 439
+@source_line 452
 
 ---
 
@@ -1567,7 +1576,7 @@
 @sig (b: Basis, terrain: IxTerrain) -> None
 @calls [Basis.length, Basis.axis]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 484
+@source_line 497
 
 ---
 
@@ -1576,7 +1585,7 @@
 @sig (b: Basis, o: IxOverride) -> None
 @calls [property]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 495
+@source_line 508
 
 ---
 
@@ -1585,7 +1594,7 @@
 @sig (b: Basis, t: IxBehaviorTrace) -> None
 @calls [property]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 500
+@source_line 513
 
 ---
 
@@ -1594,7 +1603,7 @@
 @sig (b: Basis, path: str, value: Value) -> None
 @calls [Basis.trs, Basis.point, Basis.rotation, Basis.sizes]
 @source_file crates/concordia-interchange/src/normalize.rs
-@source_line 507
+@source_line 520
 
 ---
 
