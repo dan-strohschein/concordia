@@ -3,7 +3,8 @@
 //! share a file (`Ctx::generate_content`), and a component naming a mesh draws its first surface
 //! on its node and each further surface on a child entity `<node>#surface/<k>`, with that
 //! surface's material. A skinned mesh following a skeleton with rests is written with that
-//! skeleton and its skin (since 1.12, M21 21.5), so it imports and plays like a skinned glTF.
+//! skeleton and its skin (since 1.12, M21 21.5), so it imports and plays like a skinned glTF;
+//! its further surfaces are skinned children on the same skeleton (M21 21.5b).
 
 use std::collections::BTreeMap;
 
@@ -176,8 +177,16 @@ impl Draw<'_, '_, '_> {
                             binds,
                         };
                         if let Some(made) = self.skinned(mesh, &wanted, &at, ctx) {
-                            let drawn = material_of(materials, made.surface);
-                            *materials = drawn;
+                            let all = std::mem::take(materials);
+                            *materials = material_of(&all, made.surface);
+                            for (k, key) in self.further(mesh, made.surface) {
+                                let drawn = material_of(&all, k);
+                                let child = match self.skinned_surface(mesh, k, &wanted, &at, ctx) {
+                                    Some(m) => parent.skinned_child(k, m, drawn, skeleton.clone()),
+                                    None => parent.child(k, &key, drawn, true),
+                                };
+                                added.push(child);
+                            }
                             *skin = Some(made.skin);
                             *mesh = made.mesh;
                             continue;
@@ -228,8 +237,8 @@ impl Draw<'_, '_, '_> {
         nodes.extend(added);
     }
 
-    /// The skinned GLB of a data mesh with joint weights, written with its skeleton and skin;
-    /// `None` (reported when it has weights) draws it static.
+    /// The skinned GLB of a data mesh's first drawn surface, if it has joint weights, written
+    /// with its skeleton and skin; `None` (reported when it has weights) draws it static.
     fn skinned(
         &mut self,
         mesh: &IxMeshRef,
@@ -237,15 +246,40 @@ impl Draw<'_, '_, '_> {
         at: &crate::report::SourceRef,
         ctx: &mut Ctx<'_>,
     ) -> Option<Made> {
-        let ix = self.meshes.get(mesh.asset.as_str())?;
-        let IxMeshGeometry::Surfaces(surfaces) = &ix.geometry else {
-            return None;
-        };
         let surface = self
             .planned
             .get(mesh.asset.as_str())?
             .iter()
             .position(Option::is_some)?;
+        self.skinned_surface(mesh, surface, wanted, at, ctx)
+    }
+
+    /// The written surfaces of `mesh` after `first`, with their static files.
+    fn further(&self, mesh: &IxMeshRef, first: usize) -> Vec<(usize, String)> {
+        let planned = self.planned.get(mesh.asset.as_str());
+        planned
+            .into_iter()
+            .flatten()
+            .enumerate()
+            .skip(first + 1)
+            .filter_map(|(k, key)| Some((k, key.clone()?)))
+            .collect()
+    }
+
+    /// Surface `surface` of `mesh` skinned (M21 21.5b: each surface of a skinned mesh is),
+    /// or `None` when it has no joint weights or can't be (reported: it draws static).
+    fn skinned_surface(
+        &mut self,
+        mesh: &IxMeshRef,
+        surface: usize,
+        wanted: &Wanted<'_>,
+        at: &crate::report::SourceRef,
+        ctx: &mut Ctx<'_>,
+    ) -> Option<Made> {
+        let ix = *self.meshes.get(mesh.asset.as_str())?;
+        let IxMeshGeometry::Surfaces(surfaces) = &ix.geometry else {
+            return None;
+        };
         let data = surfaces.get(surface)?;
         if data.joints.is_empty() {
             return None;
@@ -256,7 +290,10 @@ impl Draw<'_, '_, '_> {
             .ok_or_else(|| "it follows no skeleton the document holds".to_owned())
             .and_then(|skeleton| skinned_glb(data, skeleton, wanted.binds))
             .and_then(|bytes| {
-                let name = format!("{}_skinned", ix.name);
+                let name = match surface {
+                    0 => format!("{}_skinned", ix.name),
+                    k => format!("{}_{k}_skinned", ix.name),
+                };
                 ctx.generate_content("meshes", &name, "glb", PlannedContent::Bytes(bytes))
                     .map(|(_, key)| key)
                     .ok_or_else(|| "no file name is free".to_owned())
@@ -280,7 +317,10 @@ impl Draw<'_, '_, '_> {
                     ReportCategory::Animation,
                     at.clone(),
                     "mesh_skin",
-                    format!("mesh {} is drawn unskinned: {why}", ix.name),
+                    format!(
+                        "surface {surface} of mesh {} is drawn unskinned: {why}",
+                        ix.name
+                    ),
                 ));
                 None
             }
@@ -451,6 +491,41 @@ impl SurfaceParent {
 
     /// The child drawing surface `k` (generated asset `key`).
     fn child(&self, k: usize, key: &str, materials: Vec<IxId>, cast_shadows: bool) -> IxNode {
+        self.surface_node(
+            k,
+            IxComponent::MeshRenderer {
+                mesh: IxMeshRef {
+                    asset: IxId::new(key),
+                    sub_path: GLB_MESH.to_owned(),
+                },
+                materials,
+                cast_shadows,
+            },
+        )
+    }
+
+    /// The child drawing skinned surface `k` on the node's skeleton.
+    fn skinned_child(
+        &self,
+        k: usize,
+        made: Made,
+        materials: Vec<IxId>,
+        skeleton: Option<IxId>,
+    ) -> IxNode {
+        self.surface_node(
+            k,
+            IxComponent::SkinnedMesh {
+                mesh: made.mesh,
+                materials,
+                skeleton,
+                skin: Some(made.skin),
+                binds: Vec::new(),
+            },
+        )
+    }
+
+    /// The child entity `<node>#surface/<k>` holding `component`.
+    fn surface_node(&self, k: usize, component: IxComponent) -> IxNode {
         IxNode {
             id: IxId::new(format!("{}#surface/{k}", self.id.as_str())),
             name: format!("{}_surface_{k}", self.name),
@@ -460,14 +535,7 @@ impl SurfaceParent {
             visible: true,
             tags: Vec::new(),
             layer: self.layer,
-            components: vec![IxComponent::MeshRenderer {
-                mesh: crate::model::IxMeshRef {
-                    asset: IxId::new(key),
-                    sub_path: GLB_MESH.to_owned(),
-                },
-                materials,
-                cast_shadows,
-            }],
+            components: vec![component],
             prefab_instance: None,
             instance_of: Vec::new(),
         }

@@ -2,7 +2,9 @@
 //! autoplays, the same model under an `AnimationTree`, and a scene-defined `Skeleton3D` with a
 //! skinned `ArrayMesh`, imported through `import.run`: nothing about the meshes or players needs
 //! an agent, and in a headless play run each character's pose changes over time. With a device,
-//! the character is captured at two times into `target/m21/21.5/` (untracked) for review.
+//! the character is captured at two times into `target/m21/21.5/` (untracked) for review. M21
+//! 21.5b adds a blend tree over an instanced model's own player, and a tree over a scene
+//! player whose library is a `libraries/` property, on a two-surface skinned mesh.
 
 use std::path::{Path, PathBuf};
 
@@ -44,13 +46,73 @@ fn hero_glb() -> Vec<u8> {
             values: vec![0.0, 1.0, 0.0, 0.8, 1.0, 0.0, 0.0, 1.0, 0.0],
         }],
     };
+    // M21 21.5b: more clips, as a character has; `idle` sways `tip` forwards.
+    let idle = GlbClip {
+        name: "idle".to_owned(),
+        channels: vec![GlbChannel {
+            joint: 1,
+            path: ChannelPath::Translation,
+            interpolation: Interpolation::Linear,
+            times: vec![0.0, 0.5, 1.0],
+            values: vec![0.0, 1.0, 0.0, 0.0, 1.0, 0.6, 0.0, 1.0, 0.0],
+        }],
+    };
+    let attack = GlbClip {
+        name: "attack".to_owned(),
+        ..clip.clone()
+    };
     write_glb_model(&GlbModel {
         mesh: &mesh,
         skin: Some(&skin),
-        clips: std::slice::from_ref(&clip),
+        clips: &[clip, idle, attack],
         base_color: None,
     })
     .unwrap()
+}
+
+/// M21 21.5b: the model instanced as `model` under an `AnimationTree` whose player is the
+/// model's own (`../model/AnimationPlayer`) and whose blend tree is a one-shot over a TimeScale
+/// of a machine (`idle` → `walk`), shooting a TimeScale over a Transition of two clips.
+fn blend_scene(view: &str) -> String {
+    let clip = |id: &str, anim: &str| {
+        format!(
+            "[sub_resource type=\"AnimationNodeAnimation\" id=\"{id}\"]\nanimation = &\"{anim}\"\n\n"
+        )
+    };
+    format!(
+        "[gd_scene format=3]\n\n[ext_resource type=\"PackedScene\" path=\"res://models/hero.glb\" id=\"1_hero\"]\n\n{}{}{}{}\
+[sub_resource type=\"AnimationNodeStateMachineTransition\" id=\"start\"]\nadvance_mode = 2\n\n\
+[sub_resource type=\"AnimationNodeStateMachineTransition\" id=\"go\"]\nadvance_condition = &\"moving\"\n\n\
+[sub_resource type=\"AnimationNodeStateMachine\" id=\"machine\"]\nstates/idle/node = SubResource(\"idle\")\nstates/walk/node = SubResource(\"walk\")\ntransitions = [\"Start\", \"idle\", SubResource(\"start\"), \"idle\", \"walk\", SubResource(\"go\")]\n\n\
+[sub_resource type=\"AnimationNodeTimeScale\" id=\"scale\"]\n\n\
+[sub_resource type=\"AnimationNodeTimeScale\" id=\"scale2\"]\n\n\
+[sub_resource type=\"AnimationNodeTransition\" id=\"pick\"]\ninput_0/name = \"attack1\"\ninput_1/name = \"attack2\"\n\n\
+[sub_resource type=\"AnimationNodeOneShot\" id=\"shot\"]\n\n\
+[sub_resource type=\"AnimationNodeBlendTree\" id=\"root\"]\nnodes/locomotion/node = SubResource(\"machine\")\nnodes/locomotion_speed/node = SubResource(\"scale\")\nnodes/attack1/node = SubResource(\"a1\")\nnodes/attack2/node = SubResource(\"a2\")\nnodes/attack_pick/node = SubResource(\"pick\")\nnodes/attack_speed/node = SubResource(\"scale2\")\nnodes/attack_shot/node = SubResource(\"shot\")\n\
+node_connections = [&\"output\", 0, &\"attack_shot\", &\"locomotion_speed\", 0, &\"locomotion\", &\"attack_pick\", 0, &\"attack1\", &\"attack_pick\", 1, &\"attack2\", &\"attack_speed\", 0, &\"attack_pick\", &\"attack_shot\", 0, &\"locomotion_speed\", &\"attack_shot\", 1, &\"attack_speed\"]\n\n\
+[node name=\"Enemy\" type=\"Node3D\"]\n\n{view}\n[node name=\"model\" parent=\".\" instance=ExtResource(\"1_hero\")]\n\n\
+[node name=\"AnimationTree\" type=\"AnimationTree\" parent=\".\"]\ntree_root = SubResource(\"root\")\nanim_player = NodePath(\"../model/AnimationPlayer\")\nparameters/locomotion/conditions/moving = false\nparameters/locomotion_speed/scale = 1.0\nparameters/attack_speed/scale = 1.0\n",
+        clip("idle", "idle"),
+        clip("walk", "wave_loop"),
+        clip("a1", "attack"),
+        clip("a2", "wave_loop"),
+    )
+}
+
+/// M21 21.5b: the scene skeleton's rig with a two-surface bar, its player's library written
+/// the newer way (`libraries/`), under a tree playing `bend` through a TimeScale.
+fn inline_scene(view: &str) -> String {
+    let (subs, nodes) = godot_rig();
+    let one = format!("_surfaces = [{}]", bar_surface());
+    let subs = subs.replace(&one, &format!("_surfaces = [{0}, {0}]", bar_surface()))
+        + "[sub_resource type=\"AnimationNodeAnimation\" id=\"bend\"]\nanimation = &\"bend\"\n\n\
+[sub_resource type=\"AnimationNodeTimeScale\" id=\"speed\"]\n\n\
+[sub_resource type=\"AnimationNodeBlendTree\" id=\"root\"]\nnodes/bend/node = SubResource(\"bend\")\nnodes/speed/node = SubResource(\"speed\")\nnode_connections = [&\"output\", 0, &\"speed\", &\"speed\", 0, &\"bend\"]\n\n";
+    let nodes = nodes.replace(
+        "libraries = {&\"\": SubResource(\"Lib\")}\nautoplay = \"bend\"",
+        "libraries/ = SubResource(\"Lib\")",
+    ) + "\n[node name=\"RigTree\" type=\"AnimationTree\" parent=\".\"]\ntree_root = SubResource(\"root\")\nanim_player = NodePath(\"../RigPlayer\")\n";
+    format!("[gd_scene format=3]\n\n{subs}[node name=\"Root\" type=\"Node3D\"]\n\n{view}\n{nodes}")
 }
 
 const VIEW: &str = r#"[node name="Camera" type="Camera3D" parent="."]
@@ -176,6 +238,8 @@ fn source(view: &str) -> tempfile::TempDir {
         ("models/hero.glb", hero_glb()),
         ("scenes/show.tscn", show_scene(view).into_bytes()),
         ("scenes/tree.tscn", tree_scene(view).into_bytes()),
+        ("scenes/blend.tscn", blend_scene(view).into_bytes()),
+        ("scenes/inline.tscn", inline_scene(view).into_bytes()),
     ] {
         let path = root.join(rel);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -313,6 +377,50 @@ fn imported_players_animate_their_skinned_meshes() {
     );
     let (start, half) = stage.poses(&hero);
     assert_ne!(start, half, "the tree's graph moves the skeleton");
+}
+
+/// M21 21.5b acceptance: a blend tree (TimeScale, Transition, OneShot, a machine inside) over an
+/// instanced model's own player imports with nothing blocked or needing an agent and moves the
+/// model's skeleton; a player whose library is a `libraries/` property drives a tree too, on
+/// both surfaces of its skinned mesh.
+#[test]
+fn trees_over_instanced_and_inline_players_animate() {
+    let mut stage = Stage::new("[assets]\n\n[anim]\n");
+    for object in ["AnimationTree", "RigTree", "RigPlayer"] {
+        for e in lines_about(&stage.report, object) {
+            assert!(
+                !e.contains("NeedsAgent") && !e.contains("Blocked"),
+                "{object}: {e}"
+            );
+        }
+    }
+    stage.open("blend");
+    let hero = stage.named("mesh", "Skinned");
+    assert!(
+        stage.ok("entity.get", json!({"id": hero}))["components"]["AnimGraphPlayer"].is_object()
+    );
+    let (start, half) = stage.poses(&hero);
+    assert_ne!(start, half, "the blend tree moves the model's skeleton");
+    let forward = half["bones"][1]["translation"][2].as_f64().unwrap();
+    assert!(forward > 0.3, "the machine plays idle: {half}");
+    stage.ok("sim.stop", json!({}));
+
+    stage.open("inline");
+    let bar = stage.named("Bar", "Skinned");
+    let second = stage.named("Bar_surface_1", "Skinned");
+    for e in [&bar, &second] {
+        assert!(
+            stage.ok("entity.get", json!({"id": e}))["components"]["AnimGraphPlayer"].is_object(),
+            "{e}"
+        );
+    }
+    let (start, half) = stage.poses(&second);
+    assert_ne!(start, half, "the second surface bends with the skeleton");
+    assert_eq!(
+        half,
+        stage.play_get(&bar, "Pose"),
+        "both surfaces share the pose"
+    );
 }
 
 fn shots_dir() -> PathBuf {

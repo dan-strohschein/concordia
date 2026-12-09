@@ -287,7 +287,12 @@ fn normalize_reports_rigs_stay_in_source_axes() {
 #[test]
 fn one_shot_references_resolve_to_clip_assets() {
     let mut d = doc();
-    d.animations.extend([sampled("nod"), sampled("RESET")]);
+    // RESET differs from nod (it doesn't loop): equal clips share one file since M21 21.5b.
+    let reset = IxAnimation {
+        looping: false,
+        ..sampled("RESET")
+    };
+    d.animations.extend([sampled("nod"), reset]);
     let graph = read_animgraph(
         r#"(
             version: 2,

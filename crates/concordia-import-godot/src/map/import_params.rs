@@ -122,7 +122,7 @@ pub(crate) fn model_settings(
             ("meshes/generate_lods", GodotVariant::Bool(b)) => out.generate_lods = Some(*b),
             ("meshes/light_baking", v) => out.generate_uv1 = light_baking(v, &mut report),
             (key @ "meshes/lightmap_texel_size", v) => texel_size_set = !is_default(key, v),
-            ("_subresources", GodotVariant::Dictionary(d)) if d.is_empty() => {}
+            ("_subresources", GodotVariant::Dictionary(d)) => subresources(d, &mut report),
             ("_subresources", _) => report(
                 Severity::NeedsAgent,
                 &p.key,
@@ -143,6 +143,74 @@ pub(crate) fn model_settings(
         report(severity, "meshes/lightmap_texel_size", message.into());
     }
     out
+}
+
+/// `_subresources` (the import dock's per-item overrides): each overridden animation is reported
+/// by name, slices with theirs (the engine imports the file's clips whole); other kinds are one
+/// entry to review.
+fn subresources(
+    kinds: &[(GodotVariant, GodotVariant)],
+    report: &mut impl FnMut(Severity, &str, String),
+) {
+    let mut others = false;
+    for (kind, items) in kinds {
+        match (kind.as_str(), items.as_dictionary()) {
+            (Some("animations"), Some(anims)) => {
+                for (name, settings) in anims {
+                    animation_overrides(name.as_str().unwrap_or_default(), settings, report);
+                }
+            }
+            _ => others = true,
+        }
+    }
+    if others {
+        report(
+            Severity::NeedsAgent,
+            "_subresources",
+            "per-node, mesh or material import overrides are set; review them against the \
+             imported model"
+                .into(),
+        );
+    }
+}
+
+/// One animation's import overrides that change what plays (Godot writes every key, so defaults
+/// are quiet): slices (`slices/amount`, `slice_<i>/name`) make clips the engine doesn't have, a
+/// `settings/loop_mode` loops it where the engine loops model clips by name, and custom tracks
+/// kept in its saved copy (`save_to_file/keep_custom_tracks`) aren't in the model.
+fn animation_overrides(
+    name: &str,
+    settings: &GodotVariant,
+    report: &mut impl FnMut(Severity, &str, String),
+) {
+    let property = format!("_subresources/animations/{name}");
+    let int = |key: &str| settings.get(key).and_then(GodotVariant::as_int);
+    let set = |key: &str| settings.get(key) == Some(&GodotVariant::Bool(true));
+    if let Some(n) = int("slices/amount").filter(|n| *n > 0) {
+        let names: Vec<&str> = (1..=n)
+            .filter_map(|i| settings.get(&format!("slice_{i}/name"))?.as_str())
+            .collect();
+        let message = format!(
+            "animation {name:?} is split into {n} clips on import ({}); the engine imports it \
+             whole under {name:?}, so nothing that names a slice finds it",
+            names.join(", ")
+        );
+        report(Severity::NeedsAgent, &property, message);
+    }
+    if let Some(mode) = int("settings/loop_mode").filter(|m| *m != 0) {
+        let message = format!(
+            "animation {name:?} has loop mode {mode} on import; the engine loops a model's clip \
+             only when its name starts or ends with loop or cycle"
+        );
+        report(Severity::NeedsAgent, &property, message);
+    }
+    if set("save_to_file/enabled") && set("save_to_file/keep_custom_tracks") {
+        let message = format!(
+            "animation {name:?} is saved to a file on import keeping custom tracks; the engine \
+             plays the model's own clip, without them"
+        );
+        report(Severity::Approximated, &property, message);
+    }
 }
 
 /// Whether `meshes/light_baking` asks for lightmap UVs, reporting what isn't Godot's default.

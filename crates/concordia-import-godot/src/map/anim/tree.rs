@@ -33,25 +33,14 @@ impl NodeMapper for AnimationTree {
             }
             return;
         };
-        let player = node
-            .node_path("anim_player")
-            .and_then(|p| node.at(&p))
-            .filter(|p| p.type_name == "AnimationPlayer");
+        let player = named_player(node, out);
         let found = match &player {
             Some(p) => {
+                // The player's own mapper reports its clips' problems.
                 let mut scratch = MappedNode::default();
                 player_clips(p, &mut scratch)
             }
-            None => {
-                out.note(
-                    Severity::NeedsAgent,
-                    c,
-                    "anim_player",
-                    "anim_player",
-                    "the tree names no AnimationPlayer in its scene; its clips can't be found",
-                );
-                Default::default()
-            }
+            None => PlayerClips::default(),
         };
         let base = node
             .node_path("advance_expression_base_node")
@@ -59,7 +48,7 @@ impl NodeMapper for AnimationTree {
             .and_then(|p| node.at(&p));
         let inputs = Inputs {
             tree: node,
-            clips: &found.clips,
+            clips: &found,
             expression_base: base,
         };
         let built = Builder::new(inputs, out).build(&root);
@@ -96,6 +85,34 @@ impl NodeMapper for AnimationTree {
             animations,
         });
     }
+}
+
+/// The `AnimationPlayer` the tree's `anim_player` names (one inside an instanced model is the
+/// player its import made from the model's animations); none is reported, saying why.
+fn named_player<'v>(tree: &NodeView<'v>, out: &mut MappedNode) -> Option<NodeView<'v>> {
+    let why = match tree.node_path("anim_player") {
+        None => {
+            "the tree names no AnimationPlayer in its scene; its clips can't be found".to_owned()
+        }
+        Some(path) => match tree.at(&path) {
+            Some(p) if p.type_name == "AnimationPlayer" => return Some(p),
+            Some(p) => format!(
+                "anim_player names {path}, a {}, not an AnimationPlayer; the tree's clips can't be found",
+                p.type_name
+            ),
+            None => format!(
+                "anim_player names {path}, which is not in the scene (an instanced model has an AnimationPlayer only when it has animations); the tree's clips can't be found"
+            ),
+        },
+    };
+    out.note(
+        Severity::NeedsAgent,
+        ReportCategory::Animation,
+        "anim_player",
+        "anim_player",
+        why,
+    );
+    None
 }
 
 /// The skeleton the tree drives: its player's `root_node` and tracks rule when it names one
