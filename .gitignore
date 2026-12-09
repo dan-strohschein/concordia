@@ -18,3 +18,6 @@ __pycache__/
 # Cartograph/squire graph cache: rebuilt locally on first query
 .aidocs/cartograph.cache
 .pytest_cache/
+
+# The later backlog is local only (the author's decision, 2026-12-08): it holds private plans
+/plans/later-backlog.md
