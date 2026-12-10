@@ -1,10 +1,11 @@
 //! `AnimationPlayer` → its libraries' clips (glTF clips stay in their model; resource clips are
 //! sampled for `.clip.ron`), and an `Animator` playing the clip it starts with on the skeleton
-//! its tracks name (M21 21.5).
+//! its tracks name (M21 21.5), or on its own node when the clip keys only node properties
+//! (M21 21.20).
 
 use concordia_interchange::{IxAnimatorRef, IxComponent, ReportCategory, Severity};
 
-use super::clips::{PlayerClips, player_clips};
+use super::clips::{PlayerClips, keys_properties, player_clips};
 use super::skeleton::{driven_skeleton, skeleton_id};
 use crate::map::registry::NodeMapper;
 use crate::map::value::number;
@@ -56,7 +57,9 @@ fn starting(
         return None;
     };
     let skeleton = match driven_skeleton(node, &found.track_nodes) {
-        Ok(path) => skeleton_id(node, &path),
+        Ok(path) => Some(skeleton_id(node, &path)),
+        // A clip of property tracks plays on the player's own entity (M21 21.20).
+        Err(_) if keys_properties(clip) => None,
         Err(why) => {
             out.note(
                 Severity::NeedsAgent,
@@ -71,7 +74,7 @@ fn starting(
     Some(IxAnimatorRef {
         clip: Some(clip.id.clone()),
         speed: speed(node, out),
-        ..IxAnimatorRef::new(None, Some(skeleton))
+        ..IxAnimatorRef::new(None, skeleton)
     })
 }
 

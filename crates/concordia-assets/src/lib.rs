@@ -32,6 +32,7 @@ mod meshlet_stats;
 mod module;
 mod prefab_method;
 mod primitive;
+mod property_track;
 mod reference;
 pub mod shapes;
 mod sidecar;
@@ -101,6 +102,10 @@ pub use module::{
 };
 pub use prefab_method::{PrefabInstantiate, load_prefab, prefab_skins};
 pub use primitive::{MAX_PRIMITIVE_VERTICES, PlaneFacing, Primitive, PrimitiveError, flip_faces};
+pub use property_track::{
+    EulerAxis, EulerOrder, Interp, PropertyKey, PropertyTrack, PropertyTrackError, Tangent,
+    TrackKind, TrackValue,
+};
 pub use reference::AssetRef;
 pub use sidecar::{Provenance, Sidecar};
 pub use source::AssetSource;

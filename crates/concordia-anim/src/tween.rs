@@ -1,13 +1,11 @@
 //! Property tweens (M2 phase 2.4.4, Godot's `Tween` transitions and eases): a numeric field of any
 //! reflected component, eased toward a target at the scaled fixed step (hashed simulation state).
 
-use std::collections::BTreeMap;
-
 use concordia_reflect::{Reflect, TypeRegistry};
-use concordia_terra::{
-    InactiveInHierarchy, JsonComponent, Phase, Schedule, SystemCtx, Without, World, system,
-};
+use concordia_terra::{InactiveInHierarchy, Phase, Schedule, SystemCtx, Without, World, system};
 use serde::{Deserialize, Serialize};
+
+use crate::property::field::{FieldCodecs, normalize, numbers, put};
 
 /// `anim.tween`: advances every entity's tweens (an exclusive system, before `anim.pose`).
 pub const TWEEN: &str = "anim.tween";
@@ -224,10 +222,7 @@ fn spring_out(x: f32) -> f32 {
 
 /// Adds `anim.tween` to `FrameEnd`; every component in `registry` can be tweened.
 pub fn add_tweens(schedule: &mut Schedule, registry: &TypeRegistry) {
-    let codecs: BTreeMap<&'static str, JsonComponent> = registry
-        .names()
-        .filter_map(|name| JsonComponent::of(registry, name).ok().map(|c| (name, c)))
-        .collect();
+    let codecs = FieldCodecs::new(registry);
     schedule.add_in(
         Phase::FrameEnd,
         system(TWEEN, move |world: &mut World, ctx: &SystemCtx<'_>| {
@@ -236,11 +231,9 @@ pub fn add_tweens(schedule: &mut Schedule, registry: &TypeRegistry) {
     );
 }
 
-type Codecs = BTreeMap<&'static str, JsonComponent>;
-
 /// Advances every active entity's tweens by `dt`, in entity order; finished and broken ones are
 /// removed.
-fn tick_tweens(codecs: &Codecs, world: &mut World, dt: f32) {
+fn tick_tweens(codecs: &FieldCodecs, world: &mut World, dt: f32) {
     let mut ids = Vec::new();
     if let Ok(mut query) = world.query_filtered::<&Tweens, Without<InactiveInHierarchy>>() {
         query.for_each(world, |id, _| ids.push(id));
@@ -271,7 +264,7 @@ fn tick_tweens(codecs: &Codecs, world: &mut World, dt: f32) {
 
 /// Moves one tween `dt` on and writes its field; `Ok(true)` once it has reached its target.
 fn step(
-    codecs: &Codecs,
+    codecs: &FieldCodecs,
     world: &mut World,
     id: concordia_core::id::EntityId,
     tween: &mut PropertyTween,
@@ -287,7 +280,7 @@ fn step(
         return Ok(false);
     }
     let codec = codecs
-        .get(tween.component.as_str())
+        .get(&tween.component)
         .ok_or("no such component type")?;
     let mut json = world
         .get_json(id, &tween.component)
@@ -328,30 +321,4 @@ fn step(
     put(field, &value);
     codec.set(world, id, json).map_err(|e| e.to_string())?;
     Ok(done)
-}
-
-/// A JSON number or array of numbers as floats.
-fn numbers(value: &serde_json::Value) -> Option<Vec<f32>> {
-    match value {
-        serde_json::Value::Number(n) => Some(vec![n.as_f64()? as f32]),
-        serde_json::Value::Array(items) => items.iter().map(|v| Some(v.as_f64()? as f32)).collect(),
-        _ => None,
-    }
-}
-
-/// Writes `value` into `field`, keeping its shape (a number or an array).
-fn put(field: &mut serde_json::Value, value: &[f32]) {
-    let number = |v: f32| serde_json::Value::from(f64::from(v));
-    *field = match field {
-        serde_json::Value::Number(_) => number(value[0]),
-        _ => serde_json::Value::Array(value.iter().map(|v| number(*v)).collect()),
-    };
-}
-
-/// Scales a quaternion to unit length (a zero one is left alone).
-fn normalize(q: &mut [f32]) {
-    let n = q.iter().map(|v| v * v).sum::<f32>().sqrt();
-    if n > 0.0 {
-        q.iter_mut().for_each(|v| *v /= n);
-    }
 }

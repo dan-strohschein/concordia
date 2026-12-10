@@ -5,7 +5,7 @@ use concordia_interchange::{
     IxAnimGraph, IxAnimatorRef, IxComponent, IxId, ReportCategory, Severity,
 };
 
-use super::clips::{PlayerClips, player_clips};
+use super::clips::{PlayerClips, keys_properties, player_clips};
 use super::graph::{Builder, Inputs};
 use super::skeleton::{driven_skeleton, skeleton_id};
 use crate::map::registry::NodeMapper;
@@ -116,7 +116,8 @@ fn named_player<'v>(tree: &NodeView<'v>, out: &mut MappedNode) -> Option<NodeVie
 }
 
 /// The skeleton the tree drives: its player's `root_node` and tracks rule when it names one
-/// (Godot binds them to the player's), else its own `root_node`; none is reported.
+/// (Godot binds them to the player's), else its own `root_node`; none is reported unless its
+/// clips key node properties (the graph then plays on the tree's own entity).
 fn driven(
     tree: &NodeView<'_>,
     player: Option<&NodeView<'_>>,
@@ -126,6 +127,8 @@ fn driven(
     let mixer = player.unwrap_or(tree);
     match driven_skeleton(mixer, &found.track_nodes) {
         Ok(path) => Some(skeleton_id(tree, &path)),
+        // Clips of property tracks play on the tree's own entity (M21 21.20).
+        Err(_) if found.clips.values().any(keys_properties) => None,
         Err(why) => {
             out.note(
                 Severity::NeedsAgent,

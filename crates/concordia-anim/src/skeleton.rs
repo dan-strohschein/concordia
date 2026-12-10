@@ -169,8 +169,9 @@ impl Skeleton {
         pose
     }
 
-    /// Sets `pose` to the rest pose, reusing its storage.
+    /// Sets `pose` to the rest pose with no property values, reusing its storage.
     pub fn reset(&self, pose: &mut Pose) {
+        pose.properties.clear();
         pose.bones.clear();
         pose.bones.extend(self.joints.iter().map(|j| j.rest));
     }

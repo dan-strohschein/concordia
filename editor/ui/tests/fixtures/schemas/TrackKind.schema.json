@@ -1,0 +1,109 @@
+{
+  "$defs": {
+    "EulerAxis": {
+      "description": "One of three axes (an Euler angle's).",
+      "oneOf": [
+        {
+          "const": "X",
+          "description": "About x."
+        },
+        {
+          "const": "Y",
+          "description": "About y."
+        },
+        {
+          "const": "Z",
+          "description": "About z."
+        }
+      ],
+      "title": "EulerAxis",
+      "x-concordia-type": "EulerAxis"
+    },
+    "EulerOrder": {
+      "description": "The order Euler angles apply in (the first letter first).",
+      "oneOf": [
+        {
+          "const": "Xyz",
+          "description": "X, then Y, then Z."
+        },
+        {
+          "const": "Xzy",
+          "description": "X, then Z, then Y."
+        },
+        {
+          "const": "Yxz",
+          "description": "Y, then X, then Z."
+        },
+        {
+          "const": "Yzx",
+          "description": "Y, then Z, then X."
+        },
+        {
+          "const": "Zxy",
+          "description": "Z, then X, then Y."
+        },
+        {
+          "const": "Zyx",
+          "description": "Z, then Y, then X."
+        }
+      ],
+      "title": "EulerOrder",
+      "x-concordia-type": "EulerOrder"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What a track's values are and how they reach the field.",
+  "oneOf": [
+    {
+      "const": "Numbers",
+      "description": "Numbers, interpolated one by one and written as they are (a number or an array)."
+    },
+    {
+      "const": "Quaternion",
+      "description": "A unit quaternion `x, y, z, w`, slerped along the shortest arc."
+    },
+    {
+      "additionalProperties": false,
+      "description": "Three Euler angles in degrees, interpolated one by one and written as a quaternion.",
+      "properties": {
+        "Euler": {
+          "$ref": "#/$defs/EulerOrder"
+        }
+      },
+      "required": [
+        "Euler"
+      ],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "One Euler angle in degrees; the field's quaternion keeps its other two.",
+      "properties": {
+        "EulerAngle": {
+          "items": false,
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/EulerOrder"
+            },
+            {
+              "$ref": "#/$defs/EulerAxis"
+            }
+          ],
+          "type": "array"
+        }
+      },
+      "required": [
+        "EulerAngle"
+      ],
+      "type": "object"
+    },
+    {
+      "const": "Discrete",
+      "description": "Held values that never interpolate or blend (bools, enum variants, text)."
+    }
+  ],
+  "title": "TrackKind",
+  "x-concordia-type": "TrackKind"
+}

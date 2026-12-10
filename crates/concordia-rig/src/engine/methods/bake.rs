@@ -222,6 +222,7 @@ fn to_controls(
         preview_mesh: clip.preview_mesh.clone(),
         source: clip.source.clone(),
         layers: Default::default(),
+        properties: clip.properties.clone(),
     })
 }
 

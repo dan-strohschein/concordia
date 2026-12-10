@@ -1,9 +1,11 @@
-//! `Pose`: every bone's local transform for one character (hashed simulation state, ADR-0074).
+//! `Pose`: every bone's local transform for one character, and its animated property values
+//! (hashed simulation state, ADR-0074, ADR-0443).
 
 use concordia_core::math::{Mat4, Quat, Vec3};
 use concordia_reflect::Reflect;
 
 use crate::error::AnimError;
+use crate::property::{PropertyBlend, PropertySample, blend_toward};
 use concordia_scene::builtin::Transform;
 use serde::{Deserialize, Serialize};
 
@@ -14,10 +16,14 @@ use serde::{Deserialize, Serialize};
 pub struct Pose {
     /// Local transforms, one per joint.
     pub bones: Vec<Transform>,
+    /// Animated property values, by track key (ADR-0443); written to their fields after sampling.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub properties: Vec<PropertySample>,
 }
 
 impl Pose {
-    /// The pose `alpha` of the way from `self` to `to`, bone by bone (lerp, slerp, lerp).
+    /// The pose `alpha` of the way from `self` to `to`, bone by bone (lerp, slerp, lerp), and its
+    /// property values blended.
     pub fn lerp(&self, to: &Pose, alpha: f32) -> Result<Pose, AnimError> {
         if self.bones.len() != to.bones.len() {
             return Err(AnimError::PoseSize {
@@ -31,12 +37,15 @@ impl Pose {
             .zip(&to.bones)
             .map(|(a, b)| blend_transform(a, b, alpha))
             .collect();
-        Ok(Pose { bones })
+        let mut properties = self.properties.clone();
+        blend_toward(&mut properties, &to.properties, alpha);
+        Ok(Pose { bones, properties })
     }
 
     /// Adds `weight` of `shot`'s offset from `reference` to each bone (only bones `mask` marks, if given).
     ///
     /// `reference` is the skeleton's rest pose (M13 Q7); a bone past the mask's end is left out.
+    /// Property values don't add: with no mask they blend toward `shot`'s by `weight`.
     pub fn add_offset(
         &mut self,
         shot: &Pose,
@@ -61,11 +70,15 @@ impl Pose {
                 *base = add_transform(base, shot, reference, weight);
             }
         }
+        if mask.is_none() {
+            blend_toward(&mut self.properties, &shot.properties, weight);
+        }
         Ok(())
     }
 
     /// Graph blending: each bone becomes `(1 − weight)·self + weight·to`, nlerped (ADR-0282
-    /// point 1); bones `mask` leaves out (or that lie past its end) keep `self`'s.
+    /// point 1); bones `mask` leaves out (or that lie past its end) keep `self`'s. Property values
+    /// blend by weight when there is no mask (a filter names bones, so it keeps `self`'s).
     pub fn nlerp_toward(
         &mut self,
         to: &Pose,
@@ -89,6 +102,9 @@ impl Pose {
                 *a = sum.finish();
             }
         }
+        if mask.is_none() {
+            blend_toward(&mut self.properties, &to.properties, weight);
+        }
         Ok(())
     }
 }
@@ -98,6 +114,7 @@ impl Pose {
 #[derive(Debug, Clone, PartialEq)]
 pub struct PoseBlend {
     bones: Vec<BoneSum>,
+    properties: PropertyBlend,
 }
 
 impl PoseBlend {
@@ -105,6 +122,7 @@ impl PoseBlend {
     pub fn new(bones: usize) -> Self {
         Self {
             bones: vec![BoneSum::default(); bones],
+            properties: PropertyBlend::default(),
         }
     }
 
@@ -122,6 +140,7 @@ impl PoseBlend {
         for (sum, bone) in self.bones.iter_mut().zip(&pose.bones) {
             sum.add(bone, weight);
         }
+        self.properties.add(&pose.properties, weight);
         Ok(())
     }
 
@@ -130,6 +149,7 @@ impl PoseBlend {
     pub fn finish(&self) -> Pose {
         Pose {
             bones: self.bones.iter().map(BoneSum::finish).collect(),
+            properties: self.properties.finish(),
         }
     }
 }

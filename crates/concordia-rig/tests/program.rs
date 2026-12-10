@@ -637,7 +637,7 @@ proptest! {
         offset in prop::array::uniform3(-2.0f32..2.0),
         bones in prop::collection::vec(arb_transform(), 6),
     ) {
-        let pose = Pose { bones };
+        let pose = Pose { bones, properties: Vec::new() };
         let run = |p: &RigProgram, frame: &mut RigFrame| {
             frame.set_pose(&pose).unwrap();
             frame.set_control(p.control("target").unwrap(), Value::Transform(target)).unwrap();

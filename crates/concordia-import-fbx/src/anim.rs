@@ -41,6 +41,7 @@ pub(crate) fn clips(
             frame_rate: Some(rate as f32),
             channels: channels(&bake, names, entities),
             events: Vec::new(),
+            properties: Vec::new(),
         };
         settings
             .apply(&mut data)

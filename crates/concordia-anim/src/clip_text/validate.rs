@@ -32,6 +32,8 @@ pub enum ClipDiagnosticKind {
     Notify,
     /// The clip can't be baked (no baker, or the baker failed).
     Bake,
+    /// A property track with a bad target, key or value.
+    Property,
 }
 
 /// One problem in a clip: where (a JSON Pointer), what, and how to fix it.
@@ -127,7 +129,31 @@ pub(super) fn clip(clip: &Clip) -> Vec<ClipDiagnostic> {
     for (name, frames) in &clip.events {
         event(clip.frames, name, frames, &mut out);
     }
+    for (i, track) in clip.properties.iter().enumerate() {
+        property(i, track, &mut out);
+    }
     sorted(out)
+}
+
+/// A property track's problem, at the key it names.
+fn property(i: usize, track: &concordia_assets::PropertyTrack, out: &mut Vec<ClipDiagnostic>) {
+    use concordia_assets::PropertyTrackError as E;
+    let Err(e) = track.check() else { return };
+    let index = i.to_string();
+    let path = match &e {
+        E::Time { key, .. } | E::Value { key, .. } => {
+            pointer(&["properties", &index, "keys", &key.to_string()])
+        }
+        E::NoComponent => pointer(&["properties", &index, "component"]),
+        E::Field(_) => pointer(&["properties", &index, "field"]),
+        E::Path(_) => pointer(&["properties", &index, "path"]),
+        E::NoKeys => pointer(&["properties", &index, "keys"]),
+    };
+    out.push(ClipDiagnostic::new(
+        ClipDiagnosticKind::Property,
+        path,
+        e.to_string(),
+    ));
 }
 
 /// Channels whose control isn't one of `controls`, with the nearest control's channel as the fix.

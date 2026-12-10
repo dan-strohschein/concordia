@@ -51,6 +51,7 @@ fn marked(name: &str, events: &[(f32, &str)]) -> ClipData {
                 name: (*name).to_owned(),
             })
             .collect(),
+        properties: Vec::new(),
     }
 }
 

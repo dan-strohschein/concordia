@@ -10,6 +10,7 @@ mod physics;
 mod shape;
 mod skin;
 
+pub(crate) use light::GODOT_ENERGY;
 pub(crate) use mesh::SURFACES;
 
 use std::sync::Arc;

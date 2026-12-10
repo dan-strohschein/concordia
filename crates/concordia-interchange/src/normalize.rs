@@ -5,10 +5,12 @@ use glam::{DMat3, DMat4, DQuat, DVec3};
 
 use crate::error::IxError;
 use crate::model::{
-    Axis, IxBehaviorTrace, IxCamera, IxCollider, IxComponent, IxCoordSys, IxDocument, IxEmission,
-    IxEnvironment, IxLightKind, IxMesh, IxMeshGeometry, IxMeshSurface, IxNavVolume, IxNode,
-    IxOverride, IxParticles, IxProjection, IxShape, IxShapeAxis, IxTerrain, IxTrs,
+    Axis, IxAnimProperty, IxBehaviorTrace, IxCamera, IxCollider, IxComponent, IxCoordSys,
+    IxDocument, IxEmission, IxEnvironment, IxLightKind, IxMesh, IxMeshGeometry, IxMeshSurface,
+    IxNavVolume, IxNode, IxOverride, IxParticles, IxProjection, IxPropertyTrack, IxPropertyValue,
+    IxShape, IxShapeAxis, IxTerrain, IxTrs,
 };
+use crate::report::{ImportReport, ReportCategory, ReportEntry, Severity, SourceRef};
 
 /// A change of basis between two coordinate systems.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -168,7 +170,7 @@ pub fn normalize(doc: IxDocument) -> Result<IxDocument, IxError> {
     doc.animations
         .iter_mut()
         .filter_map(|a| a.sampled.as_mut())
-        .for_each(|s| sampled_clip(&b, s));
+        .for_each(|s| sampled_clip(&b, s, &mut doc.report));
     for rest in doc.skeletons.iter_mut().flat_map(|s| s.rests.iter_mut()) {
         rest.transform = b.trs(&rest.transform);
     }
@@ -205,12 +207,80 @@ fn terrains(doc: &mut IxDocument) -> impl Iterator<Item = &mut IxTerrain> {
         })
 }
 
-/// Every sampled bone transform in engine space (the skeleton's rest converts the same way).
-fn sampled_clip(b: &Basis, clip: &mut crate::model::IxSampledClip) {
+/// Every sampled bone transform in engine space (the skeleton's rest converts the same way), and
+/// every property track that has a direction; the ones that can't convert are reported.
+fn sampled_clip(b: &Basis, clip: &mut crate::model::IxSampledClip, report: &mut ImportReport) {
     for bone in clip.bones.values_mut() {
         bone.translation.iter_mut().for_each(|t| *t = b.point(*t));
         bone.rotation.iter_mut().for_each(|r| *r = b.rotation(*r));
         bone.scale.iter_mut().for_each(|s| *s = b.sizes(*s));
+    }
+    for track in &mut clip.properties {
+        if !property_track(b, track) {
+            report.push(ReportEntry::new(
+                Severity::Approximated,
+                ReportCategory::Animation,
+                SourceRef {
+                    file: String::new(),
+                    object: track.node.clone(),
+                    property_path: String::new(),
+                },
+                "coordinate_system",
+                format!(
+                    "the {:?} track stays in the source's coordinate system",
+                    track.property
+                ),
+            ));
+        }
+    }
+}
+
+/// One property track's keys (and slopes) in engine space; false when it can't convert (one
+/// element of a vector under turned axes, Euler angles under turned axes).
+fn property_track(b: &Basis, track: &mut IxPropertyTrack) -> bool {
+    let turned = b.axes != DMat3::IDENTITY;
+    let map: fn(&Basis, [f64; 3]) -> [f64; 3] = match (&track.property, track.element) {
+        (IxAnimProperty::Translation, None) => Basis::point,
+        (IxAnimProperty::Scale, None) => Basis::sizes,
+        (IxAnimProperty::Translation, Some(_)) if !turned => {
+            each_number(track, |v| b.length(v));
+            return true;
+        }
+        (IxAnimProperty::Rotation, None) => {
+            for key in &mut track.keys {
+                if let IxPropertyValue::Numbers(v) = &mut key.value
+                    && let Ok(q) = <[f64; 4]>::try_from(v.as_slice())
+                {
+                    *v = b.rotation(q).to_vec();
+                }
+                key.tangents.clear();
+            }
+            return true;
+        }
+        (IxAnimProperty::EulerRotation(_) | IxAnimProperty::Scale, _) => return !turned,
+        (IxAnimProperty::Translation | IxAnimProperty::Rotation, Some(_)) => return false,
+        _ => return true,
+    };
+    for key in &mut track.keys {
+        if let IxPropertyValue::Numbers(v) = &mut key.value
+            && let Ok(a) = <[f64; 3]>::try_from(v.as_slice())
+        {
+            *v = map(b, a).to_vec();
+        }
+        if let Ok(a) = <[f64; 3]>::try_from(key.tangents.as_slice()) {
+            key.tangents = map(b, a).to_vec();
+        }
+    }
+    true
+}
+
+/// Applies `f` to every number of the track's keys and slopes.
+fn each_number(track: &mut IxPropertyTrack, f: impl Fn(f64) -> f64) {
+    for key in &mut track.keys {
+        if let IxPropertyValue::Numbers(v) = &mut key.value {
+            v.iter_mut().for_each(|x| *x = f(*x));
+        }
+        key.tangents.iter_mut().for_each(|x| *x = f(*x));
     }
 }
 

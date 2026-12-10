@@ -8,6 +8,7 @@ use concordia_interchange::{
     IxAnimation, IxAsset, IxAssetKind, IxMeshRef, ReportCategory, Severity,
 };
 
+use super::property::TrackRoot;
 use super::track::{bone_track_nodes, sampled};
 use crate::instance::FlatProperty;
 use crate::map::model_scene::MODEL_CLIP;
@@ -32,6 +33,13 @@ pub(crate) struct PlayerClips {
     pub dropped: BTreeSet<String>,
 }
 
+/// Whether `clip` keys node properties (so it plays without a skeleton).
+pub(crate) fn keys_properties(clip: &IxAnimation) -> bool {
+    clip.sampled
+        .as_ref()
+        .is_some_and(|s| !s.properties.is_empty())
+}
+
 /// Whether Godot's scene importer makes a model clip of this name loop: names that begin or end
 /// with the token `loop` or `cycle` ("Importing 3D scenes", node type customization).
 pub fn looping_by_name(name: &str) -> bool {
@@ -43,9 +51,10 @@ pub fn looping_by_name(name: &str) -> bool {
 /// The clips of the `AnimationPlayer` (or mixer) `player`; problems are notes on `out`.
 pub(crate) fn player_clips(player: &NodeView<'_>, out: &mut MappedNode) -> PlayerClips {
     let mut found = PlayerClips::default();
+    let root = TrackRoot::of(player);
     for (prefix, lib, written) in libraries(player, out) {
         match player_library(player, written, lib) {
-            Some(library) => library_clips(&library, prefix, out, &mut found),
+            Some(library) => library_clips(&library, prefix, &root, out, &mut found),
             None => out.note(
                 Severity::Dropped,
                 ReportCategory::Animation,
@@ -108,7 +117,13 @@ fn player_library<'a>(
     Res::from_resolved(&player.ctx.resolve(file, r)?, player.ctx)
 }
 
-fn library_clips(library: &Res<'_>, prefix: &str, out: &mut MappedNode, found: &mut PlayerClips) {
+fn library_clips(
+    library: &Res<'_>,
+    prefix: &str,
+    root: &TrackRoot<'_, '_>,
+    out: &mut MappedNode,
+    found: &mut PlayerClips,
+) {
     let Some(GodotVariant::Dictionary(data)) = library.get("_data") else {
         return;
     };
@@ -129,7 +144,7 @@ fn library_clips(library: &Res<'_>, prefix: &str, out: &mut MappedNode, found: &
             found.dropped.insert(full);
             continue;
         };
-        match clip(&anim, &full, out, found) {
+        match clip(&anim, &full, root, out, found) {
             Some(clip) => {
                 found.clips.insert(full, clip);
             }
@@ -144,6 +159,7 @@ fn library_clips(library: &Res<'_>, prefix: &str, out: &mut MappedNode, found: &
 fn clip(
     anim: &Res<'_>,
     name: &str,
+    root: &TrackRoot<'_, '_>,
     out: &mut MappedNode,
     found: &mut PlayerClips,
 ) -> Option<IxAnimation> {
@@ -169,5 +185,5 @@ fn clip(
         });
     }
     found.track_nodes.extend(bone_track_nodes(anim));
-    sampled(anim, name, out)
+    sampled(anim, name, root, out)
 }

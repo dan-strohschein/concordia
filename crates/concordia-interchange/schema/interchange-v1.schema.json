@@ -1170,6 +1170,97 @@
       "title": "IxAnimParameterKind",
       "x-concordia-type": "IxAnimParameterKind"
     },
+    "IxAnimProperty": {
+      "description": "A node property a track keys, in interchange units.",
+      "oneOf": [
+        {
+          "const": "Translation",
+          "description": "The local position (metres; 3 numbers)."
+        },
+        {
+          "const": "Rotation",
+          "description": "The local rotation (a quaternion `x, y, z, w`)."
+        },
+        {
+          "const": "Scale",
+          "description": "The local scale (3 numbers)."
+        },
+        {
+          "additionalProperties": false,
+          "description": "The local rotation as Euler angles in degrees (3 numbers) applied in `order`.",
+          "properties": {
+            "EulerRotation": {
+              "$ref": "#/$defs/EulerOrder"
+            }
+          },
+          "required": [
+            "EulerRotation"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "Visible",
+          "description": "Whether the node and its subtree are drawn (bool)."
+        },
+        {
+          "additionalProperties": false,
+          "description": "A light's intensity in `unit` (1 number).",
+          "properties": {
+            "LightIntensity": {
+              "additionalProperties": false,
+              "properties": {
+                "light": {
+                  "$ref": "#/$defs/IxLightType",
+                  "description": "The light's type."
+                },
+                "unit": {
+                  "$ref": "#/$defs/IxLightUnit",
+                  "description": "The intensity's unit."
+                }
+              },
+              "required": [
+                "light",
+                "unit"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "LightIntensity"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A light's linear colour (3 numbers).",
+          "properties": {
+            "LightColor": {
+              "additionalProperties": false,
+              "properties": {
+                "light": {
+                  "$ref": "#/$defs/IxLightType",
+                  "description": "The light's type."
+                }
+              },
+              "required": [
+                "light"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "LightColor"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "Emitting",
+          "description": "Whether a particle system emits (bool)."
+        }
+      ],
+      "title": "IxAnimProperty",
+      "x-concordia-type": "IxAnimProperty"
+    },
     "IxAnimState": {
       "additionalProperties": false,
       "description": "A state and what it plays.",
@@ -3665,6 +3756,25 @@
       "title": "IxLightKind",
       "x-concordia-type": "IxLightKind"
     },
+    "IxLightType": {
+      "description": "A light's type, for a track on one of its properties.",
+      "oneOf": [
+        {
+          "const": "Directional",
+          "description": "A sun."
+        },
+        {
+          "const": "Point",
+          "description": "A point light."
+        },
+        {
+          "const": "Spot",
+          "description": "A spot light."
+        }
+      ],
+      "title": "IxLightType",
+      "x-concordia-type": "IxLightType"
+    },
     "IxLightUnit": {
       "description": "Photometric units, or a pipeline-specific unitless scale.",
       "oneOf": [
@@ -5179,6 +5289,120 @@
       "title": "IxProjection",
       "x-concordia-type": "IxProjection"
     },
+    "IxPropertyKey": {
+      "additionalProperties": false,
+      "description": "One key of a property track.",
+      "properties": {
+        "tangents": {
+          "description": "Each number's slope at the key, per second (cubic tracks; empty: smooth automatic).",
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "time": {
+          "description": "Seconds from the clip's start.",
+          "type": "number"
+        },
+        "value": {
+          "$ref": "#/$defs/IxPropertyValue",
+          "description": "The value."
+        }
+      },
+      "required": [
+        "time",
+        "value"
+      ],
+      "title": "IxPropertyKey",
+      "type": "object",
+      "x-concordia-type": "IxPropertyKey"
+    },
+    "IxPropertyTrack": {
+      "additionalProperties": false,
+      "description": "Keys on one property of a node, by time (since 1.17).",
+      "properties": {
+        "angle": {
+          "description": "The numbers are angles interpolated the short way round.",
+          "type": "boolean"
+        },
+        "element": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            }
+          ],
+          "description": "The one element of a vector property it keys (0 is x), if not all of them."
+        },
+        "interpolation": {
+          "$ref": "#/$defs/IxTrackInterpolation",
+          "description": "How values between keys are found."
+        },
+        "keys": {
+          "description": "Keys at strictly increasing times (they may lie outside the clip, to shape a loop).",
+          "items": {
+            "$ref": "#/$defs/IxPropertyKey"
+          },
+          "type": "array"
+        },
+        "node": {
+          "description": "The node, by names from the animator's root node (`/`-separated, `..` up; empty: the\nroot).",
+          "type": "string"
+        },
+        "property": {
+          "$ref": "#/$defs/IxAnimProperty",
+          "description": "What it keys."
+        }
+      },
+      "required": [
+        "property",
+        "interpolation",
+        "keys"
+      ],
+      "title": "IxPropertyTrack",
+      "type": "object",
+      "x-concordia-type": "IxPropertyTrack"
+    },
+    "IxPropertyValue": {
+      "description": "A property key's value.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Numbers (a scalar is one).",
+          "properties": {
+            "Numbers": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "Numbers"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A bool.",
+          "properties": {
+            "Bool": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "Bool"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "IxPropertyValue",
+      "x-concordia-type": "IxPropertyValue"
+    },
     "IxRig": {
       "additionalProperties": false,
       "description": "A procedural rig in the engine's `.rig.ron` model (since 1.4), bound to a model's skin.",
@@ -5226,6 +5450,13 @@
           "maximum": 4294967295,
           "minimum": 0,
           "type": "integer"
+        },
+        "properties": {
+          "description": "Keyed properties of nodes under the animator's root (since 1.17).",
+          "items": {
+            "$ref": "#/$defs/IxPropertyTrack"
+          },
+          "type": "array"
         },
         "rate": {
           "description": "Samples per second (≥ 1).",
@@ -6214,6 +6445,25 @@
       "title": "IxTraceSample",
       "type": "object",
       "x-concordia-type": "IxTraceSample"
+    },
+    "IxTrackInterpolation": {
+      "description": "How a property track's values between keys are found.",
+      "oneOf": [
+        {
+          "const": "Nearest",
+          "description": "Hold each key's value until the next."
+        },
+        {
+          "const": "Linear",
+          "description": "Straight lines (slerp for quaternions)."
+        },
+        {
+          "const": "Cubic",
+          "description": "Cubic Hermite with each key's `tangents`."
+        }
+      ],
+      "title": "IxTrackInterpolation",
+      "x-concordia-type": "IxTrackInterpolation"
     },
     "IxTriplanar": {
       "additionalProperties": false,
@@ -10002,6 +10252,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.16",
+  "x-concordia-schema-version": "1.17",
   "x-concordia-type": "IxDocument"
 }

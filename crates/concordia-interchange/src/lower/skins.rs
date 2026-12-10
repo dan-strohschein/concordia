@@ -64,21 +64,12 @@ impl<'n> Drivers<'n> {
     /// The player the animator driving `skeleton` puts on a skinned entity, if any.
     fn player(&self, skeleton: Option<&str>, anim: &AnimRefs) -> Option<Named> {
         let (_, a) = self.by_skeleton.get(skeleton?)?;
-        if let Some(graph) = a.controller.as_ref() {
-            return anim
-                .graphs
-                .get(graph.as_str())
-                .map(|g| named(AnimGraphPlayer::new(g.clone())));
-        }
-        let clip = anim.clips.get(a.clip.as_ref()?.as_str())?;
-        Some(named(AnimPlayer {
-            speed: a.speed as f32,
-            looping: clip.looping,
-            ..AnimPlayer::new(clip.asset.clone())
-        }))
+        player_of(a, anim)
     }
 
-    /// The animator on node `node`: placed on the skinned entities, or reported.
+    /// The animator on node `node`: placed on the skinned entities, or reported. One that drives
+    /// no skeleton plays on its own entity (since 1.17), where only its clips' property tracks
+    /// animate, resolved from there or its nearest ancestor that has their paths.
     pub fn animator(
         &self,
         node: &str,
@@ -87,6 +78,9 @@ impl<'n> Drivers<'n> {
         at: &SourceRef,
     ) -> Lowered {
         match self.problem(node, a, anim) {
+            None if a.skeleton.is_none() => {
+                Lowered::Mapped(player_of(a, anim).into_iter().collect())
+            }
             None => Lowered::Mapped(Vec::new()),
             Some((severity, message)) => not_mapped(entry(
                 severity,
@@ -105,14 +99,28 @@ impl<'n> Drivers<'n> {
         a: &IxAnimatorRef,
         anim: &AnimRefs,
     ) -> Option<(Severity, String)> {
-        let Some(skeleton) = a.skeleton.as_ref().map(|s| s.as_str()) else {
-            return Some((
+        match a.skeleton.as_ref().map(|s| s.as_str()) {
+            Some(skeleton) => self.skeleton_problem(node, a, skeleton),
+            // A player keying only node properties plays on its own node (M21 21.20).
+            None if keys_properties(a, anim) => None,
+            None => Some((
                 Severity::NeedsAgent,
                 "the animator names no skeleton, so no skinned entity gets its player; kept in \
                  provenance"
                     .to_owned(),
-            ));
-        };
+            )),
+        }
+        .or_else(|| playback_problem(a, anim))
+    }
+
+    /// Why the animator `a` on `node` doesn't drive `skeleton`, if it doesn't: another drives it,
+    /// or no skinned mesh follows it.
+    fn skeleton_problem(
+        &self,
+        node: &str,
+        a: &IxAnimatorRef,
+        skeleton: &str,
+    ) -> Option<(Severity, String)> {
         if let Some((winner, held)) = self.by_skeleton.get(skeleton)
             && *winner != node
         {
@@ -135,6 +143,14 @@ impl<'n> Drivers<'n> {
                 format!("no skinned mesh follows skeleton {skeleton}; nothing plays"),
             ));
         }
+        None
+    }
+}
+
+/// Why the animator `a` plays nothing, if it doesn't: its graph or clip didn't lower, or it
+/// names neither.
+fn playback_problem(a: &IxAnimatorRef, anim: &AnimRefs) -> Option<(Severity, String)> {
+    {
         match (&a.controller, &a.clip) {
             (Some(g), _) if !anim.graphs.contains_key(g.as_str()) => Some((
                 Severity::NeedsAgent,
@@ -151,6 +167,28 @@ impl<'n> Drivers<'n> {
             _ => None,
         }
     }
+}
+
+/// The engine player of `a`: a graph player for its controller, else a clip player for its clip.
+fn player_of(a: &IxAnimatorRef, anim: &AnimRefs) -> Option<Named> {
+    if let Some(graph) = a.controller.as_ref() {
+        return anim
+            .graphs
+            .get(graph.as_str())
+            .map(|g| named(AnimGraphPlayer::new(g.clone())));
+    }
+    let clip = anim.clips.get(a.clip.as_ref()?.as_str())?;
+    Some(named(AnimPlayer {
+        speed: a.speed as f32,
+        looping: clip.looping,
+        ..AnimPlayer::new(clip.asset.clone())
+    }))
+}
+
+/// Whether what `a` plays keys node properties.
+fn keys_properties(a: &IxAnimatorRef, anim: &AnimRefs) -> bool {
+    let played = a.controller.as_ref().or(a.clip.as_ref());
+    played.is_some_and(|id| anim.keys_properties.contains(id.as_str()))
 }
 
 /// A controller drives before a clip.

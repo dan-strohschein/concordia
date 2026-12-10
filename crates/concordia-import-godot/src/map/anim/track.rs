@@ -1,11 +1,15 @@
 //! A Godot `Animation` resource's bone tracks (`position_3d`, `rotation_3d`, `scale_3d` on
-//! `Skeleton3D:<bone>` paths) sampled at a fixed rate for `.clip.ron`; other tracks are reported.
+//! `Skeleton3D:<bone>` paths) sampled at a fixed rate for `.clip.ron`, and its value and node
+//! transform tracks as property tracks (`property`, M21 21.20); other tracks are reported.
 
 use std::collections::BTreeMap;
 
-use concordia_interchange::{IxAnimation, IxBoneSamples, IxSampledClip, ReportCategory, Severity};
+use concordia_interchange::{
+    IxAnimation, IxBoneSamples, IxPropertyTrack, IxSampledClip, ReportCategory, Severity,
+};
 use glam::DQuat;
 
+use super::property::{Timing, Track, TrackRoot, property_track};
 use crate::map::value::number;
 use crate::map::view::MappedNode;
 use crate::map::world::res::Res;
@@ -59,18 +63,28 @@ impl Part {
     }
 }
 
-/// `anim` (named `name` by its library) as a sampled clip; `None` when it has no bone tracks.
-pub(crate) fn sampled(anim: &Res<'_>, name: &str, out: &mut MappedNode) -> Option<IxAnimation> {
+/// `anim` (named `name` by its library) as a sampled clip, its non-bone tracks resolved from
+/// `root`; `None` when it has no track the engine can play.
+pub(crate) fn sampled(
+    anim: &Res<'_>,
+    name: &str,
+    root: &TrackRoot<'_, '_>,
+    out: &mut MappedNode,
+) -> Option<IxAnimation> {
     let length = anim.get("length").and_then(number).unwrap_or(1.0).max(0.0);
     let looping = loop_mode(anim, name, out);
-    let tracks = tracks(anim, name, out);
-    if tracks.is_empty() {
+    let timing = Timing { length, looping };
+    let (tracks, properties) = tracks(anim, name, timing, root, out);
+    if tracks.is_empty() && properties.is_empty() {
         out.note(
             Severity::Dropped,
             ReportCategory::Animation,
             "libraries",
             "animation",
-            format!("animation {name} has no bone tracks; nothing of it is imported"),
+            format!(
+                "animation {name} has no bone, value or node transform track the engine can \
+                 play; nothing of it is imported"
+            ),
         );
         return None;
     }
@@ -97,6 +111,7 @@ pub(crate) fn sampled(anim: &Res<'_>, name: &str, out: &mut MappedNode) -> Optio
             rate,
             frames,
             bones,
+            properties,
         }),
     })
 }
@@ -141,9 +156,16 @@ pub(crate) fn bone_track_nodes(anim: &Res<'_>) -> Vec<String> {
     nodes
 }
 
-/// The animation's bone tracks, in track order; other tracks are reported.
-fn tracks(anim: &Res<'_>, name: &str, out: &mut MappedNode) -> Vec<Keys> {
-    let mut found = Vec::new();
+/// The animation's bone tracks and property tracks, in track order; other tracks are reported.
+fn tracks(
+    anim: &Res<'_>,
+    name: &str,
+    timing: Timing,
+    root: &TrackRoot<'_, '_>,
+    out: &mut MappedNode,
+) -> (Vec<Keys>, Vec<IxPropertyTrack>) {
+    let mut bones = Vec::new();
+    let mut properties = Vec::new();
     for i in 0.. {
         let key = |k: &str| format!("tracks/{i}/{k}");
         let Some(kind) = anim.get(&key("type")).and_then(GodotVariant::as_str) else {
@@ -169,60 +191,140 @@ fn tracks(anim: &Res<'_>, name: &str, out: &mut MappedNode) -> Vec<Keys> {
             );
             continue;
         }
-        let (Some(part), Some((_, bone))) = (Part::of(kind), path.split_once(':')) else {
-            report(
-                Severity::Dropped,
-                format!(
-                    "{name}: track {i} ({kind} on {path:?}) is not a bone transform track; \
-                     only skeleton bone tracks become clip data; planned: property tracks \
-                     (M21 21.20)"
-                ),
-            );
-            continue;
-        };
         let interp = anim
             .get(&key("interp"))
             .and_then(GodotVariant::as_int)
             .unwrap_or(INTERPOLATION_LINEAR);
-        if interp != INTERPOLATION_LINEAR && interp != INTERPOLATION_NEAREST {
-            report(
-                Severity::Approximated,
-                format!(
-                    "{name}: track {i} ({path}) uses cubic interpolation; it is sampled linearly"
+        if let (Some(part), Some((_, bone))) = (Part::of(kind), path.split_once(':')) {
+            if interp != INTERPOLATION_LINEAR && interp != INTERPOLATION_NEAREST {
+                report(
+                    Severity::Approximated,
+                    format!(
+                        "{name}: track {i} ({path}) uses cubic interpolation; it is sampled linearly"
+                    ),
+                );
+            }
+            match keys(anim.get(&key("keys")), part) {
+                Some((times, values)) => bones.push(Keys {
+                    bone: bone.to_owned(),
+                    part,
+                    times,
+                    values,
+                    nearest: interp == INTERPOLATION_NEAREST,
+                }),
+                None => report(
+                    Severity::Dropped,
+                    format!("{name}: track {i} ({path}) has keys the import can't read"),
                 ),
-            );
+            }
+            continue;
         }
-        match keys(anim.get(&key("keys")), part) {
-            Some((times, values)) => found.push(Keys {
-                bone: bone.to_owned(),
-                part,
-                times,
-                values,
-                nearest: interp == INTERPOLATION_NEAREST,
-            }),
-            None => report(
-                Severity::Dropped,
-                format!("{name}: track {i} ({path}) has keys the import can't read"),
+        if let Some(why) = unplayable(kind, anim.get(&key("keys"))) {
+            report(
+                why.0,
+                format!("{name}: track {i} ({kind} on {path:?}) {}", why.1),
+            );
+            continue;
+        }
+        let track = Track {
+            kind,
+            path,
+            interp,
+            loop_wrap: anim.get(&key("loop_wrap")) != Some(&GodotVariant::Bool(false)),
+            keys: anim.get(&key("keys")),
+        };
+        match property_track(&track, timing, root) {
+            Ok(mapped) => {
+                for note in mapped.notes {
+                    report(
+                        Severity::Approximated,
+                        format!("{name}: track {i} ({kind} on {path:?}): {note}"),
+                    );
+                }
+                properties.push(mapped.track);
+            }
+            Err((severity, why)) => report(
+                severity,
+                format!("{name}: track {i} ({kind} on {path:?}) is not imported: {why}"),
             ),
         }
     }
-    found
+    (bones, properties)
 }
 
-/// `[time, transition, values…]` per key, as times and values; `None` if malformed or empty.
+/// Why a track of `kind` is not a property track (method calls, audio, nested animations,
+/// bezier curves, blend shapes, expressions), with its severity.
+fn unplayable(kind: &str, keys: Option<&GodotVariant>) -> Option<(Severity, String)> {
+    let methods = || {
+        let names: Vec<&str> = keys
+            .and_then(|k| k.get("values"))
+            .and_then(GodotVariant::as_array)
+            .map(|calls| {
+                calls
+                    .iter()
+                    .filter_map(|c| c.get("method").and_then(GodotVariant::as_str))
+                    .collect()
+            })
+            .unwrap_or_default();
+        names.join(", ")
+    };
+    match kind {
+        "value" | "position_3d" | "rotation_3d" | "scale_3d" => None,
+        "method" => Some((
+            Severity::NeedsAgent,
+            format!(
+                "calls methods ({}); method-call tracks don't import: port the calls as clip \
+                 events or script",
+                methods()
+            ),
+        )),
+        "audio" => Some((
+            Severity::Dropped,
+            "plays audio; audio tracks don't import (play the sounds from clip events)".to_owned(),
+        )),
+        "animation" => Some((
+            Severity::Dropped,
+            "plays other animations; animation-playback tracks don't import".to_owned(),
+        )),
+        "bezier" => Some((
+            Severity::Dropped,
+            "is a bezier curve; bezier tracks don't import yet (key it as a value track)"
+                .to_owned(),
+        )),
+        "blend_shape" => Some((
+            Severity::Dropped,
+            "keys a blend shape; blend-shape tracks don't import".to_owned(),
+        )),
+        other => Some((
+            Severity::Dropped,
+            format!("is a {other} track, which doesn't import"),
+        )),
+    }
+}
+
+/// A bone track's keys ([`packed_keys`] of its part's width).
 fn keys(value: Option<&GodotVariant>, part: Part) -> Option<(Vec<f64>, Vec<Vec<f64>>)> {
+    packed_keys(value, part.width())
+}
+
+/// `[time, transition, values…]` per key (`width` values; four are a rotation, never zero), as
+/// times and values; `None` if malformed or empty.
+pub(super) fn packed_keys(
+    value: Option<&GodotVariant>,
+    width: usize,
+) -> Option<(Vec<f64>, Vec<Vec<f64>>)> {
     let flat: Vec<f64> = match value? {
         GodotVariant::PackedFloat32Array(v) => v.iter().map(|f| f64::from(*f)).collect(),
         GodotVariant::PackedFloat64Array(v) => v.clone(),
         _ => return None,
     };
-    let stride = 2 + part.width();
+    let stride = 2 + width;
     if flat.is_empty() || !flat.len().is_multiple_of(stride) || flat.iter().any(|v| !v.is_finite())
     {
         return None;
     }
     let zero_rotation = |key: &[f64]| key[2..].iter().map(|c| c * c).sum::<f64>() < 1e-12;
-    if part == Part::Rotation && flat.chunks(stride).any(zero_rotation) {
+    if width == 4 && flat.chunks(stride).any(zero_rotation) {
         return None;
     }
     let mut times = Vec::new();

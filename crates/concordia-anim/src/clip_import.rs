@@ -16,8 +16,9 @@ use concordia_core::id::EntityId;
 use crate::clip::validate_clip;
 use crate::clip_text::{Clip, ClipDiagnostic, ClipDiagnosticKind, describe, read_clip};
 
-/// The clip importer's own output version (the baker's version is added to it).
-const VERSION: u32 = 1;
+/// The clip importer's own output version (the baker's version is added to it); 2 (M21 21.20):
+/// property tracks.
+const VERSION: u32 = 2;
 
 /// Bakes a clip that names a rig into a skeleton clip by evaluating the rig at every frame.
 pub trait ClipBaker: Send + Sync {

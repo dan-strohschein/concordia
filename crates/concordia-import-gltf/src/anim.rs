@@ -66,6 +66,7 @@ pub(crate) fn skins_and_clips(
             frame_rate: None,
             channels,
             events: Vec::new(),
+            properties: Vec::new(),
         };
         settings.apply(&mut data)?;
         let bytes = encode(&data).map_err(|e| e.to_string())?;

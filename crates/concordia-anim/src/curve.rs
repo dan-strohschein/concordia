@@ -2,8 +2,7 @@
 //! `Cubic` interpolation, Hermite tangents (`Auto` clamped, `Flat`, `User` slopes), holding the
 //! end values outside the keys. The Hermite basis is shared with the glTF cubic sampler.
 
-use concordia_reflect::Reflect;
-use serde::{Deserialize, Serialize};
+pub use concordia_assets::{Interp, Tangent};
 
 /// The cubic Hermite basis weights at a fraction `s` of a segment.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -35,30 +34,6 @@ impl Hermite {
         let (h10, h11) = (span * self.h10, span * self.h11);
         self.h00 * p0 + h10 * m0 + self.h01 * p1 + h11 * m1
     }
-}
-
-/// How a key's segment (to the next key) is interpolated.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, Reflect)]
-pub enum Interp {
-    /// Hold the key's value until the next key.
-    Constant,
-    /// A straight line to the next key.
-    Linear,
-    /// A cubic Hermite spline, shaped by both keys' tangents.
-    #[default]
-    Cubic,
-}
-
-/// A key's slopes into and out of it (value units per domain unit).
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect)]
-pub enum Tangent {
-    /// Smooth, clamped so the curve never overshoots its keys; flat at the ends and at extrema.
-    #[default]
-    Auto,
-    /// Zero slope on both sides.
-    Flat,
-    /// Explicit slopes: (in, out).
-    User(f32, f32),
 }
 
 /// One key of a curve.

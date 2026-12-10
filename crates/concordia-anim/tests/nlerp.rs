@@ -18,7 +18,10 @@ fn tr(translation: Vec3, rotation: Quat, scale: Vec3) -> Transform {
 }
 
 fn pose(bone: Transform) -> Pose {
-    Pose { bones: vec![bone] }
+    Pose {
+        bones: vec![bone],
+        properties: Vec::new(),
+    }
 }
 
 fn assert_bone(got: &Transform, want: &Transform) {
@@ -115,9 +118,11 @@ fn nlerp_toward_is_a_two_way_sum_that_keeps_masked_out_bones() {
     );
     let mut out = Pose {
         bones: vec![a, a, a],
+        properties: Vec::new(),
     };
     let to = Pose {
         bones: vec![b, b, b],
+        properties: Vec::new(),
     };
     out.nlerp_toward(&to, 0.5, Some(&[false, true])).unwrap();
     // Bone 0 is masked out and bone 2 is past the mask's end: both keep `a`.
@@ -145,6 +150,7 @@ fn nlerp_rejects_bad_inputs() {
     ));
     let two = Pose {
         bones: vec![Transform::default(); 2],
+        properties: Vec::new(),
     };
     assert!(matches!(
         blend.add(&two, f32::NAN),

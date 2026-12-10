@@ -48,6 +48,7 @@ fn ramp(name: &str, duration: f32, offset: f32) -> ClipData {
             times: vec![0.0, duration],
             values: vec![offset, 0.0, 0.0, offset + duration, 0.0, 0.0],
         }],
+        properties: Vec::new(),
     }
 }
 
