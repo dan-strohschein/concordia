@@ -1186,7 +1186,7 @@
       "description": "Whether it writes depth (`Auto`: as its alpha mode does)."
     },
     "max_world_position_offset": {
-      "description": "The longest World Position Offset in metres (M21 21.13): the shader graph's\n`vertex.world_position_offset` is clamped to it, and culling bounds grow by it.",
+      "description": "The longest World Position Offset in metres: `vertex.world_position_offset` is clamped to\nit and culling bounds grow by it.",
       "maximum": 1000.0,
       "minimum": 0.0,
       "type": "number"
@@ -1211,7 +1211,7 @@
           "$ref": "#/$defs/ShaderGraph"
         }
       ],
-      "description": "Per-pixel expression nodes driving node inputs (ADR-0386); left out of the text when absent.\nWith `slang`, the CPU stand-in of the Slang code."
+      "description": "Expression nodes driving node inputs (ADR-0386); with `slang`, the code's CPU stand-in."
     },
     "slang": {
       "anyOf": [
@@ -1222,7 +1222,7 @@
           "$ref": "#/$defs/SlangMaterial"
         }
       ],
-      "description": "A hand-written Slang file the GPU runs in place of the graph (M21 21.14a); left out of the\ntext when absent."
+      "description": "A hand-written Slang file the GPU runs in place of the graph."
     },
     "unlit": {
       "description": "Ignore lighting: the root's base color plus emission.",

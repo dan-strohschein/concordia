@@ -54,7 +54,7 @@ export interface MethodAssetTransientUpdateParams {
 }
 /**
  * Mesh streams over the API: missing normals are computed from the triangles, missing tangents
- * default to +X and missing UVs to zero.
+ * by MikkTSpace and missing UVs default to zero.
  */
 export interface MeshStreams {
   /**
@@ -74,7 +74,7 @@ export interface MeshStreams {
    */
   positions: [number, number, number][];
   /**
-   * Tangents with bitangent sign (empty: +X).
+   * Tangents with bitangent sign (empty: MikkTSpace from the UVs).
    */
   tangents?: [number, number, number, number][];
   /**
