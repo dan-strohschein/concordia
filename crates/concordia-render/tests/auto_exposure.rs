@@ -553,3 +553,101 @@ fn exposure_histogram_view_draws_over_the_lit_frame() {
     let histograms = b.stats().passes.iter().filter(|p| *p == PASS).count();
     assert_eq!(histograms, 1, "{:?}", b.stats().passes);
 }
+
+/// A lone white cube under a sun over empty background (no sky), seen by `camera`.
+fn lone_cube(camera: Camera) -> Scene {
+    let mut s = Scene::new();
+    let white = s.material(
+        "white",
+        Material::from_slab(Slab {
+            base_color: [0.9, 0.9, 0.9, 1.0],
+            roughness: 1.0,
+            ..Slab::default()
+        }),
+    );
+    s.mesh(
+        "cube",
+        white,
+        Vec3::ZERO,
+        Quat::from_rotation_y(0.5),
+        Vec3::splat(0.4),
+    );
+    s.sun(Vec3::new(-0.3, -1.0, -0.4), 10_000.0);
+    s.camera(Vec3::new(0.0, 1.0, 5.0), Vec3::ZERO, camera);
+    s
+}
+
+/// The default auto camera without MSAA.
+fn default_auto() -> Camera {
+    Camera {
+        msaa: Msaa::Off,
+        ..Camera::default()
+    }
+}
+
+/// Empty background is not metered (M21 21.5's open bug): a small cube filling 3 % of the view
+/// meters as itself, not as the void around it, so the exposure isn't pinned to its brightest
+/// limit and the cube isn't clipped white.
+#[test]
+fn a_lone_object_over_empty_background_meters_the_object() {
+    let Some(mut r) = renderer() else { return };
+    let mut scene = lone_cube(default_auto());
+    let auto = AutoExposure::default();
+    let image = scene.render(&mut r, SIZE.0, SIZE.1);
+    let ev = r.adapted_ev100().unwrap();
+    assert!(
+        ev > auto.min_ev100 + 4.0,
+        "EV {ev} is pinned near the brightest limit {}",
+        auto.min_ev100
+    );
+    let centre = luma(&image, SIZE.0 / 2, SIZE.1 / 2);
+    assert!(
+        (0.05..0.95).contains(&centre),
+        "the cube shows, unclipped: luma {centre}"
+    );
+}
+
+/// A frame with nothing lit meters nothing: it keeps the start exposure, frame after frame.
+#[test]
+fn an_empty_frame_keeps_the_start_exposure() {
+    let Some(mut r) = renderer() else { return };
+    let mut s = Scene::new();
+    s.camera(Vec3::new(0.0, 1.0, 5.0), Vec3::ZERO, default_auto());
+    let start = AutoExposure::default().start_ev100();
+    for frame in 0..4 {
+        s.render(&mut r, SIZE.0, SIZE.1);
+        assert_eq!(
+            r.adapted_ev100(),
+            Some(start),
+            "frame {frame} keeps the start EV"
+        );
+    }
+}
+
+/// The calibration shifts the target once: a calibrated camera's primed first frame and the
+/// frames after it render at one EV (before, each later frame subtracted it again, so the
+/// exposure drifted between captures).
+#[test]
+fn a_calibrated_exposure_holds_after_priming() {
+    let Some(mut r) = renderer() else { return };
+    r.set_temporal(own());
+    let camera = Camera {
+        msaa: Msaa::Off,
+        exposure: Exposure {
+            mode: ExposureMode::Auto(AutoExposure::default()),
+            compensation: 0.0,
+        },
+        ..Camera::reference()
+    };
+    let (mut scene, _, _) = yard(5_000.0, camera);
+    scene.render(&mut r, SIZE.0, SIZE.1);
+    let primed = r.adapted_ev100().unwrap();
+    for frame in 1..8 {
+        scene.render(&mut r, SIZE.0, SIZE.1);
+        let ev = r.adapted_ev100().unwrap();
+        assert!(
+            (ev - primed).abs() <= METER_TOLERANCE,
+            "frame {frame}: EV {ev}, primed {primed}"
+        );
+    }
+}
