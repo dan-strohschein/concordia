@@ -27,6 +27,11 @@ const UVS_DEFAULT: &str = "generate_if_missing";
 pub struct ObjImporter;
 
 impl Importer for ObjImporter {
+    /// The prefab and materials are named from the file's stem and reference its own sub-assets.
+    fn keys_on_identity(&self) -> bool {
+        true
+    }
+
     fn name(&self) -> &'static str {
         "obj"
     }

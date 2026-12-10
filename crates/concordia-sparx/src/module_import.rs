@@ -145,6 +145,11 @@ impl ProjectModules for ModuleSources<'_> {
 pub struct VfxModuleImporter;
 
 impl Importer for VfxModuleImporter {
+    /// The module's name and source file come from its path.
+    fn keys_on_identity(&self) -> bool {
+        true
+    }
+
     fn name(&self) -> &'static str {
         "vfx-module"
     }
