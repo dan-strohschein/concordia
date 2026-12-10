@@ -281,7 +281,7 @@ impl ViewExposure {
             self.target = Some(metered);
         }
         let current = self.ev100.unwrap_or_else(|| auto.start_ev100());
-        let target = auto.target_ev100(self.target.unwrap_or(current));
+        let target = self.target.unwrap_or(current);
         let ev = auto.adapt(current, target, dt).map_err(invalid)?;
         self.ev100 = Some(ev);
         Ok(ev)

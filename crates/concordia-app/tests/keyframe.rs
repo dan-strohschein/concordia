@@ -250,6 +250,13 @@ fn preview_changes_the_capture_but_not_the_scene_or_journal() {
             "Transform": {"translation": [0.0, 0.0, 0.0], "rotation": [-0.35, 0.35, 0.15, 0.855], "scale": [1.0, 1.0, 1.0]},
             "DirectionalLight": {"color": [1.0, 1.0, 1.0], "illuminance_lux": 8000.0}}}),
     );
+    // Fixed exposure: the comparisons are of poses, not of auto exposure adapting between them.
+    shown.ok(
+        "entity.spawn",
+        json!({"actor": ACTOR, "components": {
+            "Transform": {"translation": [2.5, 1.0, 2.5], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]},
+            "Camera": {"exposure_ev100": 11.0, "exposure": {"mode": "Manual"}}}}),
+    );
     let shot = |stage: &mut Stage| {
         let view = json!({"eye": [2.5, 1.0, 2.5], "target": [0.0, 0.4, 0.0], "projection": {"Perspective": {"fov_y": 0.9, "near": 0.1, "far": 50.0}}});
         crate::anim::decode(&stage.ok(
