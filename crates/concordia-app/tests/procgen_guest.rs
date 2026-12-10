@@ -185,6 +185,168 @@ fn a_guest_builds_a_level_at_run_time_and_it_draws() {
     );
 }
 
+impl Stage {
+    /// A pair (two surfaces, red and green) shown on an entity at `p`; returns its id.
+    fn pair(&mut self, p: [f32; 3]) -> Value {
+        let spawned = self.ok(
+            "entity.spawn",
+            json!({
+                "components": {
+                    "Transform": at(p, [0.0, 0.0, 0.0, 1.0]),
+                    "procgen.Pair": {"meshes": [], "materials": [], "release": false},
+                },
+                "actor": ACTOR,
+            }),
+        );
+        spawned["id"].clone()
+    }
+
+    /// The play world's rows with every component in `with`, those components selected.
+    fn rows(&mut self, with: &[&str]) -> Vec<Value> {
+        let found = self.ok(
+            "query.run",
+            json!({"world": "play", "with": with, "select": with}),
+        );
+        found["rows"].as_array().unwrap().clone()
+    }
+}
+
+#[test]
+fn a_guest_shows_a_two_surface_mesh_and_releasing_it_frees_every_surface() {
+    let mut stage = Stage::new(4);
+    let pair = stage.pair([0.0; 3]);
+    stage.step(1);
+    let list = stage.ok("asset.transient_list", json!({}));
+    let mut kinds: Vec<&str> = list["assets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["reference"].as_str().unwrap().split('/').next().unwrap())
+        .collect();
+    kinds.sort_unstable();
+    let expected = [
+        "transient:material",
+        "transient:material",
+        "transient:mesh",
+        "transient:mesh",
+    ];
+    assert_eq!(kinds, expected, "a mesh and a material per surface: {list}");
+    let shown = stage.rows(&["procgen.Pair", "MeshRenderer"]);
+    assert_eq!(shown.len(), 1, "surface 0 on the pair itself");
+    assert_eq!(shown[0]["id"], pair);
+    let fields = &shown[0]["components"];
+    let meshes = fields["procgen.Pair"]["meshes"].as_array().unwrap().clone();
+    let materials = fields["procgen.Pair"]["materials"].as_array().unwrap();
+    assert_eq!(fields["MeshRenderer"]["mesh"], meshes[0]);
+    assert_eq!(fields["MeshRenderer"]["material"], materials[0]);
+    let children = stage.rows(&["Parent", "Name", "MeshRenderer"]);
+    assert_eq!(children.len(), 1, "surface 1 on one child: {children:#?}");
+    let child = &children[0]["components"];
+    assert_eq!(child["Parent"], pair);
+    assert_eq!(child["Name"], "surface 1");
+    assert_eq!(child["MeshRenderer"]["mesh"], meshes[1]);
+    assert_eq!(child["MeshRenderer"]["material"], materials[1]);
+
+    stage.ok(
+        "component.patch",
+        json!({"entity": pair, "component": "procgen.Pair", "patch": {"release": true}, "world": "play", "actor": ACTOR}),
+    );
+    stage.step(1);
+    let list = stage.ok("asset.transient_list", json!({}));
+    assert_eq!(
+        list["assets"],
+        json!([]),
+        "every surface and material freed"
+    );
+    assert!(stage.rows(&["procgen.Pair", "MeshRenderer"]).is_empty());
+}
+
+/// Pixels mostly red and mostly green.
+fn red_green(rgba: &[u8]) -> (usize, usize) {
+    let pixels = rgba.as_chunks::<4>().0;
+    let count = |c: usize| {
+        pixels
+            .iter()
+            .filter(|p| {
+                let (hi, others) = (p[c] as u32, (0..3).filter(|&k| k != c).map(|k| p[k] as u32));
+                hi > 60 && others.into_iter().all(|o| o * 2 < hi)
+            })
+            .count()
+    };
+    (count(0), count(1))
+}
+
+#[test]
+fn a_two_surface_mesh_draws_each_surface_with_its_own_material() {
+    if device_factory().is_none() {
+        return;
+    }
+    let mut stage = Stage::new(4);
+    // In front of the pair (x in -1..1, y in 0..1, z = 0), looking down -z.
+    let camera = concordia_render::Camera {
+        exposure_ev100: 0.0,
+        ..concordia_render::Camera::reference()
+    };
+    stage.spawn(json!({
+        "Transform": at([0.0, 0.5, 2.0], [0.0, 0.0, 0.0, 1.0]),
+        "Camera": serde_json::to_value(camera).unwrap(),
+    }));
+    stage.pair([0.0; 3]);
+    stage.step(1);
+    let shot = stage.capture("two-surfaces");
+    let (red, green) = red_green(&shot);
+    let total = shot.len() / 4;
+    assert!(
+        red * 20 > total && green * 20 > total,
+        "each surface draws in its own colour: {red} red and {green} green pixels of {total}"
+    );
+    let ratio = red as f32 / green as f32;
+    assert!(
+        (0.7..1.4).contains(&ratio),
+        "the two surfaces are the same size on screen: {red} red, {green} green"
+    );
+}
+
+/// The SDK's engine mirrors encode exactly as the engine types decode (ADR-0062).
+#[test]
+fn the_sdk_scene_mirrors_decode_as_the_engine_components() {
+    use concordia_reflect::Reflect;
+    use concordia_reflect::wire::WireColumn;
+    use concordia_script_guest::scene;
+    use concordia_script_guest::value;
+
+    fn decoded<T: Reflect + serde::de::DeserializeOwned>(
+        v: concordia_script_guest::protocol::Value,
+    ) -> T {
+        assert_eq!(v.name, T::type_info().name);
+        WireColumn::from_bytes(T::type_info(), 1, v.data)
+            .unwrap()
+            .read(0)
+            .unwrap()
+    }
+    use concordia_core::id::{DeterministicIdGen, EntityId, IdSource};
+    let id: EntityId = DeterministicIdGen::new(7).next_id().unwrap();
+    let parent: concordia_scene::builtin::Parent = decoded(value(&scene::Parent(id)).unwrap());
+    assert_eq!(parent.0, id);
+    let name: concordia_scene::builtin::Name =
+        decoded(value(&scene::Name("surface 1".into())).unwrap());
+    assert_eq!(name.0, "surface 1");
+    let moved = scene::Transform {
+        translation: concordia_core::math::Vec3::new(1.0, 2.0, 3.0),
+        ..scene::Transform::default()
+    };
+    let transform: concordia_scene::builtin::Transform = decoded(value(&moved).unwrap());
+    assert_eq!(transform.translation, moved.translation);
+    let mut sdk = scene::MeshRenderer::new("builtin:mesh/cube", "builtin:material/default");
+    sdk.cast_shadows = false;
+    sdk.mobility = scene::Mobility::Movable;
+    let engine: concordia_assets::MeshRenderer = decoded(value(&sdk).unwrap());
+    assert_eq!(engine.mesh.to_string(), sdk.mesh);
+    assert_eq!(engine.material.to_string(), sdk.material);
+    assert!(!engine.cast_shadows);
+    assert_eq!(engine.mobility, concordia_assets::Mobility::Movable);
+}
+
 /// Steps a level 12 ticks on `threads`; per tick, the world hash and the transient assets' hash.
 fn run(threads: usize, record_waves: bool) -> (Vec<(String, String)>, Stage) {
     let mut stage = Stage::new(threads);
