@@ -57,6 +57,7 @@ fn ramp(name: &str, offset: f32) -> ClipData {
                 name: name.into(),
             })
             .collect(),
+        properties: Vec::new(),
     }
 }
 
@@ -75,6 +76,7 @@ fn still() -> ClipData {
             values: vec![7.0, 0.0, 0.0],
         }],
         events: Vec::new(),
+        properties: Vec::new(),
     }
 }
 

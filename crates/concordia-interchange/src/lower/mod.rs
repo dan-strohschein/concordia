@@ -3,6 +3,7 @@
 //! become Substrate slabs (ADR-0068), and what doesn't map goes to the report and provenance.
 
 mod anim;
+mod anim_props;
 mod assets;
 mod ctx;
 mod document;

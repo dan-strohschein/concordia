@@ -1,6 +1,7 @@
 //! Clip validation, binding by bone name and sampling per the glTF 2.0 specification (Appendix C).
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use concordia_assets::{Channel, ChannelPath, ClipData, ClipEvent, Interpolation, validate_events};
 use concordia_core::math::{Quat, Vec3};
@@ -8,10 +9,12 @@ use concordia_core::math::{Quat, Vec3};
 use crate::curve::Hermite;
 use crate::error::AnimError;
 use crate::pose::Pose;
+use crate::property::{BoundProperty, PropertySample, upsert};
 use crate::skeleton::Skeleton;
 
 /// Checks the duration and every channel: keys with finite, strictly increasing times; finite
-/// values of the path's width (three per key for cubic splines); no zero rotations.
+/// values of the path's width (three per key for cubic splines); no zero rotations; valid
+/// property tracks.
 pub fn validate_clip(clip: &ClipData) -> Result<(), AnimError> {
     if !(clip.duration.is_finite() && clip.duration >= 0.0) {
         return Err(AnimError::ClipHeader {
@@ -32,6 +35,12 @@ pub fn validate_clip(clip: &ClipData) -> Result<(), AnimError> {
             channel: i,
             target: channel.target_name.clone(),
             reason,
+        })?;
+    }
+    for (i, track) in clip.properties.iter().enumerate() {
+        track.check().map_err(|e| AnimError::ClipHeader {
+            clip: clip.name.clone(),
+            reason: format!("property track {i} ({}): {e}", track.component),
         })?;
     }
     Ok(())
@@ -113,10 +122,12 @@ pub struct BoundClip {
     skipped: usize,
     events: Vec<ClipEvent>,
     frame_rate: Option<f32>,
+    properties: Arc<[BoundProperty]>,
 }
 
 impl BoundClip {
-    /// Validates `clip` and binds its channels to `skeleton`'s joints by `target_name`.
+    /// Validates `clip`, binds its channels to `skeleton`'s joints by `target_name` and compiles
+    /// its property tracks.
     pub fn bind(clip: &ClipData, skeleton: &Skeleton) -> Result<Self, AnimError> {
         validate_clip(clip)?;
         let mut tracks = Vec::new();
@@ -142,7 +153,13 @@ impl BoundClip {
             skipped,
             events: clip.events.clone(),
             frame_rate: clip.frame_rate.filter(|r| r.is_finite() && *r > 0.0),
+            properties: properties(clip)?,
         })
+    }
+
+    /// Its property tracks, compiled.
+    pub fn properties(&self) -> &[BoundProperty] {
+        &self.properties
     }
 
     /// The clip's name.
@@ -175,7 +192,8 @@ impl BoundClip {
         self.skipped
     }
 
-    /// Overwrites the animated parts of `pose` with their values at `time` seconds.
+    /// Overwrites the animated parts of `pose`, and its property values, with their values at
+    /// `time` seconds.
     pub fn sample(&self, time: f32, pose: &mut Pose) -> Result<(), AnimError> {
         let bones = pose.bones.len();
         if let Some(t) = self.tracks.iter().find(|t| t.joint >= bones) {
@@ -193,8 +211,31 @@ impl BoundClip {
                 ChannelPath::Weights => {}
             }
         }
+        for p in self.properties.iter() {
+            let sample = PropertySample {
+                key: p.key(),
+                kind: p.target().kind,
+                value: p.sample(time),
+                weight: 1.0,
+            };
+            upsert(&mut pose.properties, sample);
+        }
         Ok(())
     }
+}
+
+/// `clip`'s property tracks, compiled (a bad one is the clip's error).
+fn properties(clip: &ClipData) -> Result<Arc<[BoundProperty]>, AnimError> {
+    clip.properties
+        .iter()
+        .enumerate()
+        .map(|(i, track)| {
+            BoundProperty::bind(track).map_err(|e| AnimError::ClipHeader {
+                clip: clip.name.clone(),
+                reason: format!("property track {i} ({}): {e}", track.component),
+            })
+        })
+        .collect()
 }
 
 /// One part of a bone at some time: translation or scale (xyz), or a rotation.
@@ -245,16 +286,17 @@ fn track(c: &Channel, joint: usize) -> Track {
 }
 
 /// Where `time` falls: the key at or before it and the fraction toward the next key.
-enum Span {
+pub(crate) enum Span {
     /// Before the first key, after the last, or on a single key: hold key `k`.
     Hold(usize),
     /// Between keys `k` and `k + 1`, `s` of the way (0 ≤ s < 1), `td` seconds apart.
     Between { k: usize, s: f32, td: f32 },
 }
 
-fn span(times: &[f32], time: f32) -> Span {
+/// Where `time` falls among strictly increasing `times` (at least one).
+pub(crate) fn span(times: &[f32], time: f32) -> Span {
     let last = times.len() - 1;
-    if time <= times[0] {
+    if time.is_nan() || time <= times[0] {
         return Span::Hold(0);
     }
     if time >= times[last] {

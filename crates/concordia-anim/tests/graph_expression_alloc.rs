@@ -91,6 +91,7 @@ fn hold(name: &str, x: f32) -> ClipData {
             times: vec![0.0, 1.0],
             values: vec![x, 0.0, 0.0, x, 0.0, 0.0],
         }],
+        properties: Vec::new(),
     }
 }
 

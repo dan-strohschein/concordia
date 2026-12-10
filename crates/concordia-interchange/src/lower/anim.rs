@@ -1,14 +1,15 @@
-//! Animation (1.4, M5 5.5): sampled clips → `.clip.ron`, graphs → `.animgraph.ron` (their
-//! `builtin:animation/<n>` references resolved to the clips' sub-assets), rigs → `.rig.ron`
-//! bound to their model's skin. Each written file is an asset with a deterministic id.
+//! Animation (1.4, M5 5.5): sampled clips (and their property tracks, since 1.17) →
+//! `.clip.ron`, graphs → `.animgraph.ron` (their `builtin:animation/<n>` references resolved to
+//! the clips' sub-assets), rigs → `.rig.ron` bound to their model's skin. Each written file is an asset with a deterministic id.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use concordia_anim::{BoneTrack, Clip, describe_clip as describe, write_clip};
 use concordia_assets::{AnimNode, AssetRef, write_animgraph};
 use concordia_core::id::AssetId;
 use concordia_rig::{validate as validate_rig, write_rig};
 
+use super::anim_props::property_tracks;
 use super::assets::Assets;
 use super::ctx::{Ctx, entry, source};
 use super::names::unique_slugs;
@@ -37,6 +38,9 @@ pub(crate) struct AnimRefs {
     pub clips: BTreeMap<String, ClipRef>,
     /// Graphs (`.animgraph.ron` assets).
     pub graphs: BTreeMap<String, AssetRef>,
+    /// Clips and graphs (by id) that key node properties (M21 21.20): they play without a
+    /// skeleton.
+    pub keys_properties: BTreeSet<String>,
 }
 
 /// The files for the document's clips, graphs and rigs, and what players can name.
@@ -61,7 +65,33 @@ pub(crate) fn lower_anim(
             (id, ClipRef { asset, looping })
         })
         .collect();
-    (files, AnimRefs { clips, graphs })
+    let keys_properties = keys_properties(doc);
+    (
+        files,
+        AnimRefs {
+            clips,
+            graphs,
+            keys_properties,
+        },
+    )
+}
+
+/// The ids of sampled clips with property tracks, and of graphs naming one.
+fn keys_properties(doc: &IxDocument) -> BTreeSet<String> {
+    let mut ids: BTreeSet<String> = doc
+        .animations
+        .iter()
+        .filter(|a| a.sampled.as_ref().is_some_and(|s| !s.properties.is_empty()))
+        .map(|a| a.id.to_string())
+        .collect();
+    let graphs: Vec<String> = doc
+        .anim_graphs
+        .iter()
+        .filter(|g| g.animations.iter().any(|c| ids.contains(c.as_str())))
+        .map(|g| g.id.to_string())
+        .collect();
+    ids.extend(graphs);
+    ids
 }
 
 /// Each clip's engine reference, by interchange id; sampled clips are written.
@@ -157,6 +187,7 @@ fn clip_file(
             })
             .collect(),
         events: BTreeMap::new(),
+        properties: property_tracks(&sampled.properties, &a.name, at, ctx),
         ..Clip::new(sampled.rate, sampled.frames)
     };
     let text = match write_clip(&clip) {

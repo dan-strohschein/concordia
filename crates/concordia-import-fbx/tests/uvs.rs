@@ -55,36 +55,37 @@ fn artifacts_hash(out: &ImportOutput) -> String {
 
 /// Every FBX fixture's artifact hash and import key at the pinned version, captured on main
 /// before 15.2b; models with materials re-pinned in M21 21.12 (their cull and depth state) and M21 21.13
-/// (their World Position Offset bound).
+/// (their World Position Offset bound), and re-pinned in M21 21.20 (clips gain property tracks;
+/// material artifacts had changed in 21.14a unpinned).
 const PINS: [(&str, &str, &str); 7] = [
     (
         "anim_stacks.fbx",
-        "f291db441ab3ce697b7e3e59c3bff37c81db27e771b1e138fafbfd3532c354a4",
+        "2f39dbb73815ed1c79ec8df462992f114ed49fdb2d39831b7047603676178570",
         "193d5302c911b0099d2dfce22ab0ca09a58625fe9cf0f7853fda09fe9e9b9af3",
     ),
     (
         "external_texture.fbx",
-        "6c607ea0edb0569e6252de6467310a6193f9a746251971ceb8f09bff93cb86e4",
+        "3a52d099333751f075bef729c111aff687f235e9d758e5ac0e4b6efd3de5ee1c",
         "ec9b1c8d4b1929ebc967598e77128042e80b2848fa5d714da5ced2d5ff4583f8",
     ),
     (
         "late_start.fbx",
-        "8824bf546a242261dd39e9f28b93eed6b14563a9dc6b84a19bc0aed979a470e4",
+        "896852fd9687be3c5098a70d3b136587b7c3ac7a9c766ef2b3565641e8780c6a",
         "fd1f8af2574b782a22efc8a55e43b1d60b96ebbb8083717f66d68410691b2cf4",
     ),
     (
         "mixamo_run.fbx",
-        "fba4da764d71853a10e0e9237706d27c6ef2abb6bce55f05d25dc763118105f2",
+        "76a7667fe3cbca3d6bf2b4362bcbd1502b9fed94fb80d47cae71df6a637f2251",
         "63613beeb39b759b13a404bdfef9de416e5e82d77f6a7258e83717ee0f20e80d",
     ),
     (
         "skinned.fbx",
-        "8ea1adc6b4bb893fcf6345dee95d235bb1c70517c707a45d9d67d32863d0fcb9",
+        "e7818e14679f4a7b8b01defc06e0ddeec1eff0017a4aa8c5aa409b5bec52523b",
         "54782d51f16f6d296025cc3d0b2a48add4035584cc148b14d9a9dec10c731616",
     ),
     (
         "static_quad.fbx",
-        "00609d202c411fc8af7370fce882eb9752af0f67a1fe724b3f09e85170aef66e",
+        "d61b3dc216af8e17f209c567172b45e733790d3234e3d9e1ffd9626b811f94dd",
         "173a5b064a640a9234a61fc9986739136c1b170779813c037d3852c8dd8ceb21",
     ),
     (
@@ -126,8 +127,8 @@ fn default_settings_keep_artifacts_byte_identical() {
 }
 
 #[test]
-fn fbx_importer_version_is_7() {
-    assert_eq!(FbxImporter.version(), 7);
+fn fbx_importer_version_is_8() {
+    assert_eq!(FbxImporter.version(), 8);
 }
 
 #[test]

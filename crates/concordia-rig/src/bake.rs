@@ -103,6 +103,7 @@ pub fn bake_bones(bound: &BoundRig, clip: &Clip) -> Result<Clip, BakeError> {
         preview_mesh: clip.preview_mesh.clone(),
         source: clip.source.clone(),
         layers: BTreeMap::new(),
+        properties: clip.properties.clone(),
     };
     Ok(baked)
 }

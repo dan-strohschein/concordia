@@ -3,21 +3,22 @@
 //! time: graph players evaluate their graph, clip players sample their clip, into the entity's
 //! pose, and the clip events they cross are raised as `AnimEvent` signals (2.4.4). `anim.sample`
 //! is LOD-aware (2.4b.1, ADR-0076): a far character poses only when due, stepping over everything
-//! since it last did.
+//! since it last did. Players on entities without `Skinned` pose an empty skeleton, so only their
+//! clips' property tracks play (ADR-0443).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroUsize;
 use std::sync::Arc;
 
-use concordia_assets::Skinned;
+use concordia_assets::{AssetRef, Skinned};
 use concordia_core::id::EntityId;
 use concordia_core::rng::SimRng;
-use concordia_terra::{Phase, Schedule, SystemCtx, View, World, processor};
+use concordia_terra::{Phase, Schedule, SystemCtx, View, Without, World, processor};
 
 use crate::events::{AnimEvent, crossed_events};
 use crate::graph::GraphSeed;
 use crate::graph_player::{AnimGraphPlayer, AnimGraphState};
-use crate::library::AnimLibrary;
+use crate::library::{AnimLibrary, unskinned};
 use crate::player::{AnimPlayer, advance};
 use crate::pose::Pose;
 
@@ -29,8 +30,9 @@ pub const POSE: &str = "anim.pose";
 /// `anim.sample`: advances players, evaluating graphs and sampling clips.
 pub const SAMPLE: &str = "anim.sample";
 
-/// Gives every player entity with a known skeleton its rest `Pose`, and every graph player with a
-/// known graph its starting `AnimGraphState`, where missing.
+/// Gives every player entity with a known skeleton its rest `Pose` (an empty one without
+/// `Skinned`), and every graph player with a known graph its starting `AnimGraphState`, where
+/// missing.
 pub fn insert_rest_poses(library: &AnimLibrary, world: &mut World) {
     let mut poses = Vec::new();
     let mut states = Vec::new();
@@ -47,6 +49,18 @@ pub fn insert_rest_poses(library: &AnimLibrary, world: &mut World) {
                 poses.push((id, skeleton.rest_pose()));
             }
             if let Some(graph) = library.graph(&player.graph, &skinned.skin) {
+                states.push((id, graph.initial_state()));
+            }
+        });
+    }
+    let none = unskinned();
+    if let Ok(mut query) = world.query_filtered::<&AnimPlayer, Without<Skinned>>() {
+        query.for_each(world, |id, _| poses.push((id, Pose::default())));
+    }
+    if let Ok(mut query) = world.query_filtered::<&AnimGraphPlayer, Without<Skinned>>() {
+        query.for_each(world, |id, player| {
+            poses.push((id, Pose::default()));
+            if let Some(graph) = library.graph(&player.graph, &none) {
                 states.push((id, graph.initial_state()));
             }
         });
@@ -120,6 +134,25 @@ fn give_rest_poses(library: &AnimLibrary, view: &mut View<'_>) {
             }
         });
     }
+    let none = unskinned();
+    if let Ok(query) = view.query_filtered::<&AnimPlayer, Without<Skinned>>() {
+        query.for_each(|id, _| {
+            if !posed.contains(&id) {
+                poses.insert(id, Pose::default());
+            }
+        });
+    }
+    if let Ok(query) = view.query_filtered::<&AnimGraphPlayer, Without<Skinned>>() {
+        query.for_each(|id, player| {
+            if !posed.contains(&id) {
+                poses.insert(id, Pose::default());
+            }
+            let graph = library.graph(&player.graph, &none);
+            if let (false, Some(graph)) = (stated.contains(&id), graph) {
+                states.push((id, graph.initial_state()));
+            }
+        });
+    }
     if let Ok(commands) = view.commands() {
         for (id, pose) in poses {
             commands.insert(id, pose);
@@ -160,9 +193,24 @@ fn sample_all(library: &AnimLibrary, view: &mut View<'_>, ctx: &SystemCtx<'_>) {
             CHUNK,
             |commands, id, due, (player, state, skinned, pose)| {
                 let seed = GraphSeed::new(sim, id);
-                for event in evaluate_one(library, due.dt, &seed, player, state, skinned, pose) {
-                    commands.signal(id, event);
-                }
+                let events =
+                    evaluate_one(library, due.dt, &seed, player, state, &skinned.skin, pose);
+                events.into_iter().for_each(|e| commands.signal(id, e));
+            },
+        );
+    }
+    let none = unskinned();
+    if let Ok(query) = view
+        .query_filtered::<(&mut AnimGraphPlayer, &mut AnimGraphState, &mut Pose), Without<Skinned>>(
+        )
+    {
+        query.par_for_each_deferred_due(
+            ctx.jobs,
+            CHUNK,
+            |commands, id, due, (player, state, pose)| {
+                let seed = GraphSeed::new(sim, id);
+                let events = evaluate_one(library, due.dt, &seed, player, state, &none, pose);
+                events.into_iter().for_each(|e| commands.signal(id, e));
             },
         );
     }
@@ -173,12 +221,19 @@ fn sample_all(library: &AnimLibrary, view: &mut View<'_>, ctx: &SystemCtx<'_>) {
             CHUNK,
             |commands, id, due, (player, skinned, pose)| {
                 if !graphs.contains(&id) {
-                    for event in sample_one(library, due.dt, player, skinned, pose) {
-                        commands.signal(id, event);
-                    }
+                    let events = sample_one(library, due.dt, player, &skinned.skin, pose);
+                    events.into_iter().for_each(|e| commands.signal(id, e));
                 }
             },
         );
+    }
+    if let Ok(query) = view.query_filtered::<(&mut AnimPlayer, &mut Pose), Without<Skinned>>() {
+        query.par_for_each_deferred_due(ctx.jobs, CHUNK, |commands, id, due, (player, pose)| {
+            if !graphs.contains(&id) {
+                let events = sample_one(library, due.dt, player, &none, pose);
+                events.into_iter().for_each(|e| commands.signal(id, e));
+            }
+        });
     }
 }
 
@@ -190,13 +245,12 @@ fn evaluate_one(
     seed: &GraphSeed,
     player: &mut AnimGraphPlayer,
     state: &mut AnimGraphState,
-    skinned: &Skinned,
+    skin: &AssetRef,
     pose: &mut Pose,
 ) -> Vec<AnimEvent> {
-    let (Some(skeleton), Some(graph)) = (
-        library.skeleton(&skinned.skin),
-        library.graph(&player.graph, &skinned.skin),
-    ) else {
+    let (Some(skeleton), Some(graph)) =
+        (library.skeleton(skin), library.graph(&player.graph, skin))
+    else {
         return Vec::new();
     };
     let evaluated = graph.evaluate(dt, seed, player, state, skeleton, pose);
@@ -210,13 +264,11 @@ fn sample_one(
     library: &AnimLibrary,
     dt: f32,
     player: &mut AnimPlayer,
-    skinned: &Skinned,
+    skin: &AssetRef,
     pose: &mut Pose,
 ) -> Vec<AnimEvent> {
-    let (Some(skeleton), Some(clip)) = (
-        library.skeleton(&skinned.skin),
-        library.clip(&player.clip, &skinned.skin),
-    ) else {
+    let (Some(skeleton), Some(clip)) = (library.skeleton(skin), library.clip(&player.clip, skin))
+    else {
         return Vec::new();
     };
     let delta = dt * player.speed;

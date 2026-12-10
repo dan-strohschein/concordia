@@ -4,9 +4,8 @@
 @lang rust
 @version 0.0.0
 @purpose Unit descriptors (12.1) and the `RigUnit` trait (12.2): each unit's fields, outputs, purity and invertibility as...
-@depends [concordia-anim, concordia-rig, concordia-rig/program, concordia-rig/solve, concordia-rig/validate, concordia-scene]
+@depends [concordia-anim, concordia-assets, concordia-rig, concordia-rig/program, concordia-rig/solve, concordia-rig/validate, concordia-scene]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -901,6 +900,7 @@
 @fn euler
 @purpose `degrees` (about x, y and z) applied about the fixed axes, the order's first letter first
 @sig (degrees: Vec3, order: EulerOrder) -> Quat
+@calls [concordia-assets.EulerOrder.quat]
 @source_file crates/concordia-rig/src/unit/math_units.rs
 @source_line 178
 
@@ -910,7 +910,7 @@
 @sig (parent: Transform, child: Transform) -> Transform
 @calls [concordia-anim.matrix_transform, concordia-anim.transform_matrix]
 @source_file crates/concordia-rig/src/unit/math_units.rs
-@source_line 194
+@source_line 182
 
 ---
 
@@ -918,14 +918,14 @@
 @sig (t: Transform) -> Transform
 @calls [concordia-rig/program.inverse, concordia-anim.transform_matrix]
 @source_file crates/concordia-rig/src/unit/math_units.rs
-@source_line 198
+@source_line 186
 
 ---
 
 @fn project_on_plane
 @sig (v: Vec3, normal: Vec3) -> Vec3
 @source_file crates/concordia-rig/src/unit/math_units.rs
-@source_line 202
+@source_line 190
 
 ---
 

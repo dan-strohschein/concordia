@@ -67,6 +67,7 @@ fn hold(name: &str, duration: f32, x: f32, arm: Option<f32>) -> ClipData {
         frame_rate: None,
         events: Vec::new(),
         channels,
+        properties: Vec::new(),
     }
 }
 
@@ -83,6 +84,7 @@ fn ramp(name: &str, duration: f32, offset: f32) -> ClipData {
             &[0.0, duration],
             &[offset, 0.0, 0.0, offset + duration, 0.0, 0.0],
         )],
+        properties: Vec::new(),
     }
 }
 

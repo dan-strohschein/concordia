@@ -30,6 +30,7 @@ fn sampled(name: &str) -> IxAnimation {
                     scale: Vec::new(),
                 },
             )]),
+            properties: Vec::new(),
         }),
     }
 }

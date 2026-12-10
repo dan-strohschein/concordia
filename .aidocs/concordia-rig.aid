@@ -17,7 +17,7 @@
 @type f32
 @value 1e-4
 @source_file crates/concordia-rig/src/bake.rs
-@source_line 123
+@source_line 124
 
 ---
 
@@ -25,7 +25,7 @@
 @type f32
 @value 1e-4
 @source_file crates/concordia-rig/src/bake.rs
-@source_line 124
+@source_line 125
 
 ---
 
@@ -61,7 +61,7 @@
 @type u32
 @value 16
 @source_file crates/concordia-rig/src/format.rs
-@source_line 662
+@source_line 647
 
 ---
 
@@ -156,7 +156,7 @@
   angle: bool
 @methods strays, moved_at
 @source_file crates/concordia-rig/src/bake.rs
-@source_line 169
+@source_line 170
 
 ---
 
@@ -165,7 +165,7 @@
 @sig (self, tolerance: f32) -> bool
 @calls [difference]
 @source_file crates/concordia-rig/src/bake.rs
-@source_line 177
+@source_line 178
 
 ---
 
@@ -174,7 +174,7 @@
 @sig (self, frame: usize) -> bool
 @calls [difference]
 @source_file crates/concordia-rig/src/bake.rs
-@source_line 184
+@source_line 185
 
 ---
 
@@ -185,7 +185,7 @@
   tracks: [(usize, BoneTrack)]
 @methods of, pose
 @source_file crates/concordia-rig/src/bake.rs
-@source_line 311
+@source_line 312
 
 ---
 
@@ -194,7 +194,7 @@
 @sig (skeleton: Skeleton, clip: Clip) -> InputTracks ! BakeError
 @calls [concordia-anim.Skeleton.index_of]
 @source_file crates/concordia-rig/src/bake.rs
-@source_line 317
+@source_line 318
 
 ---
 
@@ -203,7 +203,7 @@
 @sig (self, skeleton: Skeleton, frame: usize) -> Pose
 @calls [concordia-anim.Skeleton.rest_pose]
 @source_file crates/concordia-rig/src/bake.rs
-@source_line 332
+@source_line 333
 
 ---
 
@@ -540,22 +540,6 @@
 
 ---
 
-@type EulerOrder
-@kind enum
-@purpose The order Euler angles apply in (the first letter first)
-@variants
-  | Xyz — X, then Y, then Z
-  | Xzy — X, then Z, then Y
-  | Yxz — Y, then X, then Z
-  | Yzx — Y, then Z, then X
-  | Zxy — Z, then X, then Y
-  | Zyx — Z, then Y, then X
-@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
-@source_file crates/concordia-rig/src/format.rs
-@source_line 243
-
----
-
 @type Unit
 @kind enum
 @purpose One rig unit; its descriptor (`unit::builtin`) gives each field's type, its outputs, and whether it is pure (pulled...
@@ -597,7 +581,7 @@
 @methods maintains_offset, type_name, variant_name
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-rig/src/format.rs
-@source_line 262
+@source_line 247
 
 ---
 
@@ -605,7 +589,7 @@
 @purpose Whether it is a constraint that keeps its offset from the driver at bind
 @sig (self) -> bool
 @source_file crates/concordia-rig/src/format.rs
-@source_line 587
+@source_line 572
 
 ---
 
@@ -614,7 +598,7 @@
 @sig (self) -> str
 @calls [Unit.variant_name]
 @source_file crates/concordia-rig/src/format.rs
-@source_line 607
+@source_line 592
 
 ---
 
@@ -622,7 +606,7 @@
 @purpose The variant name (`Custom` for custom units)
 @sig (self) -> str
 @source_file crates/concordia-rig/src/format.rs
-@source_line 615
+@source_line 600
 
 ---
 
@@ -1361,7 +1345,7 @@
 @sig (skeleton: Skeleton, clip: Clip) -> [Pose] ! BakeError
 @calls [concordia-anim.Clip.validate, InputTracks.of, InputTracks.pose]
 @source_file crates/concordia-rig/src/bake.rs
-@source_line 111
+@source_line 112
 
 ---
 
@@ -1370,7 +1354,7 @@
 @sig (bound: BoundRig, poses: [Pose], tolerance: f32) -> dict[str, [Key]] ! BakeError
 @calls [check_tolerance, control_samples, Samples.strays, concordia-rig/bake.reduce_keys_keeping, missed_frames, Samples.moved_at]
 @source_file crates/concordia-rig/src/bake.rs
-@source_line 133
+@source_line 134
 
 ---
 
@@ -1379,7 +1363,7 @@
 @sig (bound: BoundRig, poses: [Pose]) -> dict[str, Samples] ! BakeError
 @calls [channel_values, concordia-rig/engine.BoundRig.animatable_controls, concordia-rig/engine.BoundRig.program, RigProgram.backward, concordia-rig/program.Controls.get, unwrap_degrees]
 @source_file crates/concordia-rig/src/bake.rs
-@source_line 193
+@source_line 194
 
 ---
 
@@ -1388,7 +1372,7 @@
 @sig (bound: BoundRig, poses: [Pose], curves: dict[str, [Key]]) -> [usize] ! BakeError
 @calls [concordia-rig/engine.ClipControls.new, concordia-rig/bake.curve_of, concordia-rig/engine.BoundRig.skeleton, concordia-anim.Skeleton.rest_pose, baking_instance, concordia-rig/engine.ClipControls.values, concordia-anim.Curve.sample, concordia-rig/engine.BoundRig.animatable_controls, concordia-rig/engine.BoundRig.solve, concordia-scene.Transform.default, within_pose_tolerance]
 @source_file crates/concordia-rig/src/bake.rs
-@source_line 231
+@source_line 232
 
 ---
 
@@ -1397,7 +1381,7 @@
 @sig (skeleton: Skeleton, want: Pose, got: Pose) -> bool
 @calls [concordia-anim.Skeleton.model_space, concordia-anim.matrix_transform]
 @source_file crates/concordia-rig/src/bake.rs
-@source_line 263
+@source_line 264
 
 ---
 
@@ -1406,7 +1390,7 @@
 @sig (controls: impl Iterator[Item=(str, Value)]) -> dict[str, f32]
 @calls [concordia-rig/engine.control_keys]
 @source_file crates/concordia-rig/src/bake.rs
-@source_line 276
+@source_line 277
 
 ---
 
@@ -1414,7 +1398,7 @@
 @purpose How far `v` is from `base`; angles in degrees compare across whole turns
 @sig (v: f32, base: f32, angle: bool) -> f32
 @source_file crates/concordia-rig/src/bake.rs
-@source_line 285
+@source_line 286
 
 ---
 
@@ -1422,14 +1406,14 @@
 @purpose Shifts each angle (degrees) by whole turns to the one nearest the angle before it
 @sig (values: [f32]) -> None
 @source_file crates/concordia-rig/src/bake.rs
-@source_line 295
+@source_line 296
 
 ---
 
 @fn check_tolerance
 @sig (tolerance: f32) -> None ! BakeError
 @source_file crates/concordia-rig/src/bake.rs
-@source_line 303
+@source_line 304
 
 ---
 
@@ -1443,7 +1427,7 @@
 @fn default_max_iterations
 @sig () -> u32
 @source_file crates/concordia-rig/src/format.rs
-@source_line 664
+@source_line 649
 
 ---
 
@@ -1452,7 +1436,7 @@
 @sig (text: str) -> Rig ! [RigDiagnostic]
 @calls [read_checked]
 @source_file crates/concordia-rig/src/format.rs
-@source_line 670
+@source_line 655
 
 ---
 
@@ -1461,7 +1445,7 @@
 @sig (text: str) -> Rig ! [RigDiagnostic]
 @calls [read_checked]
 @source_file crates/concordia-rig/src/format.rs
-@source_line 676
+@source_line 661
 
 ---
 
@@ -1470,7 +1454,7 @@
 @sig (rig: Rig) -> str ! SceneError
 @calls [concordia-scene.write_document]
 @source_file crates/concordia-rig/src/format.rs
-@source_line 681
+@source_line 666
 
 ---
 

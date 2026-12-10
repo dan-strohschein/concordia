@@ -33,7 +33,8 @@ impl Importer for FbxImporter {
         // 5 (M5 5.0): the second UV set; materials carry UV settings.
         // 6 (M15 15.2b): `uvs` / `uv1` / `uv_resolution` UV generation and import notes.
         // 7 (M21 21.12): materials' cull and depth state.
-        7
+        // 8 (M21 21.20): clips carry property tracks (`ClipData.properties`).
+        8
     }
 
     fn extensions(&self) -> &'static [&'static str] {

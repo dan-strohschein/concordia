@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use concordia_assets::{AssetRef, NotifyLayout};
+use concordia_assets::{AssetRef, NotifyLayout, PropertyTrack};
 use concordia_reflect::{Reflect, ReflectError, validate_json_all};
 use concordia_scene::SceneError;
 use serde::{Deserialize, Serialize};
@@ -27,7 +27,8 @@ pub use validate::{ClipDiagnostic, ClipDiagnosticKind, describe};
 /// The `.clip.ron` format version this build reads and writes.
 pub const CLIP_VERSION: u32 = 1;
 
-/// A clip as text: control curves (baked through the clip's rig), bone tracks and events.
+/// A clip as text: control curves (baked through the clip's rig), bone tracks, events and
+/// property tracks.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
 pub struct Clip {
@@ -64,6 +65,9 @@ pub struct Clip {
     /// degrees) laid over the bone tracks.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub layers: BTreeMap<String, Vec<Key>>,
+    /// Keys on reflected fields of the animated entity and those below it (ADR-0443).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub properties: Vec<PropertyTrack>,
 }
 
 /// One key of a control channel.
@@ -110,6 +114,7 @@ impl Clip {
             preview_mesh: None,
             source: None,
             layers: BTreeMap::new(),
+            properties: Vec::new(),
         }
     }
 

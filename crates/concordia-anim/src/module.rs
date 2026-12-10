@@ -16,7 +16,7 @@ use crate::processors::{add_processors, insert_rest_poses};
 use crate::source::PoseSource;
 
 /// Registers the animation types and the `anim.*` methods; keeps the edit-world previews; at play
-/// start loads the library and adds the tween system and the processors.
+/// start loads the library and adds the tween system, the processors and the property writer.
 #[derive(Debug, Default)]
 pub struct AnimModule {
     previews: Arc<Previews>,
@@ -107,7 +107,8 @@ impl EngineModule for AnimModule {
         let mut setup = PlaySetup::default();
         // Tweens first, so a tweened graph parameter is seen by `anim.sample` the same tick.
         crate::tween::add_tweens(&mut setup.schedule, registry);
-        add_processors(&mut setup.schedule, library);
+        add_processors(&mut setup.schedule, library.clone());
+        crate::property::add_property_writer(&mut setup.schedule, registry, library);
         Ok(setup)
     }
 }

@@ -1,4 +1,5 @@
-//! A clip's bone tracks and events as the runtime `ClipData` that `AnimPlayer` plays.
+//! A clip's bone tracks, events and property tracks as the runtime `ClipData` that `AnimPlayer`
+//! plays.
 
 use concordia_assets::{Channel, ChannelPath, ClipData, ClipEvent, Interpolation};
 use concordia_core::id::EntityId;
@@ -27,6 +28,7 @@ impl Clip {
             frame_rate: Some(self.rate as f32),
             channels,
             events: self.clip_events(),
+            properties: self.properties.clone(),
         })
     }
 

@@ -2,13 +2,14 @@
 
 use std::collections::BTreeMap;
 
-use concordia_assets::AnimGraph;
+use concordia_assets::{AnimGraph, EulerOrder};
 use concordia_reflect::Reflect;
 use concordia_rig::format::Rig;
 use serde::{Deserialize, Serialize};
 
 use super::coords::IxTrs;
 use super::document::IxMeshRef;
+use super::light::IxLightUnit;
 use crate::id::IxId;
 
 /// A skeleton.
@@ -85,6 +86,104 @@ pub struct IxSampledClip {
     /// Tracks by bone name.
     #[serde(default)]
     pub bones: BTreeMap<String, IxBoneSamples>,
+    /// Keyed properties of nodes under the animator's root (since 1.17).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub properties: Vec<IxPropertyTrack>,
+}
+
+/// Keys on one property of a node, by time (since 1.17).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxPropertyTrack {
+    /// The node, by names from the animator's root node (`/`-separated, `..` up; empty: the
+    /// root).
+    #[serde(default)]
+    pub node: String,
+    /// What it keys.
+    pub property: IxAnimProperty,
+    /// The one element of a vector property it keys (0 is x), if not all of them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub element: Option<u8>,
+    /// How values between keys are found.
+    pub interpolation: IxTrackInterpolation,
+    /// The numbers are angles interpolated the short way round.
+    #[serde(default)]
+    pub angle: bool,
+    /// Keys at strictly increasing times (they may lie outside the clip, to shape a loop).
+    pub keys: Vec<IxPropertyKey>,
+}
+
+/// A node property a track keys, in interchange units.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub enum IxAnimProperty {
+    /// The local position (metres; 3 numbers).
+    Translation,
+    /// The local rotation (a quaternion `x, y, z, w`).
+    Rotation,
+    /// The local scale (3 numbers).
+    Scale,
+    /// The local rotation as Euler angles in degrees (3 numbers) applied in `order`.
+    EulerRotation(EulerOrder),
+    /// Whether the node and its subtree are drawn (bool).
+    Visible,
+    /// A light's intensity in `unit` (1 number).
+    LightIntensity {
+        /// The light's type.
+        light: IxLightType,
+        /// The intensity's unit.
+        unit: IxLightUnit,
+    },
+    /// A light's linear colour (3 numbers).
+    LightColor {
+        /// The light's type.
+        light: IxLightType,
+    },
+    /// Whether a particle system emits (bool).
+    Emitting,
+}
+
+/// A light's type, for a track on one of its properties.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+pub enum IxLightType {
+    /// A sun.
+    Directional,
+    /// A point light.
+    Point,
+    /// A spot light.
+    Spot,
+}
+
+/// How a property track's values between keys are found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+pub enum IxTrackInterpolation {
+    /// Hold each key's value until the next.
+    Nearest,
+    /// Straight lines (slerp for quaternions).
+    Linear,
+    /// Cubic Hermite with each key's `tangents`.
+    Cubic,
+}
+
+/// One key of a property track.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxPropertyKey {
+    /// Seconds from the clip's start.
+    pub time: f64,
+    /// The value.
+    pub value: IxPropertyValue,
+    /// Each number's slope at the key, per second (cubic tracks; empty: smooth automatic).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tangents: Vec<f64>,
+}
+
+/// A property key's value.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub enum IxPropertyValue {
+    /// Numbers (a scalar is one).
+    Numbers(Vec<f64>),
+    /// A bool.
+    Bool(bool),
 }
 
 /// One bone's sampled local transform; an empty list leaves that part at rest.

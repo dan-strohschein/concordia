@@ -586,8 +586,8 @@ fn weights_without_a_skeleton_and_broken_skeletons_are_reported() {
     assert_no_silent_drop(&doc, &plan);
 }
 
-/// Saved poses away from the rest are reported; non-bone tracks keep their Dropped entry, which
-/// names the step that will map them.
+/// Saved poses away from the rest are reported; a non-bone track whose keys can't be read is
+/// Dropped, naming the track (M21 21.20 maps readable ones to property tracks).
 #[test]
 fn poses_and_property_tracks_are_reported() {
     let text = skeleton_scene()
@@ -613,7 +613,8 @@ fn poses_and_property_tracks_are_reported() {
     assert!(
         doc.report.entries.iter().any(|e| e.feature == "track"
             && e.severity == Severity::Dropped
-            && e.message.contains("planned: property tracks (M21 21.20)")),
+            && e.message
+                .contains("track 1 (value on \"Skeleton3D/Body:visible\") is not imported")),
         "{:?}",
         doc.report.entries
     );

@@ -14,7 +14,7 @@
 @type str
 @value "anim"
 @source_file crates/concordia-interchange/src/lower/anim.rs
-@source_line 22
+@source_line 23
 
 ---
 
@@ -107,7 +107,7 @@
   looping: bool — Loops
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-interchange/src/lower/anim.rs
-@source_line 26
+@source_line 27
 
 ---
 
@@ -117,9 +117,25 @@
 @fields
   clips: dict[str, ClipRef] — Clips
   graphs: dict[str, AssetRef] — Graphs (`.animgraph.ron` assets)
+  keys_properties: set[str] — Clips and graphs (by id) that key node properties (M21 21.20): they play without a skeleton
 @implements [Debug, Default]
 @source_file crates/concordia-interchange/src/lower/anim.rs
-@source_line 35
+@source_line 36
+
+---
+
+@type Field
+@kind struct
+@purpose Where a property lands: the component, the field, the track kind, and each number's factor
+@fields
+  component: str
+  field: str
+  kind: TrackKind
+  scale: f64
+  negate_bools: bool
+  note: str?
+@source_file crates/concordia-interchange/src/lower/anim_props.rs
+@source_line 64
 
 ---
 
@@ -524,12 +540,21 @@
 
 @type Want
 @kind enum
+@purpose The unit an engine light's intensity is in
 @variants
-  | Lux
-  | Lumens
+  | Lux — Directional lights
+  | Lumens — Point and spot lights
+@methods name
 @implements [Clone, Copy]
 @source_file crates/concordia-interchange/src/lower/light.rs
-@source_line 104
+@source_line 105
+
+---
+
+@fn Want.name
+@sig (self) -> str
+@source_file crates/concordia-interchange/src/lower/light.rs
+@source_line 113
 
 ---
 
@@ -717,7 +742,7 @@
 @methods new
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 45
+@source_line 46
 
 ---
 
@@ -726,7 +751,7 @@
 @sig (dest: str, source_root: impl Into[PathBuf], importer: str) -> LowerOptions ! IxError
 @calls [concordia-command.check_document_path, concordia-interchange.ImportNamespace.for_destination]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 84
+@source_line 85
 
 ---
 
@@ -740,7 +765,7 @@
 @methods eq
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 60
+@source_line 61
 
 ---
 
@@ -749,7 +774,7 @@
 @calls [concordia-reflect.JsonBuilder.info]
 @trait_impl PartialEq
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 70
+@source_line 71
 
 ---
 
@@ -767,7 +792,7 @@
 @methods add_companions, add_units, add_report_entries, add_license_report
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 114
+@source_line 115
 
 ---
 
@@ -776,7 +801,7 @@
 @sig (mut self, scripts: [IxScriptRef], writer: dyn UnitWriter) -> None ! IxError
 @calls [concordia-interchange.UnitWriter.unit, concordia-command.check_document_path]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 223
+@source_line 224
 
 ---
 
@@ -785,7 +810,7 @@
 @sig (mut self, entries: impl IntoIterator[Item=ReportEntry]) -> None ! IxError
 @calls [concordia-interchange.ImportReport.finish, concordia-interchange.ImportReport.to_ron]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 253
+@source_line 254
 
 ---
 
@@ -794,7 +819,7 @@
 @sig (mut self, report: LicenseReport, table: Implications) -> None ! IxError
 @calls [concordia-interchange/license.LicenseReport.to_ron, concordia-interchange/license.to_markdown]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 282
+@source_line 283
 
 ---
 
@@ -808,7 +833,7 @@
   origin: str? — What it was made from (an interchange id or a source file), naming it in reports
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 133
+@source_line 134
 
 ---
 
@@ -822,7 +847,7 @@
   | Bytes(bytes) — Bytes lowering generated (terrain chunk meshes and mix maps; since 1.5).
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 146
+@source_line 147
 
 ---
 
@@ -834,7 +859,7 @@
   settings: Value? — Importer settings over the importer's defaults (none: the defaults)
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 159
+@source_line 160
 
 ---
 
@@ -846,7 +871,7 @@
   outcome: CoverageOutcome — Mapped, or reported
 @implements [Debug, Clone, PartialEq, Eq, PartialOrd, Ord]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 168
+@source_line 169
 
 ---
 
@@ -858,7 +883,7 @@
   | Reported — Has a report entry (and provenance, if dropped)
 @implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 177
+@source_line 178
 
 ---
 
@@ -875,7 +900,7 @@
 @methods forget_missing
 @implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 187
+@source_line 188
 
 ---
 
@@ -883,7 +908,7 @@
 @purpose Recounts scene, prefab, material and copied-asset files from what is still planned (entities are not recounted)
 @sig (mut self, files: [PlannedFile]) -> None
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 205
+@source_line 206
 
 ---
 
@@ -905,7 +930,7 @@
 @fields
   by_skeleton: dict[str, (str, IxAnimatorRef)] — Skeleton id → the driving animator and its node
   followed: set[str] — Skeletons some skinned mesh with a skin follows
-@methods of, player, animator, problem
+@methods of, player, animator, problem, skeleton_problem
 @source_file crates/concordia-interchange/src/lower/skins.rs
 @source_line 21
 
@@ -923,7 +948,7 @@
 @fn Drivers.player
 @purpose The player the animator driving `skeleton` puts on a skinned entity, if any
 @sig (self, skeleton: str?, anim: AnimRefs) -> Named?
-@calls [concordia-interchange.IxId.as_str, named, concordia-anim.AnimGraphPlayer.new, concordia-anim.AnimPlayer.new]
+@calls [player_of]
 @source_file crates/concordia-interchange/src/lower/skins.rs
 @source_line 65
 
@@ -932,18 +957,27 @@
 @fn Drivers.animator
 @purpose The animator on node `node`: placed on the skinned entities, or reported
 @sig (self, node: str, a: IxAnimatorRef, anim: AnimRefs, at: SourceRef) -> Lowered
-@calls [Drivers.problem, not_mapped, entry]
+@calls [Drivers.problem, player_of, not_mapped, entry]
 @source_file crates/concordia-interchange/src/lower/skins.rs
-@source_line 82
+@source_line 73
 
 ---
 
 @fn Drivers.problem
 @purpose Why the animator on `node` plays nothing, if it doesn't
 @sig (self, node: str, a: IxAnimatorRef, anim: AnimRefs) -> (Severity, str)?
-@calls [concordia-interchange.IxId.as_str, rank]
+@calls [concordia-interchange.IxId.as_str, Drivers.skeleton_problem, skins::keys_properties, playback_problem]
 @source_file crates/concordia-interchange/src/lower/skins.rs
-@source_line 102
+@source_line 96
+
+---
+
+@fn Drivers.skeleton_problem
+@purpose Why the animator `a` on `node` doesn't drive `skeleton`, if it doesn't: another drives it, or no skinned mesh follows it
+@sig (self, node: str, a: IxAnimatorRef, skeleton: str) -> (Severity, str)?
+@calls [rank]
+@source_file crates/concordia-interchange/src/lower/skins.rs
+@source_line 118
 
 ---
 
@@ -954,7 +988,7 @@
   skin: IxMeshRef? — The skin sub-asset
   skeleton: str? — The skeleton it follows
 @source_file crates/concordia-interchange/src/lower/skins.rs
-@source_line 166
+@source_line 204
 
 ---
 
@@ -1059,36 +1093,45 @@
 @fn lower_anim
 @purpose The files for the document's clips, graphs and rigs, and what players can name
 @sig (doc: IxDocument, assets: Assets, ctx: Ctx) -> ([PlannedFile], AnimRefs)
-@calls [clips, graphs, rigs, concordia-interchange.IxId.as_str]
+@calls [clips, graphs, rigs, concordia-interchange.IxId.as_str, anim::keys_properties]
 @source_file crates/concordia-interchange/src/lower/anim.rs
-@source_line 43
+@source_line 47
+
+---
+
+@fn anim::keys_properties
+@purpose The ids of sampled clips with property tracks, and of graphs naming one
+@sig (doc: IxDocument) -> set[str]
+@calls [concordia-interchange.IxId.as_str]
+@source_file crates/concordia-interchange/src/lower/anim.rs
+@source_line 80
 
 ---
 
 @fn clips
 @purpose Each clip's engine reference, by interchange id; sampled clips are written
 @sig (doc: IxDocument, assets: Assets, ctx: Ctx, files: [PlannedFile]) -> dict[str, AssetRef]
-@calls [stems, source, model_clip, clip_file, report, Ctx.cover]
+@calls [stems, source, model_clip, clip_file, anim::report, Ctx.cover]
 @source_file crates/concordia-interchange/src/lower/anim.rs
-@source_line 68
+@source_line 98
 
 ---
 
 @fn model_clip
 @purpose A model's clip by sub-path (the model is copied as an asset)
 @sig (a: IxAnimation, model: IxMeshRef, assets: Assets, at: SourceRef, ctx: Ctx) -> AssetRef?
-@calls [Assets.plain, concordia-interchange.IxId.as_str, report]
+@calls [Assets.plain, concordia-interchange.IxId.as_str, anim::report]
 @source_file crates/concordia-interchange/src/lower/anim.rs
-@source_line 108
+@source_line 138
 
 ---
 
 @fn clip_file
 @purpose A sampled clip written as `<dest>/anim/<stem>.clip.ron` (sub-asset `clip/<stem>`)
 @sig (a: IxAnimation, sampled: IxSampledClip, stem: str, at: SourceRef, ctx: Ctx, files: [PlannedFile]) -> AssetRef?
-@calls [concordia-anim.Clip.new, concordia-anim.write_clip, report, concordia-anim/clip_text.describe, same_clip, written, concordia-interchange.IxId.as_str]
+@calls [property_tracks, concordia-anim.Clip.new, concordia-anim.write_clip, anim::report, concordia-anim/clip_text.describe, same_clip, written, concordia-interchange.IxId.as_str]
 @source_file crates/concordia-interchange/src/lower/anim.rs
-@source_line 135
+@source_line 165
 
 ---
 
@@ -1096,16 +1139,16 @@
 @purpose The clip already written with `text` (M21 21.5b: equal clips, as scenes sharing a rig have, share one file; a second...
 @sig (text: str, files: [PlannedFile]) -> AssetRef?
 @source_file crates/concordia-interchange/src/lower/anim.rs
-@source_line 191
+@source_line 222
 
 ---
 
 @fn graphs
 @purpose Writes each graph; the written ones' assets, by interchange id
 @sig (doc: IxDocument, clips: dict[str, AssetRef], ctx: Ctx, files: [PlannedFile]) -> dict[str, AssetRef]
-@calls [stems, source, resolved, concordia-assets.write_animgraph, written, report, Ctx.cover]
+@calls [stems, source, resolved, concordia-assets.write_animgraph, written, anim::report, Ctx.cover]
 @source_file crates/concordia-interchange/src/lower/anim.rs
-@source_line 203
+@source_line 234
 
 ---
 
@@ -1113,15 +1156,15 @@
 @purpose `g`'s graph with every `builtin:animation/<n>` reference replaced by the clip's asset
 @sig (g: IxAnimGraph, clips: dict[str, AssetRef]) -> AnimGraph ! str
 @source_file crates/concordia-interchange/src/lower/anim.rs
-@source_line 246
+@source_line 277
 
 ---
 
 @fn rigs
 @sig (doc: IxDocument, assets: Assets, ctx: Ctx, files: [PlannedFile]) -> None
-@calls [stems, source, rig_text, written, report, Ctx.cover]
+@calls [stems, source, rig_text, written, anim::report, Ctx.cover]
 @source_file crates/concordia-interchange/src/lower/anim.rs
-@source_line 283
+@source_line 314
 
 ---
 
@@ -1130,16 +1173,16 @@
 @sig (r: IxRig, assets: Assets, ctx: Ctx) -> str ! str
 @calls [Assets.plain, concordia-interchange.IxId.as_str, concordia-rig.write_rig]
 @source_file crates/concordia-interchange/src/lower/anim.rs
-@source_line 310
+@source_line 341
 
 ---
 
 @fn written
 @purpose Plans `<dest>/anim/<file>` as the asset of interchange item `item`; its id, or none if the id can't be made (reported)
 @sig (ctx: Ctx, item: str, file: str, text: str, files: [PlannedFile]) -> AssetId?
-@calls [Ctx.id, report, source]
+@calls [Ctx.id, anim::report, source]
 @source_file crates/concordia-interchange/src/lower/anim.rs
-@source_line 332
+@source_line 363
 
 ---
 
@@ -1148,15 +1191,81 @@
 @sig (names: impl IntoIterator[Item=str]) -> [str]
 @calls [unique_slugs]
 @source_file crates/concordia-interchange/src/lower/anim.rs
-@source_line 363
+@source_line 394
 
 ---
 
-@fn report
+@fn anim::report
 @sig (ctx: Ctx, severity: Severity, at: SourceRef, feature: str, message: str) -> None
 @calls [Ctx.report, entry]
 @source_file crates/concordia-interchange/src/lower/anim.rs
-@source_line 370
+@source_line 401
+
+---
+
+@fn property_tracks
+@purpose The engine's property tracks for `tracks`; the ones that don't lower are reported at `at`
+@sig (tracks: [IxPropertyTrack], clip: str, at: SourceRef, ctx: Ctx) -> [PropertyTrack]
+@calls [lowered, anim_props::report]
+@source_file crates/concordia-interchange/src/lower/anim_props.rs
+@source_line 22
+
+---
+
+@fn anim_props::report
+@sig (ctx: Ctx, severity: Severity, at: SourceRef, message: str) -> None
+@calls [Ctx.report, entry]
+@source_file crates/concordia-interchange/src/lower/anim_props.rs
+@source_line 53
+
+---
+
+@fn lowered
+@purpose One track as the engine's, with an approximation to report, or why it can't lower
+@sig (t: IxPropertyTrack) -> (PropertyTrack, str?) ! str
+@calls [field, anim_props::key, concordia-assets.PropertyTrack.check]
+@source_file crates/concordia-interchange/src/lower/anim_props.rs
+@source_line 74
+
+---
+
+@fn anim_props::key
+@sig (k: IxPropertyKey, f: Field) -> PropertyKey ! str
+@source_file crates/concordia-interchange/src/lower/anim_props.rs
+@source_line 100
+
+---
+
+@fn field
+@purpose The engine field `property` (or its `element`) lands in
+@sig (property: IxAnimProperty, element: u8?) -> Field ! str
+@calls [light_field, light_intensity]
+@source_file crates/concordia-interchange/src/lower/anim_props.rs
+@source_line 122
+
+---
+
+@fn axis
+@sig (element: u8) -> EulerAxis ! str
+@source_file crates/concordia-interchange/src/lower/anim_props.rs
+@source_line 170
+
+---
+
+@fn light_field
+@purpose A light's component, intensity field and the unit it wants
+@sig (light: IxLightType) -> (str, str, Want)
+@source_file crates/concordia-interchange/src/lower/anim_props.rs
+@source_line 180
+
+---
+
+@fn light_intensity
+@purpose A light's intensity field, scaled to its unit as a static light's is
+@sig (light: IxLightType, unit: IxLightUnit) -> Field ! str
+@calls [light_field, unit_scale]
+@source_file crates/concordia-interchange/src/lower/anim_props.rs
+@source_line 201
 
 ---
 
@@ -1618,7 +1727,7 @@
 
 @fn binding
 @sig (action: str, b: IxInputBinding, dead_zone: f32, ctx: Ctx) -> Binding?
-@calls [Ctx.report, entry, source, key, modifier, mouse, gamepad_button, gamepad_axis, axis_side]
+@calls [Ctx.report, entry, source, input::key, modifier, mouse, gamepad_button, gamepad_axis, axis_side]
 @source_file crates/concordia-interchange/src/lower/input.rs
 @source_line 119
 
@@ -1662,7 +1771,7 @@
 
 ---
 
-@fn key
+@fn input::key
 @purpose A UI Events `code` name as an engine key
 @sig (code: str) -> KeyCode?
 @calls [letters]
@@ -1766,12 +1875,21 @@
 
 ---
 
+@fn unit_scale
+@purpose Engine units per unit of `unit`, for a light wanting `want` (`None`: no conversion; a pipeline's unitless scale...
+@sig (unit: IxLightUnit, want: Want) -> f64?
+@calls [concordia-render-types.lumens]
+@source_file crates/concordia-interchange/src/lower/light.rs
+@source_line 123
+
+---
+
 @fn intensity
 @purpose The intensity in the unit the engine light wants
 @sig (l: IxLight, want: Want, at: SourceRef, ctx: Ctx) -> f64
-@calls [concordia-interchange.ReportEntry.new, concordia-interchange.ReportEntry.with_fallback, concordia-render-types.lumens, Ctx.report, concordia-render-types.DirectionalLight.default, concordia-render-types.PointLight.default]
+@calls [concordia-interchange.ReportEntry.new, concordia-interchange.ReportEntry.with_fallback, unit_scale, Want.name, Ctx.report, concordia-render-types.lumens, concordia-render-types.DirectionalLight.default, concordia-render-types.PointLight.default]
 @source_file crates/concordia-interchange/src/lower/light.rs
-@source_line 110
+@source_line 134
 
 ---
 
@@ -1780,7 +1898,7 @@
 @sig (c: IxCamera, at: SourceRef, ctx: Ctx) -> Camera
 @calls [Ctx.clamp, concordia-render-types.Camera.default]
 @source_file crates/concordia-interchange/src/lower/light.rs
-@source_line 154
+@source_line 175
 
 ---
 
@@ -1977,7 +2095,7 @@
 @sig (doc: IxDocument, opts: LowerOptions) -> ImportPlan ! IxError
 @calls [concordia-interchange.normalize, lower_document]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 306
+@source_line 307
 
 ---
 
@@ -2118,11 +2236,37 @@
 
 ---
 
+@fn playback_problem
+@purpose Why the animator `a` plays nothing, if it doesn't: its graph or clip didn't lower, or it names neither
+@sig (a: IxAnimatorRef, anim: AnimRefs) -> (Severity, str)?
+@calls [concordia-interchange.IxId.as_str]
+@source_file crates/concordia-interchange/src/lower/skins.rs
+@source_line 152
+
+---
+
+@fn player_of
+@purpose The engine player of `a`: a graph player for its controller, else a clip player for its clip
+@sig (a: IxAnimatorRef, anim: AnimRefs) -> Named?
+@calls [concordia-interchange.IxId.as_str, named, concordia-anim.AnimGraphPlayer.new, concordia-anim.AnimPlayer.new]
+@source_file crates/concordia-interchange/src/lower/skins.rs
+@source_line 173
+
+---
+
+@fn skins::keys_properties
+@purpose Whether what `a` plays keys node properties
+@sig (a: IxAnimatorRef, anim: AnimRefs) -> bool
+@source_file crates/concordia-interchange/src/lower/skins.rs
+@source_line 189
+
+---
+
 @fn rank
 @purpose A controller drives before a clip
 @sig (a: IxAnimatorRef) -> u8
 @source_file crates/concordia-interchange/src/lower/skins.rs
-@source_line 157
+@source_line 195
 
 ---
 
@@ -2131,7 +2275,7 @@
 @sig (of: SkinOf, drivers: Drivers, anim: AnimRefs, assets: Assets, ctx: Ctx) -> [Named] ! str
 @calls [Assets.plain, named, Drivers.player]
 @source_file crates/concordia-interchange/src/lower/skins.rs
-@source_line 174
+@source_line 212
 
 ---
 

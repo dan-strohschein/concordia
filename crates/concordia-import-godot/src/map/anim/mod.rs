@@ -8,6 +8,7 @@ mod curve;
 mod expression;
 mod graph;
 mod player;
+mod property;
 mod rig;
 pub(crate) mod skeleton;
 mod track;

@@ -127,6 +127,7 @@ fn held_clip(name: &str, duration: f32, bones: &[(&str, Transform)], event: &str
                 name: event.to_owned(),
             })
             .collect(),
+        properties: Vec::new(),
     }
 }
 
@@ -143,6 +144,7 @@ fn reset_clip() -> ClipData {
             1.0,
         )],
         events: Vec::new(),
+        properties: Vec::new(),
     }
 }
 

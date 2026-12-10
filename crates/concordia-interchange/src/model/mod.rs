@@ -21,9 +21,10 @@ pub mod ui;
 
 pub use anim::{
     ANIMATION_REF_KIND, IxAnimCondition, IxAnimController, IxAnimGraph, IxAnimLayer,
-    IxAnimParameter, IxAnimParameterKind, IxAnimState, IxAnimTransition, IxAnimation,
-    IxAnimatorRef, IxBlendChild, IxBoneRest, IxBoneSamples, IxCompare, IxMotion, IxRig,
-    IxSampledClip, IxSkeleton, IxSkinBind,
+    IxAnimParameter, IxAnimParameterKind, IxAnimProperty, IxAnimState, IxAnimTransition,
+    IxAnimation, IxAnimatorRef, IxBlendChild, IxBoneRest, IxBoneSamples, IxCompare, IxLightType,
+    IxMotion, IxPropertyKey, IxPropertyTrack, IxPropertyValue, IxRig, IxSampledClip, IxSkeleton,
+    IxSkinBind, IxTrackInterpolation,
 };
 pub use audio::IxAudioBus;
 pub use coords::{Axis, Handedness, IxCoordSys, IxTrs};

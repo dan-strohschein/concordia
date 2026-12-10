@@ -1,8 +1,8 @@
 //! Concordia animation (M2 phase 2.4, ADR-0074): skeletons from imported skins, a hashed `Pose` per
 //! character, clips bound by bone name and sampled per the glTF 2.0 specification, and players
 //! advanced at Terra's fixed step in `FrameEnd`, blend graphs and state machines (2.4.3), and
-//! `.clip.ron` text clips over shared keyed curves (M12 12.10a), and the keyframe methods and
-//! edit-world previews (M12 12.10b).
+//! `.clip.ron` text clips over shared keyed curves (M12 12.10a), the keyframe methods and
+//! edit-world previews (M12 12.10b), and property tracks on reflected fields (M21 21.20).
 
 mod attach;
 mod clip;
@@ -29,6 +29,7 @@ mod posing;
 mod presented;
 mod preview;
 mod processors;
+mod property;
 mod reads;
 mod rig_view;
 mod sampling;
@@ -69,7 +70,7 @@ pub use key_methods::{
     KeyDeleteResult, KeyGetParams, KeyGetResult, KeySample, KeySetParams, KeySetResult, KeySpec,
     read_clip_file, set_keys,
 };
-pub use library::{AnimLibrary, LoadReport, load_skeleton};
+pub use library::{AnimLibrary, LoadReport, load_skeleton, unskinned};
 pub use methods::{
     AnimInspect, BoneReport, ClipReport, EventReport, ExpressionReport, GraphReport, InspectParams,
     InspectResult, NodeReport, ParameterReport, bone_reports, graph_report,
@@ -86,6 +87,10 @@ pub use posing::{
 pub use presented::{PresentedPose, register_presentation};
 pub use preview::{AnimPreview, ClipRig, PreviewParams, PreviewResult, Previews, clip_pose};
 pub use processors::{CHUNK, POSE, SAMPLE, add_processors, insert_rest_poses};
+pub use property::{
+    BoundProperty, FieldCodecs, PROPERTIES, PropertySample, PropertyTarget, PropertyWriteError,
+    add_property_writer, track_key, write_sample,
+};
 pub use reads::{
     AnimClipGet, AnimClips, AnimCurveSample, AnimSkeleton, BonePart, BoneRow, BoneSamples,
     ClipGetParams, ClipGetResult, ClipKind, ClipRow, ClipsParams, ClipsResult, CurveSampleParams,

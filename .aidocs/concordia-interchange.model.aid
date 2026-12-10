@@ -14,7 +14,7 @@
 @type str
 @value "animation"
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 103
+@source_line 202
 
 ---
 
@@ -38,7 +38,7 @@
   rests: [IxBoneRest] — Each bone's parent and rest, in `bones` order (empty: not given; since 1.12).
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 17
+@source_line 18
 
 ---
 
@@ -50,7 +50,7 @@
   transform: IxTrs — The rest transform
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 36
+@source_line 37
 
 ---
 
@@ -62,7 +62,7 @@
   inverse_bind: [f64; 16]? — Mesh space → bone space at bind time, column-major (none: the bone's rest, inverted)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 47
+@source_line 48
 
 ---
 
@@ -78,7 +78,7 @@
   sampled: IxSampledClip? — Sampled bone tracks of a clip that lives outside a model, written as `.clip.ron` (since 1.4).
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 58
+@source_line 59
 
 ---
 
@@ -89,9 +89,95 @@
   rate: u32 — Samples per second (≥ 1)
   frames: u32 — Length in frames (`frames / rate` seconds)
   bones: dict[str, IxBoneSamples] — Tracks by bone name
+  properties: [IxPropertyTrack] — Keyed properties of nodes under the animator's root (since 1.17).
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 80
+@source_line 81
+
+---
+
+@type IxPropertyTrack
+@kind struct
+@purpose Keys on one property of a node, by time (since 1.17).
+@fields
+  node: str — The node, by names from the animator's root node (`/`-separated, `..` up; empty: the root)
+  property: IxAnimProperty — What it keys
+  element: u8? — The one element of a vector property it keys (0 is x), if not all of them
+  interpolation: IxTrackInterpolation — How values between keys are found
+  angle: bool — The numbers are angles interpolated the short way round
+  keys: [IxPropertyKey] — Keys at strictly increasing times (they may lie outside the clip, to shape a loop)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/anim.rs
+@source_line 97
+
+---
+
+@type IxAnimProperty
+@kind enum
+@purpose A node property a track keys, in interchange units
+@variants
+  | Translation — The local position (metres; 3 numbers)
+  | Rotation — The local rotation (a quaternion `x, y, z, w`)
+  | Scale — The local scale (3 numbers)
+  | EulerRotation(EulerOrder) — The local rotation as Euler angles in degrees (3 numbers) applied in `order`
+  | Visible — Whether the node and its subtree are drawn (bool)
+  | LightIntensity(light: IxLightType, unit: IxLightUnit) — A light's intensity in `unit` (1 number)
+  | LightColor(light: IxLightType) — A light's linear colour (3 numbers)
+  | Emitting — Whether a particle system emits (bool)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/anim.rs
+@source_line 118
+
+---
+
+@type IxLightType
+@kind enum
+@purpose A light's type, for a track on one of its properties
+@variants
+  | Directional — A sun
+  | Point — A point light
+  | Spot — A spot light
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/anim.rs
+@source_line 147
+
+---
+
+@type IxTrackInterpolation
+@kind enum
+@purpose How a property track's values between keys are found
+@variants
+  | Nearest — Hold each key's value until the next
+  | Linear — Straight lines (slerp for quaternions)
+  | Cubic — Cubic Hermite with each key's `tangents`
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/anim.rs
+@source_line 158
+
+---
+
+@type IxPropertyKey
+@kind struct
+@purpose One key of a property track
+@fields
+  time: f64 — Seconds from the clip's start
+  value: IxPropertyValue — The value
+  tangents: [f64] — Each number's slope at the key, per second (cubic tracks; empty: smooth automatic)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/anim.rs
+@source_line 170
+
+---
+
+@type IxPropertyValue
+@kind enum
+@purpose A property key's value
+@variants
+  | Numbers([f64]) — Numbers (a scalar is one)
+  | Bool(bool) — A bool
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/anim.rs
+@source_line 182
 
 ---
 
@@ -104,7 +190,7 @@
   scale: [[f64; 3]] — Scales, one per frame
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 93
+@source_line 192
 
 ---
 
@@ -118,7 +204,7 @@
   animations: [IxId] — The clips its references name, by index
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 109
+@source_line 208
 
 ---
 
@@ -132,7 +218,7 @@
   rig: Rig — The rig
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 124
+@source_line 223
 
 ---
 
@@ -147,7 +233,7 @@
 @methods new
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 138
+@source_line 237
 
 ---
 
@@ -156,7 +242,7 @@
 @sig (controller: IxId?, skeleton: IxId?) -> IxAnimatorRef
 @calls [anim::one]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 163
+@source_line 262
 
 ---
 
@@ -170,7 +256,7 @@
   layers: [IxAnimLayer] — Layers, each with its machine
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 176
+@source_line 275
 
 ---
 
@@ -183,7 +269,7 @@
   default: f64 — Default value (booleans and triggers: 0 or 1)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 192
+@source_line 291
 
 ---
 
@@ -197,7 +283,7 @@
   | Trigger — A trigger reset after use
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 204
+@source_line 303
 
 ---
 
@@ -212,7 +298,7 @@
   default_state: IxId? — The state it starts in
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 218
+@source_line 317
 
 ---
 
@@ -225,7 +311,7 @@
   motion: IxMotion — What it plays
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 238
+@source_line 337
 
 ---
 
@@ -239,7 +325,7 @@
   | Blend2d(parameter_x: str, parameter_y: str, children: [IxBlendChild]) — Clips blended over two parameters
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 249
+@source_line 348
 
 ---
 
@@ -251,7 +337,7 @@
   position: [f64; 2] — Where it sits
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 278
+@source_line 377
 
 ---
 
@@ -266,7 +352,7 @@
   duration_s: f64 — Cross-fade seconds
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 288
+@source_line 387
 
 ---
 
@@ -279,7 +365,7 @@
   threshold: f64 — The value compared against
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 308
+@source_line 407
 
 ---
 
@@ -295,7 +381,7 @@
   | IfNot — False
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 320
+@source_line 419
 
 ---
 
@@ -1983,14 +2069,14 @@
 @fn anim::one
 @sig () -> f64
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 153
+@source_line 252
 
 ---
 
 @fn is_one
 @sig (v: f64) -> bool
 @source_file crates/concordia-interchange/src/model/anim.rs
-@source_line 157
+@source_line 256
 
 ---
 

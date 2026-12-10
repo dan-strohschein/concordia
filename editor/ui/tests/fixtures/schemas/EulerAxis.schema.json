@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "One of three axes (an Euler angle's).",
+  "oneOf": [
+    {
+      "const": "X",
+      "description": "About x."
+    },
+    {
+      "const": "Y",
+      "description": "About y."
+    },
+    {
+      "const": "Z",
+      "description": "About z."
+    }
+  ],
+  "title": "EulerAxis",
+  "x-concordia-type": "EulerAxis"
+}

@@ -311,6 +311,7 @@ fn poses_interpolate_bone_by_bone() {
     assert_eq!(a.lerp(&b, 1.0).unwrap(), b);
     let short = Pose {
         bones: a.bones[..2].to_vec(),
+        properties: Vec::new(),
     };
     assert!(a.lerp(&short, 0.5).is_err());
 }

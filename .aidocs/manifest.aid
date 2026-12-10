@@ -35,6 +35,12 @@
 
 ---
 
+@package concordia-anim.property
+@aid_file concordia-anim.property.aid
+@layer skeleton
+
+---
+
 @package concordia-api
 @aid_file concordia-api.aid
 @layer l2

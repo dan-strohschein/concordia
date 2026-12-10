@@ -100,10 +100,34 @@ pub(crate) fn light(l: &IxLight, at: &SourceRef, ctx: &mut Ctx<'_>) -> EngineLig
     }
 }
 
+/// The unit an engine light's intensity is in.
 #[derive(Clone, Copy)]
-enum Want {
+pub(crate) enum Want {
+    /// Directional lights.
     Lux,
+    /// Point and spot lights.
     Lumens,
+}
+
+impl Want {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Lux => "lux",
+            Self::Lumens => "lumens",
+        }
+    }
+}
+
+/// Engine units per unit of `unit`, for a light wanting `want` (`None`: no conversion; a
+/// pipeline's unitless scale converts at [`UNITLESS_LUX`] or [`UNITLESS_LUMENS`]).
+pub(crate) fn unit_scale(unit: &IxLightUnit, want: Want) -> Option<f64> {
+    match (unit, want) {
+        (IxLightUnit::Lux, Want::Lux) | (IxLightUnit::Lumen, Want::Lumens) => Some(1.0),
+        (IxLightUnit::Candela, Want::Lumens) => Some(f64::from(lumens(1.0))),
+        (IxLightUnit::Unitless { .. }, Want::Lux) => Some(UNITLESS_LUX),
+        (IxLightUnit::Unitless { .. }, Want::Lumens) => Some(UNITLESS_LUMENS),
+        _ => None,
+    }
 }
 
 /// The intensity in the unit the engine light wants.
@@ -119,14 +143,9 @@ fn intensity(l: &IxLight, want: Want, at: &SourceRef, ctx: &mut Ctx<'_>) -> f64 
         )
         .with_fallback(fallback)
     };
-    match (&l.intensity.unit, want) {
-        (IxLightUnit::Lux, Want::Lux) | (IxLightUnit::Lumen, Want::Lumens) => v,
-        (IxLightUnit::Candela, Want::Lumens) => f64::from(lumens(v as f32)),
-        (IxLightUnit::Unitless { source_pipeline }, want) => {
-            let (scale, unit) = match want {
-                Want::Lux => (UNITLESS_LUX, "lux"),
-                Want::Lumens => (UNITLESS_LUMENS, "lumens"),
-            };
+    match (&l.intensity.unit, unit_scale(&l.intensity.unit, want)) {
+        (IxLightUnit::Unitless { source_pipeline }, Some(scale)) => {
+            let unit = want.name();
             ctx.report(approximated(
                 format!(
                     "unitless intensity {v} from {source_pipeline} converted at {scale} {unit} \
@@ -136,7 +155,9 @@ fn intensity(l: &IxLight, want: Want, at: &SourceRef, ctx: &mut Ctx<'_>) -> f64 
             ));
             v * scale
         }
-        (unit, want) => {
+        (IxLightUnit::Candela, Some(_)) => f64::from(lumens(v as f32)),
+        (_, Some(scale)) => v * scale,
+        (unit, None) => {
             let (default, name) = match want {
                 Want::Lux => (DirectionalLight::default().illuminance_lux, "lux"),
                 Want::Lumens => (PointLight::default().intensity_lumens, "lumens"),

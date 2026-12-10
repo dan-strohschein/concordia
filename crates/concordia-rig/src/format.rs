@@ -238,22 +238,7 @@ pub enum PoseSpace {
     World,
 }
 
-/// The order Euler angles apply in (the first letter first).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
-pub enum EulerOrder {
-    /// X, then Y, then Z.
-    Xyz,
-    /// X, then Z, then Y.
-    Xzy,
-    /// Y, then X, then Z.
-    Yxz,
-    /// Y, then Z, then X.
-    Yzx,
-    /// Z, then X, then Y.
-    Zxy,
-    /// Z, then Y, then X.
-    Zyx,
-}
+pub use concordia_assets::EulerOrder;
 
 /// One rig unit; its descriptor (`unit::builtin`) gives each field's type, its outputs, and
 /// whether it is pure (pulled on use) or mutating (listed in events).

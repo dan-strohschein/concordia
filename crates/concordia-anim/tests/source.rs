@@ -32,6 +32,7 @@ impl PoseSource for Fixed {
             skeleton: Arc::new(Skeleton::new(Vec::new()).unwrap()),
             pose: Pose {
                 bones: vec![Default::default(); bones],
+                properties: Vec::new(),
             },
         })
     }

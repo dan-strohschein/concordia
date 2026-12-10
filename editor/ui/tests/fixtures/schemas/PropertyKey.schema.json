@@ -1,0 +1,119 @@
+{
+  "$defs": {
+    "Tangent": {
+      "description": "A key's slopes into and out of it (value units per domain unit).",
+      "oneOf": [
+        {
+          "const": "Auto",
+          "description": "Smooth, clamped so the curve never overshoots its keys; flat at the ends and at extrema."
+        },
+        {
+          "const": "Flat",
+          "description": "Zero slope on both sides."
+        },
+        {
+          "additionalProperties": false,
+          "description": "Explicit slopes: (in, out).",
+          "properties": {
+            "User": {
+              "items": false,
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            }
+          },
+          "required": [
+            "User"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "Tangent",
+      "x-concordia-type": "Tangent"
+    },
+    "TrackValue": {
+      "description": "A key's value.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "One or more numbers (a scalar is one).",
+          "properties": {
+            "Numbers": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "Numbers"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A bool; on a whole component (`field` empty), whether the entity has it.",
+          "properties": {
+            "Bool": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "Bool"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Text, or an enum variant's name.",
+          "properties": {
+            "Text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "Text"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "TrackValue",
+      "x-concordia-type": "TrackValue"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One key of a property track.",
+  "properties": {
+    "tangents": {
+      "description": "Each number's tangents (cubic tracks; empty: all `Auto`), in value units per second.",
+      "items": {
+        "$ref": "#/$defs/Tangent"
+      },
+      "type": "array"
+    },
+    "time": {
+      "description": "Seconds from the clip's start (keys may lie outside it, to shape a loop's wrap).",
+      "type": "number"
+    },
+    "value": {
+      "$ref": "#/$defs/TrackValue",
+      "description": "The value."
+    }
+  },
+  "required": [
+    "time",
+    "value"
+  ],
+  "title": "PropertyKey",
+  "type": "object",
+  "x-concordia-type": "PropertyKey"
+}

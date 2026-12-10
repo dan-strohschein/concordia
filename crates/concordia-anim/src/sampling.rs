@@ -20,7 +20,7 @@ pub fn frame_time(frame: u32, rate: u32) -> f32 {
 }
 
 /// `data` (an imported skeleton clip) sampled at every frame at `rate` as a looping clip of bone
-/// tracks, with its events at their nearest frames.
+/// tracks, with its events at their nearest frames and its property tracks as they are.
 pub fn sampled_clip(
     skeleton: &Skeleton,
     data: &ClipData,
@@ -47,6 +47,7 @@ pub fn sampled_clip(
     Ok(Clip {
         bones: bone_tracks(skeleton, &poses),
         events,
+        properties: data.properties.clone(),
         ..Clip::new(rate, frames)
     })
 }

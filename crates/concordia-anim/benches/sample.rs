@@ -72,6 +72,7 @@ fn clip() -> ClipData {
         frame_rate: Some(30.0),
         events: Vec::new(),
         channels,
+        properties: Vec::new(),
     }
 }
 

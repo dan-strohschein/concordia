@@ -14,6 +14,7 @@ mod clip_layers;
 mod clip_read;
 mod curve_sample;
 mod godot_meshes;
+mod godot_props;
 mod godot_shaders;
 mod godot_skins;
 mod input_guest;

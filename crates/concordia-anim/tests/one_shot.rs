@@ -62,6 +62,7 @@ fn clip(name: &str, duration: f32, x0: f32, slope: f32, event: Option<&str>) -> 
                     .collect()
             })
             .unwrap_or_default(),
+        properties: Vec::new(),
     }
 }
 

@@ -285,10 +285,10 @@
                 "autoplay": "AnimPlayer.clip on the skinned meshes of the skeleton it drives (M21 21.5)",
                 "current_animation": "AnimPlayer.clip when there is no autoplay",
                 "speed_scale": "AnimPlayer.speed",
-                "root_node": "where its bone tracks' node paths start (default `..`): the skeleton it drives",
+                "root_node": "where its tracks' node paths start (default `..`): the skeleton it drives, or the nodes its property tracks key",
             },
             status: Partial,
-            notes: "M21 21.5: the starting clip plays as an AnimPlayer on every skinned mesh following the skeleton its bone tracks name (else the only Skeleton3D under root_node), looping as the clip does. Value, method, audio and node tracks are reported (planned: property tracks, M21 21.20).",
+            notes: "M21 21.5: the starting clip plays as an AnimPlayer on every skinned mesh following the skeleton its bone tracks name (else the only Skeleton3D under root_node), looping as the clip does. M21 21.20: value tracks and position/rotation/scale tracks on non-bone nodes become the clip's property tracks (transforms, visible, light energy and color, emitting); a clip keying only node properties plays on the player's own node. Unmappable properties, audio, animation, bezier and blend-shape tracks are Dropped and method tracks NeedsAgent, each naming the track.",
         ),
         (
             godot_type: "AnimationTree",

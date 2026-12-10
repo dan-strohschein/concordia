@@ -1,0 +1,288 @@
+{
+  "$defs": {
+    "EulerAxis": {
+      "description": "One of three axes (an Euler angle's).",
+      "oneOf": [
+        {
+          "const": "X",
+          "description": "About x."
+        },
+        {
+          "const": "Y",
+          "description": "About y."
+        },
+        {
+          "const": "Z",
+          "description": "About z."
+        }
+      ],
+      "title": "EulerAxis",
+      "x-concordia-type": "EulerAxis"
+    },
+    "EulerOrder": {
+      "description": "The order Euler angles apply in (the first letter first).",
+      "oneOf": [
+        {
+          "const": "Xyz",
+          "description": "X, then Y, then Z."
+        },
+        {
+          "const": "Xzy",
+          "description": "X, then Z, then Y."
+        },
+        {
+          "const": "Yxz",
+          "description": "Y, then X, then Z."
+        },
+        {
+          "const": "Yzx",
+          "description": "Y, then Z, then X."
+        },
+        {
+          "const": "Zxy",
+          "description": "Z, then X, then Y."
+        },
+        {
+          "const": "Zyx",
+          "description": "Z, then Y, then X."
+        }
+      ],
+      "title": "EulerOrder",
+      "x-concordia-type": "EulerOrder"
+    },
+    "Interp": {
+      "description": "How a key's segment (to the next key) is interpolated.",
+      "oneOf": [
+        {
+          "const": "Constant",
+          "description": "Hold the key's value until the next key."
+        },
+        {
+          "const": "Linear",
+          "description": "A straight line to the next key."
+        },
+        {
+          "const": "Cubic",
+          "description": "A cubic Hermite spline, shaped by both keys' tangents."
+        }
+      ],
+      "title": "Interp",
+      "x-concordia-type": "Interp"
+    },
+    "PropertyKey": {
+      "additionalProperties": false,
+      "description": "One key of a property track.",
+      "properties": {
+        "tangents": {
+          "description": "Each number's tangents (cubic tracks; empty: all `Auto`), in value units per second.",
+          "items": {
+            "$ref": "#/$defs/Tangent"
+          },
+          "type": "array"
+        },
+        "time": {
+          "description": "Seconds from the clip's start (keys may lie outside it, to shape a loop's wrap).",
+          "type": "number"
+        },
+        "value": {
+          "$ref": "#/$defs/TrackValue",
+          "description": "The value."
+        }
+      },
+      "required": [
+        "time",
+        "value"
+      ],
+      "title": "PropertyKey",
+      "type": "object",
+      "x-concordia-type": "PropertyKey"
+    },
+    "Tangent": {
+      "description": "A key's slopes into and out of it (value units per domain unit).",
+      "oneOf": [
+        {
+          "const": "Auto",
+          "description": "Smooth, clamped so the curve never overshoots its keys; flat at the ends and at extrema."
+        },
+        {
+          "const": "Flat",
+          "description": "Zero slope on both sides."
+        },
+        {
+          "additionalProperties": false,
+          "description": "Explicit slopes: (in, out).",
+          "properties": {
+            "User": {
+              "items": false,
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            }
+          },
+          "required": [
+            "User"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "Tangent",
+      "x-concordia-type": "Tangent"
+    },
+    "TrackKind": {
+      "description": "What a track's values are and how they reach the field.",
+      "oneOf": [
+        {
+          "const": "Numbers",
+          "description": "Numbers, interpolated one by one and written as they are (a number or an array)."
+        },
+        {
+          "const": "Quaternion",
+          "description": "A unit quaternion `x, y, z, w`, slerped along the shortest arc."
+        },
+        {
+          "additionalProperties": false,
+          "description": "Three Euler angles in degrees, interpolated one by one and written as a quaternion.",
+          "properties": {
+            "Euler": {
+              "$ref": "#/$defs/EulerOrder"
+            }
+          },
+          "required": [
+            "Euler"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "One Euler angle in degrees; the field's quaternion keeps its other two.",
+          "properties": {
+            "EulerAngle": {
+              "items": false,
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "$ref": "#/$defs/EulerOrder"
+                },
+                {
+                  "$ref": "#/$defs/EulerAxis"
+                }
+              ],
+              "type": "array"
+            }
+          },
+          "required": [
+            "EulerAngle"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "Discrete",
+          "description": "Held values that never interpolate or blend (bools, enum variants, text)."
+        }
+      ],
+      "title": "TrackKind",
+      "x-concordia-type": "TrackKind"
+    },
+    "TrackValue": {
+      "description": "A key's value.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "One or more numbers (a scalar is one).",
+          "properties": {
+            "Numbers": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "Numbers"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A bool; on a whole component (`field` empty), whether the entity has it.",
+          "properties": {
+            "Bool": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "Bool"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Text, or an enum variant's name.",
+          "properties": {
+            "Text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "Text"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "TrackValue",
+      "x-concordia-type": "TrackValue"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Keys on one reflected field of the animated entity or an entity below it.",
+  "properties": {
+    "component": {
+      "description": "The component's name, e.g. `Transform`.",
+      "type": "string"
+    },
+    "field": {
+      "description": "JSON pointer to the field, e.g. `/translation` or `/translation/1`; empty with bool keys:\nthe component's presence.",
+      "type": "string"
+    },
+    "interp": {
+      "$ref": "#/$defs/Interp",
+      "description": "How numbers between keys are found (discrete tracks always hold)."
+    },
+    "keys": {
+      "description": "Keys at strictly increasing times.",
+      "items": {
+        "$ref": "#/$defs/PropertyKey"
+      },
+      "type": "array"
+    },
+    "kind": {
+      "$ref": "#/$defs/TrackKind",
+      "description": "What the values are."
+    },
+    "path": {
+      "description": "The entity, by `Name`s from the animated one (`/`-separated, `..` goes up; empty: itself).",
+      "type": "string"
+    },
+    "wrap": {
+      "description": "The numbers are angles in degrees, interpolated the short way round.",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "component",
+    "keys"
+  ],
+  "title": "PropertyTrack",
+  "type": "object",
+  "x-concordia-type": "PropertyTrack"
+}

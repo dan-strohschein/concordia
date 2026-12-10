@@ -376,12 +376,14 @@ anim_player = NodePath("../model/AnimationPlayer")
 }
 
 const BONE_TRACK: &str = "tracks/0/type = \"rotation_3d\"\ntracks/0/path = NodePath(\"Skeleton3D:tip\")\ntracks/0/keys = PackedFloat32Array(0, 1, 0, 0, 0, 1, 1, 1, 0, 0, 0.7071068, 0.7071068)";
+const AUDIO_TRACK: &str = "tracks/0/type = \"audio\"\ntracks/0/path = NodePath(\"Skeleton3D\")\ntracks/0/keys = {\n\"clips\": [],\n\"times\": PackedFloat32Array()\n}";
 const VALUE_TRACK: &str = "tracks/0/type = \"value\"\ntracks/0/path = NodePath(\"Skeleton3D:rotation\")\ntracks/0/keys = {\n\"times\": PackedFloat32Array(0, 1),\n\"transitions\": PackedFloat32Array(1, 1),\n\"update\": 0,\n\"values\": [Vector3(0, 0, 0), Vector3(0, 1, 0)]\n}";
 
 /// `libraries/<name> = …` (one property per library, as newer Godot writes) holds the player's
 /// clips like the `libraries` dictionary: the default and a named library both play in the
-/// tree, and the property is read (not left as an unknown). A clip the import drops (no bone
-/// tracks) is named as such by the tree.
+/// tree, and the property is read (not left as an unknown). A clip of value tracks plays as
+/// property tracks (M21 21.20); a clip the import drops (only an audio track) is named as such
+/// by the tree.
 #[test]
 fn per_library_properties_hold_the_players_clips() {
     for library in ["", "moves/"] {
@@ -405,6 +407,15 @@ fn per_library_properties_hold_the_players_clips() {
     }
     let p = Project::new();
     p.write("scenes/rig.tscn", &rig_scene("", VALUE_TRACK));
+    let doc = p.read();
+    assert!(
+        tree_entries(&doc, Severity::Blocked).is_empty(),
+        "{:#?}",
+        doc.report.entries
+    );
+    assert_no_silent_drop(&doc, &p.lower(&doc));
+    let p = Project::new();
+    p.write("scenes/rig.tscn", &rig_scene("", AUDIO_TRACK));
     assert_reported(
         &p.read(),
         Severity::Blocked,

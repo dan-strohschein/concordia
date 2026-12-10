@@ -1420,3 +1420,170 @@ fn node_paths_resolve_inside_the_scene() {
     assert_eq!(relative_path(".", "/root/Main/A"), None, "absolute");
     assert_eq!(relative_path(".", "A/B:position").as_deref(), Some("A/B"));
 }
+
+/// M21 21.20: a player over a node tree with no skeleton. Its value and transform tracks map to
+/// property tracks in interchange units, and the tracks that can't be played are reported with
+/// precise names: methods need an agent, while audio and unmappable properties are Dropped.
+/// The player is wired to its own node, and nothing is Blocked.
+const PROPS: &str = r#"[gd_scene format=3]
+
+[sub_resource type="Animation" id="swing"]
+resource_name = "swing"
+length = 1.0
+loop_mode = 1
+tracks/0/type = "value"
+tracks/0/path = NodePath("Body/Arm:rotation")
+tracks/0/interp = 2
+tracks/0/loop_wrap = false
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 0.5, 1),
+"transitions": PackedFloat32Array(1, 1, 1),
+"update": 0,
+"values": [Vector3(0, 0, 0), Vector3(0, 1.5707964, 0), Vector3(0, 0, 0)]
+}
+tracks/1/type = "position_3d"
+tracks/1/path = NodePath("Body")
+tracks/1/interp = 1
+tracks/1/keys = PackedFloat32Array(0, 1, 0, 0, 0, 1, 1, 0, 2, 0)
+tracks/2/type = "value"
+tracks/2/path = NodePath("Body/Mesh:material_override:albedo_color")
+tracks/2/interp = 1
+tracks/2/keys = {
+"times": PackedFloat32Array(0),
+"transitions": PackedFloat32Array(1),
+"update": 0,
+"values": [Color(1, 0, 0, 1)]
+}
+tracks/3/type = "method"
+tracks/3/path = NodePath(".")
+tracks/3/interp = 1
+tracks/3/keys = {
+"times": PackedFloat32Array(0.5),
+"transitions": PackedFloat32Array(1),
+"values": [{"args": [], "method": &"swing_hit"}]
+}
+tracks/4/type = "audio"
+tracks/4/path = NodePath("Body")
+tracks/4/interp = 1
+tracks/4/keys = {
+"clips": [],
+"times": PackedFloat32Array()
+}
+tracks/6/type = "value"
+tracks/6/path = NodePath("Lamp:light_energy")
+tracks/6/interp = 1
+tracks/6/keys = {
+"times": PackedFloat32Array(0, 1),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [1.0, 2.0]
+}
+tracks/5/type = "value"
+tracks/5/path = NodePath("Body:visible")
+tracks/5/interp = 1
+tracks/5/keys = {
+"times": PackedFloat32Array(0, 0.5),
+"transitions": PackedFloat32Array(1, 1),
+"update": 1,
+"values": [true, false]
+}
+
+[sub_resource type="AnimationLibrary" id="lib"]
+_data = {
+&"swing": SubResource("swing")
+}
+
+[node name="Enemy" type="Node3D"]
+
+[node name="Body" type="Node3D" parent="."]
+
+[node name="Arm" type="Node3D" parent="Body"]
+
+[node name="Mesh" type="MeshInstance3D" parent="Body"]
+
+[node name="Lamp" type="OmniLight3D" parent="."]
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="."]
+libraries = {
+&"": SubResource("lib")
+}
+autoplay = "swing"
+"#;
+
+#[test]
+fn node_tracks_become_property_tracks() {
+    use concordia_interchange::{IxAnimProperty, IxPropertyValue, IxTrackInterpolation};
+    let p = Project::new();
+    p.write("scenes/props.tscn", PROPS);
+    let doc = p.read();
+    let clip = sampled_clip(&doc, "swing");
+    assert!(clip.bones.is_empty(), "no skeleton: {:?}", clip.bones);
+    let props: Vec<(&str, &IxAnimProperty)> = clip
+        .properties
+        .iter()
+        .map(|t| (t.node.as_str(), &t.property))
+        .collect();
+    assert_eq!(props.len(), 4, "{props:?} {:?}", doc.report.entries);
+
+    // `rotation` is Euler radians in Godot's default YXZ order; it becomes degrees.
+    let arm = &clip.properties[0];
+    assert_eq!(arm.node, "Body/Arm");
+    assert!(matches!(arm.property, IxAnimProperty::EulerRotation(_)));
+    assert_eq!(arm.interpolation, IxTrackInterpolation::Cubic);
+    let IxPropertyValue::Numbers(mid) = &arm.keys[1].value else {
+        panic!("numbers")
+    };
+    close(mid[1], 90.0, "radians become degrees");
+    // Catmull-Rom slopes, zero at the end keys and at the middle key, which is symmetric.
+    for k in &arm.keys {
+        assert!(
+            k.tangents.iter().all(|m| m.abs() < 1e-3),
+            "{:?}",
+            k.tangents
+        );
+    }
+    assert_eq!(clip.properties[1].property, IxAnimProperty::Translation);
+    assert_eq!(clip.properties[2].property, IxAnimProperty::Visible);
+    assert_eq!(
+        clip.properties[2].interpolation,
+        IxTrackInterpolation::Nearest,
+        "discrete updates hold"
+    );
+    let lamp = &clip.properties[3];
+    assert!(
+        matches!(lamp.property, IxAnimProperty::LightIntensity { .. }),
+        "{lamp:?}"
+    );
+    let IxPropertyValue::Numbers(end) = &lamp.keys[1].value else {
+        panic!("numbers")
+    };
+    close(end[0], 2.0, "light energy keeps Godot's units in the IR");
+    let plan = p.lower(&doc);
+    let text = file(&plan, "swing.clip.ron");
+    assert!(
+        text.contains("PointLight") && text.contains("/intensity_lumens"),
+        "{text}"
+    );
+
+    let why = |needle: &str| {
+        doc.report
+            .entries
+            .iter()
+            .find(|e| e.message.contains(needle))
+            .unwrap_or_else(|| panic!("{needle}: {:?}", doc.report.entries))
+    };
+    assert_eq!(why("albedo_color").severity, Severity::Dropped);
+    let method = why("swing_hit");
+    assert_eq!(method.severity, Severity::NeedsAgent, "{method:?}");
+    assert_eq!(why("audio tracks").severity, Severity::Dropped);
+    assert!(
+        doc.report
+            .entries
+            .iter()
+            .all(|e| e.severity != Severity::Blocked
+                && !e.message.contains("planned: property tracks")),
+        "{:?}",
+        doc.report.entries
+    );
+    assert!(text.contains("Hidden") && text.contains("Euler("), "{text}");
+}

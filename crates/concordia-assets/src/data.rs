@@ -421,6 +421,9 @@ pub struct ClipData {
     pub channels: Vec<Channel>,
     /// Named moments (footsteps, hits), sorted by time; from the import settings (2.4.4).
     pub events: Vec<ClipEvent>,
+    /// Keys on reflected fields of the animated entity and those below it (M21 21.20).
+    #[serde(default)]
+    pub properties: Vec<crate::PropertyTrack>,
 }
 
 /// Where a clip's notifies sit in the editor's notify tracks (ADR-0421); cosmetic, playback
