@@ -13,6 +13,10 @@ export interface MethodAssetTransientListResult {
    */
   assets: TransientInfo[];
   /**
+   * What the last stopped session never released (its leak report).
+   */
+  leaked: TransientInfo[];
+  /**
    * Whether there is a play world.
    */
   playing: boolean;
