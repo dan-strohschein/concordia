@@ -2,7 +2,7 @@ use concordia_core::id::{DeterministicIdGen, EntityId, IdSource};
 use proptest::prelude::*;
 
 use super::*;
-use crate::{Column, Command, SignalColumn, Target, Value};
+use crate::{AssetCommand, Column, Command, SignalColumn, Target, Value};
 
 fn ids(n: usize) -> Vec<EntityId> {
     let mut source = DeterministicIdGen::new(5);
@@ -55,6 +55,86 @@ fn every_command() -> Vec<Command> {
         Command::Despawn(Target::Entity(id)),
         Command::Signal(Target::Pending(0), value("m.Ping", &[0; 4])),
     ]
+    .into_iter()
+    .chain(asset_commands().into_iter().map(Command::Asset))
+    .collect()
+}
+
+/// One asset command per op (M21 21.9).
+fn asset_commands() -> Vec<AssetCommand> {
+    use crate::asset::*;
+    use concordia_core::transient::{TransientId, TransientKind};
+    let id = |kind| TransientId::scripted(kind, 3, 1);
+    let mesh = MeshArrays {
+        positions: vec![[0.0, 1.5, -2.0]; 3],
+        uv0: vec![[0.25, 0.5]; 3],
+        colors: vec![[1.0, 0.0, 0.5, 1.0]; 3],
+        indices: vec![0, 1, 2],
+        ..MeshArrays::default()
+    };
+    let patch = MeshPatch {
+        first_vertex: 1,
+        normals: vec![[0.0, 1.0, 0.0]],
+        first_index: 2,
+        indices: vec![0],
+        ..MeshPatch::default()
+    };
+    let params = vec![
+        Param {
+            name: "surface.roughness".into(),
+            value: ParamValue::Scalar(0.5),
+        },
+        Param {
+            name: "surface.base_color".into(),
+            value: ParamValue::Vector(vec![1.0, 0.2, 0.1, 1.0]),
+        },
+        Param {
+            name: "surface.base_color_texture".into(),
+            value: ParamValue::Texture("builtin:texture/white".into()),
+        },
+        Param {
+            name: "alpha_mode".into(),
+            value: ParamValue::Json("\"Blend\"".into()),
+        },
+        Param {
+            name: "unlit".into(),
+            value: ParamValue::Clear,
+        },
+    ];
+    let ops = vec![
+        AssetOp::CreateMesh(mesh.clone()),
+        AssetOp::ReplaceMesh(id(TransientKind::Mesh), mesh),
+        AssetOp::PatchMesh(id(TransientKind::Mesh), patch),
+        AssetOp::CreateMaterial {
+            parent: "builtin:material/default".into(),
+            params: params.clone(),
+        },
+        AssetOp::SetParams(id(TransientKind::Material), params),
+        AssetOp::CreateTexture(TextureImage {
+            width: 1,
+            height: 1,
+            format: PixelFormat::Rgba16Float,
+            bytes: vec![7; 8],
+        }),
+        AssetOp::PatchTexture(
+            id(TransientKind::Texture),
+            TexturePatch {
+                x: 1,
+                y: 2,
+                width: 1,
+                height: 1,
+                bytes: vec![1, 2, 3, 4],
+            },
+        ),
+        AssetOp::Release(id(TransientKind::Texture)),
+    ];
+    ops.into_iter()
+        .enumerate()
+        .map(|(i, op)| AssetCommand {
+            op,
+            record: i % 2 == 0,
+        })
+        .collect()
 }
 
 fn sample_replies() -> Vec<Reply> {

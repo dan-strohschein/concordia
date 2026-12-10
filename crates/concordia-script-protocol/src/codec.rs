@@ -22,7 +22,7 @@ pub enum GuestError {
 }
 
 /// A run's reply: log lines (kept even on error), then the outcome.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Reply {
     /// Lines the guest logged, in order.
     pub logs: Vec<String>,
@@ -234,6 +234,10 @@ impl Writer {
                 self.target(t);
                 self.value(v);
             }
+            Command::Asset(a) => {
+                self.u8(6);
+                self.asset(a);
+            }
         }
     }
 }
@@ -311,6 +315,7 @@ impl<'a> Reader<'a> {
             3 => Command::Remove(self.target()?, self.string()?),
             4 => Command::Despawn(self.target()?),
             5 => Command::Signal(self.target()?, self.value()?),
+            6 => Command::Asset(self.asset()?),
             tag => return Err(invalid(format!("unknown command tag {tag}"))),
         })
     }
@@ -322,5 +327,6 @@ impl<'a> Reader<'a> {
     }
 }
 
+mod asset;
 #[cfg(test)]
 mod tests;

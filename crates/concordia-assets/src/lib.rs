@@ -103,8 +103,8 @@ pub use reference::AssetRef;
 pub use sidecar::{Provenance, Sidecar};
 pub use source::AssetSource;
 pub use transient::{
-    MaterialInstance, MeshRange, TextureRegion, TransientAssets, TransientError, TransientOp,
-    TransientRef, TransientSession,
+    MaterialInstance, MeshRange, ScriptAssetRefusal, TextureRegion, TransientAssets,
+    TransientError, TransientOp, TransientRef, TransientSession, apply_queued_script_assets,
 };
 pub use unwrap_method::{AssetUnwrap, AssetUnwrapParams, AssetUnwrapResult};
 pub use uv_layout::{

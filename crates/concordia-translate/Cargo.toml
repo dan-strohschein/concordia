@@ -31,11 +31,13 @@ tree-sitter-gdscript.workspace = true
 
 [dev-dependencies]
 concordia-anim.workspace = true
+concordia-assets.workspace = true
 concordia-audio.workspace = true
 concordia-core.workspace = true
 concordia-graph-script.workspace = true
 concordia-nav.workspace = true
 concordia-physics.workspace = true
+concordia-render-types.workspace = true
 concordia-ui.workspace = true
 glam.workspace = true
 insta.workspace = true

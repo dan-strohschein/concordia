@@ -1,0 +1,111 @@
+//! Asset commands out through the gameplay world's `assets` imports (M21 21.9), after the run
+//! recorded them; a create's returned name must be the one the SDK already gave the module.
+
+use concordia_core::transient::TransientId;
+use concordia_script_protocol::asset::{
+    AssetCommand, AssetOp, MeshArrays, MeshPatch, Param, ParamValue, PixelFormat,
+};
+
+use crate::wasm::bindings::concordia::game::assets as w;
+
+/// Sends `asset` (the run seeded `seed` has made `made` assets so far).
+pub(crate) fn send(asset: AssetCommand, seed: u64, made: &mut u32) -> Result<(), String> {
+    let record = asset.record;
+    let expected = asset.op.creates().map(|kind| {
+        let id = TransientId::scripted(kind, seed, *made);
+        *made += 1;
+        id
+    });
+    let created = match asset.op {
+        AssetOp::CreateMesh(m) => Some(w::create_mesh(&mesh(m), record)?),
+        AssetOp::ReplaceMesh(id, m) => none(w::replace_mesh(&id.to_string(), &mesh(m), record))?,
+        AssetOp::PatchMesh(id, p) => none(w::patch_mesh(&id.to_string(), &patch(p), record))?,
+        AssetOp::CreateMaterial { parent, params } => {
+            Some(w::create_material(&parent, &list(params), record)?)
+        }
+        AssetOp::SetParams(id, params) => {
+            none(w::set_params(&id.to_string(), &list(params), record))?
+        }
+        AssetOp::CreateTexture(t) => {
+            let image = w::TextureImage {
+                width: t.width,
+                height: t.height,
+                format: format(t.format),
+                bytes: t.bytes,
+            };
+            Some(w::create_texture(&image, record)?)
+        }
+        AssetOp::PatchTexture(id, t) => {
+            let patch = w::TexturePatch {
+                x: t.x,
+                y: t.y,
+                width: t.width,
+                height: t.height,
+                bytes: t.bytes,
+            };
+            none(w::patch_texture(&id.to_string(), &patch, record))?
+        }
+        AssetOp::Release(id) => none(w::release(&id.to_string(), record))?,
+    };
+    match (created, expected) {
+        (Some(got), Some(want)) if got != want.to_string() => Err(format!(
+            "the host named a created asset {got}, but the SDK named it {want}"
+        )),
+        _ => Ok(()),
+    }
+}
+
+fn none(result: Result<(), String>) -> Result<Option<String>, String> {
+    result.map(|()| None)
+}
+
+fn mesh(m: MeshArrays) -> w::MeshArrays {
+    w::MeshArrays {
+        positions: m.positions.into_flattened(),
+        normals: m.normals.into_flattened(),
+        tangents: m.tangents.into_flattened(),
+        uv0: m.uv0.into_flattened(),
+        uv1: m.uv1.into_flattened(),
+        colors: m.colors.into_flattened(),
+        indices: m.indices,
+    }
+}
+
+fn patch(p: MeshPatch) -> w::MeshPatch {
+    w::MeshPatch {
+        first_vertex: p.first_vertex,
+        positions: p.positions.into_flattened(),
+        normals: p.normals.into_flattened(),
+        tangents: p.tangents.into_flattened(),
+        uv0: p.uv0.into_flattened(),
+        uv1: p.uv1.into_flattened(),
+        colors: p.colors.into_flattened(),
+        first_index: p.first_index,
+        indices: p.indices,
+    }
+}
+
+fn list(params: Vec<Param>) -> Vec<w::Param> {
+    params
+        .into_iter()
+        .map(|p| w::Param {
+            name: p.name,
+            value: match p.value {
+                ParamValue::Scalar(v) => w::ParamValue::Scalar(v),
+                ParamValue::Vector(v) => w::ParamValue::Vector(v),
+                ParamValue::Texture(t) => w::ParamValue::Texture(t),
+                ParamValue::Json(j) => w::ParamValue::Json(j),
+                ParamValue::Clear => w::ParamValue::Clear,
+            },
+        })
+        .collect()
+}
+
+fn format(f: PixelFormat) -> w::PixelFormat {
+    match f {
+        PixelFormat::Rgba8Srgb => w::PixelFormat::Rgba8Srgb,
+        PixelFormat::Rgba8Linear => w::PixelFormat::Rgba8Linear,
+        PixelFormat::Rgba16Float => w::PixelFormat::Rgba16Float,
+        PixelFormat::R8 => w::PixelFormat::R8,
+    }
+}

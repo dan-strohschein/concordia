@@ -4,5 +4,133 @@
 @lang rust
 @version 0.0.0
 @purpose The binary run envelope for native modules (ADR-0061): a call (processor, tick context, batch) in, a reply (log...
+@depends [concordia-script-protocol]
 @aid_version 0.2
-@code_version git:843e1a68
+
+---
+
+@fn Writer.asset
+@sig (mut self, a: AssetCommand) -> None
+@calls [concordia-script-protocol.Writer.u8, Writer.mesh, Writer.id, Writer.patch, concordia-script-protocol.Writer.str, Writer.params, concordia-script-protocol.Writer.u32, format_tag, concordia-script-protocol.Writer.bytes]
+@source_file crates/concordia-script-protocol/src/codec/asset.rs
+@source_line 14
+
+---
+
+@fn Writer.id
+@sig (mut self, id: TransientId) -> None
+@calls [concordia-script-protocol.Writer.str]
+@source_file crates/concordia-script-protocol/src/codec/asset.rs
+@source_line 63
+
+---
+
+@fn Writer.floats
+@sig [const N: usize](mut self, items: [[f32; N]]) -> None
+@calls [concordia-script-protocol.Writer.len, concordia-script-protocol.Writer.u32]
+@source_file crates/concordia-script-protocol/src/codec/asset.rs
+@source_line 67
+
+---
+
+@fn Writer.indices
+@sig (mut self, items: [u32]) -> None
+@calls [concordia-script-protocol.Writer.len, concordia-script-protocol.Writer.u32]
+@source_file crates/concordia-script-protocol/src/codec/asset.rs
+@source_line 74
+
+---
+
+@fn Writer.mesh
+@sig (mut self, m: MeshArrays) -> None
+@calls [Writer.floats, Writer.indices]
+@source_file crates/concordia-script-protocol/src/codec/asset.rs
+@source_line 79
+
+---
+
+@fn Writer.patch
+@sig (mut self, p: MeshPatch) -> None
+@calls [concordia-script-protocol.Writer.u32, Writer.floats, Writer.indices]
+@source_file crates/concordia-script-protocol/src/codec/asset.rs
+@source_line 89
+
+---
+
+@fn Writer.params
+@sig (mut self, params: [Param]) -> None
+@calls [concordia-script-protocol.Writer.len, concordia-script-protocol.Writer.str, concordia-script-protocol.Writer.u8, concordia-script-protocol.Writer.u32]
+@source_file crates/concordia-script-protocol/src/codec/asset.rs
+@source_line 101
+
+---
+
+@fn Reader.asset
+@sig (mut self) -> AssetCommand ! ProtocolError
+@calls [concordia-script-protocol.Reader.u8, concordia-script-protocol.codec::invalid, Reader.mesh, Reader.id, Reader.patch, concordia-script-protocol.Reader.string, Reader.params, concordia-script-protocol.Reader.u32, Reader.format, concordia-script-protocol.Reader.bytes]
+@source_file crates/concordia-script-protocol/src/codec/asset.rs
+@source_line 139
+
+---
+
+@fn Reader.id
+@sig (mut self) -> TransientId ! ProtocolError
+@calls [concordia-script-protocol.Reader.string, concordia-script-protocol.codec::invalid]
+@source_file crates/concordia-script-protocol/src/codec/asset.rs
+@source_line 176
+
+---
+
+@fn Reader.format
+@sig (mut self) -> PixelFormat ! ProtocolError
+@calls [concordia-script-protocol.Reader.u8, concordia-script-protocol.codec::invalid]
+@source_file crates/concordia-script-protocol/src/codec/asset.rs
+@source_line 182
+
+---
+
+@fn Reader.floats
+@purpose A counted float stream; the count is checked against the bytes left
+@sig [const N: usize](mut self) -> [[f32; N]] ! ProtocolError
+@calls [concordia-script-protocol.Reader.u32, concordia-script-protocol.Reader.take, concordia-script-protocol.codec::invalid]
+@source_file crates/concordia-script-protocol/src/codec/asset.rs
+@source_line 193
+
+---
+
+@fn Reader.indices
+@sig (mut self) -> [u32] ! ProtocolError
+@calls [concordia-script-protocol.Reader.u32, concordia-script-protocol.Reader.take, concordia-script-protocol.codec::invalid]
+@source_file crates/concordia-script-protocol/src/codec/asset.rs
+@source_line 205
+
+---
+
+@fn Reader.mesh
+@sig (mut self) -> MeshArrays ! ProtocolError
+@calls [Reader.floats, Reader.indices]
+@source_file crates/concordia-script-protocol/src/codec/asset.rs
+@source_line 216
+
+---
+
+@fn Reader.patch
+@sig (mut self) -> MeshPatch ! ProtocolError
+@calls [concordia-script-protocol.Reader.u32, Reader.floats, Reader.indices]
+@source_file crates/concordia-script-protocol/src/codec/asset.rs
+@source_line 228
+
+---
+
+@fn Reader.params
+@sig (mut self) -> [Param] ! ProtocolError
+@calls [concordia-script-protocol.Reader.list, concordia-script-protocol.codec::invalid]
+@source_file crates/concordia-script-protocol/src/codec/asset.rs
+@source_line 242
+
+---
+
+@fn format_tag
+@sig (f: PixelFormat) -> u8
+@source_file crates/concordia-script-protocol/src/codec/asset.rs
+@source_line 129

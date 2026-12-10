@@ -17,6 +17,7 @@ pub use concordia_script_protocol::{
     TickContext, TraitDesc, Value,
 };
 
+mod assets;
 mod error;
 mod host;
 mod play;

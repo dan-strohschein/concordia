@@ -15,6 +15,7 @@ use wasmtime::{
 };
 use wasmtime_wasi::{WasiCtxView, WasiView};
 
+use crate::assets::RunAssets;
 use crate::bindings::{Gameplay, GameplayPre};
 use crate::wasi::RunWasi;
 use crate::{WasmConfig, convert};
@@ -198,12 +199,20 @@ impl ScriptBackend for WasmBackend {
     }
 }
 
-/// One run's store data: virtual WASI and the log.
-struct RunState {
+/// One run's store data: virtual WASI, the log and the asset commands.
+pub(crate) struct RunState {
     wasi: RunWasi,
     table: ResourceTable,
     logs: Vec<String>,
     calls_out: Arc<AtomicU64>,
+    pub(crate) assets: RunAssets,
+}
+
+impl RunState {
+    /// Counts one call out of the guest.
+    pub(crate) fn count_out(&self) {
+        self.calls_out.fetch_add(1, Ordering::Relaxed);
+    }
 }
 
 impl WasiView for RunState {
@@ -217,7 +226,7 @@ impl WasiView for RunState {
 
 impl crate::bindings::concordia::game::host::Host for RunState {
     fn log(&mut self, message: String) {
-        self.calls_out.fetch_add(1, Ordering::Relaxed);
+        self.count_out();
         self.logs.push(message);
     }
 }
@@ -247,6 +256,7 @@ impl WasmModule {
             table: ResourceTable::new(),
             logs: Vec::new(),
             calls_out: Arc::clone(&self.calls_out),
+            assets: RunAssets::new(seed),
         };
         let mut store = Store::new(&self.engine, state);
         if let Some(fuel) = self.config.fuel {
@@ -301,8 +311,9 @@ impl ScriptModule for WasmModule {
                 &convert::batch(batch),
             )
         });
+        let assets = std::mem::take(&mut store.data_mut().assets.commands);
         let result = match called {
-            Ok(Ok(output)) => convert::run_output(output).map_err(ScriptFault::Protocol),
+            Ok(Ok(output)) => convert::run_output(output, assets).map_err(ScriptFault::Protocol),
             Ok(Err(message)) => Err(ScriptFault::Returned(message)),
             Err(e) => Err(self.fault(&e)),
         };

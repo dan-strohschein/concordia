@@ -6,13 +6,13 @@ use std::num::NonZeroU64;
 use std::sync::Arc;
 
 use concordia_command::{Actor, PlayStamp};
-use concordia_core::transient::{TransientId, TransientKind};
+use concordia_core::transient::{SCRIPTED_SERIALS, TransientId, TransientKind};
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
 use super::mesh::{MeshChanges, MeshRange, checked_mesh};
 use super::texture::{TextureRegion, checked_texture};
-use super::{MaterialInstance, TransientError, TransientRef};
+use super::{MaterialInstance, TransientAsset, TransientError, TransientRef};
 use crate::data::{MeshData, TextureData};
 use crate::material::Material;
 use crate::reference::AssetRef;
@@ -337,15 +337,60 @@ impl TransientAssets {
         instance.resolve(&parent)
     }
 
+    /// Adds `content` under the next sequential serial (always below the scripted half).
     fn insert(
         &mut self,
         content: Content,
         stamp: &PlayStamp,
     ) -> Result<TransientId, TransientError> {
         let serial = self.serial.checked_add(1).and_then(NonZeroU64::new);
-        let serial = serial.ok_or(TransientError::Exhausted)?;
-        let id = TransientId::new(content.kind(), serial);
+        let serial = serial
+            .filter(|s| s.get() < SCRIPTED_SERIALS)
+            .ok_or(TransientError::Exhausted)?;
         self.serial = serial.get();
+        self.insert_at(TransientId::new(content.kind(), serial), content, stamp)
+    }
+
+    /// Adds `asset` under `id`, the name a script run gave it ([`TransientId::scripted`], M21
+    /// 21.9). Refused when `id` is live, not a scripted name, or of another kind.
+    pub fn create_named(
+        &mut self,
+        id: TransientId,
+        asset: TransientAsset,
+        parents: &mut dyn AssetSource,
+        stamp: &PlayStamp,
+    ) -> Result<TransientId, TransientError> {
+        let refuse = |reason: &str| Err(TransientError::BadName(id, reason.to_owned()));
+        if !id.is_scripted() {
+            return refuse("sequential serials are given by the registry, not named");
+        }
+        if self.entries.contains_key(&id) {
+            return refuse("it is live already (two script runs named the same asset)");
+        }
+        let content = match asset {
+            TransientAsset::Mesh(m) => Content::Mesh(Arc::new(checked_mesh(m)?)),
+            TransientAsset::Texture(t) => Content::Texture(Arc::new(checked_texture(t)?)),
+            TransientAsset::Material(instance) => {
+                let resolved = self.resolve(&instance, parents)?;
+                Content::Material(Arc::new((instance, resolved)))
+            }
+        };
+        match content.kind() == id.kind() {
+            true => self.insert_at(id, content, stamp),
+            false => refuse(&format!(
+                "it names a {}, not a {}",
+                id.kind(),
+                content.kind()
+            )),
+        }
+    }
+
+    fn insert_at(
+        &mut self,
+        id: TransientId,
+        content: Content,
+        stamp: &PlayStamp,
+    ) -> Result<TransientId, TransientError> {
         self.clock += 1;
         self.entries.insert(
             id,

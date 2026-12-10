@@ -90,8 +90,9 @@ pub(crate) fn tick(t: &p::TickContext) -> w::TickContext {
     }
 }
 
-/// A run's output from the guest.
-pub(crate) fn run_output(o: w::RunOutput) -> Result<p::RunOutput, String> {
+/// A run's output from the guest, with the asset commands its `assets` calls made (after its
+/// own commands; they apply in a queue of their own).
+pub(crate) fn run_output(o: w::RunOutput, assets: Vec<p::Command>) -> Result<p::RunOutput, String> {
     Ok(p::RunOutput {
         writes: o
             .writes
@@ -105,6 +106,7 @@ pub(crate) fn run_output(o: w::RunOutput) -> Result<p::RunOutput, String> {
             .commands
             .into_iter()
             .map(command)
+            .chain(assets.into_iter().map(Ok))
             .collect::<Result<_, _>>()?,
     })
 }

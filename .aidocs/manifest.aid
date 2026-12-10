@@ -689,6 +689,12 @@
 
 ---
 
+@package concordia-script-protocol.asset
+@aid_file concordia-script-protocol.asset.aid
+@layer skeleton
+
+---
+
 @package concordia-script-wasm
 @aid_file concordia-script-wasm.aid
 @layer skeleton

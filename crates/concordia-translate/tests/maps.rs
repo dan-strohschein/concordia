@@ -18,10 +18,29 @@ fn engine() -> (tempfile::TempDir, Engine) {
         )),
         Arc::new(concordia_anim::AnimModule::new()),
         Arc::new(concordia_ui::UiModule::new()),
+        Arc::new(concordia_assets::AssetsModule::new(dir.path())),
+        Arc::new(RenderTypes),
     ];
     config.modules = modules;
     let engine = Engine::new(config).unwrap();
     (dir, engine)
+}
+
+/// The render components (lights) without a renderer.
+#[derive(Debug)]
+struct RenderTypes;
+
+impl EngineModule for RenderTypes {
+    fn name(&self) -> &'static str {
+        "render-types"
+    }
+
+    fn register_types(
+        &self,
+        registry: &mut concordia_reflect::TypeRegistry,
+    ) -> Result<(), concordia_reflect::RegistryError> {
+        concordia_render_types::register_components(registry)
+    }
 }
 
 fn wit() -> WitWorld {

@@ -11,6 +11,7 @@ The single path for mutating an edit world. Every change is an `EditOp` (data, n
 - `Actor` (`<human|agent|system|tool|script|plugin>:<name>[#n]`, reflected as a string with `ACTOR_PATTERN`) and `Author` (actor + session). `plugin:<id>` names an Evolve plugin by its id (`plugin:acme.hello`); the grammar is the same for every kind (M6 6.2a, ADR-0011)
 - `Journal` (`open`, `load`, `append`), `JournalEntry`, `Event`, `replay_journal`
 - Play-session commands (M21 21.8, ADR-0440; `play.rs`): `PlayOp<T>` (data applied to state a play world owns, e.g. its transient assets; `apply(target, stamp)`, unchanged on error), `PlayLog<O>` (`apply(target, actor, tick, op)`: an applied op takes the next `seq` and is recorded as a `PlayEntry { stamp: PlayStamp { seq, tick, actor }, op }`; `set_recording(false)` keeps only the order, for content regenerated on replay; `entries`, `applied`, `replay(entries, target)` → `PlayReplayError`). Never the edit world or its journal.
+- `Record` (`Yes`, `No`; `From<bool>`) and `PlayLog::apply_as(target, actor, tick, op, record)` (M21 21.9): one op recorded or only ordered; `apply` is `apply_as(.., Record::Yes)`.
 - `CommandError`, `History`, `HistoryEntry`
 
 ## Invariants

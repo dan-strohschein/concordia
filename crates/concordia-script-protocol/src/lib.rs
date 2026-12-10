@@ -6,10 +6,12 @@ use concordia_core::id::EntityId;
 use concordia_reflect::TypeDesc;
 use serde::{Deserialize, Serialize};
 
+pub mod asset;
 pub mod codec;
 mod ids;
 mod validate;
 
+pub use asset::{AssetCommand, AssetOp, AssetQueue, QueuedAsset};
 pub use ids::{ID_BYTES, ids_from_bytes, ids_to_bytes};
 
 /// The protocol's version; a module built against another major is refused.
@@ -183,7 +185,7 @@ pub struct Value {
 }
 
 /// A structural change, applied at the end of the phase in plan order.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Command {
     /// Spawns an entity with these components.
     Spawn(Vec<Value>),
@@ -197,10 +199,13 @@ pub enum Command {
     Despawn(Target),
     /// Raises a signal (delivered next tick).
     Signal(Target, Value),
+    /// Changes the play world's transient assets (M21 21.9; queued at the end of the phase in
+    /// plan order). On WASM it crosses through the `assets` imports, not the `command` variant.
+    Asset(AssetCommand),
 }
 
 /// A run's effects: full columns written back to the batch rows, then commands.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct RunOutput {
     /// Written columns (each a declared write, one row per batch id).
     pub writes: Vec<Column>,

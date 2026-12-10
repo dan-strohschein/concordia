@@ -65,6 +65,33 @@ impl TransientId {
     pub fn serial(self) -> NonZeroU64 {
         self.serial
     }
+
+    /// The id of the `n`th asset a script run seeded `seed` makes (M21 21.9): the guest and the
+    /// host both compute it, so a run names its assets before they apply, and a replayed run
+    /// names them alike. Its serial is at or above [`SCRIPTED_SERIALS`], which sequential
+    /// serials never reach.
+    pub fn scripted(kind: TransientKind, seed: u64, n: u32) -> Self {
+        let serial = SCRIPTED | mix(seed ^ mix(u64::from(n).wrapping_add(GOLDEN)));
+        Self::new(kind, serial)
+    }
+
+    /// Whether a script run named it ([`TransientId::scripted`]).
+    pub fn is_scripted(self) -> bool {
+        self.serial.get() >= SCRIPTED_SERIALS
+    }
+}
+
+/// The first serial of the script-named half of the id space ([`TransientId::scripted`]).
+pub const SCRIPTED_SERIALS: u64 = 1 << 63;
+
+const SCRIPTED: NonZeroU64 = NonZeroU64::new(SCRIPTED_SERIALS).unwrap();
+const GOLDEN: u64 = 0x9E37_79B9_7F4A_7C15;
+
+/// SplitMix64's finaliser: a bijective mix of 64 bits.
+fn mix(mut z: u64) -> u64 {
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
 }
 
 impl fmt::Display for TransientId {
@@ -163,6 +190,20 @@ mod tests {
         ] {
             assert!(bad.parse::<TransientId>().is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn scripted_ids_are_stable_distinct_and_in_the_upper_half() {
+        let a = TransientId::scripted(TransientKind::Mesh, 7, 0);
+        assert_eq!(a, TransientId::scripted(TransientKind::Mesh, 7, 0));
+        assert!(a.is_scripted());
+        assert_ne!(a, TransientId::scripted(TransientKind::Mesh, 7, 1));
+        assert_ne!(
+            a.serial(),
+            TransientId::scripted(TransientKind::Mesh, 8, 0).serial()
+        );
+        assert_eq!(a.to_string().parse::<TransientId>(), Ok(a));
+        assert!(!TransientId::new(TransientKind::Mesh, NonZeroU64::MIN).is_scripted());
     }
 
     #[test]

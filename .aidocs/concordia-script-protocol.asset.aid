@@ -1,0 +1,7 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-script-protocol/asset
+@lang rust
+@version 0.0.0
+@purpose Asset commands (M21 21.9, ADR-0440): meshes, material instances and textures a script makes at run time
+@aid_version 0.2

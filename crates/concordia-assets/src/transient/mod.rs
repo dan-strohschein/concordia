@@ -9,6 +9,7 @@ pub(crate) mod methods;
 mod op;
 mod reference;
 mod registry;
+mod script;
 mod texture;
 
 pub use error::TransientError;
@@ -19,10 +20,12 @@ pub use methods::{
     AssetTransientListResult, AssetTransientRelease, AssetTransientReleaseParams,
     AssetTransientUpdate, AssetTransientUpdateParams, MeshStreams, RegionBytes, TextureBytes,
     TransientAssetDesc, TransientReleased, TransientResult, TransientUpdateDesc,
+    apply_queued_script_assets,
 };
 pub use op::{TransientAsset, TransientOp, TransientSession, TransientTarget, TransientUpdate};
 pub use reference::TransientRef;
 pub use registry::{TransientAssets, TransientInfo, WithTransient};
+pub use script::{ScriptAssetRefusal, apply_script_assets};
 pub use texture::{MAX_TRANSIENT_TEXTURE_SIZE, TextureRegion};
 
 /// Logs what a play session never released (its leak report) and returns it.

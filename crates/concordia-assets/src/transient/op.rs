@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use concordia_command::{Actor, PlayLog, PlayOp, PlayStamp};
+use concordia_command::{Actor, PlayLog, PlayOp, PlayStamp, Record};
 use concordia_core::transient::TransientId;
 use serde::{Deserialize, Serialize};
 
@@ -44,6 +44,13 @@ pub enum TransientUpdate {
 pub enum TransientOp {
     /// Make an asset (its id is the session's next serial).
     Create(TransientAsset),
+    /// Make an asset under the id a script run named it ([`TransientId::scripted`], M21 21.9).
+    CreateNamed {
+        /// Its id.
+        id: TransientId,
+        /// The asset.
+        asset: TransientAsset,
+    },
     /// Change one.
     Update {
         /// The asset.
@@ -82,6 +89,9 @@ impl PlayOp<TransientTarget<'_>> for TransientOp {
             Self::Create(TransientAsset::Texture(t)) => assets.create_texture(t.clone(), stamp),
             Self::Create(TransientAsset::Material(m)) => {
                 assets.create_material(m.clone(), target.parents, stamp)
+            }
+            Self::CreateNamed { id, asset } => {
+                assets.create_named(*id, asset.clone(), target.parents, stamp)
             }
             Self::Update { id, update } => {
                 update_one(assets, *id, update, target.parents).map(|()| *id)
@@ -125,10 +135,23 @@ impl TransientSession {
         tick: u64,
         parents: &mut dyn AssetSource,
     ) -> Result<TransientId, TransientError> {
+        self.apply_as(op, actor, tick, parents, Record::Yes)
+    }
+
+    /// [`apply`](Self::apply), recorded in the log or only ordered (`Record::No`: content its
+    /// maker makes again on replay, M21 21.9).
+    pub fn apply_as(
+        &mut self,
+        op: TransientOp,
+        actor: &Actor,
+        tick: u64,
+        parents: &mut dyn AssetSource,
+        record: Record,
+    ) -> Result<TransientId, TransientError> {
         let mut target = TransientTarget {
             assets: &mut self.assets,
             parents,
         };
-        self.log.apply(&mut target, actor, tick, op)
+        self.log.apply_as(&mut target, actor, tick, op, record)
     }
 }

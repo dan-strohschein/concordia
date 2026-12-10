@@ -1,0 +1,3 @@
+# procgen-guest
+
+A gameplay module (`procgen`) for M21 21.9's tests (`concordia-app`'s `tests/procgen_guest.rs`). On an entity holding `procgen.Level` it builds a level at run time: a grid mesh made with the SDK's `MeshBuilder` (one create call), a material instance of the default material with a colour parameter, a renderer entity and three omni lights. Every tick after that it rewrites the grid's vertex heights with one `patch_mesh` call, recorded in the play session's log or not, as `Level.record_waves` says. Engine components (`Transform`, `MeshRenderer`, `PointLight`) are mirrored field for field. Built by `just wasm` as `procgen_guest.wasm`.

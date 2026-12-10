@@ -1018,7 +1018,7 @@
   entries: [PlayEntry[O]]
   next: u64
   recording: bool
-@methods default, apply, set_recording, entries, applied, replay
+@methods default, apply, apply_as, set_recording, entries, applied, replay
 @implements [Debug, Clone, PartialEq, Default]
 @source_file crates/concordia-command/src/play.rs
 @source_line 41
@@ -1036,9 +1036,18 @@
 @fn PlayLog.apply
 @purpose Applies `op` to `target` as `actor` at `tick`; an applied op takes the next sequence number and, while recording, is...
 @sig [T: ?Sized, O: PlayOp[T]](mut self, target: T, actor: Actor, tick: u64, op: O) -> Output ! O.Error
+@calls [PlayLog.apply_as]
+@source_file crates/concordia-command/src/play.rs
+@source_line 90
+
+---
+
+@fn PlayLog.apply_as
+@purpose [`apply`](Self::apply), with `record` deciding whether this op is recorded (it takes its sequence number either way)
+@sig [T: ?Sized, O: PlayOp[T]](mut self, target: T, actor: Actor, tick: u64, op: O, record: Record) -> Output ! O.Error
 @calls [PlayOp.apply]
 @source_file crates/concordia-command/src/play.rs
-@source_line 72
+@source_line 105
 
 ---
 
@@ -1046,7 +1055,7 @@
 @purpose Records applied ops (the default) or only orders them
 @sig (mut self, on: bool) -> None
 @source_file crates/concordia-command/src/play.rs
-@source_line 97
+@source_line 131
 
 ---
 
@@ -1054,7 +1063,7 @@
 @purpose The recorded ops, in order
 @sig (self) -> [PlayEntry[O]]
 @source_file crates/concordia-command/src/play.rs
-@source_line 102
+@source_line 136
 
 ---
 
@@ -1062,7 +1071,7 @@
 @purpose Ops applied so far (recorded or not)
 @sig (self) -> u64
 @source_file crates/concordia-command/src/play.rs
-@source_line 107
+@source_line 141
 
 ---
 
@@ -1070,7 +1079,28 @@
 @purpose Re-applies recorded `entries` to a fresh `target`, in order, with their stamps
 @sig [T: ?Sized, O: PlayOp[T], O::Error: Display](entries: [PlayEntry[O]], target: T) -> None ! PlayReplayError
 @source_file crates/concordia-command/src/play.rs
-@source_line 112
+@source_line 146
+
+---
+
+@type Record
+@kind enum
+@purpose Whether one applied op is recorded (M21 21.9).
+@variants
+  | Yes — Recorded (while the log records at all)
+  | No — Only ordered: its maker makes it again on replay (a script's per-tick content)
+@methods from
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, From[bool]]
+@source_file crates/concordia-command/src/play.rs
+@source_line 59
+
+---
+
+@fn Record.from
+@sig (on: bool) -> Record
+@trait_impl From[bool]
+@source_file crates/concordia-command/src/play.rs
+@source_line 67
 
 ---
 
@@ -1083,7 +1113,7 @@
   reason: str — Why it was refused
 @implements [Debug, Clone, PartialEq, Error]
 @source_file crates/concordia-command/src/play.rs
-@source_line 60
+@source_line 78
 
 ---
 
