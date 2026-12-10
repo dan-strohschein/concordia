@@ -1,6 +1,8 @@
 //! Uniforms as Slang material parameters: each value uniform becomes one parameter per element
 //! (arrays and matrices are split), each `sampler2D` a texture parameter, and scene-read samplers
-//! stand-ins. `source_color` values are converted from sRGB to linear, as Godot does.
+//! stand-ins. `source_color` values are converted from sRGB to linear, as Godot does. An
+//! `instance uniform` of one to four floats is a per-instance parameter (M21 21.10): read from the
+//! instance's block, declared by an `instance.*` node of the stand-in.
 
 use std::collections::BTreeMap;
 
@@ -71,6 +73,8 @@ pub enum UniformKind {
         /// The array length (`None`: not an array).
         count: Option<usize>,
     },
+    /// A per-instance parameter (`instance uniform`, M21 21.10).
+    Instance(InstanceParam),
     /// A texture parameter.
     Texture {
         /// Its parameter.
@@ -84,6 +88,52 @@ pub enum UniformKind {
     Scene(SceneTex),
     /// A sampler the engine can't sample (3D, cube, array).
     Unsampled,
+}
+
+/// A per-instance parameter: an `instance.*` node of the stand-in, named like the uniform.
+#[derive(Debug, Clone, PartialEq)]
+pub struct InstanceParam {
+    /// The `instance.*` op declaring it.
+    pub op: &'static str,
+    /// Its default (`source_color` linear, with alpha).
+    pub default: ParamValue,
+    /// How it reads from its block row.
+    pub read: &'static str,
+}
+
+impl InstanceParam {
+    /// The parameter `u` is, if its type is one (float, vec2, vec3 or vec4, not an array).
+    fn of(u: &Uniform, base: &Ty, default: ParamValue) -> Option<Self> {
+        if u.scope != UniformScope::Instance || u.ty.array.is_some() {
+            return None;
+        }
+        let color = matches!(default, ParamValue::Color(_));
+        let (op, read) = match base {
+            Ty::Scalar(Scalar::Float) => ("instance.float", ".x"),
+            Ty::Vector(Scalar::Float, 2) => ("instance.vec2", ".xy"),
+            Ty::Vector(Scalar::Float, 3) if color => ("instance.color", ".xyz"),
+            Ty::Vector(Scalar::Float, 3) => ("instance.vec3", ".xyz"),
+            Ty::Vector(Scalar::Float, 4) => ("instance.color", ""),
+            _ => return None,
+        };
+        let default = match default {
+            ParamValue::Vec4(v) => ParamValue::Color(v),
+            d => d,
+        };
+        Some(Self { op, default, read })
+    }
+
+    /// The node's default literal.
+    pub fn literal(&self) -> concordia_graph::Literal {
+        use concordia_graph::Literal;
+        match &self.default {
+            ParamValue::Float(x) => Literal::Float(f64::from(*x)),
+            ParamValue::Vec2(v) => Literal::Vec2(*v),
+            ParamValue::Vec3(v) => Literal::Vec3(*v),
+            ParamValue::Color(v) | ParamValue::Vec4(v) => Literal::Vec4(*v),
+            _ => Literal::Float(0.0),
+        }
+    }
 }
 
 /// One uniform, as translated.
@@ -117,8 +167,8 @@ impl Params {
     ) -> Result<Self, Unsupported> {
         let mut out = Self::default();
         for u in uniforms {
-            scope_note(u, notes);
             let info = out.uniform(u, consts, notes)?;
+            scope_note(u, &info.kind, notes);
             out.uniforms.insert(u.name.clone(), info);
         }
         Ok(out)
@@ -251,6 +301,13 @@ impl Params {
             )
         })?;
         let defaults = self.defaults(u, &shape, count, consts, notes);
+        if let Some(p) = defaults
+            .first()
+            .and_then(|e| e.first())
+            .and_then(|d| InstanceParam::of(u, base, d.clone()))
+        {
+            return Ok(UniformKind::Instance(p));
+        }
         let (min, max) = range(u, consts);
         let name = slang_name(&u.name);
         let mut params = Vec::new();
@@ -460,20 +517,22 @@ fn filter_notes(u: &Uniform, notes: &mut Vec<Note>) {
     }
 }
 
-/// `instance` and `global` uniforms are material parameters until the engine has their scopes.
-fn scope_note(u: &Uniform, notes: &mut Vec<Note>) {
+/// `global` uniforms, and `instance` ones per-instance parameters can't hold, are material
+/// parameters.
+fn scope_note(u: &Uniform, kind: &UniformKind, notes: &mut Vec<Note>) {
     let note = match u.scope {
         UniformScope::Material => return,
+        UniformScope::Instance if matches!(kind, UniformKind::Instance(_)) => return,
         UniformScope::Instance => Note::new(
             u.at,
             NoteKind::NeedsAgent,
             "instance_uniform",
             format!(
-                "instance uniform `{}` is a material parameter (every instance shares its value)",
-                u.name
+                "instance uniform `{}` ({}) is a material parameter (every instance shares its \
+                 value): per-instance parameters are float, vec2, vec3 or vec4",
+                u.name, u.ty.name
             ),
-        )
-        .planned(step::INSTANCE_PARAMS),
+        ),
         UniformScope::Global => Note::new(
             u.at,
             NoteKind::NeedsAgent,

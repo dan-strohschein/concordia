@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use concordia_assets::{MaterialParams, ParamValue};
+use concordia_assets::{Material, MaterialParams, ParamValue};
 use concordia_graph::{Input, Literal, Node};
 use concordia_material_graph::{ShaderGraph, is_node_name};
 
@@ -40,6 +40,19 @@ pub(crate) fn instance_graph(
         }
     }
     ((!graph.is_empty()).then_some(graph), landed)
+}
+
+/// The per-instance parameters `material`'s compiled shader graph declares (a translated
+/// shader's stand-in declares those its code reads).
+pub(crate) fn declared_by(material: &Material) -> BTreeSet<String> {
+    let Ok(Some(program)) = material.shader_program() else {
+        return BTreeSet::new();
+    };
+    program
+        .instance_params()
+        .iter()
+        .map(|p| p.name.clone())
+        .collect()
 }
 
 /// Reports a declared parameter the stand-in can't use.

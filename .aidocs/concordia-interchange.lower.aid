@@ -45,12 +45,12 @@
 
 ---
 
-@const BASE
-@purpose The node name of a lowered material's PBR slab
+@const BASE_SLAB
+@purpose The slab a material's PBR inputs lower to (translated Slang drives it by this name)
 @type str
 @value "base"
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 22
+@source_line 27
 
 ---
 
@@ -541,7 +541,37 @@
   ids: dict[str, AssetRef]
   declared: Declared
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 26
+@source_line 31
+
+---
+
+@type SlangFiles
+@kind struct
+@purpose The `.slang` files of the document's translated shaders: one per shader, named uniquely, each planned once
+@fields
+  names: dict[str, str]
+  planned: set[str]
+  dest: str
+@methods new, file
+@source_file crates/concordia-interchange/src/lower/material.rs
+@source_line 389
+
+---
+
+@fn SlangFiles.new
+@sig (doc: IxDocument, ctx: Ctx) -> SlangFiles
+@calls [unique_slugs]
+@source_file crates/concordia-interchange/src/lower/material.rs
+@source_line 396
+
+---
+
+@fn SlangFiles.file
+@purpose The file `slang`'s shader is written to (beside the materials), planned the first time
+@sig (mut self, slang: IxSlang, files: [PlannedFile]) -> str
+@calls [concordia-interchange.IxId.as_str]
+@source_file crates/concordia-interchange/src/lower/material.rs
+@source_line 416
 
 ---
 
@@ -687,7 +717,7 @@
 @methods new
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 44
+@source_line 45
 
 ---
 
@@ -696,7 +726,7 @@
 @sig (dest: str, source_root: impl Into[PathBuf], importer: str) -> LowerOptions ! IxError
 @calls [concordia-command.check_document_path, concordia-interchange.ImportNamespace.for_destination]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 83
+@source_line 84
 
 ---
 
@@ -710,7 +740,7 @@
 @methods eq
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 59
+@source_line 60
 
 ---
 
@@ -719,7 +749,7 @@
 @calls [concordia-reflect.JsonBuilder.info]
 @trait_impl PartialEq
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 69
+@source_line 70
 
 ---
 
@@ -737,7 +767,7 @@
 @methods add_companions, add_units, add_report_entries, add_license_report
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 113
+@source_line 114
 
 ---
 
@@ -746,7 +776,7 @@
 @sig (mut self, scripts: [IxScriptRef], writer: dyn UnitWriter) -> None ! IxError
 @calls [concordia-interchange.UnitWriter.unit, concordia-command.check_document_path]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 222
+@source_line 223
 
 ---
 
@@ -755,7 +785,7 @@
 @sig (mut self, entries: impl IntoIterator[Item=ReportEntry]) -> None ! IxError
 @calls [concordia-interchange.ImportReport.finish, concordia-interchange.ImportReport.to_ron]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 252
+@source_line 253
 
 ---
 
@@ -764,7 +794,7 @@
 @sig (mut self, report: LicenseReport, table: Implications) -> None ! IxError
 @calls [concordia-interchange/license.LicenseReport.to_ron, concordia-interchange/license.to_markdown]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 281
+@source_line 282
 
 ---
 
@@ -778,7 +808,7 @@
   origin: str? — What it was made from (an interchange id or a source file), naming it in reports
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 132
+@source_line 133
 
 ---
 
@@ -792,7 +822,7 @@
   | Bytes(bytes) — Bytes lowering generated (terrain chunk meshes and mix maps; since 1.5).
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 145
+@source_line 146
 
 ---
 
@@ -804,7 +834,7 @@
   settings: Value? — Importer settings over the importer's defaults (none: the defaults)
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 158
+@source_line 159
 
 ---
 
@@ -816,7 +846,7 @@
   outcome: CoverageOutcome — Mapped, or reported
 @implements [Debug, Clone, PartialEq, Eq, PartialOrd, Ord]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 167
+@source_line 168
 
 ---
 
@@ -828,7 +858,7 @@
   | Reported — Has a report entry (and provenance, if dropped)
 @implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 176
+@source_line 177
 
 ---
 
@@ -845,7 +875,7 @@
 @methods forget_missing
 @implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 186
+@source_line 187
 
 ---
 
@@ -853,7 +883,7 @@
 @purpose Recounts scene, prefab, material and copied-asset files from what is still planned (entities are not recounted)
 @sig (mut self, files: [PlannedFile]) -> None
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 204
+@source_line 205
 
 ---
 
@@ -1657,12 +1687,21 @@
 
 ---
 
+@fn declared_by
+@purpose The per-instance parameters `material`'s compiled shader graph declares (a translated shader's stand-in declares...
+@sig (material: Material) -> set[str]
+@calls [concordia-assets.Material.shader_program, concordia-material-graph.ShaderProgram.instance_params]
+@source_file crates/concordia-interchange/src/lower/instance_params.rs
+@source_line 47
+
+---
+
 @fn report_unused
 @purpose Reports a declared parameter the stand-in can't use
 @sig (id: str, p: IxInstanceParameter, why: str, ctx: Ctx) -> None
 @calls [Ctx.report, entry, source, concordia-interchange.ReportEntry.with_fallback]
 @source_file crates/concordia-interchange/src/lower/instance_params.rs
-@source_line 46
+@source_line 59
 
 ---
 
@@ -1671,7 +1710,7 @@
 @sig (p: IxInstanceParameter) -> (str, str) ! str
 @calls [concordia-material-graph.is_node_name, concordia-assets.ParamValue.width]
 @source_file crates/concordia-interchange/src/lower/instance_params.rs
-@source_line 63
+@source_line 76
 
 ---
 
@@ -1679,7 +1718,7 @@
 @purpose The `instance.*` node holding `default`
 @sig (default: ParamValue) -> Node
 @source_file crates/concordia-interchange/src/lower/instance_params.rs
-@source_line 86
+@source_line 99
 
 ---
 
@@ -1688,7 +1727,7 @@
 @sig (params: MaterialParams, materials: [str], declared: Declared, at: SourceRef, ctx: Ctx) -> Lowered
 @calls [Ctx.report, entry, concordia-interchange.ReportEntry.with_fallback, named]
 @source_file crates/concordia-interchange/src/lower/instance_params.rs
-@source_line 101
+@source_line 114
 
 ---
 
@@ -1748,9 +1787,9 @@
 @fn lower_materials
 @purpose Lowers every material in the document
 @sig (doc: IxDocument, assets: Assets, ctx: Ctx) -> Materials
-@calls [unique_slugs, model_material, Ctx.id, material, concordia-assets.write_material, Ctx.report, entry, source, concordia-assets.Material.from_slab, concordia-assets.Slab.default]
+@calls [unique_slugs, SlangFiles.new, model_material, Ctx.id, material, SlangFiles.file, attach_slang, declared_by, concordia-assets.write_material, Ctx.report, entry, source, concordia-assets.Material.from_slab, concordia-assets.Slab.default]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 33
+@source_line 38
 
 ---
 
@@ -1759,7 +1798,7 @@
 @sig (m: IxMaterial, model: IxMeshRef, assets: Assets, ctx: Ctx) -> AssetRef?
 @calls [source, concordia-interchange.IxId.as_str, Assets.plain, Ctx.report, entry, Ctx.cover]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 81
+@source_line 92
 
 ---
 
@@ -1768,14 +1807,14 @@
 @sig (m: IxMaterial, assets: Assets, ctx: Ctx) -> (Material, set[str])
 @calls [source, concordia-interchange.IxId.as_str, Ctx.report, entry, shader, concordia-interchange.ReportEntry.with_fallback, concordia-interchange.ReportEntry.with_hint, concordia-interchange/model.IxPbr.default, Ctx.cover, substrate, instance_graph]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 106
+@source_line 117
 
 ---
 
 @fn shader
 @sig (m: IxMaterial) -> str
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 161
+@source_line 172
 
 ---
 
@@ -1784,7 +1823,7 @@
 @sig (id: str, pbr: IxPbr, assets: Assets, ctx: Ctx) -> Material
 @calls [source, Ctx.clamp, concordia-assets.Slab.default, textures, Ctx.report, entry, concordia-interchange.ReportEntry.with_fallback, triplanar, alpha, add_coat, concordia-assets.FaceCull.from_double_sided]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 169
+@source_line 180
 
 ---
 
@@ -1793,7 +1832,7 @@
 @sig (id: str, t: IxTriplanar, ctx: Ctx) -> Triplanar
 @calls [source, Ctx.report, entry, concordia-interchange.ReportEntry.with_fallback, Ctx.clamp]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 249
+@source_line 260
 
 ---
 
@@ -1802,7 +1841,7 @@
 @sig (nodes: dict[str, MaterialNode], factor: f32, roughness: f32) -> str
 @calls [concordia-assets.Slab.default]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 288
+@source_line 299
 
 ---
 
@@ -1810,7 +1849,7 @@
 @sig (id: str, pbr: IxPbr, slab: Slab, assets: Assets, ctx: Ctx) -> None
 @calls [source, Assets.texture, slot_uv, split]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 313
+@source_line 324
 
 ---
 
@@ -1818,7 +1857,7 @@
 @purpose A lowered slot as the slab's texture and UV fields (the default UVs when it is empty)
 @sig (slot: (AssetRef, TextureUv)?) -> (AssetRef?, TextureUv)
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 349
+@source_line 360
 
 ---
 
@@ -1826,7 +1865,16 @@
 @sig (id: str, mode: IxAlphaMode, ctx: Ctx) -> AlphaMode
 @calls [Ctx.clamp, source]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 358
+@source_line 369
+
+---
+
+@fn attach_slang
+@purpose Makes `material` the Slang material `slang` names: its stand-in graph, and this material's parameter values and textures
+@sig (m: IxMaterial, slang: IxSlang, file: str, material: Material, assets: Assets, ctx: Ctx) -> None
+@calls [source, concordia-interchange.IxId.as_str, Assets.texture]
+@source_file crates/concordia-interchange/src/lower/material.rs
+@source_line 436
 
 ---
 
@@ -1929,7 +1977,7 @@
 @sig (doc: IxDocument, opts: LowerOptions) -> ImportPlan ! IxError
 @calls [concordia-interchange.normalize, lower_document]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 305
+@source_line 306
 
 ---
 

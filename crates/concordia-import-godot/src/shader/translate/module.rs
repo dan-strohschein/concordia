@@ -36,6 +36,12 @@ pub struct DriveOf {
     pub output: &'static str,
 }
 
+/// Opens the per-instance parameters' row constants (written by verification, M21 21.10).
+pub const ROWS_BEGIN: &str =
+    "// The per-instance parameters' block rows, as the stand-in declares them.\n";
+/// Closes them.
+pub const ROWS_END: &str = "// (end of block rows)\n\n";
+
 /// The fragment outputs that drive the slab, in header order.
 pub const DRIVES: [DriveOf; 7] = [
     DriveOf {
@@ -103,6 +109,16 @@ pub fn build(
     };
     let code = module_text(shader, &env, &lowered, &header, &drives, world, alpha)?;
     let (graph, stand_in) = stand_in::build(shader, &env, &header.drives, nearest);
+    let instance = lowered
+        .all
+        .instance
+        .iter()
+        .filter_map(|name| match &env.params.uniforms.get(name)?.kind {
+            UniformKind::Instance(p) => Some((name.clone(), p.clone())),
+            _ => None,
+        })
+        .collect();
+    unread_instance_notes(shader, &env, &lowered.all, notes);
     Ok(Outcome::Slang(Box::new(SlangShader {
         code,
         header,
@@ -110,7 +126,32 @@ pub fn build(
         alpha,
         stand_in,
         graph,
+        instance,
+        instance_custom: lowered.all.instance_custom,
     })))
+}
+
+/// Notes each per-instance parameter the code never reads: instances' values for it do nothing.
+fn unread_instance_notes(shader: &Shader, env: &Env, used: &Used, notes: &mut Vec<Note>) {
+    for u in &shader.uniforms {
+        let declared = env
+            .params
+            .uniforms
+            .get(&u.name)
+            .is_some_and(|i| matches!(i.kind, UniformKind::Instance(_)));
+        if declared && !used.instance.contains(&u.name) {
+            notes.push(Note::new(
+                u.at,
+                NoteKind::Dropped,
+                "instance_uniform",
+                format!(
+                    "instance uniform `{}` isn't read by the shader; instances' values for it have \
+                     no effect",
+                    u.name
+                ),
+            ));
+        }
+    }
 }
 
 /// The environment every function is lowered in: uniforms, constants, structs, signatures and
@@ -234,6 +275,8 @@ fn merge(all: &mut Used, used: &Used) {
     all.helpers.extend(used.helpers.iter().copied());
     all.arrays.extend(used.arrays.iter().cloned());
     all.time |= used.time;
+    all.instance.extend(used.instance.iter().cloned());
+    all.instance_custom |= used.instance_custom;
 }
 
 fn struct_text(s: &StructDef, env: &Env, out: &mut String) {
@@ -459,6 +502,10 @@ fn module_text(
         "// Translated from a Godot shader by Concordia's importer (M21 21.14b); edit the \
          .gdshader and re-import.\n\n",
     );
+    if !lowered.all.instance.is_empty() {
+        out.push_str(ROWS_BEGIN);
+        out.push_str(ROWS_END);
+    }
     let fragment_fields = fragment_fields(lowered, alpha);
     let vertex_fields = vertex_fields(lowered, drives);
     helpers(

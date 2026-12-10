@@ -1,7 +1,8 @@
 //! Godot shaders translated to Slang materials (M21 21.14b): every translated fixture shader
 //! compiles with `slangc` through the import harness, draws what its code says (a flat colour, a
 //! gradient, a sway over time, a pulse), and where its stand-in is declared `Matches` the GPU
-//! Slang matches it within the tolerance. Captures go to `target/m21/21.14b/` (untracked) with
+//! Slang matches it within the tolerance. A translated `instance uniform` draws each instance's
+//! `MaterialParams` value (M21 21.10). Captures go to `target/m21/21.14b/` (untracked) with
 //! `CONCORDIA_SCREENSHOTS=1`.
 
 mod common;
@@ -11,7 +12,11 @@ use std::path::Path;
 
 use common::renderer;
 use common::slang::{centre, import_compiler, oracle, plane_scene, render, screenshot};
-use concordia_assets::{AlphaMode, Material, MaterialNode, Slab, SlangMaterial, read_slang_module};
+use concordia_assets::{
+    AlphaMode, Material, MaterialNode, MaterialParams, MeshRenderer, ParamValue, Slab,
+    SlangMaterial, read_slang_module,
+};
+use concordia_core::math::{Quat, Vec3};
 use concordia_import_godot::shader::translate::{
     AlphaUse, Nearest, Outcome, SlangShader, translate,
 };
@@ -171,4 +176,42 @@ fn the_gpu_matches_the_stand_in_where_declared() {
             "{expected} is compared"
         );
     }
+}
+
+#[test]
+fn a_translated_instance_uniform_draws_each_instances_value() {
+    let Some(mut r) = renderer() else { return };
+    let m = material("instance_tint", &translated("instance_tint"), true);
+    let mut s = plane_scene(m.clone(), 0.0);
+    let tint = s.material("tint", m);
+    let green = MaterialParams::with_values([(
+        "team_color".to_owned(),
+        ParamValue::Color([0.0, 1.0, 0.0, 1.0]),
+    )]);
+    for (x, params) in [(-0.9, Some(green)), (0.9, None)] {
+        let id = s.entity(Vec3::new(x, 0.1, 0.0), Quat::IDENTITY, Vec3::splat(0.8));
+        let renderer = MeshRenderer {
+            mesh: "builtin:mesh/plane".parse().unwrap(),
+            material: tint.clone(),
+            cast_shadows: false,
+            ..Default::default()
+        };
+        s.world.insert(id, renderer).unwrap();
+        if let Some(p) = params {
+            s.world.insert(id, p).unwrap();
+        }
+    }
+    let image = render(&mut r, s);
+    screenshot(STEP, "instance_tint_per_instance", &image);
+    let (w, h) = (image.width, image.height);
+    let left = common::pixel(&image, w / 2 - w / 5, h / 2);
+    let right = common::pixel(&image, w / 2 + w / 5, h / 2);
+    assert!(
+        left[1] > left[0] + 60,
+        "the overridden instance is green: {left:?}"
+    );
+    assert!(
+        right[0] > right[1] + 60,
+        "the other keeps the default red: {right:?}"
+    );
 }

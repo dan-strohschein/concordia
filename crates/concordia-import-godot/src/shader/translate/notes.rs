@@ -18,8 +18,6 @@ pub enum NoteKind {
 
 /// The step planned to cover a construct (named in hints).
 pub mod step {
-    /// Per-instance material parameters (`instance uniform`, `INSTANCE_CUSTOM`).
-    pub const INSTANCE_PARAMS: &str = "M21 21.10 (per-instance parameters)";
     /// Scene colour and depth reads (`hint_screen_texture`, `hint_depth_texture`, screen space).
     pub const SCENE_READS: &str = "M21 21.15 (SceneColor and SceneDepth)";
     /// Custom lighting (`light()`).

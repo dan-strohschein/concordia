@@ -727,14 +727,14 @@
 
 @type IxSlang
 @kind struct
-@purpose A material's Slang code, translated from its source shader (since 1.15).
+@purpose A material's Slang code, translated from its source shader (since 1.16).
 @fields
   shader: IxId — The shader's source-stable id: materials sharing a shader share one `.slang` file
   name: str — The `.slang` file's name stem
   code: str — The `.slang` file's text (its header declares the parameters and drives)
   graph: ShaderGraph — The CPU stand-in graph (drives exactly what the header declares)
   stand_in: StandIn — How the stand-in compares with the Slang
-  parameters: dict[str, ParamValue] — This material's values for the shader's parameters (textures are in `textures`)
+  parameters: dict[str, SlangValue] — This material's values for the shader's parameters (textures are in `textures`)
   textures: dict[str, IxParamTexture] — This material's textures for the shader's texture parameters
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
@@ -905,7 +905,7 @@
   drives: IxPbrInput? — The PBR input it stands for in the stand-in (none: the stand-in can't use it; reported)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 256
+@source_line 306
 
 ---
 
@@ -919,7 +919,7 @@
   | Roughness — Perceptual roughness (a `Float` parameter)
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 268
+@source_line 318
 
 ---
 

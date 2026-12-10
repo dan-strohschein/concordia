@@ -58,7 +58,6 @@ fn unsupported_features_are_named_with_their_planned_steps() {
     };
     assert!(planned("toon").contains(&(NoteKind::NeedsAgent, step::CUSTOM_LIGHTING)));
     assert!(planned("heat_haze").contains(&(NoteKind::NeedsAgent, step::SCENE_READS)));
-    assert!(planned("instance_tint").contains(&(NoteKind::NeedsAgent, step::INSTANCE_PARAMS)));
     for clean in [
         "flat_color",
         "glow_add",

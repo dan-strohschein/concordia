@@ -131,6 +131,11 @@ fn deep_nesting_and_huge_expansions_are_refused_not_overflowed() {
         "{".repeat(5000) + &"}".repeat(5000)
     );
     let _ = run(&blocks);
+    let chain = format!(
+        "shader_type spatial;\nvoid fragment() {{ ROUGHNESS = 1.0{}; }}",
+        " + 1.0".repeat(50_000)
+    );
+    let _ = run(&chain);
     let mut bomb = String::from("shader_type spatial;\n#define A0 1.0\n");
     for i in 1..40 {
         bomb.push_str(&format!("#define A{i} A{} + A{}\n", i - 1, i - 1));

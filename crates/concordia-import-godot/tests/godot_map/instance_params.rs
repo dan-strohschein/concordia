@@ -1,6 +1,6 @@
-//! Per-instance shader parameters (M21 21.10): a shader's `instance uniform`s become the
-//! stand-in's per-instance parameters (driving the PBR input their name stands for), and a
-//! node's `instance_shader_parameters/*` its `MaterialParams`; what can't land is reported.
+//! Per-instance shader parameters (M21 21.10): a translated shader's `instance uniform`s become
+//! its stand-in's `instance.*` nodes (21.14b; the Slang reads the instance's block), and a node's
+//! `instance_shader_parameters/*` its `MaterialParams`; what can't land is reported.
 
 use concordia_assets::{MaterialParams, ParamValue};
 use concordia_interchange::lower::PlannedContent;
@@ -82,24 +82,24 @@ fn instance_uniforms_become_the_stand_ins_parameters() {
         .iter()
         .find(|m| m.id.as_str() == "godot:res://materials/tint.tres")
         .unwrap();
-    let declared = &m.fallback.as_ref().expect("a stand-in").instance_parameters;
-    let names: Vec<&str> = declared.iter().map(|p| p.name.as_str()).collect();
-    assert_eq!(
-        names,
-        ["tint", "roughness_amount", "wobble"],
-        "samplers and comments left out"
-    );
-    assert_eq!(declared[0].drives, Some(IxPbrInput::BaseColor));
-    let ParamValue::Color(c) = declared[0].default else {
-        panic!("a colour: {:?}", declared[0].default)
+    assert!(m.fallback.is_none(), "the shader translates");
+    let graph = &m.slang.as_ref().expect("a Slang material").graph;
+    let tint = &graph.nodes["tint"];
+    assert_eq!(tint.op, "instance.color");
+    let Some(concordia_graph::Input::Value(concordia_graph::Literal::Vec4(c))) =
+        tint.inputs.get("value")
+    else {
+        panic!("a colour default: {tint:?}")
     };
     assert!(
         (c[0] - 0.214).abs() < 1e-3,
         "source_color defaults are linearised: {c:?}"
     );
-    assert_eq!(declared[1].drives, Some(IxPbrInput::Roughness));
-    assert_eq!(declared[1].default, ParamValue::Float(0.25));
-    assert_eq!(declared[2].drives, None);
+    assert_eq!(graph.nodes["roughness_amount"].op, "instance.float");
+    assert!(
+        !graph.nodes.contains_key("wobble") && !graph.nodes.contains_key("skin"),
+        "unread uniforms and samplers left out"
+    );
 }
 
 #[test]
@@ -152,8 +152,8 @@ fn lowering_declares_instance_nodes_and_writes_the_component() {
     assert!(
         report
             .iter()
-            .any(|e| e.message.contains("\"wobble\"") && e.severity == Severity::Approximated),
-        "a parameter standing for nothing is reported"
+            .any(|e| e.message.contains("`wobble`") && e.severity == Severity::Dropped),
+        "a parameter the shader never reads is reported"
     );
     assert!(
         report

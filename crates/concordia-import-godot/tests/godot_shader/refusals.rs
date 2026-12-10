@@ -64,7 +64,7 @@ fn scene_reads_are_substituted_and_name_21_15() {
 }
 
 #[test]
-fn light_and_instance_uniforms_name_their_steps() {
+fn light_names_its_step() {
     let (_, notes) = slang(
         "shader_type spatial;\nvoid fragment() { ALBEDO = vec3(1.0); }\n\nvoid light() {\n\
          DIFFUSE_LIGHT += vec3(1.0);\n}\n",
@@ -74,13 +74,71 @@ fn light_and_instance_uniforms_name_their_steps() {
         (light[0].at.line, light[0].step),
         (4, Some(step::CUSTOM_LIGHTING))
     );
+}
+
+#[test]
+fn instance_uniforms_read_the_instances_block() {
     let (s, notes) = slang(&fragment(
-        "instance uniform float glow = 1.0;",
-        "EMISSION = vec3(glow);",
+        "instance uniform float glow = 1.0;\ninstance uniform vec4 tint : source_color = \
+         vec4(1.0);\ninstance uniform float unused = 0.0;\ninstance uniform int count = 2;",
+        "EMISSION = vec3(glow) * INSTANCE_CUSTOM.x;\nALBEDO = tint.rgb * float(count);",
     ));
-    assert!(s.header.parameters.contains_key("glow"));
-    let inst = notes_of(&notes, NoteKind::NeedsAgent, "instance_uniform");
-    assert_eq!(inst[0].step, Some(step::INSTANCE_PARAMS), "{notes:#?}");
+    assert!(
+        !s.header.parameters.contains_key("glow"),
+        "not a material parameter"
+    );
+    assert!(!s.header.parameters.contains_key("tint"));
+    assert_eq!(s.graph.nodes["glow"].op, "instance.float");
+    assert_eq!(s.graph.nodes["tint"].op, "instance.color");
+    assert!(!s.graph.nodes.contains_key("unused"));
+    assert!(
+        s.graph
+            .nodes
+            .values()
+            .any(|n| n.op == "input.instance_custom"),
+        "the custom data is declared"
+    );
+    // Row 0 is the custom data; the parameters' rows are the stand-in program's.
+    assert!(s.code.contains("gd_cx.d.instance(0u)"), "{}", s.code);
+    let rows: Vec<&str> = s
+        .code
+        .lines()
+        .filter(|l| l.contains("static const uint gd_row_"))
+        .collect();
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    for name in ["glow", "tint"] {
+        assert!(
+            s.code.contains(&format!("gd_cx.d.instance(gd_row_{name})")),
+            "{}",
+            s.code
+        );
+    }
+    // The rows match what the renderer allocates.
+    let material = concordia_assets::Material {
+        nodes: [(
+            "base".to_owned(),
+            concordia_assets::MaterialNode::Slab(Default::default()),
+        )]
+        .into(),
+        root: "base".into(),
+        shader: Some(s.graph.clone()),
+        ..Default::default()
+    };
+    let program = material.shader_program().unwrap().unwrap();
+    for p in program.instance_params() {
+        let line = format!("static const uint gd_row_{} = {}u;", p.name, p.row);
+        assert!(rows.contains(&line.as_str()), "{line}: {rows:?}");
+    }
+    let unread = notes_of(&notes, NoteKind::Dropped, "instance_uniform");
+    assert!(
+        unread.iter().any(|n| n.message.contains("`unused`")),
+        "{notes:#?}"
+    );
+    let int = notes_of(&notes, NoteKind::NeedsAgent, "instance_uniform");
+    assert!(
+        int.len() == 1 && int[0].message.contains("`count` (int)") && int[0].step.is_none(),
+        "{notes:#?}"
+    );
 }
 
 #[test]

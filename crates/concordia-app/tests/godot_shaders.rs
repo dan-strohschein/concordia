@@ -215,11 +215,13 @@ fn imported_shaders_become_slang_materials_with_precise_hints() {
         brick.contains("albedo_tex") && brick.contains("asset:"),
         "{brick}"
     );
+    // The instance uniform is a per-instance parameter (M21 21.10).
+    let tint = stage.file("materials/instance_tint.material.ron").unwrap();
+    assert!(tint.contains("instance.color"), "{tint}");
     // Unsupported features name their steps; the canvas shader keeps a stand-in.
     for (feature, planned) in [
         ("feature: \"light\"", "M21 21.16"),
         ("feature: \"hint_screen_texture\"", "M21 21.15"),
-        ("feature: \"instance_uniform\"", "M21 21.10"),
     ] {
         let found = entries_with(&stage.report, feature);
         assert!(

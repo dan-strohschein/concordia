@@ -8,11 +8,11 @@
 use std::collections::BTreeMap;
 
 use concordia_graph::{Input, Literal, Node};
-use concordia_material_graph::{ShaderGraph, StandIn, WORLD_POSITION_OFFSET};
+use concordia_material_graph::{INSTANCE_CUSTOM_OP, ShaderGraph, StandIn, WORLD_POSITION_OFFSET};
 
 use super::lower::Env;
 use super::module::{DRIVES, SLAB};
-use super::params::{Read, UniformKind};
+use super::params::{InstanceParam, Read, UniformKind};
 use super::types::swizzle_xyzw;
 use crate::shader::ast::{Expr, ExprKind, Function, Lit, ParamDir, Shader, Stmt, StmtKind};
 
@@ -260,12 +260,14 @@ impl Builder<'_> {
             "UV2" => Some("input.uv1"),
             "TIME" => Some("input.time"),
             "VIEW" => Some("input.view"),
+            "INSTANCE_CUSTOM" => Some(INSTANCE_CUSTOM_OP),
             _ => None,
         };
         if let Some(op) = op {
             let width = match name {
                 "UV" | "UV2" => 2,
                 "TIME" => 1,
+                "INSTANCE_CUSTOM" => 4,
                 _ => 3,
             };
             let n = self.node(op, Vec::new());
@@ -274,8 +276,16 @@ impl Builder<'_> {
         output_default(name)
     }
 
-    /// A uniform as a `param.*` node named like its parameter (so overrides reach it).
+    /// A uniform as a `param.*` node named like its parameter (so overrides reach it), or a
+    /// per-instance one as its `instance.*` node.
     fn uniform(&mut self, info: &super::params::UniformInfo) -> Option<Val> {
+        if let UniformKind::Instance(p) = &info.kind {
+            let v = instance_node(&mut self.graph, &info.name, p);
+            return match p.read {
+                ".xyz" => self.swizzle(v, "xyz"),
+                _ => Some(v),
+            };
+        }
         let UniformKind::Value {
             params,
             read,
@@ -552,6 +562,126 @@ impl Builder<'_> {
         );
         Some(link(combine, "xyzw", 4))
     }
+}
+
+/// Per-instance parameter `name`'s `instance.*` node (added once), read whole.
+fn instance_node(graph: &mut ShaderGraph, name: &str, p: &InstanceParam) -> Val {
+    graph.nodes.entry(name.to_owned()).or_insert_with(|| Node {
+        op: p.op.to_owned(),
+        inputs: BTreeMap::from([("value".to_owned(), Input::Value(p.literal()))]),
+    });
+    let width = match p.op {
+        "instance.float" => 1,
+        "instance.vec2" => 2,
+        "instance.vec3" => 3,
+        _ => 4,
+    };
+    link(name.to_owned(), "out", width)
+}
+
+/// Makes every per-instance input the code reads (`names`; `custom`: `INSTANCE_CUSTOM`) reached
+/// by a drive, so the program declares it: each unreached one is added to the first drive times
+/// zero (the value is unchanged).
+pub fn anchor(graph: &mut ShaderGraph, params: &[(String, InstanceParam)], custom: bool) {
+    let Some(target) = graph
+        .drives
+        .keys()
+        .find(|t| *t != WORLD_POSITION_OFFSET)
+        .or_else(|| graph.drives.keys().next())
+        .cloned()
+    else {
+        return;
+    };
+    let reached = reached(graph);
+    let mut sources: Vec<String> = Vec::new();
+    for (name, p) in params {
+        if !reached.contains(name) {
+            instance_node(graph, name, p);
+            sources.push(name.clone());
+        }
+    }
+    let has_custom = graph
+        .nodes
+        .iter()
+        .any(|(n, node)| node.op == INSTANCE_CUSTOM_OP && reached.contains(n));
+    if custom && !has_custom {
+        let name = fresh(graph, "gd_instance_custom");
+        graph.nodes.insert(
+            name.clone(),
+            Node {
+                op: INSTANCE_CUSTOM_OP.to_owned(),
+                inputs: BTreeMap::new(),
+            },
+        );
+        sources.push(name);
+    }
+    for source in sources {
+        let split = fresh(graph, &format!("{source}_anchor_x"));
+        let zero = fresh(graph, &format!("{source}_anchor_zero"));
+        let sum = fresh(graph, &format!("{source}_anchor"));
+        let node = |op: &str, inputs: Vec<(&str, Input)>| Node {
+            op: op.to_owned(),
+            inputs: inputs.into_iter().map(|(k, v)| (k.to_owned(), v)).collect(),
+        };
+        let link = |n: &str, o: &str| Input::Link(n.to_owned(), o.to_owned());
+        graph.nodes.insert(
+            split.clone(),
+            node("vector.split", vec![("v", link(&source, "out"))]),
+        );
+        graph.nodes.insert(
+            zero.clone(),
+            node(
+                "math.mul",
+                vec![
+                    ("a", link(&split, "x")),
+                    ("b", Input::Value(Literal::Float(0.0))),
+                ],
+            ),
+        );
+        let previous = graph.drives[&target].clone();
+        graph.nodes.insert(
+            sum.clone(),
+            node("math.add", vec![("a", previous), ("b", link(&zero, "out"))]),
+        );
+        graph.drives.insert(target.clone(), link(&sum, "out"));
+    }
+}
+
+/// The nodes the drives reach.
+fn reached(graph: &ShaderGraph) -> std::collections::BTreeSet<String> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut stack: Vec<String> = graph
+        .drives
+        .values()
+        .filter_map(|i| match i {
+            Input::Link(n, _) => Some(n.clone()),
+            Input::Value(_) => None,
+        })
+        .collect();
+    while let Some(n) = stack.pop() {
+        if !seen.insert(n.clone()) {
+            continue;
+        }
+        if let Some(node) = graph.nodes.get(&n) {
+            for i in node.inputs.values() {
+                if let Input::Link(m, _) = i {
+                    stack.push(m.clone());
+                }
+            }
+        }
+    }
+    seen
+}
+
+/// `base`, or `base` with a number, naming no node yet.
+fn fresh(graph: &ShaderGraph, base: &str) -> String {
+    let mut name = base.to_owned();
+    let mut k = 1;
+    while graph.nodes.contains_key(&name) {
+        name = format!("{base}_{k}");
+        k += 1;
+    }
+    name
 }
 
 fn link(node: String, output: &str, width: u8) -> Val {

@@ -124,9 +124,10 @@ const SCREEN: Option<Report> = later(
     "screen-space positions aren't in the shader context yet; a neutral value stands in",
     step::SCENE_READS,
 );
-const INSTANCE: Option<Report> = later(
-    "per-instance data isn't available yet; zero stands in",
-    step::INSTANCE_PARAMS,
+const NOT_IN_CONTEXT: Option<Report> = report(
+    NoteKind::NeedsAgent,
+    "the instance and vertex indices and custom vertex attributes aren't in the shader context; \
+     zero stands in",
 );
 const NO_SLAB_INPUT: Option<Report> = report(
     NoteKind::Dropped,
@@ -247,11 +248,12 @@ fn vertex(name: &str) -> Option<Builtin> {
             ..field("mat3", Access::Vertex)
         },
         "INSTANCE_ID" | "VERTEX_ID" => Builtin {
-            on_use: INSTANCE,
+            on_use: NOT_IN_CONTEXT,
             ..value("int", "0")
         },
-        "INSTANCE_CUSTOM" | "CUSTOM0" | "CUSTOM1" | "CUSTOM2" | "CUSTOM3" => Builtin {
-            on_use: INSTANCE,
+        "INSTANCE_CUSTOM" => value("vec4", "gd_cx.d.instance(0u)"),
+        "CUSTOM0" | "CUSTOM1" | "CUSTOM2" | "CUSTOM3" => Builtin {
+            on_use: NOT_IN_CONTEXT,
             ..value("vec4", "float4(0.0)")
         },
         "BONE_INDICES" | "BONE_WEIGHTS" => Builtin {
@@ -310,10 +312,7 @@ fn fragment(name: &str) -> Option<Builtin> {
             on_use: SCREEN,
             ..value("vec2", "float2(0.5)")
         },
-        "INSTANCE_CUSTOM" => Builtin {
-            on_use: INSTANCE,
-            ..value("vec4", "float4(0.0)")
-        },
+        "INSTANCE_CUSTOM" => value("vec4", "gd_cx.d.instance(0u)"),
         _ => return None,
     };
     Some(b)
