@@ -226,6 +226,8 @@ pub struct Renderer {
     retired: FrameResources,
     /// Transient meshes' range updates the next frame copies into their buffers (M21 21.8).
     patches: Vec<MeshPatch>,
+    /// Transient textures' region updates the next frame copies into their textures (M21 21.8).
+    texture_patches: Vec<(AssetRef, concordia_assets::TextureRegion)>,
     /// Sparx's effects: simulation, definitions, queued particle steps (M11 11.8).
     particles: crate::sparx::effects::Particles,
     /// Frames numbered below this are known finished on the GPU (the readback rings' clock).
@@ -514,6 +516,9 @@ pub struct RenderStats {
     pub memory_bytes: Option<u64>,
     /// GPU buffers, heaps and textures the frame had to create (0 once warm).
     pub allocations: usize,
+    /// Bytes of asset data the frame uploaded: new meshes, textures and LUTs, and transient
+    /// assets' range and region updates (M21 21.8).
+    pub asset_upload_bytes: u64,
     /// The sun's shadow maps were reused: no caster, light or cascade changed since they were drawn.
     pub shadows_cached: bool,
     /// The environment is still being prefiltered (this viewport frame was drawn without it).
@@ -602,6 +607,7 @@ impl Renderer {
             programs,
             retired: FrameResources::default(),
             patches: Vec::new(),
+            texture_patches: Vec::new(),
             particles: Default::default(),
             finished_frames: 0,
             adapted_ev100: None,
@@ -1515,12 +1521,28 @@ impl Renderer {
         Ok(())
     }
 
-    /// Records the queued range updates into this frame's uploads.
+    /// Queues a transient texture's region update (its store copy already written): the next
+    /// frame copies only the region into the GPU copy it holds. An environment map is dropped
+    /// instead (it is prefiltered whole); without a copy the next frame uploads it whole.
+    pub fn patch_texture(&mut self, reference: &AssetRef, region: concordia_assets::TextureRegion) {
+        if self.environments.holds(reference) {
+            self.forget(reference);
+        } else if self.assets.textures.contains_key(reference) {
+            self.texture_patches.push((reference.clone(), region));
+        }
+    }
+
+    /// Records the queued range and region updates into this frame's uploads.
     fn write_patches(&mut self, up: &mut Uploads) -> Result<(), RenderError> {
         let device = self.device.clone();
         for patch in std::mem::take(&mut self.patches) {
             if let Some(mesh) = self.assets.meshes.get_mut(&patch.reference) {
                 mesh.write_range(device.as_ref(), up, &patch.range, patch.aabb)?;
+            }
+        }
+        for (reference, region) in std::mem::take(&mut self.texture_patches) {
+            if let Some((texture, _)) = self.assets.textures.get(&reference) {
+                up.write_region(device.as_ref(), *texture, &region)?;
             }
         }
         Ok(())
@@ -1605,6 +1627,7 @@ impl Renderer {
         let mut resolved = crate::assets::resolve(world, assets, &|r| self.holds(r))?;
         let mut materials = self.load_assets(&resolved, &mut up)?;
         self.write_patches(&mut up)?;
+        self.stats.asset_upload_bytes = up.staged_bytes();
         if view_mode.draws_particles() {
             self.particles
                 .fit_materials(&mut materials, &world.effects, resolved.effects())?;

@@ -56,6 +56,7 @@ fn fill(device: &dyn Device, texture: Texture, size: u32, texel: &[u8]) {
         bytes_per_row: size * texel.len() as u32,
         dst: texture,
         mip: 0,
+        region: None,
     });
     run(device, &list);
 }

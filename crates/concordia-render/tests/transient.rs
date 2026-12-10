@@ -331,3 +331,130 @@ fn perf_smoke_transient_render() {
     assert!(update.as_millis() < update_ms, "{update:?}");
     assert!(frame.as_millis() < frame_ms, "{frame:?}");
 }
+
+/// RGBA8 texels of a `side`² texture all of one colour, base64 (for `data_base64`).
+fn solid(side: u32, rgba: [u8; 4]) -> String {
+    base64::engine::general_purpose::STANDARD.encode(rgba.repeat((side * side) as usize))
+}
+
+impl Harness {
+    /// Makes an unlit material on a `side`² red texture and draws it on a quad filling the
+    /// middle of the view; returns the texture's reference.
+    fn textured_quad(&mut self, side: u32) -> String {
+        self.ok("sim.step", json!({"ticks": 1}));
+        let texture = self.create(red_texture(side));
+        let material = self.create(json!({"Material": {
+            "parent": "builtin:material/default",
+            "parameters": {"unlit": true, "surface.base_color": [1.0, 1.0, 1.0, 1.0], "surface.base_color_texture": texture},
+        }}));
+        let mesh = self.create(json!({"Mesh": {
+            "positions": quad(-1.0, -1.0, 2.0, 2.0),
+            "uv0": [[0, 1], [1, 1], [1, 0], [0, 0]],
+            "indices": [0, 1, 2, 0, 2, 3],
+        }}));
+        self.ok(
+            "component.set",
+            json!({"actor": "agent:test", "entity": self.entity, "world": "play",
+            "component": "MeshRenderer", "value": {"mesh": mesh, "material": material}}),
+        );
+        self.ok("component.set", json!({"actor": "agent:test", "entity": self.entity, "world": "play",
+            "component": "Transform", "value": {"translation": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0], "scale": [1.0, 1.0, 1.0]}}));
+        texture
+    }
+
+    /// Bytes of asset data the last frame uploaded.
+    fn asset_upload_bytes(&mut self) -> u64 {
+        self.ok("render.stats", json!({}))["frame"]["asset_upload_bytes"]
+            .as_u64()
+            .expect("the frame reports its asset uploads")
+    }
+}
+
+/// The pixel is clearly of colour `channel` (0 red, 1 green; the texture's, drawn unlit).
+fn tinted(p: &[u8; 4], channel: usize) -> bool {
+    let c = u16::from(p[channel]);
+    c > 60 && (0..3).all(|k| k == channel || c > 2 * u16::from(p[k]))
+}
+
+/// Red, then green, pixels inside and outside the image's top-left quarter.
+fn quarters(rgba: &[u8]) -> [(usize, usize); 2] {
+    let mut counts = [(0, 0); 2];
+    for (i, p) in rgba.as_chunks::<4>().0.iter().enumerate() {
+        let (x, y) = (i as u32 % SIZE, i as u32 / SIZE);
+        let top_left = x < SIZE / 2 && y < SIZE / 2;
+        for (channel, count) in counts.iter_mut().enumerate() {
+            match (tinted(p, channel), top_left) {
+                (true, true) => count.0 += 1,
+                (true, false) => count.1 += 1,
+                _ => {}
+            }
+        }
+    }
+    counts
+}
+
+#[test]
+fn texture_region_update_changes_only_its_pixels_and_uploads_only_the_region() {
+    let Some(mut h) = Harness::gpu() else { return };
+    let texture = h.textured_quad(64);
+    let [red, green] = quarters(&h.capture("play", "region-before"));
+    assert!(
+        red.0 > 40 && red.1 > 120 && green == (0, 0),
+        "the red quad fills the middle: red {red:?}, green {green:?}"
+    );
+    h.capture("play", "region-idle");
+    assert_eq!(
+        h.asset_upload_bytes(),
+        0,
+        "nothing changed, nothing uploaded"
+    );
+
+    // The texture's top-left quarter turns green (v = 0 is the quad's top).
+    let green_texels = solid(32, [0, 255, 0, 255]);
+    h.update(&texture, json!({"TextureRegion": {"x": 0, "y": 0, "width": 32, "height": 32, "data_base64": green_texels}}));
+    let [red_after, green_after] = quarters(&h.capture("play", "region-after"));
+    assert_eq!(
+        h.asset_upload_bytes(),
+        32 * 32 * 4,
+        "only the region's texels were uploaded"
+    );
+    assert!(
+        green_after.0 > 40 && green_after.1 == 0,
+        "green only in the top-left quarter: {green_after:?}"
+    );
+    assert_eq!(
+        red_after.1, red.1,
+        "red outside the top-left quarter is untouched"
+    );
+    assert_eq!(red_after.0, 0, "the region replaced all red there");
+}
+
+/// Performance (M21 21.8): a 16×16 region of a 1024×1024 texture uploads at most 1/100 of
+/// what replacing the texture whole does.
+#[test]
+fn perf_texture_region_upload_is_a_hundredth_of_the_whole() {
+    let Some(mut h) = Harness::gpu() else { return };
+    let texture = h.textured_quad(1024);
+    h.capture("play", "perf-region-first");
+    let start = Instant::now();
+    let green = solid(16, [0, 255, 0, 255]);
+    h.update(&texture, json!({"TextureRegion": {"x": 500, "y": 500, "width": 16, "height": 16, "data_base64": green}}));
+    h.capture("play", "perf-region");
+    let region_time = start.elapsed();
+    let region = h.asset_upload_bytes();
+    let start = Instant::now();
+    let blue = solid(1024, [0, 0, 255, 255]);
+    h.update(&texture, json!({"Texture": {"width": 1024, "height": 1024, "format": "Rgba8Srgb", "data_base64": blue}}));
+    h.capture("play", "perf-whole");
+    let whole_time = start.elapsed();
+    let whole = h.asset_upload_bytes();
+    eprintln!(
+        "transient texture uploads: a 16×16 region {region} bytes ({region_time:?} with its frame), the whole 1024×1024 {whole} bytes ({whole_time:?})"
+    );
+    assert_eq!(region, 16 * 16 * 4, "the region's texels alone");
+    assert!(whole >= 1024 * 1024 * 4, "the whole texture: {whole}");
+    assert!(
+        region * 100 <= whole,
+        "region {region} bytes against whole {whole}"
+    );
+}

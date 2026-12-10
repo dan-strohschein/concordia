@@ -206,17 +206,13 @@ impl Recorder<'_> {
                 bytes_per_row,
                 dst,
                 mip,
+                region,
             } => {
-                let (s, (t, size)) = (buffer(self.inner, *src)?, texture(self.inner, *dst, *mip)?);
-                // One image is a 2D mip, or one slice of a 3D mip.
-                let rows = *bytes_per_row as usize * size.height;
-                let blit = self.blit();
-                // SAFETY: as above; the copy covers the mip's full extent.
-                unsafe {
-                    blit.copyFromBuffer_sourceOffset_sourceBytesPerRow_sourceBytesPerImage_sourceSize_toTexture_destinationSlice_destinationLevel_destinationOrigin(
-                        s, *offset as usize, *bytes_per_row as usize, rows, size, t, 0, *mip as usize, MTLOrigin { x: 0, y: 0, z: 0 },
-                    );
-                }
+                let rows = check::BufferRows {
+                    offset: *offset,
+                    bytes_per_row: *bytes_per_row,
+                };
+                self.copy_buffer_texture(*src, rows, (*dst, *mip, *region), true)?
             }
             Command::DrawIndirect { args, offset } => {
                 self.vertex_bound()?;
@@ -246,15 +242,11 @@ impl Recorder<'_> {
                 offset,
                 bytes_per_row,
             } => {
-                let ((t, size), d) = (texture(self.inner, *src, *mip)?, buffer(self.inner, *dst)?);
-                let rows = *bytes_per_row as usize * size.height;
-                let blit = self.blit();
-                // SAFETY: as above; the copy covers the mip's full extent.
-                unsafe {
-                    blit.copyFromTexture_sourceSlice_sourceLevel_sourceOrigin_sourceSize_toBuffer_destinationOffset_destinationBytesPerRow_destinationBytesPerImage(
-                        t, 0, *mip as usize, MTLOrigin { x: 0, y: 0, z: 0 }, size, d, *offset as usize, *bytes_per_row as usize, rows,
-                    );
-                }
+                let rows = check::BufferRows {
+                    offset: *offset,
+                    bytes_per_row: *bytes_per_row,
+                };
+                self.copy_buffer_texture(*dst, rows, (*src, *mip, None), false)?
             }
         }
         Ok(())
@@ -709,6 +701,51 @@ impl Recorder<'_> {
             blit.copyFromTexture_sourceSlice_sourceLevel_sourceOrigin_sourceSize_toTexture_destinationSlice_destinationLevel_destinationOrigin(
                 &s.raw, 0, from.mip as usize, origin(from), size, &d.raw, 0, to.mip as usize, origin(to),
             );
+        }
+        Ok(())
+    }
+
+    /// Copies between `buffer`'s `rows` and mip `mip` of `texture` (all of it, or `area` of each
+    /// slice), after the shared checks; `upload` copies into the texture.
+    fn copy_buffer_texture(
+        &mut self,
+        buffer: Buffer,
+        rows: check::BufferRows,
+        (texture, mip, area): (Texture, u32, Option<Rect>),
+        upload: bool,
+    ) -> Result<(), RhiError> {
+        let (b, t) = (
+            buffer_entry(self.inner, buffer)?,
+            texture_entry(self.inner, texture)?,
+        );
+        let (origin, extent) = check::buffer_texture_copy(&t.desc, &b.desc, rows, mip, area)?;
+        let at = MTLOrigin {
+            x: origin.x as usize,
+            y: origin.y as usize,
+            z: 0,
+        };
+        let size = MTLSize {
+            width: extent[0].get() as usize,
+            height: extent[1].get() as usize,
+            depth: extent[2].get() as usize,
+        };
+        // One image is the box in a 2D mip, or in one slice of a 3D mip.
+        let (pitch, image) = (
+            rows.bytes_per_row as usize,
+            rows.bytes_per_row as usize * size.height,
+        );
+        let blit = self.blit();
+        // SAFETY: both resources are live, and the box lies inside the mip and its rows inside
+        // the buffer (checked).
+        unsafe {
+            match upload {
+                true => blit.copyFromBuffer_sourceOffset_sourceBytesPerRow_sourceBytesPerImage_sourceSize_toTexture_destinationSlice_destinationLevel_destinationOrigin(
+                    &b.raw, rows.offset as usize, pitch, image, size, &t.raw, 0, mip as usize, at,
+                ),
+                false => blit.copyFromTexture_sourceSlice_sourceLevel_sourceOrigin_sourceSize_toBuffer_destinationOffset_destinationBytesPerRow_destinationBytesPerImage(
+                    &t.raw, 0, mip as usize, at, size, &b.raw, rows.offset as usize, pitch, image,
+                ),
+            }
         }
         Ok(())
     }

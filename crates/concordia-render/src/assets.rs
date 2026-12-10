@@ -110,6 +110,11 @@ impl MemoryAssets {
         self.meshes.get_mut(reference)
     }
 
+    /// The stored texture `reference`, for writing (a transient texture's region update).
+    pub(crate) fn texture_mut(&mut self, reference: &AssetRef) -> Option<&mut TextureData> {
+        self.textures.get_mut(reference)
+    }
+
     /// Moves every asset of `other` in (replacing same references).
     pub fn merge(&mut self, other: MemoryAssets) {
         self.meshes.extend(other.meshes);

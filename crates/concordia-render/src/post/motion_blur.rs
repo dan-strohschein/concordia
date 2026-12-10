@@ -381,6 +381,7 @@ mod tests {
                 bytes_per_row: size[0] * 16,
                 dst: tex,
                 mip: 0,
+                region: None,
             }],
         );
         (tex, staging)

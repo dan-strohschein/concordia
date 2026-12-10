@@ -26,7 +26,7 @@ pub use op::{TransientAsset, TransientOp, TransientSession, TransientTarget, Tra
 pub use reference::TransientRef;
 pub use registry::{TransientAssets, TransientInfo, WithTransient};
 pub use script::{ScriptAssetRefusal, apply_script_assets};
-pub use texture::{MAX_TRANSIENT_TEXTURE_SIZE, TextureRegion};
+pub use texture::{MAX_TRANSIENT_TEXTURE_SIZE, TextureChanges, TextureRegion};
 
 /// Logs what a play session never released (its leak report) and returns it.
 pub fn report_leaks(assets: &TransientAssets) -> Vec<TransientInfo> {

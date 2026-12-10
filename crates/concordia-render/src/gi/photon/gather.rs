@@ -485,6 +485,7 @@ pub(crate) fn filter_now(
                     bytes_per_row: w * 8,
                     dst: t,
                     mip: 0,
+                    region: None,
                 });
                 transfer::submit_and_wait(device, &list)?;
                 device.destroy_buffer(staging);

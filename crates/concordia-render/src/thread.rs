@@ -42,7 +42,7 @@ pub(crate) struct SceneUpdate {
     /// Particle steps the play world ran since the last update, and how many a frame keeps
     /// (`VfxPlay::take_frame`, `[vfx] max_catch_up_ticks`; M11 11.8).
     pub(crate) particle_steps: (Vec<concordia_sparx::engine::ParticleStep>, usize),
-    /// Transient assets released, and transient meshes' range updates (M21 21.8).
+    /// Transient assets released, and transient meshes' and textures' partial updates (M21 21.8).
     pub(crate) transient: TransientChanges,
 }
 
@@ -52,8 +52,9 @@ pub(crate) struct SceneUpdate {
 pub(crate) struct TransientChanges {
     /// Released (or stale from an ended play session): dropped, their GPU copies freed.
     pub(crate) released: Vec<concordia_assets::AssetRef>,
-    /// Meshes changed only in these ranges: only those bytes are copied.
-    pub(crate) patches: Vec<(concordia_assets::AssetRef, concordia_assets::MeshRange)>,
+    /// Meshes changed only in these ranges, textures only in these regions: only those bytes
+    /// are copied.
+    pub(crate) patches: Vec<(concordia_assets::AssetRef, crate::transient::Patch)>,
 }
 
 /// A viewport frame to present: the scene update, the view, and its `viewport.stats` record.
@@ -596,7 +597,7 @@ impl Worker {
         self.store.merge(std::mem::take(&mut scene.assets));
         patches
             .into_iter()
-            .for_each(|(r, range)| self.patch(&r, range));
+            .for_each(|(r, part)| self.patch(&r, part));
         let empty = SceneDelta::Changes {
             upserts: Vec::new(),
             removed: Vec::new(),
@@ -629,25 +630,45 @@ impl Worker {
         }
     }
 
-    /// Writes a transient mesh's range update into the kept copy and queues its GPU copy; a
-    /// refused update drops the mesh, so the next frame that needs it fails visibly.
-    fn patch(
+    /// Writes a partial update into the stored asset and queues its copy to the GPU; a refused
+    /// one releases the asset.
+    fn patch(&mut self, reference: &concordia_assets::AssetRef, part: crate::transient::Patch) {
+        use crate::transient::Patch;
+        let patched = match part {
+            Patch::Mesh(range) => self.patch_mesh(reference, range),
+            Patch::Texture(region) => self.patch_texture(reference, region),
+        };
+        if let Err(error) = patched {
+            tracing::warn!(target: "concordia::render", %reference, error, "transient asset partial update refused");
+            self.release(std::slice::from_ref(reference));
+        }
+    }
+
+    fn patch_mesh(
         &mut self,
         reference: &concordia_assets::AssetRef,
         range: concordia_assets::MeshRange,
-    ) {
+    ) -> Result<(), String> {
         let Some(mesh) = self.store.mesh_mut(reference) else {
-            return;
+            return Ok(());
         };
-        let patched = range.apply(mesh).map_err(|e| e.to_string()).and_then(|_| {
-            self.renderer
-                .patch_mesh(reference, range, mesh)
-                .map_err(|e| e.to_string())
-        });
-        if let Err(error) = patched {
-            tracing::warn!(target: "concordia::render", %reference, error, "transient mesh range update refused");
-            self.release(std::slice::from_ref(reference));
-        }
+        range.apply(mesh).map_err(|e| e.to_string())?;
+        self.renderer
+            .patch_mesh(reference, range, mesh)
+            .map_err(|e| e.to_string())
+    }
+
+    fn patch_texture(
+        &mut self,
+        reference: &concordia_assets::AssetRef,
+        region: concordia_assets::TextureRegion,
+    ) -> Result<(), String> {
+        let Some(texture) = self.store.texture_mut(reference) else {
+            return Ok(());
+        };
+        region.apply(texture).map_err(|e| e.to_string())?;
+        self.renderer.patch_texture(reference, region);
+        Ok(())
     }
 
     fn attach(&mut self, target: SurfaceTarget) -> Result<(), RenderError> {

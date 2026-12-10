@@ -1,10 +1,11 @@
 //! The play world's transient assets on the render thread (M21 21.8, ADR-0440): which sent ones
-//! were released, which meshes changed only in ranges (only those bytes are copied), and which
-//! must be re-sent whole.
+//! were released, which meshes changed only in ranges and textures only in regions (only those
+//! bytes are copied), and which must be re-sent whole.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use concordia_assets::{AssetRef, MeshRange, TransientAssets};
+use concordia_assets::{AssetRef, MeshRange, TextureRegion, TransientAssets};
+use concordia_core::transient::TransientId;
 
 use crate::assets::AssetKind;
 use crate::thread::TransientChanges;
@@ -12,9 +13,19 @@ use crate::thread::TransientChanges;
 /// Each sent asset with its kind and the generation sent.
 pub(crate) type Generations = BTreeMap<AssetRef, (AssetKind, u64)>;
 
+/// A transient asset's partial update: only these bytes are copied to its GPU copy.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Patch {
+    /// A mesh's changed vertex and index ranges.
+    Mesh(MeshRange),
+    /// The rectangle of a single-mip texture its region updates changed.
+    Texture(TextureRegion),
+}
+
 /// Compares the transient assets sent (in `generations`) with `assets`: released ones leave
-/// `sent` and `generations`; meshes changed only in remembered ranges become patches (and are
-/// noted at their new generation); the rest that changed are returned to re-send whole.
+/// `sent` and `generations`; meshes changed only in remembered ranges and textures only in
+/// remembered regions become patches (and are noted at their new generation); the rest that
+/// changed are returned to re-send whole.
 pub(crate) fn changes(
     generations: &mut Generations,
     sent: &mut BTreeSet<AssetRef>,
@@ -30,8 +41,8 @@ pub(crate) fn changes(
             None => out.released.push(reference.clone()),
             Some(now) if now == *generation => {}
             Some(now) => match patch(assets, id, *kind, *generation) {
-                Some(range) => {
-                    out.patches.push((reference.clone(), range));
+                Some(part) => {
+                    out.patches.push((reference.clone(), part));
                     *generation = now;
                 }
                 None => stale.push((reference.clone(), *kind)),
@@ -45,19 +56,36 @@ pub(crate) fn changes(
     (out, stale)
 }
 
-/// The range update bringing mesh `id` from `generation` to now, when one does.
+/// The partial update bringing asset `id` from `generation` to now, when one does.
 fn patch(
     assets: &TransientAssets,
-    id: concordia_core::transient::TransientId,
+    id: TransientId,
     kind: AssetKind,
     generation: u64,
-) -> Option<MeshRange> {
-    if kind != AssetKind::Mesh {
-        return None;
+) -> Option<Patch> {
+    match kind {
+        AssetKind::Mesh => mesh_patch(assets, id, generation).map(Patch::Mesh),
+        AssetKind::Texture => texture_patch(assets, id, generation).map(Patch::Texture),
+        _ => None,
     }
+}
+
+/// The range update bringing mesh `id` from `generation` to now, when one does.
+fn mesh_patch(assets: &TransientAssets, id: TransientId, generation: u64) -> Option<MeshRange> {
     let changes = assets.mesh_changes_since(id, generation)?;
     let mesh = assets.mesh_of(id).ok()?;
     (!changes.is_empty()).then(|| MeshRange::of(mesh, &changes))
+}
+
+/// The region update bringing texture `id` from `generation` to now, when one does.
+fn texture_patch(
+    assets: &TransientAssets,
+    id: TransientId,
+    generation: u64,
+) -> Option<TextureRegion> {
+    let changes = assets.texture_changes_since(id, generation)?;
+    let texture = assets.texture_of(id).ok()?;
+    (!changes.is_empty()).then(|| TextureRegion::of(texture, &changes))
 }
 
 /// Takes every transient asset out of `generations` and `sent` (the play session ended).
@@ -171,9 +199,12 @@ mod tests {
         // The patch carries every stream over the changed vertices, from the current mesh.
         assert_eq!(
             changes.patches,
-            [(ranged.clone(), MeshRange::of(&current, &union))]
+            [(ranged.clone(), Patch::Mesh(MeshRange::of(&current, &union)))]
         );
-        assert_eq!(changes.patches[0].1.positions, range.positions);
+        let Patch::Mesh(patched) = &changes.patches[0].1 else {
+            panic!("a mesh patch");
+        };
+        assert_eq!(patched.positions, range.positions);
         assert_eq!(stale, [(whole.clone(), AssetKind::Mesh)]);
         assert!(!shipped.contains(&gone) && !generations.contains_key(&gone));
         assert_eq!(
@@ -193,5 +224,75 @@ mod tests {
         assert_eq!(taken.len(), 3);
         assert!(shipped.is_empty() && generations.is_empty());
         assert!(shipped.iter().all(|r| r != &kept));
+    }
+
+    fn texture(side: u32) -> TextureData {
+        TextureData {
+            width: side,
+            height: side,
+            format: TextureFormat::Rgba8Linear,
+            mips: vec![(0..side * side * 4).map(|i| i as u8).collect()],
+        }
+    }
+
+    fn region(x: u32, y: u32, width: u32, height: u32, value: u8) -> TextureRegion {
+        TextureRegion {
+            x,
+            y,
+            width,
+            height,
+            bytes: vec![value; (width * height * 4) as usize],
+        }
+    }
+
+    #[test]
+    fn region_updates_patch_only_their_rectangle_and_whole_replaces_stay_stale() {
+        let mut assets = TransientAssets::default();
+        let regioned: AssetRef = assets.create_texture(texture(16), &stamp()).unwrap().into();
+        let whole: AssetRef = assets.create_texture(texture(16), &stamp()).unwrap().into();
+        let (mut generations, mut shipped) = sent(
+            &assets,
+            &[
+                (regioned.clone(), AssetKind::Texture),
+                (whole.clone(), AssetKind::Texture),
+            ],
+        );
+        let id = regioned.transient().unwrap();
+        assets.update_texture(id, &region(2, 3, 2, 2, 7)).unwrap();
+        assets.update_texture(id, &region(5, 4, 1, 3, 9)).unwrap();
+        let w = whole.transient().unwrap();
+        assets.update_texture(w, &region(0, 0, 1, 1, 5)).unwrap();
+        assets.replace_texture(w, texture(16)).unwrap();
+
+        let (changes, stale) = super::changes(&mut generations, &mut shipped, &assets);
+        let current = assets.texture_of(id).unwrap();
+        let union = concordia_assets::transient::TextureChanges {
+            x: 2,
+            y: 3,
+            width: 4,
+            height: 4,
+        };
+        let expected = TextureRegion::of(current, &union);
+        assert_eq!(
+            changes.patches,
+            [(regioned.clone(), Patch::Texture(expected.clone()))]
+        );
+        assert_eq!(
+            expected.bytes.len(),
+            4 * 4 * 4,
+            "only the 4×4 rectangle covering both updates"
+        );
+        let mut copy = texture(16);
+        expected.apply(&mut copy).unwrap();
+        assert_eq!(
+            &copy, current,
+            "the patch brings the sent texture to the current one"
+        );
+        assert_eq!(stale, [(whole.clone(), AssetKind::Texture)]);
+        assert_eq!(generations[&regioned].1, assets.generation(id).unwrap());
+
+        let (again, stale) = super::changes(&mut generations, &mut shipped, &assets);
+        assert!(again.patches.is_empty());
+        assert_eq!(stale.len(), 1, "a whole replace stays stale until re-sent");
     }
 }

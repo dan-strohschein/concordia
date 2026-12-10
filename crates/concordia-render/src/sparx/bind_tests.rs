@@ -59,6 +59,7 @@ fn r32_texture(device: &dyn Device, size: [u32; 3], values: &[f32]) -> Texture {
             bytes_per_row: size[0] * 4,
             dst: texture,
             mip: 0,
+            region: None,
         }],
     );
     device.destroy_buffer(staging);

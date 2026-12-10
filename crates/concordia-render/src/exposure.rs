@@ -378,6 +378,7 @@ mod tests {
                 bytes_per_row: w * 16,
                 dst: texture,
                 mip: 0,
+                region: None,
             }],
         );
         (texture, staging)

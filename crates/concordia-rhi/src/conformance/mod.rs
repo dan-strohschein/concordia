@@ -123,6 +123,8 @@ macro_rules! conformance_tests {
             viewport_and_scissor_outside_the_target_are_errors,
             copy_texture_copies_a_region_between_mips_and_textures,
             copy_texture_rejects_mismatched_formats_and_out_of_range_regions,
+            copy_buffer_to_texture_writes_only_its_region,
+            copy_buffer_to_texture_region_misuse_is_reported,
             mesh_stage_draws_without_an_object_stage,
             object_payload_reaches_every_mesh_group,
             mesh_output_counts_below_the_declared_maximum_draw_only_those,
