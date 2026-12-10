@@ -220,9 +220,14 @@ fn stage_companions(
     bytes: &[u8],
 ) -> Result<(), ApiError> {
     let path = Path::new(&file.path);
-    for name in db.companions(path, bytes) {
+    let planned = |name: &str| {
+        let target = companion_path(path, name).ok()?;
+        plan.files.iter().find(|f| Path::new(&f.path) == target)
+    };
+    let read = |name: &str| planned(name).and_then(|f| content(f).ok());
+    for name in db.companions_with(path, bytes, &read) {
         let target = companion_path(path, &name).map_err(|e| invalid(e.to_string()))?;
-        let Some(companion) = plan.files.iter().find(|f| Path::new(&f.path) == target) else {
+        let Some(companion) = planned(&name) else {
             continue;
         };
         let abs = root.join(STAGING).join(&target);

@@ -2,7 +2,9 @@
 //! or a primitive mesh (`mesh_data`), skinned as `skin` says.
 
 use concordia_assets::MaterialParams;
-use concordia_interchange::{IxAssetKind, IxComponent, IxId, IxMeshRef, ReportCategory, Severity};
+use concordia_interchange::{
+    IxAssetKind, IxComponent, IxId, IxMesh, IxMeshGeometry, IxMeshRef, ReportCategory, Severity,
+};
 
 use super::int;
 use super::mesh_data::data_mesh;
@@ -142,47 +144,51 @@ fn mesh(node: &NodeView<'_>, out: &mut MappedNode) -> Option<Drawn> {
         ReportCategory::Asset,
         "mesh",
         format!(
-            "{what}: only instanced glTF and FBX models, ArrayMesh resources and primitive \
-             meshes are mapped (binary .res and .obj meshes aren't read); the node draws nothing"
+            "{what}: only instanced glTF, FBX and OBJ models, ArrayMesh resources and primitive \
+             meshes are mapped (binary .res meshes and .obj Mesh resources aren't read); the node \
+             draws nothing"
         ),
     );
     None
 }
 
-/// The first surface of an instanced model's mesh.
+/// An instanced model's mesh: its one surface, or (several) a document mesh naming each, which
+/// lowering draws surface by surface.
 fn model_mesh(file: &ResPath, resource: &SubResource, out: &mut MappedNode) -> Option<IxMeshRef> {
-    let c = ReportCategory::Asset;
-    let surfaces: Vec<&str> = resource
+    let surfaces: Vec<String> = resource
         .properties
         .iter()
         .find(|p| p.key == SURFACES)
         .and_then(|p| match &p.value {
-            GodotVariant::PackedStringArray(s) => Some(s.iter().map(String::as_str).collect()),
+            GodotVariant::PackedStringArray(s) => Some(s.clone()),
             _ => None,
         })
         .unwrap_or_default();
-    let Some(first) = surfaces.first() else {
-        out.reject(c, "mesh", format!("{} has no surfaces", resource.id));
+    let Some(first) = surfaces.first().cloned() else {
+        out.reject(
+            ReportCategory::Asset,
+            "mesh",
+            format!("{} has no surfaces", resource.id),
+        );
         return None;
     };
-    if surfaces.len() > 1 {
-        out.note(
-            Severity::Approximated,
-            c,
-            "mesh",
-            "surfaces",
-            format!(
-                "{} has {} surfaces; a mesh renderer draws one, so only {first} is drawn",
-                resource.id,
-                surfaces.len()
-            ),
-        );
-    }
     let asset = file_id(file);
     out.assets.push(file_asset(file, IxAssetKind::Model));
+    if surfaces.len() == 1 {
+        return Some(IxMeshRef {
+            asset,
+            sub_path: first,
+        });
+    }
+    let id = IxId::new(format!("{}::{}", asset.as_str(), resource.id));
+    out.meshes.push(IxMesh {
+        id: id.clone(),
+        name: resource.id.clone(),
+        geometry: IxMeshGeometry::Model { asset, surfaces },
+    });
     Some(IxMeshRef {
-        asset,
-        sub_path: (*first).to_owned(),
+        asset: id,
+        sub_path: String::new(),
     })
 }
 

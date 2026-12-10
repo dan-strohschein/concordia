@@ -88,7 +88,18 @@ pub(super) const DELIBERATE: &[Deliberate] = &[
         pr: "M21 21.6",
         apply: inactive_state,
     },
+    Deliberate {
+        what: "play-world add and remove: `component.add` and `component.remove` take `world` \
+               (M21 21.6's open item)",
+        pr: "M21 21.6 cleanup",
+        apply: play_world_add_and_remove,
+    },
 ];
+
+/// M21 21.6 cleanup: two tools gain the optional `world` param and a sentence on it.
+fn play_world_add_and_remove(pins: &mut Pins, now: &Pins) {
+    replace_tools(pins, now, &["component_add", "component_remove"]);
+}
 
 /// M21 21.6: three core components join the schema index (components and types), by name.
 fn inactive_state(pins: &mut Pins, _: &Pins) {
@@ -150,6 +161,21 @@ fn add_tools(pins: &mut Pins, now: &Pins, names: &[&str]) {
     for (at, tool) in now.tools.iter().enumerate() {
         if names.contains(&tool["name"].as_str().unwrap_or_default()) {
             pins.tools.insert(at.min(pins.tools.len()), tool.clone());
+        }
+    }
+}
+
+/// Replaces pinned tools a change redefined with their definitions now (the change named them;
+/// every other tool stays pinned).
+fn replace_tools(pins: &mut Pins, now: &Pins, names: &[&str]) {
+    let name = |t: &Value| t["name"].as_str().unwrap_or_default().to_owned();
+    for tool in pins
+        .tools
+        .iter_mut()
+        .filter(|t| names.contains(&name(t).as_str()))
+    {
+        if let Some(new) = now.tools.iter().find(|t| name(t) == name(tool)) {
+            *tool = new.clone();
         }
     }
 }

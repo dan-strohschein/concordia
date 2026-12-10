@@ -105,7 +105,11 @@ pub fn asset_importers() -> Vec<Arc<dyn Importer>> {
 /// document: Godot (M5 5.4) and Unreal bundles (M5 5.11), with the model importers reading
 /// their models.
 pub fn import_formats() -> Vec<Arc<dyn IxFormat>> {
-    let outlines: Vec<Arc<dyn OutlineReader>> = vec![Arc::new(GltfImporter), Arc::new(FbxImporter)];
+    let outlines: Vec<Arc<dyn OutlineReader>> = vec![
+        Arc::new(GltfImporter),
+        Arc::new(FbxImporter),
+        Arc::new(ObjImporter),
+    ];
     let mut formats: Vec<Arc<dyn IxFormat>> = Vec::new();
     match GodotFormat::new(outlines.clone()) {
         Ok(godot) => formats.push(Arc::new(godot)),

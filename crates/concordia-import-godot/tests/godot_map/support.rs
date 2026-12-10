@@ -82,6 +82,40 @@ impl Project {
         self.bytes(rel, &write_glb_model(&model).unwrap());
     }
 
+    /// A text glTF whose one mesh `panel` has two parts (two primitives), on node `panel`.
+    pub fn two_part_gltf(&self, rel: &str) {
+        use base64::Engine as _;
+        let tri = |z: f32| [[0.0f32, 0.0, z], [1.0, 0.0, z], [0.0, 1.0, z]];
+        let bytes: Vec<u8> = [tri(0.0), tri(1.0)]
+            .iter()
+            .flatten()
+            .flatten()
+            .flat_map(|c| c.to_le_bytes())
+            .collect();
+        let data = base64::engine::general_purpose::STANDARD.encode(&bytes);
+        let accessor = |view: u32, z: f32| {
+            serde_json::json!({"bufferView": view, "componentType": 5126, "count": 3, "type": "VEC3",
+                "min": [0.0, 0.0, z], "max": [1.0, 1.0, z]})
+        };
+        let gltf = serde_json::json!({
+            "asset": {"version": "2.0"},
+            "scene": 0,
+            "scenes": [{"nodes": [0]}],
+            "nodes": [{"name": "panel", "mesh": 0}],
+            "meshes": [{"name": "panel", "primitives": [
+                {"attributes": {"POSITION": 0}},
+                {"attributes": {"POSITION": 1}}
+            ]}],
+            "accessors": [accessor(0, 0.0), accessor(1, 1.0)],
+            "bufferViews": [
+                {"buffer": 0, "byteOffset": 0, "byteLength": 36},
+                {"buffer": 0, "byteOffset": 36, "byteLength": 36}
+            ],
+            "buffers": [{"byteLength": 72, "uri": format!("data:application/octet-stream;base64,{data}")}]
+        });
+        self.write(rel, &gltf.to_string());
+    }
+
     pub fn bytes(&self, rel: &str, bytes: &[u8]) {
         let path = self.dir.path().join(rel);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();

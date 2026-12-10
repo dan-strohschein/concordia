@@ -643,3 +643,80 @@ fn godot_nested_project_and_gdignore_folder_are_skipped() {
     assert_eq!(report.matches("nested_project").count(), 1, "{report}");
     assert!(stdout(&output).contains(" 2 scenes"), "{}", stdout(&output));
 }
+
+/// M21 cleanup of 21.1: an instanced `.obj` imports with its `.mtl` and the texture the `.mtl`
+/// names (in `../textures/`) copied beside it; re-importing changes nothing.
+#[test]
+fn godot_obj_with_mtl_and_texture_imports() {
+    let project = tempfile::tempdir().unwrap();
+    std::fs::write(project.path().join("concordia.toml"), "[assets]\n").unwrap();
+    let source = godot_fixture("external_obj");
+    let output = import_godot(project.path(), &source, "imported/obj");
+    assert!(output.status.success(), "{}", stderr(&output));
+    let dest = project.path().join("imported/obj");
+    for file in [
+        "assets/models/box.obj",
+        "assets/models/box.obj.import.ron",
+        "assets/models/box.mtl",
+        "assets/textures/box.png",
+    ] {
+        assert!(dest.join(file).is_file(), "{file}\n{}", stdout(&output));
+    }
+    let sidecar = std::fs::read_to_string(dest.join("assets/models/box.obj.import.ron")).unwrap();
+    assert!(sidecar.contains("texture/box"), "{sidecar}");
+    let scene = std::fs::read_to_string(dest.join("scenes/main.scene.ron")).unwrap();
+    assert!(scene.contains("mesh/Box/0"), "{scene}");
+    assert!(
+        stdout(&output).contains(" 0 blocked"),
+        "{}",
+        stdout(&output)
+    );
+    let again = import_godot(project.path(), &source, "imported/obj");
+    assert!(again.status.success(), "{}", stderr(&again));
+    assert!(
+        stdout(&again).contains("0 files written"),
+        "{}",
+        stdout(&again)
+    );
+}
+
+/// M21 cleanup of 21.3: each `Blocked` entry is printed under the summary line, with where it
+/// is and why.
+#[test]
+fn godot_blocked_entries_are_printed_with_their_source_and_reason() {
+    let project = tempfile::tempdir().unwrap();
+    std::fs::write(project.path().join("concordia.toml"), "[assets]\n").unwrap();
+    let output = import_godot(
+        project.path(),
+        &godot_fixture("nested_project"),
+        "imported/nested",
+    );
+    assert!(output.status.success(), "{}", stderr(&output));
+    let out = stdout(&output);
+    assert!(out.contains(" 1 blocked)"), "the summary line stays: {out}");
+    let blocked: Vec<&str> = out
+        .lines()
+        .filter(|l| l.starts_with("  blocked: "))
+        .collect();
+    let [line] = blocked.as_slice() else {
+        panic!("one Blocked line: {out}")
+    };
+    for needle in [
+        "imported/nested/scenes/x-1.scene.ron",
+        "godot:res://levels/a/x.tscn",
+        "godot:res://levels/c/x-1.tscn",
+        "none of them is written",
+    ] {
+        assert!(line.contains(needle), "{needle} in {line}");
+    }
+    let clean = import_godot(
+        project.path(),
+        &godot_fixture("external_gltf"),
+        "imported/ext",
+    );
+    assert!(
+        !stdout(&clean).contains("blocked:"),
+        "nothing listed without Blocked entries: {}",
+        stdout(&clean)
+    );
+}

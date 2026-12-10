@@ -713,7 +713,8 @@ impl AssetDb {
         bytes: &[u8],
         depth: usize,
     ) -> Result<Vec<u8>, AssetError> {
-        let companions = importer.companions(rel, bytes);
+        let companions =
+            importer.all_companions(rel, bytes, &|name| self.read_companion(rel, name));
         let dependencies = importer.dependencies(rel, bytes);
         let identity = importer
             .keys_on_identity()
@@ -973,12 +974,29 @@ impl AssetDb {
         files
     }
 
-    /// The files `rel`'s importer reads beside it, as named in its `bytes` and relative to its
-    /// folder ([`Importer::companions`]); none when no importer claims `rel`.
+    /// The files `rel`'s importer reads beside it, as named in its `bytes` (and in its
+    /// companions, read from the project) and relative to its folder
+    /// ([`Importer::all_companions`]); none when no importer claims `rel`.
     pub fn companions(&self, rel: &Path, bytes: &[u8]) -> Vec<String> {
+        self.companions_with(rel, bytes, &|name| self.read_companion(rel, name))
+    }
+
+    /// [`AssetDb::companions`] of a file outside the project: `read` loads a companion by name.
+    pub fn companions_with(
+        &self,
+        rel: &Path,
+        bytes: &[u8],
+        read: &dyn Fn(&str) -> Option<Vec<u8>>,
+    ) -> Vec<String> {
         self.importer_for(rel)
-            .map(|i| i.companions(rel, bytes))
+            .map(|i| i.all_companions(rel, bytes, read))
             .unwrap_or_default()
+    }
+
+    /// The bytes of companion `name` of `rel`, if it is in the project and readable.
+    fn read_companion(&self, rel: &Path, name: &str) -> Option<Vec<u8>> {
+        let file = self.root.join(companion_path(rel, name).ok()?);
+        std::fs::read(file).ok()
     }
 
     /// An imported asset's sub-asset paths and effective import settings (crate-internal).

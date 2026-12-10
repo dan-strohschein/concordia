@@ -29,7 +29,7 @@ pub(crate) const GLB_MESH: &str = "mesh/mesh/0";
 pub(crate) const GLB_SKIN: &str = "skin/0";
 
 /// Each surface's generated asset key, by mesh id (none: the surface couldn't be written).
-type Planned = BTreeMap<String, Vec<Option<String>>>;
+type Planned = BTreeMap<String, Vec<Option<IxMeshRef>>>;
 
 /// A checked mesh as GLB bytes.
 pub(crate) fn glb_bytes(mesh: &MeshData) -> Result<Vec<u8>, String> {
@@ -73,8 +73,20 @@ struct Draw<'d, 'a, 'b> {
     assets: &'a mut Assets<'b>,
 }
 
-/// One mesh's surface files; problems are `Dropped` entries on the mesh.
-fn plan_mesh(mesh: &IxMesh, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) -> Vec<Option<String>> {
+/// One mesh's surfaces as sub-assets: a model's own, or generated files (problems are `Dropped`
+/// entries on the mesh).
+fn plan_mesh(mesh: &IxMesh, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) -> Vec<Option<IxMeshRef>> {
+    if let IxMeshGeometry::Model { asset, surfaces } = &mesh.geometry {
+        return surfaces
+            .iter()
+            .map(|sub| {
+                Some(IxMeshRef {
+                    asset: asset.clone(),
+                    sub_path: sub.clone(),
+                })
+            })
+            .collect();
+    }
     let at = source(mesh.id.as_str(), "", "geometry");
     let surfaces = match surfaces(&mesh.geometry) {
         Ok(s) => s,
@@ -105,7 +117,10 @@ fn plan_mesh(mesh: &IxMesh, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) -> Vec<O
         match key {
             Ok(key) => {
                 assets.add_generated(&key);
-                keys.push(Some(key));
+                keys.push(Some(IxMeshRef {
+                    asset: IxId::new(&key),
+                    sub_path: GLB_MESH.to_owned(),
+                }));
             }
             Err(why) => {
                 ctx.report(entry(
@@ -134,6 +149,7 @@ fn surfaces(geometry: &IxMeshGeometry) -> Result<Vec<MeshData>, String> {
         }
         IxMeshGeometry::Surfaces(s) if s.is_empty() => Err("it has no surfaces".to_owned()),
         IxMeshGeometry::Surfaces(s) => Ok(s.iter().map(mesh_data).collect()),
+        IxMeshGeometry::Model { .. } => Err("a model's surfaces aren't data".to_owned()),
     }
 }
 
@@ -191,6 +207,22 @@ impl Draw<'_, '_, '_> {
                             *mesh = made.mesh;
                             continue;
                         }
+                        if let Some(model_skin) = skin.clone()
+                            && let Some(rest) = self.model_surfaces(mesh)
+                        {
+                            let all = std::mem::take(materials);
+                            *materials = material_of(&all, 0);
+                            for (k, key) in rest.into_iter().enumerate().skip(1) {
+                                let made = Made {
+                                    mesh: key,
+                                    skin: model_skin.clone(),
+                                    surface: k,
+                                };
+                                let drawn = material_of(&all, k);
+                                added.push(parent.skinned_child(k, made, drawn, skeleton.clone()));
+                            }
+                            continue;
+                        }
                         (mesh, materials, None)
                     }
                     IxComponent::InstancedMesh {
@@ -210,9 +242,8 @@ impl Draw<'_, '_, '_> {
                 };
                 let all = std::mem::take(materials);
                 *materials = material_of(&all, first);
-                mesh.asset = IxId::new(key);
-                mesh.sub_path = GLB_MESH.to_owned();
-                let rest: Vec<(usize, &String)> = drawn.collect();
+                *mesh = key.clone();
+                let rest: Vec<(usize, &IxMeshRef)> = drawn.collect();
                 if rest.is_empty() {
                     continue;
                 }
@@ -254,8 +285,25 @@ impl Draw<'_, '_, '_> {
         self.skinned_surface(mesh, surface, wanted, at, ctx)
     }
 
+    /// A model mesh's surfaces (its first pointed at by `mesh` already), or `None` for others.
+    fn model_surfaces(&self, mesh: &mut IxMeshRef) -> Option<Vec<IxMeshRef>> {
+        let ix = self.meshes.get(mesh.asset.as_str())?;
+        if !matches!(ix.geometry, IxMeshGeometry::Model { .. }) {
+            return None;
+        }
+        let surfaces: Vec<IxMeshRef> = self
+            .planned
+            .get(mesh.asset.as_str())?
+            .iter()
+            .flatten()
+            .cloned()
+            .collect();
+        *mesh = surfaces.first()?.clone();
+        Some(surfaces)
+    }
+
     /// The written surfaces of `mesh` after `first`, with their static files.
-    fn further(&self, mesh: &IxMeshRef, first: usize) -> Vec<(usize, String)> {
+    fn further(&self, mesh: &IxMeshRef, first: usize) -> Vec<(usize, IxMeshRef)> {
         let planned = self.planned.get(mesh.asset.as_str());
         planned
             .into_iter()
@@ -490,14 +538,17 @@ impl SurfaceParent {
     }
 
     /// The child drawing surface `k` (generated asset `key`).
-    fn child(&self, k: usize, key: &str, materials: Vec<IxId>, cast_shadows: bool) -> IxNode {
+    fn child(
+        &self,
+        k: usize,
+        mesh: &IxMeshRef,
+        materials: Vec<IxId>,
+        cast_shadows: bool,
+    ) -> IxNode {
         self.surface_node(
             k,
             IxComponent::MeshRenderer {
-                mesh: IxMeshRef {
-                    asset: IxId::new(key),
-                    sub_path: GLB_MESH.to_owned(),
-                },
+                mesh: mesh.clone(),
                 materials,
                 cast_shadows,
             },

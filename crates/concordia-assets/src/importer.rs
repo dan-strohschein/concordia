@@ -192,6 +192,37 @@ pub trait Importer: Send + Sync {
     fn companions(&self, _path: &Path, _bytes: &[u8]) -> Vec<String> {
         Vec::new()
     }
+    /// Files companion `companion` of `path` names in turn (an `.obj`'s `.mtl` names its
+    /// textures), relative to the source's directory like companions; `load` reads the companion
+    /// (call it only for one that can name files).
+    fn nested_companions(
+        &self,
+        _path: &Path,
+        _companion: &str,
+        _load: &dyn Fn() -> Option<Vec<u8>>,
+    ) -> Vec<String> {
+        Vec::new()
+    }
+    /// Every file the source reads beside it, each once: its companions, then the files those
+    /// name ([`Importer::nested_companions`]); `read` loads a companion by name.
+    fn all_companions(
+        &self,
+        path: &Path,
+        bytes: &[u8],
+        read: &dyn Fn(&str) -> Option<Vec<u8>>,
+    ) -> Vec<String> {
+        let mut all = self.companions(path, bytes);
+        let nested: Vec<String> = all
+            .iter()
+            .flat_map(|name| self.nested_companions(path, name, &|| read(name)))
+            .collect();
+        for name in nested {
+            if !all.contains(&name) {
+                all.push(name);
+            }
+        }
+        all
+    }
     /// Imported assets the source reads (a VFX effect's project modules), from its bytes: their
     /// sources are part of the import key, the importer sees their artifacts in
     /// [`ImportInput::dependencies`], and editing one re-imports this asset.

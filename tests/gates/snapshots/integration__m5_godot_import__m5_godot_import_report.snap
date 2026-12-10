@@ -1,5 +1,6 @@
 ---
 source: tests/integration/../gates/m5_godot_import.rs
+assertion_line: 26
 expression: "gate.read_written(\"import-report.ron\")"
 ---
 ImportReport(
@@ -663,7 +664,7 @@ ImportReport(
         ),
     ],
     importer: "godot",
-    schema_version: "1.18",
+    schema_version: "1.19",
     source: "Godot 4.7",
     summary: (
         approximated: 24,

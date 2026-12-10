@@ -114,6 +114,7 @@ fn file_kind(ext: &str) -> Option<(IxInventoryCategory, &'static str, IxMapStatu
         "gdshader" => (Shader, "Shader", IxMapStatus::Partial),
         "glb" | "gltf" => (Asset, "glTF", IxMapStatus::Mapped),
         "fbx" => (Asset, "FBX", IxMapStatus::Mapped),
+        "obj" => (Asset, "OBJ", IxMapStatus::Mapped),
         "png" | "jpg" | "jpeg" | "webp" | "tga" | "bmp" | "exr" | "hdr" => {
             (Asset, "Image", IxMapStatus::Mapped)
         }
