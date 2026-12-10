@@ -100,17 +100,7 @@ fn render_view(r: &mut Renderer, s: &mut Scene, size: (u32, u32)) -> Image {
 
 /// Writes `image` under `target/m21/21.13/` when `CONCORDIA_SCREENSHOTS=1`.
 fn screenshot(name: &str, image: &Image) {
-    if std::env::var("CONCORDIA_SCREENSHOTS").as_deref() != Ok("1") {
-        return;
-    }
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/m21/21.13");
-    std::fs::create_dir_all(&dir).expect("screenshot folder");
-    let file = std::fs::File::create(dir.join(format!("{name}.png"))).expect("screenshot file");
-    let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), image.width, image.height);
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
-    let mut writer = encoder.write_header().expect("png header");
-    writer.write_image_data(&image.rgba).expect("png data");
+    common::screenshot("21.13", name, image);
 }
 
 /// The pixels where `shadowed` is darker than `lit` (the swaying plane's shadow), as (x, y).
@@ -450,6 +440,7 @@ fn displaced_on_cpu(
             camera: eye.to_array(),
             time,
             random,
+            ..Default::default()
         };
         let offset = Vec3::from_array(program.world_position_offset(&input).unwrap());
         *p = (object + linear.inverse() * offset).to_array();

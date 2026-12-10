@@ -15,7 +15,7 @@ fn every_op_is_listed_once_with_docs_and_outputs() {
     }
     for family in [
         "input", "math", "vector", "color", "noise", "pattern", "texture", "normal", "uv", "view",
-        "param", "constant",
+        "param", "constant", "instance",
     ] {
         assert!(ops().iter().any(|o| o.family == family), "{family}");
     }

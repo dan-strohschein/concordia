@@ -49,7 +49,7 @@
 @type i64
 @value 0
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 18
+@source_line 21
 
 ---
 
@@ -57,7 +57,7 @@
 @type i64
 @value 2
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 19
+@source_line 22
 
 ---
 
@@ -65,7 +65,7 @@
 @type i64
 @value 3
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 20
+@source_line 23
 
 ---
 
@@ -74,7 +74,7 @@
 @type str
 @value "surfaces"
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 23
+@source_line 26
 
 ---
 
@@ -233,7 +233,7 @@
 @methods name, map
 @implements [NodeMapper]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 26
+@source_line 29
 
 ---
 
@@ -241,16 +241,16 @@
 @sig (self) -> str
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 29
+@source_line 32
 
 ---
 
 @fn MeshInstance.map
 @sig (self, node: NodeView, out: MappedNode) -> None
-@calls [mesh, data_materials, materials, cast_shadows, skinning]
+@calls [mesh, data_materials, materials, cast_shadows, instance_params, skinning]
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 33
+@source_line 36
 
 ---
 
@@ -262,7 +262,7 @@
   surfaces: [IxId?]?
   kind: SkinDrawn
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 62
+@source_line 98
 
 ---
 
@@ -569,12 +569,21 @@
 
 ---
 
+@fn instance_params
+@purpose The node's `instance_shader_parameters/*` values (M21 21.10), read against its materials' `instance uniform`s;...
+@sig (node: NodeView, materials: [IxId], out: MappedNode) -> MaterialParams?
+@calls [concordia-import-godot/map.material_instance_uniforms, concordia-interchange.IxId.as_str, concordia-import-godot/map.node_params, concordia-import-godot/map.MappedNode.reject]
+@source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
+@source_line 69
+
+---
+
 @fn mesh
 @purpose The mesh the node draws, else `None` (rejected unless absent)
 @sig (node: NodeView, out: MappedNode) -> Drawn?
 @calls [concordia-import-godot/map.NodeView.resource, model_mesh, concordia-import-godot/map.NodeView.get, concordia-import-godot/map/world.Res.from_resolved, data_mesh, concordia-import-godot/map.MappedNode.reject]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 69
+@source_line 105
 
 ---
 
@@ -583,7 +592,7 @@
 @sig (file: ResPath, resource: SubResource, out: MappedNode) -> IxMeshRef?
 @calls [concordia-import-godot/map.MappedNode.reject, concordia-import-godot/map.MappedNode.note, concordia-import-godot/map.file_id, concordia-import-godot/map.file_asset]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 117
+@source_line 153
 
 ---
 
@@ -592,7 +601,7 @@
 @sig (node: NodeView, out: MappedNode, own: [IxId?]) -> [IxId]
 @calls [concordia-import-godot/map.NodeView.get, material, surface_overrides, concordia-import-godot/map.MappedNode.reject]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 155
+@source_line 191
 
 ---
 
@@ -601,7 +610,7 @@
 @sig () -> IxId
 @calls [concordia-interchange.IxId.new]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 186
+@source_line 222
 
 ---
 
@@ -609,7 +618,7 @@
 @purpose The `surface_material_override/<i>` keys, by surface index
 @sig (node: NodeView) -> [(usize, str)]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 191
+@source_line 227
 
 ---
 
@@ -618,7 +627,7 @@
 @sig (node: NodeView, out: MappedNode) -> [IxId]
 @calls [concordia-import-godot/map.NodeView.get, material, surface_overrides, concordia-import-godot/map.MappedNode.reject]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 209
+@source_line 245
 
 ---
 
@@ -627,7 +636,7 @@
 @sig (node: NodeView, out: MappedNode, key: str) -> IxId?
 @calls [concordia-import-godot/map.NodeView.resource, concordia-import-godot/map.file_id, concordia-interchange.IxId.new, concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.reject]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 231
+@source_line 267
 
 ---
 
@@ -635,7 +644,7 @@
 @sig (node: NodeView, out: MappedNode) -> bool
 @calls [int, concordia-import-godot/map.MappedNode.note]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 250
+@source_line 286
 
 ---
 

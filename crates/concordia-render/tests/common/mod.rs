@@ -212,6 +212,23 @@ impl Scene {
     }
 }
 
+/// Writes `image` as a PNG under `target/m21/<step>/` when `CONCORDIA_SCREENSHOTS=1` (untracked).
+pub fn screenshot(step: &str, name: &str, image: &Image) {
+    if std::env::var("CONCORDIA_SCREENSHOTS").as_deref() != Ok("1") {
+        return;
+    }
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target/m21")
+        .join(step);
+    std::fs::create_dir_all(&dir).expect("screenshot folder");
+    let file = std::fs::File::create(dir.join(format!("{name}.png"))).expect("screenshot file");
+    let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), image.width, image.height);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder.write_header().expect("png header");
+    writer.write_image_data(&image.rgba).expect("png data");
+}
+
 /// The rotation of a camera at `eye` looking at `target`, y up.
 pub fn look_rotation(eye: Vec3, target: Vec3) -> Quat {
     let forward = (target - eye).normalize();

@@ -9,6 +9,7 @@ use concordia_graph::{Input, Literal};
 
 use crate::ShaderError;
 use crate::format::ShaderGraph;
+use crate::instance::{INSTANCE_FAMILY, InstanceParam, MAX_INSTANCE_PARAMS};
 use crate::ops;
 use crate::slang::SlangPart;
 use crate::spec::{Fallback, OpSpec, PinTy, Res, Sel};
@@ -32,6 +33,8 @@ pub enum ArgKind {
     Input(Fallback),
     /// Texture `n` of the program.
     Texture(usize),
+    /// Row `n` of the drawn instance's block (M21 21.10; [`crate::INSTANCE_ROWS`]).
+    Instance(usize),
 }
 
 /// An argument and its width.
@@ -90,6 +93,7 @@ pub struct ShaderProgram {
     pub(crate) textures: Vec<String>,
     pub(crate) drives: Vec<Drive>,
     pub(crate) slang: Option<Arc<SlangPart>>,
+    pub(crate) instance: Vec<InstanceParam>,
 }
 
 /// A node's checked type.
@@ -137,6 +141,11 @@ impl ShaderProgram {
     /// Texture references (`asset:<id>` or a path), by index.
     pub fn textures(&self) -> &[String] {
         &self.textures
+    }
+
+    /// The per-instance parameters, in block order (M21 21.10).
+    pub fn instance_params(&self) -> &[InstanceParam] {
+        &self.instance
     }
 
     /// The drives, by target.
@@ -240,6 +249,7 @@ impl<'g> Compiler<'g> {
                 textures: Vec::new(),
                 drives: Vec::new(),
                 slang: None,
+                instance: Vec::new(),
             },
             errors: Vec::new(),
             done: BTreeMap::new(),
@@ -450,6 +460,9 @@ impl<'g> Compiler<'g> {
     fn compile_node(&mut self, name: &'g str) -> Option<(Typed, Option<usize>)> {
         let node = &self.graph.nodes[name];
         let op = ops::find(&node.op)?;
+        if op.family == INSTANCE_FAMILY {
+            return self.instance_param(name, op);
+        }
         let mut args = Vec::with_capacity(op.inputs.len());
         for spec in &op.inputs {
             let arg = match node.inputs.get(spec.name) {
@@ -473,6 +486,87 @@ impl<'g> Compiler<'g> {
             width: typed.width,
         });
         Some((typed, Some(self.program.steps.len() - 1)))
+    }
+
+    /// A per-instance parameter (M21 21.10): its `value` is the default (a literal, not a link),
+    /// and the step reads the instance's block row instead.
+    fn instance_param(
+        &mut self,
+        name: &'g str,
+        op: &'static OpSpec,
+    ) -> Option<(Typed, Option<usize>)> {
+        let spec = op.inputs.first()?;
+        let width = spec.ty.width().unwrap_or(1);
+        let default = match self.graph.nodes[name].inputs.get(spec.name) {
+            None => match spec.fallback {
+                Fallback::Const(c) => c,
+                _ => [0.0; 4],
+            },
+            Some(Input::Value(lit)) => self.default_of(name, spec.name, lit, width)?,
+            Some(Input::Link(..)) => {
+                return self.err(
+                    name,
+                    Some(spec.name),
+                    "a per-instance parameter's default is a value, not a link",
+                );
+            }
+        };
+        if self.program.instance.len() >= MAX_INSTANCE_PARAMS {
+            return self.err(
+                name,
+                None,
+                format!(
+                    "a material declares at most {MAX_INSTANCE_PARAMS} per-instance parameters"
+                ),
+            );
+        }
+        let row = 1 + self.program.instance.len();
+        self.program.instance.push(InstanceParam {
+            name: name.to_owned(),
+            width,
+            default,
+            row,
+        });
+        self.program.steps.push(Step {
+            node: name.to_owned(),
+            op,
+            args: vec![Arg {
+                kind: ArgKind::Instance(row),
+                width,
+            }],
+            generic: width,
+            width,
+        });
+        let typed = Typed {
+            generic: width,
+            width,
+        };
+        Some((typed, Some(self.program.steps.len() - 1)))
+    }
+
+    /// A per-instance parameter's default from its literal: a single number splats; otherwise
+    /// the width must match (a colour may leave out alpha, which is then 1).
+    fn default_of(&mut self, name: &str, pin: &str, lit: &Literal, width: u8) -> Option<[f32; 4]> {
+        let (c, got) = match lit {
+            Literal::Bool(b) => ([f32::from(u8::from(*b)); 4], 1),
+            Literal::Int(i) => ([*i as f32; 4], 1),
+            Literal::Float(f) => ([*f as f32; 4], 1),
+            Literal::Vec2(v) => ([v[0], v[1], 0.0, 0.0], 2),
+            Literal::Vec3(v) => ([v[0], v[1], v[2], 1.0], 3),
+            Literal::Vec4(v) => (*v, 4),
+            Literal::Text(_) => return self.err(name, Some(pin), "takes numbers, not a texture"),
+        };
+        let fits = got == 1 || got == width || (width == 4 && got == 3);
+        if !fits || c.iter().any(|x| !x.is_finite()) {
+            return self.err(
+                name,
+                Some(pin),
+                format!("takes {width} finite numbers, not {got}"),
+            );
+        }
+        let mut c = c;
+        c.iter_mut().skip(usize::from(width)).for_each(|x| *x = 0.0);
+        Some(c)
     }
 
     /// The generic and result widths, after checking every argument fits its pin.
@@ -517,8 +611,9 @@ impl<'g> Compiler<'g> {
     }
 }
 
-/// The material rule for node names (they appear in generated code's comments).
-fn is_node_name(name: &str) -> bool {
+/// The material rule for node names (they appear in generated code's comments): letters, digits,
+/// `_` and `-`.
+pub fn is_node_name(name: &str) -> bool {
     !name.is_empty()
         && name
             .chars()

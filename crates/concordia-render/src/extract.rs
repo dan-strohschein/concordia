@@ -39,6 +39,8 @@ pub struct DrawItem {
     pub sim_lod: Option<u8>,
     /// The garment deforming it on the GPU (a `ClothRenderer`; M8 8.10a), drawn unskinned.
     pub cloth: Option<crate::ClothDraw>,
+    /// Its per-instance material parameters (`MaterialParams`, M21 21.10), if it has any.
+    pub params: Option<Arc<concordia_assets::MaterialParams>>,
 }
 
 /// A posed character as extracted: its skeleton, pose and world matrix.
@@ -403,6 +405,16 @@ fn pose_owner(world: &World, entity: EntityId, poses: Option<&dyn PoseSource>) -
     None
 }
 
+/// `entity`'s per-instance material parameters (M21 21.10).
+fn material_params(
+    world: &World,
+    entity: EntityId,
+) -> Option<Arc<concordia_assets::MaterialParams>> {
+    world
+        .get::<concordia_assets::MaterialParams>(entity)
+        .map(|p| Arc::new(p.clone()))
+}
+
 /// The draw of one of `entity`'s piece meshes, deformed by its pieces' palette.
 fn piece_draw(
     world: &World,
@@ -423,6 +435,7 @@ fn piece_draw(
         instanced: false,
         sim_lod: sim_lod_of(world, entity, poses),
         cloth: None,
+        params: material_params(world, entity),
     }
 }
 
@@ -449,6 +462,7 @@ fn cloth_draw(
         instanced: false,
         sim_lod: sim_lod_of(world, entity, poses),
         cloth: Some(cloth),
+        params: material_params(world, entity),
     })
 }
 
@@ -531,6 +545,7 @@ impl EntityItems {
                     instanced: false,
                     sim_lod: sim_lod_of(world, entity, poses),
                     cloth: None,
+                    params: material_params(world, entity),
                 })
             }),
             light: world

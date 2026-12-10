@@ -24,6 +24,7 @@ mod gpu;
 pub mod graph;
 mod hzb;
 pub mod ibl;
+mod instance_params;
 mod lighting;
 #[cfg(test)]
 mod lut_check;

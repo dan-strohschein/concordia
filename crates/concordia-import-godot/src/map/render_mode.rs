@@ -83,7 +83,7 @@ pub(crate) fn depth_draw_mode(value: i64) -> Option<&'static str> {
 }
 
 /// `code` with its `//` and `/* */` comments blanked.
-fn without_comments(code: &str) -> String {
+pub(crate) fn without_comments(code: &str) -> String {
     let mut out = String::with_capacity(code.len());
     let mut rest = code;
     loop {
@@ -107,7 +107,7 @@ fn without_comments(code: &str) -> String {
 }
 
 /// Where `word` starts in `text` as a whole identifier.
-fn find_word(text: &str, word: &str) -> Option<usize> {
+pub(crate) fn find_word(text: &str, word: &str) -> Option<usize> {
     let ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
     text.match_indices(word).map(|(i, _)| i).find(|&i| {
         let before = text[..i].chars().next_back().is_none_or(|c| !ident(c));

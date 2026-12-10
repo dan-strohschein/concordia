@@ -42,6 +42,7 @@
                 "surface_material_override/*": "MeshRenderer.materials, by surface",
                 "material_override": "MeshRenderer.materials (every surface)",
                 "cast_shadow": "MeshRenderer.cast_shadows (SHADOW_CASTING_SETTING_OFF is off)",
+                "instance_shader_parameters/*": "MaterialParams.values: per-instance values of the material's `instance uniform`s (sRGB → linear for `source_color`), M21 21.10",
             },
             status: Partial,
             notes: "Binary mesh resources (.res) and .obj meshes are reported; ArrayMesh blend shapes and custom channels are reported.",

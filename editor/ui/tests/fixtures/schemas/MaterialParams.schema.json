@@ -1,0 +1,112 @@
+{
+  "$defs": {
+    "MaterialParamValue": {
+      "description": "One per-instance parameter's value.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "For an `instance.float`.",
+          "properties": {
+            "Float": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "Float"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "For an `instance.vec2`.",
+          "properties": {
+            "Vec2": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Vec2"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "For an `instance.vec3`.",
+          "properties": {
+            "Vec3": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Vec3"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "For an `instance.color` (linear RGBA).",
+          "properties": {
+            "Color": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Color"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "MaterialParamValue",
+      "x-concordia-type": "MaterialParamValue"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "custom": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "values": {}
+  },
+  "description": "Per-entity values of its material's per-instance parameters (missing ones keep the\nmaterial's defaults), and its custom data.",
+  "properties": {
+    "custom": {
+      "description": "Four numbers the material reads with `input.instance_custom`.",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 4,
+      "minItems": 4,
+      "type": "array"
+    },
+    "values": {
+      "additionalProperties": {
+        "$ref": "#/$defs/MaterialParamValue"
+      },
+      "description": "Values by parameter name (the material's `instance.*` node names).",
+      "type": "object"
+    }
+  },
+  "title": "MaterialParams",
+  "type": "object",
+  "x-concordia-category": "Rendering",
+  "x-concordia-type": "MaterialParams"
+}

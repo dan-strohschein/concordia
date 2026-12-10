@@ -10,6 +10,7 @@ mod entity;
 mod flatten;
 mod hoist;
 mod input;
+mod instance_params;
 mod instances;
 mod light;
 mod material;

@@ -7,6 +7,7 @@ pub mod anim;
 pub mod array_mesh;
 mod format;
 mod import_params;
+mod instance_uniform;
 mod inventory;
 mod license;
 mod mappers;

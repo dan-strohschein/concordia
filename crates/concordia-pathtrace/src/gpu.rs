@@ -20,7 +20,7 @@ use concordia_bvh::GpuBvh;
 
 use crate::PathTraceError;
 use crate::cpu::{HdrImage, LightPaths, MAX_SIZE, Settings};
-use crate::scene::{Light, Scene};
+use crate::scene::{InstanceShading, Light, Scene};
 
 /// Samples per dispatch.
 const BATCH: u32 = 16;
@@ -469,8 +469,8 @@ impl Packed {
                 uvs.extend((0..3).map(|k| f4([uv0[k].x, uv0[k].y, uv1[k].x, uv1[k].y])));
             }
         }
-        let shading = shading_rows(scene);
-        let (mtab, mrows) = material_rows_of(scene, graphs)?;
+        let (mtab, mut mrows) = material_rows_of(scene, graphs)?;
+        let shading = shading_rows(scene, &mut mrows);
         let emitters: Vec<Row> = scene
             .emitters
             .iter()
@@ -608,17 +608,40 @@ fn fog_rows(scene: &Scene) -> [Row; 2] {
     }
 }
 
-/// Seven rows per instance: the normal matrix (3), `[mesh, material, random]` and object → world
-/// (3).
-fn shading_rows(scene: &Scene) -> Vec<Row> {
+/// Seven rows per instance: the normal matrix (3), `[mesh, material, random, block]` and object →
+/// world (3). `block` is the instance's per-instance block's first row in `mrows` + 1 (0: none;
+/// M21 21.10), appended to `mrows` here.
+fn shading_rows(scene: &Scene, mrows: &mut Vec<Row>) -> Vec<Row> {
     let mut rows = Vec::new();
     for (placed, shading) in scene.accel.instances().iter().zip(&scene.instances) {
         rows.extend((0..3).map(|r| f4(row3(&shading.normals, r))));
-        rows.push([placed.mesh, shading.material, shading.random.to_bits(), 0]);
+        let block = instance_block_row(scene, shading, mrows);
+        rows.push([
+            placed.mesh,
+            shading.material,
+            shading.random.to_bits(),
+            block,
+        ]);
         let world = placed.world.transpose();
         rows.extend([world.x_axis, world.y_axis, world.z_axis].map(|r| f4(r.to_array())));
     }
     rows
+}
+
+/// Appends `shading`'s per-instance block to `mrows` when its material reads one: its first
+/// row + 1, else 0.
+fn instance_block_row(scene: &Scene, shading: &InstanceShading, mrows: &mut Vec<Row>) -> u32 {
+    let rows = scene
+        .materials
+        .get(shading.material as usize)
+        .and_then(|m| m.program.shader())
+        .map_or(0, |p| p.instance_rows());
+    if rows == 0 {
+        return 0;
+    }
+    let first = mrows.len() as u32 + 1;
+    mrows.extend(shading.instance.iter().take(rows).map(|v| f4(*v)));
+    first
 }
 
 fn row3(m: &Mat3, r: usize) -> [f32; 4] {

@@ -273,6 +273,7 @@ fn shader_in(scene: &Scene, at: &UvPoint, instance: u32, view: Vec3) -> ShaderIn
         camera: scene.camera.world.transform_point3(Vec3::ZERO).to_array(),
         time: scene.time,
         random: scene.instances[instance as usize].random,
+        instance: scene.instances[instance as usize].instance,
     }
 }
 

@@ -60,7 +60,7 @@ fn ix_rejects_unknown_major_version() {
 #[test]
 fn ix_accepts_newer_minor_with_unknown_fields_reported() {
     let mut d = doc();
-    d.schema_version = "1.13".into();
+    d.schema_version = "1.15".into();
     d.scenes.push(scene("level", vec![node("a", None)]));
     let mut value: serde_json::Value = serde_json::from_str(&to_json(&d).unwrap()).unwrap();
     value["scenes"][0]["nodes"][0]["lightmap_index"] = 3.into();
@@ -70,7 +70,7 @@ fn ix_accepts_newer_minor_with_unknown_fields_reported() {
         loaded.version,
         SchemaVersion {
             major: 1,
-            minor: 13
+            minor: 15
         }
     );
     assert_eq!(loaded.document.scenes[0].nodes[0].id, id("a"));
@@ -218,6 +218,7 @@ fn arb_material() -> impl Strategy<Value = IxMaterial> {
             fallback: fallback.then(|| IxFallback {
                 reason: "custom shader".into(),
                 nearest: pbr,
+                instance_parameters: Vec::new(),
             }),
             source_shader: "ShaderMaterial".into(),
             from_model: None,
@@ -289,11 +290,13 @@ fn ix_rejects_unusable_node_ids() {
 }
 
 #[test]
-fn interchange_version_is_1_12() {
+fn interchange_version_is_1_14() {
     // 1.9 (M21 21.4) added IxDocument.meshes; 1.10 (M21 21.12) additive and premultiplied alpha
     // modes and IxPbr's cull, depth_test and depth_write; 1.11 (M21 21.6) IxNode.visible;
-    // 1.12 (M21 21.5) skeleton rests, skins and animator playback.
-    assert_eq!(CURRENT_VERSION, "1.12");
-    assert_eq!(version::CURRENT_MINOR, 12);
-    assert_eq!(doc().schema_version, "1.12");
+    // 1.12 (M21 21.5) skeleton rests, skins and animator playback; 1.13 is 21.20's; 1.14
+    // (M21 21.10) per-instance parameters (IxFallback.instance_parameters,
+    // IxComponent::MaterialParams).
+    assert_eq!(CURRENT_VERSION, "1.14");
+    assert_eq!(version::CURRENT_MINOR, 14);
+    assert_eq!(doc().schema_version, "1.14");
 }

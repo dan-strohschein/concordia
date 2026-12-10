@@ -26,6 +26,7 @@ mod material_importer;
 mod material_m1;
 mod material_method;
 mod material_slang;
+mod material_params;
 mod mesh_parts;
 mod meshlet_stats;
 mod module;
@@ -91,6 +92,7 @@ pub use material_method::{
     MaterialSetParams, MaterialSetResult,
 };
 pub use material_slang::{SlangMaterial, read_slang_module};
+pub use material_params::{MaterialParams, MaterialParamsError, ParamValue, instance_block};
 pub use meshlet_stats::{
     AssetMeshletStats, AssetMeshletStatsParams, AssetMeshletStatsResult, MeshMeshlets,
 };
@@ -118,8 +120,8 @@ pub use uv_stats::{
 };
 pub use weld::{Welded, weld_positions};
 
-/// Registers the asset components (`MeshRenderer`, `Skinned`, `PieceRenderer`, `ClothRenderer`) and the
-/// `Material`, `AnimGraph` and `DataDoc` types (for `schema.get`).
+/// Registers the asset components (`MeshRenderer`, `Skinned`, `PieceRenderer`, `ClothRenderer`,
+/// `MaterialParams`) and the `Material`, `AnimGraph` and `DataDoc` types (for `schema.get`).
 pub fn register_types(
     registry: &mut concordia_reflect::TypeRegistry,
 ) -> Result<(), concordia_reflect::RegistryError> {
@@ -127,6 +129,7 @@ pub fn register_types(
     concordia_terra::register_component::<Skinned>(registry)?;
     concordia_terra::register_component::<PieceRenderer>(registry)?;
     concordia_terra::register_component::<ClothRenderer>(registry)?;
+    concordia_terra::register_component::<MaterialParams>(registry)?;
     registry.register::<Material>()?;
     registry.register::<DataDoc>()?;
     registry.register::<AnimGraph>().map(|_| ())

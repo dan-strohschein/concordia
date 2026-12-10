@@ -314,6 +314,7 @@ fn component(b: &Basis, c: &mut IxComponent) {
         | IxComponent::Animator(_)
         | IxComponent::Script(_)
         | IxComponent::Ui(_)
+        | IxComponent::MaterialParams(_)
         | IxComponent::Unknown { .. } => {}
     }
 }

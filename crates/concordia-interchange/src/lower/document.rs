@@ -54,6 +54,7 @@ pub(crate) fn lower_document(
             .unwrap_or_default(),
         assets: &assets,
         materials: &materials.ids,
+        material_params: &materials.declared,
         physics_materials: doc
             .physics
             .materials

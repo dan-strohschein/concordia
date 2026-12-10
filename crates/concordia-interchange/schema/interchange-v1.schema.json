@@ -2397,6 +2397,19 @@
         },
         {
           "additionalProperties": false,
+          "description": "Values of the node's material's per-instance parameters (Godot's\n`instance_shader_parameters`; since 1.14).",
+          "properties": {
+            "MaterialParams": {
+              "$ref": "#/$defs/MaterialParams"
+            }
+          },
+          "required": [
+            "MaterialParams"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "A component no variant expresses, kept for the report and provenance.",
           "properties": {
             "Unknown": {
@@ -3037,6 +3050,13 @@
       "additionalProperties": false,
       "description": "The stand-in for a material that can't be expressed (a custom shader).",
       "properties": {
+        "instance_parameters": {
+          "description": "The source shader's per-instance parameters (Godot's `instance uniform`; since 1.14).",
+          "items": {
+            "$ref": "#/$defs/IxInstanceParameter"
+          },
+          "type": "array"
+        },
         "nearest": {
           "$ref": "#/$defs/IxPbr",
           "description": "The closest PBR inputs."
@@ -3371,6 +3391,38 @@
       ],
       "title": "IxInputBinding",
       "x-concordia-type": "IxInputBinding"
+    },
+    "IxInstanceParameter": {
+      "additionalProperties": false,
+      "description": "A parameter each drawn instance may set (Godot's `instance uniform`, Unreal's Per-Instance\nCustom Data; since 1.14). Entities set it with an `IxComponent::MaterialParams`.",
+      "properties": {
+        "default": {
+          "$ref": "#/$defs/MaterialParamValue",
+          "description": "Its default value (and type)."
+        },
+        "drives": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxPbrInput"
+            }
+          ],
+          "description": "The PBR input it stands for in the stand-in (none: the stand-in can't use it; reported)."
+        },
+        "name": {
+          "description": "Its name in the source shader.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "default"
+      ],
+      "title": "IxInstanceParameter",
+      "type": "object",
+      "x-concordia-type": "IxInstanceParameter"
     },
     "IxInventoryCategory": {
       "description": "What kind of thing an inventory item counts.",
@@ -4768,6 +4820,29 @@
       "title": "IxPbr",
       "type": "object",
       "x-concordia-type": "IxPbr"
+    },
+    "IxPbrInput": {
+      "description": "A PBR input a per-instance parameter can drive in a stand-in material (since 1.14).",
+      "oneOf": [
+        {
+          "const": "BaseColor",
+          "description": "Linear base colour (a `Color` or `Vec3` parameter)."
+        },
+        {
+          "const": "Emissive",
+          "description": "Linear emission (a `Color` or `Vec3` parameter)."
+        },
+        {
+          "const": "Metallic",
+          "description": "Metalness (a `Float` parameter)."
+        },
+        {
+          "const": "Roughness",
+          "description": "Perceptual roughness (a `Float` parameter)."
+        }
+      ],
+      "title": "IxPbrInput",
+      "x-concordia-type": "IxPbrInput"
     },
     "IxPhysicalCamera": {
       "additionalProperties": false,
@@ -6902,6 +6977,115 @@
       "title": "Limits",
       "type": "object",
       "x-concordia-type": "Limits"
+    },
+    "MaterialParamValue": {
+      "description": "One per-instance parameter's value.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "For an `instance.float`.",
+          "properties": {
+            "Float": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "Float"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "For an `instance.vec2`.",
+          "properties": {
+            "Vec2": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Vec2"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "For an `instance.vec3`.",
+          "properties": {
+            "Vec3": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Vec3"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "For an `instance.color` (linear RGBA).",
+          "properties": {
+            "Color": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Color"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "MaterialParamValue",
+      "x-concordia-type": "MaterialParamValue"
+    },
+    "MaterialParams": {
+      "additionalProperties": false,
+      "default": {
+        "custom": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "values": {}
+      },
+      "description": "Per-entity values of its material's per-instance parameters (missing ones keep the\nmaterial's defaults), and its custom data.",
+      "properties": {
+        "custom": {
+          "description": "Four numbers the material reads with `input.instance_custom`.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "values": {
+          "additionalProperties": {
+            "$ref": "#/$defs/MaterialParamValue"
+          },
+          "description": "Values by parameter name (the material's `instance.*` node names).",
+          "type": "object"
+        }
+      },
+      "title": "MaterialParams",
+      "type": "object",
+      "x-concordia-category": "Rendering",
+      "x-concordia-type": "MaterialParams"
     },
     "MirrorAxis": {
       "description": "The axis a mirror flips.",
@@ -9435,6 +9619,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.12",
+  "x-concordia-schema-version": "1.14",
   "x-concordia-type": "IxDocument"
 }

@@ -6,6 +6,7 @@ mod emit;
 mod error;
 mod eval;
 mod format;
+mod instance;
 mod library;
 pub mod noise;
 mod ops;
@@ -19,8 +20,12 @@ pub use emit::{EMIT_VERSION, emit_slang, emit_stand_in_slang, slang_type};
 pub use error::ShaderError;
 pub use eval::{Driven, ShaderIn};
 pub use format::ShaderGraph;
+pub use instance::{
+    INSTANCE_CUSTOM_OP, INSTANCE_CUSTOM_ROW, INSTANCE_FAMILY, INSTANCE_ROWS, InstanceParam,
+    MAX_INSTANCE_PARAMS, instance_rows_of,
+};
 pub use library::material_library;
-pub use program::{Arg, ArgKind, Drive, ShaderProgram, Step};
+pub use program::{Arg, ArgKind, Drive, ShaderProgram, Step, is_node_name};
 pub use slang::{
     ParamValue, SlangCompile, SlangHeader, SlangModule, SlangParam, SlangProblem, StandIn,
 };

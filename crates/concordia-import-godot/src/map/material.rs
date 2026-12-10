@@ -10,9 +10,10 @@ use concordia_interchange::{
     IxTextureRef, IxTriplanar, IxUvTransform, ReportCategory, ReportEntry, Severity, SourceRef,
 };
 
+use super::instance_uniform::{COLOURISH, InstanceUniform, instance_uniforms, linear};
 use super::render_mode;
 use super::scene::entry;
-use super::value::{file_asset, file_id, number, srgb_to_linear};
+use super::value::{file_asset, file_id, number};
 use super::view::{MapContext, Resolved, ResourceView};
 use crate::res_path::ResPath;
 use crate::text::GodotVariant;
@@ -82,11 +83,22 @@ impl Materials {
             list(&guessed),
             list(&unguessed)
         );
+        let instance_parameters = code
+            .as_deref()
+            .map(instance_uniforms)
+            .unwrap_or_default()
+            .iter()
+            .map(InstanceUniform::parameter)
+            .collect();
         IxMaterial {
             id: view.id(),
             name: name(view),
             model: None,
-            fallback: Some(IxFallback { reason, nearest }),
+            fallback: Some(IxFallback {
+                reason,
+                nearest,
+                instance_parameters,
+            }),
             source_shader: format!("ShaderMaterial:{shader}"),
             from_model: None,
         }
@@ -124,6 +136,18 @@ impl Materials {
         }
         Ok(id)
     }
+}
+
+/// The `instance uniform`s of the shader material `id` names (none for other materials;
+/// M21 21.10).
+pub(crate) fn material_instance_uniforms(id: &str, ctx: &MapContext<'_>) -> Vec<InstanceUniform> {
+    let Some(view) = view_of(id, ctx).filter(|v| v.type_name == "ShaderMaterial") else {
+        return Vec::new();
+    };
+    view.resource("shader", ctx)
+        .and_then(|r| shader_code(&r, ctx))
+        .map(|code| instance_uniforms(&code))
+        .unwrap_or_default()
 }
 
 /// A shader's code: a `Shader` resource's `code`, or a `.gdshader` file's text.
@@ -195,15 +219,6 @@ fn channel(value: Option<&GodotVariant>) -> ChannelSource {
         Some(GodotVariant::Int(3)) => ChannelSource::A,
         _ => ChannelSource::R,
     }
-}
-
-fn linear(c: [f64; 4]) -> [f32; 4] {
-    [
-        srgb_to_linear(c[0]) as f32,
-        srgb_to_linear(c[1]) as f32,
-        srgb_to_linear(c[2]) as f32,
-        c[3] as f32,
-    ]
 }
 
 /// Reads one material's properties, remembering which it used.
@@ -548,11 +563,7 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
                 continue;
             };
             let lower = uniform.to_ascii_lowercase();
-            let colourish = [
-                "albedo", "base", "color", "colour", "tint", "diffuse", "main",
-            ]
-            .iter()
-            .any(|w| lower.contains(w));
+            let colourish = COLOURISH.iter().any(|w| lower.contains(w));
             let used = match &p.value {
                 GodotVariant::Color(c) if lower.contains("emissi") => {
                     let l = linear(*c);

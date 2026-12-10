@@ -1,7 +1,8 @@
-//! Inputs (the surface point), constants and named parameters.
+//! Inputs (the surface point), constants and named parameters (per material, or per instance).
 
+use crate::instance::INSTANCE_FAMILY;
 use crate::spec::Fallback;
-use crate::spec::{Cx, OpSpec, PinTy, Res, float, out, pin, reads};
+use crate::spec::{Cx, OpSpec, PinTy, Res, Sel, float, out, outs, pin, reads};
 use crate::value::Value;
 
 fn input(
@@ -134,6 +135,14 @@ pub(super) fn ops() -> Vec<OpSpec> {
             |c, _| Value::scalar(c.input.random),
             "cx.i.random",
         ),
+        input(
+            "input.instance_custom",
+            "Four numbers each drawn instance carries (its MaterialParams' custom data; an \
+             instanced mesh's per-instance data).",
+            4,
+            |c, _| Value::of(c.input.instance[crate::instance::INSTANCE_CUSTOM_ROW], 4),
+            "cx.d.instance(0u)",
+        ),
         holder(
             "const.float",
             "constant",
@@ -176,6 +185,39 @@ pub(super) fn ops() -> Vec<OpSpec> {
             PinTy::Vec4,
             [1.0; 4],
         ),
+        holder(
+            "instance.float",
+            INSTANCE_FAMILY,
+            "A named number each drawn instance may override (MaterialParams); `value` is the \
+             default.",
+            PinTy::Float,
+            [0.5, 0.0, 0.0, 0.0],
+        ),
+        holder(
+            "instance.vec2",
+            INSTANCE_FAMILY,
+            "Two named numbers each drawn instance may override; `value` is the default.",
+            PinTy::Vec2,
+            [0.0; 4],
+        ),
+        holder(
+            "instance.vec3",
+            INSTANCE_FAMILY,
+            "Three named numbers each drawn instance may override; `value` is the default.",
+            PinTy::Vec3,
+            [0.0; 4],
+        ),
+        OpSpec {
+            outputs: outs(&[("out", Sel::All), ("rgb", Sel::Xyz)]),
+            ..holder(
+                "instance.color",
+                INSTANCE_FAMILY,
+                "A named linear colour each drawn instance may override; `value` is the default \
+                 (`rgb` without alpha).",
+                PinTy::Vec4,
+                [1.0; 4],
+            )
+        },
         OpSpec {
             op: "param.texture",
             family: "param",

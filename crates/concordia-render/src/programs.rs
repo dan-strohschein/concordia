@@ -100,6 +100,22 @@ impl Programs {
             .is_some_and(|s| s.per_frame())
     }
 
+    /// `reference`'s compiled shader graph, if it has one.
+    pub(crate) fn shader(
+        &self,
+        reference: &AssetRef,
+    ) -> Option<&concordia_material_graph::ShaderProgram> {
+        self.fitted.get(reference)?.program.shader()
+    }
+
+    /// `reference`'s shader graph when it reads per-instance data (M21 21.10; `None` otherwise).
+    pub(crate) fn per_instance(
+        &self,
+        reference: &AssetRef,
+    ) -> Option<&concordia_material_graph::ShaderProgram> {
+        self.shader(reference).filter(|s| s.reads_instance())
+    }
+
     /// How far `reference`'s World Position Offset may move a vertex (`None`: none; M21 21.13).
     pub(crate) fn displacement(&self, reference: &AssetRef) -> Option<f32> {
         self.fitted.get(reference)?.program.displacement()

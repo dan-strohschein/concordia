@@ -1,12 +1,15 @@
 //! `MeshInstance3D` → a mesh renderer (or a skinned mesh) drawing a model's mesh, an `ArrayMesh`
 //! or a primitive mesh (`mesh_data`), skinned as `skin` says.
 
+use concordia_assets::MaterialParams;
 use concordia_interchange::{IxAssetKind, IxComponent, IxId, IxMeshRef, ReportCategory, Severity};
 
 use super::int;
 use super::mesh_data::data_mesh;
 use super::skin::{Drawn as SkinDrawn, skinning};
 use crate::document::SubResource;
+use crate::map::instance_uniform;
+use crate::map::material::material_instance_uniforms;
 use crate::map::registry::NodeMapper;
 use crate::map::value::{file_asset, file_id};
 use crate::map::view::{MappedNode, NodeView, Resolved};
@@ -40,6 +43,7 @@ impl NodeMapper for MeshInstance {
         };
         let mesh = drawn.mesh;
         let cast_shadows = cast_shadows(node, out);
+        let params = instance_params(node, &materials, out);
         let component = match skinning(node, drawn.kind, out) {
             Some(s) => IxComponent::SkinnedMesh {
                 mesh,
@@ -55,7 +59,39 @@ impl NodeMapper for MeshInstance {
             },
         };
         out.components.push(component);
+        out.components
+            .extend(params.map(IxComponent::MaterialParams));
     }
+}
+
+/// The node's `instance_shader_parameters/*` values (M21 21.10), read against its materials'
+/// `instance uniform`s; values without numbers are rejected.
+fn instance_params(
+    node: &NodeView<'_>,
+    materials: &[IxId],
+    out: &mut MappedNode,
+) -> Option<MaterialParams> {
+    let properties: Vec<(&str, &GodotVariant)> = node
+        .properties
+        .iter()
+        .filter_map(|p| Some((p.key.strip_prefix(instance_uniform::PREFIX)?, &p.value)))
+        .collect();
+    if properties.is_empty() {
+        return None;
+    }
+    let uniforms: Vec<_> = materials
+        .iter()
+        .flat_map(|m| material_instance_uniforms(m.as_str(), node.ctx))
+        .collect();
+    let (params, unread) = instance_uniform::node_params(&properties, &uniforms);
+    for name in unread {
+        out.reject(
+            ReportCategory::Material,
+            &format!("{}{name}", instance_uniform::PREFIX),
+            "the value has no numbers a per-instance parameter takes",
+        );
+    }
+    Some(params)
 }
 
 /// What a node draws: a model's mesh, or a mesh held as data with its surfaces' materials.

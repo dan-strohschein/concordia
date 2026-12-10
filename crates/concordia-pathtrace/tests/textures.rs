@@ -815,3 +815,85 @@ fn a_changed_literal_compiles_nothing_new() {
     near(second, 0.25, 1e-4, "the changed value");
     assert_eq!(again, compiled, "no new kernel for a changed literal");
 }
+
+/// Per-instance material parameters (M21 21.10): two quads sharing one material, each with its
+/// own tint (one with custom data), shade with their own values on both backends, the GPU sample
+/// for sample like the CPU; values that don't fit keep the default.
+#[test]
+fn instances_shade_with_their_own_material_params() {
+    use concordia_assets::{MaterialParams, ParamValue};
+    let material = concordia_assets::read_material(
+        r#"(
+    nodes: { "s": Slab((base_color: (1.0, 1.0, 1.0, 1.0))) },
+    root: "s",
+    unlit: true,
+    shader: (
+        nodes: {
+            "tint": (op: "instance.color", inputs: {"value": Value(Vec4((0.5, 0.5, 0.5, 1.0)))}),
+            "custom": (op: "input.instance_custom"),
+            "sum": (op: "math.add", inputs: {"a": Link("tint", "out"), "b": Link("custom", "out")}),
+        },
+        drives: { "s.base_color": Link("sum", "out") },
+    ),
+)"#,
+    )
+    .unwrap();
+    let tint = |c| MaterialParams::with_values([("tint".to_owned(), ParamValue::Color(c))]);
+    let mut blue = tint([0.0, 0.0, 0.6, 1.0]);
+    blue.custom = [0.0, 0.0, 0.2, 0.0];
+    let scene = |left: Option<&MaterialParams>, right: Option<&MaterialParams>| {
+        let mut b = SceneBuilder::new();
+        let mesh = b.mesh(&quad(1.0)).unwrap();
+        let m = b.material(&material).unwrap();
+        b.instance_with_params(
+            mesh,
+            Mat4::from_translation(Vec3::new(-0.5, 0.0, 0.0)),
+            m,
+            0.0,
+            left,
+        );
+        b.instance_with_params(
+            mesh,
+            Mat4::from_translation(Vec3::new(0.5, 0.0, 0.0)),
+            m,
+            0.0,
+            right,
+        );
+        top_camera(&mut b, 1.0);
+        b.build().unwrap()
+    };
+    let red = tint([0.8, 0.1, 0.1, 1.0]);
+    let coloured = scene(Some(&red), Some(&blue));
+    let wrong = MaterialParams::with_values([("tint".to_owned(), ParamValue::Float(1.0))]);
+    let defaults = scene(Some(&wrong), None);
+    for (name, backend) in tracers() {
+        let image = render(&coloured, &settings(2, 1, 16), &backend).unwrap();
+        // The camera looks down with +x to the image's left.
+        let [left, right] = [image.pixels[0], image.pixels[1]];
+        for (got, want, what) in [
+            (right, [0.8, 0.1, 0.1], "red"),
+            (left, [0.0, 0.0, 0.8], "blue"),
+        ] {
+            for c in 0..3 {
+                near(
+                    got[c],
+                    want[c],
+                    0.01,
+                    &format!("{name}: {what} channel {c}"),
+                );
+            }
+        }
+        let image = render(&defaults, &settings(2, 1, 16), &backend).unwrap();
+        for p in image.pixels {
+            near(p[0], 0.5, 0.01, &format!("{name}: the default"));
+        }
+    }
+    let Some(gpu) = gpu_tracer() else { return };
+    let s = settings(16, 8, 1);
+    let cpu = render(&coloured, &s, &Backend::Cpu).unwrap();
+    assert_follows(
+        &cpu,
+        &render(&coloured, &s, &Backend::Gpu(gpu)).unwrap(),
+        "gpu",
+    );
+}

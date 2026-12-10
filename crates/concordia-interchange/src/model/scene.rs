@@ -182,6 +182,9 @@ pub enum IxComponent {
     Particles(IxParticles),
     /// Fog and sky light (since 1.3).
     Environment(IxEnvironment),
+    /// Values of the node's material's per-instance parameters (Godot's
+    /// `instance_shader_parameters`; since 1.14).
+    MaterialParams(concordia_assets::MaterialParams),
     /// A component no variant expresses, kept for the report and provenance.
     Unknown {
         /// The source type name, e.g. "GPUParticles3D".
@@ -217,6 +220,7 @@ impl IxComponent {
             Self::Ui(_) => "Ui",
             Self::Particles(_) => "Particles",
             Self::Environment(_) => "Environment",
+            Self::MaterialParams(_) => "MaterialParams",
             Self::Unknown { .. } => "Unknown",
         }
     }

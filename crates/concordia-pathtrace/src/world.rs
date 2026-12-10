@@ -111,7 +111,9 @@ impl Reader {
             let mesh = self.mesh(assets, id, &draw.mesh)?;
             let material = self.material(assets, id, &draw.material)?;
             let random = concordia_material_graph::noise::object_random(id.as_uuid().as_u128());
-            self.builder.instance_with(mesh, world, material, random);
+            let params = w.get::<concordia_assets::MaterialParams>(id);
+            self.builder
+                .instance_with_params(mesh, world, material, random, params);
         }
         let at = world.transform_point3(Vec3::ZERO);
         let forward = world.transform_vector3(Vec3::NEG_Z);
