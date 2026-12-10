@@ -240,6 +240,8 @@ pub enum IxAlphaMode {
     Additive,
     /// Premultiplied-alpha over (since 1.10).
     Premultiplied,
+    /// Multiplies what is behind by the colour faded by alpha (since 1.18).
+    Modulate,
 }
 
 /// A texture slot: which texture, which UV set, its UV transform and channel repacking.

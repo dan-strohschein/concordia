@@ -181,8 +181,7 @@ impl MeshData {
     }
 }
 
-/// How alpha is used: the blend mode (Unreal's Opaque, Masked, Translucent, Additive and
-/// AlphaComposite).
+/// How alpha is used: the blend mode.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect)]
 pub enum AlphaMode {
     /// Fully opaque.
@@ -196,16 +195,21 @@ pub enum AlphaMode {
     },
     /// Alpha-blended (sorted back to front).
     Blend,
-    /// Added to what is behind, scaled by alpha (sorted with `Blend`; casts no shadow).
+    /// Added to what is behind, scaled by alpha; casts no shadow.
     Additive,
     /// Premultiplied-alpha over: the colour is added as it is, alpha dims what is behind.
     Premultiplied,
+    /// Multiplies what is behind by `lerp(1, unlit colour, alpha)`; casts no shadow.
+    Modulate,
 }
 
 impl AlphaMode {
     /// Drawn after the opaque surfaces, back to front, blended over them.
     pub fn is_translucent(self) -> bool {
-        matches!(self, Self::Blend | Self::Additive | Self::Premultiplied)
+        matches!(
+            self,
+            Self::Blend | Self::Additive | Self::Premultiplied | Self::Modulate
+        )
     }
 
     /// Whether shading is scaled by alpha before blending (premultiplied by the program).
@@ -213,9 +217,9 @@ impl AlphaMode {
         matches!(self, Self::Blend | Self::Additive)
     }
 
-    /// Whether it casts shadows (additive surfaces add light and block none).
+    /// Whether it casts shadows (additive and modulating surfaces block no light).
     pub fn casts_shadow(self) -> bool {
-        self != Self::Additive
+        !matches!(self, Self::Additive | Self::Modulate)
     }
 }
 

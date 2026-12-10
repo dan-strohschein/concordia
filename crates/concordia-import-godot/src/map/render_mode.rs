@@ -11,7 +11,7 @@ pub(crate) enum Applied {
     Mapped,
     /// Not a blend, cull, depth or shading mode this maps; the shader's translation handles it.
     Other,
-    /// A blend the engine has no mode for (subtract, multiply): left as the transparency says.
+    /// A blend the engine has no mode for (subtract): left as the transparency says.
     Unsupported,
 }
 
@@ -21,7 +21,8 @@ pub(crate) fn apply(mode: &str, pbr: &mut IxPbr) -> Applied {
         "blend_mix" | "cull_back" => {}
         "blend_add" => pbr.alpha_mode = IxAlphaMode::Additive,
         "blend_premul_alpha" => pbr.alpha_mode = IxAlphaMode::Premultiplied,
-        "blend_sub" | "blend_mul" => return Applied::Unsupported,
+        "blend_mul" => pbr.alpha_mode = IxAlphaMode::Modulate,
+        "blend_sub" => return Applied::Unsupported,
         "cull_front" => pbr.cull = Some(FaceCull::Front),
         "cull_disabled" => pbr.double_sided = true,
         "depth_draw_opaque" => pbr.depth_write = DepthWrite::Auto,
@@ -158,7 +159,9 @@ mod tests {
         assert!(!pbr.depth_test);
         assert_eq!(apply("blend_premul_alpha", &mut pbr), Applied::Mapped);
         assert_eq!(pbr.alpha_mode, IxAlphaMode::Premultiplied);
-        assert_eq!(apply("blend_mul", &mut pbr), Applied::Unsupported);
+        assert_eq!(apply("blend_sub", &mut pbr), Applied::Unsupported);
+        assert_eq!(apply("blend_mul", &mut pbr), Applied::Mapped);
+        assert_eq!(pbr.alpha_mode, IxAlphaMode::Modulate);
         assert_eq!(apply("specular_toon", &mut pbr), Applied::Other);
     }
 }

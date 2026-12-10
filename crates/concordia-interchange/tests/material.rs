@@ -460,6 +460,9 @@ fn render_state_lowers_onto_the_material() {
     let mut veil = pbr();
     veil.alpha_mode = IxAlphaMode::Premultiplied;
     d.materials.push(material("mat:veil", Some(veil)));
+    let mut shade = pbr();
+    shade.alpha_mode = IxAlphaMode::Modulate;
+    d.materials.push(material("mat:shade", Some(shade)));
     let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
     assert_no_silent_drop(&d, &plan);
     let m = read_material(&plan, "imported/materials/mat-glow.material.ron");
@@ -469,6 +472,8 @@ fn render_state_lowers_onto_the_material() {
     assert_eq!(m.depth_write, concordia_assets::DepthWrite::On);
     let v = read_material(&plan, "imported/materials/mat-veil.material.ron");
     assert_eq!(v.alpha_mode, concordia_assets::AlphaMode::Premultiplied);
+    let s = read_material(&plan, "imported/materials/mat-shade.material.ron");
+    assert_eq!(s.alpha_mode, concordia_assets::AlphaMode::Modulate);
     assert_eq!(v.cull, concordia_assets::FaceCull::Back);
     assert!(v.depth_test);
 }

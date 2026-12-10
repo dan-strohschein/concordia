@@ -372,6 +372,7 @@ fn alpha(id: &str, mode: IxAlphaMode, ctx: &mut Ctx<'_>) -> AlphaMode {
         IxAlphaMode::Blend => AlphaMode::Blend,
         IxAlphaMode::Additive => AlphaMode::Additive,
         IxAlphaMode::Premultiplied => AlphaMode::Premultiplied,
+        IxAlphaMode::Modulate => AlphaMode::Modulate,
         IxAlphaMode::Mask { cutoff } => AlphaMode::Mask {
             cutoff: ctx.clamp(
                 ReportCategory::Material,

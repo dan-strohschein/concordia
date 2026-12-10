@@ -620,7 +620,7 @@ float3 shadow_through(Ctx c, Hit h, float3 view) {
     if (mode == 0) return float3(0.0);
     Entry e = shown(c, mat, point_at(c, h.inst, h.prim, h.u, h.w, view));
     if (mode == 1) return float3(e.alpha < asfloat(c.mtab[mat * MTAB_ROWS + 1].x) ? 1.0 : 0.0);
-    if (mode == 3) return float3(1.0); // additive: casts nothing
+    if (mode == 3 || mode == 5) return float3(1.0); // additive and modulate: cast nothing
     return blended_transmittance(e.color, e.alpha);
 }
 
@@ -845,11 +845,16 @@ float3 walk(Ctx c, Ray ray, float3 beta, uint bounce, bool camera, inout Rng rng
         Entry sh = shown(c, s.mat, s.pt);
         // `cpu.rs` `meet`: a blended surface met with probability alpha weighs 1 / alpha (its
         // shading is premultiplied), so on average it shows alpha x the surface; additive and
-        // premultiplied ones split evenly, passing with 1 or 1 - alpha of what is behind.
+        // premultiplied ones split evenly, passing with 1 or 1 - alpha of what is behind; modulating
+        // ones are always passed, tinting what is behind.
         bool through = false;
         float weight = 1.0;
-        float through_weight = 1.0;
-        if (m0.z == 1) through = sh.alpha < asfloat(c.mtab[s.mat * MTAB_ROWS + 1].x);
+        float3 through_weight = float3(1.0);
+        if (m0.z == 5) {
+            // Modulate: always passed, what is behind multiplied by lerp(1, unlit colour, alpha).
+            through = true;
+            through_weight = lerp(float3(1.0), sh.color + sh.emissive, sh.alpha);
+        } else if (m0.z == 1) through = sh.alpha < asfloat(c.mtab[s.mat * MTAB_ROWS + 1].x);
         else if (m0.z == 2) {
             float u = next(rng);
             through = u >= sh.alpha;
@@ -857,7 +862,7 @@ float3 walk(Ctx c, Ray ray, float3 beta, uint bounce, bool camera, inout Rng rng
         } else if (m0.z >= 3) {
             through = next(rng) >= 0.5;
             weight = 2.0;
-            through_weight = 2.0 * (m0.z == 3 ? 1.0 : 1.0 - sh.alpha);
+            through_weight = float3(2.0 * (m0.z == 3 ? 1.0 : 1.0 - sh.alpha));
         }
         if (through && passes < MAX_PASSES) {
             passes++;

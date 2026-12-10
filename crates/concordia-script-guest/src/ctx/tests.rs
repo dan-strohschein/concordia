@@ -249,6 +249,20 @@ mod assets {
     }
 
     #[test]
+    fn every_blend_names_its_alpha_mode() {
+        use concordia_script_protocol::asset::ParamValue;
+        let json = |blend| match material::alpha_mode(blend).value {
+            ParamValue::Json(text) => text,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(json(material::Blend::Modulate), "\"Modulate\"");
+        assert_eq!(
+            json(material::Blend::Mask(0.25)),
+            "{\"Mask\":{\"cutoff\":0.25}}"
+        );
+    }
+
+    #[test]
     fn the_builder_fills_streams_flips_winding_and_defers_normals() {
         let mut b = MeshBuilder::new().clockwise();
         b.add_vertex([0.0; 3]);

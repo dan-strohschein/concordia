@@ -570,6 +570,13 @@ transparency = 1
 blend_mode = 3
 "#;
 
+const SUB: &str = r#"[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+transparency = 1
+blend_mode = 2
+"#;
+
 const VEIL: &str = r#"[gd_resource type="ShaderMaterial" format=3]
 
 [sub_resource type="Shader" id="Shader_veil"]
@@ -592,12 +599,13 @@ shader = ExtResource("1_spark")
 "#;
 
 /// Blend, cull and depth (M21 21.12): `BaseMaterial3D`'s properties and a shader's render modes
-/// (embedded or in a `.gdshader`) set the material's state; subtract and multiply are reported.
+/// (embedded or in a `.gdshader`) set the material's state; multiply is Modulate, subtract is reported.
 #[test]
 fn blend_cull_and_depth_map_from_properties_and_render_modes() {
     let p = project();
     p.write("materials/glow.tres", GLOW);
     p.write("materials/mul.tres", MUL);
+    p.write("materials/sub.tres", SUB);
     p.write("materials/veil.tres", VEIL);
     p.write("materials/spark.tres", SPARK);
     p.write(
@@ -627,13 +635,27 @@ fn blend_cull_and_depth_map_from_properties_and_render_modes() {
         "mapped properties aren't reported"
     );
     let mul = material(&doc, "godot:res://materials/mul.tres");
-    assert_eq!(mul.model.as_ref().unwrap().alpha_mode, IxAlphaMode::Blend);
+    assert_eq!(
+        mul.model.as_ref().unwrap().alpha_mode,
+        IxAlphaMode::Modulate
+    );
     assert!(
-        entries(&doc.report.entries, mul.id.as_str())
+        !entries(&doc.report.entries, mul.id.as_str())
+            .iter()
+            .any(|e| e.source_ref.property_path == "blend_mode"),
+        "multiply maps onto Modulate"
+    );
+    let subtract = material(&doc, "godot:res://materials/sub.tres");
+    assert_eq!(
+        subtract.model.as_ref().unwrap().alpha_mode,
+        IxAlphaMode::Blend
+    );
+    assert!(
+        entries(&doc.report.entries, subtract.id.as_str())
             .iter()
             .any(|e| e.source_ref.property_path == "blend_mode"
                 && e.severity == Severity::Approximated),
-        "multiply is approximated"
+        "subtract is approximated"
     );
     let veil = material(&doc, "godot:res://materials/veil.tres")
         .model

@@ -148,7 +148,9 @@ fn alpha_modes_map_to_opaque_mask_blend() {
                 "mask"
             }
             AlphaMode::Blend => "blend",
-            AlphaMode::Additive | AlphaMode::Premultiplied => unreachable!("glTF has neither"),
+            AlphaMode::Additive | AlphaMode::Premultiplied | AlphaMode::Modulate => {
+                unreachable!("glTF has none of these")
+            }
         });
     }
     assert_eq!(

@@ -33,14 +33,14 @@ pub(crate) enum CasterKind {
 }
 
 impl CasterKind {
-    /// The kind of a caster with alpha mode `mode`; `None` for additive surfaces, which cast
-    /// nothing (they add light and block none).
+    /// The kind of a caster with alpha mode `mode`; `None` for additive and modulating surfaces,
+    /// which cast nothing (they block no light).
     pub(crate) fn of(mode: AlphaMode) -> Option<Self> {
         match mode {
             AlphaMode::Opaque => Some(Self::Opaque),
             AlphaMode::Mask { .. } => Some(Self::Cutout),
             AlphaMode::Blend | AlphaMode::Premultiplied => Some(Self::Translucent),
-            AlphaMode::Additive => None,
+            AlphaMode::Additive | AlphaMode::Modulate => None,
         }
     }
 

@@ -106,6 +106,7 @@ macro_rules! conformance_tests {
             acceleration_structure_misuse_is_reported,
             static_samplers_filter_and_address_as_named,
             additive_blend_sums_overlapping_draws,
+            multiply_blend_scales_the_target_and_keeps_its_alpha,
             submit_timed_reports_the_gpu_time_once,
             timer_scopes_report_each_scope_once_in_order,
             empty_timer_scope_is_reported,

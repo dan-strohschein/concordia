@@ -558,8 +558,8 @@
             godot: "BaseMaterial3D.blend_mode",
             status: Partial,
             engine: [Wit("assets.set-params"), Rust("concordia_script_guest::material::alpha_mode")],
-            rule: "BLEND_MODE_ADD → `Blend::Additive`, BLEND_MODE_PREMULT_ALPHA → `Blend::Premultiplied`, BLEND_MODE_MIX → as `transparency` says.",
-            notes: "BLEND_MODE_SUB and BLEND_MODE_MUL have no blend state yet (M21 21.12 added Additive and Premultiplied only).",
+            rule: "BLEND_MODE_ADD → `Blend::Additive`, BLEND_MODE_PREMULT_ALPHA → `Blend::Premultiplied`, BLEND_MODE_MUL → `Blend::Modulate`, BLEND_MODE_MIX → as `transparency` says.",
+            notes: "BLEND_MODE_SUB has no engine mode (Unreal has none either); leave it as `transparency` says.",
         ),
         (
             godot: "BaseMaterial3D.cull_mode",
