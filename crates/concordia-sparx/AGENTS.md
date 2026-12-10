@@ -44,6 +44,7 @@ Everything about Sparx particle effects that needs no GPU. Today: the `.vfx.ron`
 - Names (params, emitters, attributes, arguments) follow ADR-0068: `[A-Za-z0-9_-]+`.
 - Emitter capacity is 1..=4,194,304; rates are finite and at least 0; bounds are non-empty.
 - No GPU dependency.
+- `vfx.triggers` is exclusive, so it filters inactive entities itself (`Without<InactiveInHierarchy>`, ADR-0442): an inactive effect keeps its `VfxRuntime` unadvanced, bursts sent to it are dropped, and it carries on (no restart) when active again (`an_inactive_effect_holds_its_time_and_resumes`).
 - Effects never change the world hash: only `VfxEffect` and pending `VfxBurst`s are simulation state; `VfxRuntime` is presentation-only and written only by `vfx.triggers`, which writes nothing else (`vfx_effects_world_hash_is_identical_with_and_without_the_vfx_module_running`, `vfx_effects_replay_checkpoints_are_unchanged_by_effects` in `tests/`).
 - One particle step per unfrozen play tick, by the scaled `dt`; none while `time_scale` is 0; the edit world has no `VfxRuntime` and never simulates.
 - Reserved attribute names come from `layout::Builtin::ALL`; never keep a second list.

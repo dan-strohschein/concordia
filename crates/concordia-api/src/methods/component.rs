@@ -37,7 +37,7 @@ pub struct ValueResult {
     pub value: Value,
 }
 
-/// Add a component with its default value (see the `components` list of schema.get for what is addable).
+/// Add a component with its default value (see the `components` list of schema.get for what is addable). With world "play", adds it in the running simulation (not undoable; the next tick sees it).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 pub struct ComponentAdd;
 
@@ -51,6 +51,8 @@ pub struct ComponentAddParams {
     pub component: String,
     /// Actor (defaults to the session's).
     pub actor: Option<Actor>,
+    /// "edit" (default, journaled) or "play" (the running simulation, not journaled).
+    pub world: Option<WorldSel>,
 }
 
 /// Insert or replace a component (the whole value; use component.patch to change some fields). With world "play", writes the running simulation (not undoable; the next tick sees it).
@@ -100,7 +102,7 @@ pub struct ComponentPatchParams {
     pub world: Option<WorldSel>,
 }
 
-/// Remove a component from an entity (undoable).
+/// Remove a component from an entity (undoable). With world "play", removes it from the running simulation (not undoable; the next tick sees it).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 pub struct ComponentRemove;
 
@@ -114,6 +116,8 @@ pub struct ComponentRemoveParams {
     pub component: String,
     /// Actor (defaults to the session's).
     pub actor: Option<Actor>,
+    /// "edit" (default, journaled) or "play" (the running simulation, not journaled).
+    pub world: Option<WorldSel>,
 }
 
 /// `component.remove` result.
@@ -159,9 +163,19 @@ impl Method for ComponentAdd {
         p: ComponentAddParams,
     ) -> Result<ValueResult, ApiError> {
         opaque::refuse_write(engine, &p.component)?;
-        opaque::refuse_beside_opaque(engine, None, &p.entity, &p.component)?;
+        opaque::refuse_beside_opaque(engine, p.world, &p.entity, &p.component)?;
         require_component(engine, &p.component)?;
         let value = default_of(engine, &p.component)?;
+        if p.world == Some(WorldSel::play) {
+            write_play(engine, ctx, Self::NAME, &p.entity, &p.component, |old| {
+                old.map_or(Ok(PlayEdit::Set(value)), |_| Err(PlayRefusal::Present))
+            })?;
+            let world = world_of(engine, p.world)?;
+            let id = resolve(world, &p.entity)?;
+            return Ok(ValueResult {
+                value: current(world, id, &p.component)?,
+            });
+        }
         let world = &engine.scene()?.world;
         let id = resolve(world, &p.entity)?;
         if world.get_json(id, &p.component).is_ok() {
@@ -195,7 +209,7 @@ impl Method for ComponentSet {
         require_component(engine, &p.component)?;
         if p.world == Some(WorldSel::play) {
             let previous = write_play(engine, ctx, Self::NAME, &p.entity, &p.component, |_| {
-                Some(p.value)
+                Ok(PlayEdit::Set(p.value))
             })?;
             return Ok(SetResult { previous });
         }
@@ -227,9 +241,9 @@ impl Method for ComponentPatch {
         require_component(engine, &p.component)?;
         if p.world == Some(WorldSel::play) {
             let patch = |old: Option<Value>| {
-                let mut value = old?;
+                let mut value = old.ok_or(PlayRefusal::Missing)?;
                 merge_patch(&mut value, &p.patch);
-                Some(value)
+                Ok(PlayEdit::Set(value))
             };
             write_play(engine, ctx, Self::NAME, &p.entity, &p.component, patch)?;
             let world = world_of(engine, p.world)?;
@@ -267,6 +281,14 @@ impl Method for ComponentRemove {
     ) -> Result<RemoveResult, ApiError> {
         opaque::refuse_write(engine, &p.component)?;
         require_component(engine, &p.component)?;
+        if p.world == Some(WorldSel::play) {
+            let previous = write_play(engine, ctx, Self::NAME, &p.entity, &p.component, |old| {
+                old.map(|_| PlayEdit::Remove).ok_or(PlayRefusal::Missing)
+            })?;
+            return Ok(RemoveResult {
+                previous: previous.unwrap_or_default(),
+            });
+        }
         let world = &engine.scene()?.world;
         let id = resolve(world, &p.entity)?;
         let previous = current(world, id, &p.component)?;
@@ -284,37 +306,70 @@ impl Method for ComponentRemove {
     }
 }
 
-/// Writes `component` of `entity` in the play world (ADR-0075): `value` maps the current value
-/// to the new one (`None`: the entity lacks a component it needs); logged with the actor, never
-/// journaled. Returns the previous value.
+/// What a play-world write does to a component.
+enum PlayEdit {
+    /// Insert or replace it with this value.
+    Set(Value),
+    /// Remove it.
+    Remove,
+}
+
+/// Why a play-world write can't apply to the entity's current component.
+enum PlayRefusal {
+    /// The entity lacks the component.
+    Missing,
+    /// The entity already has it.
+    Present,
+}
+
+/// Changes `component` of `entity` in the play world (ADR-0075): `change` maps the current value
+/// (if any) to the edit; logged with the actor, never journaled. Returns the previous value.
 fn write_play(
     engine: &mut Engine,
     ctx: &CallCtx,
     method: &str,
     entity: &EntityRef,
     component: &str,
-    value: impl FnOnce(Option<Value>) -> Option<Value>,
+    change: impl FnOnce(Option<Value>) -> Result<PlayEdit, PlayRefusal>,
 ) -> Result<Option<Value>, ApiError> {
     let actor = ctx.actor()?.to_string();
     let (registry, play) = engine.registry_and_play_mut();
     let world = play.ok_or_else(|| ApiError::from_kind(ApiErrorKind::NotPlaying))?;
     let id = resolve(world, entity)?;
     let old = world.get_json(id, component).ok();
-    let new = value(old).ok_or_else(|| missing(world, id, component))?;
-    let previous = world
-        .set_json(id, component, new, registry)
-        .map_err(|e| match e {
-            EcsError::Reflect(r) => map::value_invalid(component, &r, registry),
-            other => map::ecs(
-                other,
-                &map::Hints {
-                    registry,
-                    world: None,
-                },
-            ),
-        })?;
+    let edit = change(old).map_err(|refusal| match refusal {
+        PlayRefusal::Missing => missing(world, id, component),
+        PlayRefusal::Present => already_has(id, component),
+    })?;
+    let previous = apply_play(world, id, component, edit, registry).map_err(|e| match e {
+        EcsError::Reflect(r) => map::value_invalid(component, &r, registry),
+        other => map::ecs(
+            other,
+            &map::Hints {
+                registry,
+                world: None,
+            },
+        ),
+    })?;
     tracing::info!(target: "concordia::api", actor, method, entity = %id, component, "play world changed");
     Ok(previous)
+}
+
+/// Applies `edit` to `component` of `id`, returning the previous value.
+fn apply_play(
+    world: &mut World,
+    id: EntityId,
+    component: &str,
+    edit: PlayEdit,
+    registry: &concordia_reflect::TypeRegistry,
+) -> Result<Option<Value>, EcsError> {
+    match edit {
+        PlayEdit::Set(value) => world.set_json(id, component, value, registry),
+        PlayEdit::Remove => Ok(world
+            .remove_dyn(id, component)?
+            .map(|old| old.to_json())
+            .transpose()?),
+    }
 }
 
 /// The registered default of `component`, or an error saying how to add it with a value.

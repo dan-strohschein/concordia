@@ -660,3 +660,47 @@ fn a_hundred_thousand_vertices_decode_quickly() {
         "decoding 100k vertices took {took:?}"
     );
 }
+
+/// An instanced model's mesh with two parts draws both (M21 cleanup; it drew the first): the
+/// document names the mesh by its surfaces, and lowering draws the second on a child.
+#[test]
+fn an_instanced_models_mesh_draws_every_part() {
+    let p = Project::new();
+    p.two_part_gltf("models/panel.gltf");
+    p.write(
+        "scenes/wall.tscn",
+        "[gd_scene load_steps=2 format=3]\n\n[ext_resource type=\"PackedScene\" path=\"res://models/panel.gltf\" id=\"1_panel\"]\n\n[node name=\"Wall\" type=\"Node3D\"]\n\n[node name=\"Panel\" parent=\".\" instance=ExtResource(\"1_panel\")]\n",
+    );
+    let doc = p.read();
+    let model_mesh = doc
+        .meshes
+        .iter()
+        .find_map(|m| match &m.geometry {
+            IxMeshGeometry::Model { surfaces, .. } => Some(surfaces.clone()),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no model mesh: {:?}", doc.meshes));
+    assert_eq!(model_mesh.len(), 2, "{model_mesh:?}");
+    assert!(
+        mesh_entries(&doc.report.entries, Severity::Approximated).is_empty(),
+        "{:?}",
+        doc.report.entries
+    );
+    let plan = p.lower(&doc);
+    assert_no_silent_drop(&doc, &plan);
+    let scene = plan
+        .files
+        .iter()
+        .find(|f| f.path.ends_with("wall.scene.ron"))
+        .expect("the wall scene");
+    let PlannedContent::Text(text) = &scene.content else {
+        panic!("scene text")
+    };
+    for part in &model_mesh {
+        assert!(text.contains(part.as_str()), "{part} drawn: {text}");
+    }
+    assert!(
+        text.contains("_surface_1"),
+        "a child draws the second part: {text}"
+    );
+}

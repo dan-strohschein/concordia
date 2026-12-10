@@ -4,7 +4,7 @@ expression: index
 ---
 [
   {
-    "description": "Add a component with its default value (see the `components` list of schema.get for what is addable).",
+    "description": "Add a component with its default value (see the `components` list of schema.get for what is addable). With world \"play\", adds it in the running simulation (not undoable; the next tick sees it).",
     "mutates": true,
     "name": "component.add"
   },
@@ -19,7 +19,7 @@ expression: index
     "name": "component.patch"
   },
   {
-    "description": "Remove a component from an entity (undoable).",
+    "description": "Remove a component from an entity (undoable). With world \"play\", removes it from the running simulation (not undoable; the next tick sees it).",
     "mutates": true,
     "name": "component.remove"
   },

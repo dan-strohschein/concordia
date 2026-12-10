@@ -3,6 +3,7 @@
 //! a model's nodes the way its own importer does.
 
 use std::collections::BTreeSet;
+use std::path::Path;
 
 use crate::prefab::ModelTree;
 
@@ -23,4 +24,9 @@ pub trait OutlineReader: Send + Sync {
     fn outline_extensions(&self) -> &'static [&'static str];
     /// The outline of a model file's bytes.
     fn outline(&self, bytes: &[u8]) -> Result<ModelOutline, String>;
+    /// The outline of the model file at `path` (for formats whose names come from the file's
+    /// name, like OBJ's); the same as [`OutlineReader::outline`] by default.
+    fn outline_at(&self, _path: &Path, bytes: &[u8]) -> Result<ModelOutline, String> {
+        self.outline(bytes)
+    }
 }

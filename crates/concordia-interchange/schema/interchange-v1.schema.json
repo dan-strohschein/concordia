@@ -3984,6 +3984,37 @@
             "Surfaces"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An imported model's mesh: each surface is a sub-asset of `asset` (since 1.19).",
+          "properties": {
+            "Model": {
+              "additionalProperties": false,
+              "properties": {
+                "asset": {
+                  "$ref": "#/$defs/IxId",
+                  "description": "The model file."
+                },
+                "surfaces": {
+                  "description": "Each surface's sub-path in it, in order.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "asset",
+                "surfaces"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Model"
+          ],
+          "type": "object"
         }
       ],
       "title": "IxMeshGeometry",
@@ -10256,6 +10287,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.18",
+  "x-concordia-schema-version": "1.19",
   "x-concordia-type": "IxDocument"
 }

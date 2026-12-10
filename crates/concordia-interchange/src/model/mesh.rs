@@ -1,5 +1,6 @@
 //! Meshes a source holds as data rather than as model files (since 1.9): parametric primitives
-//! and vertex arrays. Lowering writes each surface as a generated GLB.
+//! and vertex arrays, which lowering writes as generated GLBs (one per surface); and an imported
+//! model's mesh named by its surfaces (since 1.19), drawn surface by surface like the others.
 
 use concordia_assets::Primitive;
 use concordia_reflect::Reflect;
@@ -32,6 +33,13 @@ pub enum IxMeshGeometry {
     },
     /// Vertex arrays, one entry per surface (in document space).
     Surfaces(Vec<IxMeshSurface>),
+    /// An imported model's mesh: each surface is a sub-asset of `asset` (since 1.19).
+    Model {
+        /// The model file.
+        asset: IxId,
+        /// Each surface's sub-path in it, in order.
+        surfaces: Vec<String>,
+    },
 }
 
 /// One surface's triangles (document space; triangles counter-clockwise from outside).

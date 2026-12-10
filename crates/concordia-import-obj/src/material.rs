@@ -12,6 +12,12 @@ pub(crate) fn values(materials: &[tobj::Material]) -> (Vec<MaterialValues>, Vec<
     (values, files.list)
 }
 
+/// The texture files `materials` read, relative to the OBJ's folder, in order of first use.
+pub(crate) fn texture_names(materials: &[tobj::Material]) -> Vec<String> {
+    let (_, files) = values(materials);
+    files.into_iter().map(|f| f.relative_filename).collect()
+}
+
 /// Texture files in order of first use, deduplicated by path.
 #[derive(Default)]
 struct Files {

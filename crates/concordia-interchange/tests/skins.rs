@@ -552,3 +552,91 @@ fn skeletons_nothing_names_are_reported_as_info() {
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].severity, Severity::Info);
 }
+
+/// The model's body mesh named by its three surfaces (1.19).
+fn three_surface_mesh() -> IxMesh {
+    IxMesh {
+        id: id("mesh:hero_body"),
+        name: "hero_body".into(),
+        geometry: IxMeshGeometry::Model {
+            asset: id("model:hero"),
+            surfaces: (0..3).map(|k| format!("mesh/body/{k}")).collect(),
+        },
+    }
+}
+
+fn body_ref() -> IxMeshRef {
+    IxMeshRef {
+        asset: id("mesh:hero_body"),
+        sub_path: String::new(),
+    }
+}
+
+/// An instanced model's mesh with several surfaces draws each (M21 cleanup; 21.5b drew the
+/// first): the node draws surface 0 and a child per further surface draws its own; a skinned
+/// one's children are skinned with the model's skin on the same skeleton.
+#[test]
+fn model_meshes_with_several_surfaces_draw_every_surface() {
+    let mut d = doc();
+    model(&mut d);
+    d.meshes.push(three_surface_mesh());
+    let skinned = match model_mesh() {
+        IxComponent::SkinnedMesh { skeleton, skin, .. } => IxComponent::SkinnedMesh {
+            mesh: body_ref(),
+            materials: Vec::new(),
+            skeleton,
+            skin,
+            binds: Vec::new(),
+        },
+        other => other,
+    };
+    d.scenes.push(level(vec![
+        node("root", None),
+        with(
+            node("root/statue", Some("root")),
+            IxComponent::MeshRenderer {
+                mesh: body_ref(),
+                materials: Vec::new(),
+                cast_shadows: true,
+            },
+        ),
+        with(node("root/body", Some("root")), skinned),
+        with(
+            node("root/player", Some("root")),
+            animator(None, Some("clip:wave")),
+        ),
+    ]));
+    let plan = lowered(&d);
+    testing::assert_no_silent_drop(&d, &plan);
+    let mesh_of = |name: &str| {
+        entity(&plan, name)["MeshRenderer"]["mesh"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{name} draws nothing"))
+            .to_owned()
+    };
+    for owner in ["statue", "body"] {
+        assert!(mesh_of(owner).ends_with("#mesh/body/0"), "{owner}");
+        for k in 1..3 {
+            let child = format!("{owner}_surface_{k}");
+            assert!(
+                mesh_of(&child).ends_with(&format!("#mesh/body/{k}")),
+                "{child}"
+            );
+        }
+    }
+    for k in 1..3 {
+        let child = entity(&plan, &format!("body_surface_{k}"));
+        let skin = child["Skinned"]["skin"].as_str().unwrap_or_default();
+        assert!(skin.ends_with("#skin/0"), "body_surface_{k}: {child}");
+    }
+    let approximated = on(&plan, "root/statue", Severity::Approximated)
+        .into_iter()
+        .chain(on(&plan, "root/body", Severity::Approximated));
+    assert!(
+        approximated
+            .into_iter()
+            .all(|e| e.feature != "mesh_surfaces"),
+        "{:?}",
+        plan.report.entries
+    );
+}

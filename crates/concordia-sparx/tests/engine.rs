@@ -19,6 +19,7 @@ use concordia_sparx::format::{
 use concordia_sparx::reference::random::RandomKey;
 use concordia_terra::{
     Phase, Schedule, ScheduleError, SimClock, SimLoop, TimeScale, World, processor,
+    set_inactive_in_hierarchy,
 };
 
 const SESSION: u64 = 0x5eed;
@@ -250,6 +251,45 @@ fn hit_stop_freezes_particle_time() {
     assert_eq!(frame.steps.len(), 1);
     assert_eq!(frame.steps[0].step, 4);
     assert!((f64::from(frame.steps[0].dt) - DT * 0.5).abs() < 1e-7);
+}
+
+/// M21 21.6 (ADR-0442): an inactive effect keeps its runtime unadvanced and drops the bursts
+/// sent to it; active again, it carries on where it stopped.
+#[test]
+fn an_inactive_effect_holds_its_time_and_resumes() {
+    let effects = vec![effect("builtin:vfx/a"), effect("builtin:vfx/b")];
+    let mut p = Play::new(effects, settings(16), 1);
+    p.step(2);
+    let held = p.runtime(0);
+    set_inactive_in_hierarchy(&mut p.world, [p.ids[0]]);
+    p.world.signal(
+        p.ids[0],
+        VfxBurst {
+            emitter: "sparks".into(),
+            count: 3,
+        },
+    );
+    p.step(3);
+    assert_eq!(p.runtime(0), held, "kept, not advanced");
+    assert!(
+        (p.runtime(1).local_time - 5.0 * DT).abs() < 1e-7,
+        "the active one runs (f32 steps): {}",
+        p.runtime(1).local_time
+    );
+    set_inactive_in_hierarchy(&mut p.world, []);
+    p.step(1);
+    let resumed = p.runtime(0);
+    assert_eq!(resumed.generation, held.generation, "not a restart");
+    assert!(
+        (resumed.local_time - held.local_time - DT).abs() < 1e-7,
+        "one more step: {} after {}",
+        resumed.local_time,
+        held.local_time
+    );
+    assert!(
+        resumed.bursts.is_empty(),
+        "bursts sent while inactive are dropped"
+    );
 }
 
 #[test]

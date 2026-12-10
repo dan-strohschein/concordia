@@ -98,6 +98,8 @@ pub(crate) struct Out {
     pub children: Vec<IxNode>,
     /// The node's physics layer.
     pub layer: Option<u32>,
+    /// The component is hidden in game: its node is not drawn.
+    pub hidden: bool,
 }
 
 /// How a material ended up mapped: once for every mesh, or per mesh when it uses the GLB's
@@ -336,9 +338,16 @@ pub(crate) fn map_level(level: &IxDocument, cx: &mut Cx<'_>) -> Vec<IxScene> {
         .iter()
         .map(|s| {
             let scales = actor_scales(&s.nodes);
+            let parents: BTreeSet<&str> = s
+                .nodes
+                .iter()
+                .filter_map(|n| n.parent.as_ref())
+                .map(IxId::as_str)
+                .collect();
             let mut nodes = Vec::new();
             for n in &s.nodes {
-                nodes.extend(map_actor(n, scales[n.id.as_str()], cx));
+                let attached = parents.contains(n.id.as_str());
+                nodes.extend(map_actor(n, scales[n.id.as_str()], attached, cx));
             }
             IxScene {
                 id: s.id.clone(),
@@ -349,8 +358,8 @@ pub(crate) fn map_level(level: &IxDocument, cx: &mut Cx<'_>) -> Vec<IxScene> {
         .collect()
 }
 
-/// An actor → its node and its components' nodes.
-fn map_actor(n: &IxNode, scale: DVec3, cx: &mut Cx<'_>) -> Vec<IxNode> {
+/// An actor → its node and its components' nodes; `attached`: other actors are attached to it.
+fn map_actor(n: &IxNode, scale: DVec3, attached: bool, cx: &mut Cx<'_>) -> Vec<IxNode> {
     let at = At::new(&cx.level_file, n.id.as_str());
     let mut actor = IxNode {
         components: Vec::new(),
@@ -408,12 +417,17 @@ fn map_actor(n: &IxNode, scale: DVec3, cx: &mut Cx<'_>) -> Vec<IxNode> {
             world_scale,
         };
         let mapped = component::map(&comp, record.as_ref().map(|r| r.raw), cx);
+        if mapped.hidden {
+            let actors = is_root && attached;
+            report_hidden_attachments(raw.name, &raws, actors, &comp.at, cx);
+        }
         let mut extra = leftovers(&comp, raw.class);
         match is_root {
             true => {
                 actor.components.extend(mapped.components);
                 actor.components.append(&mut extra);
                 actor.layer = actor.layer.or(mapped.layer);
+                actor.visible &= !mapped.hidden;
             }
             false => {
                 let parent = match raw.attach_parent {
@@ -444,7 +458,7 @@ fn map_actor(n: &IxNode, scale: DVec3, cx: &mut Cx<'_>) -> Vec<IxNode> {
                     parent: Some(parent),
                     transform: raw.transform,
                     active: true,
-                    visible: true,
+                    visible: !mapped.hidden,
                     tags: Vec::new(),
                     layer: mapped.layer,
                     components,
@@ -464,6 +478,41 @@ fn map_actor(n: &IxNode, scale: DVec3, cx: &mut Cx<'_>) -> Vec<IxNode> {
     out.push(actor);
     out.extend(children);
     out
+}
+
+/// A hidden component hides what is attached to it (entities inherit `Hidden`), which Unreal's
+/// per-component visibility doesn't: reported when a shown component or other `actors` would be.
+fn report_hidden_attachments(
+    name: &str,
+    raws: &[(usize, Option<Raw<'_>>)],
+    actors: bool,
+    at: &At,
+    cx: &mut Cx<'_>,
+) {
+    let shown: Vec<&str> = raws
+        .iter()
+        .filter_map(|(_, r)| r.as_ref())
+        .filter(|r| r.attach_parent == Some(name) && !component::hidden(&Props::new(r.properties)))
+        .map(|r| r.name)
+        .collect();
+    if shown.is_empty() && !actors {
+        return;
+    }
+    let what = match (shown.is_empty(), actors) {
+        (false, true) => format!("components {shown:?} and the actors attached to it"),
+        (false, false) => format!("components {shown:?}"),
+        _ => "the actors attached to it".to_owned(),
+    };
+    cx.report.add(
+        Severity::Approximated,
+        ReportCategory::Component,
+        &at.with("visible"),
+        "hidden",
+        format!(
+            "the component is hidden in game; hiding is inherited here, so {what} are hidden too, \
+             though Unreal shows them"
+        ),
+    );
 }
 
 /// What the actor record says: Blueprint → translation unit, folder → report.

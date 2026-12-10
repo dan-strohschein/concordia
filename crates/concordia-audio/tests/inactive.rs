@@ -1,6 +1,7 @@
 //! The inactive state in audio (M21 21.6, ADR-0442), by hand as in `engine.rs` (48 kHz, 60 Hz,
 //! 800 frames a tick, DC 0.5 sounds): an emitter made inactive before tick 3 ramps out from
-//! frame 2400 like one turned off, and stays silent.
+//! frame 2400 like one turned off, and stays silent; active again before tick 6, it sounds 0.5
+//! from frame 4800, like one turned back on.
 //! A hidden emitter is still heard.
 
 #[path = "rig/mod.rs"]
@@ -35,6 +36,10 @@ fn an_inactive_emitter_falls_silent() {
         "silent while inactive"
     );
     assert!(rig.audio().lock().playing().is_empty());
+    rig.remove_play(&e, "Inactive");
+    rig.steps(1);
+    close(&rig.left()[4800..5600], &[0.5; 800]);
+    assert!(!rig.audio().lock().playing().is_empty(), "heard again");
 }
 
 #[test]

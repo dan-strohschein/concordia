@@ -1371,3 +1371,30 @@ fn two_sources_mapping_to_one_output_are_blocked_by_name() {
     );
     assert_eq!(plan.summary.files as usize, plan.files.len());
 }
+
+/// M21 cleanup of 21.2: the entities of scenes left out for sharing an output path are not
+/// counted; the kept scene's are.
+#[test]
+fn entities_of_clashing_scenes_are_not_counted() {
+    let mut d = doc();
+    let nodes = |n: usize| {
+        let mut nodes = vec![node("root", None)];
+        nodes.extend((1..n).map(|i| node(&format!("child{i}"), Some("root"))));
+        nodes
+    };
+    for (scene_id, name, count) in [
+        ("godot:a", "x", 2),
+        ("godot:b", "x", 3),
+        ("godot:c", "x-1", 4),
+    ] {
+        let mut s = scene(scene_id, nodes(count));
+        s.name = name.into();
+        d.scenes.push(s);
+    }
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    assert_eq!(plan.summary.scenes, 1);
+    assert_eq!(
+        plan.summary.entities, 2,
+        "only x-0's two entities are written"
+    );
+}

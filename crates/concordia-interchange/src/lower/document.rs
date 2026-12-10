@@ -18,7 +18,10 @@ use super::names::unique_slugs;
 use super::terrain::{expand, materials as terrain_materials};
 use super::ui::{report_ui_scaling, ui_root};
 use super::world::{audio, data, post, ui};
-use super::{CoverageOutcome, ImportPlan, LowerOptions, PlanSummary, PlannedContent, PlannedFile};
+use super::{
+    CoverageOutcome, EntityCounts, ImportPlan, LowerOptions, PlanSummary, PlannedContent,
+    PlannedFile,
+};
 use crate::error::IxError;
 use crate::model::{IxDocument, IxSource};
 use crate::provenance::ImportProvenance;
@@ -66,12 +69,15 @@ pub(crate) fn lower_document(
     };
     let flattener = Flattener::new(&doc.prefabs);
     let mut summary = PlanSummary::default();
+    let mut entity_counts = EntityCounts::new();
     let mut files = materials.files;
     files.extend(terrain_files);
     summary.materials = files.len() as u32;
     files.extend(terrains.files);
-    files.extend(prefabs(doc, &flattener, &refs, &mut ctx, &mut summary)?);
-    files.extend(scenes(doc, &flattener, &refs, &mut ctx, &mut summary)?);
+    let counts = (&mut summary, &mut entity_counts);
+    files.extend(prefabs(doc, &flattener, &refs, &mut ctx, counts)?);
+    let counts = (&mut summary, &mut entity_counts);
+    files.extend(scenes(doc, &flattener, &refs, &mut ctx, counts)?);
     files.extend(anim_files);
     files.extend(theme_files);
     files.extend(audio::buses(&doc.audio_buses, &mut ctx));
@@ -83,7 +89,7 @@ pub(crate) fn lower_document(
     files.extend(input_map(doc, &mut ctx)?);
     report_ui_scaling(doc, &mut ctx);
     unlowered(doc, &mut ctx);
-    finish(doc, ctx, files, summary)
+    finish(doc, ctx, files, (summary, entity_counts))
 }
 
 fn prefabs(
@@ -91,7 +97,7 @@ fn prefabs(
     flattener: &Flattener<'_>,
     refs: &Refs<'_, '_>,
     ctx: &mut Ctx<'_>,
-    summary: &mut PlanSummary,
+    (summary, counts): (&mut PlanSummary, &mut EntityCounts),
 ) -> Result<Vec<PlannedFile>, IxError> {
     let names = unique_slugs(doc.prefabs.iter().map(|p| p.name.as_str()));
     let mut out = Vec::new();
@@ -121,7 +127,7 @@ fn prefabs(
         };
         let entities = entities(&nodes, &target, refs, ctx);
         summary.prefabs += 1;
-        summary.entities += entities.len() as u32;
+        counts.insert(path.clone(), entities.len() as u32);
         let text = write_prefab(&PrefabDoc {
             format: FORMAT_VERSION,
             id,
@@ -140,7 +146,7 @@ fn scenes(
     flattener: &Flattener<'_>,
     refs: &Refs<'_, '_>,
     ctx: &mut Ctx<'_>,
-    summary: &mut PlanSummary,
+    (summary, counts): (&mut PlanSummary, &mut EntityCounts),
 ) -> Result<Vec<PlannedFile>, IxError> {
     let names = unique_slugs(doc.scenes.iter().map(|s| s.name.as_str()));
     let mut out = Vec::new();
@@ -160,7 +166,7 @@ fn scenes(
         };
         let entities = entities(&nodes, &target, refs, ctx);
         summary.scenes += 1;
-        summary.entities += entities.len() as u32;
+        counts.insert(path.clone(), entities.len() as u32);
         let text = write_scene(&SceneDoc {
             format: FORMAT_VERSION,
             id,
@@ -370,10 +376,11 @@ fn finish(
     doc: &IxDocument,
     mut ctx: Ctx<'_>,
     files: Vec<PlannedFile>,
-    mut summary: PlanSummary,
+    (mut summary, entity_counts): (PlanSummary, EntityCounts),
 ) -> Result<ImportPlan, IxError> {
     let mut files = unique_outputs(files, &mut ctx);
     summary.forget_missing(&files);
+    summary.count_entities(&files, &entity_counts);
     let dest = ctx.opts.dest.clone();
     let label = source_label(&doc.source);
     let mut report = ctx.report;

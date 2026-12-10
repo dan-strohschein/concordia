@@ -4,12 +4,14 @@
 //! It is exclusive (as `cloth.step`): a declared Presentation processor may receive signals
 //! (ADR-0063 rule 4 restricts only component and resource access) but gets no command buffer,
 //! so it couldn't give a new effect its `VfxRuntime`. It writes nothing but `VfxRuntime`.
+//! Being exclusive, it skips inactive effects itself (`InactiveInHierarchy`, ADR-0442): their
+//! runtime is kept but doesn't advance, and bursts sent to them are dropped.
 
 use std::collections::BTreeMap;
 
 use concordia_assets::AssetRef;
 use concordia_core::id::EntityId;
-use concordia_terra::{SystemCtx, World};
+use concordia_terra::{InactiveInHierarchy, QueryFilter, SystemCtx, Without, World};
 
 use crate::engine::clock::VfxPlay;
 use crate::engine::component::{PendingBurst, VfxBurst, VfxEffect, VfxRuntime};
@@ -41,6 +43,16 @@ impl Seen {
     }
 }
 
+/// Every effect passing `F`, with what the system sees of it, in id order.
+fn effects<F: QueryFilter>(world: &mut World) -> Vec<(EntityId, Seen)> {
+    let mut out = Vec::new();
+    if let Ok(mut q) = world.query_filtered::<&VfxEffect, F>() {
+        q.for_each(world, |id, e| out.push((id, Seen::of(e))));
+    }
+    out.sort_by_key(|(id, _)| *id);
+    out
+}
+
 /// The system's state between ticks (outside the world).
 #[derive(Debug)]
 pub(crate) struct Triggers {
@@ -60,17 +72,14 @@ impl Triggers {
         }
     }
 
-    /// One tick: delivered bursts join their instances, then the clock and every instance's
-    /// time advance by the scaled step (nothing advances while frozen).
+    /// One tick: delivered bursts join their active instances, then the clock and every active
+    /// instance's time advance by the scaled step (nothing advances while frozen).
     pub(crate) fn tick(&mut self, world: &mut World, ctx: &SystemCtx<'_>) {
-        let mut effects = Vec::new();
-        if let Ok(mut q) = world.query::<&VfxEffect>() {
-            q.for_each(world, |id, e| effects.push((id, Seen::of(e))));
-        }
-        effects.sort_by_key(|(id, _)| *id);
+        let all = effects::<()>(world);
         self.kernels
-            .set_in_play(effects.iter().map(|(_, s)| s.effect.clone()).collect());
-        self.drop_gone(world, &effects);
+            .set_in_play(all.iter().map(|(_, s)| s.effect.clone()).collect());
+        self.drop_gone(world, &all);
+        let effects = effects::<Without<InactiveInHierarchy>>(world);
         let mut bursts: BTreeMap<EntityId, Vec<VfxBurst>> = BTreeMap::new();
         for (id, burst) in world.signals::<VfxBurst>() {
             bursts.entry(*id).or_default().push(burst.clone());
