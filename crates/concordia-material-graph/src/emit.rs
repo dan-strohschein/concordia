@@ -1,6 +1,7 @@
 //! The Slang emitter: a compiled program as one generic function, `shader_run`, that writes each
 //! drive's value. The code depends only on [`ShaderProgram::shape`]: literal values come from
-//! `cx.d.slot(n)` and textures from `cx.d.sample(k, uv)`, which each caller implements
+//! `cx.d.slot(n)`, textures from `cx.d.sample(k, uv)` and per-instance data (M21 21.10) from
+//! `cx.d.instance(row)`, which each caller implements
 //! (`IShaderData` in `shaders/shader_lib.slang`). A vertex-stage drive (M21 21.13) gets its own
 //! function, `shader_wpo`, and `shader_run` leaves it and what only it reaches out.
 
@@ -158,6 +159,7 @@ fn arg(a: &Arg) -> String {
         ArgKind::Slot(n) => format!("cx.d.slot({n}){}", narrow(a.width)),
         ArgKind::Const(c) => constant(c, a.width.max(1)),
         ArgKind::Texture(n) => format!("{n}u"),
+        ArgKind::Instance(n) => format!("cx.d.instance({n}u){}", narrow(a.width)),
         ArgKind::Input(f) => match f {
             Fallback::Uv0 => "cx.i.uv0".into(),
             Fallback::World => "cx.i.world".into(),

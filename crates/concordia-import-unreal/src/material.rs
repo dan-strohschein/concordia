@@ -803,6 +803,7 @@ fn fallback(
         fallback: Some(IxFallback {
             reason: format!("{path}: {why}"),
             nearest,
+            instance_parameters: Vec::new(),
         }),
         source_shader: shader.to_owned(),
         from_model: None,

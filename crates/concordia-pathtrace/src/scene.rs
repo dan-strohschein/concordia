@@ -4,10 +4,13 @@
 
 use std::collections::BTreeMap;
 
-use concordia_assets::{AlphaMode, AssetRef, Material, MeshData, TextureData};
+use concordia_assets::{
+    AlphaMode, AssetRef, Material, MaterialParams, MeshData, TextureData, instance_block,
+};
 use concordia_core::math::{Mat3, Mat4, Vec2, Vec3};
 use concordia_material::uv::{UvPoint, sample_slot};
 use concordia_material::{MaterialProgram, TextureSlot};
+use concordia_material_graph::{INSTANCE_ROWS, instance_rows_of};
 use concordia_render_types::{
     Camera, DirectionalLight, Fog, PointLight, Projection, SpotCone, SpotLight, Tonemap, candela,
 };
@@ -123,6 +126,9 @@ pub struct InstanceShading {
     pub normals: Mat3,
     /// The object's random number in [0, 1) (shader graphs' `input.random`).
     pub random: f32,
+    /// Its per-instance block (custom data, then per-instance parameters; M21 21.10), zero when
+    /// its material reads none.
+    pub instance: [[f32; 4]; INSTANCE_ROWS],
 }
 
 /// A built scene.
@@ -175,7 +181,7 @@ pub struct SceneBuilder {
     textures: Vec<SceneTexture>,
     texture_ids: BTreeMap<AssetRef, u32>,
     materials: Vec<SceneMaterial>,
-    instances: Vec<(Instance, u32, f32)>,
+    instances: Vec<(Instance, u32, f32, [[f32; 4]; INSTANCE_ROWS])>,
     lights: Vec<Light>,
     environment: Option<(EnvMap, bool)>,
     camera: Option<CameraSetup>,
@@ -236,6 +242,25 @@ impl SceneBuilder {
 
     /// [`Self::instance`] with the object's random number (`object_random` of its entity).
     pub fn instance_with(&mut self, mesh: MeshId, world: Mat4, material: MaterialId, random: f32) {
+        self.instance_with_params(mesh, world, material, random, None);
+    }
+
+    /// [`Self::instance_with`] with the entity's per-instance material parameters (M21 21.10;
+    /// values that don't fit the material keep its defaults, as the renderer draws them).
+    pub fn instance_with_params(
+        &mut self,
+        mesh: MeshId,
+        world: Mat4,
+        material: MaterialId,
+        random: f32,
+        params: Option<&MaterialParams>,
+    ) {
+        let block = self
+            .materials
+            .get(material.0 as usize)
+            .and_then(|m| m.program.shader())
+            .map(|program| instance_block(params, program))
+            .unwrap_or_default();
         self.instances.push((
             Instance {
                 mesh: mesh.0,
@@ -243,6 +268,7 @@ impl SceneBuilder {
             },
             material.0,
             random,
+            instance_rows_of(&block),
         ));
     }
 
@@ -327,10 +353,11 @@ impl SceneBuilder {
         let shading: Vec<InstanceShading> = self
             .instances
             .iter()
-            .map(|(i, m, random)| InstanceShading {
+            .map(|(i, m, random, instance)| InstanceShading {
                 material: *m,
                 normals: Mat3::from_mat4(i.world).inverse().transpose(),
                 random: *random,
+                instance: *instance,
             })
             .collect();
         let emitters = emitters(&bvhs, &instances, &shading, &self.materials);
@@ -361,11 +388,12 @@ impl SceneBuilder {
     /// scene's time (M21 21.13).
     fn displace(&mut self, eye: Vec3) -> Result<(), PathTraceError> {
         for k in 0..self.instances.len() {
-            let (instance, material, random) = self.instances[k];
+            let (instance, material, random, rows) = self.instances[k];
             let program = &self.materials[material as usize].program;
             let at = crate::displace::OffsetInputs {
                 time: self.time,
                 random,
+                instance: rows,
                 eye,
             };
             let source = &self.sources[instance.mesh as usize];

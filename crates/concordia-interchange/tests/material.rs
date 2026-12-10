@@ -221,7 +221,11 @@ proptest! {
             id: id("mat:toon"),
             name: "toon".into(),
             model: None,
-            fallback: Some(IxFallback { reason: "custom shader toon.gdshader".into(), nearest }),
+            fallback: Some(IxFallback {
+                reason: "custom shader toon.gdshader".into(),
+                nearest,
+                instance_parameters: Vec::new(),
+            }),
             source_shader: "ShaderMaterial:toon.gdshader".into(),
             from_model: None,
         });
@@ -300,6 +304,7 @@ fn fallback_material_uses_its_nearest_inputs() {
         fallback: Some(IxFallback {
             reason: "custom shader".into(),
             nearest,
+            instance_parameters: Vec::new(),
         }),
         source_shader: "ShaderMaterial".into(),
         from_model: None,

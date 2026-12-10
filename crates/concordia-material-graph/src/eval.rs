@@ -1,6 +1,7 @@
 //! The CPU evaluator: a compiled program run at one surface point. It is the oracle the GPU's
 //! generated code must match.
 
+use crate::instance::INSTANCE_ROWS;
 use crate::program::{Arg, ArgKind, ShaderProgram};
 use crate::spec::{Cx, Fallback};
 use crate::stage::clamp_length;
@@ -29,6 +30,9 @@ pub struct ShaderIn {
     pub time: f32,
     /// A stable random number per object, 0..1.
     pub random: f32,
+    /// The drawn instance's block (M21 21.10): its custom data, then its per-instance
+    /// parameters ([`ShaderProgram::instance_block`]; zero when it reads none).
+    pub instance: [[f32; 4]; INSTANCE_ROWS],
 }
 
 /// One driven input's value: `target` (`<node>.<field>`) and its components.
@@ -111,6 +115,9 @@ impl ShaderProgram {
             ArgKind::Const(c) => Value::of(c, width),
             ArgKind::Texture(n) => Value::scalar(n as f32),
             ArgKind::Input(f) => fallback_value(f, input),
+            ArgKind::Instance(n) => {
+                Value::of(input.instance.get(n).copied().unwrap_or_default(), width)
+            }
         }
     }
 }

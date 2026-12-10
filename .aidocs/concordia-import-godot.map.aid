@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose Godot projects mapped onto interchange v1 (M5 5.4a): the node table and its mappers, instanced scenes and models...
-@depends [concordia-import-godot, concordia-import-godot/map/mappers, concordia-import-godot/map/world, concordia-import-godot/text, concordia-import-model, concordia-interchange, concordia-interchange/model, concordia-scene]
+@depends [concordia-assets, concordia-import-godot, concordia-import-godot/map/mappers, concordia-import-godot/map/world, concordia-import-godot/text, concordia-import-model, concordia-interchange, concordia-interchange/model, concordia-scene]
 @aid_version 0.2
 
 ---
@@ -205,6 +205,23 @@
 
 ---
 
+@const PREFIX
+@purpose The node property prefix holding per-instance values
+@type str
+@value "instance_shader_parameters/"
+@source_file crates/concordia-import-godot/src/map/instance_uniform.rs
+@source_line 13
+
+---
+
+@const COLOURISH
+@purpose Words in a uniform's name that make it a base colour (as the stand-in guesses)
+@type [str; 7]
+@source_file crates/concordia-import-godot/src/map/instance_uniform.rs
+@source_line 45
+
+---
+
 @const MAPPED
 @purpose Resource types 5.4 maps fully, and in part
 @type [str]
@@ -252,7 +269,7 @@
 @type [str]
 @value &["png", "jpg", "jpeg", "webp", "tga", "bmp", "exr", "hdr"]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 21
+@source_line 22
 
 ---
 
@@ -695,6 +712,39 @@
 
 ---
 
+@type InstanceUniform
+@kind struct
+@purpose One `instance uniform` declaration
+@fields
+  name: str — Its name
+  width: u8 — Its width: 1 for scalars, 2–4 for vectors
+  srgb: bool — Whether it has `source_color` (values are sRGB, converted to linear)
+  default: [f32; 4] — Its default (zero when the declaration gives none), linear
+@methods default_value, parameter
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/map/instance_uniform.rs
+@source_line 17
+
+---
+
+@fn InstanceUniform.default_value
+@purpose The value it defaults to
+@sig (self) -> ParamValue
+@calls [value_of]
+@source_file crates/concordia-import-godot/src/map/instance_uniform.rs
+@source_line 30
+
+---
+
+@fn InstanceUniform.parameter
+@purpose The interchange declaration, standing for the PBR input its name suggests
+@sig (self) -> IxInstanceParameter
+@calls [InstanceUniform.default_value, guess_input]
+@source_file crates/concordia-import-godot/src/map/instance_uniform.rs
+@source_line 35
+
+---
+
 @type Counts
 @kind alias
 @fields
@@ -715,7 +765,7 @@
 @methods add, standard, shader, texture
 @implements [Debug, Default]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 25
+@source_line 26
 
 ---
 
@@ -724,7 +774,7 @@
 @sig (mut self, id: str, ctx: MapContext) -> None
 @calls [view_of, Materials.standard, Materials.shader]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 38
+@source_line 39
 
 ---
 
@@ -732,7 +782,7 @@
 @sig (mut self, view: ResourceView, ctx: MapContext) -> IxMaterial
 @calls [Reader.new, Reader.pbr, Reader.unread, ResourceView.id, name]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 53
+@source_line 54
 
 ---
 
@@ -740,7 +790,7 @@
 @sig (mut self, view: ResourceView, ctx: MapContext) -> IxMaterial
 @calls [ResourceView.resource, shader_code, Reader.new, Reader.nearest, Reader.shader_render_modes, list, ResourceView.id, name]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 67
+@source_line 68
 
 ---
 
@@ -749,7 +799,7 @@
 @sig (mut self, r: Resolved) -> IxId ! str
 @calls [file_id, concordia-interchange.IxId.new, concordia-interchange.IxId.as_str, file_asset]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 96
+@source_line 108
 
 ---
 
@@ -763,14 +813,14 @@
   read: set[str]
 @methods new, get, num, flag, int, color, vec2, report, texture, uv, pbr, metal_rough, emission, surface, render_state, render_mode, shader_render_modes, triplanar, nearest, unread
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 210
+@source_line 225
 
 ---
 
 @fn Reader.new
 @sig (out: Materials, view: ResourceView, ctx: MapContext) -> Reader
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 218
+@source_line 233
 
 ---
 
@@ -778,7 +828,7 @@
 @sig (mut self, key: str) -> GodotVariant?
 @calls [ResourceView.get]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 228
+@source_line 243
 
 ---
 
@@ -786,7 +836,7 @@
 @sig (mut self, key: str, default: f64) -> f64
 @calls [Reader.get]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 233
+@source_line 248
 
 ---
 
@@ -794,7 +844,7 @@
 @sig (mut self, key: str) -> bool
 @calls [Reader.get]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 237
+@source_line 252
 
 ---
 
@@ -802,7 +852,7 @@
 @sig (mut self, key: str) -> i64
 @calls [Reader.get]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 241
+@source_line 256
 
 ---
 
@@ -810,7 +860,7 @@
 @sig (mut self, key: str, default: [f64; 4]) -> [f64; 4]
 @calls [Reader.get]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 248
+@source_line 263
 
 ---
 
@@ -818,7 +868,7 @@
 @sig (mut self, key: str, default: f64) -> [f32; 2]
 @calls [Reader.get]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 255
+@source_line 270
 
 ---
 
@@ -826,7 +876,7 @@
 @sig (mut self, severity: Severity, property: str, feature: str, message: str) -> None
 @calls [file_id, ResourceView.id, entry]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 262
+@source_line 277
 
 ---
 
@@ -835,7 +885,7 @@
 @sig (mut self, key: str, uv2: bool, transforms: [IxUvTransform; 2]) -> IxTextureRef?
 @calls [ResourceView.resource, ResourceView.get, Reader.report, Materials.texture]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 278
+@source_line 293
 
 ---
 
@@ -843,7 +893,7 @@
 @sig (mut self, scale: str, offset: str) -> IxUvTransform
 @calls [Reader.vec2]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 313
+@source_line 328
 
 ---
 
@@ -851,7 +901,7 @@
 @sig (mut self) -> IxPbr
 @calls [Reader.uv, Reader.flag, Reader.report, Reader.color, linear, Reader.texture, Reader.num, concordia-interchange/model.IxPbr.default, Reader.metal_rough, channel, Reader.get, Reader.emission, Reader.surface, Reader.triplanar]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 321
+@source_line 336
 
 ---
 
@@ -860,7 +910,7 @@
 @sig (mut self, uvs: [IxUvTransform; 2]) -> IxTextureRef?
 @calls [Reader.texture, channel, Reader.get, Reader.report]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 374
+@source_line 389
 
 ---
 
@@ -868,7 +918,7 @@
 @sig (mut self, pbr: IxPbr, uvs: [IxUvTransform; 2]) -> None
 @calls [Reader.flag, linear, Reader.color, Reader.num, Reader.texture, Reader.int, Reader.report]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 404
+@source_line 419
 
 ---
 
@@ -877,7 +927,7 @@
 @sig (mut self, pbr: IxPbr) -> None
 @calls [Reader.num, Reader.int, Reader.report, Reader.render_state, Reader.get, Reader.flag]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 427
+@source_line 442
 
 ---
 
@@ -886,7 +936,7 @@
 @sig (mut self, pbr: IxPbr) -> None
 @calls [blend_mode, Reader.int, cull_mode, depth_draw_mode, Reader.flag, Reader.render_mode]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 476
+@source_line 491
 
 ---
 
@@ -895,7 +945,7 @@
 @sig (mut self, property: str, mode: str, pbr: IxPbr) -> None
 @calls [apply, Reader.report]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 500
+@source_line 515
 
 ---
 
@@ -904,7 +954,7 @@
 @sig (mut self, code: str?, pbr: IxPbr) -> None
 @calls [Reader.render_mode]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 514
+@source_line 529
 
 ---
 
@@ -912,7 +962,7 @@
 @sig (mut self, pbr: IxPbr) -> None
 @calls [Reader.flag, ResourceView.get, Reader.num]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 520
+@source_line 535
 
 ---
 
@@ -921,7 +971,7 @@
 @sig (mut self) -> (IxPbr, [str], [str])
 @calls [concordia-interchange/model.IxPbr.default, linear, resolve, Materials.texture, number]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 537
+@source_line 552
 
 ---
 
@@ -930,7 +980,7 @@
 @sig (mut self) -> None
 @calls [Reader.report]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 601
+@source_line 612
 
 ---
 
@@ -1815,6 +1865,92 @@
 
 ---
 
+@fn guess_input
+@purpose The PBR input a uniform named `lower` (lower case) `width` wide stands for, if any
+@sig (lower: str, width: u8) -> IxPbrInput?
+@source_file crates/concordia-import-godot/src/map/instance_uniform.rs
+@source_line 50
+
+---
+
+@fn instance_uniforms
+@purpose Every `instance uniform` in `code` whose type has numbers (samplers are left out), in order
+@sig (code: str) -> [InstanceUniform]
+@calls [without_comments, find_word, declaration]
+@source_file crates/concordia-import-godot/src/map/instance_uniform.rs
+@source_line 62
+
+---
+
+@fn declaration
+@purpose `<type> <name> [: hints] [= default]` after `uniform`
+@sig (decl: str) -> InstanceUniform?
+@calls [type_width, numbers, linear]
+@source_file crates/concordia-import-godot/src/map/instance_uniform.rs
+@source_line 80
+
+---
+
+@fn type_width
+@purpose The width of a GLSL-style scalar or vector type (`None`: not numbers)
+@sig (ty: str) -> u8?
+@source_file crates/concordia-import-godot/src/map/instance_uniform.rs
+@source_line 106
+
+---
+
+@fn numbers
+@purpose The numbers of a default expression (`vec3(1.0, 0.5, 0)`, `0.5`, `true`), a single one splat
+@sig (text: str, width: u8) -> [f32; 4]
+@source_file crates/concordia-import-godot/src/map/instance_uniform.rs
+@source_line 122
+
+---
+
+@fn value_of
+@purpose The value of `width` numbers
+@sig (width: u8, c: [f32; 4]) -> ParamValue
+@source_file crates/concordia-import-godot/src/map/instance_uniform.rs
+@source_line 145
+
+---
+
+@fn linear
+@purpose An sRGB colour (alpha linear) as linear
+@sig (c: [f64; 4]) -> [f32; 4]
+@calls [srgb_to_linear]
+@source_file crates/concordia-import-godot/src/map/instance_uniform.rs
+@source_line 155
+
+---
+
+@fn node_value
+@purpose A node's value for `uniform` (or, undeclared, as the value's own type), linear when the uniform is a `source_color`;...
+@sig (v: GodotVariant, uniform: InstanceUniform?) -> ParamValue?
+@calls [components, linear, value_of]
+@source_file crates/concordia-import-godot/src/map/instance_uniform.rs
+@source_line 166
+
+---
+
+@fn components
+@purpose A variant's numbers and its width
+@sig (v: GodotVariant) -> ([f64; 4], u8)?
+@calls [number]
+@source_file crates/concordia-import-godot/src/map/instance_uniform.rs
+@source_line 180
+
+---
+
+@fn node_params
+@purpose A node's `instance_shader_parameters/*` values against its materials' `uniforms`; names it can't read are returned...
+@sig (properties: [(str, GodotVariant)], uniforms: [InstanceUniform]) -> (MaterialParams, [str])
+@calls [node_value, concordia-assets.ParamValue.components]
+@source_file crates/concordia-import-godot/src/map/instance_uniform.rs
+@source_line 195
+
+---
+
 @fn inventory
 @purpose Counts scene nodes, resources (embedded and files), scripts, shaders and asset files
 @sig (scenes: impl IntoIterator[Item=ResourceDocument], resources: impl IntoIterator[Item=ResourceDocument], files: [PathBuf], table: NodeTable) -> [IxInventoryItem]
@@ -1922,12 +2058,21 @@
 
 ---
 
+@fn material_instance_uniforms
+@purpose The `instance uniform`s of the shader material `id` names (none for other materials; M21 21.10).
+@sig (id: str, ctx: MapContext) -> [InstanceUniform]
+@calls [view_of, shader_code, instance_uniforms]
+@source_file crates/concordia-import-godot/src/map/material.rs
+@source_line 143
+
+---
+
 @fn shader_code
 @purpose A shader's code: a `Shader` resource's `code`, or a `.gdshader` file's text
 @sig (shader: Resolved, ctx: MapContext) -> str?
 @calls [MapContext.load, ResourceView.get, concordia-import-godot.ResPath.to_fs]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 130
+@source_line 154
 
 ---
 
@@ -1936,7 +2081,7 @@
 @sig (id: str, ctx: MapContext) -> ResourceView?
 @calls [concordia-import-godot.ResPath.new, MapContext.load]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 144
+@source_line 168
 
 ---
 
@@ -1944,14 +2089,14 @@
 @sig (view: ResourceView) -> str
 @calls [ResourceView.get, concordia-import-godot.ResPath.relative]
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 170
+@source_line 194
 
 ---
 
 @fn list
 @sig (names: [str]) -> str
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 182
+@source_line 206
 
 ---
 
@@ -1959,15 +2104,7 @@
 @purpose Godot's texture channel enum: R, G, B, A, grayscale (read as R)
 @sig (value: GodotVariant?) -> ChannelSource
 @source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 191
-
----
-
-@fn linear
-@sig (c: [f64; 4]) -> [f32; 4]
-@calls [srgb_to_linear]
-@source_file crates/concordia-import-godot/src/map/material.rs
-@source_line 200
+@source_line 215
 
 ---
 

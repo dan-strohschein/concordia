@@ -1,7 +1,7 @@
 //! Materials to Substrate (D2, ADR-0068): the PBR inputs become one slab; a clear coat becomes
 //! a coat slab layered over it. Out-of-range values are clamped and reported.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use concordia_assets::{
     AlphaMode, AssetRef, FaceCull, Material, MaterialNode, NormalBlend, ProjectionSpace, Slab,
@@ -12,15 +12,21 @@ use concordia_import_model::TextureUsage;
 
 use super::assets::Assets;
 use super::ctx::{Ctx, entry, source};
+use super::instance_params::{Declared, instance_graph};
 use super::names::unique_slugs;
 use super::{CoverageOutcome, PlannedAsset, PlannedContent, PlannedFile};
 use crate::model::{IxAlphaMode, IxDocument, IxMaterial, IxPbr, IxTriplanar};
 use crate::report::{ReportCategory, Severity};
 
-/// The lowered materials: files, and what meshes reference by source id.
+/// The node name of a lowered material's PBR slab.
+const BASE: &str = "base";
+
+/// The lowered materials: files, what meshes reference by source id, and the per-instance
+/// parameters each declares (M21 21.10).
 pub(crate) struct Materials {
     pub files: Vec<PlannedFile>,
     pub ids: BTreeMap<String, AssetRef>,
+    pub declared: Declared,
 }
 
 /// Lowers every material in the document.
@@ -33,6 +39,7 @@ pub(crate) fn lower_materials(
     let mut out = Materials {
         files: Vec::new(),
         ids: BTreeMap::new(),
+        declared: Declared::new(),
     };
     for (m, name) in doc.materials.iter().zip(names) {
         if let Some(model) = &m.from_model {
@@ -44,7 +51,10 @@ pub(crate) fn lower_materials(
         let Ok(id) = ctx.id::<AssetId>("material", m.id.as_str()) else {
             continue;
         };
-        let material = material(m, assets, ctx);
+        let (material, declared) = material(m, assets, ctx);
+        if !declared.is_empty() {
+            out.declared.insert(m.id.as_str().to_owned(), declared);
+        }
         let text = write_material(&material).unwrap_or_else(|e| {
             ctx.report(entry(
                 Severity::Blocked,
@@ -91,8 +101,13 @@ fn model_material(
     Some(AssetRef::Asset { id, sub })
 }
 
-/// One material: its PBR inputs, its fallback's, or the default slab.
-fn material(m: &IxMaterial, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) -> Material {
+/// One material: its PBR inputs, its fallback's (with its per-instance parameters), or the
+/// default slab; and the per-instance parameters it declares.
+fn material(
+    m: &IxMaterial,
+    assets: &mut Assets<'_>,
+    ctx: &mut Ctx<'_>,
+) -> (Material, BTreeSet<String>) {
     let at = source("", m.id.as_str(), "");
     let (pbr, outcome) = match (&m.model, &m.fallback) {
         (Some(pbr), _) => (pbr.clone(), CoverageOutcome::Mapped),
@@ -130,7 +145,17 @@ fn material(m: &IxMaterial, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) -> Mater
         }
     };
     ctx.cover(at, outcome);
-    substrate(m.id.as_str(), &pbr, assets, ctx)
+    let mut material = substrate(m.id.as_str(), &pbr, assets, ctx);
+    let params = m
+        .fallback
+        .as_ref()
+        .map_or(&[][..], |f| &f.instance_parameters[..]);
+    if params.is_empty() {
+        return (material, BTreeSet::new());
+    }
+    let (graph, declared) = instance_graph(m.id.as_str(), params, BASE, ctx);
+    material.shader = graph;
+    (material, declared)
 }
 
 fn shader(m: &IxMaterial) -> String {
@@ -184,7 +209,7 @@ fn substrate(id: &str, pbr: &IxPbr, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) 
     }
     base.triplanar = pbr.triplanar.as_ref().map(|t| triplanar(id, t, ctx));
     let alpha_mode = alpha(id, pbr.alpha_mode, ctx);
-    let mut nodes = BTreeMap::from([("base".to_owned(), MaterialNode::Slab(base))]);
+    let mut nodes = BTreeMap::from([(BASE.to_owned(), MaterialNode::Slab(base))]);
     let root = match &pbr.clearcoat {
         Some(coat) if coat.factor > 0.0 => {
             let at = source("", id, "");
@@ -201,7 +226,7 @@ fn substrate(id: &str, pbr: &IxPbr, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) 
             let roughness = clamp("clearcoat.roughness", coat.roughness, 0.0, 1.0);
             add_coat(&mut nodes, factor, roughness)
         }
-        _ => "base".to_owned(),
+        _ => BASE.to_owned(),
     };
     Material {
         nodes,
@@ -279,7 +304,7 @@ fn add_coat(nodes: &mut BTreeMap<String, MaterialNode>, factor: f32, roughness: 
         "coated".into(),
         MaterialNode::Vertical {
             top: "coat_cover".into(),
-            bottom: "base".into(),
+            bottom: BASE.into(),
         },
     );
     "coated".into()

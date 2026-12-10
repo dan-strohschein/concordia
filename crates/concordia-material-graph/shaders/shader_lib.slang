@@ -9,6 +9,9 @@ public interface IShaderData
     float4 slot(uint n);
     // Texture `k` of the program at `uv`, linear RGBA.
     float4 sample(uint k, float2 uv);
+    // Row `k` of the drawn instance's block (M21 21.10): 0 its custom data, then its
+    // per-instance parameters (`ShaderProgram::instance_block`); zero without one.
+    float4 instance(uint k);
 }
 
 // The surface point (see `ShaderIn`).

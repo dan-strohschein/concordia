@@ -260,8 +260,11 @@ struct GraphData : IShaderData {
     uint rows;
     uint textures;
     uint slots;
+    // The instance's per-instance block: its first row in `mrows` + 1 (0: none; M21 21.10).
+    uint params;
     float4 slot(uint n) { return asfloat(c.mrows[rows + slots + n]); }
     float4 sample(uint k, float2 uv) { return sample_tex(c, c.mrows[rows + textures + k / 4][k % 4], uv, float4(1.0)); }
+    float4 instance(uint k) { return params == 0 ? float4(0.0) : asfloat(c.mrows[params - 1 + k]); }
 };
 
 // The first row of a material's shader section: per closure its emission before strength.
@@ -288,6 +291,7 @@ void run_drives(Ctx c, uint mat, uint inst, inout Point p, float3 view) {
     cx.i.camera = float3(c.cam0.w, c.cam1.w, c.cam2.w);
     cx.i.time = c.time;
     cx.i.random = c.shading[inst * SHADING_ROWS + 3].z;
+    cx.d.params = asuint(c.shading[inst * SHADING_ROWS + 3].w);
     run_graph(g.x, cx, p.drives);
 }
 

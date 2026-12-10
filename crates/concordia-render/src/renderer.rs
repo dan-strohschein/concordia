@@ -236,6 +236,8 @@ pub struct Renderer {
     unskinnable: std::collections::BTreeSet<AssetRef>,
     /// Entities whose invalid `Representation` was logged.
     invalid_representations: std::collections::BTreeSet<EntityId>,
+    /// `MaterialParams` problems already logged (entity, material, message; M21 21.10).
+    invalid_params: std::collections::BTreeSet<(EntityId, AssetRef, String)>,
     /// Entities warned about a `Static` mobility hint that doesn't hold (VSM, 4.7b).
     hint_warned: std::collections::BTreeSet<EntityId>,
     /// Shadow losses logged once (the CSM fallback's and the local-light limit's; M10 S2).
@@ -605,6 +607,7 @@ impl Renderer {
             adapted_ev100: None,
             unskinnable: std::collections::BTreeSet::new(),
             invalid_representations: std::collections::BTreeSet::new(),
+            invalid_params: std::collections::BTreeSet::new(),
             hint_warned: std::collections::BTreeSet::new(),
             shadow_notices: Default::default(),
         })
@@ -1607,6 +1610,11 @@ impl Renderer {
                 .fit_materials(&mut materials, &world.effects, resolved.effects())?;
         }
         self.programs.fit(&materials)?;
+        crate::instance_params::report_problems(
+            &self.programs,
+            world.draws.iter(),
+            &mut self.invalid_params,
+        );
         let device_arc = self.device.clone();
         let garments = self.garments.prepare(
             (device_arc.as_ref(), self.pipelines.compiler()),
@@ -3023,6 +3031,7 @@ impl Renderer {
                 let mut shape = std::hash::DefaultHasher::new();
                 d.mesh.hash(&mut shape);
                 d.material.hash(&mut shape);
+                crate::instance_params::hash_block(&self.programs, d, &mut shape);
                 if let Some(cloth) = &d.cloth {
                     crate::cloth::hash_positions(cloth, &mut shape);
                 }
@@ -3195,7 +3204,7 @@ impl Renderer {
         visibility: &mut crate::visibility::Visibility<crate::visibility::VisKey>,
     ) -> Result<FrameBlocks, RenderError> {
         let texture = |r: &AssetRef| self.assets.textures.get(r).map(|(_, i)| *i);
-        let (material_bytes, indices) = self.programs.buffer(materials.keys(), &texture)?;
+        let (mut material_bytes, indices) = self.programs.buffer(materials.keys(), &texture)?;
         let mut order: Vec<DrawOrder> = world
             .draws
             .iter()
@@ -3243,27 +3252,38 @@ impl Renderer {
         });
         let meshes = self.assign_mesh_rows(world, placements, &mut order);
         let bases = self.visibility_bases(world, &order, visibility);
+        let blocks = crate::instance_params::append_blocks(
+            &self.programs,
+            order.iter().map(|d| &world.draws[d.item]),
+            &mut material_bytes,
+        );
         let mut instances = Vec::new();
-        order.iter().zip(&bases).for_each(|(d, base)| {
-            let placed = &placements[d.item];
-            let draw = &world.draws[d.item];
-            let mut skin = placed.skin;
-            skin[2] = lod_code(draw.sim_lod, draw.instanced);
-            skin[3] = d.meshlet_row.map_or(0, |row| row + 1);
-            crate::frame::InstanceRow {
-                model: placed.world,
-                previous: self.motion.previous_world(draw.entity, &placed.world),
-                skin,
-                motion: [
-                    placed.prev_first,
-                    *base,
-                    u32::from(dynamic[d.item]),
-                    concordia_material_graph::noise::object_random(draw.entity.as_uuid().as_u128())
+        order
+            .iter()
+            .zip(&bases)
+            .zip(&blocks)
+            .for_each(|((d, base), block)| {
+                let placed = &placements[d.item];
+                let draw = &world.draws[d.item];
+                let mut skin = placed.skin;
+                skin[2] = lod_code(draw.sim_lod, draw.instanced);
+                skin[3] = d.meshlet_row.map_or(0, |row| row + 1);
+                crate::frame::InstanceRow {
+                    model: placed.world,
+                    previous: self.motion.previous_world(draw.entity, &placed.world),
+                    skin,
+                    motion: [
+                        placed.prev_first,
+                        *base,
+                        u32::from(dynamic[d.item]) | block,
+                        concordia_material_graph::noise::object_random(
+                            draw.entity.as_uuid().as_u128(),
+                        )
                         .to_bits(),
-                ],
-            }
-            .write(&mut instances);
-        });
+                    ],
+                }
+                .write(&mut instances);
+            });
         debug_assert_eq!(instances.len(), order.len() * crate::frame::INSTANCE_BYTES);
         Ok(FrameBlocks {
             instances,

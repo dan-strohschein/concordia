@@ -11,6 +11,7 @@ mod cloth_paint;
 mod destruction_golden;
 mod godot_anim;
 mod godot_import;
+mod godot_instance_params;
 mod godot_sample;
 mod graph_library;
 // The M5 gate's imports (5.14), one copy shared by its `m5_*` files.

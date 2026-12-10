@@ -36,6 +36,8 @@ pub(crate) struct Refs<'a, 'd> {
     /// Lowered clips and graphs, for players (M21 21.5).
     pub anim: &'a AnimRefs,
     pub materials: &'a BTreeMap<String, AssetRef>,
+    /// The per-instance parameters each material declares, by interchange id (M21 21.10).
+    pub material_params: &'a super::instance_params::Declared,
     pub physics_materials: BTreeMap<&'d str, &'d IxPhysicsMaterial>,
     pub themes: &'a BTreeMap<String, ThemeRef>,
     /// The root every UI tree starts from (the document's `ui` scaling).
@@ -338,6 +340,21 @@ fn component_list(
     }
 }
 
+/// The interchange ids of the materials `n` draws with.
+fn node_materials(n: &FlatNode) -> Vec<&str> {
+    n.node
+        .components
+        .iter()
+        .flat_map(|c| match c {
+            IxComponent::MeshRenderer { materials, .. }
+            | IxComponent::SkinnedMesh { materials, .. }
+            | IxComponent::InstancedMesh { materials, .. } => materials.as_slice(),
+            _ => &[],
+        })
+        .map(|m| m.as_str())
+        .collect()
+}
+
 fn extra_collider(at: &SourceRef, col: &IxCollider) -> ReportEntry {
     entry(
         Severity::Dropped,
@@ -461,6 +478,13 @@ fn component(
         IxComponent::Ui(u) => ui::element(u, scope.ui, refs, at, ctx),
         IxComponent::Particles(p) => vfx::particles(p, &n.node.name, refs.materials, at, ctx),
         IxComponent::Environment(e) => environment::environment(e, refs.assets, at, ctx),
+        IxComponent::MaterialParams(p) => super::instance_params::material_params(
+            p,
+            &node_materials(n),
+            refs.material_params,
+            at,
+            ctx,
+        ),
         IxComponent::Script(_) => unreachable!("scripts are lowered by script::lower"),
         IxComponent::Unknown { source_type, .. } => not_mapped(entry(
             Severity::Dropped,

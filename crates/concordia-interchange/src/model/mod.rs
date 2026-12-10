@@ -33,8 +33,8 @@ pub use effects::{IxEmission, IxGradientStop, IxParticles};
 pub use environment::{IxEnvironment, IxFog, IxSky};
 pub use light::{IxCamera, IxLight, IxLightIntensity, IxLightKind, IxLightUnit, IxProjection};
 pub use material::{
-    IxAlphaMode, IxClearcoat, IxFallback, IxMaterial, IxPbr, IxTexture, IxTextureRef, IxTriplanar,
-    IxUvTransform,
+    IxAlphaMode, IxClearcoat, IxFallback, IxInstanceParameter, IxMaterial, IxPbr, IxPbrInput,
+    IxTexture, IxTextureRef, IxTriplanar, IxUvTransform,
 };
 pub use mesh::{IxMesh, IxMeshGeometry, IxMeshSurface};
 pub use nav::{IxNavAgent, IxNavArea, IxNavVolume};

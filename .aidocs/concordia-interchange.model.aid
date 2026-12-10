@@ -846,9 +846,37 @@
 @fields
   reason: str — Why it is a fallback
   nearest: IxPbr — The closest PBR inputs
+  instance_parameters: [IxInstanceParameter] — The source shader's per-instance parameters (Godot's `instance uniform`; since 1.14).
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
 @source_line 242
+
+---
+
+@type IxInstanceParameter
+@kind struct
+@purpose A parameter each drawn instance may set (Godot's `instance uniform`, Unreal's Per-Instance Custom Data; since 1.14)....
+@fields
+  name: str — Its name in the source shader
+  default: ParamValue — Its default value (and type)
+  drives: IxPbrInput? — The PBR input it stands for in the stand-in (none: the stand-in can't use it; reported)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/material.rs
+@source_line 256
+
+---
+
+@type IxPbrInput
+@kind enum
+@purpose A PBR input a per-instance parameter can drive in a stand-in material (since 1.14).
+@variants
+  | BaseColor — Linear base colour (a `Color` or `Vec3` parameter)
+  | Emissive — Linear emission (a `Color` or `Vec3` parameter)
+  | Metallic — Metalness (a `Float` parameter)
+  | Roughness — Perceptual roughness (a `Float` parameter)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/material.rs
+@source_line 268
 
 ---
 
@@ -1513,6 +1541,7 @@
   | Ui(IxUiElement) — A UI node (since 1.3).
   | Particles(IxParticles) — A particle emitter (since 1.3).
   | Environment(IxEnvironment) — Fog and sky light (since 1.3).
+  | MaterialParams(MaterialParams) — Values of the node's material's per-instance parameters (Godot's `instance_shader_parameters`; since 1.14).
   | Unknown(source_type: str, raw: Value) — A component no variant expresses, kept for the report and provenance
 @methods kind
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
@@ -1525,7 +1554,7 @@
 @purpose The variant name (report features and provenance use it)
 @sig (self) -> str
 @source_file crates/concordia-interchange/src/model/scene.rs
-@source_line 201
+@source_line 204
 
 ---
 
@@ -1542,7 +1571,7 @@
   added_nodes: [IxNode] — Nodes added under the base's nodes
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/scene.rs
-@source_line 228
+@source_line 232
 
 ---
 
@@ -1556,7 +1585,7 @@
   added_nodes: [IxNode] — Nodes added under the prefab's nodes (parents are prefab node ids)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/scene.rs
-@source_line 254
+@source_line 258
 
 ---
 
@@ -1569,7 +1598,7 @@
   value: Value — The new value, as the property's JSON
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/scene.rs
-@source_line 272
+@source_line 276
 
 ---
 
@@ -1581,7 +1610,7 @@
   index: u32 — The component's index in the node's source list
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/scene.rs
-@source_line 284
+@source_line 288
 
 ---
 
@@ -2024,7 +2053,7 @@
 @fn scene::one
 @sig () -> f32
 @source_file crates/concordia-interchange/src/model/scene.rs
-@source_line 195
+@source_line 198
 
 ---
 

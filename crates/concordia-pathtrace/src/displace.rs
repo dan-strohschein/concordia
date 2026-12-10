@@ -6,14 +6,15 @@
 use concordia_assets::MeshData;
 use concordia_core::math::{Mat3, Mat4, Vec3};
 use concordia_material::MaterialProgram;
-use concordia_material_graph::ShaderIn;
+use concordia_material_graph::{INSTANCE_ROWS, ShaderIn};
 
 /// What a vertex's offset sees besides the vertex: the scene's time, the object's random number
-/// and the camera's position.
+/// and per-instance block, and the camera's position.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct OffsetInputs {
     pub(crate) time: f32,
     pub(crate) random: f32,
+    pub(crate) instance: [[f32; 4]; INSTANCE_ROWS],
     pub(crate) eye: Vec3,
 }
 
@@ -80,5 +81,6 @@ fn vertex_input(
         camera: at.eye.to_array(),
         time: at.time,
         random: at.random,
+        instance: at.instance,
     }
 }

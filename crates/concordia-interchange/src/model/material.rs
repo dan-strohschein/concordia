@@ -1,7 +1,7 @@
 //! Textures and materials: glTF-style metallic-roughness inputs on the wire (D2), lowered to a
 //! Substrate slab.
 
-use concordia_assets::{ChannelMap, DepthWrite, FaceCull};
+use concordia_assets::{ChannelMap, DepthWrite, FaceCull, ParamValue};
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
@@ -244,4 +244,34 @@ pub struct IxFallback {
     pub reason: String,
     /// The closest PBR inputs.
     pub nearest: IxPbr,
+    /// The source shader's per-instance parameters (Godot's `instance uniform`; since 1.14).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub instance_parameters: Vec<IxInstanceParameter>,
+}
+
+/// A parameter each drawn instance may set (Godot's `instance uniform`, Unreal's Per-Instance
+/// Custom Data; since 1.14). Entities set it with an `IxComponent::MaterialParams`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxInstanceParameter {
+    /// Its name in the source shader.
+    pub name: String,
+    /// Its default value (and type).
+    pub default: ParamValue,
+    /// The PBR input it stands for in the stand-in (none: the stand-in can't use it; reported).
+    #[serde(default)]
+    pub drives: Option<IxPbrInput>,
+}
+
+/// A PBR input a per-instance parameter can drive in a stand-in material (since 1.14).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+pub enum IxPbrInput {
+    /// Linear base colour (a `Color` or `Vec3` parameter).
+    BaseColor,
+    /// Linear emission (a `Color` or `Vec3` parameter).
+    Emissive,
+    /// Metalness (a `Float` parameter).
+    Metallic,
+    /// Perceptual roughness (a `Float` parameter).
+    Roughness,
 }

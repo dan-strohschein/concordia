@@ -4,6 +4,7 @@
 mod anim;
 mod edges;
 mod inactive;
+mod instance_params;
 mod instances;
 mod license;
 mod materials;
