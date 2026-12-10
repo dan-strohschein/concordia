@@ -228,6 +228,7 @@ proptest! {
             }),
             source_shader: "ShaderMaterial:toon.gdshader".into(),
             from_model: None,
+            slang: None,
         });
         d.materials.push(material("mat:empty", None));
         let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
@@ -308,6 +309,7 @@ fn fallback_material_uses_its_nearest_inputs() {
         }),
         source_shader: "ShaderMaterial".into(),
         from_model: None,
+        slang: None,
     });
     let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
     let m = read_material(&plan, "imported/materials/toon.material.ron");
@@ -481,4 +483,88 @@ fn render_state_defaults_stay_out_of_documents() {
     }
     let read: IxPbr = serde_json::from_str(&json).unwrap();
     assert!(read.depth_test && read.cull.is_none());
+}
+
+/// Translated Slang on `material_id` for `shader`, tinted `tint`, its `albedo` the texture.
+fn slang_material(material_id: &str, shader: &str, tint: [f32; 4]) -> IxMaterial {
+    use concordia_material_graph::{ParamValue, ShaderGraph, StandIn};
+    let graph: ShaderGraph = serde_json::from_value(serde_json::json!({
+        "nodes": {"tint": {"op": "param.color"}},
+        "drives": {"base.base_color": {"Link": ["tint", "out"]}},
+    }))
+    .unwrap();
+    IxMaterial {
+        slang: Some(IxSlang {
+            shader: id(shader),
+            name: "glow".into(),
+            code: "/* concordia:material */\n// code\n".into(),
+            graph,
+            stand_in: StandIn::Matches { tolerance: 0.02 },
+            parameters: [("tint".to_owned(), ParamValue::Color(tint))].into(),
+            textures: [(
+                "albedo".to_owned(),
+                IxParamTexture {
+                    texture: texture_ref("tex:normal"),
+                    usage: IxTextureUsage::Normal,
+                },
+            )]
+            .into(),
+        }),
+        ..material(material_id, Some(pbr()))
+    }
+}
+
+#[test]
+fn slang_materials_share_one_file_per_shader_and_keep_their_values() {
+    let mut d = with_texture(doc());
+    d.materials
+        .push(slang_material("mat:a", "shader:glow", [1.0, 0.0, 0.0, 1.0]));
+    d.materials
+        .push(slang_material("mat:b", "shader:glow", [0.0, 1.0, 0.0, 1.0]));
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    assert_no_silent_drop(&d, &plan);
+    let slang: Vec<&PlannedFile> = plan
+        .files
+        .iter()
+        .filter(|f| f.path.ends_with(".slang"))
+        .collect();
+    assert_eq!(slang.len(), 1, "one file per shader: {slang:?}");
+    assert_eq!(slang[0].path, "imported/materials/glow.slang");
+    assert!(slang[0].asset.is_none(), "the material importer reads it");
+    assert_eq!(
+        slang[0].content,
+        PlannedContent::Text("/* concordia:material */\n// code\n".into())
+    );
+    for (name, tint) in [
+        ("mat-a", [1.0, 0.0, 0.0, 1.0]),
+        ("mat-b", [0.0, 1.0, 0.0, 1.0]),
+    ] {
+        let m = read_material(&plan, &format!("imported/materials/{name}.material.ron"));
+        let s = m.slang.as_ref().expect("a Slang material");
+        assert_eq!(s.file, "glow.slang");
+        assert_eq!(
+            s.parameters["tint"],
+            concordia_material_graph::ParamValue::Color(tint)
+        );
+        let concordia_material_graph::ParamValue::Texture(t) = &s.parameters["albedo"] else {
+            panic!("{s:?}")
+        };
+        assert!(t.starts_with("asset:"), "{t}");
+        assert!(
+            m.shader
+                .as_ref()
+                .unwrap()
+                .drives
+                .contains_key("base.base_color")
+        );
+        assert!(matches!(m.nodes[BASE_SLAB], MaterialNode::Slab(_)));
+    }
+    // The normal-map usage decodes the image linearly as a normal map.
+    let normal = plan
+        .files
+        .iter()
+        .filter(|f| f.path.starts_with("imported/assets/textures/normal_dx"))
+        .map(|f| f.asset.as_ref().unwrap().settings.clone().unwrap())
+        .find(|s| s["normal_map"] == true);
+    assert!(normal.is_some(), "the texture is decoded as a normal map");
 }

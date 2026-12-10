@@ -1,0 +1,174 @@
+//! Godot shaders translated to Slang materials (M21 21.14b): every translated fixture shader
+//! compiles with `slangc` through the import harness, draws what its code says (a flat colour, a
+//! gradient, a sway over time, a pulse), and where its stand-in is declared `Matches` the GPU
+//! Slang matches it within the tolerance. Captures go to `target/m21/21.14b/` (untracked) with
+//! `CONCORDIA_SCREENSHOTS=1`.
+
+mod common;
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use common::renderer;
+use common::slang::{centre, import_compiler, oracle, plane_scene, render, screenshot};
+use concordia_assets::{AlphaMode, Material, MaterialNode, Slab, SlangMaterial, read_slang_module};
+use concordia_import_godot::shader::translate::{
+    AlphaUse, Nearest, Outcome, SlangShader, translate,
+};
+use concordia_material_graph::{SlangCompile, emit_slang};
+
+const FIXTURES: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../concordia-import-godot/tests/fixtures/shaders"
+);
+const STEP: &str = "21.14b";
+
+/// A fixture shader translated.
+fn translated(name: &str) -> SlangShader {
+    let code =
+        std::fs::read_to_string(Path::new(FIXTURES).join(format!("{name}.gdshader"))).unwrap();
+    let t = translate(
+        &code,
+        &format!("res://{name}.gdshader"),
+        &|_| None,
+        &Nearest::default(),
+    );
+    match t.outcome {
+        Outcome::Slang(s) => *s,
+        other => panic!("{name}: {other:?}"),
+    }
+}
+
+/// The fixtures that translate (the canvas one is refused).
+fn names() -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(FIXTURES)
+        .unwrap()
+        .filter_map(|e| {
+            let path = e.ok()?.path();
+            let shader = path.extension()? == "gdshader";
+            shader.then(|| Some(path.file_stem()?.to_str()?.to_owned()))?
+        })
+        .filter(|n| n != "canvas")
+        .collect();
+    names.sort();
+    names
+}
+
+/// The material an import makes of `shader` (its slab, alpha use and Slang), unlit when
+/// `unlit`.
+fn material(name: &str, shader: &SlangShader, unlit: bool) -> Material {
+    let file = format!("materials/{name}.slang");
+    let module = read_slang_module(Path::new(&file), &shader.code).unwrap();
+    let m = Material {
+        nodes: BTreeMap::from([("base".to_owned(), MaterialNode::Slab(Slab::default()))]),
+        root: "base".to_owned(),
+        shader: Some(shader.graph.clone()),
+        slang: Some(SlangMaterial {
+            file,
+            parameters: BTreeMap::new(),
+            stand_in: shader.stand_in.clone(),
+            module: Some(module),
+        }),
+        alpha_mode: match shader.alpha {
+            AlphaUse::Opaque => AlphaMode::Opaque,
+            AlphaUse::Blend => AlphaMode::Blend,
+            AlphaUse::Mask => AlphaMode::Mask { cutoff: 0.5 },
+        },
+        unlit,
+        ..Material::default()
+    };
+    m.validate().unwrap_or_else(|e| panic!("{name}: {e}"));
+    m
+}
+
+#[test]
+fn every_translated_fixture_compiles_with_slangc() {
+    let compiler = import_compiler(Box::new(concordia_testkit::shaders::shader_compiler()));
+    for name in names() {
+        let m = material(&name, &translated(&name), false);
+        let program = m.shader_program().unwrap().unwrap();
+        let vertex = program.vertex_drive().is_some();
+        if let Err(problems) = compiler.compile(&emit_slang(&program), vertex) {
+            let shown: Vec<String> = problems.iter().map(ToString::to_string).collect();
+            panic!(
+                "{name} fails slangc:\n{}\n--- code ---\n{}",
+                shown.join("\n"),
+                translated(&name).code
+            );
+        }
+    }
+}
+
+#[test]
+fn translated_shaders_draw_what_their_code_says() {
+    let Some(mut r) = renderer() else { return };
+    let draw = |r: &mut concordia_render::Renderer, name: &str, unlit: bool, time: f64| {
+        let image = render(
+            r,
+            plane_scene(material(name, &translated(name), unlit), time),
+        );
+        screenshot(STEP, &format!("{name}_t{time}"), &image);
+        image
+    };
+    // A flat colour: reddish orange.
+    let c = centre(&draw(&mut r, "flat_color", true, 0.0));
+    assert!(
+        c[0] > 150 && c[0] > c[1] + 60 && c[1] >= c[2],
+        "flat colour {c:?}"
+    );
+    // The gradient: blue at one end, yellow at the other.
+    let g = draw(&mut r, "gradient", true, 0.0);
+    let (w, h) = (g.width, g.height);
+    let d = h / 12;
+    let ends = [
+        common::pixel(&g, w / 2, h / 2 - d),
+        common::pixel(&g, w / 2, h / 2 + d),
+        common::pixel(&g, w / 2 - d, h / 2),
+        common::pixel(&g, w / 2 + d, h / 2),
+    ];
+    let blue = ends.iter().any(|p| p[2] > p[0] + 40);
+    let yellow = ends.iter().any(|p| p[0] > p[2] + 40 && p[1] > p[2] + 40);
+    assert!(blue && yellow, "gradient ends {ends:?}");
+    // The sway moves the surface over time.
+    let early = draw(&mut r, "wind_sway", true, 0.0);
+    let later = draw(&mut r, "wind_sway", true, 0.8);
+    let moved = common::differing(&early, &later, 8);
+    assert!(moved > 200, "the sway moves the blades ({moved} px)");
+    // The pulse's emission changes over time.
+    let dim = centre(&draw(&mut r, "pulse", true, -std::f64::consts::FRAC_PI_6));
+    let bright = centre(&draw(&mut r, "pulse", true, std::f64::consts::FRAC_PI_6));
+    assert!(
+        bright[1] > dim[1] + 20,
+        "the pulse brightens: {dim:?} → {bright:?}"
+    );
+}
+
+#[test]
+fn the_gpu_matches_the_stand_in_where_declared() {
+    let Some(mut r) = renderer() else { return };
+    let mut compared = Vec::new();
+    for name in names() {
+        let shader = translated(&name);
+        for unlit in [true, false] {
+            let m = material(&name, &shader, unlit);
+            match oracle(&mut r, &m, &[0.0, 0.7], STEP) {
+                Ok(off) => {
+                    assert!(
+                        off < 20,
+                        "{name} (unlit {unlit}): {off} px beyond the tolerance"
+                    );
+                    compared.push(name.clone());
+                }
+                Err(reason) => eprintln!("{name}: approximate stand-in: {reason}"),
+            }
+        }
+    }
+    compared.dedup();
+    eprintln!("compared: {compared:?}");
+    for expected in ["flat_color", "glow_add", "gradient", "pulse"] {
+        assert!(
+            compared.iter().any(|c| c == expected),
+            "{expected} is compared"
+        );
+    }
+}

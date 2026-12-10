@@ -10,22 +10,29 @@ mod common;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+use common::slang::{at_time, centre, import_compiler, off_by, plane_scene, put, render, stand_in};
 use common::{Scene, renderer};
-use concordia_assets::{
-    AlphaMode, AssetRef, Material, MeshRenderer, read_material, read_slang_module,
-};
+use concordia_assets::{AlphaMode, Material, MeshRenderer, read_material, read_slang_module};
 use concordia_core::math::{Quat, Vec3};
 use concordia_material_graph::{ParamValue, SlangCompile, emit_slang};
 use concordia_render::shadow::CascadeSettings;
 use concordia_render::vsm::ShadowTechnique;
 use concordia_render::{
-    Camera, DirectionalLight, Image, Msaa, Projection, Renderer, SlangMaterialCompiler, Tonemap,
-    View,
+    Camera, DirectionalLight, Image, Msaa, Projection, Renderer, Tonemap, View,
 };
-use concordia_shaders::{CompileRequest, ShaderCompiler, ShaderError, ShaderModule, Target};
+use concordia_shaders::{CompileRequest, ShaderCompiler, ShaderError, ShaderModule};
 
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/fixtures/slang");
 const SLANG_FILE: &str = "materials/wobble.slang";
+
+/// Captures go under `target/m21/21.14a/`.
+fn screenshot(name: &str, image: &Image) {
+    common::slang::screenshot("21.14a", name, image);
+}
+
+fn oracle(r: &mut Renderer, m: &Material, times: &[f64]) -> Result<usize, String> {
+    common::slang::oracle(r, m, times, "21.14a")
+}
 
 fn fixture(name: &str) -> String {
     std::fs::read_to_string(Path::new(FIXTURES).join(name)).unwrap()
@@ -56,90 +63,8 @@ fn wobble(overrides: &[(&str, ParamValue)], alpha: AlphaMode, unlit: bool) -> Ma
     wobble_with(&fixture("wobble.slang"), overrides, alpha, unlit)
 }
 
-/// The material's CPU stand-in alone: its graph under its parameter values and the Slang's bound.
-fn stand_in(m: &Material) -> Material {
-    let slang = m.slang.clone().unwrap();
-    Material {
-        shader: Some(m.shader.as_ref().unwrap().with_parameters(&slang.values())),
-        max_world_position_offset: m.displacement().unwrap_or(1.0),
-        slang: None,
-        ..m.clone()
-    }
-}
-
 fn color(rgba: [f32; 4]) -> (&'static str, ParamValue) {
     ("tint", ParamValue::Color(rgba))
-}
-
-/// Sets the world's simulated time.
-fn at_time(s: &mut Scene, time: f64) {
-    s.world.insert_resource(concordia_terra::SimClock {
-        time,
-        ..concordia_terra::SimClock::new(concordia_core::time::TickRate::HZ_60)
-    });
-}
-
-fn put(s: &mut Scene, material: AssetRef, at: Vec3, scale: f32, casts: bool) {
-    let id = s.entity(at, Quat::IDENTITY, Vec3::splat(scale));
-    let renderer = MeshRenderer {
-        mesh: "builtin:mesh/plane".parse().unwrap(),
-        material,
-        cast_shadows: casts,
-        ..Default::default()
-    };
-    s.world.insert(id, renderer).unwrap();
-}
-
-fn look(s: &mut Scene, eye: Vec3) {
-    let camera = Camera {
-        projection: Projection::default(),
-        msaa: Msaa::Off,
-        tonemap: Tonemap::Linear,
-        ..Camera::reference()
-    };
-    s.camera(eye, Vec3::ZERO, camera);
-}
-
-/// Writes `image` under `target/m21/21.14a/` when `CONCORDIA_SCREENSHOTS=1`.
-fn screenshot(name: &str, image: &Image) {
-    if std::env::var("CONCORDIA_SCREENSHOTS").as_deref() != Ok("1") {
-        return;
-    }
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/m21/21.14a");
-    std::fs::create_dir_all(&dir).expect("screenshot folder");
-    let file = std::fs::File::create(dir.join(format!("{name}.png"))).expect("screenshot file");
-    let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), image.width, image.height);
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
-    let mut writer = encoder.write_header().expect("png header");
-    writer.write_image_data(&image.rgba).expect("png data");
-}
-
-const SIZE: (u32, u32) = (200, 150);
-
-/// An unlit plane of `material` seen from above at `time`, over a dark grey floor.
-fn plane_scene(material: Material, time: f64) -> Scene {
-    let mut s = Scene::new();
-    let floor = s.material("floor", common::unlit([0.05, 0.05, 0.05, 1.0]));
-    put(&mut s, floor, Vec3::new(0.0, -0.5, 0.0), 20.0, false);
-    let m = s.material("slang", material);
-    put(&mut s, m, Vec3::ZERO, 1.5, false);
-    at_time(&mut s, time);
-    look(&mut s, Vec3::new(0.0, 4.0, 0.01));
-    s
-}
-
-fn render(r: &mut Renderer, mut s: Scene) -> Image {
-    s.render(r, SIZE.0, SIZE.1)
-}
-
-fn centre(image: &Image) -> [u8; 4] {
-    common::pixel(image, image.width / 2, image.height / 2)
-}
-
-/// Pixels differing by more than `tolerance` (a fraction of full scale) per channel.
-fn off_by(a: &Image, b: &Image, tolerance: f32) -> usize {
-    common::differing(a, b, (tolerance * 255.0).round() as u8)
 }
 
 #[test]
@@ -302,27 +227,6 @@ fn it_draws_under_every_blend_mode_as_its_stand_in_does() {
     }
 }
 
-/// The oracle: the material's GPU Slang against its CPU stand-in (drawn through the generated
-/// graph, which ADR-0386's op tests hold to the CPU evaluator) at `times`, within the tolerance
-/// the material declares; `Err` with the reason when the stand-in is declared approximate.
-fn oracle(r: &mut Renderer, m: &Material, times: &[f64]) -> Result<usize, String> {
-    let declared = &m.slang.as_ref().unwrap().stand_in;
-    let Some(tolerance) = declared.tolerance() else {
-        return Err(format!("{declared:?}"));
-    };
-    let mut worst = 0;
-    for (i, t) in times.iter().enumerate() {
-        let gpu = render(r, plane_scene(m.clone(), *t));
-        let cpu = render(r, plane_scene(stand_in(m), *t));
-        if i == 0 {
-            screenshot("oracle_slang", &gpu);
-            screenshot("oracle_stand_in", &cpu);
-        }
-        worst = worst.max(off_by(&gpu, &cpu, tolerance));
-    }
-    Ok(worst)
-}
-
 #[test]
 fn the_gpu_slang_matches_its_cpu_stand_in_within_the_declared_tolerance() {
     let Some(mut r) = renderer() else { return };
@@ -365,12 +269,6 @@ fn the_gpu_slang_matches_its_cpu_stand_in_within_the_declared_tolerance() {
     let reported = oracle(&mut r, &approximate, &times).unwrap_err();
     eprintln!("approximate stand-in reported: {reported}");
     assert!(reported.contains("no sway on the CPU"));
-}
-
-/// The import compiler over `inner` for the backend under test.
-fn import_compiler(inner: Box<dyn ShaderCompiler>) -> SlangMaterialCompiler {
-    let dir = std::env::temp_dir().join("concordia-slang-material-tests");
-    SlangMaterialCompiler::new(inner, Target::from(common::backend()), dir)
 }
 
 fn compiled(code: &str) -> Result<(), Vec<String>> {

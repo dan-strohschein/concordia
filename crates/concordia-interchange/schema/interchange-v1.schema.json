@@ -895,65 +895,13 @@
       "x-concordia-type": "ImportReport"
     },
     "Input": {
-      "description": "Where a unit input takes its value from.",
+      "description": "A data input.",
       "oneOf": [
         {
           "additionalProperties": false,
-          "description": "A literal.",
+          "description": "Another node's output: (node id, output pin).",
           "properties": {
-            "Lit": {
-              "$ref": "#/$defs/RigValue"
-            }
-          },
-          "required": [
-            "Lit"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "A parameter, by name.",
-          "properties": {
-            "Param": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "Param"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "A control's value, by name.",
-          "properties": {
-            "Control": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "Control"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "A bone's transform in component space, by name.",
-          "properties": {
-            "Bone": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "Bone"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "A unit's output: `(unit, output)`; the only edge between units.",
-          "properties": {
-            "Out": {
+            "Link": {
               "items": false,
               "maxItems": 2,
               "minItems": 2,
@@ -969,7 +917,20 @@
             }
           },
           "required": [
-            "Out"
+            "Link"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A constant.",
+          "properties": {
+            "Value": {
+              "$ref": "#/$defs/Literal"
+            }
+          },
+          "required": [
+            "Value"
           ],
           "type": "object"
         }
@@ -3814,6 +3775,17 @@
           "description": "Display name (also the file name).",
           "type": "string"
         },
+        "slang": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxSlang"
+            }
+          ],
+          "description": "Slang code translated from the source's shader, run on `model`'s slab (its drives name it\n`base`) with its stand-in graph for the CPU (since 1.16, M21 21.14b)."
+        },
         "source_shader": {
           "description": "The source shader's name, e.g. \"StandardMaterial3D\" or \"ShaderMaterial:toon.gdshader\".",
           "type": "string"
@@ -4490,6 +4462,27 @@
       "title": "IxOverride",
       "type": "object",
       "x-concordia-type": "IxOverride"
+    },
+    "IxParamTexture": {
+      "additionalProperties": false,
+      "description": "A texture a Slang parameter names, and how its image decodes.",
+      "properties": {
+        "texture": {
+          "$ref": "#/$defs/IxTextureRef",
+          "description": "The texture."
+        },
+        "usage": {
+          "$ref": "#/$defs/IxTextureUsage",
+          "description": "How the shader reads it."
+        }
+      },
+      "required": [
+        "texture",
+        "usage"
+      ],
+      "title": "IxParamTexture",
+      "type": "object",
+      "x-concordia-type": "IxParamTexture"
     },
     "IxParticles": {
       "additionalProperties": false,
@@ -5747,6 +5740,56 @@
       "type": "object",
       "x-concordia-type": "IxSky"
     },
+    "IxSlang": {
+      "additionalProperties": false,
+      "description": "A material's Slang code, translated from its source shader (since 1.16).",
+      "properties": {
+        "code": {
+          "description": "The `.slang` file's text (its header declares the parameters and drives).",
+          "type": "string"
+        },
+        "graph": {
+          "$ref": "#/$defs/ShaderGraph",
+          "description": "The CPU stand-in graph (drives exactly what the header declares)."
+        },
+        "name": {
+          "description": "The `.slang` file's name stem.",
+          "type": "string"
+        },
+        "parameters": {
+          "additionalProperties": {
+            "$ref": "#/$defs/SlangParamValue"
+          },
+          "description": "This material's values for the shader's parameters (textures are in `textures`).",
+          "type": "object"
+        },
+        "shader": {
+          "$ref": "#/$defs/IxId",
+          "description": "The shader's source-stable id: materials sharing a shader share one `.slang` file."
+        },
+        "stand_in": {
+          "$ref": "#/$defs/StandIn",
+          "description": "How the stand-in compares with the Slang."
+        },
+        "textures": {
+          "additionalProperties": {
+            "$ref": "#/$defs/IxParamTexture"
+          },
+          "description": "This material's textures for the shader's texture parameters.",
+          "type": "object"
+        }
+      },
+      "required": [
+        "shader",
+        "name",
+        "code",
+        "graph",
+        "stand_in"
+      ],
+      "title": "IxSlang",
+      "type": "object",
+      "x-concordia-type": "IxSlang"
+    },
     "IxSource": {
       "description": "The engine or tool a document came from.",
       "oneOf": [
@@ -6072,6 +6115,25 @@
       "title": "IxTextureRef",
       "type": "object",
       "x-concordia-type": "IxTextureRef"
+    },
+    "IxTextureUsage": {
+      "description": "How a shader reads a texture, which decides how its image decodes.",
+      "oneOf": [
+        {
+          "const": "Color",
+          "description": "Colour (sRGB)."
+        },
+        {
+          "const": "Data",
+          "description": "Data (linear)."
+        },
+        {
+          "const": "Normal",
+          "description": "A normal map (linear, renormalized mips)."
+        }
+      ],
+      "title": "IxTextureUsage",
+      "x-concordia-type": "IxTextureUsage"
     },
     "IxTonemap": {
       "description": "The engine's tonemappers.",
@@ -6978,6 +7040,121 @@
       "type": "object",
       "x-concordia-type": "Limits"
     },
+    "Literal": {
+      "description": "A constant value.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`bool`.",
+          "properties": {
+            "Bool": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "Bool"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An integer (`i32` or `i64`).",
+          "properties": {
+            "Int": {
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "Int"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A number (`f32`).",
+          "properties": {
+            "Float": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "Float"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`String` (also asset references and enum variants by name).",
+          "properties": {
+            "Text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "Text"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`Vec2`.",
+          "properties": {
+            "Vec2": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Vec2"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`Vec3`.",
+          "properties": {
+            "Vec3": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Vec3"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`Vec4`.",
+          "properties": {
+            "Vec4": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Vec4"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "Literal",
+      "x-concordia-type": "Literal"
+    },
     "MaterialParamValue": {
       "description": "One per-instance parameter's value.",
       "oneOf": [
@@ -7120,6 +7297,29 @@
       ],
       "title": "MixMode",
       "x-concordia-type": "MixMode"
+    },
+    "Node": {
+      "additionalProperties": false,
+      "description": "A node: its operation and its data inputs.",
+      "properties": {
+        "inputs": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Input"
+          },
+          "description": "Data inputs by pin: a link from another node's output, or a value.",
+          "type": "object"
+        },
+        "op": {
+          "description": "The operation (a node library `op`).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "op"
+      ],
+      "title": "Node",
+      "type": "object",
+      "x-concordia-type": "Node"
     },
     "Parameter": {
       "description": "A graph parameter: its type and default value.",
@@ -7922,6 +8122,29 @@
       "title": "Severity",
       "x-concordia-type": "Severity"
     },
+    "ShaderGraph": {
+      "additionalProperties": false,
+      "description": "Expression nodes and what they drive.",
+      "properties": {
+        "drives": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Input"
+          },
+          "description": "Driven material inputs, as `<node>.<field>` (a slab's field, a blend's `mix`, a coverage's\n`coverage`), each taking a node's output.",
+          "type": "object"
+        },
+        "nodes": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Node"
+          },
+          "description": "Nodes by name: an op from the material library and its inputs.",
+          "type": "object"
+        }
+      },
+      "title": "ShaderGraph",
+      "type": "object",
+      "x-concordia-type": "ShaderGraph"
+    },
     "Shape": {
       "additionalProperties": false,
       "description": "How the viewport draws a control.",
@@ -7981,6 +8204,111 @@
       ],
       "title": "ShapeKind",
       "x-concordia-type": "ShapeKind"
+    },
+    "SlangParamValue": {
+      "description": "A parameter's kind with its value (a default in the header, an override in a material).",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A number (`float`).",
+          "properties": {
+            "Float": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "Float"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Two numbers (`float2`).",
+          "properties": {
+            "Vec2": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Vec2"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Three numbers (`float3`).",
+          "properties": {
+            "Vec3": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Vec3"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Four numbers (`float4`).",
+          "properties": {
+            "Vec4": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Vec4"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A linear colour with alpha (`float4`), shown as a colour picker.",
+          "properties": {
+            "Color": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Color"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A texture reference (`asset:<id>` or `builtin:texture/<name>`), read with\n`cx.d.sample(p.<name>, uv)` (its index is a `uint`).",
+          "properties": {
+            "Texture": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "Texture"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "SlangParamValue",
+      "x-concordia-type": "SlangParamValue"
     },
     "SourceRef": {
       "additionalProperties": false,
@@ -8048,6 +8376,61 @@
       ],
       "title": "Space",
       "x-concordia-type": "Space"
+    },
+    "StandIn": {
+      "description": "How the CPU stand-in (the material's graph) compares with its Slang on the GPU.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "It computes the same drives: the oracle checks the GPU against it within `tolerance`\n(per colour channel).",
+          "properties": {
+            "Matches": {
+              "additionalProperties": false,
+              "properties": {
+                "tolerance": {
+                  "description": "The largest per-channel difference allowed.",
+                  "maximum": 1.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "tolerance"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Matches"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "It only approximates the Slang (the CPU, the path tracer and the oracle say so).",
+          "properties": {
+            "Approximate": {
+              "additionalProperties": false,
+              "properties": {
+                "reason": {
+                  "description": "What it leaves out.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "reason"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Approximate"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "StandIn",
+      "x-concordia-type": "StandIn"
     },
     "StateTransition": {
       "additionalProperties": false,
@@ -9619,6 +10002,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.14",
+  "x-concordia-schema-version": "1.16",
   "x-concordia-type": "IxDocument"
 }

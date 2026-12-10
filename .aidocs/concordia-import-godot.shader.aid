@@ -1,0 +1,1197 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-import-godot/shader
+@lang rust
+@version 0.0.0
+@purpose Godot's shading language (M21 21.14b): a reader (`lexer`, `preprocess`, `parser` into `ast`) and the translation of...
+@aid_version 0.2
+
+---
+
+@const PUNCT
+@purpose Operators, longest first so the lexer takes the longest match
+@type [str; 46]
+@source_file crates/concordia-import-godot/src/shader/lexer.rs
+@source_line 51
+
+---
+
+@const MAX_DEPTH
+@purpose How deep statements and expressions may nest
+@type usize
+@value 128
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 15
+
+---
+
+@const BUILTIN_TYPES
+@purpose The built-in type names
+@type [str; 35]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 18
+
+---
+
+@const PRECISIONS
+@purpose Precision qualifiers, read and dropped
+@type [str; 3]
+@value ["lowp", "mediump", "highp"]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 57
+
+---
+
+@const ASSIGN
+@purpose Assignment operators
+@type [str; 11]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 60
+
+---
+
+@const LEVELS
+@purpose Binary operators by precedence, loosest first
+@type [[str]; 10]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 65
+
+---
+
+@const MAX_INCLUDE_DEPTH
+@purpose How deep `#include`s may nest
+@type usize
+@value 16
+@source_file crates/concordia-import-godot/src/shader/preprocess.rs
+@source_line 12
+
+---
+
+@const MAX_EXPANSION_DEPTH
+@purpose How deep macros may expand inside each other
+@type usize
+@value 64
+@source_file crates/concordia-import-godot/src/shader/preprocess.rs
+@source_line 14
+
+---
+
+@const MAX_TOKENS
+@purpose The most tokens a shader may expand to (hostile input can't grow without bound)
+@type usize
+@value 2_000_000
+@source_file crates/concordia-import-godot/src/shader/preprocess.rs
+@source_line 16
+
+---
+
+@type Shader
+@kind struct
+@purpose A whole shader
+@fields
+  shader_type: (str, At)? — `shader_type` (`spatial`, `canvas_item`, `particles`, `sky`, `fog`)
+  render_modes: [(str, At)] — Every `render_mode` name, in order
+  uniforms: [Uniform] — Uniforms, in order
+  varyings: [Varying] — Varyings, in order
+  consts: [VarDecl] — Global constants, in order
+  structs: [StructDef] — Structs, in order
+  functions: [Function] — Functions (stage functions included), in order
+  other: [(str, At)] — Top-level statements read but not modelled (`stencil_mode`), by keyword
+@methods function
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-import-godot/src/shader/ast.rs
+@source_line 8
+
+---
+
+@fn Shader.function
+@purpose The function named `name`
+@sig (self, name: str) -> Function?
+@source_file crates/concordia-import-godot/src/shader/ast.rs
+@source_line 29
+
+---
+
+@type Type
+@kind struct
+@purpose A type: a name (built-in or struct) and an optional array size
+@fields
+  name: str — `float`, `vec3`, `sampler2D`, a struct's name...
+  array: Expr?? — `None`: not an array; `Some(None)`: an array sized by its initializer
+@methods named
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/shader/ast.rs
+@source_line 36
+
+---
+
+@fn Type.named
+@purpose A plain (non-array) type
+@sig (name: impl Into[str]) -> Type
+@source_file crates/concordia-import-godot/src/shader/ast.rs
+@source_line 45
+
+---
+
+@type UniformScope
+@kind enum
+@purpose Where a uniform's value lives
+@variants
+  | Material — Per material (`uniform`)
+  | Instance — Per instance (`instance uniform`)
+  | Global — Project-wide (`global uniform`)
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-import-godot/src/shader/ast.rs
+@source_line 55
+
+---
+
+@type Hint
+@kind struct
+@purpose A uniform hint: `source_color`, `hint_range(0, 1)`, `filter_nearest`...
+@fields
+  name: str — The hint's name
+  args: [Expr] — Its arguments
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/shader/ast.rs
+@source_line 66
+
+---
+
+@type Uniform
+@kind struct
+@purpose `uniform type name : hints = default;`
+@fields
+  name: str — The name
+  ty: Type — The type
+  scope: UniformScope — Material, instance or global
+  hints: [Hint] — The hints
+  default: Expr? — The default value
+  at: At — Where
+@methods has_hint
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/shader/ast.rs
+@source_line 75
+
+---
+
+@fn Uniform.has_hint
+@purpose Whether it has hint `name`
+@sig (self, name: str) -> bool
+@source_file crates/concordia-import-godot/src/shader/ast.rs
+@source_line 92
+
+---
+
+@type Varying
+@kind struct
+@purpose `varying [flat|smooth] type name;`
+@fields
+  name: str — The name
+  ty: Type — The type
+  at: At — Where
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/shader/ast.rs
+@source_line 99
+
+---
+
+@type VarDecl
+@kind struct
+@purpose A variable or constant declaration
+@fields
+  name: str — The name
+  ty: Type — The type
+  init: Expr? — The initializer
+  constant: bool — Declared `const`
+  at: At — Where
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/shader/ast.rs
+@source_line 110
+
+---
+
+@type StructDef
+@kind struct
+@purpose `struct Name { type field; ... };`
+@fields
+  name: str — The name
+  fields: [(Type, str)] — The fields, in order
+  at: At — Where
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/shader/ast.rs
+@source_line 125
+
+---
+
+@type ParamDir
+@kind enum
+@purpose A parameter's direction
+@variants
+  | In — `in` (the default)
+  | Out — `out`
+  | InOut — `inout`
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-import-godot/src/shader/ast.rs
+@source_line 136
+
+---
+
+@type Param
+@kind struct
+@purpose A function parameter
+@fields
+  name: str — The name
+  ty: Type — The type
+  dir: ParamDir — Its direction
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/shader/ast.rs
+@source_line 147
+
+---
+
+@type Function
+@kind struct
+@purpose A function: `vertex`, `fragment`, `light`, or the shader's own
+@fields
+  name: str — The name
+  ret: Type — The return type
+  params: [Param] — The parameters
+  body: [Stmt] — The body
+  at: At — Where
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/shader/ast.rs
+@source_line 158
+
+---
+
+@type Stmt
+@kind struct
+@purpose A statement and where it is
+@fields
+  kind: StmtKind — What it does
+  at: At — Where
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/shader/ast.rs
+@source_line 173
+
+---
+
+@type StmtKind
+@kind enum
+@purpose Statements
+@variants
+  | Block([Stmt]) — `{ ... }`
+  | Decl([VarDecl]) — `type a = x, b;`
+  | Expr(Expr) — An expression
+  | If(Expr, Stmt, Stmt?) — `if (c) a else b`
+  | For(init: Stmt?, cond: Expr?, step: Expr?, body: Stmt) — `for (init; cond; step) body`
+  | While(Expr, Stmt) — `while (c) body`
+  | DoWhile(Stmt, Expr) — `do body while (c);`
+  | Switch(Expr, [Case]) — `switch (x) { case 1: ... default: ... }`
+  | Break — `break;`
+  | Continue — `continue;`
+  | Return(Expr?) — `return x;`
+  | Discard — `discard;`
+  | Empty — `;`
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/shader/ast.rs
+@source_line 182
+
+---
+
+@type Case
+@kind struct
+@purpose One `case` (or `default`, without a label) and the statements after it
+@fields
+  label: Expr? — The label (`None`: `default`)
+  body: [Stmt] — The statements
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/shader/ast.rs
+@source_line 222
+
+---
+
+@type Expr
+@kind struct
+@purpose An expression and where it is
+@fields
+  kind: ExprKind — What it is
+  at: At — Where
+@methods ident
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/shader/ast.rs
+@source_line 231
+
+---
+
+@fn Expr.ident
+@purpose The name, when the expression is one
+@sig (self) -> str?
+@source_file crates/concordia-import-godot/src/shader/ast.rs
+@source_line 280
+
+---
+
+@type Lit
+@kind enum
+@purpose Literals
+@variants
+  | Float(f64) — A float
+  | Int(i64, bool) — An integer (`unsigned` with a `u` suffix)
+  | Bool(bool) — `true` or `false`
+@implements [Debug, Clone, Copy, PartialEq]
+@source_file crates/concordia-import-godot/src/shader/ast.rs
+@source_line 240
+
+---
+
+@type ExprKind
+@kind enum
+@purpose Expressions
+@variants
+  | Lit(Lit) — A literal
+  | Ident(str) — A name: a variable, uniform, constant or built-in
+  | Binary(str, Expr, Expr) — `a op b`
+  | Assign(str, Expr, Expr) — `a op= b` (`=` included)
+  | Unary(str, Expr) — A prefix operator: `-x`, `!x`, `~x`, `++x`, `--x`
+  | Postfix(str, Expr) — A postfix operator: `x++`, `x--`
+  | Ternary(Expr, Expr, Expr) — `c ? a : b`
+  | Call(str, [Expr]) — A call: a function, built-in or constructor (`vec3(...)`).
+  | ArrayCtor(Type, [Expr]) — An array constructor: `float[3](a, b, c)`
+  | List([Expr]) — `{a, b, c}` (an array initializer)
+  | Index(Expr, Expr) — `a[i]`
+  | Field(Expr, str) — `a.field` (also swizzles)
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/shader/ast.rs
+@source_line 251
+
+---
+
+@type At
+@kind struct
+@purpose A position: the file (an index into the shader's file list), 1-based line and column
+@fields
+  file: u16 — The file's index in [`super::Source::files`] (0: the shader itself)
+  line: u32 — 1-based line
+  col: u32 — 1-based column
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default]
+@source_file crates/concordia-import-godot/src/shader/error.rs
+@source_line 5
+
+---
+
+@type ShaderProblem
+@kind struct
+@purpose A problem reading a shader (lexing, preprocessing or parsing), at its position
+@fields
+  at: At — Where
+  message: str — What's wrong
+@methods new
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-import-godot/src/shader/error.rs
+@source_line 17
+
+---
+
+@fn ShaderProblem.new
+@purpose A problem at `at`
+@sig (at: At, message: impl Into[str]) -> ShaderProblem
+@source_file crates/concordia-import-godot/src/shader/error.rs
+@source_line 26
+
+---
+
+@type Tok
+@kind enum
+@purpose A token's kind
+@variants
+  | Ident(str) — An identifier or keyword
+  | Float(f64) — A floating-point literal (its value)
+  | Int(value: i64, unsigned: bool) — An integer literal (its value; `unsigned` for a `u` suffix)
+  | Str(str) — A string literal (only `#include` uses them)
+  | Punct(str) — Punctuation or an operator
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/shader/lexer.rs
+@source_line 8
+
+---
+
+@type Token
+@kind struct
+@purpose A token and where it is
+@fields
+  tok: Tok — What it is
+  at: At — Where it starts
+@methods is, ident
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/shader/lexer.rs
+@source_line 28
+
+---
+
+@fn Token.is
+@purpose Whether it is punctuation `p`
+@sig (self, p: str) -> bool
+@source_file crates/concordia-import-godot/src/shader/lexer.rs
+@source_line 37
+
+---
+
+@fn Token.ident
+@purpose The identifier's text
+@sig (self) -> str?
+@source_file crates/concordia-import-godot/src/shader/lexer.rs
+@source_line 42
+
+---
+
+@type Parser
+@kind struct
+@fields
+  tokens: [Token]
+  pos: usize
+  structs: set[str]
+  depth: usize
+@methods at, fail, peek, peek_at, peek_is, peek_ident, eat, eat_word, expect, describe, name, enter, is_type, skip_precision, ty, fail_at_prev, array_size, top_level, skip_to, uniform, varying, structure, function, param, param_rest, block, stmt, stmt_inner, simple, starts_declaration, declaration, initializer, paren, for_loop, switch, expr, assignment, ternary, binary, unary, postfix, hint_args, call_args, primary, named
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 93
+
+---
+
+@fn Parser.at
+@sig (self) -> At
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 101
+
+---
+
+@fn Parser.fail
+@sig [T](self, message: impl Into[str]) -> T ! ShaderProblem
+@calls [ShaderProblem.new, Parser.at]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 108
+
+---
+
+@fn Parser.peek
+@sig (self) -> Token?
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 112
+
+---
+
+@fn Parser.peek_at
+@sig (self, k: usize) -> Token?
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 116
+
+---
+
+@fn Parser.peek_is
+@sig (self, p: str) -> bool
+@calls [Parser.peek, Token.is]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 120
+
+---
+
+@fn Parser.peek_ident
+@sig (self) -> str?
+@calls [Parser.peek]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 124
+
+---
+
+@fn Parser.eat
+@sig (mut self, p: str) -> bool
+@calls [Parser.peek_is]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 128
+
+---
+
+@fn Parser.eat_word
+@sig (mut self, w: str) -> bool
+@calls [Parser.peek_ident]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 134
+
+---
+
+@fn Parser.expect
+@sig (mut self, p: str) -> None ! ShaderProblem
+@calls [Parser.eat, Parser.fail, Parser.describe]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 140
+
+---
+
+@fn Parser.describe
+@sig (self) -> str
+@calls [Parser.peek]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 147
+
+---
+
+@fn Parser.name
+@sig (mut self) -> str ! ShaderProblem
+@calls [Parser.peek_ident, Parser.fail, Parser.describe]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 158
+
+---
+
+@fn Parser.enter
+@sig (mut self) -> None ! ShaderProblem
+@calls [Parser.fail]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 169
+
+---
+
+@fn Parser.is_type
+@sig (self, name: str) -> bool
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 177
+
+---
+
+@fn Parser.skip_precision
+@sig (mut self) -> None
+@calls [Parser.peek_ident]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 181
+
+---
+
+@fn Parser.ty
+@purpose A type name with an optional `[n]` suffix
+@sig (mut self) -> Type ! ShaderProblem
+@calls [Parser.skip_precision, Parser.name, Parser.is_type, Parser.fail_at_prev, Type.named, Parser.peek_is, Parser.array_size]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 188
+
+---
+
+@fn Parser.fail_at_prev
+@sig [T](self, message: str) -> T ! ShaderProblem
+@calls [ShaderProblem.new]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 201
+
+---
+
+@fn Parser.array_size
+@purpose `[n]` or `[]`
+@sig (mut self) -> Expr? ! ShaderProblem
+@calls [Parser.expect, Parser.eat, Parser.expr]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 207
+
+---
+
+@fn Parser.top_level
+@sig (mut self, shader: Shader) -> None ! ShaderProblem
+@calls [Parser.at, Parser.eat, Parser.peek_ident, Parser.name, Parser.expect, Parser.skip_to, Parser.uniform, Parser.varying, Parser.declaration, Parser.structure, Parser.function]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 217
+
+---
+
+@fn Parser.skip_to
+@sig (mut self, p: str) -> None ! ShaderProblem
+@calls [Parser.peek, Token.is, Parser.fail]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 279
+
+---
+
+@fn Parser.uniform
+@sig (mut self) -> Uniform ! ShaderProblem
+@calls [Parser.at, Parser.name, Parser.eat_word, Parser.fail, Parser.ty, Parser.peek_is, Parser.array_size, Parser.eat, Parser.hint_args, Parser.ternary, Parser.expect]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 290
+
+---
+
+@fn Parser.varying
+@sig (mut self) -> Varying ! ShaderProblem
+@calls [Parser.at, Parser.peek_ident, Parser.ty, Parser.name, Parser.peek_is, Parser.array_size, Parser.expect]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 334
+
+---
+
+@fn Parser.structure
+@sig (mut self) -> StructDef ! ShaderProblem
+@calls [Parser.at, Parser.name, Parser.expect, Parser.eat, Parser.ty, Parser.peek_is, Parser.array_size]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 352
+
+---
+
+@fn Parser.function
+@sig (mut self) -> Function ! ShaderProblem
+@calls [Parser.at, Parser.ty, Parser.name, Parser.expect, Parser.eat, Parser.param, Parser.block]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 377
+
+---
+
+@fn Parser.param
+@sig (mut self) -> Param ! ShaderProblem
+@calls [Parser.eat_word, Parser.peek_ident, Parser.param_rest]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 402
+
+---
+
+@fn Parser.param_rest
+@sig (mut self, dir: ParamDir) -> Param ! ShaderProblem
+@calls [Parser.ty, Parser.name, Parser.peek_is, Parser.array_size]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 416
+
+---
+
+@fn Parser.block
+@sig (mut self) -> [Stmt] ! ShaderProblem
+@calls [Parser.expect, Parser.eat, Parser.peek, Parser.fail, Parser.stmt]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 425
+
+---
+
+@fn Parser.stmt
+@sig (mut self) -> Stmt ! ShaderProblem
+@calls [Parser.enter, Parser.stmt_inner]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 437
+
+---
+
+@fn Parser.stmt_inner
+@sig (mut self) -> Stmt ! ShaderProblem
+@calls [Parser.at, Parser.peek_is, Parser.block, Parser.eat, Parser.peek_ident, Parser.paren, Parser.stmt, Parser.eat_word, Parser.for_loop, Parser.fail, Parser.expect, Parser.switch, Parser.expr, Parser.simple]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 444
+
+---
+
+@fn Parser.simple
+@purpose A declaration or an expression (no `;`)
+@sig (mut self) -> Stmt ! ShaderProblem
+@calls [Parser.at, Parser.eat_word, Parser.declaration, Parser.starts_declaration, Parser.expr]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 509
+
+---
+
+@fn Parser.starts_declaration
+@purpose Whether a declaration starts here: `[precision] Type name` or `Type[n] name`
+@sig (self) -> bool
+@calls [Parser.peek_at, Parser.is_type, Token.ident, Token.is]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 532
+
+---
+
+@fn Parser.declaration
+@purpose `Type a [= x], b[n] [= y]` (no `;`)
+@sig (mut self, constant: bool) -> [VarDecl] ! ShaderProblem
+@calls [Parser.ty, Parser.at, Parser.name, Parser.peek_is, Parser.array_size, Parser.eat, Parser.initializer]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 570
+
+---
+
+@fn Parser.initializer
+@purpose An initializer: an expression or `{a, b}`
+@sig (mut self) -> Expr ! ShaderProblem
+@calls [Parser.at, Parser.eat, Parser.ternary, Parser.expect]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 598
+
+---
+
+@fn Parser.paren
+@sig (mut self) -> Expr ! ShaderProblem
+@calls [Parser.expect, Parser.expr]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 617
+
+---
+
+@fn Parser.for_loop
+@sig (mut self, at: At) -> Stmt ! ShaderProblem
+@calls [Parser.expect, Parser.eat, Parser.simple, Parser.peek_is, Parser.expr, Parser.stmt]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 624
+
+---
+
+@fn Parser.switch
+@sig (mut self, at: At) -> Stmt ! ShaderProblem
+@calls [Parser.paren, Parser.expect, Parser.eat, Parser.eat_word, Parser.ternary, Parser.stmt, Parser.fail]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 657
+
+---
+
+@fn Parser.expr
+@purpose An expression, the comma operator excluded
+@sig (mut self) -> Expr ! ShaderProblem
+@calls [Parser.enter, Parser.assignment]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 691
+
+---
+
+@fn Parser.assignment
+@sig (mut self) -> Expr ! ShaderProblem
+@calls [Parser.ternary, Parser.peek_is, Parser.expr]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 698
+
+---
+
+@fn Parser.ternary
+@sig (mut self) -> Expr ! ShaderProblem
+@calls [Parser.binary, Parser.eat, Parser.enter, Parser.assignment, Parser.expect]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 711
+
+---
+
+@fn Parser.binary
+@purpose Binary operators from precedence `level` (beyond the table: `*`, `/`, `%`)
+@sig (mut self, level: usize) -> Expr ! ShaderProblem
+@calls [Parser.unary, Parser.peek_is]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 729
+
+---
+
+@fn Parser.unary
+@sig (mut self) -> Expr ! ShaderProblem
+@calls [Parser.at, Parser.peek_is, Parser.postfix, Parser.enter]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 750
+
+---
+
+@fn Parser.postfix
+@sig (mut self) -> Expr ! ShaderProblem
+@calls [Parser.primary, Parser.eat, Parser.expr, Parser.expect, Parser.name, Parser.peek_is]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 771
+
+---
+
+@fn Parser.hint_args
+@purpose A hint's arguments; strings (`hint_enum`'s names) are skipped
+@sig (mut self) -> [Expr] ! ShaderProblem
+@calls [Parser.expect, Parser.eat, Parser.peek, Parser.expr]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 806
+
+---
+
+@fn Parser.call_args
+@sig (mut self) -> [Expr] ! ShaderProblem
+@calls [Parser.expect, Parser.eat, Parser.expr]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 822
+
+---
+
+@fn Parser.primary
+@sig (mut self) -> Expr ! ShaderProblem
+@calls [Parser.at, Parser.peek, Parser.fail, Parser.expr, Parser.expect, Parser.named, Parser.describe]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 838
+
+---
+
+@fn Parser.named
+@purpose A name: `true`/`false`, a call or constructor, an array constructor, or a variable
+@sig (mut self, name: str, at: At) -> Expr ! ShaderProblem
+@calls [Parser.peek_is, Parser.is_type, Parser.array_size, Parser.call_args]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 870
+
+---
+
+@type Source
+@kind struct
+@purpose A preprocessed shader: its files (the shader first, then each include once) and its tokens
+@fields
+  files: [str] — `res://` paths (or the name given for the shader), by `At::file`
+  tokens: [Token] — The tokens after preprocessing
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-import-godot/src/shader/preprocess.rs
+@source_line 20
+
+---
+
+@type Macro
+@kind struct
+@purpose A macro: its parameters (`None`: object-like) and its body
+@fields
+  params: [str]?
+  body: [Token]
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/shader/preprocess.rs
+@source_line 29
+
+---
+
+@type Item
+@kind enum
+@purpose What the directive pass yields, in order: tokens and macro table changes
+@variants
+  | Tok(Token)
+  | Define(str, Macro)
+  | Undef(str)
+@implements [Debug, Clone]
+@source_file crates/concordia-import-godot/src/shader/preprocess.rs
+@source_line 36
+
+---
+
+@type Cond
+@kind struct
+@purpose One conditional block: whether its lines are kept, whether a branch was taken, and whether the enclosing block is active
+@fields
+  active: bool
+  taken: bool
+  parent: bool
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-import-godot/src/shader/preprocess.rs
+@source_line 65
+
+---
+
+@type Directives
+@kind struct
+@fields
+  files: [str]
+  macros: dict[str, Macro]
+  items: [Item]
+  load: dyn fn(str) -> str?
+@methods file, push, directive, define, include, condition
+@source_file crates/concordia-import-godot/src/shader/preprocess.rs
+@source_line 71
+
+---
+
+@fn Directives.file
+@purpose Every line of file `index`
+@sig (mut self, code: str, index: u16, depth: usize) -> None ! ShaderProblem
+@calls [strip_comments, Directives.directive, lex_line, Directives.push, ShaderProblem.new]
+@source_file crates/concordia-import-godot/src/shader/preprocess.rs
+@source_line 80
+
+---
+
+@fn Directives.push
+@sig (mut self, item: Item, at: At) -> None ! ShaderProblem
+@calls [ShaderProblem.new]
+@source_file crates/concordia-import-godot/src/shader/preprocess.rs
+@source_line 123
+
+---
+
+@fn Directives.directive
+@purpose One directive (the text after `#`)
+@sig (mut self, text: str, at: At, stack: [Cond], active: bool, depth: usize) -> None ! ShaderProblem
+@calls [Directives.condition, ShaderProblem.new, Directives.define, Directives.push, Directives.include]
+@source_file crates/concordia-import-godot/src/shader/preprocess.rs
+@source_line 132
+
+---
+
+@fn Directives.define
+@purpose `#define NAME body` or `#define NAME(a, b) body` (no space before the parenthesis)
+@sig (mut self, rest: str, at: At) -> None ! ShaderProblem
+@calls [ShaderProblem.new, lex_line, Directives.push]
+@source_file crates/concordia-import-godot/src/shader/preprocess.rs
+@source_line 208
+
+---
+
+@fn Directives.include
+@purpose `#include "path"`: the file's lines in place, relative to the including file or `res://`
+@sig (mut self, rest: str, at: At, depth: usize) -> None ! ShaderProblem
+@calls [ShaderProblem.new, resolve_include, Directives.file]
+@source_file crates/concordia-import-godot/src/shader/preprocess.rs
+@source_line 239
+
+---
+
+@fn Directives.condition
+@purpose An `#if` expression's truth: `defined(X)`, integers, macros and C operators
+@sig (self, text: str, at: At) -> bool ! ShaderProblem
+@calls [lex_line, Token.ident, defined_operand, ShaderProblem.new, int_token, expand_with, CondEval.or]
+@source_file crates/concordia-import-godot/src/shader/preprocess.rs
+@source_line 261
+
+---
+
+@type Expander
+@kind struct
+@fields
+  macros: dict[str, Macro]
+  hidden: [str] — Macros being expanded (not expanded again inside themselves)
+  produced: usize — Tokens produced so far, arguments included (bounded by `MAX_TOKENS`)
+@methods run, substitute
+@source_file crates/concordia-import-godot/src/shader/preprocess.rs
+@source_line 376
+
+---
+
+@fn Expander.run
+@sig (mut self, tokens: [Token], out: [Token]) -> None ! ShaderProblem
+@calls [ShaderProblem.new, Token.ident, Token.is, arguments, Expander.substitute, paste, relocate]
+@source_file crates/concordia-import-godot/src/shader/preprocess.rs
+@source_line 385
+
+---
+
+@fn Expander.substitute
+@purpose The body with each parameter replaced by its (expanded) argument
+@sig (mut self, params: [str], body: [Token], args: [[Token]], at: At) -> [Token] ! ShaderProblem
+@calls [ShaderProblem.new, Expander.run, Token.ident]
+@source_file crates/concordia-import-godot/src/shader/preprocess.rs
+@source_line 430
+
+---
+
+@type CondEval
+@kind struct
+@purpose Evaluates an `#if` expression (identifiers left after expansion are 0)
+@fields
+  tokens: [Token]
+  pos: usize
+  at: At
+@methods peek_is, eat, or, and, compare, sum, product, unary
+@source_file crates/concordia-import-godot/src/shader/preprocess.rs
+@source_line 526
+
+---
+
+@fn CondEval.peek_is
+@sig (self, p: str) -> bool
+@calls [Token.is]
+@source_file crates/concordia-import-godot/src/shader/preprocess.rs
+@source_line 533
+
+---
+
+@fn CondEval.eat
+@sig (mut self, p: str) -> bool
+@calls [CondEval.peek_is]
+@source_file crates/concordia-import-godot/src/shader/preprocess.rs
+@source_line 537
+
+---
+
+@fn CondEval.or
+@sig (mut self) -> i64 ! ShaderProblem
+@calls [CondEval.and, CondEval.eat]
+@source_file crates/concordia-import-godot/src/shader/preprocess.rs
+@source_line 543
+
+---
+
+@fn CondEval.and
+@sig (mut self) -> i64 ! ShaderProblem
+@calls [CondEval.compare, CondEval.eat]
+@source_file crates/concordia-import-godot/src/shader/preprocess.rs
+@source_line 552
+
+---
+
+@fn CondEval.compare
+@sig (mut self) -> i64 ! ShaderProblem
+@calls [CondEval.sum, CondEval.peek_is]
+@source_file crates/concordia-import-godot/src/shader/preprocess.rs
+@source_line 561
+
+---
+
+@fn CondEval.sum
+@sig (mut self) -> i64 ! ShaderProblem
+@calls [CondEval.product, CondEval.eat]
+@source_file crates/concordia-import-godot/src/shader/preprocess.rs
+@source_line 581
+
+---
+
+@fn CondEval.product
+@sig (mut self) -> i64 ! ShaderProblem
+@calls [CondEval.unary, CondEval.eat]
+@source_file crates/concordia-import-godot/src/shader/preprocess.rs
+@source_line 594
+
+---
+
+@fn CondEval.unary
+@sig (mut self) -> i64 ! ShaderProblem
+@calls [CondEval.eat, CondEval.or, ShaderProblem.new]
+@source_file crates/concordia-import-godot/src/shader/preprocess.rs
+@source_line 611
+
+---
+
+@fn strip_comments
+@purpose `code` with `//` and `/* */` comments replaced by spaces (line breaks kept)
+@sig (code: str) -> str
+@source_file crates/concordia-import-godot/src/shader/lexer.rs
+@source_line 58
+
+---
+
+@fn lex_line
+@purpose The tokens of one line (comments already stripped); `file` and `line` place them
+@sig (text: str, file: u16, line: u32) -> [Token] ! ShaderProblem
+@calls [ident, number, ShaderProblem.new, string]
+@source_file crates/concordia-import-godot/src/shader/lexer.rs
+@source_line 99
+
+---
+
+@fn ident
+@sig (text: str) -> (Tok, usize)
+@source_file crates/concordia-import-godot/src/shader/lexer.rs
+@source_line 137
+
+---
+
+@fn number
+@purpose A number: hexadecimal or decimal integers (optionally `u`), floats with a fraction, an exponent or an `f` suffix
+@sig (text: str) -> (Tok, usize) ! str
+@source_file crates/concordia-import-godot/src/shader/lexer.rs
+@source_line 147
+
+---
+
+@fn string
+@sig (text: str) -> (Tok, usize) ! str
+@source_file crates/concordia-import-godot/src/shader/lexer.rs
+@source_line 213
+
+---
+
+@fn read
+@purpose Reads a shader: preprocessed and parsed (`load` reads includes by `res://` path)
+@sig (code: str, file: str, load: dyn fn(str) -> str?) -> (Source, Shader) ! (Source, ShaderProblem)
+@calls [parse]
+@source_file crates/concordia-import-godot/src/shader/mod.rs
+@source_line 18
+
+---
+
+@fn render_modes
+@purpose Every name the shader's `render_mode` statements list, in order (read from its tokens, so it works on code that...
+@sig (code: str) -> [str]
+@calls [strip_comments, lex_line]
+@source_file crates/concordia-import-godot/src/shader/mod.rs
+@source_line 38
+
+---
+
+@fn parse
+@purpose Parses preprocessed `tokens` into a shader
+@sig (tokens: [Token]) -> Shader ! ShaderProblem
+@calls [Parser.top_level]
+@source_file crates/concordia-import-godot/src/shader/parser.rs
+@source_line 79
+
+---
+
+@fn preprocess
+@purpose Preprocesses `code` (the shader `file`); `load` reads an include by its `res://` path
+@sig (code: str, file: str, load: dyn fn(str) -> str?) -> Source ! ShaderProblem
+@calls [Directives.file, expand]
+@source_file crates/concordia-import-godot/src/shader/preprocess.rs
+@source_line 43
+
+---
+
+@fn defined_operand
+@purpose The name `defined` tests (`defined X` or `defined(X)`) and how many tokens it took
+@sig (rest: [Token]) -> (str, usize)?
+@calls [Token.is, Token.ident]
+@source_file crates/concordia-import-godot/src/shader/preprocess.rs
+@source_line 292
+
+---
+
+@fn int_token
+@sig (value: i64, at: At) -> Token
+@source_file crates/concordia-import-godot/src/shader/preprocess.rs
+@source_line 303
+
+---
+
+@fn resolve_include
+@purpose `path` as included from the `res://` file `from`
+@sig (from: str, path: str) -> str?
+@source_file crates/concordia-import-godot/src/shader/preprocess.rs
+@source_line 314
+
+---
+
+@fn expand
+@purpose The tokens with every macro expanded, applying definitions in order
+@sig (items: [Item]) -> [Token] ! ShaderProblem
+@calls [expand_with]
+@source_file crates/concordia-import-godot/src/shader/preprocess.rs
+@source_line 340
+
+---
+
+@fn expand_with
+@purpose `tokens` with `macros` expanded
+@sig (macros: dict[str, Macro], tokens: [Token]) -> [Token] ! ShaderProblem
+@calls [Expander.run]
+@source_file crates/concordia-import-godot/src/shader/preprocess.rs
+@source_line 362
+
+---
+
+@fn arguments
+@purpose A function-like macro's arguments (the tokens after its `(`) and how many tokens they took, the closing parenthesis...
+@sig (tokens: [Token], at: At) -> ([[Token]], usize) ! ShaderProblem
+@calls [ShaderProblem.new]
+@source_file crates/concordia-import-godot/src/shader/preprocess.rs
+@source_line 466
+
+---
+
+@fn relocate
+@purpose Tokens moved to the macro's use
+@sig (tokens: [Token], at: At) -> [Token]
+@source_file crates/concordia-import-godot/src/shader/preprocess.rs
+@source_line 488
+
+---
+
+@fn paste
+@purpose `a ## b` pasted into one identifier or number
+@sig (tokens: [Token]) -> [Token]
+@calls [Token.is, spell, lex_line]
+@source_file crates/concordia-import-godot/src/shader/preprocess.rs
+@source_line 493
+
+---
+
+@fn spell
+@purpose A token as text (for pasting)
+@sig (tok: Tok) -> str
+@source_file crates/concordia-import-godot/src/shader/preprocess.rs
+@source_line 515

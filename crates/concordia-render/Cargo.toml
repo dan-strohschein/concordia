@@ -45,6 +45,7 @@ tracing.workspace = true
 
 [dev-dependencies]
 concordia-material-graph.workspace = true
+concordia-import-godot.workspace = true
 base64.workspace = true
 concordia-import-fbx.workspace = true
 concordia-import-gltf.workspace = true

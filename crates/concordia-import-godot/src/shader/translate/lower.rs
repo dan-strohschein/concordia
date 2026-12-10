@@ -1,0 +1,690 @@
+//! Mechanical lowering of expressions to Slang. Matrices are stored a Godot column per Slang row,
+//! so constructors and indexing carry over and products swap into `mul`. Built-ins and uniforms
+//! resolve through their tables; every substitution reports a note.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use super::builtins::{self, Access, Stage};
+use super::consts::ConstEnv;
+use super::functions;
+use super::names::slang_name;
+use super::notes::{Note, NoteKind, Unsupported};
+use super::params::{Params, Read, UniformInfo, UniformKind};
+use super::types::{SamplerKind, Scalar, Ty, arithmetic, swizzle, swizzle_xyzw};
+use crate::shader::ast::{Expr, ExprKind, Lit};
+use crate::shader::error::At;
+
+/// Lowered code and its type.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Code {
+    /// Slang.
+    pub text: String,
+    /// The shading-language type.
+    pub ty: Ty,
+}
+
+impl Code {
+    fn new(text: impl Into<String>, ty: Ty) -> Self {
+        Self {
+            text: text.into(),
+            ty,
+        }
+    }
+}
+
+/// A user function's signature.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Sig {
+    /// Its Slang name.
+    pub slang: String,
+    /// The parameter types.
+    pub params: Vec<Ty>,
+    /// The return type.
+    pub ret: Ty,
+}
+
+/// What every function's lowering consults.
+#[derive(Debug, Clone, Default)]
+pub struct Env {
+    /// The uniforms.
+    pub params: Params,
+    /// Global constants: Slang name and type.
+    pub consts: BTreeMap<String, (String, Ty)>,
+    /// Constant values (array sizes).
+    pub values: ConstEnv,
+    /// Structs: their fields' Slang names and types.
+    pub structs: BTreeMap<String, Vec<(String, String, Ty)>>,
+    /// User functions by name (overloads in order).
+    pub functions: BTreeMap<String, Vec<Sig>>,
+    /// Varyings: Slang name and type.
+    pub varyings: BTreeMap<String, (String, Ty)>,
+}
+
+/// What lowering a function found that the module needs.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Used {
+    /// Vertex-state fields read or written.
+    pub vertex: BTreeSet<String>,
+    /// Fragment-state fields read or written.
+    pub fragment: BTreeSet<String>,
+    /// Built-ins written.
+    pub written: BTreeSet<String>,
+    /// Array uniforms read by index (each gets a reader).
+    pub arrays: BTreeSet<String>,
+    /// Helpers called.
+    pub helpers: BTreeSet<&'static str>,
+    /// User functions called.
+    pub calls: BTreeSet<String>,
+    /// Reads `TIME`.
+    pub time: bool,
+    /// Uses `discard`.
+    pub discard: bool,
+    /// The first texture sample or derivative (pixel-stage only code), and what it is.
+    pub pixel_only: Option<(At, &'static str)>,
+}
+
+/// Lowers one function's code.
+pub struct Lower<'e> {
+    pub(super) env: &'e Env,
+    pub(super) stage: Stage,
+    scopes: Vec<BTreeMap<String, (String, Ty)>>,
+    /// What it uses.
+    pub used: Used,
+    /// What it reports.
+    pub notes: Vec<Note>,
+    /// The function's return type.
+    pub(super) ret: Ty,
+}
+
+impl<'e> Lower<'e> {
+    /// A lowering for code in `stage` returning `ret`.
+    pub fn new(env: &'e Env, stage: Stage, ret: Ty) -> Self {
+        Self {
+            env,
+            stage,
+            scopes: vec![BTreeMap::new()],
+            used: Used::default(),
+            notes: Vec::new(),
+            ret,
+        }
+    }
+
+    /// Opens a block scope.
+    pub fn push_scope(&mut self) {
+        self.scopes.push(BTreeMap::new());
+    }
+
+    /// Closes a block scope.
+    pub fn pop_scope(&mut self) {
+        self.scopes.pop();
+    }
+
+    /// Declares a local; its Slang name.
+    pub fn declare(&mut self, name: &str, ty: Ty) -> String {
+        let slang = slang_name(name);
+        if let Some(scope) = self.scopes.last_mut() {
+            scope.insert(name.to_owned(), (slang.clone(), ty));
+        }
+        slang
+    }
+
+    fn local(&self, name: &str) -> Option<&(String, Ty)> {
+        self.scopes.iter().rev().find_map(|s| s.get(name))
+    }
+
+    pub(super) fn note(&mut self, note: Note) {
+        if !self.notes.iter().any(|n| {
+            n.feature == note.feature && n.at.line == note.at.line && n.at.file == note.at.file
+        }) {
+            self.notes.push(note);
+        }
+    }
+
+    fn pixel_only(&mut self, at: At, what: &'static str) {
+        if self.used.pixel_only.is_none() {
+            self.used.pixel_only = Some((at, what));
+        }
+    }
+
+    /// Lowers an expression.
+    pub fn expr(&mut self, e: &Expr) -> Result<Code, Unsupported> {
+        match &e.kind {
+            ExprKind::Lit(l) => Ok(literal(*l)),
+            ExprKind::Ident(name) => self.ident(name, e.at),
+            ExprKind::Binary(op, a, b) => self.binary(op, a, b),
+            ExprKind::Assign(op, a, b) => self.assign(op, a, b),
+            ExprKind::Unary(op, x) => self.unary(op, x),
+            ExprKind::Postfix(op, x) => {
+                let target = self.lvalue(x)?;
+                Ok(Code::new(format!("{}{op}", target.text), target.ty))
+            }
+            ExprKind::Ternary(c, a, b) => {
+                let (c, a, b) = (self.expr(c)?, self.expr(a)?, self.expr(b)?);
+                Ok(Code::new(
+                    format!("({} ? {} : {})", c.text, a.text, b.text),
+                    a.ty,
+                ))
+            }
+            ExprKind::Call(name, args) => self.call(name, args, e.at),
+            ExprKind::Index(base, index) => self.index(base, index),
+            ExprKind::Field(base, field) => self.field(base, field, e.at),
+            ExprKind::ArrayCtor(..) | ExprKind::List(_) => Err(Unsupported::new(
+                e.at,
+                "array_value",
+                "an array value outside a declaration; declare it as a local first",
+            )),
+        }
+    }
+
+    fn ident(&mut self, name: &str, at: At) -> Result<Code, Unsupported> {
+        if let Some((slang, ty)) = self.local(name) {
+            return Ok(Code::new(slang.clone(), ty.clone()));
+        }
+        if let Some((slang, ty)) = self.env.varyings.get(name) {
+            return Ok(Code::new(format!("gd_vy.{slang}"), ty.clone()));
+        }
+        if let Some((slang, ty)) = self.env.consts.get(name) {
+            return Ok(Code::new(slang.clone(), ty.clone()));
+        }
+        if let Some(info) = self.env.params.uniforms.get(name) {
+            return self.uniform(info, None, at);
+        }
+        if let Some(b) = builtins::lookup(self.stage, name) {
+            return Ok(self.builtin(name, b, at, false));
+        }
+        Err(Unsupported::new(
+            at,
+            name,
+            format!("`{name}` isn't a variable, uniform or built-in of this stage"),
+        ))
+    }
+
+    /// A built-in's code, recording its use (and write).
+    fn builtin(&mut self, name: &str, b: builtins::Builtin, at: At, write: bool) -> Code {
+        if let Some(r) = b.on_use {
+            self.note(r.note(at, name));
+        }
+        if write && let Some(r) = b.on_write {
+            self.note(r.note(at, name));
+        }
+        if name == "TIME" {
+            self.used.time = true;
+        }
+        let text = match b.access {
+            Access::Vertex => {
+                self.used.vertex.insert(name.to_owned());
+                format!("gd_v.{name}")
+            }
+            Access::Fragment => {
+                self.used.fragment.insert(name.to_owned());
+                format!("gd_f.{name}")
+            }
+            Access::Value(v) => {
+                if name == "UV" || name == "UV2" || name == "COLOR" {
+                    self.used.vertex.insert(name.to_owned());
+                }
+                self.used.helpers.extend(functions::helpers_of(v));
+                v.to_owned()
+            }
+        };
+        if write {
+            self.used.written.insert(name.to_owned());
+        }
+        Code::new(text, b.ty())
+    }
+
+    /// A uniform's value (`index`: an element of an array uniform).
+    fn uniform(
+        &mut self,
+        info: &UniformInfo,
+        index: Option<Code>,
+        at: At,
+    ) -> Result<Code, Unsupported> {
+        match &info.kind {
+            UniformKind::Value {
+                params,
+                read,
+                count,
+            } => match (count, index) {
+                (None, _) => Ok(read_element(&params[0], read, &info.ty)),
+                (Some(_), Some(i)) => {
+                    self.used.arrays.insert(info.name.clone());
+                    let ty = info.ty.element();
+                    Ok(Code::new(
+                        format!("{}(gd_p, int({}))", array_reader(&info.name), i.text),
+                        ty,
+                    ))
+                }
+                (Some(_), None) => Err(Unsupported::new(
+                    at,
+                    "uniform_array",
+                    format!("array uniform `{}` used whole; index it", info.name),
+                )),
+            },
+            UniformKind::Texture { param, .. } => Ok(Code::new(
+                format!("gd_p.{param}"),
+                Ty::Sampler(SamplerKind::Tex2D),
+            )),
+            UniformKind::Scene(_) | UniformKind::Unsampled => Err(Unsupported::new(
+                at,
+                "sampler",
+                format!("sampler `{}` used outside texture()", info.name),
+            )),
+        }
+    }
+
+    fn binary(&mut self, op: &'static str, a: &Expr, b: &Expr) -> Result<Code, Unsupported> {
+        let (a, b) = (self.expr(a)?, self.expr(b)?);
+        let matrix = matches!(a.ty, Ty::Matrix(_)) || matches!(b.ty, Ty::Matrix(_));
+        let vector = |t: &Ty| matches!(t, Ty::Vector(..) | Ty::Matrix(_));
+        Ok(match op {
+            "*" if matrix && (vector(&a.ty) && vector(&b.ty)) => Code::new(
+                format!("mul({}, {})", b.text, a.text),
+                arithmetic(&a.ty, &b.ty),
+            ),
+            "==" | "!=" if vector(&a.ty) || vector(&b.ty) => {
+                let all = if op == "==" { "all" } else { "any" };
+                Code::new(format!("{all}({} {op} {})", a.text, b.text), Ty::BOOL)
+            }
+            "^^" => Code::new(format!("({} != {})", a.text, b.text), Ty::BOOL),
+            "==" | "!=" | "<" | ">" | "<=" | ">=" | "&&" | "||" => {
+                Code::new(format!("({} {op} {})", a.text, b.text), Ty::BOOL)
+            }
+            "+" | "-" | "*" | "/" | "%" => Code::new(
+                format!("({} {op} {})", a.text, b.text),
+                arithmetic(&a.ty, &b.ty),
+            ),
+            _ => Code::new(format!("({} {op} {})", a.text, b.text), a.ty),
+        })
+    }
+
+    fn assign(&mut self, op: &'static str, a: &Expr, b: &Expr) -> Result<Code, Unsupported> {
+        let target = self.lvalue(a)?;
+        let value = self.expr(b)?;
+        let matrix = matches!(value.ty, Ty::Matrix(_))
+            && matches!(target.ty, Ty::Matrix(_) | Ty::Vector(..));
+        let text = match op {
+            "*=" if matrix => format!("{t} = mul({}, {t})", value.text, t = target.text),
+            _ => format!("{} {op} {}", target.text, value.text),
+        };
+        Ok(Code::new(text, target.ty))
+    }
+
+    fn unary(&mut self, op: &'static str, x: &Expr) -> Result<Code, Unsupported> {
+        let x = match op {
+            "++" | "--" => self.lvalue(x)?,
+            _ => self.expr(x)?,
+        };
+        Ok(Code::new(format!("({op}{})", x.text), x.ty))
+    }
+
+    /// An assignable expression, recording which built-in it writes.
+    pub(super) fn lvalue(&mut self, e: &Expr) -> Result<Code, Unsupported> {
+        match &e.kind {
+            ExprKind::Ident(name) if self.local(name).is_none() => {
+                if let Some((slang, ty)) = self.env.varyings.get(name) {
+                    return Ok(Code::new(format!("gd_vy.{slang}"), ty.clone()));
+                }
+                match builtins::lookup(self.stage, name) {
+                    Some(b) if matches!(b.access, Access::Vertex | Access::Fragment) => {
+                        Ok(self.builtin(name, b, e.at, true))
+                    }
+                    Some(_) => Err(Unsupported::new(
+                        e.at,
+                        name,
+                        format!("built-in `{name}` is read-only here"),
+                    )),
+                    None => self.expr(e),
+                }
+            }
+            ExprKind::Field(base, field) => {
+                let base = self.lvalue(base)?;
+                self.member(base, field, e.at)
+            }
+            ExprKind::Index(base, index) => {
+                let base = self.lvalue(base)?;
+                let i = self.expr(index)?;
+                Ok(Code::new(
+                    format!("{}[{}]", base.text, i.text),
+                    base.ty.element(),
+                ))
+            }
+            _ => self.expr(e),
+        }
+    }
+
+    fn index(&mut self, base: &Expr, index: &Expr) -> Result<Code, Unsupported> {
+        let i = self.expr(index)?;
+        if let Some(info) = base
+            .ident()
+            .filter(|n| self.local(n).is_none())
+            .and_then(|n| self.env.params.uniforms.get(n))
+        {
+            return self.uniform(info, Some(i), base.at);
+        }
+        let b = self.expr(base)?;
+        Ok(Code::new(format!("{}[{}]", b.text, i.text), b.ty.element()))
+    }
+
+    fn field(&mut self, base: &Expr, field: &str, at: At) -> Result<Code, Unsupported> {
+        if field == "length()" {
+            let b = self.expr(base)?;
+            return match b.ty {
+                Ty::Array(_, Some(n)) => Ok(Code::new(n.to_string(), Ty::INT)),
+                _ => Err(Unsupported::new(
+                    at,
+                    "length",
+                    "length() of an unsized array",
+                )),
+            };
+        }
+        let b = self.expr(base)?;
+        self.member(b, field, at)
+    }
+
+    /// `base.field`: a swizzle or a struct field.
+    fn member(&mut self, base: Code, field: &str, at: At) -> Result<Code, Unsupported> {
+        if let Some(ty) = swizzle(&base.ty, field) {
+            return Ok(Code::new(
+                format!("{}.{}", base.text, swizzle_xyzw(field)),
+                ty,
+            ));
+        }
+        if let Ty::Struct(s) = &base.ty
+            && let Some((_, slang, ty)) = self
+                .env
+                .structs
+                .get(s)
+                .and_then(|f| f.iter().find(|(n, ..)| n == field))
+        {
+            return Ok(Code::new(format!("{}.{slang}", base.text), ty.clone()));
+        }
+        match base.ty {
+            Ty::Unknown => Ok(Code::new(
+                format!("{}.{}", base.text, swizzle_xyzw(field)),
+                Ty::Unknown,
+            )),
+            _ => Err(Unsupported::new(
+                at,
+                "field",
+                format!("`.{field}` isn't a field or swizzle of {}", base.ty.slang()),
+            )),
+        }
+    }
+
+    fn call(&mut self, name: &str, args: &[Expr], at: At) -> Result<Code, Unsupported> {
+        if let Some(code) = self.texture_call(name, args, at)? {
+            return Ok(code);
+        }
+        let lowered = args
+            .iter()
+            .map(|a| self.expr(a))
+            .collect::<Result<Vec<_>, _>>()?;
+        if let Some(sigs) = self.env.functions.get(name) {
+            let sig = sigs
+                .iter()
+                .find(|s| s.params.len() == lowered.len())
+                .unwrap_or(&sigs[0]);
+            self.used.calls.insert(name.to_owned());
+            let mut list = vec!["gd_cx".to_owned(), "gd_p".to_owned(), "gd_vy".to_owned()];
+            list.extend(lowered.iter().map(|c| c.text.clone()));
+            return Ok(Code::new(
+                format!("{}({})", sig.slang, list.join(", ")),
+                sig.ret.clone(),
+            ));
+        }
+        if let Some(code) = self.constructor(name, &lowered, at)? {
+            return Ok(code);
+        }
+        if functions::is_derivative(name) {
+            self.pixel_only(at, "takes a screen-space derivative");
+        }
+        let pairs: Vec<(String, Ty)> = lowered.into_iter().map(|c| (c.text, c.ty)).collect();
+        match functions::call(name, &pairs) {
+            Some((text, ty)) => {
+                self.used.helpers.extend(functions::helpers_of(&text));
+                Ok(Code::new(text, ty))
+            }
+            None => Err(Unsupported::new(
+                at,
+                name,
+                format!(
+                    "`{name}` with {} arguments has no Slang translation",
+                    pairs.len()
+                ),
+            )),
+        }
+    }
+
+    /// A type constructor: vectors, scalars, matrices (diagonal, columns, resized) and structs.
+    fn constructor(
+        &mut self,
+        name: &str,
+        args: &[Code],
+        at: At,
+    ) -> Result<Option<Code>, Unsupported> {
+        let ty = Ty::named(name);
+        let list = args
+            .iter()
+            .map(|a| a.text.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let code = match &ty {
+            Ty::Struct(s) if self.env.structs.contains_key(s) => {
+                Code::new(format!("{}({list})", slang_name(s)), ty.clone())
+            }
+            Ty::Struct(_) | Ty::Void | Ty::Unknown | Ty::Sampler(_) | Ty::Array(..) => {
+                return Ok(None);
+            }
+            Ty::Matrix(n) => self.matrix(*n, args, at)?,
+            _ => Code::new(format!("{}({list})", ty.slang()), ty.clone()),
+        };
+        Ok(Some(code))
+    }
+
+    fn matrix(&mut self, n: u8, args: &[Code], at: At) -> Result<Code, Unsupported> {
+        let ty = Ty::Matrix(n);
+        let text = match args {
+            [one] if one.ty.width() == Some(1) => {
+                let helper = match n {
+                    2 => "gd_diag2",
+                    3 => "gd_diag3",
+                    _ => "gd_diag4",
+                };
+                self.used.helpers.insert(helper);
+                format!("{helper}({})", one.text)
+            }
+            [one] => match one.ty {
+                Ty::Matrix(m) => resize(&one.text, m, n),
+                _ => {
+                    return Err(Unsupported::new(
+                        at,
+                        "matrix",
+                        "a matrix from one non-scalar",
+                    ));
+                }
+            },
+            _ => {
+                let list = args
+                    .iter()
+                    .map(|a| a.text.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                format!("{}({list})", ty.slang())
+            }
+        };
+        Ok(Code::new(text, ty))
+    }
+
+    /// `texture()` and its relatives over a sampler (`None`: not a texture function).
+    fn texture_call(
+        &mut self,
+        name: &str,
+        args: &[Expr],
+        at: At,
+    ) -> Result<Option<Code>, Unsupported> {
+        let kind = match name {
+            "texture" | "textureLod" | "textureGrad" | "textureProj" | "textureProjLod" => name,
+            "texelFetch" | "textureSize" | "textureQueryLod" | "textureQueryLevels"
+            | "textureGather" => name,
+            _ => return Ok(None),
+        };
+        let Some(sampler) = args.first() else {
+            return Err(Unsupported::new(
+                at,
+                name,
+                format!("{name}() without a sampler"),
+            ));
+        };
+        if let Some(code) = self.unsampled(kind, sampler, at) {
+            return Ok(Some(code));
+        }
+        let s = self.expr(sampler)?;
+        let clamp = sampler
+            .ident()
+            .and_then(|n| self.env.params.uniforms.get(n))
+            .is_some_and(|u| matches!(u.kind, UniformKind::Texture { clamp: true, .. }));
+        let rest = args[1..]
+            .iter()
+            .map(|a| self.expr(a))
+            .collect::<Result<Vec<_>, _>>()?;
+        self.pixel_only(at, "samples a texture");
+        let uv = |c: &Code| match clamp {
+            true => format!("saturate({})", c.text),
+            false => c.text.clone(),
+        };
+        let sample =
+            |uv: String| Code::new(format!("gd_cx.d.sample({}, {uv})", s.text), Ty::vec(4));
+        match (kind, rest.as_slice()) {
+            ("texture", [c, ..]) => Ok(Some(sample(uv(c)))),
+            ("textureLod" | "textureGrad", [c, ..]) => {
+                self.note(Note::new(
+                    at,
+                    NoteKind::Approximated,
+                    kind,
+                    format!("{kind}: the level of detail is chosen by the hardware"),
+                ));
+                Ok(Some(sample(uv(c))))
+            }
+            ("textureProj" | "textureProjLod", [c, ..]) => {
+                let w = match c.ty.width() {
+                    Some(3) => "z",
+                    _ => "w",
+                };
+                let projected = Code::new(format!("({}.xy / {}.{w})", c.text, c.text), Ty::vec(2));
+                Ok(Some(sample(uv(&projected))))
+            }
+            _ => {
+                self.note(Note::new(
+                    at,
+                    NoteKind::NeedsAgent,
+                    kind,
+                    format!("{kind}() has no engine equivalent; a neutral value stands in"),
+                ));
+                Ok(Some(match kind {
+                    "textureSize" => Code::new("int2(1)", Ty::Vector(Scalar::Int, 2)),
+                    "textureQueryLevels" => Code::new("1", Ty::INT),
+                    "textureQueryLod" => Code::new("float2(0.0)", Ty::vec(2)),
+                    _ => Code::new("float4(0.0)", Ty::vec(4)),
+                }))
+            }
+        }
+    }
+
+    /// A sample of a scene-read or unsupported sampler: its stand-in value, noted.
+    fn unsampled(&mut self, kind: &str, sampler: &Expr, at: At) -> Option<Code> {
+        let info = sampler
+            .ident()
+            .filter(|n| self.local(n).is_none())
+            .and_then(|n| self.env.params.uniforms.get(n))?;
+        let value = match &info.kind {
+            UniformKind::Scene(scene) => scene.stand_in(),
+            UniformKind::Unsampled => "float4(0.0)",
+            _ => return None,
+        };
+        self.note(Note::new(
+            at,
+            NoteKind::NeedsAgent,
+            info.name.clone(),
+            format!("{kind}({}): {value} stands in", info.name),
+        ));
+        Some(match kind {
+            "textureSize" => Code::new("int2(1)", Ty::Vector(Scalar::Int, 2)),
+            _ => Code::new(value, Ty::vec(4)),
+        })
+    }
+}
+
+/// A literal in Slang.
+fn literal(l: Lit) -> Code {
+    match l {
+        Lit::Float(f) => Code::new(float(f), Ty::FLOAT),
+        Lit::Int(i, false) => Code::new(i.to_string(), Ty::INT),
+        Lit::Int(i, true) => Code::new(format!("{i}u"), Ty::Scalar(Scalar::Uint)),
+        Lit::Bool(b) => Code::new(b.to_string(), Ty::BOOL),
+    }
+}
+
+/// A float literal that always reads as a float.
+pub fn float(f: f64) -> String {
+    match f.is_finite() {
+        false => "0.0".to_owned(),
+        true if f.fract() == 0.0 && f.abs() < 1e15 => format!("{f:.1}"),
+        true => format!("{f:?}"),
+    }
+}
+
+/// An element of a value uniform read from its parameters.
+fn read_element(columns: &[String], read: &Read, ty: &Ty) -> Code {
+    let p = |c: &String| format!("gd_p.{c}");
+    let ty = match ty {
+        Ty::Array(inner, _) => (**inner).clone(),
+        t => t.clone(),
+    };
+    let text = match read {
+        Read::Plain => p(&columns[0]),
+        Read::Narrow(sw) => format!("{}{sw}", p(&columns[0])),
+        Read::Convert(t) if t.scalar() == Some(Scalar::Bool) => match t.width() {
+            Some(1) => format!("({} != 0.0)", p(&columns[0])),
+            _ => format!(
+                "({} != {}(0.0))",
+                p(&columns[0]),
+                Ty::vec(t.width().unwrap_or(1)).slang()
+            ),
+        },
+        Read::Convert(t) => format!("{}({})", t.slang(), p(&columns[0])),
+        Read::Matrix(n) => format!(
+            "float{n}x{n}({})",
+            columns.iter().map(p).collect::<Vec<_>>().join(", ")
+        ),
+    };
+    Code::new(text, ty)
+}
+
+/// The reader function of array uniform `name`.
+pub fn array_reader(name: &str) -> String {
+    format!("gd_u_{name}")
+}
+
+/// A matrix resized from `m` to `n` (Godot keeps the upper-left; new diagonal entries are 1).
+fn resize(text: &str, m: u8, n: u8) -> String {
+    let column = |i: u8| -> String {
+        let src = format!("{text}[{i}]");
+        match (i < m, n.cmp(&m)) {
+            (true, std::cmp::Ordering::Less) => format!("{src}.{}", &"xyzw"[..usize::from(n)]),
+            (true, std::cmp::Ordering::Equal) => src,
+            (true, std::cmp::Ordering::Greater) => {
+                let pad = (m..n).map(|_| "0.0").collect::<Vec<_>>().join(", ");
+                format!("float{n}({src}, {pad})")
+            }
+            (false, _) => {
+                let unit = (0..n)
+                    .map(|k| if k == i { "1.0" } else { "0.0" })
+                    .collect::<Vec<_>>();
+                format!("float{n}({})", unit.join(", "))
+            }
+        }
+    };
+    let cols = (0..n).map(column).collect::<Vec<_>>().join(", ");
+    format!("float{n}x{n}({cols})")
+}

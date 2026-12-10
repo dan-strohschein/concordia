@@ -1,27 +1,8 @@
-//! A Godot shader's `render_mode` names, read from its code (comments skipped), and the material
-//! state they and `BaseMaterial3D`'s blend, cull and depth properties set (M21 21.12).
+//! The material state a Godot shader's `render_mode` names (read by `crate::shader`) and
+//! `BaseMaterial3D`'s blend, cull and depth properties set (M21 21.12).
 
 use concordia_assets::{DepthWrite, FaceCull};
-use concordia_interchange::{IxAlphaMode, IxPbr};
-
-/// Every name the shader's `render_mode` statements list, in order.
-pub(crate) fn render_modes(code: &str) -> Vec<String> {
-    let code = without_comments(code);
-    let mut modes = Vec::new();
-    let mut rest = code.as_str();
-    while let Some(at) = find_word(rest, "render_mode") {
-        let after = &rest[at + "render_mode".len()..];
-        let (list, tail) = after.split_once(';').unwrap_or((after, ""));
-        modes.extend(
-            list.split(',')
-                .map(str::trim)
-                .filter(|m| !m.is_empty())
-                .map(str::to_owned),
-        );
-        rest = tail;
-    }
-    modes
-}
+use concordia_interchange::{IxAlphaMode, IxPbr, Severity};
 
 /// What a render mode does to the material, or why it can't.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -119,9 +100,31 @@ pub(crate) fn find_word(text: &str, word: &str) -> Option<usize> {
     })
 }
 
+/// Whether the shader translation reads render mode `mode` itself.
+pub(crate) fn is_translated(mode: &str) -> bool {
+    matches!(mode, "world_vertex_coords" | "skip_vertex_transform")
+}
+
+/// How a render mode nothing maps is reported: lighting models are approximated by the slab's
+/// standard lighting; the rest are dropped.
+pub(crate) fn other_severity(mode: &str) -> Severity {
+    let lighting = [
+        "diffuse_",
+        "specular_",
+        "vertex_lighting",
+        "ambient_light_disabled",
+    ];
+    match lighting.iter().any(|p| mode.starts_with(p)) {
+        true => Severity::Approximated,
+        false => Severity::Dropped,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use crate::shader::render_modes;
 
     #[test]
     fn modes_are_listed_past_comments() {

@@ -1,0 +1,1906 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-import-godot/shader/translate
+@lang rust
+@version 0.0.0
+@purpose Godot shaders to Slang materials (M21 21.14b, ADR-0441)
+@depends [concordia-assets, concordia-import-godot/map, concordia-import-godot/shader, concordia-material-graph/slang, concordia-scene]
+@aid_version 0.2
+
+---
+
+@const MODEL
+@type Report?
+@source_file crates/concordia-import-godot/src/shader/translate/builtins.rs
+@source_line 113
+
+---
+
+@const VIEW_FRAME
+@type Report?
+@source_file crates/concordia-import-godot/src/shader/translate/builtins.rs
+@source_line 118
+
+---
+
+@const SCREEN
+@type Report?
+@source_file crates/concordia-import-godot/src/shader/translate/builtins.rs
+@source_line 123
+
+---
+
+@const INSTANCE
+@type Report?
+@source_file crates/concordia-import-godot/src/shader/translate/builtins.rs
+@source_line 127
+
+---
+
+@const NO_SLAB_INPUT
+@type Report?
+@source_file crates/concordia-import-godot/src/shader/translate/builtins.rs
+@source_line 131
+
+---
+
+@const HELPERS
+@purpose Helpers the translation may call, in dependency order
+@type [(str, str)]
+@source_file crates/concordia-import-godot/src/shader/translate/functions.rs
+@source_line 178
+
+---
+
+@const SLAB
+@purpose The slab the drives write (interchange lowers a material's PBR inputs to it)
+@type str
+@value concordia_interchange::BASE_SLAB
+@source_file crates/concordia-import-godot/src/shader/translate/module.rs
+@source_line 28
+
+---
+
+@const DRIVES
+@purpose The fragment outputs that drive the slab, in header order
+@type [DriveOf; 7]
+@source_file crates/concordia-import-godot/src/shader/translate/module.rs
+@source_line 40
+
+---
+
+@const RESERVED
+@purpose Slang keywords, intrinsics and generated names a shading-language identifier may collide with
+@type [str]
+@source_file crates/concordia-import-godot/src/shader/translate/names.rs
+@source_line 5
+
+---
+
+@const INSTANCE_PARAMS
+@purpose Per-instance material parameters (`instance uniform`, `INSTANCE_CUSTOM`)
+@type str
+@value "M21 21.10 (per-instance parameters)"
+@source_file crates/concordia-import-godot/src/shader/translate/notes.rs
+@source_line 22
+
+---
+
+@const SCENE_READS
+@purpose Scene colour and depth reads (`hint_screen_texture`, `hint_depth_texture`, screen space)
+@type str
+@value "M21 21.15 (SceneColor and SceneDepth)"
+@source_file crates/concordia-import-godot/src/shader/translate/notes.rs
+@source_line 24
+
+---
+
+@const CUSTOM_LIGHTING
+@purpose Custom lighting (`light()`)
+@type str
+@value "M21 21.16 (the custom-lighting slab)"
+@source_file crates/concordia-import-godot/src/shader/translate/notes.rs
+@source_line 26
+
+---
+
+@const SKY_FOG
+@purpose Sky and fog material domains
+@type str
+@value "M21 21.17 (sky and fog material domains)"
+@source_file crates/concordia-import-godot/src/shader/translate/notes.rs
+@source_line 28
+
+---
+
+@const TOLERANCE
+@purpose The per-channel tolerance a followed stand-in is checked to
+@type f32
+@value 0.02
+@source_file crates/concordia-import-godot/src/shader/translate/stand_in.rs
+@source_line 20
+
+---
+
+@const MAX_INLINE
+@purpose How deep calls are followed
+@type usize
+@value 8
+@source_file crates/concordia-import-godot/src/shader/translate/stand_in.rs
+@source_line 119
+
+---
+
+@const FILE
+@purpose The name problems are reported against
+@type str
+@value "translated.slang"
+@source_file crates/concordia-import-godot/src/shader/translate/verify.rs
+@source_line 18
+
+---
+
+@type Stage
+@kind enum
+@purpose Where code runs: Godot's stage functions, or the shader's own functions
+@variants
+  | Vertex — `vertex()`
+  | Fragment — `fragment()`
+  | Function — A function of the shader's own (only global built-ins)
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-import-godot/src/shader/translate/builtins.rs
+@source_line 17
+
+---
+
+@type Access
+@kind enum
+@purpose How a built-in is read and written
+@variants
+  | Vertex — A field of the vertex state (`gd_v.<name>`), readable and writable
+  | Fragment — A field of the fragment state (`gd_f.<name>`), readable and writable
+  | Value(str) — A read-only value
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-import-godot/src/shader/translate/builtins.rs
+@source_line 28
+
+---
+
+@type Report
+@kind struct
+@purpose What a use of a built-in reports
+@fields
+  kind: NoteKind — How it affects the material
+  message: str — What happens, for people
+  step: str? — The step planned to cover it
+@methods note
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-import-godot/src/shader/translate/builtins.rs
+@source_line 39
+
+---
+
+@fn Report.note
+@purpose The note at `at` for built-in `name`
+@sig (self, at: At, name: str) -> Note
+@calls [Note.new, Note.planned]
+@source_file crates/concordia-import-godot/src/shader/translate/builtins.rs
+@source_line 50
+
+---
+
+@type Builtin
+@kind struct
+@purpose A built-in: its type, access and the notes its reads and writes report
+@fields
+  ty: str — The type, as the shading language spells it
+  access: Access — How it is read and written
+  on_use: Report? — Reported on any use
+  on_write: Report? — Reported when written
+@methods ty
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-import-godot/src/shader/translate/builtins.rs
+@source_line 61
+
+---
+
+@fn Builtin.ty
+@purpose Its type
+@sig (self) -> Ty
+@calls [Ty.named]
+@source_file crates/concordia-import-godot/src/shader/translate/builtins.rs
+@source_line 74
+
+---
+
+@type Value
+@kind enum
+@purpose A constant: numbers (a scalar, vector or matrix, flat) or an array of constants
+@variants
+  | Num([f64]) — Components, flat (matrices column by column)
+  | Array([Value]) — Elements
+@methods flatten
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/shader/translate/consts.rs
+@source_line 10
+
+---
+
+@fn Value.flatten
+@purpose Every component, flat
+@sig (self) -> [f64]
+@source_file crates/concordia-import-godot/src/shader/translate/consts.rs
+@source_line 19
+
+---
+
+@type ConstEnv
+@kind struct
+@purpose The global constants known so far
+@fields
+  values: dict[str, Value]
+@methods new, eval, length, eval_depth
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-import-godot/src/shader/translate/consts.rs
+@source_line 29
+
+---
+
+@fn ConstEnv.new
+@purpose The environment of `consts`, each evaluated after the ones above it (those that aren't constant are left out)
+@sig (consts: [VarDecl]) -> ConstEnv
+@source_file crates/concordia-import-godot/src/shader/translate/consts.rs
+@source_line 36
+
+---
+
+@fn ConstEnv.eval
+@purpose The value of `e`, when it is constant
+@sig (self, e: Expr) -> Value?
+@calls [ConstEnv.eval_depth]
+@source_file crates/concordia-import-godot/src/shader/translate/consts.rs
+@source_line 47
+
+---
+
+@fn ConstEnv.length
+@purpose `e` as an array length (a positive integer)
+@sig (self, e: Expr) -> usize?
+@calls [ConstEnv.eval, Value.flatten]
+@source_file crates/concordia-import-godot/src/shader/translate/consts.rs
+@source_line 52
+
+---
+
+@fn ConstEnv.eval_depth
+@sig (self, e: Expr, depth: usize) -> Value?
+@calls [builtin_constant, arith, construct]
+@source_file crates/concordia-import-godot/src/shader/translate/consts.rs
+@source_line 58
+
+---
+
+@type Ret
+@kind enum
+@purpose How a built-in's result type follows from its arguments
+@variants
+  | Args — The arithmetic combination of every argument (`min(vec3, float)` is a `vec3`)
+  | First — The first argument's
+  | Float — `float`
+  | Vec3 — `vec3`
+  | Bool — `bool`
+  | BoolLike — The first argument's shape as booleans
+  | IntLike — The first argument's shape as `int`
+  | UintLike — The first argument's shape as `uint`
+  | FloatLike — The first argument's shape as `float`
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-import-godot/src/shader/translate/functions.rs
+@source_line 9
+
+---
+
+@type Code
+@kind struct
+@purpose Lowered code and its type
+@fields
+  text: str — Slang
+  ty: Ty — The shading-language type
+@methods new
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
+@source_line 19
+
+---
+
+@fn Code.new
+@sig (text: impl Into[str], ty: Ty) -> Code
+@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
+@source_line 27
+
+---
+
+@type Sig
+@kind struct
+@purpose A user function's signature
+@fields
+  slang: str — Its Slang name
+  params: [Ty] — The parameter types
+  ret: Ty — The return type
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
+@source_line 37
+
+---
+
+@type Env
+@kind struct
+@purpose What every function's lowering consults
+@fields
+  params: Params — The uniforms
+  consts: dict[str, (str, Ty)] — Global constants: Slang name and type
+  values: ConstEnv — Constant values (array sizes)
+  structs: dict[str, [(str, str, Ty)]] — Structs: their fields' Slang names and types
+  functions: dict[str, [Sig]] — User functions by name (overloads in order)
+  varyings: dict[str, (str, Ty)] — Varyings: Slang name and type
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
+@source_line 48
+
+---
+
+@type Used
+@kind struct
+@purpose What lowering a function found that the module needs
+@fields
+  vertex: set[str] — Vertex-state fields read or written
+  fragment: set[str] — Fragment-state fields read or written
+  written: set[str] — Built-ins written
+  arrays: set[str] — Array uniforms read by index (each gets a reader)
+  helpers: set[str] — Helpers called
+  calls: set[str] — User functions called
+  time: bool — Reads `TIME`
+  discard: bool — Uses `discard`
+  pixel_only: (At, str)? — The first texture sample or derivative (pixel-stage only code), and what it is
+@implements [Debug, Clone, Default, PartialEq]
+@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
+@source_line 65
+
+---
+
+@type Lower
+@kind struct
+@purpose Lowers one function's code
+@fields
+  env: Env
+  stage: Stage
+  scopes: [dict[str, (str, Ty)]]
+  used: Used — What it uses
+  notes: [Note] — What it reports
+  ret: Ty — The function's return type
+@methods new, push_scope, pop_scope, declare, local, note, pixel_only, expr, ident, builtin, uniform, binary, assign, unary, lvalue, index, field, member, call, constructor, matrix, texture_call, unsampled, block, stmt, body, for_loop, decl, initializer, ret, discard
+@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
+@source_line 87
+
+---
+
+@fn Lower.new
+@purpose A lowering for code in `stage` returning `ret`
+@sig (env: Env, stage: Stage, ret: Ty) -> Lower
+@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
+@source_line 101
+
+---
+
+@fn Lower.push_scope
+@purpose Opens a block scope
+@sig (mut self) -> None
+@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
+@source_line 113
+
+---
+
+@fn Lower.pop_scope
+@purpose Closes a block scope
+@sig (mut self) -> None
+@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
+@source_line 118
+
+---
+
+@fn Lower.declare
+@purpose Declares a local; its Slang name
+@sig (mut self, name: str, ty: Ty) -> str
+@calls [slang_name]
+@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
+@source_line 123
+
+---
+
+@fn Lower.local
+@sig (self, name: str) -> (str, Ty)?
+@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
+@source_line 131
+
+---
+
+@fn Lower.note
+@sig (mut self, note: Note) -> None
+@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
+@source_line 135
+
+---
+
+@fn Lower.pixel_only
+@sig (mut self, at: At, what: str) -> None
+@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
+@source_line 145
+
+---
+
+@fn Lower.expr
+@purpose Lowers an expression
+@sig (mut self, e: Expr) -> Code ! Unsupported
+@calls [literal, Lower.ident, Lower.binary, Lower.assign, Lower.unary, Lower.lvalue, Code.new, Lower.call, Lower.index, Lower.field, Unsupported.new]
+@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
+@source_line 152
+
+---
+
+@fn Lower.ident
+@sig (mut self, name: str, at: At) -> Code ! Unsupported
+@calls [Lower.local, Code.new, Unsupported.new, Lower.uniform, lookup, Lower.builtin]
+@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
+@source_line 178
+
+---
+
+@fn Lower.builtin
+@purpose A built-in's code, recording its use (and write)
+@sig (mut self, name: str, b: Builtin, at: At, write: bool) -> Code
+@calls [Lower.note, Report.note, helpers_of, Code.new, Builtin.ty]
+@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
+@source_line 209
+
+---
+
+@fn Lower.uniform
+@purpose A uniform's value (`index`: an element of an array uniform)
+@sig (mut self, info: UniformInfo, index: Code?, at: At) -> Code ! Unsupported
+@calls [read_element, Ty.element, Code.new, array_reader, Unsupported.new]
+@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
+@source_line 243
+
+---
+
+@fn Lower.binary
+@sig (mut self, op: str, a: Expr, b: Expr) -> Code ! Unsupported
+@calls [Lower.expr, Code.new, arithmetic]
+@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
+@source_line 282
+
+---
+
+@fn Lower.assign
+@sig (mut self, op: str, a: Expr, b: Expr) -> Code ! Unsupported
+@calls [Lower.lvalue, Lower.expr, Code.new]
+@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
+@source_line 307
+
+---
+
+@fn Lower.unary
+@sig (mut self, op: str, x: Expr) -> Code ! Unsupported
+@calls [Lower.lvalue, Lower.expr, Code.new]
+@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
+@source_line 319
+
+---
+
+@fn Lower.lvalue
+@purpose An assignable expression, recording which built-in it writes
+@sig (mut self, e: Expr) -> Code ! Unsupported
+@calls [Lower.local, Code.new, lookup, Lower.builtin, Unsupported.new, Lower.expr, Lower.member, Ty.element]
+@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
+@source_line 328
+
+---
+
+@fn Lower.index
+@sig (mut self, base: Expr, index: Expr) -> Code ! Unsupported
+@calls [Lower.expr, concordia-import-godot/shader.Expr.ident, Lower.local, Lower.uniform, Code.new, Ty.element]
+@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
+@source_line 359
+
+---
+
+@fn Lower.field
+@sig (mut self, base: Expr, field: str, at: At) -> Code ! Unsupported
+@calls [Lower.expr, Code.new, Unsupported.new, Lower.member]
+@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
+@source_line 372
+
+---
+
+@fn Lower.member
+@purpose `base.field`: a swizzle or a struct field
+@sig (mut self, base: Code, field: str, at: At) -> Code ! Unsupported
+@calls [swizzle, Code.new, swizzle_xyzw, Unsupported.new, Ty.slang]
+@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
+@source_line 385
+
+---
+
+@fn Lower.call
+@sig (mut self, name: str, args: [Expr], at: At) -> Code ! Unsupported
+@calls [Lower.texture_call, Lower.expr, Code.new, Lower.constructor, is_derivative, Lower.pixel_only, call, helpers_of, Unsupported.new]
+@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
+@source_line 408
+
+---
+
+@fn Lower.constructor
+@purpose A type constructor: vectors, scalars, matrices (diagonal, columns, resized) and structs
+@sig (mut self, name: str, args: [Code], at: At) -> Code? ! Unsupported
+@calls [Ty.named, Code.new, slang_name, Lower.matrix, Ty.slang]
+@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
+@source_line 447
+
+---
+
+@fn Lower.matrix
+@sig (mut self, n: u8, args: [Code], at: At) -> Code ! Unsupported
+@calls [resize, Unsupported.new, Code.new]
+@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
+@source_line 461
+
+---
+
+@fn Lower.texture_call
+@purpose `texture()` and its relatives over a sampler (`None`: not a texture function)
+@sig (mut self, name: str, args: [Expr], at: At) -> Code? ! Unsupported
+@calls [Unsupported.new, Lower.unsampled, Lower.expr, concordia-import-godot/shader.Expr.ident, Lower.pixel_only, Code.new, Ty.vec, Lower.note, Note.new]
+@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
+@source_line 488
+
+---
+
+@fn Lower.unsampled
+@purpose A sample of a scene-read or unsupported sampler: its stand-in value, noted
+@sig (mut self, kind: str, sampler: Expr, at: At) -> Code?
+@calls [concordia-import-godot/shader.Expr.ident, Lower.local, Lower.note, Note.new, Code.new, Ty.vec]
+@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
+@source_line 553
+
+---
+
+@fn Lower.block
+@purpose Lowers `stmts` into `out`, indented `depth` levels
+@sig (mut self, stmts: [Stmt], depth: usize, out: str) -> None ! Unsupported
+@calls [Lower.push_scope, Lower.stmt, Lower.pop_scope]
+@source_file crates/concordia-import-godot/src/shader/translate/stmt.rs
+@source_line 14
+
+---
+
+@fn Lower.stmt
+@sig (mut self, s: Stmt, depth: usize, out: str) -> None ! Unsupported
+@calls [Lower.block, Lower.decl, Lower.expr, Lower.body, Lower.for_loop, Lower.ret, Lower.discard]
+@source_file crates/concordia-import-godot/src/shader/translate/stmt.rs
+@source_line 21
+
+---
+
+@fn Lower.body
+@purpose A body: always braced
+@sig (mut self, s: Stmt, depth: usize, out: str) -> None ! Unsupported
+@calls [Lower.block, Lower.push_scope, Lower.stmt, Lower.pop_scope]
+@source_file crates/concordia-import-godot/src/shader/translate/stmt.rs
+@source_line 98
+
+---
+
+@fn Lower.for_loop
+@sig (mut self, init: Stmt?, cond: Expr?, step: Expr?, body: Stmt, depth: usize, out: str) -> None ! Unsupported
+@calls [Lower.push_scope, Lower.decl, Lower.expr, Lower.body, Lower.pop_scope]
+@source_file crates/concordia-import-godot/src/shader/translate/stmt.rs
+@source_line 114
+
+---
+
+@fn Lower.decl
+@purpose `type name[n] = init` (no `;`), declaring the local
+@sig (mut self, d: VarDecl) -> str ! Unsupported
+@calls [ConstEnv.length, Unsupported.new, Ty.of, Lower.initializer, Lower.declare, Ty.slang, Ty.array_suffix, Ty.zero_init]
+@source_file crates/concordia-import-godot/src/shader/translate/stmt.rs
+@source_line 150
+
+---
+
+@fn Lower.initializer
+@purpose An initializer: an expression, or an array's elements as `{...}`.
+@sig (mut self, e: Expr) -> str ! Unsupported
+@calls [Lower.expr]
+@source_file crates/concordia-import-godot/src/shader/translate/stmt.rs
+@source_line 181
+
+---
+
+@fn Lower.ret
+@sig (mut self, value: Expr?, pad: str, out: str) -> None ! Unsupported
+@calls [Lower.expr, Ty.slang]
+@source_file crates/concordia-import-godot/src/shader/translate/stmt.rs
+@source_line 194
+
+---
+
+@fn Lower.discard
+@purpose `discard` in `fragment()`: the fragment is marked and left
+@sig (mut self, s: Stmt, pad: str, out: str) -> None ! Unsupported
+@calls [Unsupported.new]
+@source_file crates/concordia-import-godot/src/shader/translate/stmt.rs
+@source_line 214
+
+---
+
+@type AlphaUse
+@kind enum
+@purpose How the surface's alpha is used
+@variants
+  | Opaque — Not written: opaque
+  | Blend — `ALPHA` is written: blended
+  | Mask — `discard` or `ALPHA_SCISSOR_THRESHOLD`: cut out at 0.5 (the Slang writes 0 or 1)
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-import-godot/src/shader/translate/mod.rs
+@source_line 32
+
+---
+
+@type SlangShader
+@kind struct
+@purpose A shader translated to a Slang material
+@fields
+  code: str — The `.slang` file's text
+  header: SlangHeader — Its header (parameters, drives, per-frame)
+  params: Params — The uniforms and their parameters (to read a material's values)
+  alpha: AlphaUse — How alpha is used
+  stand_in: StandIn — How the stand-in compares
+  graph: ShaderGraph — The CPU stand-in graph (drives exactly the header's)
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/shader/translate/mod.rs
+@source_line 43
+
+---
+
+@type Outcome
+@kind enum
+@purpose What became of a shader
+@variants
+  | Slang(SlangShader) — A Slang material
+  | Plain — It drives nothing: a plain surface with its render modes
+  | Untranslated(Unsupported) — It can't be translated: the material keeps its stand-in
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/shader/translate/mod.rs
+@source_line 60
+
+---
+
+@type Translation
+@kind struct
+@purpose A shader's translation, its notes and what the importer maps around it
+@fields
+  outcome: Outcome — The result
+  notes: [Note] — Every construct approximated, dropped or left to an agent
+  files: [str] — The files (the shader, then its includes), by `At::file`
+  render_modes: [str] — The `render_mode` names, in order (also when parsing failed, if found)
+@methods is_complete
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/shader/translate/mod.rs
+@source_line 71
+
+---
+
+@fn Translation.is_complete
+@purpose Whether it is a Slang material with nothing left to an agent
+@sig (self) -> bool
+@source_file crates/concordia-import-godot/src/shader/translate/mod.rs
+@source_line 84
+
+---
+
+@type DriveOf
+@kind struct
+@purpose A drive and the fragment output it comes from
+@fields
+  field: str — The slab field
+  output: str — The Godot output it reads
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-import-godot/src/shader/translate/module.rs
+@source_line 32
+
+---
+
+@type Lowered
+@kind struct
+@purpose Every lowered function and what they use
+@fields
+  text: str
+  vertex: (str, Used)?
+  fragment: (str, Used)?
+  functions: dict[str, Used]
+  all: Used
+@source_file crates/concordia-import-godot/src/shader/translate/module.rs
+@source_line 72
+
+---
+
+@type NoteKind
+@kind enum
+@purpose How a note affects the material
+@variants
+  | Info — Kept, translated as stated
+  | Approximated — Translated, but not exactly
+  | Dropped — Not kept (no engine equivalent; harmless to leave out)
+  | NeedsAgent — Substituted or left out; an agent should finish it
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash]
+@source_file crates/concordia-import-godot/src/shader/translate/notes.rs
+@source_line 8
+
+---
+
+@type Note
+@kind struct
+@purpose One reported construct
+@fields
+  at: At — Where (file index, line, column)
+  kind: NoteKind — How it affects the material
+  feature: str — The construct (`light`, `SCREEN_UV`, `hint_screen_texture`...).
+  message: str — What happened and what to do
+  step: str? — The engine step planned to cover it
+@methods new, planned
+@implements [Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash]
+@source_file crates/concordia-import-godot/src/shader/translate/notes.rs
+@source_line 33
+
+---
+
+@fn Note.new
+@purpose A note at `at`
+@sig (at: At, kind: NoteKind, feature: impl Into[str], message: impl Into[str]) -> Note
+@source_file crates/concordia-import-godot/src/shader/translate/notes.rs
+@source_line 48
+
+---
+
+@fn Note.planned
+@purpose Naming the step that will cover it
+@sig (self, step: str) -> Note
+@source_file crates/concordia-import-godot/src/shader/translate/notes.rs
+@source_line 64
+
+---
+
+@type Unsupported
+@kind struct
+@purpose A construct translation can't express: the shader keeps only its stand-in
+@fields
+  at: At — Where
+  feature: str — The construct
+  message: str — Why, and what an agent could do
+@methods new
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-import-godot/src/shader/translate/notes.rs
+@source_line 72
+
+---
+
+@fn Unsupported.new
+@purpose An unsupported construct at `at`
+@sig (at: At, feature: impl Into[str], message: impl Into[str]) -> Unsupported
+@source_file crates/concordia-import-godot/src/shader/translate/notes.rs
+@source_line 83
+
+---
+
+@type TexUsage
+@kind enum
+@purpose How a texture is decoded, from its hints
+@variants
+  | Color — `source_color`: sRGB
+  | Data — No hint: linear data
+  | Normal — `hint_normal`: a normal map
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-import-godot/src/shader/translate/params.rs
+@source_line 18
+
+---
+
+@type SceneTex
+@kind enum
+@purpose A scene read a sampler stands for (M21 21.15 adds them)
+@variants
+  | Color — `hint_screen_texture`
+  | Depth — `hint_depth_texture`
+  | NormalRoughness — `hint_normal_roughness_texture`
+@methods stand_in
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-import-godot/src/shader/translate/params.rs
+@source_line 29
+
+---
+
+@fn SceneTex.stand_in
+@purpose What sampling it gives until scene reads exist
+@sig (self) -> str
+@source_file crates/concordia-import-godot/src/shader/translate/params.rs
+@source_line 40
+
+---
+
+@type Read
+@kind enum
+@purpose How a value uniform reads from its parameters
+@variants
+  | Plain — The parameter as is (`float`, `float2`, `float3`, `float4`)
+  | Narrow(str) — The first components of a colour (`vec3 : source_color` held as a colour)
+  | Convert(Ty) — A conversion to an integer or boolean type (`int(p.x)`, `(p.x != 0.0)`).
+  | Matrix(u8) — A matrix from its column parameters
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/shader/translate/params.rs
+@source_line 51
+
+---
+
+@type UniformKind
+@kind enum
+@purpose What a uniform became
+@variants
+  | Value(params: [[str]], read: Read, count: usize?) — Parameters holding its value: one per element of an array (`count` elements)
+  | Texture(param: str, clamp: bool, usage: TexUsage) — A texture parameter
+  | Scene(SceneTex) — A scene read (not yet available)
+  | Unsampled — A sampler the engine can't sample (3D, cube, array)
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/shader/translate/params.rs
+@source_line 64
+
+---
+
+@type UniformInfo
+@kind struct
+@purpose One uniform, as translated
+@fields
+  name: str — The Godot name
+  ty: Ty — Its shading-language type
+  kind: UniformKind — What it became
+  color: bool — `source_color`
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/shader/translate/params.rs
+@source_line 91
+
+---
+
+@type Params
+@kind struct
+@purpose The shader's uniforms and the header parameters they declare
+@fields
+  uniforms: dict[str, UniformInfo] — By Godot name
+  header: dict[str, SlangParam] — The header's parameters, by Slang name
+@methods build, uniform, sampler, value, defaults
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-import-godot/src/shader/translate/params.rs
+@source_line 104
+
+---
+
+@fn Params.build
+@purpose The parameters of `uniforms`, with notes for what they can't keep
+@sig (uniforms: [Uniform], consts: ConstEnv, notes: [Note]) -> Params ! Unsupported
+@calls [scope_note]
+@source_file crates/concordia-import-godot/src/shader/translate/params.rs
+@source_line 113
+
+---
+
+@fn Params.uniform
+@sig (mut self, u: Uniform, consts: ConstEnv, notes: [Note]) -> UniformInfo ! Unsupported
+@calls [ConstEnv.length, Unsupported.new, Ty.named, concordia-import-godot/shader.Uniform.has_hint, Params.sampler, Params.value]
+@source_file crates/concordia-import-godot/src/shader/translate/params.rs
+@source_line 127
+
+---
+
+@fn Params.sampler
+@sig (mut self, u: Uniform, kind: SamplerKind, count: usize?, notes: [Note]) -> UniformKind ! Unsupported
+@calls [scene_hint, Note.new, hint_name, SceneTex.stand_in, Note.planned, Unsupported.new, filter_notes, slang_name, default_texture, concordia-import-godot/shader.Uniform.has_hint]
+@source_file crates/concordia-import-godot/src/shader/translate/params.rs
+@source_line 164
+
+---
+
+@fn Params.value
+@sig (mut self, u: Uniform, base: Ty, count: usize?, consts: ConstEnv, notes: [Note]) -> UniformKind ! Unsupported
+@calls [concordia-import-godot/shader.Uniform.has_hint, Shape.of, Unsupported.new, Params.defaults, range, slang_name]
+@source_file crates/concordia-import-godot/src/shader/translate/params.rs
+@source_line 231
+
+---
+
+@fn Params.defaults
+@purpose Each element's default (one value per column), from the uniform's initializer
+@sig (self, u: Uniform, shape: Shape, count: usize?, consts: ConstEnv, notes: [Note]) -> [[ParamValue]]
+@calls [ConstEnv.eval, Note.new, Shape.value]
+@source_file crates/concordia-import-godot/src/shader/translate/params.rs
+@source_line 284
+
+---
+
+@type Shape
+@kind struct
+@purpose A value uniform's parameter shape: the kind of each column and how it reads back
+@fields
+  width: u8
+  columns: u8
+  color: bool
+  read: Read
+@methods of, value
+@source_file crates/concordia-import-godot/src/shader/translate/params.rs
+@source_line 325
+
+---
+
+@fn Shape.of
+@sig (ty: Ty, color: bool) -> Shape?
+@calls [Ty.width]
+@source_file crates/concordia-import-godot/src/shader/translate/params.rs
+@source_line 333
+
+---
+
+@fn Shape.value
+@purpose One column's value (`source_color` converted to linear)
+@sig (self, column: [f64]) -> ParamValue
+@calls [concordia-import-godot/map.srgb_to_linear]
+@source_file crates/concordia-import-godot/src/shader/translate/params.rs
+@source_line 354
+
+---
+
+@type Nearest
+@kind struct
+@purpose The stand-in's constants where the code isn't followed (Godot's defaults, or what the importer guesses from the...
+@fields
+  base_color: [f32; 4] — Linear base colour and alpha
+  metallic: f32 — Metalness
+  roughness: f32 — Roughness
+  emissive: [f32; 3] — Emission
+@methods default
+@implements [Debug, Clone, Copy, PartialEq, Default]
+@source_file crates/concordia-import-godot/src/shader/translate/stand_in.rs
+@source_line 25
+
+---
+
+@fn Nearest.default
+@sig () -> Nearest
+@trait_impl Default
+@source_file crates/concordia-import-godot/src/shader/translate/stand_in.rs
+@source_line 37
+
+---
+
+@type Val
+@kind struct
+@purpose A followed value: a graph input and its width
+@fields
+  input: Input
+  width: u8
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/shader/translate/stand_in.rs
+@source_line 49
+
+---
+
+@type Builder
+@kind struct
+@fields
+  env: Env
+  shader: Shader
+  depth: usize — Calls being followed
+  graph: ShaderGraph
+  next: usize
+  vars: dict[str, Val?] — Followed locals and outputs by name (absent: not followed)
+  why: [str] — Why it isn't followed exactly
+@methods node, body, stmt, assigned, binary, eval, ident, uniform, swizzle, call, inline, vector, texture, drive, base_color
+@source_file crates/concordia-import-godot/src/shader/translate/stand_in.rs
+@source_line 121
+
+---
+
+@fn Builder.node
+@sig (mut self, op: str, inputs: [(str, Input)]) -> str
+@source_file crates/concordia-import-godot/src/shader/translate/stand_in.rs
+@source_line 135
+
+---
+
+@fn Builder.body
+@sig (mut self, stmts: [Stmt]) -> None
+@calls [Builder.stmt, assigned_in]
+@source_file crates/concordia-import-godot/src/shader/translate/stand_in.rs
+@source_line 149
+
+---
+
+@fn Builder.stmt
+@purpose Follows a straight-line statement; `false` when it can't
+@sig (mut self, s: Stmt) -> bool
+@calls [Builder.eval, concordia-import-godot/shader.Expr.ident, Builder.assigned, assigned_expr]
+@source_file crates/concordia-import-godot/src/shader/translate/stand_in.rs
+@source_line 163
+
+---
+
+@fn Builder.assigned
+@sig (mut self, name: str, op: str, value: Expr) -> Val?
+@calls [Builder.eval, Builder.ident, Builder.binary]
+@source_file crates/concordia-import-godot/src/shader/translate/stand_in.rs
+@source_line 192
+
+---
+
+@fn Builder.binary
+@sig (mut self, op: str, a: Val, b: Val) -> Val
+@calls [Builder.node, link]
+@source_file crates/concordia-import-godot/src/shader/translate/stand_in.rs
+@source_line 206
+
+---
+
+@fn Builder.eval
+@sig (mut self, e: Expr) -> Val?
+@calls [lit, Builder.ident, Builder.node, link, Builder.binary, Builder.swizzle, Builder.call]
+@source_file crates/concordia-import-godot/src/shader/translate/stand_in.rs
+@source_line 212
+
+---
+
+@fn Builder.ident
+@sig (mut self, name: str) -> Val?
+@calls [ConstEnv.eval, constant, Value.flatten, Builder.uniform, Builder.node, link, output_default]
+@source_file crates/concordia-import-godot/src/shader/translate/stand_in.rs
+@source_line 242
+
+---
+
+@fn Builder.uniform
+@purpose A uniform as a `param.*` node named like its parameter (so overrides reach it)
+@sig (mut self, info: UniformInfo) -> Val?
+@calls [link, Builder.swizzle]
+@source_file crates/concordia-import-godot/src/shader/translate/stand_in.rs
+@source_line 275
+
+---
+
+@fn Builder.swizzle
+@sig (mut self, base: Val, field: str) -> Val?
+@calls [swizzle_xyzw, Builder.node, link]
+@source_file crates/concordia-import-godot/src/shader/translate/stand_in.rs
+@source_line 312
+
+---
+
+@fn Builder.call
+@sig (mut self, name: str, args: [Expr]) -> Val?
+@calls [Builder.texture, Builder.eval, concordia-import-godot/shader.Shader.function, Builder.inline, Builder.vector, Builder.node, link]
+@source_file crates/concordia-import-godot/src/shader/translate/stand_in.rs
+@source_line 335
+
+---
+
+@fn Builder.inline
+@purpose A call to the shader's own function whose body is straight-line code ending in `return`, followed with its arguments...
+@sig (mut self, f: Function, vals: [Val]) -> Val?
+@calls [Builder.stmt, Builder.eval]
+@source_file crates/concordia-import-godot/src/shader/translate/stand_in.rs
+@source_line 376
+
+---
+
+@fn Builder.vector
+@purpose `vecN(...)`: a constant, or `vector.combine` of the arguments' components
+@sig (mut self, n: u8, vals: [Val]) -> Val?
+@calls [constant, Builder.node, link]
+@source_file crates/concordia-import-godot/src/shader/translate/stand_in.rs
+@source_line 398
+
+---
+
+@fn Builder.texture
+@purpose `texture(sampler, uv)` over a texture parameter
+@sig (mut self, args: [Expr]) -> Val?
+@calls [Builder.eval, Builder.node, link]
+@source_file crates/concordia-import-godot/src/shader/translate/stand_in.rs
+@source_line 438
+
+---
+
+@fn Builder.drive
+@purpose A drive's followed value, or its constant (noting why)
+@sig (mut self, target: str, nearest: Nearest) -> Input
+@calls [fallback, Builder.base_color]
+@source_file crates/concordia-import-godot/src/shader/translate/stand_in.rs
+@source_line 472
+
+---
+
+@fn Builder.base_color
+@purpose `ALBEDO` with `ALPHA` (when written) as the base colour
+@sig (mut self) -> Val?
+@calls [output_default, Builder.swizzle, Builder.node, link]
+@source_file crates/concordia-import-godot/src/shader/translate/stand_in.rs
+@source_line 496
+
+---
+
+@type Scalar
+@kind enum
+@purpose A scalar kind
+@variants
+  | Bool — `bool`
+  | Int — `int`
+  | Uint — `uint`
+  | Float — `float`
+@methods slang
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-import-godot/src/shader/translate/types.rs
+@source_line 8
+
+---
+
+@fn Scalar.slang
+@sig (self) -> str
+@source_file crates/concordia-import-godot/src/shader/translate/types.rs
+@source_line 20
+
+---
+
+@type SamplerKind
+@kind enum
+@purpose A sampler's kind
+@variants
+  | Tex2D — `sampler2D` (also `isampler2D`/`usampler2D`)
+  | Other — Array, 3D, cube and external samplers: no engine equivalent
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-import-godot/src/shader/translate/types.rs
+@source_line 32
+
+---
+
+@type Ty
+@kind enum
+@purpose A type
+@variants
+  | Void — `void`
+  | Scalar(Scalar) — A scalar
+  | Vector(Scalar, u8) — A vector of 2–4 scalars
+  | Matrix(u8) — A square float matrix of size 2–4 (columns as Godot sees them)
+  | Sampler(SamplerKind) — A sampler
+  | Struct(str) — A struct, by name
+  | Array(Ty, usize?) — An array of `len` elements (`None`: sized by its initializer)
+  | Unknown — Not known (an unresolved name): lowering keeps going without type-directed rewrites
+@methods vec, named, of, slang, array_suffix, scalar, width, with_scalar, element, zero_init, zero
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-import-godot/src/shader/translate/types.rs
+@source_line 41
+
+---
+
+@fn Ty.vec
+@purpose A float vector of width `n` (a float when 1)
+@sig (n: u8) -> Ty
+@source_file crates/concordia-import-godot/src/shader/translate/types.rs
+@source_line 69
+
+---
+
+@fn Ty.named
+@purpose A built-in or struct type by its shading-language name (no array)
+@sig (name: str) -> Ty
+@source_file crates/concordia-import-godot/src/shader/translate/types.rs
+@source_line 77
+
+---
+
+@fn Ty.of
+@purpose The type of a declaration (`len`: the array size when known)
+@sig (ty: Type, len: usize?) -> Ty
+@calls [Ty.named]
+@source_file crates/concordia-import-godot/src/shader/translate/types.rs
+@source_line 112
+
+---
+
+@fn Ty.slang
+@purpose The Slang spelling of the element type (arrays are spelled at the name)
+@sig (self) -> str
+@calls [Scalar.slang]
+@source_file crates/concordia-import-godot/src/shader/translate/types.rs
+@source_line 121
+
+---
+
+@fn Ty.array_suffix
+@purpose The `[n]` suffix of an array declaration (empty otherwise)
+@sig (self) -> str
+@source_file crates/concordia-import-godot/src/shader/translate/types.rs
+@source_line 135
+
+---
+
+@fn Ty.scalar
+@purpose The scalar kind of a scalar or vector
+@sig (self) -> Scalar?
+@source_file crates/concordia-import-godot/src/shader/translate/types.rs
+@source_line 144
+
+---
+
+@fn Ty.width
+@purpose The component count of a scalar (1) or vector
+@sig (self) -> u8?
+@source_file crates/concordia-import-godot/src/shader/translate/types.rs
+@source_line 153
+
+---
+
+@fn Ty.with_scalar
+@purpose The same shape with scalar kind `s`
+@sig (self, s: Scalar) -> Ty
+@source_file crates/concordia-import-godot/src/shader/translate/types.rs
+@source_line 162
+
+---
+
+@fn Ty.element
+@purpose The type of `x[i]`
+@sig (self) -> Ty
+@calls [Ty.vec]
+@source_file crates/concordia-import-godot/src/shader/translate/types.rs
+@source_line 170
+
+---
+
+@fn Ty.zero_init
+@purpose The value an uninitialized local starts with (Slang needs one; Godot leaves it undefined)
+@sig (self) -> str
+@calls [Ty.zero]
+@source_file crates/concordia-import-godot/src/shader/translate/types.rs
+@source_line 181
+
+---
+
+@fn Ty.zero
+@purpose The zero (or neutral) value of the type, in Slang
+@sig (self) -> str
+@calls [Ty.slang]
+@source_file crates/concordia-import-godot/src/shader/translate/types.rs
+@source_line 189
+
+---
+
+@fn value
+@sig (ty: str, slang: str) -> Builtin
+@const_fn true
+@source_file crates/concordia-import-godot/src/shader/translate/builtins.rs
+@source_line 79
+
+---
+
+@fn field
+@sig (ty: str, access: Access) -> Builtin
+@const_fn true
+@source_file crates/concordia-import-godot/src/shader/translate/builtins.rs
+@source_line 88
+
+---
+
+@fn report
+@sig (kind: NoteKind, message: str) -> Report?
+@const_fn true
+@source_file crates/concordia-import-godot/src/shader/translate/builtins.rs
+@source_line 97
+
+---
+
+@fn later
+@sig (message: str, step: str) -> Report?
+@const_fn true
+@source_file crates/concordia-import-godot/src/shader/translate/builtins.rs
+@source_line 105
+
+---
+
+@fn lookup
+@purpose The built-in `name` as code in `stage` sees it (`None`: not a built-in there)
+@sig (stage: Stage, name: str) -> Builtin?
+@calls [global, vertex, fragment]
+@source_file crates/concordia-import-godot/src/shader/translate/builtins.rs
+@source_line 137
+
+---
+
+@fn global
+@purpose Built-ins every function may read
+@sig (name: str) -> Builtin?
+@calls [value, report]
+@source_file crates/concordia-import-godot/src/shader/translate/builtins.rs
+@source_line 146
+
+---
+
+@fn vertex
+@purpose `vertex()`'s built-ins
+@sig (name: str) -> Builtin?
+@calls [field, vertex_type, report, later, value]
+@source_file crates/concordia-import-godot/src/shader/translate/builtins.rs
+@source_line 204
+
+---
+
+@fn vertex_type
+@sig (name: str) -> str?
+@source_file crates/concordia-import-godot/src/shader/translate/builtins.rs
+@source_line 270
+
+---
+
+@fn fragment
+@purpose `fragment()`'s built-ins
+@sig (name: str) -> Builtin?
+@calls [fragment_output, value, report]
+@source_file crates/concordia-import-godot/src/shader/translate/builtins.rs
+@source_line 279
+
+---
+
+@fn fragment_output
+@purpose `fragment()`'s outputs (fields of the fragment state)
+@sig (name: str) -> Builtin?
+@calls [report, later, field]
+@source_file crates/concordia-import-godot/src/shader/translate/builtins.rs
+@source_line 320
+
+---
+
+@fn vertex_init
+@purpose The initial value of a vertex-state field (`world`: `world_vertex_coords`)
+@sig (name: str, world: bool) -> str
+@source_file crates/concordia-import-godot/src/shader/translate/builtins.rs
+@source_line 367
+
+---
+
+@fn fragment_init
+@purpose The default value of a fragment-state field (Godot's)
+@sig (name: str) -> str
+@source_file crates/concordia-import-godot/src/shader/translate/builtins.rs
+@source_line 387
+
+---
+
+@fn builtin_constant
+@purpose Constants every shader has
+@sig (name: str) -> Value?
+@source_file crates/concordia-import-godot/src/shader/translate/consts.rs
+@source_line 88
+
+---
+
+@fn arith
+@purpose `a op b`, component-wise, a scalar side broadcast (matrix products aren't constant-folded)
+@sig (op: str, a: [f64], b: [f64]) -> [f64]?
+@source_file crates/concordia-import-godot/src/shader/translate/consts.rs
+@source_line 99
+
+---
+
+@fn construct
+@purpose A constructor's components: a scalar splats to the type's width; otherwise the arguments' components in order
+@sig (name: str, parts: [[f64]]) -> [f64]?
+@source_file crates/concordia-import-godot/src/shader/translate/consts.rs
+@source_line 121
+
+---
+
+@fn direct
+@purpose A built-in that maps to one Slang function: its Slang name and result rule
+@sig (name: str) -> (str, Ret)?
+@source_file crates/concordia-import-godot/src/shader/translate/functions.rs
+@source_line 31
+
+---
+
+@fn is_derivative
+@purpose Built-ins that take screen-space derivatives (pixel stage only)
+@sig (name: str) -> bool
+@source_file crates/concordia-import-godot/src/shader/translate/functions.rs
+@source_line 97
+
+---
+
+@fn call
+@purpose A built-in call over lowered `args` (`(code, type)`), as Slang; `None` when it isn't one
+@sig (name: str, args: [(str, Ty)]) -> (str, Ty)?
+@calls [rewritten, direct, arithmetic, Ty.vec]
+@source_file crates/concordia-import-godot/src/shader/translate/functions.rs
+@source_line 102
+
+---
+
+@fn rewritten
+@purpose Built-ins whose Slang form isn't a plain call
+@sig (name: str, args: [(str, Ty)], first: Ty) -> (str, Ty)?
+@calls [Ty.with_scalar, arithmetic, Ty.scalar, Ty.slang]
+@source_file crates/concordia-import-godot/src/shader/translate/functions.rs
+@source_line 126
+
+---
+
+@fn helpers_of
+@purpose The helpers a call's Slang names (emitted once each)
+@sig (code: str) -> impl Iterator[Item=str]
+@source_file crates/concordia-import-godot/src/shader/translate/functions.rs
+@source_line 165
+
+---
+
+@fn helper_source
+@purpose The helpers' Slang source, by name
+@sig (name: str) -> str?
+@source_file crates/concordia-import-godot/src/shader/translate/functions.rs
+@source_line 173
+
+---
+
+@fn helper_needs
+@purpose Helpers another helper calls
+@sig (name: str) -> [str]
+@source_file crates/concordia-import-godot/src/shader/translate/functions.rs
+@source_line 263
+
+---
+
+@fn literal
+@purpose A literal in Slang
+@sig (l: Lit) -> Code
+@calls [Code.new, float]
+@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
+@source_line 577
+
+---
+
+@fn float
+@purpose A float literal that always reads as a float
+@sig (f: f64) -> str
+@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
+@source_line 587
+
+---
+
+@fn read_element
+@purpose An element of a value uniform read from its parameters
+@sig (columns: [str], read: Read, ty: Ty) -> Code
+@calls [Ty.scalar, Ty.width, Ty.vec, Ty.slang, Code.new]
+@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
+@source_line 596
+
+---
+
+@fn array_reader
+@purpose The reader function of array uniform `name`
+@sig (name: str) -> str
+@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
+@source_line 619
+
+---
+
+@fn resize
+@purpose A matrix resized from `m` to `n` (Godot keeps the upper-left; new diagonal entries are 1)
+@sig (text: str, m: u8, n: u8) -> str
+@source_file crates/concordia-import-godot/src/shader/translate/lower.rs
+@source_line 624
+
+---
+
+@fn translate
+@purpose Translates the shader `code` read from `file` (`load` reads includes by `res://` path); `nearest` gives the...
+@sig (code: str, file: str, load: dyn fn(str) -> str?, nearest: Nearest) -> Translation
+@calls [concordia-import-godot/shader.read, Unsupported.new, concordia-import-godot/shader.render_modes, scaffold, module::build]
+@source_file crates/concordia-import-godot/src/shader/translate/mod.rs
+@source_line 92
+
+---
+
+@fn scaffold
+@purpose The scaffold: the shader type decides whether it can be a surface material
+@sig (shader: Shader, notes: [Note]) -> None ! Unsupported
+@calls [Unsupported.new, concordia-import-godot/shader.Shader.function, Note.new, Note.planned]
+@source_file crates/concordia-import-godot/src/shader/translate/mod.rs
+@source_line 128
+
+---
+
+@fn module::build
+@purpose Builds the module (before verification)
+@sig (shader: Shader, nearest: Nearest, notes: [Note]) -> Outcome ! Unsupported
+@calls [environment, lower_all, offset, alpha_use, drives, module_text, stand_in::build]
+@source_file crates/concordia-import-godot/src/shader/translate/module.rs
+@source_line 81
+
+---
+
+@fn environment
+@purpose The environment every function is lowered in: uniforms, constants, structs, signatures and varyings
+@sig (shader: Shader, notes: [Note]) -> Env ! Unsupported
+@calls [ConstEnv.new, Params.build, decl_type, slang_name, ConstEnv.length, Ty.of, is_stage]
+@source_file crates/concordia-import-godot/src/shader/translate/module.rs
+@source_line 111
+
+---
+
+@fn is_stage
+@sig (name: str) -> bool
+@source_file crates/concordia-import-godot/src/shader/translate/module.rs
+@source_line 149
+
+---
+
+@fn decl_type
+@sig (d: VarDecl, values: ConstEnv) -> Ty ! Unsupported
+@calls [ConstEnv.length, Unsupported.new, Ty.of]
+@source_file crates/concordia-import-godot/src/shader/translate/module.rs
+@source_line 153
+
+---
+
+@fn lower_all
+@purpose Lowers constants, structs, the shader's functions and its stages
+@sig (shader: Shader, env: Env, notes: [Note]) -> Lowered ! Unsupported
+@calls [Lower.new, Lower.decl, merge, struct_text, is_stage, function, concordia-import-godot/shader.Shader.function]
+@source_file crates/concordia-import-godot/src/shader/translate/module.rs
+@source_line 170
+
+---
+
+@fn merge
+@sig (all: Used, used: Used) -> None
+@source_file crates/concordia-import-godot/src/shader/translate/module.rs
+@source_line 209
+
+---
+
+@fn struct_text
+@sig (s: StructDef, env: Env, out: str) -> None
+@calls [slang_name]
+@source_file crates/concordia-import-godot/src/shader/translate/module.rs
+@source_line 215
+
+---
+
+@fn function
+@purpose One function: its Slang text and what it used
+@sig (f: Function, env: Env, stage: Stage, notes: [Note]) -> (str, Used) ! Unsupported
+@calls [Ty.of, Lower.new, Lower.declare, Ty.slang, Ty.array_suffix, slang_name, Lower.block]
+@source_file crates/concordia-import-godot/src/shader/translate/module.rs
+@source_line 225
+
+---
+
+@fn offset
+@purpose Whether the vertex offset can run: `vertex()` writes `VERTEX`, per vertex
+@sig (shader: Shader, lowered: Lowered, notes: [Note]) -> bool
+@calls [concordia-import-godot/shader.Shader.function, Note.new, pixel_only]
+@source_file crates/concordia-import-godot/src/shader/translate/module.rs
+@source_line 276
+
+---
+
+@fn pixel_only
+@purpose The first pixel-only use in `used` or any function it calls
+@sig (used: Used, functions: dict[str, Used]) -> (At, str)?
+@source_file crates/concordia-import-godot/src/shader/translate/module.rs
+@source_line 322
+
+---
+
+@fn alpha_use
+@sig (lowered: Lowered) -> AlphaUse
+@source_file crates/concordia-import-godot/src/shader/translate/module.rs
+@source_line 343
+
+---
+
+@fn drives
+@purpose The drives, each with the Slang expression writing it
+@sig (lowered: Lowered, wpo: bool, alpha: AlphaUse) -> [(str, str)]
+@calls [drive_value]
+@source_file crates/concordia-import-godot/src/shader/translate/module.rs
+@source_line 357
+
+---
+
+@fn drive_value
+@purpose The Slang value of a drive read from the fragment state `gd_f`
+@sig (output: str, used: Used, alpha: AlphaUse) -> str
+@source_file crates/concordia-import-godot/src/shader/translate/module.rs
+@source_line 375
+
+---
+
+@fn module_text
+@purpose The whole `.slang` text
+@sig (shader: Shader, env: Env, lowered: Lowered, header: SlangHeader, drives: [(str, str)], world: bool, alpha: AlphaUse) -> str ! Unsupported
+@calls [concordia-scene.write_document, Unsupported.new, fragment_fields, vertex_fields, helpers, array_text, state_structs, state_init, entries]
+@source_file crates/concordia-import-godot/src/shader/translate/module.rs
+@source_line 397
+
+---
+
+@fn fragment_fields
+@purpose The fragment-state fields: those the code touches plus those the drives read
+@sig (lowered: Lowered, alpha: AlphaUse) -> set[str]
+@source_file crates/concordia-import-godot/src/shader/translate/module.rs
+@source_line 438
+
+---
+
+@fn vertex_fields
+@purpose The vertex-state fields: those either stage touches plus `VERTEX` for the offset
+@sig (lowered: Lowered, drives: [(str, str)]) -> set[str]
+@source_file crates/concordia-import-godot/src/shader/translate/module.rs
+@source_line 453
+
+---
+
+@fn helpers
+@purpose The helpers the code calls, the state initializers' and the drives'
+@sig (used: Used, vertex: set[str], fragment: set[str], world: bool, out: str) -> None
+@calls [helpers_of, vertex_init, fragment_init, helper_needs, helper_source]
+@source_file crates/concordia-import-godot/src/shader/translate/module.rs
+@source_line 465
+
+---
+
+@fn array_text
+@purpose The reader of array uniform `name`: element `i` (element 0 out of range)
+@sig (name: str, params: Params, out: str) -> None
+@calls [Ty.element, Ty.slang, array_reader, Lower.new, Lower.expr, Ty.zero]
+@source_file crates/concordia-import-godot/src/shader/translate/module.rs
+@source_line 506
+
+---
+
+@fn state_structs
+@purpose `GdVarying`, `GdVertex` and `GdFragment`
+@sig (env: Env, vertex: set[str], fragment: set[str], alpha: AlphaUse, out: str) -> None
+@calls [Ty.slang, Ty.array_suffix, lookup, Ty.vec, Builtin.ty]
+@source_file crates/concordia-import-godot/src/shader/translate/module.rs
+@source_line 554
+
+---
+
+@fn state_init
+@purpose `gd_vertex_in` and `gd_fragment_in`: the state before `vertex()` and `fragment()` run
+@sig (vertex: set[str], fragment: set[str], world: bool, out: str) -> None
+@calls [vertex_init, fragment_init]
+@source_file crates/concordia-import-godot/src/shader/translate/module.rs
+@source_line 580
+
+---
+
+@fn entries
+@purpose `material_pixel` and `material_vertex`
+@sig (shader: Shader, lowered: Lowered, drives: [(str, str)], world: bool, out: str) -> None
+@calls [pixel_needs_vertex, concordia-material-graph/slang.drive_field]
+@source_file crates/concordia-import-godot/src/shader/translate/module.rs
+@source_line 596
+
+---
+
+@fn pixel_needs_vertex
+@purpose Whether the pixel stage must run `vertex()`: it writes varyings or vertex state the fragment reads
+@sig (shader: Shader, lowered: Lowered) -> bool
+@source_file crates/concordia-import-godot/src/shader/translate/module.rs
+@source_line 635
+
+---
+
+@fn slang_name
+@purpose `name` as a Slang identifier that can't collide with Slang or with generated code
+@sig (name: str) -> str
+@source_file crates/concordia-import-godot/src/shader/translate/names.rs
+@source_line 21
+
+---
+
+@fn material_values
+@purpose A uniform's value from the material, as its parameters' values (`None`: not a value this reads)
+@sig (info: UniformInfo, values: [f64]) -> [(str, ParamValue)]?
+@calls [Shape.of, Shape.value]
+@source_file crates/concordia-import-godot/src/shader/translate/params.rs
+@source_line 372
+
+---
+
+@fn range
+@purpose The `hint_range(min, max[, step])` bounds of a float uniform
+@sig (u: Uniform, consts: ConstEnv) -> (f32?, f32?)
+@calls [ConstEnv.eval, Value.flatten]
+@source_file crates/concordia-import-godot/src/shader/translate/params.rs
+@source_line 394
+
+---
+
+@fn scene_hint
+@sig (u: Uniform) -> SceneTex?
+@calls [concordia-import-godot/shader.Uniform.has_hint]
+@source_file crates/concordia-import-godot/src/shader/translate/params.rs
+@source_line 408
+
+---
+
+@fn hint_name
+@sig (scene: SceneTex) -> str
+@source_file crates/concordia-import-godot/src/shader/translate/params.rs
+@source_line 419
+
+---
+
+@fn default_texture
+@purpose The texture a sampler reads before the material sets one (Godot's `hint_default_*`)
+@sig (u: Uniform) -> str
+@calls [concordia-import-godot/shader.Uniform.has_hint]
+@source_file crates/concordia-import-godot/src/shader/translate/params.rs
+@source_line 428
+
+---
+
+@fn filter_notes
+@purpose Filter and anisotropy hints: the engine's samplers are trilinear and repeat
+@sig (u: Uniform, notes: [Note]) -> None
+@calls [Note.new]
+@source_file crates/concordia-import-godot/src/shader/translate/params.rs
+@source_line 439
+
+---
+
+@fn scope_note
+@purpose `instance` and `global` uniforms are material parameters until the engine has their scopes
+@sig (u: Uniform, notes: [Note]) -> None
+@calls [Note.new, Note.planned]
+@source_file crates/concordia-import-godot/src/shader/translate/params.rs
+@source_line 457
+
+---
+
+@fn stand_in::build
+@purpose The stand-in graph driving exactly `drives`, and how it compares with the Slang
+@sig (shader: Shader, env: Env, drives: [str], nearest: Nearest) -> (ShaderGraph, StandIn)
+@calls [concordia-import-godot/shader.Shader.function, Builder.body, Builder.drive]
+@source_file crates/concordia-import-godot/src/shader/translate/stand_in.rs
+@source_line 55
+
+---
+
+@fn constants
+@purpose A stand-in of constants only (when the followed one doesn't check)
+@sig (drives: [str], nearest: Nearest, why: str) -> (ShaderGraph, StandIn)
+@calls [fallback]
+@source_file crates/concordia-import-godot/src/shader/translate/stand_in.rs
+@source_line 93
+
+---
+
+@fn fallback
+@purpose A drive's constant
+@sig (target: str, nearest: Nearest) -> Input
+@source_file crates/concordia-import-godot/src/shader/translate/stand_in.rs
+@source_line 103
+
+---
+
+@fn link
+@sig (node: str, output: str, width: u8) -> Val
+@source_file crates/concordia-import-godot/src/shader/translate/stand_in.rs
+@source_line 519
+
+---
+
+@fn lit
+@sig (l: Literal, width: u8) -> Val
+@source_file crates/concordia-import-godot/src/shader/translate/stand_in.rs
+@source_line 526
+
+---
+
+@fn constant
+@purpose A constant of 1–4 components
+@sig (parts: [f64]) -> Val?
+@calls [lit]
+@source_file crates/concordia-import-godot/src/shader/translate/stand_in.rs
+@source_line 534
+
+---
+
+@fn literal_parts
+@purpose A literal's components
+@sig (v: Val) -> [f32]?
+@source_file crates/concordia-import-godot/src/shader/translate/stand_in.rs
+@source_line 547
+
+---
+
+@fn output_default
+@purpose A fragment output's value before `fragment()` writes it (Godot's default)
+@sig (name: str) -> Val?
+@calls [constant]
+@source_file crates/concordia-import-godot/src/shader/translate/stand_in.rs
+@source_line 558
+
+---
+
+@fn assigned_in
+@purpose Every name a statement assigns (by its base identifier)
+@sig (s: Stmt, out: [str]) -> None
+@calls [assigned_expr]
+@source_file crates/concordia-import-godot/src/shader/translate/stand_in.rs
+@source_line 570
+
+---
+
+@fn assigned_expr
+@sig (e: Expr, out: [str]) -> None
+@source_file crates/concordia-import-godot/src/shader/translate/stand_in.rs
+@source_line 602
+
+---
+
+@fn arithmetic
+@purpose The type of `a op b` for an arithmetic operator
+@sig (a: Ty, b: Ty) -> Ty
+@calls [Ty.vec]
+@source_file crates/concordia-import-godot/src/shader/translate/types.rs
+@source_line 203
+
+---
+
+@fn swizzle
+@purpose The type a swizzle of `base` with `fields` reads (`None`: not a swizzle)
+@sig (base: Ty, fields: str) -> Ty?
+@source_file crates/concordia-import-godot/src/shader/translate/types.rs
+@source_line 215
+
+---
+
+@fn swizzle_xyzw
+@purpose A swizzle spelled with `xyzw` (Slang has no `stpq`; `rgba` is spelled alike for one form)
+@sig (fields: str) -> str
+@source_file crates/concordia-import-godot/src/shader/translate/types.rs
+@source_line 236
+
+---
+
+@fn verify
+@purpose Checks a built translation
+@sig (outcome: Outcome) -> Outcome ! Unsupported
+@calls [check, constants, Nearest.default, Unsupported.new]
+@source_file crates/concordia-import-godot/src/shader/translate/verify.rs
+@source_line 21
+
+---
+
+@fn check
+@purpose Problems with the module or its stand-in, joined
+@sig (shader: SlangShader) -> None ! str
+@calls [concordia-assets.read_slang_module, concordia-assets.Slab.default, concordia-assets.Material.default, concordia-assets.Material.shader_targets, concordia-assets.Material.validate]
+@source_file crates/concordia-import-godot/src/shader/translate/verify.rs
+@source_line 41

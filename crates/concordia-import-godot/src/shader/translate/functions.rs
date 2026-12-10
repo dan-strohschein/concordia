@@ -1,0 +1,283 @@
+//! The shading language's built-in functions in Slang: the same function, a renamed intrinsic, or
+//! a small rewrite where the semantics differ (`mod` floors where `fmod` truncates; `mix` with a
+//! boolean selects; vector comparisons are functions).
+
+use super::types::{Scalar, Ty, arithmetic};
+
+/// How a built-in's result type follows from its arguments.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Ret {
+    /// The arithmetic combination of every argument (`min(vec3, float)` is a `vec3`).
+    Args,
+    /// The first argument's.
+    First,
+    /// `float`.
+    Float,
+    /// `vec3`.
+    Vec3,
+    /// `bool`.
+    Bool,
+    /// The first argument's shape as booleans.
+    BoolLike,
+    /// The first argument's shape as `int`.
+    IntLike,
+    /// The first argument's shape as `uint`.
+    UintLike,
+    /// The first argument's shape as `float`.
+    FloatLike,
+}
+
+/// A built-in that maps to one Slang function: its Slang name and result rule.
+fn direct(name: &str) -> Option<(&'static str, Ret)> {
+    use Ret::*;
+    Some(match name {
+        "radians" => ("radians", First),
+        "degrees" => ("degrees", First),
+        "sin" => ("sin", First),
+        "cos" => ("cos", First),
+        "tan" => ("tan", First),
+        "asin" => ("asin", First),
+        "acos" => ("acos", First),
+        "sinh" => ("sinh", First),
+        "cosh" => ("cosh", First),
+        "tanh" => ("tanh", First),
+        "pow" => ("pow", Args),
+        "exp" => ("exp", First),
+        "log" => ("log", First),
+        "exp2" => ("exp2", First),
+        "log2" => ("log2", First),
+        "sqrt" => ("sqrt", First),
+        "inversesqrt" => ("rsqrt", First),
+        "abs" => ("abs", First),
+        "floor" => ("floor", First),
+        "trunc" => ("trunc", First),
+        "round" | "roundEven" => ("round", First),
+        "ceil" => ("ceil", First),
+        "fract" => ("frac", First),
+        "min" => ("min", Args),
+        "max" => ("max", Args),
+        "clamp" => ("clamp", Args),
+        "step" => ("step", Args),
+        "smoothstep" => ("smoothstep", Args),
+        "isnan" => ("isnan", BoolLike),
+        "isinf" => ("isinf", BoolLike),
+        "floatBitsToInt" => ("asint", IntLike),
+        "floatBitsToUint" => ("asuint", UintLike),
+        "intBitsToFloat" | "uintBitsToFloat" => ("asfloat", FloatLike),
+        "fma" => ("mad", Args),
+        "modf" => ("modf", First),
+        "frexp" => ("frexp", First),
+        "ldexp" => ("ldexp", First),
+        "length" => ("length", Float),
+        "distance" => ("distance", Float),
+        "dot" => ("dot", Float),
+        "cross" => ("cross", Vec3),
+        "normalize" => ("normalize", First),
+        "reflect" => ("reflect", First),
+        "refract" => ("refract", First),
+        "faceforward" => ("faceforward", First),
+        "transpose" => ("transpose", First),
+        "determinant" => ("determinant", Float),
+        "any" => ("any", Bool),
+        "all" => ("all", Bool),
+        "dFdx" => ("ddx", First),
+        "dFdy" => ("ddy", First),
+        "dFdxCoarse" => ("ddx_coarse", First),
+        "dFdyCoarse" => ("ddy_coarse", First),
+        "dFdxFine" => ("ddx_fine", First),
+        "dFdyFine" => ("ddy_fine", First),
+        "fwidth" | "fwidthCoarse" | "fwidthFine" => ("fwidth", First),
+        "bitCount" => ("countbits", IntLike),
+        "bitfieldReverse" => ("reversebits", First),
+        _ => return None,
+    })
+}
+
+/// Built-ins that take screen-space derivatives (pixel stage only).
+pub fn is_derivative(name: &str) -> bool {
+    name.starts_with("dFd") || name.starts_with("fwidth")
+}
+
+/// A built-in call over lowered `args` (`(code, type)`), as Slang; `None` when it isn't one.
+pub fn call(name: &str, args: &[(String, Ty)]) -> Option<(String, Ty)> {
+    let first = args.first().map(|a| a.1.clone()).unwrap_or(Ty::Unknown);
+    let list = || {
+        args.iter()
+            .map(|a| a.0.as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    if let Some(found) = rewritten(name, args, &first) {
+        return Some(found);
+    }
+    let (slang, ret) = direct(name)?;
+    let ty = match ret {
+        Ret::Args => args
+            .iter()
+            .fold(Ty::Unknown, |acc, a| arithmetic(&acc, &a.1)),
+        Ret::First => first.clone(),
+        Ret::Float => Ty::FLOAT,
+        Ret::Vec3 => Ty::vec(3),
+        Ret::Bool => Ty::BOOL,
+        Ret::BoolLike => first.with_scalar(Scalar::Bool),
+        Ret::IntLike => first.with_scalar(Scalar::Int),
+        Ret::UintLike => first.with_scalar(Scalar::Uint),
+        Ret::FloatLike => first.with_scalar(Scalar::Float),
+    };
+    Some((format!("{slang}({})", list()), ty))
+}
+
+/// Built-ins whose Slang form isn't a plain call.
+fn rewritten(name: &str, args: &[(String, Ty)], first: &Ty) -> Option<(String, Ty)> {
+    let a = |i: usize| args.get(i).map_or("0.0", |a| a.0.as_str());
+    let compare = |op: &str| {
+        Some((
+            format!("({} {op} {})", a(0), a(1)),
+            first.with_scalar(Scalar::Bool),
+        ))
+    };
+    match (name, args.len()) {
+        ("mod", 2) => {
+            let ty = arithmetic(&args[0].1, &args[1].1);
+            Some((format!("gd_mod({}, {})", a(0), a(1)), ty))
+        }
+        ("atan", 2) => Some((format!("atan2({}, {})", a(0), a(1)), first.clone())),
+        ("atan", 1) => Some((format!("atan({})", a(0)), first.clone())),
+        ("mix", 3) if args[2].1.scalar() == Some(Scalar::Bool) => {
+            let ty = arithmetic(&args[0].1, &args[1].1);
+            Some((format!("select({}, {}, {})", a(2), a(1), a(0)), ty))
+        }
+        ("mix", 3) => {
+            let ty = args
+                .iter()
+                .fold(Ty::Unknown, |acc, x| arithmetic(&acc, &x.1));
+            Some((format!("lerp({}, {}, {})", a(0), a(1), a(2)), ty))
+        }
+        ("sign", 1) => Some((
+            format!("(({})sign({}))", first.slang(), a(0)),
+            first.clone(),
+        )),
+        ("lessThan", 2) => compare("<"),
+        ("lessThanEqual", 2) => compare("<="),
+        ("greaterThan", 2) => compare(">"),
+        ("greaterThanEqual", 2) => compare(">="),
+        ("equal", 2) => compare("=="),
+        ("notEqual", 2) => compare("!="),
+        ("not", 1) => Some((format!("(!{})", a(0)), first.clone())),
+        ("matrixCompMult", 2) => Some((format!("({} * {})", a(0), a(1)), first.clone())),
+        ("inverse", 1) => match first {
+            Ty::Matrix(n) => Some((format!("gd_inverse{n}({})", a(0)), first.clone())),
+            _ => None,
+        },
+        ("asinh", 1) => Some((format!("gd_asinh({})", a(0)), first.clone())),
+        ("acosh", 1) => Some((format!("gd_acosh({})", a(0)), first.clone())),
+        ("atanh", 1) => Some((format!("gd_atanh({})", a(0)), first.clone())),
+        _ => None,
+    }
+}
+
+/// The helpers a call's Slang names (emitted once each).
+pub fn helpers_of(code: &str) -> impl Iterator<Item = &'static str> + '_ {
+    HELPERS
+        .iter()
+        .filter(move |(name, _)| code.contains(&format!("{name}(")))
+        .map(|(name, _)| *name)
+}
+
+/// The helpers' Slang source, by name.
+pub fn helper_source(name: &str) -> Option<&'static str> {
+    HELPERS.iter().find(|(n, _)| *n == name).map(|(_, s)| *s)
+}
+
+/// Helpers the translation may call, in dependency order.
+const HELPERS: &[(&str, &str)] = &[
+    (
+        "gd_mod",
+        "// Godot's mod: x - y * floor(x / y).\n\
+         float gd_mod(float x, float y) { return x - y * floor(x / y); }\n\
+         float2 gd_mod(float2 x, float2 y) { return x - y * floor(x / y); }\n\
+         float3 gd_mod(float3 x, float3 y) { return x - y * floor(x / y); }\n\
+         float4 gd_mod(float4 x, float4 y) { return x - y * floor(x / y); }\n\
+         float2 gd_mod(float2 x, float y) { return x - y * floor(x / y); }\n\
+         float3 gd_mod(float3 x, float y) { return x - y * floor(x / y); }\n\
+         float4 gd_mod(float4 x, float y) { return x - y * floor(x / y); }\n",
+    ),
+    (
+        "gd_diag2",
+        "float2x2 gd_diag2(float s) { return float2x2(s, 0.0, 0.0, s); }\n",
+    ),
+    (
+        "gd_diag3",
+        "float3x3 gd_diag3(float s) { return float3x3(s, 0.0, 0.0, 0.0, s, 0.0, 0.0, 0.0, s); }\n",
+    ),
+    (
+        "gd_diag4",
+        "float4x4 gd_diag4(float s) { return float4x4(s, 0.0, 0.0, 0.0, 0.0, s, 0.0, 0.0, 0.0, 0.0, s, 0.0, 0.0, 0.0, 0.0, s); }\n",
+    ),
+    (
+        "gd_translation",
+        "// A translation by t (matrices are stored a Godot column per row).\n\
+         float4x4 gd_translation(float3 t) { return float4x4(float4(1.0, 0.0, 0.0, 0.0), float4(0.0, 1.0, 0.0, 0.0), float4(0.0, 0.0, 1.0, 0.0), float4(t, 1.0)); }\n",
+    ),
+    (
+        "gd_model",
+        "// MODEL_MATRIX: the node's translation (rotation and scale aren't in the context).\n\
+         float4x4 gd_model<D : IShaderData>(ShaderCx<D> gd_cx) { return gd_translation(gd_cx.i.world - gd_cx.i.object); }\n",
+    ),
+    (
+        "gd_view",
+        "// VIEW_MATRIX: world to the camera-centred world frame.\n\
+         float4x4 gd_view<D : IShaderData>(ShaderCx<D> gd_cx) { return gd_translation(-gd_cx.i.camera); }\n",
+    ),
+    (
+        "gd_inv_view",
+        "// INV_VIEW_MATRIX: the camera-centred world frame to world.\n\
+         float4x4 gd_inv_view<D : IShaderData>(ShaderCx<D> gd_cx) { return gd_translation(gd_cx.i.camera); }\n",
+    ),
+    (
+        "gd_tangent",
+        "// A unit vector perpendicular to n (the tangent frame isn't in the context).\n\
+         float3 gd_tangent(float3 n) { float3 a = abs(n.y) < 0.99 ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0); return normalize(cross(a, n)); }\n",
+    ),
+    (
+        "gd_inverse2",
+        "float2x2 gd_inverse2(float2x2 m) { float d = determinant(m); d = d == 0.0 ? 0.0 : 1.0 / d; return float2x2(m[1][1], -m[0][1], -m[1][0], m[0][0]) * d; }\n",
+    ),
+    (
+        "gd_inverse3",
+        "float3x3 gd_inverse3(float3x3 m) { float3 a = m[0], b = m[1], c = m[2]; float3 r0 = cross(b, c), r1 = cross(c, a), r2 = cross(a, b); float d = dot(a, r0); d = d == 0.0 ? 0.0 : 1.0 / d; return transpose(float3x3(r0, r1, r2)) * d; }\n",
+    ),
+    (
+        "gd_inverse4",
+        "float4x4 gd_inverse4(float4x4 m) {\n\
+         \x20   float4 a = m[0], b = m[1], c = m[2], e = m[3];\n\
+         \x20   float3 s0 = cross(a.xyz, b.xyz), s1 = cross(c.xyz, e.xyz);\n\
+         \x20   float3 u = a.xyz * b.w - b.xyz * a.w, v = c.xyz * e.w - e.xyz * c.w;\n\
+         \x20   float d = dot(s0, v) + dot(s1, u); d = d == 0.0 ? 0.0 : 1.0 / d;\n\
+         \x20   s0 *= d; s1 *= d; u *= d; v *= d;\n\
+         \x20   float3 r0 = cross(b.xyz, v) + s1 * b.w, r1 = cross(v, a.xyz) - s1 * a.w;\n\
+         \x20   float3 r2 = cross(e.xyz, u) + s0 * e.w, r3 = cross(u, c.xyz) - s0 * c.w;\n\
+         \x20   return transpose(float4x4(float4(r0, -dot(b.xyz, s1)), float4(r1, dot(a.xyz, s1)), float4(r2, -dot(e.xyz, s0)), float4(r3, dot(c.xyz, s0))));\n\
+         }\n",
+    ),
+    (
+        "gd_asinh",
+        "float gd_asinh(float x) { return log(x + sqrt(x * x + 1.0)); }\n",
+    ),
+    (
+        "gd_acosh",
+        "float gd_acosh(float x) { return log(x + sqrt(x * x - 1.0)); }\n",
+    ),
+    (
+        "gd_atanh",
+        "float gd_atanh(float x) { return 0.5 * log((1.0 + x) / (1.0 - x)); }\n",
+    ),
+];
+
+/// Helpers another helper calls.
+pub fn helper_needs(name: &str) -> &'static [&'static str] {
+    match name {
+        "gd_model" | "gd_view" | "gd_inv_view" => &["gd_translation"],
+        _ => &[],
+    }
+}

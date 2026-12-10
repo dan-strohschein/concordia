@@ -31,7 +31,7 @@ pub use license::{
 };
 pub use load::{Loaded, from_json, from_ron, to_json, to_ron};
 pub use lower::{
-    Coverage, CoverageOutcome, ImportPlan, LowerOptions, PlanSummary, PlannedFile,
+    BASE_SLAB, Coverage, CoverageOutcome, ImportPlan, LowerOptions, PlanSummary, PlannedFile,
     ScriptAttachment, UNITLESS_LUMENS, UNITLESS_LUX, lower, ui_root,
 };
 pub use model::*;

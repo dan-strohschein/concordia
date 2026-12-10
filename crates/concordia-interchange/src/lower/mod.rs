@@ -37,6 +37,7 @@ use crate::report::{ImportReport, SourceRef};
 
 pub(crate) use document::source_label;
 pub use light::{UNITLESS_LUMENS, UNITLESS_LUX};
+pub use material::BASE_SLAB;
 pub use ui::ui_root;
 
 /// Where and how to lower.

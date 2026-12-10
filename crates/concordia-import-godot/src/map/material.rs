@@ -13,9 +13,11 @@ use concordia_interchange::{
 use super::instance_uniform::{COLOURISH, InstanceUniform, instance_uniforms, linear};
 use super::render_mode;
 use super::scene::entry;
+use super::shader_material::{self, ShaderSource};
 use super::value::{file_asset, file_id, number};
 use super::view::{MapContext, Resolved, ResourceView};
 use crate::res_path::ResPath;
+use crate::shader::translate::{AlphaUse, Nearest, Outcome, Translation};
 use crate::text::GodotVariant;
 
 /// Image files a texture may name.
@@ -32,6 +34,8 @@ pub(crate) struct Materials {
     pub assets: Vec<IxAsset>,
     /// Report entries.
     pub entries: Vec<ReportEntry>,
+    /// Shaders translated so far, by id (each translated and reported once).
+    shaders: BTreeMap<String, Translation>,
 }
 
 impl Materials {
@@ -62,46 +66,103 @@ impl Materials {
             fallback: None,
             source_shader: view.type_name.to_owned(),
             from_model: None,
+            slang: None,
         }
     }
 
     fn shader(&mut self, view: &ResourceView<'_>, ctx: &MapContext<'_>) -> IxMaterial {
-        let shader = match view.resource("shader", ctx) {
+        let resolved = view.resource("shader", ctx);
+        let shader = match &resolved {
             Some(Resolved::External { path, .. }) => path.to_string(),
             Some(Resolved::Internal { file, resource }) => format!("{file}::{}", resource.id),
             None => "no shader".to_owned(),
         };
-        let code = view
-            .resource("shader", ctx)
-            .and_then(|r| shader_code(&r, ctx));
+        let source = resolved.as_ref().and_then(|r| ShaderSource::of(r, ctx));
         let mut m = Reader::new(self, view, ctx);
-        let (mut nearest, guessed, unguessed) = m.nearest();
-        m.shader_render_modes(code.as_deref(), &mut nearest);
-        let reason = format!(
-            "custom shader {shader}: the stand-in is guessed from its uniforms ({}); not guessed: \
-             {}",
-            list(&guessed),
-            list(&unguessed)
-        );
-        let instance_parameters = code
-            .as_deref()
-            .map(instance_uniforms)
-            .unwrap_or_default()
-            .iter()
-            .map(InstanceUniform::parameter)
-            .collect();
-        IxMaterial {
-            id: view.id(),
+        let (nearest, guessed, unguessed) = m.nearest();
+        let translation = source
+            .as_ref()
+            .map(|s| m.out.translation(s, ctx, &nearest_of(&nearest)));
+        let modes = translation
+            .as_ref()
+            .map(|t| t.render_modes.clone())
+            .unwrap_or_default();
+        let id = view.id();
+        let source_shader = format!("ShaderMaterial:{shader}");
+        let material = |model, fallback, slang| IxMaterial {
+            id: id.clone(),
             name: name(view),
-            model: None,
-            fallback: Some(IxFallback {
-                reason,
-                nearest,
-                instance_parameters,
-            }),
-            source_shader: format!("ShaderMaterial:{shader}"),
+            model,
+            fallback,
+            source_shader: source_shader.clone(),
             from_model: None,
+            slang,
+        };
+        match (translation.map(|t| t.outcome), &source) {
+            (Some(Outcome::Slang(s)), Some(source)) => {
+                let mut pbr = shader_material::slab(s.alpha);
+                m.shader_render_modes(&modes, &mut pbr);
+                shader_material::settle_alpha(s.alpha, &mut pbr);
+                let out = &mut *m.out;
+                let slang =
+                    shader_material::slang_of(source, &s, view, ctx, &mut |r| out.texture(r).ok());
+                material(Some(pbr), None, Some(slang))
+            }
+            (Some(Outcome::Plain), _) => {
+                let mut pbr = shader_material::slab(AlphaUse::Opaque);
+                m.shader_render_modes(&modes, &mut pbr);
+                material(Some(pbr), None, None)
+            }
+            (outcome, _) => {
+                let mut nearest = nearest;
+                let modes = match source.as_ref() {
+                    Some(s) if modes.is_empty() => crate::shader::render_modes(&s.code),
+                    _ => modes,
+                };
+                m.shader_render_modes(&modes, &mut nearest);
+                let why = match outcome {
+                    Some(Outcome::Untranslated(u)) => {
+                        format!(" (not translated: line {}: {})", u.at.line, u.message)
+                    }
+                    _ => shader_material::unread_reason(resolved.as_ref(), ctx),
+                };
+                let reason = format!(
+                    "custom shader {shader}{why}: the stand-in is guessed from its uniforms ({}); \
+                     not guessed: {}",
+                    list(&guessed),
+                    list(&unguessed)
+                );
+                let instance_parameters = source
+                    .as_ref()
+                    .map(|s| instance_uniforms(&s.code))
+                    .unwrap_or_default()
+                    .iter()
+                    .map(InstanceUniform::parameter)
+                    .collect();
+                let fallback = IxFallback {
+                    reason,
+                    nearest,
+                    instance_parameters,
+                };
+                material(None, Some(fallback), None)
+            }
         }
+    }
+
+    /// The translation of `source`, translated (and its notes reported) the first time.
+    fn translation(
+        &mut self,
+        source: &ShaderSource,
+        ctx: &MapContext<'_>,
+        nearest: &Nearest,
+    ) -> Translation {
+        if let Some(t) = self.shaders.get(&source.id) {
+            return t.clone();
+        }
+        let t = shader_material::translate_shader(source, ctx, nearest);
+        self.entries.extend(shader_material::report(source, &t));
+        self.shaders.insert(source.id.clone(), t.clone());
+        t
     }
 
     /// The texture `r` names, as an image asset and texture; `None` (reported) otherwise.
@@ -145,22 +206,18 @@ pub(crate) fn material_instance_uniforms(id: &str, ctx: &MapContext<'_>) -> Vec<
         return Vec::new();
     };
     view.resource("shader", ctx)
-        .and_then(|r| shader_code(&r, ctx))
-        .map(|code| instance_uniforms(&code))
+        .and_then(|r| ShaderSource::of(&r, ctx))
+        .map(|s| instance_uniforms(&s.code))
         .unwrap_or_default()
 }
 
-/// A shader's code: a `Shader` resource's `code`, or a `.gdshader` file's text.
-fn shader_code(shader: &Resolved<'_>, ctx: &MapContext<'_>) -> Option<String> {
-    if let Some(view) = ctx.load(shader) {
-        return match view.get("code") {
-            Some(GodotVariant::String(code)) => Some(code.clone()),
-            _ => None,
-        };
-    }
-    match shader {
-        Resolved::External { path, .. } => std::fs::read_to_string(path.to_fs(ctx.root)).ok(),
-        Resolved::Internal { .. } => None,
+/// The stand-in constants of the uniforms' guess.
+fn nearest_of(pbr: &IxPbr) -> Nearest {
+    Nearest {
+        base_color: pbr.base_color,
+        metallic: pbr.metallic,
+        roughness: pbr.roughness,
+        emissive: pbr.emissive,
     }
 }
 
@@ -511,24 +568,32 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
         }
     }
 
-    /// Applies one render mode, reporting a blend the engine lacks against `property`.
+    /// Applies one render mode, reporting a blend the engine lacks, or a mode it doesn't keep,
+    /// against `property`.
     fn render_mode(&mut self, property: &str, mode: &str, pbr: &mut IxPbr) {
-        if render_mode::apply(mode, pbr) == render_mode::Applied::Unsupported {
-            self.report(
+        match render_mode::apply(mode, pbr) {
+            render_mode::Applied::Unsupported => self.report(
                 Severity::Approximated,
                 property,
                 "blend_mode",
                 format!(
                     "{mode} has no engine blend mode; the surface blends as its transparency says"
                 ),
-            );
+            ),
+            render_mode::Applied::Other if !render_mode::is_translated(mode) => self.report(
+                render_mode::other_severity(mode),
+                property,
+                "render_mode",
+                format!("render_mode {mode} isn't kept"),
+            ),
+            _ => {}
         }
     }
 
-    /// A shader's render modes that set the stand-in's blend, cull, depth and shading.
-    fn shader_render_modes(&mut self, code: Option<&str>, pbr: &mut IxPbr) {
-        for mode in code.map(render_mode::render_modes).unwrap_or_default() {
-            self.render_mode("shader", &mode, pbr);
+    /// A shader's render modes that set the surface's blend, cull, depth and shading.
+    fn shader_render_modes(&mut self, modes: &[String], pbr: &mut IxPbr) {
+        for mode in modes {
+            self.render_mode("shader", mode, pbr);
         }
     }
 

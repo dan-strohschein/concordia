@@ -19,6 +19,7 @@ pub mod registry;
 mod render_mode;
 mod scene;
 mod settings;
+mod shader_material;
 pub mod table;
 pub mod value;
 pub mod view;

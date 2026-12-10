@@ -704,7 +704,7 @@
   asset: IxId — The image asset
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 13
+@source_line 16
 
 ---
 
@@ -718,9 +718,52 @@
   fallback: IxFallback? — What to use when the source can't be expressed (custom shaders)
   source_shader: str — The source shader's name, e.g. "StandardMaterial3D" or "ShaderMaterial:toon.gdshader".
   from_model: IxMeshRef? — A material a model asset carries (its importer's `material/<name>` sub-asset), used instead of `model` and...
+  slang: IxSlang? — Slang code translated from the source's shader, run on `model`'s slab (its drives name it `base`) with its stand-in...
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 23
+@source_line 26
+
+---
+
+@type IxSlang
+@kind struct
+@purpose A material's Slang code, translated from its source shader (since 1.15).
+@fields
+  shader: IxId — The shader's source-stable id: materials sharing a shader share one `.slang` file
+  name: str — The `.slang` file's name stem
+  code: str — The `.slang` file's text (its header declares the parameters and drives)
+  graph: ShaderGraph — The CPU stand-in graph (drives exactly what the header declares)
+  stand_in: StandIn — How the stand-in compares with the Slang
+  parameters: dict[str, ParamValue] — This material's values for the shader's parameters (textures are in `textures`)
+  textures: dict[str, IxParamTexture] — This material's textures for the shader's texture parameters
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/material.rs
+@source_line 53
+
+---
+
+@type IxParamTexture
+@kind struct
+@purpose A texture a Slang parameter names, and how its image decodes
+@fields
+  texture: IxTextureRef — The texture
+  usage: IxTextureUsage — How the shader reads it
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/material.rs
+@source_line 75
+
+---
+
+@type IxTextureUsage
+@kind enum
+@purpose How a shader reads a texture, which decides how its image decodes
+@variants
+  | Color — Colour (sRGB)
+  | Data — Data (linear)
+  | Normal — A normal map (linear, renormalized mips)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/material.rs
+@source_line 84
 
 ---
 
@@ -752,7 +795,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 46
+@source_line 96
 
 ---
 
@@ -760,7 +803,7 @@
 @sig () -> IxPbr
 @trait_impl Default
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 139
+@source_line 189
 
 ---
 
@@ -773,7 +816,7 @@
   sharpness: f32 — Blend sharpness between the axes (higher is sharper)
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 113
+@source_line 163
 
 ---
 
@@ -785,7 +828,7 @@
   roughness: f32 — Coat roughness 0..1.
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 169
+@source_line 219
 
 ---
 
@@ -800,7 +843,7 @@
   | Premultiplied — Premultiplied-alpha over (since 1.10).
 @implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 178
+@source_line 228
 
 ---
 
@@ -814,7 +857,7 @@
   channels: ChannelMap — Swizzle and invert, e.g. a DirectX normal map's green
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 198
+@source_line 248
 
 ---
 
@@ -828,7 +871,7 @@
 @methods default
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 215
+@source_line 265
 
 ---
 
@@ -836,7 +879,7 @@
 @sig () -> IxUvTransform
 @trait_impl Default
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 234
+@source_line 284
 
 ---
 
@@ -849,7 +892,7 @@
   instance_parameters: [IxInstanceParameter] — The source shader's per-instance parameters (Godot's `instance uniform`; since 1.14).
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 242
+@source_line 292
 
 ---
 
@@ -1982,28 +2025,28 @@
 @fn material::one
 @sig () -> f32
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 122
+@source_line 172
 
 ---
 
 @fn material::yes
 @sig () -> bool
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 126
+@source_line 176
 
 ---
 
 @fn material::is_yes
 @sig (value: bool) -> bool
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 130
+@source_line 180
 
 ---
 
 @fn is_auto
 @sig (value: DepthWrite) -> bool
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 134
+@source_line 184
 
 ---
 

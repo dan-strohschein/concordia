@@ -1,0 +1,711 @@
+//! The Slang material module of a spatial shader: the header block, the shader's constants,
+//! structs and functions, `vertex()` and `fragment()` over Godot's built-in state, and the
+//! `material_pixel` / `material_vertex` entry points that turn that state into drives.
+//!
+//! `vertex()` runs in both stages: per vertex for the World Position Offset (Godot's model-space
+//! `VERTEX` change, applied in world space as is: the node's rotation and scale aren't in the
+//! context), and per pixel for the varyings and the UVs and colour it writes (exact where they
+//! are affine in the vertex attributes, smoother otherwise).
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write;
+
+use concordia_material_graph::{SlangHeader, WORLD_POSITION_OFFSET};
+
+use super::builtins::{self, Stage};
+use super::consts::ConstEnv;
+use super::functions;
+use super::lower::{Env, Lower, Sig, Used, array_reader};
+use super::names::slang_name;
+use super::notes::{Note, NoteKind, Unsupported};
+use super::params::{Params, UniformKind};
+use super::stand_in::{self, Nearest};
+use super::types::Ty;
+use super::{AlphaUse, Outcome, SlangShader};
+use crate::shader::ast::{Function, Shader, StructDef, VarDecl};
+
+/// The slab the drives write (interchange lowers a material's PBR inputs to it).
+pub const SLAB: &str = concordia_interchange::BASE_SLAB;
+
+/// A drive and the fragment output it comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DriveOf {
+    /// The slab field.
+    pub field: &'static str,
+    /// The Godot output it reads.
+    pub output: &'static str,
+}
+
+/// The fragment outputs that drive the slab, in header order.
+pub const DRIVES: [DriveOf; 7] = [
+    DriveOf {
+        field: "base_color",
+        output: "ALBEDO",
+    },
+    DriveOf {
+        field: "metallic",
+        output: "METALLIC",
+    },
+    DriveOf {
+        field: "roughness",
+        output: "ROUGHNESS",
+    },
+    DriveOf {
+        field: "specular",
+        output: "SPECULAR",
+    },
+    DriveOf {
+        field: "occlusion",
+        output: "AO",
+    },
+    DriveOf {
+        field: "normal",
+        output: "NORMAL_MAP",
+    },
+    DriveOf {
+        field: "emissive",
+        output: "EMISSION",
+    },
+];
+
+/// Every lowered function and what they use.
+struct Lowered {
+    text: String,
+    vertex: Option<(String, Used)>,
+    fragment: Option<(String, Used)>,
+    functions: BTreeMap<String, Used>,
+    all: Used,
+}
+
+/// Builds the module (before verification).
+pub fn build(
+    shader: &Shader,
+    nearest: &Nearest,
+    notes: &mut Vec<Note>,
+) -> Result<Outcome, Unsupported> {
+    let env = environment(shader, notes)?;
+    let lowered = lower_all(shader, &env, notes)?;
+    let world = shader
+        .render_modes
+        .iter()
+        .any(|(m, _)| m == "world_vertex_coords");
+    let wpo = offset(shader, &lowered, notes);
+    let alpha = alpha_use(&lowered);
+    let drives = drives(&lowered, wpo, alpha);
+    if drives.is_empty() {
+        return Ok(Outcome::Plain);
+    }
+    let header = SlangHeader {
+        parameters: env.params.header.clone(),
+        drives: drives.iter().map(|(d, _)| d.clone()).collect(),
+        per_frame: lowered.all.time,
+        max_world_position_offset: None,
+    };
+    let code = module_text(shader, &env, &lowered, &header, &drives, world, alpha)?;
+    let (graph, stand_in) = stand_in::build(shader, &env, &header.drives, nearest);
+    Ok(Outcome::Slang(Box::new(SlangShader {
+        code,
+        header,
+        params: env.params,
+        alpha,
+        stand_in,
+        graph,
+    })))
+}
+
+/// The environment every function is lowered in: uniforms, constants, structs, signatures and
+/// varyings.
+fn environment(shader: &Shader, notes: &mut Vec<Note>) -> Result<Env, Unsupported> {
+    let values = ConstEnv::new(&shader.consts);
+    let params = Params::build(&shader.uniforms, &values, notes)?;
+    let mut env = Env {
+        params,
+        values,
+        ..Env::default()
+    };
+    for c in &shader.consts {
+        let ty = decl_type(c, &env.values)?;
+        env.consts.insert(c.name.clone(), (slang_name(&c.name), ty));
+    }
+    for s in &shader.structs {
+        let fields = s
+            .fields
+            .iter()
+            .map(|(ty, name)| {
+                let len = ty
+                    .array
+                    .as_ref()
+                    .and_then(|n| n.as_ref())
+                    .and_then(|n| env.values.length(n));
+                (name.clone(), slang_name(name), Ty::of(ty, len))
+            })
+            .collect();
+        env.structs.insert(s.name.clone(), fields);
+    }
+    for f in shader.functions.iter().filter(|f| !is_stage(&f.name)) {
+        let sig = Sig {
+            slang: slang_name(&f.name),
+            params: f.params.iter().map(|p| Ty::of(&p.ty, None)).collect(),
+            ret: Ty::of(&f.ret, None),
+        };
+        env.functions.entry(f.name.clone()).or_default().push(sig);
+    }
+    for v in &shader.varyings {
+        let len =
+            v.ty.array
+                .as_ref()
+                .and_then(|n| n.as_ref())
+                .and_then(|n| env.values.length(n));
+        env.varyings
+            .insert(v.name.clone(), (slang_name(&v.name), Ty::of(&v.ty, len)));
+    }
+    Ok(env)
+}
+
+fn is_stage(name: &str) -> bool {
+    matches!(
+        name,
+        "vertex" | "fragment" | "light" | "start" | "process" | "sky" | "fog"
+    )
+}
+
+fn decl_type(d: &VarDecl, values: &ConstEnv) -> Result<Ty, Unsupported> {
+    let len = match &d.ty.array {
+        None => None,
+        Some(Some(n)) => Some(values.length(n).ok_or_else(|| {
+            Unsupported::new(
+                d.at,
+                "array",
+                format!("`{}`: an array size that isn't constant", d.name),
+            )
+        })?),
+        Some(None) => match d.init.as_ref().map(|e| &e.kind) {
+            Some(
+                crate::shader::ast::ExprKind::List(i)
+                | crate::shader::ast::ExprKind::ArrayCtor(_, i),
+            ) => Some(i.len()),
+            _ => None,
+        },
+    };
+    Ok(Ty::of(&d.ty, len))
+}
+
+/// Lowers constants, structs, the shader's functions and its stages.
+fn lower_all(shader: &Shader, env: &Env, notes: &mut Vec<Note>) -> Result<Lowered, Unsupported> {
+    let mut text = String::new();
+    let mut all = Used::default();
+    for c in &shader.consts {
+        let mut l = Lower::new(env, Stage::Function, Ty::Void);
+        let line = l.decl(c)?;
+        let _ = writeln!(text, "static {line};");
+        merge(&mut all, &l.used);
+        notes.append(&mut l.notes);
+    }
+    for s in &shader.structs {
+        struct_text(s, env, &mut text);
+    }
+    let mut functions = BTreeMap::new();
+    for f in shader.functions.iter().filter(|f| !is_stage(&f.name)) {
+        let (body, used) = function(f, env, Stage::Function, notes)?;
+        text.push_str(&body);
+        merge(&mut all, &used);
+        functions.insert(f.name.clone(), used);
+    }
+    let mut stage = |name: &str, stage: Stage| -> Result<Option<(String, Used)>, Unsupported> {
+        let Some(f) = shader.function(name) else {
+            return Ok(None);
+        };
+        let (body, used) = function(f, env, stage, notes)?;
+        merge(&mut all, &used);
+        Ok(Some((body, used)))
+    };
+    let vertex = stage("vertex", Stage::Vertex)?;
+    let fragment = stage("fragment", Stage::Fragment)?;
+    Ok(Lowered {
+        text,
+        vertex,
+        fragment,
+        functions,
+        all,
+    })
+}
+
+fn merge(all: &mut Used, used: &Used) {
+    all.helpers.extend(used.helpers.iter().copied());
+    all.arrays.extend(used.arrays.iter().cloned());
+    all.time |= used.time;
+}
+
+fn struct_text(s: &StructDef, env: &Env, out: &mut String) {
+    let _ = writeln!(out, "struct {}\n{{", slang_name(&s.name));
+    for (_, slang, ty) in env.structs.get(&s.name).into_iter().flatten() {
+        let _ = writeln!(out, "    {} {slang}{};", ty.slang(), ty.array_suffix());
+    }
+    out.push_str("};\n\n");
+}
+
+/// One function: its Slang text and what it used. Stage functions become `gd_vertex` and
+/// `gd_fragment` over the built-in state.
+fn function(
+    f: &Function,
+    env: &Env,
+    stage: Stage,
+    notes: &mut Vec<Note>,
+) -> Result<(String, Used), Unsupported> {
+    let ret = Ty::of(&f.ret, None);
+    let mut l = Lower::new(env, stage, ret.clone());
+    let mut params = vec![
+        "ShaderCx<D> gd_cx".to_owned(),
+        "MaterialParams gd_p".to_owned(),
+    ];
+    match stage {
+        Stage::Vertex => {
+            params.extend(["inout GdVertex gd_v".into(), "inout GdVarying gd_vy".into()])
+        }
+        Stage::Fragment => params.extend([
+            "GdVertex gd_v".into(),
+            "inout GdVarying gd_vy".into(),
+            "inout GdFragment gd_f".into(),
+        ]),
+        Stage::Function => {
+            // Godot lets functions read and write varyings; they get the caller's.
+            params.push("inout GdVarying gd_vy".into());
+            for p in &f.params {
+                let ty = Ty::of(&p.ty, None);
+                let name = l.declare(&p.name, ty.clone());
+                let dir = match p.dir {
+                    crate::shader::ast::ParamDir::In => "",
+                    crate::shader::ast::ParamDir::Out => "out ",
+                    crate::shader::ast::ParamDir::InOut => "inout ",
+                };
+                params.push(format!("{dir}{} {name}{}", ty.slang(), ty.array_suffix()));
+            }
+        }
+    }
+    let name = match stage {
+        Stage::Vertex => "gd_vertex".to_owned(),
+        Stage::Fragment => "gd_fragment".to_owned(),
+        Stage::Function => slang_name(&f.name),
+    };
+    let mut body = String::new();
+    l.block(&f.body, 1, &mut body)?;
+    let mut out = String::new();
+    let _ = writeln!(
+        out,
+        "{} {name}<D : IShaderData>({})\n{{\n{body}}}\n",
+        ret.slang(),
+        params.join(", ")
+    );
+    notes.append(&mut l.notes);
+    Ok((out, l.used))
+}
+
+/// Whether the vertex offset can run: `vertex()` writes `VERTEX`, per vertex.
+fn offset(shader: &Shader, lowered: &Lowered, notes: &mut Vec<Note>) -> bool {
+    let Some((_, used)) = &lowered.vertex else {
+        return false;
+    };
+    if !used.written.contains("VERTEX") {
+        return false;
+    }
+    let at = shader.function("vertex").map(|f| f.at).unwrap_or_default();
+    if shader
+        .render_modes
+        .iter()
+        .any(|(m, _)| m == "skip_vertex_transform")
+    {
+        notes.push(Note::new(
+            at,
+            NoteKind::NeedsAgent,
+            "skip_vertex_transform",
+            "vertex() places vertices in view space itself (skip_vertex_transform); the mesh is \
+             placed as usual",
+        ));
+        return false;
+    }
+    match pixel_only(used, &lowered.functions) {
+        Some((where_, why)) => {
+            notes.push(Note::new(
+                where_,
+                NoteKind::NeedsAgent,
+                "vertex_texture",
+                format!(
+                    "vertex() {why}, which the vertex stage can't; its VERTEX change isn't \
+                     applied (bake it into the mesh, or compute it without the texture)"
+                ),
+            ));
+            false
+        }
+        None => {
+            notes.push(Note::new(
+                at,
+                NoteKind::Approximated,
+                "VERTEX",
+                "vertex() moves vertices: the model-space change is applied in world space (the \
+                 node's rotation and scale don't turn or scale it) and bounded by the material's \
+                 max_world_position_offset",
+            ));
+            true
+        }
+    }
+}
+
+/// The first pixel-only use in `used` or any function it calls.
+fn pixel_only(
+    used: &Used,
+    functions: &BTreeMap<String, Used>,
+) -> Option<(crate::shader::error::At, &'static str)> {
+    let mut seen = BTreeSet::new();
+    let mut stack: Vec<&Used> = vec![used];
+    while let Some(u) = stack.pop() {
+        if let Some(found) = u.pixel_only {
+            return Some(found);
+        }
+        for call in &u.calls {
+            if seen.insert(call.clone())
+                && let Some(next) = functions.get(call)
+            {
+                stack.push(next);
+            }
+        }
+    }
+    None
+}
+
+fn alpha_use(lowered: &Lowered) -> AlphaUse {
+    let Some((_, used)) = &lowered.fragment else {
+        return AlphaUse::Opaque;
+    };
+    let scissor = used.written.contains("ALPHA_SCISSOR_THRESHOLD")
+        || used.written.contains("ALPHA_HASH_SCALE");
+    match (used.discard || scissor, used.written.contains("ALPHA")) {
+        (true, _) => AlphaUse::Mask,
+        (false, true) => AlphaUse::Blend,
+        (false, false) => AlphaUse::Opaque,
+    }
+}
+
+/// The drives, each with the Slang expression writing it.
+fn drives(lowered: &Lowered, wpo: bool, alpha: AlphaUse) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    if let Some((_, used)) = &lowered.fragment {
+        for d in DRIVES {
+            let written = used.written.contains(d.output)
+                || (d.output == "ALBEDO" && alpha != AlphaUse::Opaque);
+            if written {
+                out.push((
+                    format!("{SLAB}.{}", d.field),
+                    drive_value(d.output, used, alpha),
+                ));
+            }
+        }
+    }
+    if wpo {
+        out.push((WORLD_POSITION_OFFSET.to_owned(), String::new()));
+    }
+    out
+}
+
+/// The Slang value of a drive read from the fragment state `gd_f`.
+fn drive_value(output: &str, used: &Used, alpha: AlphaUse) -> String {
+    match output {
+        "ALBEDO" => {
+            let a = match (alpha, used.written.contains("ALPHA_SCISSOR_THRESHOLD")) {
+                (AlphaUse::Opaque, _) => "1.0".to_owned(),
+                (AlphaUse::Blend, _) => "gd_f.ALPHA".to_owned(),
+                (AlphaUse::Mask, true) => {
+                    "step(gd_f.ALPHA_SCISSOR_THRESHOLD, gd_f.ALPHA)".to_owned()
+                }
+                (AlphaUse::Mask, false) if used.written.contains("ALPHA") => {
+                    "step(0.5, gd_f.ALPHA)".to_owned()
+                }
+                (AlphaUse::Mask, false) => "1.0".to_owned(),
+            };
+            let a = match used.discard {
+                true => format!("(gd_f.discarded ? 0.0 : {a})"),
+                false => a,
+            };
+            format!("float4(gd_f.ALBEDO, {a})")
+        }
+        "NORMAL_MAP" => "gd_normal_map(gd_f.NORMAL_MAP, gd_f.NORMAL_MAP_DEPTH)".to_owned(),
+        other => format!("gd_f.{other}"),
+    }
+}
+
+/// The whole `.slang` text.
+fn module_text(
+    shader: &Shader,
+    env: &Env,
+    lowered: &Lowered,
+    header: &SlangHeader,
+    drives: &[(String, String)],
+    world: bool,
+    alpha: AlphaUse,
+) -> Result<String, Unsupported> {
+    let header_ron = concordia_scene::write_document(header).map_err(|e| {
+        Unsupported::new(
+            Default::default(),
+            "header",
+            format!("the header can't be written: {e}"),
+        )
+    })?;
+    let mut out = String::new();
+    let _ = writeln!(
+        out,
+        "{} {header_ron}*/",
+        concordia_material_graph::slang::HEADER_START
+    );
+    out.push_str(
+        "// Translated from a Godot shader by Concordia's importer (M21 21.14b); edit the \
+         .gdshader and re-import.\n\n",
+    );
+    let fragment_fields = fragment_fields(lowered, alpha);
+    let vertex_fields = vertex_fields(lowered, drives);
+    helpers(
+        &lowered.all,
+        &vertex_fields,
+        &fragment_fields,
+        world,
+        &mut out,
+    );
+    out.push_str(&lowered.text);
+    for name in &lowered.all.arrays {
+        array_text(name, &env.params, &mut out);
+    }
+    state_structs(env, &vertex_fields, &fragment_fields, alpha, &mut out);
+    state_init(&vertex_fields, &fragment_fields, world, &mut out);
+    out.push_str(&lowered.vertex.as_ref().map_or_else(
+        || {
+            "void gd_vertex<D : IShaderData>(ShaderCx<D> gd_cx, MaterialParams gd_p, inout GdVertex gd_v, inout GdVarying gd_vy)\n{\n}\n\n".to_owned()
+        },
+        |(t, _)| t.clone(),
+    ));
+    if let Some((t, _)) = &lowered.fragment {
+        out.push_str(t);
+    }
+    entries(shader, lowered, drives, world, &mut out);
+    Ok(out)
+}
+
+/// The fragment-state fields: those the code touches plus those the drives read.
+fn fragment_fields(lowered: &Lowered, alpha: AlphaUse) -> BTreeSet<String> {
+    let Some((_, used)) = &lowered.fragment else {
+        return BTreeSet::new();
+    };
+    let mut fields = used.fragment.clone();
+    if used.written.contains("NORMAL_MAP") {
+        fields.insert("NORMAL_MAP_DEPTH".into());
+    }
+    if alpha != AlphaUse::Opaque {
+        fields.extend(["ALBEDO".into(), "ALPHA".into()]);
+    }
+    fields
+}
+
+/// The vertex-state fields: those either stage touches plus `VERTEX` for the offset.
+fn vertex_fields(lowered: &Lowered, drives: &[(String, String)]) -> BTreeSet<String> {
+    let mut fields = BTreeSet::new();
+    for (_, used) in lowered.vertex.iter().chain(lowered.fragment.iter()) {
+        fields.extend(used.vertex.iter().cloned());
+    }
+    if drives.iter().any(|(d, _)| d == WORLD_POSITION_OFFSET) {
+        fields.insert("VERTEX".into());
+    }
+    fields
+}
+
+/// The helpers the code calls, the state initializers' and the drives'.
+fn helpers(
+    used: &Used,
+    vertex: &BTreeSet<String>,
+    fragment: &BTreeSet<String>,
+    world: bool,
+    out: &mut String,
+) {
+    let mut names: BTreeSet<&'static str> = used.helpers.clone();
+    for f in vertex {
+        names.extend(functions::helpers_of(builtins::vertex_init(f, world)));
+    }
+    for f in fragment {
+        names.extend(functions::helpers_of(builtins::fragment_init(f)));
+    }
+    let mut ordered: Vec<&'static str> = Vec::new();
+    for name in &names {
+        for need in functions::helper_needs(name) {
+            if !ordered.contains(need) {
+                ordered.push(need);
+            }
+        }
+        if !ordered.contains(name) {
+            ordered.push(name);
+        }
+    }
+    for name in ordered {
+        if let Some(src) = functions::helper_source(name) {
+            out.push_str(src);
+        }
+    }
+    if fragment.contains("NORMAL_MAP") {
+        out.push_str(
+            "// NORMAL_MAP as a tangent-space normal: z rebuilt from xy, blended from the \
+             surface's by NORMAL_MAP_DEPTH.\n\
+             float3 gd_normal_map(float3 m, float depth) { float2 xy = m.xy * 2.0 - 1.0; float3 n = float3(xy, sqrt(max(0.0, 1.0 - dot(xy, xy)))); return normalize(lerp(float3(0.0, 0.0, 1.0), n, depth)); }\n",
+        );
+    }
+    out.push('\n');
+}
+
+/// The reader of array uniform `name`: element `i` (element 0 out of range).
+fn array_text(name: &str, params: &Params, out: &mut String) {
+    let Some(info) = params.uniforms.get(name) else {
+        return;
+    };
+    let UniformKind::Value {
+        params: elements,
+        read,
+        ..
+    } = &info.kind
+    else {
+        return;
+    };
+    let ty = info.ty.element();
+    let _ = writeln!(
+        out,
+        "{} {}(MaterialParams gd_p, int i)\n{{\n    switch (i)\n    {{",
+        ty.slang(),
+        array_reader(name)
+    );
+    for (k, columns) in elements.iter().enumerate() {
+        let one = Params {
+            uniforms: BTreeMap::from([(
+                name.to_owned(),
+                super::params::UniformInfo {
+                    kind: UniformKind::Value {
+                        params: vec![columns.clone()],
+                        read: read.clone(),
+                        count: None,
+                    },
+                    ty: ty.clone(),
+                    ..info.clone()
+                },
+            )]),
+            header: BTreeMap::new(),
+        };
+        let env = Env {
+            params: one,
+            ..Env::default()
+        };
+        let mut l = Lower::new(&env, Stage::Function, Ty::Void);
+        let value = l
+            .expr(&crate::shader::ast::Expr {
+                kind: crate::shader::ast::ExprKind::Ident(name.to_owned()),
+                at: Default::default(),
+            })
+            .map(|c| c.text)
+            .unwrap_or_else(|_| ty.zero());
+        let _ = writeln!(out, "    case {k}: return {value};");
+    }
+    let _ = writeln!(out, "    default: return {};\n    }}\n}}\n", ty.zero());
+}
+
+/// `GdVarying`, `GdVertex` and `GdFragment`.
+fn state_structs(
+    env: &Env,
+    vertex: &BTreeSet<String>,
+    fragment: &BTreeSet<String>,
+    alpha: AlphaUse,
+    out: &mut String,
+) {
+    out.push_str("struct GdVarying\n{\n    float gd_unused;\n");
+    for (slang, ty) in env.varyings.values() {
+        let _ = writeln!(out, "    {} {slang}{};", ty.slang(), ty.array_suffix());
+    }
+    out.push_str("};\n\nstruct GdVertex\n{\n    float gd_unused;\n");
+    for f in vertex {
+        let ty = builtins::lookup(Stage::Vertex, f).map_or(Ty::vec(4), |b| b.ty());
+        let _ = writeln!(out, "    {} {f};", ty.slang());
+    }
+    out.push_str("};\n\nstruct GdFragment\n{\n    bool discarded;\n");
+    for f in fragment {
+        let ty = builtins::lookup(Stage::Fragment, f).map_or(Ty::FLOAT, |b| b.ty());
+        let _ = writeln!(out, "    {} {f};", ty.slang());
+    }
+    let _ = alpha;
+    out.push_str("};\n\n");
+}
+
+/// `gd_vertex_in` and `gd_fragment_in`: the state before `vertex()` and `fragment()` run.
+fn state_init(
+    vertex: &BTreeSet<String>,
+    fragment: &BTreeSet<String>,
+    world: bool,
+    out: &mut String,
+) {
+    out.push_str(
+        "GdVertex gd_vertex_in<D : IShaderData>(ShaderCx<D> gd_cx)\n{\n    GdVertex gd_v = {};\n",
+    );
+    for f in vertex {
+        let _ = writeln!(out, "    gd_v.{f} = {};", builtins::vertex_init(f, world));
+    }
+    out.push_str("    return gd_v;\n}\n\n");
+    out.push_str(
+        "GdFragment gd_fragment_in<D : IShaderData>(ShaderCx<D> gd_cx)\n{\n    GdFragment gd_f = {};\n    gd_f.discarded = false;\n",
+    );
+    for f in fragment {
+        let _ = writeln!(out, "    gd_f.{f} = {};", builtins::fragment_init(f));
+    }
+    out.push_str("    return gd_f;\n}\n\n");
+}
+
+/// `material_pixel` and `material_vertex`.
+fn entries(
+    shader: &Shader,
+    lowered: &Lowered,
+    drives: &[(String, String)],
+    world: bool,
+    out: &mut String,
+) {
+    let pixel: Vec<_> = drives
+        .iter()
+        .filter(|(d, _)| d != WORLD_POSITION_OFFSET)
+        .collect();
+    if !pixel.is_empty() {
+        out.push_str(&format!(
+            "{}\n{{\n",
+            concordia_material_graph::slang::PIXEL_SIGNATURE
+        ));
+        out.push_str("    GdVertex gd_v = gd_vertex_in(cx);\n    GdVarying gd_vy = {};\n");
+        if pixel_needs_vertex(shader, lowered) {
+            out.push_str("    gd_vertex(cx, p, gd_v, gd_vy);\n");
+        }
+        out.push_str("    GdFragment gd_f = gd_fragment_in(cx);\n");
+        if lowered.fragment.is_some() {
+            out.push_str("    gd_fragment(cx, p, gd_v, gd_vy, gd_f);\n");
+        }
+        for (target, value) in pixel {
+            let _ = writeln!(
+                out,
+                "    o.{} = {value};",
+                concordia_material_graph::slang::drive_field(target)
+            );
+        }
+        out.push_str("}\n\n");
+    }
+    if drives.iter().any(|(d, _)| d == WORLD_POSITION_OFFSET) {
+        let origin = if world { "cx.i.world" } else { "cx.i.object" };
+        let _ = writeln!(
+            out,
+            "{}\n{{\n    GdVertex gd_v = gd_vertex_in(cx);\n    GdVarying gd_vy = {{}};\n    gd_vertex(cx, p, gd_v, gd_vy);\n    return gd_v.VERTEX - {origin};\n}}",
+            concordia_material_graph::slang::VERTEX_SIGNATURE
+        );
+    }
+}
+
+/// Whether the pixel stage must run `vertex()`: it writes varyings or vertex state the fragment
+/// reads.
+fn pixel_needs_vertex(shader: &Shader, lowered: &Lowered) -> bool {
+    let (Some((_, v)), Some((_, f))) = (&lowered.vertex, &lowered.fragment) else {
+        return false;
+    };
+    !shader.varyings.is_empty() || v.written.iter().any(|w| f.vertex.contains(w))
+}
