@@ -81,3 +81,62 @@ fn bad_patches_params_and_textures_are_refused() {
     let err = AssetOp::CreateTexture(image).check().unwrap_err();
     assert!(err.contains("needs 16 bytes"), "{err}");
 }
+
+/// Two triangles of a quad added corner by corner (six vertices, no indices), as SurfaceTool
+/// gets them; the shared edge's corners are equal.
+fn quad_corners(uv_seam: bool) -> MeshArrays {
+    let p = [
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [1.0, 0.0, 1.0],
+        [0.0, 0.0, 1.0],
+    ];
+    let uv = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+    let corners = [0, 1, 2, 0, 2, 3];
+    let mut uv0: Vec<[f32; 2]> = corners.iter().map(|&c| uv[c]).collect();
+    if uv_seam {
+        uv0[3] = [0.5, 0.5];
+    }
+    MeshArrays {
+        positions: corners.iter().map(|&c| p[c]).collect(),
+        uv0,
+        ..MeshArrays::default()
+    }
+}
+
+#[test]
+fn indexed_merges_equal_vertices_in_first_use_order() {
+    let merged = quad_corners(false).indexed();
+    assert_eq!(merged.positions.len(), 4, "{merged:?}");
+    assert_eq!(merged.indices, [0, 1, 2, 0, 2, 3]);
+    assert_eq!(merged.uv0.len(), 4);
+    assert!(merged.normals.is_empty() && merged.colors.is_empty());
+    merged.check().unwrap();
+}
+
+#[test]
+fn indexed_keeps_vertices_that_differ_in_any_attribute() {
+    let seam = quad_corners(true).indexed();
+    assert_eq!(seam.positions.len(), 5, "the corner with its own UV stays");
+    assert_eq!(seam.indices, [0, 1, 2, 3, 2, 4]);
+    let mut signed = quad_corners(false);
+    signed.positions[3] = [-0.0, 0.0, 0.0];
+    assert_eq!(
+        signed.indexed().positions.len(),
+        5,
+        "-0.0 is not 0.0 bit for bit"
+    );
+}
+
+#[test]
+fn indexed_remaps_given_indices_and_is_idempotent() {
+    let mut given = quad_corners(false);
+    given.indices = vec![5, 4, 3, 2, 1, 0];
+    let once = given.indexed();
+    assert_eq!(once.indices, [3, 2, 0, 2, 1, 0]);
+    assert_eq!(
+        once.positions[0], [0.0; 3],
+        "survivors keep vertex order, not index order"
+    );
+    assert_eq!(once.clone().indexed(), once);
+}

@@ -11,14 +11,15 @@ use serde::{Deserialize, Serialize};
 pub const MAX_TEXTURE_SIZE: u32 = 16384;
 
 /// A triangle mesh's vertex streams and indices. Empty normals are computed from the
-/// triangles; empty tangents, UVs and colours are left out (or filled with defaults).
+/// triangles and empty tangents by MikkTSpace; empty UVs and colours are left out (or filled
+/// with defaults).
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct MeshArrays {
     /// Positions.
     pub positions: Vec<[f32; 3]>,
     /// Unit normals (empty: computed).
     pub normals: Vec<[f32; 3]>,
-    /// Tangents (xyz) with bitangent sign (w), or empty.
+    /// Tangents (xyz) with bitangent sign (w) (empty: MikkTSpace from the UVs).
     pub tangents: Vec<[f32; 4]>,
     /// First UV set, or empty.
     pub uv0: Vec<[f32; 2]>,
@@ -254,6 +255,62 @@ impl MeshArrays {
         }
         indices_below(&self.indices, n)?;
         finite_streams(&self.streams(), 0)
+    }
+
+    /// Merges vertices whose every attribute is bit-identical (Godot's `SurfaceTool.index`):
+    /// the first occurrence keeps its place, later ones are dropped and the indices (or `0..n`
+    /// when there are none) point at the survivor. Streams must already agree with the
+    /// positions ([`check`](Self::check)).
+    #[must_use]
+    pub fn indexed(self) -> Self {
+        let n = self.positions.len();
+        let corners: Vec<u32> = match self.indices.is_empty() {
+            true => (0..n as u32).collect(),
+            false => self.indices.clone(),
+        };
+        let mut first = std::collections::HashMap::<Vec<u32>, u32>::with_capacity(n);
+        let mut remap = Vec::with_capacity(n);
+        let mut kept = Vec::with_capacity(n);
+        for v in 0..n {
+            let next = kept.len() as u32;
+            let at = *first.entry(self.vertex_bits(v)).or_insert(next);
+            if at == next {
+                kept.push(v);
+            }
+            remap.push(at);
+        }
+        let pick = |len: usize| kept.iter().copied().filter(move |&v| v < len);
+        Self {
+            positions: pick(n).map(|v| self.positions[v]).collect(),
+            normals: pick(self.normals.len()).map(|v| self.normals[v]).collect(),
+            tangents: pick(self.tangents.len())
+                .map(|v| self.tangents[v])
+                .collect(),
+            uv0: pick(self.uv0.len()).map(|v| self.uv0[v]).collect(),
+            uv1: pick(self.uv1.len()).map(|v| self.uv1[v]).collect(),
+            colors: pick(self.colors.len()).map(|v| self.colors[v]).collect(),
+            indices: corners
+                .iter()
+                .map(|&i| remap.get(i as usize).copied().unwrap_or(i))
+                .collect(),
+        }
+    }
+
+    /// Vertex `v`'s attributes as bits (the merge key of [`indexed`](Self::indexed)).
+    fn vertex_bits(&self, v: usize) -> Vec<u32> {
+        fn add<const N: usize>(key: &mut Vec<u32>, stream: &[[f32; N]], v: usize) {
+            if let Some(values) = stream.get(v) {
+                key.extend(values.iter().map(|x| x.to_bits()));
+            }
+        }
+        let mut key = Vec::with_capacity(18);
+        add(&mut key, &self.positions, v);
+        add(&mut key, &self.normals, v);
+        add(&mut key, &self.tangents, v);
+        add(&mut key, &self.uv0, v);
+        add(&mut key, &self.uv1, v);
+        add(&mut key, &self.colors, v);
+        key
     }
 
     fn stream_lens(&self) -> [(&'static str, usize); 5] {

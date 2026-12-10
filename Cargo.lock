@@ -823,6 +823,7 @@ name = "concordia-assets"
 version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
+ "bevy_mikktspace",
  "blake3",
  "concordia-api",
  "concordia-cluster",
@@ -1254,7 +1255,6 @@ dependencies = [
 name = "concordia-import-model"
 version = "0.0.0"
 dependencies = [
- "bevy_mikktspace",
  "concordia-assets",
  "concordia-cluster",
  "concordia-core",

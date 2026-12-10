@@ -60,8 +60,8 @@ pub(super) struct Deliberate {
     pub what: &'static str,
     /// The PR that made it.
     pub pr: &'static str,
-    /// Applies it to the pins.
-    pub apply: fn(&mut Pins),
+    /// Applies it to the pins (given the capture, for definitions a change adds as they are).
+    pub apply: fn(&mut Pins, &Pins),
 }
 
 /// Deliberate changes since the pins (M6's, then later milestones'), in merge order.
@@ -72,6 +72,17 @@ pub(super) const DELIBERATE: &[Deliberate] = &[
         apply: plugin_actor_kind,
     },
     Deliberate {
+        what: "Close Scene and the project's name: methods and tools `project.info` and \
+               `scene.close` (ADR-0382)",
+        pr: "#450 (M18 18.11)",
+        apply: close_scene_and_project_info,
+    },
+    Deliberate {
+        what: "code tabs: methods `file.read` and `file.write` (ADR-0384; not agent tools)",
+        pr: "#456 (M18 18.18)",
+        apply: file_methods,
+    },
+    Deliberate {
         what: "the inactive state: core components `Hidden`, `Inactive` and the derived \
                `InactiveInHierarchy` (ADR-0442)",
         pr: "M21 21.6",
@@ -80,7 +91,7 @@ pub(super) const DELIBERATE: &[Deliberate] = &[
 ];
 
 /// M21 21.6: three core components join the schema index (components and types), by name.
-fn inactive_state(pins: &mut Pins) {
+fn inactive_state(pins: &mut Pins, _: &Pins) {
     let added = [
         (
             "Hidden",
@@ -112,8 +123,39 @@ fn inactive_state(pins: &mut Pins) {
     }
 }
 
+/// M18 18.11: two methods, both agent tools.
+fn close_scene_and_project_info(pins: &mut Pins, now: &Pins) {
+    add_methods(pins, &["project.info", "scene.close"]);
+    add_tools(pins, now, &["project_info", "scene_close"]);
+}
+
+/// M18 18.18: two methods the editor's code tabs use; agents don't get them as tools.
+fn file_methods(pins: &mut Pins, _: &Pins) {
+    add_methods(pins, &["file.read", "file.write"]);
+}
+
+/// Adds method names to the schema index's sorted method list.
+fn add_methods(pins: &mut Pins, names: &[&str]) {
+    if let Some(methods) = pins.schema_index["schema"]["methods"].as_array_mut() {
+        for name in names {
+            let at = methods.partition_point(|m| m.as_str() < Some(*name));
+            methods.insert(at, json!(name));
+        }
+    }
+}
+
+/// Adds tools a change made, with the definitions and server positions they have now (the
+/// change named them; every other tool stays pinned).
+fn add_tools(pins: &mut Pins, now: &Pins, names: &[&str]) {
+    for (at, tool) in now.tools.iter().enumerate() {
+        if names.contains(&tool["name"].as_str().unwrap_or_default()) {
+            pins.tools.insert(at.min(pins.tools.len()), tool.clone());
+        }
+    }
+}
+
 /// 6.2a: `ActorKind::Plugin` joins the actor grammar wherever a schema states it.
-fn plugin_actor_kind(pins: &mut Pins) {
+fn plugin_actor_kind(pins: &mut Pins, _: &Pins) {
     let swaps = [
         (
             "^(human|agent|system|tool|script):",
@@ -149,10 +191,11 @@ fn replace_in_strings(value: &mut Value, old: &str, new: &str) {
     }
 }
 
-/// The pre-M6 pins with every deliberate change applied.
-pub(super) fn apply_deliberate(mut pins: Pins) -> Pins {
+/// The pre-M6 pins with every deliberate change applied (`now` is the capture they're checked
+/// against).
+pub(super) fn apply_deliberate(mut pins: Pins, now: &Pins) -> Pins {
     for change in DELIBERATE {
-        (change.apply)(&mut pins);
+        (change.apply)(&mut pins, now);
     }
     pins
 }

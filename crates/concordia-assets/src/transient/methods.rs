@@ -26,7 +26,7 @@ use crate::db::AssetDb;
 use crate::source::AssetSource;
 
 /// Mesh streams over the API: missing normals are computed from the triangles, missing tangents
-/// default to +X and missing UVs to zero.
+/// by MikkTSpace and missing UVs default to zero.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
 pub struct MeshStreams {
@@ -35,7 +35,7 @@ pub struct MeshStreams {
     /// Unit normals (empty: computed).
     #[serde(default)]
     pub normals: Vec<[f32; 3]>,
-    /// Tangents with bitangent sign (empty: +X).
+    /// Tangents with bitangent sign (empty: MikkTSpace from the UVs).
     #[serde(default)]
     pub tangents: Vec<[f32; 4]>,
     /// First UV set (empty: zero).
@@ -59,8 +59,7 @@ impl MeshStreams {
             true => crate::embedding::vertex_normals(&self.positions, &self.indices),
             false => self.normals,
         };
-        MeshData {
-            tangents: filled(self.tangents, [1.0, 0.0, 0.0, 1.0], n),
+        let mut mesh = MeshData {
             uv0: filled(self.uv0, [0.0; 2], n),
             uv1: self.uv1,
             colors: self.colors,
@@ -68,11 +67,24 @@ impl MeshStreams {
             positions: self.positions,
             indices: self.indices,
             ..MeshData::default()
+        };
+        match self.tangents.is_empty() {
+            true => mikktspace_or_perpendicular(&mut mesh),
+            false => mesh.tangents = self.tangents,
         }
+        mesh
     }
 }
 
 /// `stream`, or `n` copies of `fill` when it is empty.
+/// MikkTSpace tangents; a mesh MikkTSpace can't take (bad indices, caught later by the checks)
+/// keeps the perpendicular tangents `generate_tangents` starts from.
+fn mikktspace_or_perpendicular(mesh: &mut MeshData) {
+    if let Err(e) = crate::generate_tangents(mesh) {
+        tracing::debug!("transient mesh tangents: {e}");
+    }
+}
+
 fn filled<T: Clone>(stream: Vec<T>, fill: T, n: usize) -> Vec<T> {
     match stream.is_empty() {
         true => vec![fill; n],

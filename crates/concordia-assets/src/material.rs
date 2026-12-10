@@ -33,15 +33,13 @@ pub struct Material {
     pub depth_write: DepthWrite,
     /// Ignore lighting: the root's base color plus emission.
     pub unlit: bool,
-    /// The longest World Position Offset in metres (M21 21.13): the shader graph's
-    /// `vertex.world_position_offset` is clamped to it, and culling bounds grow by it.
+    /// The longest World Position Offset in metres: `vertex.world_position_offset` is clamped to
+    /// it and culling bounds grow by it.
     #[reflect(range(min = 0.0, max = 1000.0))]
     pub max_world_position_offset: f32,
-    /// Per-pixel expression nodes driving node inputs (ADR-0386); left out of the text when absent.
-    /// With `slang`, the CPU stand-in of the Slang code.
+    /// Expression nodes driving node inputs (ADR-0386); with `slang`, the code's CPU stand-in.
     pub shader: Option<ShaderGraph>,
-    /// A hand-written Slang file the GPU runs in place of the graph (M21 21.14a); left out of the
-    /// text when absent.
+    /// A hand-written Slang file the GPU runs in place of the graph.
     pub slang: Option<SlangMaterial>,
 }
 

@@ -13,6 +13,7 @@ workspace = true
 
 [dependencies]
 base64.workspace = true
+bevy_mikktspace.workspace = true
 blake3.workspace = true
 half = "2.7.1"
 libm.workspace = true

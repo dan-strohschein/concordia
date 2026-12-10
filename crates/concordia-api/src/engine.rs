@@ -501,7 +501,8 @@ impl Engine {
         }
     }
 
-    /// Advances the play world (created paused if needed) by `ticks` and returns its hash.
+    /// Advances the play world (created paused if needed) by `ticks`, runs every module's
+    /// [`EngineModule::after_sim`] hook, and returns the hash the ticks ended on.
     pub fn step_play(&mut self, ticks: u32) -> Result<concordia_terra::WorldHash, ApiError> {
         crate::methods::sim::ensure_play(self, None)?;
         let Engine { play, jobs, .. } = self;
@@ -509,11 +510,25 @@ impl Engine {
             .as_mut()
             .ok_or_else(|| ApiError::from_kind(ApiErrorKind::NotPlaying))?;
         play.sim.step(&mut play.world, jobs, ticks);
-        play.world.state_hash().map_err(internal)
+        self.finish_steps(ticks)
+    }
+
+    /// The play world's hash after `ticks` stepped ticks, then the modules' `after_sim` hooks
+    /// (so script asset commands apply on every stepping path, ADR-0440).
+    fn finish_steps(&mut self, ticks: u32) -> Result<concordia_terra::WorldHash, ApiError> {
+        let play = self
+            .play
+            .as_ref()
+            .ok_or_else(|| ApiError::from_kind(ApiErrorKind::NotPlaying))?;
+        let hash = play.world.state_hash().map_err(internal)?;
+        if ticks > 0 {
+            self.after_sim();
+        }
+        Ok(hash)
     }
 
     /// Advances the play world one tick, calling `observe` after each wave of systems and each
-    /// phase's command flush (diagnostics), and returns its hash.
+    /// phase's command flush (diagnostics), runs the `after_sim` hooks and returns its hash.
     pub fn step_play_observed(
         &mut self,
         observe: &mut dyn FnMut(&str, &World),
@@ -524,7 +539,7 @@ impl Engine {
             .as_mut()
             .ok_or_else(|| ApiError::from_kind(ApiErrorKind::NotPlaying))?;
         play.sim.step_observed(&mut play.world, jobs, observe);
-        play.world.state_hash().map_err(internal)
+        self.finish_steps(1)
     }
 
     /// The open scene's project-relative path.

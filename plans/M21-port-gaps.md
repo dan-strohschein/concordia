@@ -1,5 +1,5 @@
 # M21: Port gaps, the Unreal way
-Status: **In progress** (21.0 2026-12-09). **Not test-first:** by the author's order (2026-12-08), each step is built first, then its tests (quality, acceptance and performance) are written and run at the end of that step, before its PR · Depends on: M5 (the Godot importer, interchange v1, `concordia-translate`), M4 (render, material graph ADR-0386), M11 (Sparx), M12 and M13 (animation), M19 (cooked shaders), M20 (the clip format) · Detail level: **Refined (21.0)** · Estimated effort: ~70–85 agent-days, run as parallel streams
+Status: **In progress** (21.0 2026-12-09; built and merged by 2026-12-10: 21.1–21.10, 21.12, 21.13, 21.14a/b, 21.20, 21.5b; 21.11 moved to the end of the milestone by the author's decision of 2026-12-09). **Not test-first:** by the author's order (2026-12-08), each step is built first, then its tests (quality, acceptance and performance) are written and run at the end of that step, before its PR · Depends on: M5 (the Godot importer, interchange v1, `concordia-translate`), M4 (render, material graph ADR-0386), M11 (Sparx), M12 and M13 (animation), M19 (cooked shaders), M20 (the clip format) · Detail level: **Refined (21.0)** · Estimated effort: ~70–85 agent-days, run as parallel streams
 
 > Added on 2026-12-09 by the author's decision. ADR block 0440–0459.
 
@@ -118,3 +118,18 @@ It must import with no Blocked entries and play headless, with golden checks on 
 - Billboards and text get an ADR when 21.19 starts, if one is needed.
 
 ## As built
+
+- **21.9** (#509, finished in this PR):
+  - Scripts make meshes, material instances and textures through the WIT `assets` interface; lights are spawned `PointLight`/`SpotLight` entities.
+  - Finished afterwards: every stepping path (`Engine::step_play`, `step_play_observed`, so replays, AI and graph stepping) now runs the `after_sim` hooks, so queued script assets apply.
+  - Made meshes without tangents get MikkTSpace tangents: `generate_tangents` moved from `concordia-import-model` to `concordia-assets` (one implementation) and errors instead of panicking on mismatched streams.
+  - `MeshArrays::indexed` and `MeshBuilder::index` / `generate_tangents` complete SurfaceTool; Godot light energy converts at the importer's 1000 lm per unit. The map's `SurfaceTool.index`, `generate_tangents` and `Light3D.light_energy` are Mapped.
+  - A transient mesh has one surface; further surfaces are further meshes on child entities, as the importer does.
+  - `BaseMaterial3D.blend_mode` SUB and MUL stay Partial until 21.12's follow-up adds Modulate and Subtract.
+- **Test-suite repairs found while checking 21.9:**
+  - the nine MCP-session tests that "hung" were building the workspace binaries inside their time limit: a nextest setup script (`workspace-bins`) now builds them once first;
+  - the M0 tool count and the M6 pins now include M18's `project.info`, `scene.close`, `file.read` and `file.write` (#450, #456);
+  - the M3 fixture's `team.toml` follows #445's protected paths; the tech-artist tool budget fits again; `uv_sets`' tracer tolerance lives in `tolerances.ron`; the agent guide covers `asset.transient_*`;
+  - setup the full suite needs: `just wasm`, `just native-fixtures`, `just lamplight-build`, `just gltf-assets`, and the Vulkan environment for GPU tests.
+- **Open, for their steps:** auto-exposure black frame (21.5); the clip importer cache key ignores the path (21.5b); 21.13's vertex colour input, meshlet WPO and undisplaced debug views; 21.8's whole-texture re-upload for a region; 21.12's Modulate; 21.4's blend shapes, `.res` and `.obj`; 21.20's tracks inside instanced models and material colour tracks; the CLI prints only Blocked counts.
+
