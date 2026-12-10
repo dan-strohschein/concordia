@@ -666,6 +666,7 @@ fn material_rows_of(
             AlphaMode::Blend => (2, 0.0),
             AlphaMode::Additive => (3, 0.0),
             AlphaMode::Premultiplied => (4, 0.0),
+            AlphaMode::Modulate => (5, 0.0),
         };
         let shown = m.program.unlit();
         let mut lobes = [0.0f32; 8];

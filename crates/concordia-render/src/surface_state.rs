@@ -63,6 +63,7 @@ fn blend_mode(mode: AlphaMode) -> BlendMode {
         AlphaMode::Opaque | AlphaMode::Mask { .. } => BlendMode::Opaque,
         AlphaMode::Blend | AlphaMode::Premultiplied => BlendMode::PremultipliedAlpha,
         AlphaMode::Additive => BlendMode::Additive,
+        AlphaMode::Modulate => BlendMode::Multiply,
     }
 }
 

@@ -74,13 +74,13 @@ pub(crate) fn cull(mode: CullMode) -> MTLCullMode {
     }
 }
 
-/// (source, destination) factors for color and alpha, or `None` for no blending.
-pub(crate) fn blend(mode: BlendMode) -> Option<(MTLBlendFactor, MTLBlendFactor)> {
-    match mode {
-        BlendMode::Opaque => None,
-        BlendMode::PremultipliedAlpha => {
-            Some((MTLBlendFactor::One, MTLBlendFactor::OneMinusSourceAlpha))
-        }
-        BlendMode::Additive => Some((MTLBlendFactor::One, MTLBlendFactor::One)),
+/// A graphics-layer blend factor as Metal's.
+pub(crate) fn blend_factor(f: concordia_rhi::BlendFactor) -> MTLBlendFactor {
+    use concordia_rhi::BlendFactor as F;
+    match f {
+        F::Zero => MTLBlendFactor::Zero,
+        F::One => MTLBlendFactor::One,
+        F::OneMinusSrcAlpha => MTLBlendFactor::OneMinusSourceAlpha,
+        F::DstColor => MTLBlendFactor::DestinationColor,
     }
 }

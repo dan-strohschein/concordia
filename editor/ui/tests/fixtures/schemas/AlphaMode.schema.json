@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "How alpha is used: the blend mode (Unreal's Opaque, Masked, Translucent, Additive and\nAlphaComposite).",
+  "description": "How alpha is used: the blend mode.",
   "oneOf": [
     {
       "const": "Opaque",
@@ -37,11 +37,15 @@
     },
     {
       "const": "Additive",
-      "description": "Added to what is behind, scaled by alpha (sorted with `Blend`; casts no shadow)."
+      "description": "Added to what is behind, scaled by alpha; casts no shadow."
     },
     {
       "const": "Premultiplied",
       "description": "Premultiplied-alpha over: the colour is added as it is, alpha dims what is behind."
+    },
+    {
+      "const": "Modulate",
+      "description": "Multiplies what is behind by `lerp(1, unlit colour, alpha)`; casts no shadow."
     }
   ],
   "title": "AlphaMode",

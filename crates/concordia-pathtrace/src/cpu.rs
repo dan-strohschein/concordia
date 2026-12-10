@@ -450,8 +450,8 @@ fn walk(
 /// What a path does at a surface.
 enum Meet {
     /// Passes through a cut-out (below its cutoff) or a translucent surface, its throughput
-    /// scaled by this.
-    Through(f32),
+    /// scaled by this (per channel: a modulating surface tints it).
+    Through(Vec3),
     /// Meets it, its throughput scaled by this.
     Surface(f32),
 }
@@ -461,7 +461,8 @@ enum Meet {
 /// probability `q`, weighed 1 / q, and else passes, weighed `behind` / (1 − q). A blended surface
 /// uses q = alpha (its shading is premultiplied, so on average it shows alpha × the surface, M9
 /// 9.8a1); additive (behind 1) and premultiplied (behind 1 − alpha) ones, whose shading isn't
-/// alpha × a surface, use q = 1/2 (M21 21.12).
+/// alpha × a surface, use q = 1/2 (M21 21.12). A modulating one is always passed, what is behind
+/// it multiplied by `lerp(1, unlit colour, alpha)`.
 fn meet(m: &SceneMaterial, sh: &Shading, rng: &mut SampleStream) -> Meet {
     if m.alpha == AlphaMode::Opaque {
         return Meet::Surface(1.0);
@@ -469,15 +470,19 @@ fn meet(m: &SceneMaterial, sh: &Shading, rng: &mut SampleStream) -> Meet {
     let alpha = sh.program.unlit().alpha;
     match m.alpha {
         AlphaMode::Opaque => Meet::Surface(1.0),
-        AlphaMode::Mask { cutoff } if alpha < cutoff => Meet::Through(1.0),
+        AlphaMode::Mask { cutoff } if alpha < cutoff => Meet::Through(Vec3::ONE),
         AlphaMode::Mask { .. } => Meet::Surface(1.0),
         AlphaMode::Blend => match rng.next_f32() {
-            u if u >= alpha => Meet::Through(1.0),
+            u if u >= alpha => Meet::Through(Vec3::ONE),
             // u < alpha, so alpha > 0.
             _ => Meet::Surface(1.0 / alpha),
         },
         AlphaMode::Additive => split(1.0, rng),
         AlphaMode::Premultiplied => split(1.0 - alpha, rng),
+        AlphaMode::Modulate => {
+            let shown = sh.program.unlit();
+            Meet::Through(Vec3::ONE.lerp(shown.color + shown.emissive, alpha))
+        }
     }
 }
 
@@ -485,7 +490,7 @@ fn meet(m: &SceneMaterial, sh: &Shading, rng: &mut SampleStream) -> Meet {
 fn split(behind: f32, rng: &mut SampleStream) -> Meet {
     match rng.next_f32() < 0.5 {
         true => Meet::Surface(2.0),
-        false => Meet::Through(2.0 * behind),
+        false => Meet::Through(Vec3::splat(2.0 * behind)),
     }
 }
 
@@ -508,7 +513,7 @@ fn shadow_through(scene: &Scene, hit: &InstanceHit, view: Vec3) -> Vec3 {
         AlphaMode::Blend | AlphaMode::Premultiplied => {
             concordia_material::blended_transmittance(shown.color, shown.alpha)
         }
-        AlphaMode::Additive => Vec3::ONE,
+        AlphaMode::Additive | AlphaMode::Modulate => Vec3::ONE,
     }
 }
 

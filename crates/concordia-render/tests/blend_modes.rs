@@ -201,6 +201,60 @@ fn premultiplied_composites_over() {
     screenshot("blend", &blend);
 }
 
+fn mul(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    std::array::from_fn(|i| a[i] * b[i])
+}
+
+/// A modulating quad multiplies what is behind by `lerp(1, colour, alpha)` (Unreal's Modulate):
+/// alpha 0 leaves it, two multiply in either order, and a lit one is shaded unlit.
+#[test]
+fn modulate_multiplies_what_is_behind() {
+    let Some(mut r) = renderer() else {
+        return;
+    };
+    let tint = [0.5, 0.25, 1.0];
+    let full = render_quads(
+        &mut r,
+        &[("mul", unlit(tint, 1.0, AlphaMode::Modulate), 1.0)],
+    );
+    assert_matches("modulate", &full, &expected(&mut r, mul(GREY, tint)));
+    let half = render_quads(
+        &mut r,
+        &[("half", unlit(tint, 0.5, AlphaMode::Modulate), 1.0)],
+    );
+    let faded = [0.75, 0.625, 1.0];
+    assert_matches(
+        "modulate at alpha 0.5",
+        &half,
+        &expected(&mut r, mul(GREY, faded)),
+    );
+    let none = render_quads(
+        &mut r,
+        &[("none", unlit(tint, 0.0, AlphaMode::Modulate), 1.0)],
+    );
+    assert_matches("modulate at alpha 0", &none, &expected(&mut r, GREY));
+    let other = [1.0, 0.5, 0.5];
+    let two = render_quads(
+        &mut r,
+        &[
+            ("near", unlit(tint, 1.0, AlphaMode::Modulate), 1.5),
+            ("far", unlit(other, 1.0, AlphaMode::Modulate), 1.0),
+        ],
+    );
+    assert_matches(
+        "two modulating quads",
+        &two,
+        &expected(&mut r, mul(mul(GREY, tint), other)),
+    );
+    let lit = Material {
+        unlit: false,
+        ..unlit(tint, 1.0, AlphaMode::Modulate)
+    };
+    let shaded = render_quads(&mut r, &[("lit", lit, 1.0)]);
+    assert_matches("a lit modulate is unlit", &shaded, &full);
+    screenshot("modulate", &two);
+}
+
 /// Back faces show only when culling is off; front culling hides the faces toward the camera.
 #[test]
 fn cull_modes_pick_the_faces_drawn() {

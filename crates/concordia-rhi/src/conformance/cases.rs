@@ -819,6 +819,38 @@ pub fn additive_blend_sums_overlapping_draws(device: &dyn Device, h: &Harness<'_
     }
 }
 
+/// Multiply blending scales the target's color by the draw's and keeps the target's alpha.
+pub fn multiply_blend_scales_the_target_and_keeps_its_alpha(device: &dyn Device, h: &Harness<'_>) {
+    let pipeline = graphics_blended(
+        device,
+        h,
+        "triangle",
+        ("vs", "fs"),
+        (SampleCount::X1, None),
+        BlendMode::Multiply,
+    );
+    let color = target(device, SIZE, SampleCount::X1);
+    let vb = upload(device, &vertices(&triangle(0.5, [0.5, 0.25, 1.0, 0.0])));
+    let mut list = CommandList::new("multiply");
+    list.push(pass(color, clear([0.6, 0.8, 0.4, 0.4]), None, None))
+        .push(Command::SetPipeline(pipeline))
+        .push(push(
+            &[device.buffer_index(vb).unwrap().0, 0, 0, 0],
+            &[1.0; 4],
+        ))
+        .push(Command::Draw {
+            vertices: 0..3,
+            instances: 0..1,
+        })
+        .push(Command::EndRenderPass);
+    run(device, &list);
+    let got = pixel(&read_texture(device, color, SIZE), SIZE / 2, SIZE / 2);
+    for (g, want) in got.iter().zip([0.3f32, 0.2, 0.4, 0.4]) {
+        let want = (want * 255.0).round() as u8;
+        assert!(g.abs_diff(want) <= 1, "{got:?}: channel {g} vs {want}");
+    }
+}
+
 /// `submit_timed` calls back exactly once after the work: a finite, non-negative total in ms, or
 /// `None` when the backend cannot measure it.
 pub fn submit_timed_reports_the_gpu_time_once(device: &dyn Device, _: &Harness<'_>) {

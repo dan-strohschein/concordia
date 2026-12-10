@@ -108,6 +108,7 @@ test("struct_variant_enum_maps_to_a_variant_widget_with_each_variants_fields", (
     ["Blend", undefined],
     ["Additive", undefined],
     ["Premultiplied", undefined],
+    ["Modulate", undefined],
   ]);
   // The render state (M21 21.12) reaches the inspector from the schema alone.
   expect(fields["cull"]).toMatchObject({ kind: "enum", options: ["Back", "Front", "Disabled"] });

@@ -82,6 +82,59 @@ pub enum BlendMode {
     PremultipliedAlpha,
     /// Add source to destination (color and alpha), e.g. for overdraw counting.
     Additive,
+    /// Multiply the destination's color by the source's; the destination's alpha is kept.
+    Multiply,
+}
+
+/// A blend factor: what a source or destination value is scaled by before they are added.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum BlendFactor {
+    /// 0.
+    Zero,
+    /// 1.
+    One,
+    /// 1 − the source's alpha.
+    OneMinusSrcAlpha,
+    /// The destination's color (its alpha, for the alpha channel).
+    DstColor,
+}
+
+/// The factors of a blend mode, for color and for alpha (`out = src · s + dst · d`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct BlendFactors {
+    /// Source color factor.
+    pub src_color: BlendFactor,
+    /// Destination color factor.
+    pub dst_color: BlendFactor,
+    /// Source alpha factor.
+    pub src_alpha: BlendFactor,
+    /// Destination alpha factor.
+    pub dst_alpha: BlendFactor,
+}
+
+impl BlendMode {
+    /// The mode's factors (every back end blends with the add operation), or `None` for
+    /// [`Opaque`](Self::Opaque), which doesn't blend.
+    pub fn factors(self) -> Option<BlendFactors> {
+        use BlendFactor::{DstColor, One, OneMinusSrcAlpha, Zero};
+        let same = |src, dst| BlendFactors {
+            src_color: src,
+            dst_color: dst,
+            src_alpha: src,
+            dst_alpha: dst,
+        };
+        match self {
+            Self::Opaque => None,
+            Self::PremultipliedAlpha => Some(same(One, OneMinusSrcAlpha)),
+            Self::Additive => Some(same(One, One)),
+            Self::Multiply => Some(BlendFactors {
+                src_color: DstColor,
+                dst_color: Zero,
+                src_alpha: Zero,
+                dst_alpha: One,
+            }),
+        }
+    }
 }
 
 /// Which color targets a pipeline writes (bit `i`: target `i`); the others keep their contents.
@@ -324,5 +377,35 @@ impl StaticSampler {
     /// True for repeat addressing.
     pub const fn repeats(self) -> bool {
         matches!(self, Self::LinearRepeat | Self::NearestRepeat)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_blending_mode_names_its_factors() {
+        use BlendFactor::{DstColor, One, OneMinusSrcAlpha, Zero};
+        assert_eq!(BlendMode::Opaque.factors(), None);
+        let over = BlendMode::PremultipliedAlpha.factors().unwrap();
+        assert_eq!((over.src_color, over.dst_color), (One, OneMinusSrcAlpha));
+        assert_eq!((over.src_alpha, over.dst_alpha), (One, OneMinusSrcAlpha));
+        let add = BlendMode::Additive.factors().unwrap();
+        assert_eq!(
+            (add.src_color, add.dst_color, add.src_alpha, add.dst_alpha),
+            (One, One, One, One)
+        );
+        let multiply = BlendMode::Multiply.factors().unwrap();
+        assert_eq!(
+            (
+                multiply.src_color,
+                multiply.dst_color,
+                multiply.src_alpha,
+                multiply.dst_alpha
+            ),
+            (DstColor, Zero, Zero, One),
+            "colour × destination; the destination's alpha kept"
+        );
     }
 }

@@ -20,6 +20,8 @@ pub enum Blend {
     Additive,
     /// Premultiplied-alpha over.
     Premultiplied,
+    /// Multiplies what is behind (Godot's BLEND_MODE_MUL, Unreal's Modulate).
+    Modulate,
 }
 
 /// Which faces are culled.
@@ -71,6 +73,7 @@ pub fn alpha_mode(blend: Blend) -> Param {
         Blend::Blend => "\"Blend\"".to_owned(),
         Blend::Additive => "\"Additive\"".to_owned(),
         Blend::Premultiplied => "\"Premultiplied\"".to_owned(),
+        Blend::Modulate => "\"Modulate\"".to_owned(),
     };
     Param::json("alpha_mode", json)
 }

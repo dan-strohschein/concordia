@@ -979,6 +979,10 @@
         {
           "const": "Premultiplied",
           "description": "Premultiplied-alpha over (since 1.10)."
+        },
+        {
+          "const": "Modulate",
+          "description": "Multiplies what is behind by the colour faded by alpha (since 1.18)."
         }
       ],
       "title": "IxAlphaMode",
@@ -10252,6 +10256,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.17",
+  "x-concordia-schema-version": "1.18",
   "x-concordia-type": "IxDocument"
 }

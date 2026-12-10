@@ -29,6 +29,9 @@ pub const FLAG_BLEND: u32 = 4;
 pub const FLAG_PREMUL: u32 = 8;
 /// Header flag: additive, so the fog adds no light of its own (with `FLAG_BLEND`).
 pub const FLAG_ADDITIVE: u32 = 16;
+/// Header flag: modulating, so the colour multiplies what is behind (with `FLAG_BLEND`,
+/// `FLAG_PREMUL` and `FLAG_UNLIT`: shaded unlit, not scaled by coverage).
+pub const FLAG_MODULATE: u32 = 32;
 
 /// Op: push a slab.
 pub const OP_SLAB: u32 = 0;
@@ -307,6 +310,7 @@ fn flags(material: &Material) -> (u32, f32) {
         AlphaMode::Blend => flags |= FLAG_BLEND,
         AlphaMode::Additive => flags |= FLAG_BLEND | FLAG_ADDITIVE,
         AlphaMode::Premultiplied => flags |= FLAG_BLEND | FLAG_PREMUL,
+        AlphaMode::Modulate => flags |= FLAG_BLEND | FLAG_PREMUL | FLAG_MODULATE | FLAG_UNLIT,
     }
     (flags, cutoff)
 }
@@ -517,6 +521,26 @@ mod tests {
         assert_eq!(rows.len(), 1 + 4 + 2 * CLOSURE_ROWS);
         assert_eq!(rows[0][..3], [2, 4, FLAG_MASK]);
         assert_eq!(f(rows[0][3]), 0.4);
+    }
+
+    #[test]
+    fn each_alpha_mode_sets_its_flags_and_modulate_shades_unlit() {
+        let with = |alpha_mode| {
+            flags(&Material {
+                alpha_mode,
+                ..Material::default()
+            })
+            .0
+        };
+        assert_eq!(with(AlphaMode::Opaque), 0);
+        assert_eq!(with(AlphaMode::Blend), FLAG_BLEND);
+        assert_eq!(with(AlphaMode::Additive), FLAG_BLEND | FLAG_ADDITIVE);
+        assert_eq!(with(AlphaMode::Premultiplied), FLAG_BLEND | FLAG_PREMUL);
+        assert_eq!(
+            with(AlphaMode::Modulate),
+            FLAG_BLEND | FLAG_PREMUL | FLAG_MODULATE | FLAG_UNLIT,
+            "blended, not scaled by coverage, unlit"
+        );
     }
 
     #[test]

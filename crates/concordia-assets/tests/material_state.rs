@@ -107,6 +107,7 @@ fn depth_writes_follow_the_mode_unless_set() {
         AlphaMode::Blend,
         AlphaMode::Additive,
         AlphaMode::Premultiplied,
+        AlphaMode::Modulate,
     ] {
         assert!(!with(mode, DepthWrite::Auto).writes_depth(), "{mode:?}");
         assert!(with(mode, DepthWrite::On).writes_depth(), "{mode:?}");
@@ -116,4 +117,6 @@ fn depth_writes_follow_the_mode_unless_set() {
     assert!(!AlphaMode::Additive.casts_shadow());
     assert!(AlphaMode::Premultiplied.casts_shadow());
     assert!(!AlphaMode::Premultiplied.scales_by_alpha());
+    assert!(!AlphaMode::Modulate.casts_shadow());
+    assert!(!AlphaMode::Modulate.scales_by_alpha());
 }

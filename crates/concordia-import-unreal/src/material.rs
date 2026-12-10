@@ -684,17 +684,9 @@ fn surface(
             pbr.alpha_mode = match r.blend_mode.as_str() {
                 "BLEND_ADDITIVE" => IxAlphaMode::Additive,
                 "BLEND_ALPHA_COMPOSITE" => IxAlphaMode::Premultiplied,
+                "BLEND_MODULATE" => IxAlphaMode::Modulate,
                 _ => IxAlphaMode::Blend,
             };
-            if r.blend_mode == "BLEND_MODULATE" {
-                cx.report.add(
-                    Severity::Approximated,
-                    C,
-                    &cx.at.with("blend_mode"),
-                    "blend_mode",
-                    format!("{} is drawn alpha-blended", r.blend_mode),
-                );
-            }
             traced.get("Opacity")
         }
         _ => None,

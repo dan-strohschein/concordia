@@ -163,24 +163,31 @@ pub(crate) fn cull(mode: CullMode) -> vk::CullModeFlags {
     }
 }
 
+/// A graphics-layer blend factor as Vulkan's.
+fn blend_factor(f: concordia_rhi::BlendFactor) -> vk::BlendFactor {
+    use concordia_rhi::BlendFactor as F;
+    match f {
+        F::Zero => vk::BlendFactor::ZERO,
+        F::One => vk::BlendFactor::ONE,
+        F::OneMinusSrcAlpha => vk::BlendFactor::ONE_MINUS_SRC_ALPHA,
+        F::DstColor => vk::BlendFactor::DST_COLOR,
+    }
+}
+
 /// One color target's blend state.
 pub(crate) fn blend(mode: BlendMode) -> vk::PipelineColorBlendAttachmentState {
     let state = vk::PipelineColorBlendAttachmentState::default()
         .color_write_mask(vk::ColorComponentFlags::RGBA);
-    let (src, dst) = match mode {
-        BlendMode::Opaque => return state,
-        BlendMode::PremultipliedAlpha => {
-            (vk::BlendFactor::ONE, vk::BlendFactor::ONE_MINUS_SRC_ALPHA)
-        }
-        BlendMode::Additive => (vk::BlendFactor::ONE, vk::BlendFactor::ONE),
+    let Some(f) = mode.factors() else {
+        return state;
     };
     state
         .blend_enable(true)
-        .src_color_blend_factor(src)
-        .dst_color_blend_factor(dst)
+        .src_color_blend_factor(blend_factor(f.src_color))
+        .dst_color_blend_factor(blend_factor(f.dst_color))
         .color_blend_op(vk::BlendOp::ADD)
-        .src_alpha_blend_factor(src)
-        .dst_alpha_blend_factor(dst)
+        .src_alpha_blend_factor(blend_factor(f.src_alpha))
+        .dst_alpha_blend_factor(blend_factor(f.dst_alpha))
         .alpha_blend_op(vk::BlendOp::ADD)
 }
 
@@ -369,6 +376,21 @@ mod tests {
         assert_eq!(
             (add.src_alpha_blend_factor, add.dst_alpha_blend_factor),
             (vk::BlendFactor::ONE, vk::BlendFactor::ONE)
+        );
+        let multiply = blend(BlendMode::Multiply);
+        assert_eq!(
+            (
+                multiply.src_color_blend_factor,
+                multiply.dst_color_blend_factor,
+                multiply.src_alpha_blend_factor,
+                multiply.dst_alpha_blend_factor
+            ),
+            (
+                vk::BlendFactor::DST_COLOR,
+                vk::BlendFactor::ZERO,
+                vk::BlendFactor::ZERO,
+                vk::BlendFactor::ONE
+            )
         );
     }
 

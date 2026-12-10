@@ -21,6 +21,7 @@ static const uint FLAG_MASK = 2;
 static const uint FLAG_BLEND = 4;
 static const uint FLAG_PREMUL = 8;
 static const uint FLAG_ADDITIVE = 16;
+static const uint FLAG_MODULATE = 32;
 static const uint OP_SLAB = 0;
 static const uint OP_VERTICAL = 1;
 static const uint OP_HORIZONTAL = 2;
@@ -1951,6 +1952,13 @@ float fog_coverage(uint flags, float alpha) {
     return (flags & FLAG_ADDITIVE) != 0 ? 0.0 : alpha;
 }
 
+// A modulating surface's multiplier for what is behind (Unreal's Modulate, M21): `lerp(1, color,
+// alpha)`, faded toward 1 by the fog in front of it (`fog_apply` is linear in its color, so fogging
+// `color - 1` with no fog light of its own gives `lerp(1, color, alpha * transmittance)`).
+float4 modulated(Frame* frame, VsOut i, float3 color, float alpha) {
+    return float4(1.0 + alpha * fogged(frame, i.position, i.world, color - 1.0, 0.0), 1.0);
+}
+
 // The forward fragment shader's color (`fs` adds the motion).
 float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     Frame* frame = (Frame*)g_buffers.ptr[push.frame];
@@ -2010,6 +2018,9 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     }
     if (mode == 1 || (flags & FLAG_UNLIT) != 0) {
         Entry surface = run(frame, rows, EVAL_ALBEDO, v, v, g_at, 0, cover);
+        if ((flags & FLAG_MODULATE) != 0) {
+            return modulated(frame, i, surface.color + surface.emissive, surface.alpha);
+        }
         float3 shown = fogged(frame, i.position, i.world, surface.color + surface.emissive, fog_coverage(flags, surface.alpha));
         return finish(blend, shown, surface.alpha);
     }

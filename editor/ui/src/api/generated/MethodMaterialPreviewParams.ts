@@ -23,7 +23,8 @@ export type AlphaMode =
     }
   | "Blend"
   | "Additive"
-  | "Premultiplied";
+  | "Premultiplied"
+  | "Modulate";
 /**
  * Which faces are culled (`Disabled` draws both; replaces `double_sided`, still read).
  */

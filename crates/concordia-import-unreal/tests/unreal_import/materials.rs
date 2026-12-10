@@ -328,15 +328,14 @@ fn masked_materials_keep_their_clip_value() {
     );
 }
 
-/// Additive and AlphaComposite map onto their own alpha modes (M21 21.12); Modulate, which has
-/// none, is blended and reported.
+/// Additive, AlphaComposite (M21 21.12) and Modulate map onto their own alpha modes, unreported.
 #[test]
-fn additive_and_alpha_composite_keep_their_blend_mode() {
+fn additive_alpha_composite_and_modulate_keep_their_blend_mode() {
     use concordia_interchange::IxAlphaMode;
     for (blend, want) in [
         ("BLEND_ADDITIVE", IxAlphaMode::Additive),
         ("BLEND_ALPHA_COMPOSITE", IxAlphaMode::Premultiplied),
-        ("BLEND_MODULATE", IxAlphaMode::Blend),
+        ("BLEND_MODULATE", IxAlphaMode::Modulate),
     ] {
         let dir = edited(|root| {
             edit_json(root, GROUND_JSON, |m| {
@@ -351,7 +350,7 @@ fn additive_and_alpha_composite_keep_their_blend_mode() {
             .entries
             .iter()
             .any(|e| e.feature == "blend_mode" && e.source_ref.object == m.id.as_str());
-        assert_eq!(reported, blend == "BLEND_MODULATE", "{blend}");
+        assert!(!reported, "{blend}");
     }
 }
 
