@@ -266,6 +266,43 @@ fn releasing_a_drawn_asset_frees_it_and_a_frame_drawing_it_names_it() {
     h.capture("play", "release-after");
 }
 
+/// Releasing a transient mesh that Photon GI holds drops it from GI too (M21 21.8): frames after
+/// the release render, and Photon names the released mesh neither missing nor stale.
+#[test]
+fn releasing_a_mesh_photon_holds_drops_it_from_gi() {
+    let Some(mut h) = Harness::gpu() else { return };
+    h.ok("render.set_gi", json!({"technique": "photon"}));
+    h.ok("sim.step", json!({"ticks": 1}));
+    let mesh = h.create(
+        json!({"Mesh": {"positions": quad(-0.5, -0.5, 1.0, 1.0), "indices": [0, 1, 2, 0, 2, 3]}}),
+    );
+    h.ok("component.set", json!({"actor": "agent:test", "entity": h.entity, "world": "play",
+        "component": "MeshRenderer", "value": {"mesh": mesh, "material": "builtin:material/default"}}));
+    h.capture("play", "gi-before-release");
+    assert_eq!(
+        h.ok("render.stats", json!({}))["frame"]["gi"]["technique"],
+        "photon"
+    );
+    h.ok("component.set", json!({"actor": "agent:test", "entity": h.entity, "world": "play",
+        "component": "MeshRenderer", "value": {"mesh": "builtin:mesh/cube", "material": "builtin:material/default"}}));
+    h.ok(
+        "asset.transient_release",
+        json!({"reference": mesh, "actor": "agent:test"}),
+    );
+    for frame in 0..3 {
+        h.capture("play", &format!("gi-after-release-{frame}"));
+    }
+    let photon = h.ok("render.stats", json!({}))["frame"]["gi"]["photon"].clone();
+    let named = |list: &Value| {
+        list.as_array()
+            .is_some_and(|l| l.iter().any(|r| r.as_str() == Some(mesh.as_str())))
+    };
+    assert!(
+        !named(&photon["missing"]) && !named(&photon["stale"]),
+        "Photon holds nothing of the released mesh: {photon}"
+    );
+}
+
 /// Performance (M21 21.8): 1,000 small meshes made through the API, then a 10,000-vertex mesh
 /// updated and drawn every frame. Budgets are generous for debug builds; numbers are printed.
 #[test]

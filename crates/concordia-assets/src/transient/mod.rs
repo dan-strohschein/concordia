@@ -28,6 +28,10 @@ pub use registry::{TransientAssets, TransientInfo, WithTransient};
 pub use script::{ScriptAssetRefusal, apply_script_assets};
 pub use texture::{MAX_TRANSIENT_TEXTURE_SIZE, TextureChanges, TextureRegion};
 
+/// The last stopped play session's leak report (engine state; `asset.transient_list` shows it).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct LastLeaks(pub Vec<TransientInfo>);
+
 /// Logs what a play session never released (its leak report) and returns it.
 pub fn report_leaks(assets: &TransientAssets) -> Vec<TransientInfo> {
     let leaks = assets.list();

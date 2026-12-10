@@ -294,6 +294,14 @@ impl Engine {
         self.states.iter_mut().find_map(|s| s.downcast_mut::<T>())
     }
 
+    /// Keeps `value` as engine-lifetime state, replacing any earlier state of its type.
+    pub fn insert_state<T: Any + Send>(&mut self, value: T) {
+        match self.state_mut::<T>() {
+            Some(state) => *state = value,
+            None => self.states.push(Box::new(value)),
+        }
+    }
+
     /// The type registry and a module's engine-lifetime state of type `T`, borrowed together.
     pub fn registry_and_state_mut<T: Any>(&mut self) -> (&TypeRegistry, Option<&mut T>) {
         let state = self.states.iter_mut().find_map(|s| s.downcast_mut::<T>());

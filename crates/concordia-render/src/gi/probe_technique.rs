@@ -49,6 +49,10 @@ impl Technique for ProbeTechnique {
             .map_err(|e| RenderError::InvalidSettings(e.to_string()))
     }
 
+    fn forget_mesh(&mut self, reference: &AssetRef) {
+        self.scene.remove_mesh(reference);
+    }
+
     fn add_material(&mut self, reference: &AssetRef, material: &Material) {
         self.scene.add_material(reference, material);
     }

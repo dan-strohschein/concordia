@@ -195,7 +195,21 @@ fn the_play_world_owns_transient_assets_and_the_edit_world_refuses_them() {
         // Stopping drops them and reports the two never released.
         h.ok("sim.stop", json!({}));
         let list = h.ok("asset.transient_list", json!({}));
-        assert_eq!(list, json!({"playing": false, "assets": [], "applied": 0}));
+        let leaked: Vec<&str> = list["leaked"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| a["reference"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            (&list["playing"], &list["assets"], &list["applied"]),
+            (&json!(false), &json!([]), &json!(0))
+        );
+        assert_eq!(
+            leaked,
+            [mesh.as_str(), material.as_str()],
+            "the leak report is returned too"
+        );
         let records = h.ok("log.tail", json!({"level": "warn"}))["records"].clone();
         let leak = records
             .as_array()
@@ -246,5 +260,35 @@ fn transient_changes_need_an_actor() {
             )
             .unwrap_err();
         assert_eq!(bad.data.extra["field"], "data_base64");
+    });
+}
+
+/// The leak report over the API (M21 21.8): empty before any play and after a session that
+/// released everything; a later session's report replaces the earlier one.
+#[test]
+fn the_last_sessions_leaks_are_listed_until_the_next_stop() {
+    with_ring(|ring| {
+        let mut h = Harness::new(ring);
+        assert_eq!(h.ok("asset.transient_list", json!({}))["leaked"], json!([]));
+        h.ok("sim.step", json!({"ticks": 1}));
+        let kept = h.create(quad());
+        h.ok("sim.stop", json!({}));
+        let leaked = h.ok("asset.transient_list", json!({}))["leaked"].clone();
+        assert_eq!(leaked.as_array().unwrap().len(), 1);
+        assert_eq!(leaked[0]["reference"], kept.as_str());
+        assert_eq!(leaked[0]["created_by"], "agent:test");
+
+        h.ok("sim.step", json!({"ticks": 1}));
+        let freed = h.create(quad());
+        h.ok(
+            "asset.transient_release",
+            json!({"reference": freed, "actor": "agent:test"}),
+        );
+        h.ok("sim.stop", json!({}));
+        assert_eq!(
+            h.ok("asset.transient_list", json!({}))["leaked"],
+            json!([]),
+            "a clean session clears the report"
+        );
     });
 }
