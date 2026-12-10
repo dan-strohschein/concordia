@@ -77,6 +77,10 @@ pub struct Used {
     pub calls: BTreeSet<String>,
     /// Reads `TIME`.
     pub time: bool,
+    /// Per-instance parameters read, by Godot name (M21 21.10).
+    pub instance: BTreeSet<String>,
+    /// Reads `INSTANCE_CUSTOM`.
+    pub instance_custom: bool,
     /// Uses `discard`.
     pub discard: bool,
     /// The first texture sample or derivative (pixel-stage only code), and what it is.
@@ -207,8 +211,10 @@ impl<'e> Lower<'e> {
         if write && let Some(r) = b.on_write {
             self.note(r.note(at, name));
         }
-        if name == "TIME" {
-            self.used.time = true;
+        match name {
+            "TIME" => self.used.time = true,
+            "INSTANCE_CUSTOM" => self.used.instance_custom = true,
+            _ => {}
         }
         let text = match b.access {
             Access::Vertex => {
@@ -261,6 +267,13 @@ impl<'e> Lower<'e> {
                     format!("array uniform `{}` used whole; index it", info.name),
                 )),
             },
+            UniformKind::Instance(p) => {
+                self.used.instance.insert(info.name.clone());
+                Ok(Code::new(
+                    format!("gd_cx.d.instance({}){}", instance_row(&info.name), p.read),
+                    info.ty.clone(),
+                ))
+            }
             UniformKind::Texture { param, .. } => Ok(Code::new(
                 format!("gd_p.{param}"),
                 Ty::Sampler(SamplerKind::Tex2D),
@@ -687,4 +700,10 @@ fn resize(text: &str, m: u8, n: u8) -> String {
     };
     let cols = (0..n).map(column).collect::<Vec<_>>().join(", ");
     format!("float{n}x{n}({cols})")
+}
+
+/// The constant holding per-instance parameter `name`'s block row (written once the stand-in
+/// fixes the rows).
+pub fn instance_row(name: &str) -> String {
+    format!("gd_row_{name}")
 }

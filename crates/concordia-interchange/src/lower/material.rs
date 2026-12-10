@@ -15,7 +15,7 @@ use concordia_material_graph::ParamValue;
 
 use super::assets::Assets;
 use super::ctx::{Ctx, entry, source};
-use super::instance_params::{Declared, instance_graph};
+use super::instance_params::{Declared, declared_by, instance_graph};
 use super::names::unique_slugs;
 use super::{CoverageOutcome, PlannedAsset, PlannedContent, PlannedFile};
 use crate::model::{
@@ -57,13 +57,14 @@ pub(crate) fn lower_materials(
         let Ok(id) = ctx.id::<AssetId>("material", m.id.as_str()) else {
             continue;
         };
-        let (mut material, declared) = material(m, assets, ctx);
-        if !declared.is_empty() {
-            out.declared.insert(m.id.as_str().to_owned(), declared);
-        }
+        let (mut material, mut declared) = material(m, assets, ctx);
         if let Some(slang) = &m.slang {
             let file = shaders.file(slang, &mut out.files);
             attach_slang(m, slang, file, &mut material, assets, ctx);
+            declared = declared_by(&material);
+        }
+        if !declared.is_empty() {
+            out.declared.insert(m.id.as_str().to_owned(), declared);
         }
         let text = write_material(&material).unwrap_or_else(|e| {
             ctx.report(entry(

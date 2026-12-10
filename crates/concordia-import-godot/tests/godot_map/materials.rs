@@ -349,20 +349,16 @@ fn shader_material_becomes_a_slang_material() {
         texture_path(&doc, &Some(slang.textures["mask"].texture.clone())),
         "textures/grain.png"
     );
-    // Notes come once per shader, at their lines, with the step that covers them.
-    let instance: Vec<&ReportEntry> = doc
-        .report
-        .entries
-        .iter()
-        .filter(|e| e.feature == "instance_uniform")
-        .collect();
-    assert_eq!(instance.len(), 1, "{instance:#?}");
-    assert_eq!(instance[0].severity, Severity::NeedsAgent);
-    assert_eq!(instance[0].source_ref.property_path, "line 6");
+    // The instance uniform is a per-instance parameter of the stand-in, not a material's.
+    assert_eq!(slang.graph.nodes["glow"].op, "instance.float");
+    assert!(!slang.parameters.contains_key("glow"));
     assert!(
-        instance[0].message.contains("21.10"),
-        "{}",
-        instance[0].message
+        !doc.report
+            .entries
+            .iter()
+            .any(|e| e.feature == "instance_uniform"),
+        "{:#?}",
+        doc.report.entries
     );
     // A lighting render mode the slab can't keep is approximated.
     assert!(

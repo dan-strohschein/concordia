@@ -20,7 +20,9 @@ mod verify;
 use concordia_material_graph::{ShaderGraph, SlangHeader, StandIn};
 
 pub use notes::{Note, NoteKind, Unsupported, step};
-pub use params::{Params, SceneTex, TexUsage, UniformInfo, UniformKind, material_values};
+pub use params::{
+    InstanceParam, Params, SceneTex, TexUsage, UniformInfo, UniformKind, material_values,
+};
 pub use stand_in::Nearest;
 
 use super::ast::Shader;
@@ -53,6 +55,10 @@ pub struct SlangShader {
     pub stand_in: StandIn,
     /// The CPU stand-in graph (drives exactly the header's).
     pub graph: ShaderGraph,
+    /// The per-instance parameters the code reads, by Godot name (M21 21.10).
+    pub instance: Vec<(String, InstanceParam)>,
+    /// Whether the code reads `INSTANCE_CUSTOM`.
+    pub instance_custom: bool,
 }
 
 /// What became of a shader.

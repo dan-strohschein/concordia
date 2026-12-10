@@ -19,7 +19,7 @@
 @const MAX_DEPTH
 @purpose How deep statements and expressions may nest
 @type usize
-@value 128
+@value 64
 @source_file crates/concordia-import-godot/src/shader/parser.rs
 @source_line 15
 
@@ -387,7 +387,8 @@
 @fields
   at: At — Where
   message: str — What's wrong
-@methods new
+  construct: str — The construct it is about (`syntax`, or `include` for a file that can't be read)
+@methods new, about
 @implements [Debug, Clone, PartialEq, Eq, Error]
 @source_file crates/concordia-import-godot/src/shader/error.rs
 @source_line 17
@@ -395,10 +396,18 @@
 ---
 
 @fn ShaderProblem.new
-@purpose A problem at `at`
+@purpose A syntax problem at `at`
 @sig (at: At, message: impl Into[str]) -> ShaderProblem
 @source_file crates/concordia-import-godot/src/shader/error.rs
-@source_line 26
+@source_line 28
+
+---
+
+@fn ShaderProblem.about
+@purpose About `construct` instead
+@sig (self, construct: str) -> ShaderProblem
+@source_file crates/concordia-import-godot/src/shader/error.rs
+@source_line 37
 
 ---
 
@@ -769,7 +778,7 @@
 @fn Parser.binary
 @purpose Binary operators from precedence `level` (beyond the table: `*`, `/`, `%`)
 @sig (mut self, level: usize) -> Expr ! ShaderProblem
-@calls [Parser.unary, Parser.peek_is]
+@calls [Parser.unary, Parser.peek_is, Parser.enter]
 @source_file crates/concordia-import-godot/src/shader/parser.rs
 @source_line 729
 
@@ -779,7 +788,7 @@
 @sig (mut self) -> Expr ! ShaderProblem
 @calls [Parser.at, Parser.peek_is, Parser.postfix, Parser.enter]
 @source_file crates/concordia-import-godot/src/shader/parser.rs
-@source_line 750
+@source_line 761
 
 ---
 
@@ -787,7 +796,7 @@
 @sig (mut self) -> Expr ! ShaderProblem
 @calls [Parser.primary, Parser.eat, Parser.expr, Parser.expect, Parser.name, Parser.peek_is]
 @source_file crates/concordia-import-godot/src/shader/parser.rs
-@source_line 771
+@source_line 782
 
 ---
 
@@ -796,7 +805,7 @@
 @sig (mut self) -> [Expr] ! ShaderProblem
 @calls [Parser.expect, Parser.eat, Parser.peek, Parser.expr]
 @source_file crates/concordia-import-godot/src/shader/parser.rs
-@source_line 806
+@source_line 817
 
 ---
 
@@ -804,7 +813,7 @@
 @sig (mut self) -> [Expr] ! ShaderProblem
 @calls [Parser.expect, Parser.eat, Parser.expr]
 @source_file crates/concordia-import-godot/src/shader/parser.rs
-@source_line 822
+@source_line 833
 
 ---
 
@@ -812,7 +821,7 @@
 @sig (mut self) -> Expr ! ShaderProblem
 @calls [Parser.at, Parser.peek, Parser.fail, Parser.expr, Parser.expect, Parser.named, Parser.describe]
 @source_file crates/concordia-import-godot/src/shader/parser.rs
-@source_line 838
+@source_line 849
 
 ---
 
@@ -821,7 +830,7 @@
 @sig (mut self, name: str, at: At) -> Expr ! ShaderProblem
 @calls [Parser.peek_is, Parser.is_type, Parser.array_size, Parser.call_args]
 @source_file crates/concordia-import-godot/src/shader/parser.rs
-@source_line 870
+@source_line 881
 
 ---
 
@@ -926,7 +935,7 @@
 @fn Directives.include
 @purpose `#include "path"`: the file's lines in place, relative to the including file or `res://`
 @sig (mut self, rest: str, at: At, depth: usize) -> None ! ShaderProblem
-@calls [ShaderProblem.new, resolve_include, Directives.file]
+@calls [ShaderProblem.new, resolve_include, ShaderProblem.about, Directives.file]
 @source_file crates/concordia-import-godot/src/shader/preprocess.rs
 @source_line 239
 
@@ -937,7 +946,7 @@
 @sig (self, text: str, at: At) -> bool ! ShaderProblem
 @calls [lex_line, Token.ident, defined_operand, ShaderProblem.new, int_token, expand_with, CondEval.or]
 @source_file crates/concordia-import-godot/src/shader/preprocess.rs
-@source_line 261
+@source_line 266
 
 ---
 
@@ -949,7 +958,7 @@
   produced: usize — Tokens produced so far, arguments included (bounded by `MAX_TOKENS`)
 @methods run, substitute
 @source_file crates/concordia-import-godot/src/shader/preprocess.rs
-@source_line 376
+@source_line 381
 
 ---
 
@@ -957,7 +966,7 @@
 @sig (mut self, tokens: [Token], out: [Token]) -> None ! ShaderProblem
 @calls [ShaderProblem.new, Token.ident, Token.is, arguments, Expander.substitute, paste, relocate]
 @source_file crates/concordia-import-godot/src/shader/preprocess.rs
-@source_line 385
+@source_line 390
 
 ---
 
@@ -966,7 +975,7 @@
 @sig (mut self, params: [str], body: [Token], args: [[Token]], at: At) -> [Token] ! ShaderProblem
 @calls [ShaderProblem.new, Expander.run, Token.ident]
 @source_file crates/concordia-import-godot/src/shader/preprocess.rs
-@source_line 430
+@source_line 435
 
 ---
 
@@ -979,7 +988,7 @@
   at: At
 @methods peek_is, eat, or, and, compare, sum, product, unary
 @source_file crates/concordia-import-godot/src/shader/preprocess.rs
-@source_line 526
+@source_line 531
 
 ---
 
@@ -987,7 +996,7 @@
 @sig (self, p: str) -> bool
 @calls [Token.is]
 @source_file crates/concordia-import-godot/src/shader/preprocess.rs
-@source_line 533
+@source_line 538
 
 ---
 
@@ -995,7 +1004,7 @@
 @sig (mut self, p: str) -> bool
 @calls [CondEval.peek_is]
 @source_file crates/concordia-import-godot/src/shader/preprocess.rs
-@source_line 537
+@source_line 542
 
 ---
 
@@ -1003,7 +1012,7 @@
 @sig (mut self) -> i64 ! ShaderProblem
 @calls [CondEval.and, CondEval.eat]
 @source_file crates/concordia-import-godot/src/shader/preprocess.rs
-@source_line 543
+@source_line 548
 
 ---
 
@@ -1011,7 +1020,7 @@
 @sig (mut self) -> i64 ! ShaderProblem
 @calls [CondEval.compare, CondEval.eat]
 @source_file crates/concordia-import-godot/src/shader/preprocess.rs
-@source_line 552
+@source_line 557
 
 ---
 
@@ -1019,7 +1028,7 @@
 @sig (mut self) -> i64 ! ShaderProblem
 @calls [CondEval.sum, CondEval.peek_is]
 @source_file crates/concordia-import-godot/src/shader/preprocess.rs
-@source_line 561
+@source_line 566
 
 ---
 
@@ -1027,7 +1036,7 @@
 @sig (mut self) -> i64 ! ShaderProblem
 @calls [CondEval.product, CondEval.eat]
 @source_file crates/concordia-import-godot/src/shader/preprocess.rs
-@source_line 581
+@source_line 586
 
 ---
 
@@ -1035,7 +1044,7 @@
 @sig (mut self) -> i64 ! ShaderProblem
 @calls [CondEval.unary, CondEval.eat]
 @source_file crates/concordia-import-godot/src/shader/preprocess.rs
-@source_line 594
+@source_line 599
 
 ---
 
@@ -1043,7 +1052,7 @@
 @sig (mut self) -> i64 ! ShaderProblem
 @calls [CondEval.eat, CondEval.or, ShaderProblem.new]
 @source_file crates/concordia-import-godot/src/shader/preprocess.rs
-@source_line 611
+@source_line 616
 
 ---
 
@@ -1067,7 +1076,7 @@
 @fn ident
 @sig (text: str) -> (Tok, usize)
 @source_file crates/concordia-import-godot/src/shader/lexer.rs
-@source_line 137
+@source_line 138
 
 ---
 
@@ -1075,14 +1084,14 @@
 @purpose A number: hexadecimal or decimal integers (optionally `u`), floats with a fraction, an exponent or an `f` suffix
 @sig (text: str) -> (Tok, usize) ! str
 @source_file crates/concordia-import-godot/src/shader/lexer.rs
-@source_line 147
+@source_line 148
 
 ---
 
 @fn string
 @sig (text: str) -> (Tok, usize) ! str
 @source_file crates/concordia-import-godot/src/shader/lexer.rs
-@source_line 213
+@source_line 227
 
 ---
 
@@ -1127,14 +1136,14 @@
 @sig (rest: [Token]) -> (str, usize)?
 @calls [Token.is, Token.ident]
 @source_file crates/concordia-import-godot/src/shader/preprocess.rs
-@source_line 292
+@source_line 297
 
 ---
 
 @fn int_token
 @sig (value: i64, at: At) -> Token
 @source_file crates/concordia-import-godot/src/shader/preprocess.rs
-@source_line 303
+@source_line 308
 
 ---
 
@@ -1142,7 +1151,7 @@
 @purpose `path` as included from the `res://` file `from`
 @sig (from: str, path: str) -> str?
 @source_file crates/concordia-import-godot/src/shader/preprocess.rs
-@source_line 314
+@source_line 319
 
 ---
 
@@ -1151,7 +1160,7 @@
 @sig (items: [Item]) -> [Token] ! ShaderProblem
 @calls [expand_with]
 @source_file crates/concordia-import-godot/src/shader/preprocess.rs
-@source_line 340
+@source_line 345
 
 ---
 
@@ -1160,7 +1169,7 @@
 @sig (macros: dict[str, Macro], tokens: [Token]) -> [Token] ! ShaderProblem
 @calls [Expander.run]
 @source_file crates/concordia-import-godot/src/shader/preprocess.rs
-@source_line 362
+@source_line 367
 
 ---
 
@@ -1169,7 +1178,7 @@
 @sig (tokens: [Token], at: At) -> ([[Token]], usize) ! ShaderProblem
 @calls [ShaderProblem.new]
 @source_file crates/concordia-import-godot/src/shader/preprocess.rs
-@source_line 466
+@source_line 471
 
 ---
 
@@ -1177,7 +1186,7 @@
 @purpose Tokens moved to the macro's use
 @sig (tokens: [Token], at: At) -> [Token]
 @source_file crates/concordia-import-godot/src/shader/preprocess.rs
-@source_line 488
+@source_line 493
 
 ---
 
@@ -1186,7 +1195,7 @@
 @sig (tokens: [Token]) -> [Token]
 @calls [Token.is, spell, lex_line]
 @source_file crates/concordia-import-godot/src/shader/preprocess.rs
-@source_line 493
+@source_line 498
 
 ---
 
@@ -1194,4 +1203,4 @@
 @purpose A token as text (for pasting)
 @sig (tok: Tok) -> str
 @source_file crates/concordia-import-godot/src/shader/preprocess.rs
-@source_line 515
+@source_line 520

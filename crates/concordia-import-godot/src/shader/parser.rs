@@ -12,7 +12,7 @@ use super::error::{At, ShaderProblem};
 use super::lexer::{Tok, Token};
 
 /// How deep statements and expressions may nest.
-const MAX_DEPTH: usize = 128;
+const MAX_DEPTH: usize = 64;
 
 /// The built-in type names.
 pub const BUILTIN_TYPES: [&str; 35] = [
@@ -733,18 +733,29 @@ impl Parser<'_> {
             false => p.unary(),
         };
         let mut left = next(self)?;
-        loop {
+        // Each chained operator nests the tree one level deeper, so it counts against the depth
+        // (a long `a + b + ...` would otherwise overflow whatever walks the tree).
+        let depth = self.depth;
+        let result = loop {
             let Some(op) = ops.iter().copied().find(|op| self.peek_is(op)) else {
-                return Ok(left);
+                break Ok(left);
             };
             self.pos += 1;
-            let right = next(self)?;
+            if let Err(e) = self.enter() {
+                break Err(e);
+            }
+            let right = match next(self) {
+                Ok(r) => r,
+                Err(e) => break Err(e),
+            };
             let at = left.at;
             left = Expr {
                 kind: ExprKind::Binary(op, Box::new(left), Box::new(right)),
                 at,
             };
-        }
+        };
+        self.depth = depth;
+        result
     }
 
     fn unary(&mut self) -> Result<Expr, ShaderProblem> {
