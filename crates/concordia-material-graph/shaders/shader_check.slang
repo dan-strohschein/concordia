@@ -8,6 +8,7 @@ struct CheckData : IShaderData
 {
     float4 slot(uint n) { return float4(float(n)); }
     float4 sample(uint k, float2 uv) { return float4(uv, float(k), 1.0); }
+    float4 instance(uint k) { return float4(float(k)); }
 };
 
 ShaderCx<CheckData> check_cx(float4 p)

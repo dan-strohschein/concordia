@@ -612,7 +612,7 @@
   skeleton: str?
   binds: [IxSkinBind]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 329
+@source_line 332
 
 ---
 
@@ -624,7 +624,7 @@
   skin: IxMeshRef
   surface: usize
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 335
+@source_line 338
 
 ---
 
@@ -637,14 +637,14 @@
   layer: u32?
 @methods of, child, skinned_child, surface_node
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 474
+@source_line 477
 
 ---
 
 @fn SurfaceParent.of
 @sig (node: IxNode) -> SurfaceParent
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 481
+@source_line 484
 
 ---
 
@@ -653,7 +653,7 @@
 @sig (self, k: usize, key: str, materials: [IxId], cast_shadows: bool) -> IxNode
 @calls [SurfaceParent.surface_node, concordia-interchange.IxId.new]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 490
+@source_line 493
 
 ---
 
@@ -662,7 +662,7 @@
 @sig (self, k: usize, made: Made, materials: [IxId], skeleton: IxId?) -> IxNode
 @calls [SurfaceParent.surface_node]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 505
+@source_line 508
 
 ---
 
@@ -671,7 +671,7 @@
 @sig (self, k: usize, component: IxComponent) -> IxNode
 @calls [concordia-interchange.IxId.new, concordia-interchange.IxId.as_str]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 525
+@source_line 528
 
 ---
 
@@ -1775,7 +1775,7 @@
 @fn shader
 @sig (m: IxMaterial) -> str
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 158
+@source_line 161
 
 ---
 
@@ -1784,7 +1784,7 @@
 @sig (id: str, pbr: IxPbr, assets: Assets, ctx: Ctx) -> Material
 @calls [source, Ctx.clamp, concordia-assets.Slab.default, textures, Ctx.report, entry, concordia-interchange.ReportEntry.with_fallback, triplanar, alpha, add_coat, concordia-assets.FaceCull.from_double_sided]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 166
+@source_line 169
 
 ---
 
@@ -1793,7 +1793,7 @@
 @sig (id: str, t: IxTriplanar, ctx: Ctx) -> Triplanar
 @calls [source, Ctx.report, entry, concordia-interchange.ReportEntry.with_fallback, Ctx.clamp]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 245
+@source_line 249
 
 ---
 
@@ -1802,7 +1802,7 @@
 @sig (nodes: dict[str, MaterialNode], factor: f32, roughness: f32) -> str
 @calls [concordia-assets.Slab.default]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 284
+@source_line 288
 
 ---
 
@@ -1810,7 +1810,7 @@
 @sig (id: str, pbr: IxPbr, slab: Slab, assets: Assets, ctx: Ctx) -> None
 @calls [source, Assets.texture, slot_uv, split]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 309
+@source_line 313
 
 ---
 
@@ -1818,7 +1818,7 @@
 @purpose A lowered slot as the slab's texture and UV fields (the default UVs when it is empty)
 @sig (slot: (AssetRef, TextureUv)?) -> (AssetRef?, TextureUv)
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 345
+@source_line 349
 
 ---
 
@@ -1826,7 +1826,7 @@
 @sig (id: str, mode: IxAlphaMode, ctx: Ctx) -> AlphaMode
 @calls [Ctx.clamp, source]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 354
+@source_line 358
 
 ---
 
@@ -1878,7 +1878,7 @@
 @sig (surface: IxMeshSurface, skeleton: IxSkeleton, binds: [IxSkinBind]) -> bytes ! str
 @calls [glb_skin, mesh_data, remap, concordia-import-model.finish_mesh, concordia-assets.MeshData.validate, concordia-gen/glb.GlbModel.mesh, concordia-gen/glb.write_glb_model]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 342
+@source_line 345
 
 ---
 
@@ -1886,7 +1886,7 @@
 @purpose Vertex `v`'s bind indices as joint indices
 @sig (v: usize, js: [u16; 4], joint_of: [u16]) -> [u16; 4] ! str
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 366
+@source_line 369
 
 ---
 
@@ -1895,7 +1895,7 @@
 @sig (skeleton: IxSkeleton, binds: [IxSkinBind]) -> (GlbSkin, [u16]) ! str
 @calls [concordia-gen/glb.GlbSkin.new, rest_joints, bound_joints]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 380
+@source_line 383
 
 ---
 
@@ -1903,7 +1903,7 @@
 @purpose Each bind's joint and inverse bind (no binds: every bone at its rest, `rest` inverted)
 @sig (skeleton: IxSkeleton, binds: [IxSkinBind], rest: [DMat4]) -> [(usize, DMat4)] ! str
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 412
+@source_line 415
 
 ---
 
@@ -1912,7 +1912,7 @@
 @sig (skeleton: IxSkeleton) -> [GlbJoint] ! str
 @calls [concordia-gen/glb.GlbJoint.new]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 442
+@source_line 445
 
 ---
 
@@ -1920,7 +1920,7 @@
 @purpose Surface `k`'s material, if the component names one
 @sig (all: [IxId], k: usize) -> [IxId]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 469
+@source_line 472
 
 ---
 

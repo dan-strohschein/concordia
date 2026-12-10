@@ -1938,7 +1938,7 @@
 @sig (v: GodotVariant) -> ([f64; 4], u8)?
 @calls [number]
 @source_file crates/concordia-import-godot/src/map/instance_uniform.rs
-@source_line 177
+@source_line 180
 
 ---
 
@@ -1947,7 +1947,7 @@
 @sig (properties: [(str, GodotVariant)], uniforms: [InstanceUniform]) -> (MaterialParams, [str])
 @calls [node_value, concordia-assets.ParamValue.components]
 @source_file crates/concordia-import-godot/src/map/instance_uniform.rs
-@source_line 192
+@source_line 195
 
 ---
 
