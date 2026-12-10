@@ -276,14 +276,27 @@ impl Recorder<'_> {
                 bytes_per_row,
                 dst,
                 mip,
-            } => self.copy_image(*src, *offset, *bytes_per_row, *dst, *mip, true),
+                region,
+            } => {
+                let rows = check::BufferRows {
+                    offset: *offset,
+                    bytes_per_row: *bytes_per_row,
+                };
+                self.copy_image(*src, rows, (*dst, *mip, *region), true)
+            }
             Command::CopyTextureToBuffer {
                 src,
                 mip,
                 dst,
                 offset,
                 bytes_per_row,
-            } => self.copy_image(*dst, *offset, *bytes_per_row, *src, *mip, false),
+            } => {
+                let rows = check::BufferRows {
+                    offset: *offset,
+                    bytes_per_row: *bytes_per_row,
+                };
+                self.copy_image(*dst, rows, (*src, *mip, None), false)
+            }
             Command::BeginRenderPass(desc) => self.begin_pass(desc),
             Command::EndRenderPass => {
                 self.in_pass = false;
@@ -433,14 +446,12 @@ impl Recorder<'_> {
         Ok(())
     }
 
-    /// Buffer ↔ texture copy (`upload`: buffer to texture).
+    /// Copies between `buffer`'s `rows` and mip `mip` of `texture` (all of it, or `area`).
     fn copy_image(
         &self,
         buffer: Buffer,
-        offset: u64,
-        bytes_per_row: u32,
-        texture: Texture,
-        mip: u32,
+        rows: check::BufferRows,
+        (texture, mip, area): (Texture, u32, Option<Rect>),
         upload: bool,
     ) -> Result<(), RhiError> {
         let (b_usage, t_usage) = match upload {
@@ -449,7 +460,7 @@ impl Recorder<'_> {
         };
         let b = self.buffer(buffer, b_usage, "a texture copy")?;
         let t = self.texture(texture, t_usage, "a texture copy")?;
-        let region = image_region(&t.desc, b, offset, bytes_per_row, mip)?;
+        let region = image_region(&t.desc, b, rows, mip, area)?;
         let layout = convert::layout(track::copy_layout(
             t.state.home,
             if upload {
@@ -909,59 +920,36 @@ fn within(buffer: &VkBuffer, offset: u64, size: u64) -> Result<(), RhiError> {
     }
 }
 
-/// The copy region for mip `mip` of `desc` with rows of `bytes_per_row` at `offset` in `buffer`.
+/// The copy region for mip `mip` of `desc` (all of it, or `area` of each slice) with `rows` in
+/// `buffer`, after the shared checks.
 fn image_region(
     desc: &concordia_rhi::TextureDesc,
     buffer: &VkBuffer,
-    offset: u64,
-    bytes_per_row: u32,
+    rows: check::BufferRows,
     mip: u32,
+    area: Option<Rect>,
 ) -> Result<vk::BufferImageCopy, RhiError> {
-    if mip >= desc.mip_levels.get() {
-        return Err(invalid(format!("{:?} has no mip {mip}", desc.label)));
-    }
-    if desc.samples != SampleCount::X1 {
-        return Err(invalid(format!(
-            "{:?} is multisampled; resolve it before copying",
-            desc.label
-        )));
-    }
-    let bpp = desc.format.bytes_per_pixel();
-    let [w, h, d] = desc.mip_extent(mip);
-    if !bytes_per_row.is_multiple_of(bpp) || bytes_per_row < w * bpp {
-        return Err(invalid(format!(
-            "{bytes_per_row} bytes per row for {w} texels of {bpp} bytes ({:?})",
-            desc.label
-        )));
-    }
-    if !offset.is_multiple_of(u64::from(bpp.max(4))) {
-        return Err(invalid(format!(
-            "copy offset {offset} is not aligned to {} bytes",
-            bpp.max(4)
-        )));
-    }
-    // Each slice of a 3D mip is `h` rows of `bytes_per_row` (as on Metal).
-    let slice = u64::from(bytes_per_row) * u64::from(h);
-    within(
-        buffer,
-        offset,
-        slice * u64::from(d - 1) + u64::from(bytes_per_row) * u64::from(h - 1) + u64::from(w * bpp),
-    )?;
+    let (origin, [w, h, d]) = check::buffer_texture_copy(desc, &buffer.desc, rows, mip, area)?;
     Ok(vk::BufferImageCopy {
-        buffer_offset: offset,
-        buffer_row_length: bytes_per_row / bpp,
-        buffer_image_height: h,
+        buffer_offset: rows.offset,
+        buffer_row_length: rows.bytes_per_row / desc.format.bytes_per_pixel(),
+        // Each slice of a 3D mip is the box's height in rows (as on Metal).
+        buffer_image_height: h.get(),
         image_subresource: vk::ImageSubresourceLayers {
             aspect_mask: convert::aspect(desc.format),
             mip_level: mip,
             base_array_layer: 0,
             layer_count: 1,
         },
-        image_offset: vk::Offset3D::default(),
+        image_offset: vk::Offset3D {
+            x: origin.x as i32,
+            y: origin.y as i32,
+            z: 0,
+        },
         image_extent: vk::Extent3D {
-            width: w,
-            height: h,
-            depth: d,
+            width: w.get(),
+            height: h.get(),
+            depth: d.get(),
         },
     })
 }

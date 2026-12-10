@@ -100,6 +100,7 @@ fn upload_depth(device: &dyn Device, values: &[f32]) -> Texture {
         bytes_per_row: SIZE * 4,
         dst: texture,
         mip: 0,
+        region: None,
     });
     transfer::submit_and_wait(device, &list).unwrap();
     device.destroy_buffer(staging);

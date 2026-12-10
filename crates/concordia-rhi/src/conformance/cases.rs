@@ -681,6 +681,7 @@ fn black_white_texture(device: &dyn Device) -> u32 {
         bytes_per_row: 8,
         dst: texture,
         mip: 0,
+        region: None,
     });
     run(device, &list);
     device.texture_index(texture).expect("bindless index").0

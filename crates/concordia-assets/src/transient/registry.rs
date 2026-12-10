@@ -11,15 +11,15 @@ use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
 use super::mesh::{MeshChanges, MeshRange, checked_mesh};
-use super::texture::{TextureRegion, checked_texture};
+use super::texture::{TextureChanges, TextureRegion, checked_texture};
 use super::{MaterialInstance, TransientAsset, TransientError, TransientRef};
 use crate::data::{MeshData, TextureData};
 use crate::material::Material;
 use crate::reference::AssetRef;
 use crate::source::AssetSource;
 
-/// Range updates kept per mesh, so a reader a few changes behind re-sends only their ranges.
-const MESH_HISTORY: usize = 64;
+/// Partial updates kept per asset, so a reader a few changes behind re-sends only their parts.
+const HISTORY: usize = 64;
 
 /// The transient assets of one play session (ADR-0440): never written to the asset database
 /// or disk, and dropped with the play world.
@@ -37,10 +37,17 @@ struct Entry {
     content: Content,
     generation: u64,
     created: PlayStamp,
-    /// Mesh range updates after `floor`, oldest first.
-    history: VecDeque<(u64, MeshChanges)>,
+    /// Partial updates (mesh ranges, texture regions) after `floor`, oldest first.
+    history: VecDeque<(u64, Part)>,
     /// The generation since which `history` holds every change.
     floor: u64,
+}
+
+/// What one partial update changed.
+#[derive(Debug, Clone)]
+enum Part {
+    Mesh(MeshChanges),
+    Texture(TextureChanges),
 }
 
 #[derive(Debug, Clone)]
@@ -143,7 +150,7 @@ impl TransientAssets {
         };
         let changes = range.apply(Arc::make_mut(mesh))?;
         let content = Content::Mesh(Arc::clone(mesh));
-        self.change(id, content, Some(changes));
+        self.change(id, content, Some(Part::Mesh(changes)));
         Ok(())
     }
 
@@ -165,14 +172,14 @@ impl TransientAssets {
         id: TransientId,
         region: &TextureRegion,
     ) -> Result<(), TransientError> {
-        region.check(self.texture_of(id)?)?;
+        self.texture_of(id)?;
         let Some(Content::Texture(texture)) = self.entries.get_mut(&id).map(|e| &mut e.content)
         else {
             return Err(TransientError::Unknown(id));
         };
-        region.write(Arc::make_mut(texture));
+        let changes = region.apply(Arc::make_mut(texture))?;
         let content = Content::Texture(Arc::clone(texture));
-        self.change(id, content, None);
+        self.change(id, content, Some(Part::Texture(changes)));
         Ok(())
     }
 
@@ -235,17 +242,54 @@ impl TransientAssets {
     /// What mesh `id` changed since `generation`: its ranges when only range updates happened
     /// since (and are still remembered), `None` when a reader must re-send it whole.
     pub fn mesh_changes_since(&self, id: TransientId, generation: u64) -> Option<MeshChanges> {
+        self.changes_since(id, generation, |part| match part {
+            Part::Mesh(c) => Some(c),
+            Part::Texture(_) => None,
+        })
+        .map(|parts| {
+            parts
+                .into_iter()
+                .fold(MeshChanges::default(), |all, c| all.union(c))
+        })
+    }
+
+    /// What texture `id` changed since `generation`: the rectangle covering its region updates
+    /// when only those happened since (and are still remembered), `None` when a reader must
+    /// re-send it whole.
+    pub fn texture_changes_since(
+        &self,
+        id: TransientId,
+        generation: u64,
+    ) -> Option<TextureChanges> {
+        self.changes_since(id, generation, |part| match part {
+            Part::Texture(c) => Some(c),
+            Part::Mesh(_) => None,
+        })
+        .map(|parts| {
+            parts
+                .into_iter()
+                .fold(TextureChanges::default(), |all, c| all.union(c))
+        })
+    }
+
+    /// `id`'s partial updates after `generation` picked by `pick`; `None` when one was whole,
+    /// forgotten, or of another kind.
+    fn changes_since<'a, T>(
+        &'a self,
+        id: TransientId,
+        generation: u64,
+        pick: impl Fn(&'a Part) -> Option<&'a T>,
+    ) -> Option<Vec<&'a T>> {
         let entry = self.entries.get(&id)?;
         if generation < entry.floor || generation > entry.generation {
             return None;
         }
-        Some(
-            entry
-                .history
-                .iter()
-                .filter(|(at, _)| *at > generation)
-                .fold(MeshChanges::default(), |all, (_, c)| all.union(c)),
-        )
+        entry
+            .history
+            .iter()
+            .filter(|(at, _)| *at > generation)
+            .map(|(_, part)| pick(part))
+            .collect()
     }
 
     /// A BLAKE3 hash of every live asset's id and content (equal for equal command runs).
@@ -405,18 +449,18 @@ impl TransientAssets {
         Ok(id)
     }
 
-    /// Stores `content` as `id`'s next generation; `ranges` for a mesh range update.
-    fn change(&mut self, id: TransientId, content: Content, ranges: Option<MeshChanges>) {
+    /// Stores `content` as `id`'s next generation; `part` for a partial update (else whole).
+    fn change(&mut self, id: TransientId, content: Content, part: Option<Part>) {
         self.clock += 1;
         let Some(entry) = self.entries.get_mut(&id) else {
             return;
         };
         entry.content = content;
         entry.generation = self.clock;
-        match ranges {
-            Some(ranges) => {
-                entry.history.push_back((self.clock, ranges));
-                while entry.history.len() > MESH_HISTORY {
+        match part {
+            Some(part) => {
+                entry.history.push_back((self.clock, part));
+                while entry.history.len() > HISTORY {
                     if let Some((dropped, _)) = entry.history.pop_front() {
                         entry.floor = dropped;
                     }

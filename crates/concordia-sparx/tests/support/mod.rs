@@ -187,6 +187,7 @@ pub fn texture(
         bytes_per_row: size[0] * format.bytes_per_pixel(),
         dst: texture,
         mip: 0,
+        region: None,
     });
     transfer::submit_and_wait(device, &list).unwrap();
     device.destroy_buffer(staging);

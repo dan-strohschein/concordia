@@ -85,6 +85,7 @@ fn fill(device: &dyn Device, texture: Texture, side: u32, values: &[f32]) {
         bytes_per_row: side * 4,
         dst: texture,
         mip: 0,
+        region: None,
     });
     run(device, &list);
     device.destroy_buffer(staging);

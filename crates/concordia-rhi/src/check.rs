@@ -125,6 +125,96 @@ pub fn texture_copy(
     Ok(())
 }
 
+/// Where a buffer↔texture copy's rows lie in the buffer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BufferRows {
+    /// Byte offset of the first row.
+    pub offset: u64,
+    /// Bytes from one row to the next (a slice of a 3D mip is the box's height in rows).
+    pub bytes_per_row: u32,
+}
+
+/// A copy between `buffer` and mip `mip` of `texture` (the whole mip, or `region` of each
+/// slice) through `rows`: the mip exists, the texture is single-sample, the region lies inside
+/// the mip, a row holds the region's width at an aligned offset, and the buffer holds every
+/// row. Returns the box copied.
+pub fn buffer_texture_copy(
+    texture: &TextureDesc,
+    buffer: &BufferDesc,
+    rows: BufferRows,
+    mip: u32,
+    region: Option<Rect>,
+) -> Result<(TextureOrigin, [NonZeroU32; 3]), RhiError> {
+    let invalid = |why: String| RhiError::invalid("buffer texture copy", why);
+    if mip >= texture.mip_levels.get() {
+        return Err(invalid(format!("{:?} has no mip {mip}", texture.label)));
+    }
+    if texture.samples != SampleCount::X1 {
+        return Err(invalid(format!(
+            "{:?} is multisampled; resolve it before copying",
+            texture.label
+        )));
+    }
+    let side = |n: u32| NonZeroU32::new(n).unwrap_or(NonZeroU32::MIN);
+    let [w, h, d] = texture.mip_extent(mip).map(side);
+    let (origin, extent) = match region {
+        None => (
+            TextureOrigin {
+                mip,
+                ..Default::default()
+            },
+            [w, h, d],
+        ),
+        Some(r) => (
+            TextureOrigin {
+                mip,
+                x: r.x,
+                y: r.y,
+                z: 0,
+            },
+            [r.width, r.height, d],
+        ),
+    };
+    region_in(texture, origin, extent).map_err(invalid)?;
+    copy_rows(texture, buffer, rows, extent).map_err(invalid)?;
+    Ok((origin, extent))
+}
+
+/// `rows` hold a box of `extent` texels of `texture`'s format and fit in `buffer`.
+fn copy_rows(
+    texture: &TextureDesc,
+    buffer: &BufferDesc,
+    rows: BufferRows,
+    extent: [NonZeroU32; 3],
+) -> Result<(), String> {
+    let bpp = texture.format.bytes_per_pixel();
+    let row = u64::from(extent[0].get()) * u64::from(bpp);
+    let pitch = u64::from(rows.bytes_per_row);
+    if !rows.bytes_per_row.is_multiple_of(bpp) || pitch < row {
+        return Err(format!(
+            "{} bytes per row for {} texels of {bpp} bytes ({:?})",
+            rows.bytes_per_row, extent[0], texture.label
+        ));
+    }
+    let align = u64::from(bpp.max(4));
+    if !rows.offset.is_multiple_of(align) {
+        return Err(format!(
+            "copy offset {} is not aligned to {align} bytes",
+            rows.offset
+        ));
+    }
+    let slice = pitch * u64::from(extent[1].get());
+    let span =
+        slice * u64::from(extent[2].get() - 1) + pitch * u64::from(extent[1].get() - 1) + row;
+    match rows.offset.checked_add(span) {
+        Some(end) if end <= buffer.size.get() => Ok(()),
+        _ => Err(format!(
+            "{span} bytes at {} overflow {:?} ({} bytes)",
+            rows.offset, buffer.label, buffer.size
+        )),
+    }
+}
+
 /// Two same-sized boxes of one mip share a texel.
 fn overlap(a: TextureOrigin, b: TextureOrigin, extent: [NonZeroU32; 3]) -> bool {
     let apart = |p: u32, q: u32, len: NonZeroU32| p.abs_diff(q) >= len.get();

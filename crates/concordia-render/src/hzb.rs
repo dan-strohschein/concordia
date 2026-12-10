@@ -285,6 +285,7 @@ mod tests {
                 bytes_per_row: w * 4,
                 dst: texture,
                 mip: 0,
+                region: None,
             }],
         );
         let layout = HzbLayout::new(nz(w), nz(h));

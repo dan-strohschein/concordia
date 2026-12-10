@@ -101,6 +101,11 @@ export interface MethodRenderStatsResult {
  */
 export interface FrameStats {
   /**
+   * Bytes of asset data uploaded: new meshes, textures and LUTs, and transient assets'
+   * range and region updates.
+   */
+  asset_upload_bytes: number;
+  /**
    * Closures a pixel may evaluate (the platform's budget, or the project's lower one).
    */
   closure_budget: number;

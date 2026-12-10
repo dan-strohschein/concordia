@@ -86,6 +86,8 @@ pub(crate) struct Uploads {
     textures: Vec<Texture>,
     /// Where per-frame buffers come from (none: create and destroy them).
     pool: Option<SharedPool>,
+    /// Bytes staged so far.
+    staged: u64,
 }
 
 impl Uploads {
@@ -96,6 +98,7 @@ impl Uploads {
             buffers: Vec::new(),
             textures: Vec::new(),
             pool: None,
+            staged: 0,
         }
     }
 
@@ -130,7 +133,13 @@ impl Uploads {
         )?;
         device.write_buffer(staging, 0, bytes)?;
         self.staging.push(staging);
+        self.staged += bytes.len() as u64;
         Ok(staging)
+    }
+
+    /// Bytes staged for upload so far.
+    pub(crate) fn staged_bytes(&self) -> u64 {
+        self.staged
     }
 
     /// A GPU-only bindless buffer holding `bytes` (at least 16 bytes, so empty streams stay valid).
@@ -261,6 +270,7 @@ impl Uploads {
                 bytes_per_row,
                 dst: texture,
                 mip: mip as u32,
+                region: None,
             });
         }
         Ok(texture)
@@ -295,8 +305,47 @@ impl Uploads {
             bytes_per_row: side.get() * Format::Rgba16Float.bytes_per_pixel(),
             dst: texture,
             mip: 0,
+            region: None,
         });
         Ok(texture)
+    }
+
+    /// Copies a transient texture's region update into mip 0 of the sampled texture `dst`;
+    /// the upload barrier makes the copy visible to shaders again.
+    pub(crate) fn write_region(
+        &mut self,
+        device: &dyn Device,
+        dst: Texture,
+        region: &concordia_assets::TextureRegion,
+    ) -> Result<(), RhiError> {
+        let invalid = |why: &str| RhiError::invalid("texture region", why.to_owned());
+        let width = NonZeroU32::new(region.width).ok_or_else(|| invalid("zero width"))?;
+        let height = NonZeroU32::new(region.height).ok_or_else(|| invalid("zero height"))?;
+        let bytes_per_row =
+            u32::try_from(region.bytes_per_row()).map_err(|_| invalid("rows too long"))?;
+        if region.bytes.is_empty() {
+            return Err(invalid("no texels"));
+        }
+        // Earlier frames sampled it: their reads finish before the copy writes.
+        self.list.push(resample_barrier(dst));
+        let src = self.stage(device, &region.bytes)?;
+        self.list.push(Command::CopyBufferToTexture {
+            src,
+            offset: 0,
+            bytes_per_row,
+            dst,
+            mip: 0,
+            region: Some(concordia_rhi::Rect {
+                x: region.x,
+                y: region.y,
+                width,
+                height,
+            }),
+        });
+        if !self.textures.contains(&dst) {
+            self.textures.push(dst);
+        }
+        Ok(())
     }
 
     /// The copies followed by a barrier making them visible to shaders, and the staging buffers,
@@ -589,6 +638,28 @@ fn reread_barrier(buffer: Buffer) -> Command {
             },
         }],
         textures: Vec::new(),
+    }
+}
+
+/// A sampled texture's earlier shader reads finish before a copy writes it.
+fn resample_barrier(texture: Texture) -> Command {
+    use concordia_rhi::{Access, AccessFlags, Layout, Stages, TextureBarrier};
+    Command::Barrier {
+        buffers: Vec::new(),
+        textures: vec![TextureBarrier {
+            texture,
+            before: Access {
+                stages: Stages::VERTEX | Stages::FRAGMENT | Stages::COMPUTE,
+                access: AccessFlags::SHADER_READ,
+                layout: Layout::ShaderRead,
+            },
+            after: Access {
+                stages: Stages::COPY,
+                access: AccessFlags::COPY_WRITE,
+                layout: Layout::CopyDst,
+            },
+            aliasing: None,
+        }],
     }
 }
 

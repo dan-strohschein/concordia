@@ -54,6 +54,9 @@ pub struct FrameStats {
     pub shadows_cached: bool,
     /// GPU memory the device has allocated, in bytes (null if the device cannot tell).
     pub memory_bytes: Option<u64>,
+    /// Bytes of asset data uploaded: new meshes, textures and LUTs, and transient assets'
+    /// range and region updates.
+    pub asset_upload_bytes: u64,
     /// Closures a pixel may evaluate (the platform's budget, or the project's lower one).
     pub closure_budget: u8,
     /// This frame's materials that were simplified to fit the closure budget.
@@ -286,6 +289,7 @@ pub(crate) fn record(
         punctual_lights: stats.punctual_lights as u64,
         shadows_cached: stats.shadows_cached,
         memory_bytes: stats.memory_bytes,
+        asset_upload_bytes: stats.asset_upload_bytes,
         closure_budget: renderer.closure_budget().get(),
         downgraded_materials: renderer
             .closure_reports()

@@ -466,6 +466,7 @@ mod tests {
             bytes_per_row: 16,
             dst: STORAGE,
             mip: 0,
+            region: None,
         }];
         assert_eq!(
             plan(&list, &mut textures()).unwrap(),
@@ -608,7 +609,8 @@ mod tests {
                     offset: 0,
                     bytes_per_row: 16,
                     dst,
-                    mip: 0
+                    mip: 0,
+                    region: None,
                 }]),
             (tex.clone(), 0..3u8, any::<bool>()).prop_map(|(c, d, mesh)| vec![
                 depth_pass(
