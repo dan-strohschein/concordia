@@ -10,9 +10,9 @@ use concordia_interchange::{
     IxTextureRef, IxTriplanar, IxUvTransform, ReportCategory, ReportEntry, Severity, SourceRef,
 };
 
+use super::instance_uniform::{COLOURISH, InstanceUniform, instance_uniforms, linear};
 use super::render_mode;
 use super::scene::entry;
-use super::instance_uniform::{COLOURISH, InstanceUniform, instance_uniforms, linear};
 use super::shader_material::{self, ShaderSource};
 use super::value::{file_asset, file_id, number};
 use super::view::{MapContext, Resolved, ResourceView};
@@ -277,7 +277,6 @@ fn channel(value: Option<&GodotVariant>) -> ChannelSource {
         _ => ChannelSource::R,
     }
 }
-
 
 /// Reads one material's properties, remembering which it used.
 struct Reader<'m, 'v, 'a> {
