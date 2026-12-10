@@ -200,9 +200,17 @@ pub struct PlanSummary {
     pub files: u32,
 }
 
+/// Entities per planned scene or prefab file, by output path.
+pub(crate) type EntityCounts = BTreeMap<String, u32>;
+
 impl PlanSummary {
+    /// Counts the entities of the scene and prefab files still planned.
+    pub(crate) fn count_entities(&mut self, files: &[PlannedFile], counts: &EntityCounts) {
+        self.entities = files.iter().filter_map(|f| counts.get(&f.path)).sum();
+    }
+
     /// Recounts scene, prefab, material and copied-asset files from what is still planned
-    /// (entities are not recounted).
+    /// (entities: [`PlanSummary::count_entities`]).
     pub(crate) fn forget_missing(&mut self, files: &[PlannedFile]) {
         let count =
             |pred: &dyn Fn(&PlannedFile) -> bool| files.iter().filter(|f| pred(f)).count() as u32;

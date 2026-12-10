@@ -10,10 +10,13 @@
 mod group;
 mod material;
 mod mesh;
+mod outline;
 mod parse;
 mod prefab;
 
-use concordia_assets::{AssetError, ImportInput, ImportOutput, Importer};
+use std::path::Path;
+
+use concordia_assets::{AssetError, ImportInput, ImportOutput, Importer, companion_path};
 use concordia_import_model::{
     MeshletContext, ModelSettings, TextureFile, UvContext, import_materials, import_textures,
     unique_names,
@@ -52,6 +55,25 @@ impl Importer for ObjImporter {
         settings
     }
 
+    /// The `mtllib` files beside it.
+    fn companions(&self, path: &Path, bytes: &[u8]) -> Vec<String> {
+        beside(path, parse::libraries(bytes))
+    }
+
+    /// The textures beside it that a material library names (read, like the import, relative to
+    /// the OBJ's folder); every companion is a library.
+    fn nested_companions(
+        &self,
+        path: &Path,
+        _library: &str,
+        load: &dyn Fn() -> Option<Vec<u8>>,
+    ) -> Vec<String> {
+        let textures = load()
+            .map(|bytes| material::texture_names(&parse::mtl_materials(&bytes)))
+            .unwrap_or_default();
+        beside(path, textures)
+    }
+
     fn import(&self, input: ImportInput<'_>) -> Result<ImportOutput, AssetError> {
         let fail = |reason: String| AssetError::Import {
             path: input.path.to_path_buf(),
@@ -65,11 +87,7 @@ impl Importer for ObjImporter {
         if meshes.is_empty() {
             return Err(fail("the file has no faces".into()));
         }
-        let stem = input
-            .path
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or("obj");
+        let stem = stem(input.path);
         let mesh_names = group::mesh_names(&meshes, stem);
         let material_names = unique_names(parsed.materials.iter().map(|m| Some(m.name.as_str())));
         let (materials, files) = material::values(&parsed.materials);
@@ -123,6 +141,26 @@ impl Importer for ObjImporter {
         }
         Ok(output)
     }
+}
+
+/// The file's stem, which names the prefab and faces outside any object or group.
+fn stem(path: &Path) -> &str {
+    path.file_stem().and_then(|s| s.to_str()).unwrap_or("obj")
+}
+
+/// The `names` the OBJ at `path` can read beside it: absolute paths and ones climbing out of the
+/// folder they're resolved in are left out (the import warns about them and goes on).
+fn beside(path: &Path, names: Vec<String>) -> Vec<String> {
+    names
+        .into_iter()
+        .filter(|n| !is_drive_path(n) && companion_path(path, n).is_ok())
+        .collect()
+}
+
+/// A Windows path with a drive letter (`C:/...`), which exporters often write into `.mtl` files.
+fn is_drive_path(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':'
 }
 
 /// `settings` with the OBJ default for a missing or null `uvs` (sidecars written by version 1

@@ -1,0 +1,7 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://models/box.obj" id="1_box"]
+
+[node name="Main" type="Node3D"]
+
+[node name="Box" parent="." instance=ExtResource("1_box")]

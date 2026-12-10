@@ -380,8 +380,14 @@ fn plan_with_licenses(
     plan.add_units(&doc.scripts, formats.units.as_ref())
         .map_err(invalid)?;
     if let Some(db) = engine.state::<concordia_assets::AssetDb>() {
-        plan.add_companions(&source, &|rel, bytes| db.companions(rel, bytes))
-            .map_err(invalid)?;
+        let read = |rel: &std::path::Path, name: &str| {
+            let file = concordia_assets::companion_path(rel, name).ok()?;
+            std::fs::read(source.join(file)).ok()
+        };
+        plan.add_companions(&source, &|rel, bytes| {
+            db.companions_with(rel, bytes, &|name| read(rel, name))
+        })
+        .map_err(invalid)?;
     }
     let licenses = license_report(engine, reader.as_ref(), &source, &doc, opt_in)?;
     let table = Implications::standard().map_err(invalid)?;

@@ -142,8 +142,9 @@ fn mesh(node: &NodeView<'_>, out: &mut MappedNode) -> Option<Drawn> {
         ReportCategory::Asset,
         "mesh",
         format!(
-            "{what}: only instanced glTF and FBX models, ArrayMesh resources and primitive \
-             meshes are mapped (binary .res and .obj meshes aren't read); the node draws nothing"
+            "{what}: only instanced glTF, FBX and OBJ models, ArrayMesh resources and primitive \
+             meshes are mapped (binary .res meshes and .obj Mesh resources aren't read); the node \
+             draws nothing"
         ),
     );
     None
