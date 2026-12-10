@@ -1,5 +1,17 @@
+# Setup scripts (the workspace binaries, below) are still an opt-in nextest feature.
+experimental = ["setup-scripts"]
+
 [profile.default]
 slow-timeout = { period = "30s", terminate-after = 4 }
+
+# The end-to-end tests run the workspace binaries (`concordia-tests::bins`); building them once
+# here keeps their first compile and link (minutes) out of any one test's time limit.
+[scripts.setup.workspace-bins]
+command = "cargo build -q --workspace --tests --bin concordia-mcp --bin concordia"
+
+[[profile.default.scripts]]
+filter = "binary_id(concordia-tests::integration)"
+setup = "workspace-bins"
 
 # Tests that must not share the machine with each other (see their overrides).
 [test-groups]

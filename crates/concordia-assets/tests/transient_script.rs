@@ -184,3 +184,61 @@ fn a_session_records_only_what_it_is_asked_to() {
     assert_eq!(session.log.applied(), 2);
     assert_eq!(session.log.entries().len(), 1);
 }
+
+/// A unit quad in the XZ plane facing +Y, with U along +X and glTF's V along +Z.
+fn uv_quad(tangents: Vec<[f32; 4]>) -> concordia_assets::transient::MeshStreams {
+    concordia_assets::transient::MeshStreams {
+        positions: vec![[0.0; 3], [1.0, 0.0, 0.0], [1.0, 0.0, 1.0], [0.0, 0.0, 1.0]],
+        normals: Vec::new(),
+        tangents,
+        uv0: vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
+        uv1: Vec::new(),
+        colors: Vec::new(),
+        indices: vec![0, 2, 1, 0, 3, 2],
+    }
+}
+
+#[test]
+fn made_meshes_without_tangents_get_the_importers_mikktspace_tangents() {
+    let mesh = uv_quad(Vec::new()).into_mesh();
+    assert!(
+        mesh.normals.iter().all(|n| (n[1] - 1.0).abs() < 1e-6),
+        "{:?}",
+        mesh.normals
+    );
+    for t in &mesh.tangents {
+        assert!(
+            (t[0] - 1.0).abs() < 1e-5 && t[1].abs() < 1e-5 && t[2].abs() < 1e-5,
+            "{t:?}"
+        );
+        assert_eq!(t[3].abs(), 1.0, "a bitangent sign: {t:?}");
+    }
+    let mut imported = mesh.clone();
+    imported.tangents.clear();
+    concordia_assets::generate_tangents(&mut imported).unwrap();
+    assert_eq!(imported.tangents, mesh.tangents, "the one MikkTSpace pass");
+    let given = vec![[0.0, 0.0, 1.0, -1.0]; 4];
+    assert_eq!(
+        uv_quad(given.clone()).into_mesh().tangents,
+        given,
+        "given ones are kept"
+    );
+}
+
+#[test]
+fn tangents_of_streams_that_disagree_are_an_error_not_a_panic() {
+    let mut short = uv_quad(Vec::new()).into_mesh();
+    short.normals.pop();
+    assert!(concordia_assets::generate_tangents(&mut short).is_err());
+    let mut no_uvs = uv_quad(Vec::new()).into_mesh();
+    no_uvs.uv0.truncate(1);
+    assert!(concordia_assets::generate_tangents(&mut no_uvs).is_err());
+    let mut bad = uv_quad(Vec::new());
+    bad.normals = vec![[0.0, 1.0, 0.0]];
+    let mesh = bad.into_mesh();
+    assert_eq!(
+        mesh.tangents.len(),
+        1,
+        "left for the registry's check to refuse"
+    );
+}

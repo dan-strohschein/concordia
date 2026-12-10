@@ -12,7 +12,6 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-bevy_mikktspace = "1.0.0"
 concordia-assets.workspace = true
 concordia-cluster.workspace = true
 concordia-core.workspace = true

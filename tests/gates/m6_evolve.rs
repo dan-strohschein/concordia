@@ -788,8 +788,8 @@ async fn m6_replay_deterministic() {
 async fn m6_no_plugins_unchanged() {
     let pinned = pins::Pins::read_committed();
     assert_eq!(pinned.commit, pins::PRE_M6, "pins come from before M6");
-    let expected = pins::apply_deliberate(pinned);
     let now = pins::capture(&concordia_mcp_bin(), &concordia_tests::repo_root()).await;
+    let expected = pins::apply_deliberate(pinned, &now);
     pins::assert_same(&expected, &now);
 }
 

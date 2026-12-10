@@ -37,6 +37,7 @@ mod reference;
 pub mod shapes;
 mod sidecar;
 mod source;
+mod tangent;
 pub mod transient;
 mod unwrap_method;
 mod uv_layout;
@@ -109,6 +110,7 @@ pub use property_track::{
 pub use reference::AssetRef;
 pub use sidecar::{Provenance, Sidecar};
 pub use source::AssetSource;
+pub use tangent::generate_tangents;
 pub use transient::{
     MaterialInstance, MeshRange, ScriptAssetRefusal, TextureRegion, TransientAssets,
     TransientError, TransientOp, TransientRef, TransientSession, apply_queued_script_assets,

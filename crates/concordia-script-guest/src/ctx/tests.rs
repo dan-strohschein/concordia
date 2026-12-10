@@ -220,6 +220,35 @@ mod assets {
     }
 
     #[test]
+    fn index_merges_a_triangle_soup_so_generated_normals_are_shared() {
+        let mut b = MeshBuilder::new();
+        for p in [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.0, 1.0]] {
+            b.add_vertex(p);
+        }
+        for p in [[0.0, 0.0, 0.0], [1.0, 0.0, 1.0], [0.0, 0.0, 1.0]] {
+            b.add_vertex(p);
+        }
+        let soup = b.clone().build();
+        assert_eq!(soup.positions.len(), 6);
+        b.generate_normals();
+        b.index();
+        let indexed = b.build();
+        assert_eq!(indexed.positions.len(), 4);
+        assert_eq!(indexed.indices, [0, 1, 2, 0, 2, 3]);
+        assert!(indexed.normals.is_empty(), "the host computes them");
+    }
+
+    #[test]
+    fn generate_tangents_leaves_tangents_to_the_host() {
+        let mut b = tri();
+        b.set_tangent([0.0, 0.0, 1.0, 1.0]);
+        b.add_vertex([1.0, 1.0, 0.0]);
+        assert_eq!(b.clone().build().tangents.len(), 4);
+        b.generate_tangents();
+        assert!(b.build().tangents.is_empty());
+    }
+
+    #[test]
     fn the_builder_fills_streams_flips_winding_and_defers_normals() {
         let mut b = MeshBuilder::new().clockwise();
         b.add_vertex([0.0; 3]);

@@ -248,8 +248,8 @@ export interface Material {
   depth_test?: boolean;
   depth_write?: DepthWrite;
   /**
-   * The longest World Position Offset in metres (M21 21.13): the shader graph's
-   * `vertex.world_position_offset` is clamped to it, and culling bounds grow by it.
+   * The longest World Position Offset in metres: `vertex.world_position_offset` is clamped to
+   * it and culling bounds grow by it.
    */
   max_world_position_offset?: number;
   /**
@@ -263,13 +263,11 @@ export interface Material {
    */
   root?: string;
   /**
-   * Per-pixel expression nodes driving node inputs (ADR-0386); left out of the text when absent.
-   * With `slang`, the CPU stand-in of the Slang code.
+   * Expression nodes driving node inputs (ADR-0386); with `slang`, the code's CPU stand-in.
    */
   shader?: null | ShaderGraph;
   /**
-   * A hand-written Slang file the GPU runs in place of the graph (M21 21.14a); left out of the
-   * text when absent.
+   * A hand-written Slang file the GPU runs in place of the graph.
    */
   slang?: null | SlangMaterial;
   /**

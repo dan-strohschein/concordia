@@ -64,8 +64,8 @@ async fn check_tools_and_schemas(client: &McpClient) {
     assert_eq!(names, expected);
     assert_eq!(
         names.len(),
-        35,
-        "the 24 M0 tools plus M1 1.13's entity.templates/create/duplicate/reparent, M1 1.14's component.add, M1 1.15's txn.undo_to, M3 3.5b's scene.text and M2 2.0c's terra.spawn_batch/despawn_batch/stats/inspect"
+        37,
+        "the 24 M0 tools plus M1 1.13's entity.templates/create/duplicate/reparent, M1 1.14's component.add, M1 1.15's txn.undo_to, M3 3.5b's scene.text, M2 2.0c's terra.spawn_batch/despawn_batch/stats/inspect and M18 18.11's project.info/scene.close"
     );
     for tool in &tools {
         let method = methods().get(&tool.name.replacen('_', ".", 1)).unwrap();

@@ -19,6 +19,8 @@ pub struct MeshBuilder {
     color: Option<[f32; 4]>,
     clockwise: bool,
     smooth: bool,
+    mikktspace: bool,
+    indexed: bool,
 }
 
 impl MeshBuilder {
@@ -82,6 +84,17 @@ impl MeshBuilder {
         self.smooth = true;
     }
 
+    /// Tangents are computed by MikkTSpace from the UVs when the mesh is made, replacing any set.
+    pub fn generate_tangents(&mut self) {
+        self.mikktspace = true;
+    }
+
+    /// Equal vertices are merged when the mesh is made (Godot's `SurfaceTool.index`), so smooth
+    /// normals of a mesh added triangle by triangle are shared across its faces.
+    pub fn index(&mut self) {
+        self.indexed = true;
+    }
+
     /// Vertices added so far.
     pub fn vertex_count(&self) -> usize {
         self.arrays.positions.len()
@@ -95,6 +108,12 @@ impl MeshBuilder {
         }
         if self.smooth {
             a.normals.clear();
+        }
+        if self.mikktspace {
+            a.tangents.clear();
+        }
+        if self.indexed {
+            a = a.indexed();
         }
         if self.clockwise {
             a.indices

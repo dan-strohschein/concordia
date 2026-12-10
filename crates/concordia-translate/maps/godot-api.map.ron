@@ -477,10 +477,9 @@
         ),
         (
             godot: "SurfaceTool.index",
-            status: Partial,
+            status: Mapped,
             engine: [Wit("assets.create-mesh"), Rust("concordia_script_guest::MeshBuilder")],
-            rule: "Drop the call: the builder keeps vertices as added (`0..n` when no index was added).",
-            notes: "Duplicate vertices aren't merged, so smooth normals of an unindexed mesh stay per face; add indices yourself where smoothing matters.",
+            rule: "`builder.index()`: vertices with every attribute equal are merged when the mesh is built, and the indices point at the first.",
         ),
         (
             godot: "SurfaceTool.generate_normals",
@@ -490,10 +489,9 @@
         ),
         (
             godot: "SurfaceTool.generate_tangents",
-            status: Partial,
-            engine: [Wit("assets.create-mesh")],
-            rule: "Leave tangents out (they default to +X) or compute them in the module and `set_tangent` each vertex.",
-            notes: "No MikkTSpace pass runs on transient meshes; normal-mapped generated surfaces need module-side tangents.",
+            status: Mapped,
+            engine: [Wit("assets.create-mesh"), Rust("concordia_script_guest::MeshBuilder")],
+            rule: "`builder.generate_tangents()`: the host computes MikkTSpace tangents from the UVs (as for imported meshes). A mesh made without tangents gets them the same way.",
         ),
         (
             godot: "SurfaceTool.set_material",
@@ -621,10 +619,9 @@
         ),
         (
             godot: "Light3D.light_energy",
-            status: Partial,
+            status: Mapped,
             engine: [Component("PointLight.intensity_lumens"), Component("SpotLight.intensity_lumens")],
-            rule: "Scale to `intensity_lumens` (physical units, ADR-0282).",
-            notes: "Godot's energy is unitless; start near 800 lm per unit of energy and tune against the oracle's look.",
+            rule: "`intensity_lumens = light_energy × 1000` (`concordia_interchange::lower::UNITLESS_LUMENS`, the scale the Godot importer converts scene lights at), so made and imported lights match.",
         ),
         (
             godot: "Light3D.shadow_enabled",

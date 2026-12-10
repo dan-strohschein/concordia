@@ -138,9 +138,6 @@ impl Method for SimStep {
         p: SimStepParams,
     ) -> Result<SimStepResult, ApiError> {
         let world_hash = engine.step_play(p.ticks)?.to_string();
-        if p.ticks > 0 {
-            engine.after_sim();
-        }
         let actor = ctx
             .actor
             .as_ref()

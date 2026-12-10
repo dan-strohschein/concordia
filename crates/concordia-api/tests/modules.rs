@@ -486,6 +486,22 @@ fn restart_play_discards_the_play_world_and_starts_at_tick_zero() {
     assert_eq!(state["state"], "paused");
 }
 
+/// Every stepping path runs the `after_sim` hooks once per call that advanced (M21 21.9: script
+/// asset commands apply on replays and diagnostics stepping too), and none for zero ticks.
+#[test]
+fn every_stepping_path_runs_after_sim_once_per_advance() {
+    let seen = Arc::new(AtomicUsize::new(0));
+    let mut h = with_modules(vec![Arc::new(SimWatcher(seen.clone()))]).ready();
+    h.ok("sim.step", json!({"ticks": 3}));
+    assert_eq!(seen.load(Ordering::SeqCst), 1, "sim.step");
+    h.engine.step_play(4).unwrap();
+    assert_eq!(seen.load(Ordering::SeqCst), 2, "step_play");
+    h.engine.step_play_observed(&mut |_, _| {}).unwrap();
+    assert_eq!(seen.load(Ordering::SeqCst), 3, "step_play_observed");
+    h.engine.step_play(0).unwrap();
+    assert_eq!(seen.load(Ordering::SeqCst), 3, "zero ticks advance nothing");
+}
+
 #[test]
 fn step_play_returns_the_hash_sim_step_reports() {
     let mut a = Harness::new().ready();
