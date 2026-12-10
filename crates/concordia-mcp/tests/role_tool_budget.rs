@@ -11,8 +11,9 @@ use rmcp::model::ClientConfig;
 use serde_json::Value;
 
 /// The most tokens (4 chars each) one role's engine tool definitions may take (ADR-0073, raised
-/// from 22k to 50k on 2026-11-21 and to 55k on 2026-12-07 until the tool schemas are slimmed).
-const ROLE_TOOL_BUDGET: usize = 55_000;
+/// from 22k to 50k on 2026-11-21, to 55k on 2026-12-07 and to 100k on 2026-12-10, the author's
+/// decision).
+const ROLE_TOOL_BUDGET: usize = 100_000;
 
 /// The roles the default team enables.
 const ENABLED: [&str; 12] = [

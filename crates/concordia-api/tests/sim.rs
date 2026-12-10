@@ -223,3 +223,67 @@ fn component_set_and_patch_write_the_play_world_unjournaled() {
         assert_eq!(written[1]["fields"]["method"], "component.set");
     });
 }
+
+#[test]
+fn component_add_and_remove_change_the_play_world_unjournaled() {
+    let mut h = Harness::new().ready();
+    let id = moving(&mut h);
+    let inactive = json!({"entity": id, "component": "Inactive", "world": "play"});
+    assert_eq!(
+        h.err("component.add", inactive.clone()).data.kind,
+        "NotPlaying"
+    );
+    assert_eq!(
+        h.err("component.remove", inactive.clone()).data.kind,
+        "NotPlaying"
+    );
+    h.ok("sim.step", json!({"ticks": 1}));
+    let history = h.ok("txn.history", json!({}));
+    let has = |h: &mut Harness, component: &str, world: &str| {
+        h.call(
+            "component.get",
+            json!({"entity": id, "component": component, "world": world}),
+        )
+        .is_ok()
+    };
+    let x_at = |h: &mut Harness| {
+        x(&h.ok(
+            "component.get",
+            json!({"entity": id, "component": "Transform", "world": "play"}),
+        ))
+    };
+    assert_eq!(h.ok("component.add", inactive.clone())["value"], json!({}));
+    assert!(
+        has(&mut h, "Inactive", "play") && !has(&mut h, "Inactive", "edit"),
+        "play only"
+    );
+    let again = h.err("component.add", inactive.clone());
+    assert_eq!(again.data.kind, "ValueInvalid", "{again:?}");
+    let x0 = x_at(&mut h);
+    h.ok("sim.step", json!({"ticks": 30}));
+    assert_eq!(x_at(&mut h), x0, "inactive: it doesn't move");
+
+    let removed = h.ok("component.remove", inactive.clone());
+    assert_eq!(removed["previous"], json!({}));
+    assert!(!has(&mut h, "Inactive", "play"));
+    let gone = h.err("component.remove", inactive);
+    assert_eq!(gone.data.kind, "ValueInvalid", "{gone:?}");
+    h.ok("sim.step", json!({"ticks": 30}));
+    let x1 = x_at(&mut h);
+    assert!(
+        (x1 - x0 - 0.5).abs() < 1e-4,
+        "active again, it moves: {x0} → {x1}"
+    );
+
+    let velocity = h.ok(
+        "component.remove",
+        json!({"entity": id, "component": "Velocity", "world": "play"}),
+    );
+    assert_eq!(velocity["previous"]["linear"], json!([1.0, 0.0, 0.5]));
+    assert!(has(&mut h, "Velocity", "edit"), "the edit world keeps it");
+    assert_eq!(
+        h.ok("txn.history", json!({})),
+        history,
+        "play writes are never journaled"
+    );
+}
