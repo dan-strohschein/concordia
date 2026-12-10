@@ -19,25 +19,6 @@ ImportReport(
             ),
         ),
         (
-            agent_hint: Some((
-                args: {
-                    "material": "godot:res://materials/toon.tres",
-                },
-                tool: "material_get",
-            )),
-            category: Material,
-            fallback_applied: Some("nearest PBR inputs"),
-            feature: "custom_shader",
-            key: "f7ec683051b4d7b7",
-            message: "material godot:res://materials/toon.tres (ShaderMaterial:res://shaders/toon.gdshader) can't be expressed as Substrate (custom shader res://shaders/toon.gdshader: the stand-in is guessed from its uniforms (base_color); not guessed: bands); a stand-in slab from its nearest PBR inputs is used",
-            severity: NeedsAgent,
-            source_ref: (
-                file: "",
-                object: "godot:res://materials/toon.tres",
-                property_path: "",
-            ),
-        ),
-        (
             agent_hint: None,
             category: Document,
             fallback_applied: Some("no input map"),
@@ -657,6 +638,27 @@ ImportReport(
                 file: "godot:res://scenes/pickup.tscn",
                 object: "godot:res://scenes/pickup.tscn::StandardMaterial3D_spark",
                 property_path: "vertex_color_use_as_albedo",
+            ),
+        ),
+        (
+            agent_hint: Some((
+                args: {
+                    "line": 12,
+                    "planned": "M21 21.16 (the custom-lighting slab)",
+                    "shader": "godot:res://shaders/toon.gdshader",
+                },
+                tool: "material_get",
+            )),
+            category: Material,
+            fallback_applied: None,
+            feature: "light",
+            key: "57c35935ef5b64e9",
+            message: "light(): custom lighting isn't translated; the surface is lit by the engine's standard lighting (planned: M21 21.16 (the custom-lighting slab))",
+            severity: NeedsAgent,
+            source_ref: (
+                file: "res://shaders/toon.gdshader",
+                object: "godot:res://shaders/toon.gdshader",
+                property_path: "line 12",
             ),
         ),
     ],
