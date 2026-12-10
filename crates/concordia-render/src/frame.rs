@@ -36,6 +36,8 @@ pub struct DrawPush {
     pub weights: u32,
     /// The second UV stream (the first again for a mesh without one; M5 5.0).
     pub uv1s: u32,
+    /// Vertex colour stream (`float4` per vertex), or `u32::MAX` for a mesh without one (M21 21.13).
+    pub colors: u32,
 }
 
 concordia_shaders::shader_struct!(DrawPush {
@@ -51,7 +53,8 @@ concordia_shaders::shader_struct!(DrawPush {
     uvs,
     joints,
     weights,
-    uv1s
+    uv1s,
+    colors
 });
 
 impl DrawPush {
@@ -71,6 +74,7 @@ impl DrawPush {
             self.joints,
             self.weights,
             self.uv1s,
+            self.colors,
         ]
         .iter()
         .flat_map(|w| w.to_le_bytes())

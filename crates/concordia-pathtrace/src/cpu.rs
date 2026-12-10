@@ -274,6 +274,7 @@ fn shader_in(scene: &Scene, at: &UvPoint, instance: u32, view: Vec3) -> ShaderIn
         time: scene.time,
         random: scene.instances[instance as usize].random,
         instance: scene.instances[instance as usize].instance,
+        color: at.color.to_array(),
     }
 }
 

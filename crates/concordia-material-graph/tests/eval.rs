@@ -47,6 +47,35 @@ fn unconnected_inputs_read_their_fallbacks() {
     assert_eq!(out["surface.roughness"][0], 0.5);
 }
 
+/// Unreal's VertexColor (M21 21.13): the point's vertex colour, its `rgb` and `a`; white for a
+/// mesh without colours.
+#[test]
+fn vertex_color_reads_the_point_s_colour_and_white_without_one() {
+    let g = graph(
+        &[("c", node("input.vertex_color", &[]))],
+        &[
+            ("surface.base_color", link("c", "out")),
+            ("surface.emissive", link("c", "rgb")),
+            ("surface.metallic", link("c", "a")),
+        ],
+    );
+    let p = compile(&g);
+    let coloured = ShaderIn {
+        color: [0.25, 0.5, 0.75, 0.4],
+        ..point([0.0, 0.0])
+    };
+    let out = run(&p, &coloured);
+    assert_eq!(out["surface.base_color"], [0.25, 0.5, 0.75, 0.4]);
+    assert_eq!(&out["surface.emissive"][..3], &[0.25, 0.5, 0.75]);
+    assert_eq!(out["surface.metallic"][0], 0.4);
+    let plain = run(&p, &point([0.0, 0.0]));
+    assert_eq!(
+        plain["surface.base_color"], [1.0; 4],
+        "white without colours"
+    );
+    assert_eq!(ShaderIn::default().color, [1.0; 4]);
+}
+
 #[test]
 fn fresnel_is_its_base_head_on_and_one_at_grazing() {
     let g = graph(

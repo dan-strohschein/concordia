@@ -8,7 +8,7 @@ use crate::stage::clamp_length;
 use crate::value::Value;
 
 /// A surface point, as the shader sees it.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ShaderIn {
     /// First UV set.
     pub uv0: [f32; 2],
@@ -33,6 +33,28 @@ pub struct ShaderIn {
     /// The drawn instance's block (M21 21.10): its custom data, then its per-instance
     /// parameters ([`ShaderProgram::instance_block`]; zero when it reads none).
     pub instance: [[f32; 4]; INSTANCE_ROWS],
+    /// The mesh's vertex colour, linear RGBA (white for a mesh without one; M21 21.13).
+    pub color: [f32; 4],
+}
+
+impl Default for ShaderIn {
+    /// A point at the origin of a mesh without vertex colours (white).
+    fn default() -> Self {
+        Self {
+            uv0: [0.0; 2],
+            uv1: [0.0; 2],
+            world: [0.0; 3],
+            object: [0.0; 3],
+            normal: [0.0; 3],
+            object_normal: [0.0; 3],
+            view: [0.0; 3],
+            camera: [0.0; 3],
+            time: 0.0,
+            random: 0.0,
+            instance: [[0.0; 4]; INSTANCE_ROWS],
+            color: [1.0; 4],
+        }
+    }
 }
 
 /// One driven input's value: `target` (`<node>.<field>`) and its components.

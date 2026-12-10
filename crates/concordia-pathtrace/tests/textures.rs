@@ -632,6 +632,70 @@ fn a_shader_graph_drives_the_surface_from_its_texture_and_the_time() {
     }
 }
 
+/// An unlit white slab whose base colour is the vertex colour (Unreal's VertexColor, M21 21.13).
+fn vertex_colored() -> Material {
+    concordia_assets::read_material(
+        r#"(
+    nodes: { "s": Slab((base_color: (1.0, 1.0, 1.0, 1.0))) },
+    root: "s",
+    unlit: true,
+    shader: (
+        nodes: { "c": (op: "input.vertex_color") },
+        drives: { "s.base_color": Link("c", "out") },
+    ),
+)"#,
+    )
+    .unwrap()
+}
+
+/// Two unit quads side by side from above: the one at +X with `colors` per corner, the other with
+/// none.
+fn vertex_color_scene(colors: [[f32; 4]; 4]) -> concordia_pathtrace::Scene {
+    let mut b = SceneBuilder::new();
+    let m = b.material(&vertex_colored()).unwrap();
+    let mut coloured = quad(1.0);
+    coloured.colors = colors.to_vec();
+    let coloured = b.mesh(&coloured).unwrap();
+    let plain = b.mesh(&quad(1.0)).unwrap();
+    b.instance(coloured, Mat4::from_translation(Vec3::X * 0.5), m);
+    b.instance(plain, Mat4::from_translation(Vec3::NEG_X * 0.5), m);
+    top_camera(&mut b, 1.0);
+    b.build().unwrap()
+}
+
+/// The vertex colour reaches the graph on every backend; a mesh without colours reads white.
+#[test]
+fn a_graph_reads_the_mesh_s_vertex_colour_and_white_without_one() {
+    let red = [0.8, 0.2, 0.1, 1.0];
+    let scene = vertex_color_scene([red; 4]);
+    for (name, backend) in tracers() {
+        let image = render(&scene, &settings(2, 1, 16), &backend).unwrap();
+        let (a, b) = (image.pixels[0], image.pixels[1]);
+        let (coloured, white) = if a[1] < b[1] { (a, b) } else { (b, a) };
+        for c in 0..3 {
+            near(coloured[c], red[c], 0.02, &format!("{name}: coloured {c}"));
+            near(white[c], 1.0, 0.02, &format!("{name}: white {c}"));
+        }
+    }
+}
+
+/// The GPU tracer interpolates vertex colours as the CPU does, sample for sample.
+#[test]
+fn gpu_and_cpu_agree_on_vertex_colours() {
+    let Some(gpu) = gpu_tracer() else {
+        return;
+    };
+    let scene = vertex_color_scene([
+        [1.0, 0.0, 0.0, 1.0],
+        [0.0, 1.0, 0.0, 1.0],
+        [0.0, 0.0, 1.0, 1.0],
+        [1.0, 1.0, 0.0, 1.0],
+    ]);
+    let s = settings(32, 16, 1);
+    let cpu = render(&scene, &s, &Backend::Cpu).unwrap();
+    assert_follows(&cpu, &gpu.render(&scene, &s).unwrap(), "gpu");
+}
+
 /// A shader graph reading `texture` (`texture.sample` at uv0) as node `texel`, plus `nodes`, driving
 /// `drives` (RON map bodies).
 fn graph(material: &str, texture: &AssetRef, nodes: &str, drives: &str) -> Material {

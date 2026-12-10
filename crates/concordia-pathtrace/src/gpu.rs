@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use concordia_assets::AlphaMode;
 use concordia_bvh::hardware::HardwareAccel;
-use concordia_core::math::Mat3;
+use concordia_core::math::{Mat3, Vec4};
 use concordia_material::rows::{NO_TEXTURE, Row, drive_uses, material_rows, shader_section};
 use concordia_render_types::Projection;
 use concordia_rhi::{
@@ -25,7 +25,7 @@ use crate::scene::{InstanceShading, Light, Scene};
 /// Samples per dispatch.
 const BATCH: u32 = 16;
 /// Header rows.
-const HEADER_ROWS: usize = 16;
+const HEADER_ROWS: usize = 17;
 /// Table rows per material (`pathtrace.slang`'s `MTAB_ROWS`).
 const MTAB_ROWS: usize = 7;
 /// A material without a shader graph.
@@ -162,6 +162,7 @@ impl GpuTracer {
             &packed.ttab,
             &packed.texels,
             &packed.shading,
+            &packed.colors,
         ]
         .into_iter()
         .map(|bytes| upload(bytes))
@@ -432,6 +433,8 @@ struct Packed {
     ecols: Vec<u8>,
     /// Corner texture coordinates (uv0 in xy, uv1 in zw), parallel to `tris`.
     uvs: Vec<u8>,
+    /// Corner vertex colours parallel to `tris` (empty when no mesh has any: white everywhere).
+    colors: Vec<u8>,
     /// Per texture: first texel, width, height.
     ttab: Vec<u8>,
     /// Every texture's linear RGBA texels, rows from the top.
@@ -458,7 +461,8 @@ fn floats(values: &[f32]) -> Vec<u8> {
 impl Packed {
     fn of(scene: &Scene, graphs: &Graphs) -> Result<Self, PathTraceError> {
         let geometry = GpuBvh::pack(&scene.accel);
-        let (mut normals, mut uvs) = (Vec::new(), Vec::new());
+        let (mut normals, mut uvs, mut colors) = (Vec::new(), Vec::new(), Vec::new());
+        let colored = scene.colors.iter().any(|c| !c.is_empty());
         for (m, bvh) in scene.accel.meshes().iter().enumerate() {
             for n in &scene.normals[m] {
                 normals.extend(n.map(|v| f4([v.x, v.y, v.z, 0.0])));
@@ -467,6 +471,10 @@ impl Packed {
                 let uv0 = scene.uvs[m].get(prim).copied().unwrap_or_default();
                 let uv1 = scene.uv1s[m].get(prim).copied().unwrap_or(uv0);
                 uvs.extend((0..3).map(|k| f4([uv0[k].x, uv0[k].y, uv1[k].x, uv1[k].y])));
+                if colored {
+                    let c = scene.colors[m].get(prim).copied().unwrap_or([Vec4::ONE; 3]);
+                    colors.extend(c.map(|v| f4(v.to_array())));
+                }
             }
         }
         let (mtab, mut mrows) = material_rows_of(scene, graphs)?;
@@ -522,6 +530,7 @@ impl Packed {
             erows,
             ecols,
             uvs: bytes_of(&uvs),
+            colors: bytes_of(&colors),
             ttab: bytes_of(&ttab),
             texels: bytes_of(&texels),
             tlas_node: geometry.tlas_node,
@@ -588,6 +597,7 @@ impl Packed {
             ],
             fog[0],
             fog[1],
+            [ids[19], u32::from(!self.colors.is_empty()), 0, 0],
         ]
     }
 }

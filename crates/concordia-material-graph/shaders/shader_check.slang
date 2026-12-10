@@ -24,6 +24,7 @@ ShaderCx<CheckData> check_cx(float4 p)
     cx.i.camera = p.xyz * 2.0;
     cx.i.time = p.w;
     cx.i.random = frac(p.x);
+    cx.i.color = p.wzyx;
     return cx;
 }
 

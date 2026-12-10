@@ -26,7 +26,7 @@ static const uint RECORD_WORDS = 8;
 // Threads per dispatch row: the cull passes run up to 65 535 groups of 64 along x, then more rows.
 static const uint CULL_ROW = 65535 * 64;
 // Mesh-table rows per mesh (`meshlet::mesh_row`): blob and streams; UVs, counts and the second
-// UV set; box lo, box hi.
+// UV set; box lo and the colour stream (NO_STREAM: none); box hi.
 static const uint MESH_ROWS = 4;
 
 // Cull codes (`cull.rs`'s `CullCode`), one per entry.
@@ -302,9 +302,9 @@ void meshlet_compact(uint3 id : SV_DispatchThreadID, uniform CompactPush push) {
 struct MeshletPush { uint frame; uint instances; uint entries; uint materials; uint material; uint meshes; uint first; uint cascade; uint pass; };
 
 // Where an instance's meshlet lives: its mesh's table rows and, in the blob (`row_a.x`), its
-// record and the first vertex reference. Indices, not pointers: SPIR-V needs pointers initialised
-// where they are declared.
-struct MeshletAt { uint4 row_a; uint4 row_b; uint record; uint references; };
+// record and the first vertex reference, and its colour stream. Indices, not pointers: SPIR-V
+// needs pointers initialised where they are declared.
+struct MeshletAt { uint4 row_a; uint4 row_b; uint record; uint references; uint colors; };
 
 MeshletAt locate(uint meshes, Instance* inst, uint meshlet) {
     uint4* rows = (uint4*)g_buffers.ptr[meshes];
@@ -312,6 +312,7 @@ MeshletAt locate(uint meshes, Instance* inst, uint meshlet) {
     MeshletAt o;
     o.row_a = rows[row];
     o.row_b = rows[row + 1];
+    o.colors = rows[row + 2].w;
     uint* blob = g_buffers.ptr[o.row_a.x];
     o.record = HEADER_WORDS + meshlet * RECORD_WORDS;
     o.references = HEADER_WORDS + blob[4] * RECORD_WORDS;
@@ -340,7 +341,7 @@ VsOut meshlet_surface(Frame* frame, Instance* inst, uint instance, MeshletAt at,
     float3 n = read3(at.row_a.z, v);
     float4 t = ((float4*)g_buffers.ptr[at.row_a.w])[v];
     float4 uv = float4(((float2*)g_buffers.ptr[at.row_b.x])[v], ((float2*)g_buffers.ptr[at.row_b.w])[v]);
-    return surface_vertex(frame, inst, instance, position, position, n, t, uv, uint2(at.row_b.x, at.row_b.w), corner, ids);
+    return surface_vertex(frame, inst, instance, position, position, n, t, uv, uint2(at.row_b.x, at.row_b.w), read_color(at.colors, v), corner, ids);
 }
 
 // The meshlet view's id of an instance's meshlet.

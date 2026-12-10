@@ -96,6 +96,52 @@ fn built_in_variables() {
     );
 }
 
+/// `COLOR` is the mesh's vertex colour (Unreal's VertexColor): read with no note, followed by the
+/// stand-in, and a `vertex()` write reaches `fragment()`.
+#[test]
+fn color_is_the_vertex_colour() {
+    let (s, notes) = slang(&fragment("", "ALBEDO = COLOR.rgb;"));
+    assert!(s.code.contains("gd_v.COLOR = gd_cx.i.color;"), "{}", s.code);
+    assert!(
+        notes.iter().all(|n| n.feature != "COLOR"),
+        "no note: {notes:#?}"
+    );
+    assert!(
+        s.graph.nodes.values().any(|n| n.op == "input.vertex_color"),
+        "{:?}",
+        s.graph
+    );
+    assert!(
+        matches!(
+            s.stand_in,
+            concordia_material_graph::StandIn::Matches { .. }
+        ),
+        "{:?}",
+        s.stand_in
+    );
+    let (s, notes) = slang(
+        "shader_type spatial;\nvoid vertex() {\nCOLOR = vec4(1.0, 0.0, 0.0, 1.0);\n}\n\
+         void fragment() {\nALBEDO = COLOR.rgb;\n}\n",
+    );
+    assert!(
+        s.code.contains("gd_vertex(cx, p, gd_v, gd_vy);"),
+        "{}",
+        s.code
+    );
+    assert!(
+        notes.iter().all(|n| n.feature != "COLOR"),
+        "no note: {notes:#?}"
+    );
+    assert!(
+        matches!(
+            s.stand_in,
+            concordia_material_graph::StandIn::Approximate { .. }
+        ),
+        "a vertex() write isn't followed on the CPU: {:?}",
+        s.stand_in
+    );
+}
+
 #[test]
 fn matrices_keep_godot_s_column_convention() {
     let c = code(

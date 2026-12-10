@@ -18,13 +18,15 @@ pub(crate) struct OffsetInputs {
     pub(crate) eye: Vec3,
 }
 
-/// The streams a displaced copy needs (positions, normals, UVs and indices; the rest is dropped).
+/// The streams a displaced copy needs (positions, normals, UVs, colours and indices; the rest is
+/// dropped).
 pub(crate) fn traced_streams(mesh: &MeshData) -> MeshData {
     MeshData {
         positions: mesh.positions.clone(),
         normals: mesh.normals.clone(),
         uv0: mesh.uv0.clone(),
         uv1: mesh.uv1.clone(),
+        colors: mesh.colors.clone(),
         indices: mesh.indices.clone(),
         ..MeshData::default()
     }
@@ -82,5 +84,14 @@ fn vertex_input(
         time: at.time,
         random: at.random,
         instance: at.instance,
+        color: vertex_color(mesh, i),
+    }
+}
+
+/// Vertex `i`'s colour (white unless every vertex has one, as the renderer reads it).
+fn vertex_color(mesh: &MeshData, i: usize) -> [f32; 4] {
+    match mesh.colors.len() == mesh.positions.len() {
+        true => mesh.colors[i],
+        false => [1.0; 4],
     }
 }

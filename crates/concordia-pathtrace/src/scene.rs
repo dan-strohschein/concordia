@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use concordia_assets::{
     AlphaMode, AssetRef, Material, MaterialParams, MeshData, TextureData, instance_block,
 };
-use concordia_core::math::{Mat3, Mat4, Vec2, Vec3};
+use concordia_core::math::{Mat3, Mat4, Vec2, Vec3, Vec4};
 use concordia_material::uv::{UvPoint, sample_slot};
 use concordia_material::{MaterialProgram, TextureSlot};
 use concordia_material_graph::{INSTANCE_ROWS, instance_rows_of};
@@ -143,6 +143,9 @@ pub struct Scene {
     /// Corner second-set texture coordinates per mesh, per triangle (empty for a mesh without
     /// them: the first set stands in; M5 5.0).
     pub uv1s: Vec<Vec<[Vec2; 3]>>,
+    /// Corner vertex colours per mesh, per triangle (empty for a mesh without them: white stands
+    /// in; M21 21.13).
+    pub colors: Vec<Vec<[Vec4; 3]>>,
     /// Textures, in the order materials' rows index them.
     pub textures: Vec<SceneTexture>,
     /// Each texture's index in `textures`.
@@ -169,8 +172,9 @@ pub struct Scene {
     pub time: f32,
 }
 
-/// A mesh's BVH with its corner normals and both sets of texture coordinates per triangle.
-type BuiltMesh = (Bvh, Vec<[Vec3; 3]>, [Vec<[Vec2; 3]>; 2]);
+/// A mesh's BVH with its corner normals, both sets of texture coordinates and its vertex colours
+/// per triangle.
+type BuiltMesh = (Bvh, Vec<[Vec3; 3]>, [Vec<[Vec2; 3]>; 2], Vec<[Vec4; 3]>);
 
 /// Collects a scene, validating as it goes.
 #[derive(Debug, Default)]
@@ -341,13 +345,14 @@ impl SceneBuilder {
     pub fn build(mut self) -> Result<Scene, PathTraceError> {
         let camera = self.camera.ok_or(PathTraceError::NoCamera)?;
         self.displace(camera.world.w_axis.truncate())?;
-        let (mut bvhs, mut normals, mut uvs, mut uv1s) =
-            (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-        for (bvh, n, [uv0, uv1]) in self.meshes {
+        let (mut bvhs, mut normals, mut uvs, mut uv1s, mut colors) =
+            (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        for (bvh, n, [uv0, uv1], color) in self.meshes {
             bvhs.push(bvh);
             normals.push(n);
             uvs.push(uv0);
             uv1s.push(uv1);
+            colors.push(color);
         }
         let instances: Vec<Instance> = self.instances.iter().map(|(i, ..)| *i).collect();
         let shading: Vec<InstanceShading> = self
@@ -367,6 +372,7 @@ impl SceneBuilder {
             normals,
             uvs,
             uv1s,
+            colors,
             textures: self.textures,
             texture_ids: self.texture_ids,
             instances: shading,
@@ -406,7 +412,7 @@ impl SceneBuilder {
     }
 }
 
-/// A mesh's BVH, corner normals and corner UVs (missing normals are flat).
+/// A mesh's BVH, corner normals, corner UVs and corner colours (missing normals are flat).
 fn built(mesh: &MeshData) -> Result<BuiltMesh, PathTraceError> {
     let bad = |m: String| Err(PathTraceError::Mesh(m));
     if !mesh.indices.len().is_multiple_of(3) {
@@ -423,7 +429,8 @@ fn built(mesh: &MeshData) -> Result<BuiltMesh, PathTraceError> {
         return bad("positions must be finite".into());
     }
     let smooth = mesh.normals.len() == n;
-    let uvs = [&mesh.uv0, &mesh.uv1].map(|set| corner_uvs(set, &mesh.indices, n));
+    let uvs = [&mesh.uv0, &mesh.uv1].map(|set| corners(set, &mesh.indices, n, Vec2::from_array));
+    let colors = corners(&mesh.colors, &mesh.indices, n, Vec4::from_array);
     let (mut triangles, mut normals) = (Vec::new(), Vec::new());
     for t in mesh.indices.as_chunks::<3>().0 {
         let v = [0, 1, 2].map(|k| Vec3::from_array(mesh.positions[t[k] as usize]));
@@ -437,7 +444,7 @@ fn built(mesh: &MeshData) -> Result<BuiltMesh, PathTraceError> {
         }));
         triangles.push(Triangle { v });
     }
-    Ok((Bvh::build(&triangles), normals, uvs))
+    Ok((Bvh::build(&triangles), normals, uvs, colors))
 }
 
 /// GGX alphas of a program's slabs (roughness clamped like the shader's).
@@ -469,6 +476,11 @@ impl Scene {
         interpolate(&self.uv1s, mesh, prim, u, w).unwrap_or_else(|| self.uv(mesh, prim, u, w))
     }
 
+    /// The vertex colour at the same point (white for a mesh without colours; M21 21.13).
+    pub fn color(&self, mesh: u32, prim: u32, u: f32, w: f32) -> Vec4 {
+        interpolate(&self.colors, mesh, prim, u, w).unwrap_or(Vec4::ONE)
+    }
+
     /// Where instance `instance`'s triangle `prim` is at barycentrics (u, w), for reading its
     /// textures: both UV sets, and position and normal in world and object space (M5 5.0).
     pub fn uv_point(&self, instance: u32, prim: u32, u: f32, w: f32) -> UvPoint {
@@ -486,6 +498,7 @@ impl Scene {
             world_normal: self.instances[instance as usize].normals * object_normal,
             object,
             object_normal,
+            color: self.color(mesh, prim, u, w),
         }
     }
 
@@ -522,12 +535,18 @@ impl Scene {
     }
 }
 
-/// A mesh's coordinates in `set` per triangle corner (empty unless every vertex has one).
-fn corner_uvs(set: &[[f32; 2]], indices: &[u32], vertices: usize) -> Vec<[Vec2; 3]> {
+/// A mesh's values in `set` (coordinates or colours) per triangle corner (empty unless every
+/// vertex has one).
+fn corners<T: Copy, V>(
+    set: &[T],
+    indices: &[u32],
+    vertices: usize,
+    into: impl Fn(T) -> V,
+) -> Vec<[V; 3]> {
     if set.len() != vertices {
         return Vec::new();
     }
-    let uv = |i: u32| Vec2::from_array(set[i as usize]);
+    let uv = |i: u32| into(set[i as usize]);
     indices
         .as_chunks::<3>()
         .0
@@ -536,8 +555,11 @@ fn corner_uvs(set: &[[f32; 2]], indices: &[u32], vertices: usize) -> Vec<[Vec2; 
         .collect()
 }
 
-/// Per-corner coordinates on triangle `prim` of mesh `mesh` at barycentrics (u, w).
-fn interpolate(uvs: &[Vec<[Vec2; 3]>], mesh: u32, prim: u32, u: f32, w: f32) -> Option<Vec2> {
+/// Per-corner values on triangle `prim` of mesh `mesh` at barycentrics (u, w).
+fn interpolate<V>(uvs: &[Vec<[V; 3]>], mesh: u32, prim: u32, u: f32, w: f32) -> Option<V>
+where
+    V: Copy + std::ops::Mul<f32, Output = V> + std::ops::Add<Output = V>,
+{
     let c = uvs.get(mesh as usize)?.get(prim as usize)?;
     Some(c[0] * (1.0 - u - w) + c[1] * u + c[2] * w)
 }

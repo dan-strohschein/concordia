@@ -135,6 +135,17 @@ pub(super) fn ops() -> Vec<OpSpec> {
             |c, _| Value::scalar(c.input.random),
             "cx.i.random",
         ),
+        OpSpec {
+            outputs: outs(&[("out", Sel::All), ("rgb", Sel::Xyz), ("a", Sel::Comp(3))]),
+            ..input(
+                "input.vertex_color",
+                "The mesh's vertex colour, linear RGBA (Unreal's VertexColor; white for a mesh \
+                 without one).",
+                4,
+                |c, _| Value::of(c.input.color, 4),
+                "cx.i.color",
+            )
+        },
         input(
             "input.instance_custom",
             "Four numbers each drawn instance carries (its MaterialParams' custom data; an \

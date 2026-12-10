@@ -255,11 +255,17 @@ impl Builder<'_> {
         if let Some(info) = self.env.params.uniforms.get(name) {
             return self.uniform(info);
         }
+        if name == "COLOR" && vertex_writes(self.shader, name) {
+            self.why
+                .push("vertex() writes COLOR, which isn't followed on the CPU".into());
+            return None;
+        }
         let op = match name {
             "UV" => Some("input.uv0"),
             "UV2" => Some("input.uv1"),
             "TIME" => Some("input.time"),
             "VIEW" => Some("input.view"),
+            "COLOR" => Some("input.vertex_color"),
             "INSTANCE_CUSTOM" => Some(INSTANCE_CUSTOM_OP),
             _ => None,
         };
@@ -267,7 +273,7 @@ impl Builder<'_> {
             let width = match name {
                 "UV" | "UV2" => 2,
                 "TIME" => 1,
-                "INSTANCE_CUSTOM" => 4,
+                "INSTANCE_CUSTOM" | "COLOR" => 4,
                 _ => 3,
             };
             let n = self.node(op, Vec::new());
@@ -732,6 +738,15 @@ fn output_default(name: &str) -> Option<Val> {
         "EMISSION" => constant(&[0.0, 0.0, 0.0]),
         _ => None,
     }
+}
+
+/// Whether `vertex()` assigns `name` (the fragment then reads the vertex's value, not the input).
+fn vertex_writes(shader: &Shader, name: &str) -> bool {
+    let mut out = Vec::new();
+    if let Some(f) = shader.function("vertex") {
+        f.body.iter().for_each(|s| assigned_in(s, &mut out));
+    }
+    out.iter().any(|n| n == name)
 }
 
 /// Every name a statement assigns (by its base identifier).

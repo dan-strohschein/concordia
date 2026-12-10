@@ -442,6 +442,7 @@ fn texture_transform_matches_the_cpu_reference() {
                 world_normal: Vec3::Z,
                 object: p,
                 object_normal: Vec3::Z,
+                color: concordia_core::math::Vec4::ONE,
             };
             let want = encode(sample_slot(&at, &transform, None, &|uv| {
                 reference.sample(uv)

@@ -27,6 +27,8 @@ public struct ShaderIn
     public float3 camera;
     public float time;
     public float random;
+    // The mesh's vertex colour, linear RGBA (white without one).
+    public float4 color;
 }
 
 public struct ShaderCx<D : IShaderData>

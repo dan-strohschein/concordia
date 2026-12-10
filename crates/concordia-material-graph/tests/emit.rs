@@ -155,6 +155,7 @@ fn points(count: usize) -> Vec<concordia_material_graph::ShaderIn> {
                 random: next().abs(),
                 // As `run_graph.slang`'s `TestData::instance` reads every point's block.
                 instance: std::array::from_fn(|k| [k as f32 * 0.125 + 0.0625, 0.25, 0.5, 0.75]),
+                color: [next().abs(), next().abs(), next().abs(), next().abs()],
             }
         })
         .map(|mut p| {
@@ -220,6 +221,7 @@ fn run_gpu(
                 [p.normal[0], p.normal[1], p.normal[2], p.random],
                 [p.view[0], p.view[1], p.view[2], 0.0],
                 [p.camera[0], p.camera[1], p.camera[2], 0.0],
+                p.color,
             ]
         })
         .collect();
