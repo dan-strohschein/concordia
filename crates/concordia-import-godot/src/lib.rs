@@ -8,6 +8,7 @@ pub mod instance;
 pub mod map;
 pub mod project;
 pub mod res_path;
+pub mod shader;
 pub mod text;
 pub mod uid;
 

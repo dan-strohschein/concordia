@@ -293,6 +293,18 @@
 
 ---
 
+@package concordia-import-godot.shader
+@aid_file concordia-import-godot.shader.aid
+@layer skeleton
+
+---
+
+@package concordia-import-godot.shader.translate
+@aid_file concordia-import-godot.shader.translate.aid
+@layer skeleton
+
+---
+
 @package concordia-import-godot.text
 @aid_file concordia-import-godot.text.aid
 @layer skeleton

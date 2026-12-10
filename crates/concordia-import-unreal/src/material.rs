@@ -749,6 +749,7 @@ pub(crate) fn map_material(
             fallback: None,
             source_shader: shader,
             from_model: None,
+            slang: None,
         },
         Err(why) => match baked {
             Some(mesh) => {
@@ -769,6 +770,7 @@ pub(crate) fn map_material(
                     fallback: None,
                     source_shader: shader,
                     from_model: Some(mesh),
+                    slang: None,
                 }
             }
             None => fallback(path, &name, why, IxPbr::default(), &shader, cx),
@@ -807,5 +809,6 @@ fn fallback(
         }),
         source_shader: shader.to_owned(),
         from_model: None,
+        slang: None,
     }
 }

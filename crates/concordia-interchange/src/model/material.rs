@@ -1,7 +1,10 @@
 //! Textures and materials: glTF-style metallic-roughness inputs on the wire (D2), lowered to a
 //! Substrate slab.
 
+use std::collections::BTreeMap;
+
 use concordia_assets::{ChannelMap, DepthWrite, FaceCull, ParamValue};
+use concordia_material_graph::{ParamValue as SlangValue, ShaderGraph, StandIn};
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
@@ -38,6 +41,53 @@ pub struct IxMaterial {
     /// instead of `model` and `fallback`, e.g. one the source's exporter baked (since 1.5).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from_model: Option<super::document::IxMeshRef>,
+    /// Slang code translated from the source's shader, run on `model`'s slab (its drives name it
+    /// `base`) with its stand-in graph for the CPU (since 1.16, M21 21.14b).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slang: Option<IxSlang>,
+}
+
+/// A material's Slang code, translated from its source shader (since 1.16).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxSlang {
+    /// The shader's source-stable id: materials sharing a shader share one `.slang` file.
+    pub shader: IxId,
+    /// The `.slang` file's name stem.
+    pub name: String,
+    /// The `.slang` file's text (its header declares the parameters and drives).
+    pub code: String,
+    /// The CPU stand-in graph (drives exactly what the header declares).
+    pub graph: ShaderGraph,
+    /// How the stand-in compares with the Slang.
+    pub stand_in: StandIn,
+    /// This material's values for the shader's parameters (textures are in `textures`).
+    #[serde(default)]
+    pub parameters: BTreeMap<String, SlangValue>,
+    /// This material's textures for the shader's texture parameters.
+    #[serde(default)]
+    pub textures: BTreeMap<String, IxParamTexture>,
+}
+
+/// A texture a Slang parameter names, and how its image decodes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxParamTexture {
+    /// The texture.
+    pub texture: IxTextureRef,
+    /// How the shader reads it.
+    pub usage: IxTextureUsage,
+}
+
+/// How a shader reads a texture, which decides how its image decodes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+pub enum IxTextureUsage {
+    /// Colour (sRGB).
+    Color,
+    /// Data (linear).
+    Data,
+    /// A normal map (linear, renormalized mips).
+    Normal,
 }
 
 /// Metallic-roughness PBR inputs (glTF 2.0 plus emissive strength, clearcoat and transmission).
