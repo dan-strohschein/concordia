@@ -22,6 +22,11 @@ use concordia_import_model::ModelSettings;
 pub struct FbxImporter;
 
 impl Importer for FbxImporter {
+    /// The prefab and materials are named from the file's stem and reference its own sub-assets.
+    fn keys_on_identity(&self) -> bool {
+        true
+    }
+
     fn name(&self) -> &'static str {
         "fbx"
     }

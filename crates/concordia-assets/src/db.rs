@@ -377,7 +377,7 @@ impl AssetDb {
             importer.version(),
             PLATFORM,
             &self.effective_settings(importer, &sidecar.settings),
-            &self.keyed_bytes(importer, rel, bytes, 0)?,
+            &self.keyed_bytes(importer, (rel, sidecar.id), bytes, 0)?,
         );
         // An index this build can't read (an older format) is a miss: the import runs again.
         let index = self
@@ -620,7 +620,12 @@ impl AssetDb {
             importer.version(),
             PLATFORM,
             &self.effective_settings(importer.as_ref(), &record.sidecar.settings),
-            &self.keyed_bytes(importer.as_ref(), &record.path, &bytes, depth)?,
+            &self.keyed_bytes(
+                importer.as_ref(),
+                (&record.path, record.sidecar.id),
+                &bytes,
+                depth,
+            )?,
         ))
     }
 
@@ -704,17 +709,24 @@ impl AssetDb {
     fn keyed_bytes(
         &self,
         importer: &dyn Importer,
-        rel: &Path,
+        (rel, id): (&Path, AssetId),
         bytes: &[u8],
         depth: usize,
     ) -> Result<Vec<u8>, AssetError> {
         let companions = importer.companions(rel, bytes);
         let dependencies = importer.dependencies(rel, bytes);
-        if companions.is_empty() && dependencies.is_empty() {
+        let identity = importer
+            .keys_on_identity()
+            .then(|| format!("{}#{id}", rel.to_string_lossy()));
+        if companions.is_empty() && dependencies.is_empty() && identity.is_none() {
             return Ok(bytes.to_vec());
         }
         let mut keyed = (bytes.len() as u64).to_le_bytes().to_vec();
         keyed.extend_from_slice(bytes);
+        if let Some(identity) = identity {
+            keyed.extend_from_slice(&(identity.len() as u64).to_le_bytes());
+            keyed.extend_from_slice(identity.as_bytes());
+        }
         for name in companions {
             let file = self.root.join(companion_path(rel, &name)?);
             keyed.extend_from_slice(&(name.len() as u64).to_le_bytes());

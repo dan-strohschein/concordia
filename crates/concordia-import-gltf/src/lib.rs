@@ -31,6 +31,11 @@ pub const SUPPORTED_EXTENSIONS: [&str; 5] = [
 pub struct GltfImporter;
 
 impl Importer for GltfImporter {
+    /// The prefab and materials are named from the file's stem and reference its own sub-assets.
+    fn keys_on_identity(&self) -> bool {
+        true
+    }
+
     fn name(&self) -> &'static str {
         "gltf"
     }

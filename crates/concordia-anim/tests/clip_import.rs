@@ -362,3 +362,35 @@ fn import_errors_list_every_problem() {
         .to_string();
     assert!(e.contains("/rate") && e.contains("/version"), "{e}");
 }
+
+/// Two byte-identical clips (two scenes sampling one animation) each import as their own clip,
+/// named for their file and targeting their own asset (M21 21.5b: the second played nothing).
+#[test]
+fn identical_clips_in_two_files_import_as_their_own() {
+    let mut project = Project::new();
+    project.db.register(Arc::new(ClipImporter::default()));
+    let clip = bone_clip("hand");
+    let (a, b) = (
+        write(&project, "walk.clip.ron", &clip),
+        write(&project, "run.clip.ron", &clip),
+    );
+    let (a, b) = (
+        project.db.import(&a).unwrap(),
+        project.db.import(&b).unwrap(),
+    );
+    for (report, name) in [(&a, "walk"), (&b, "run")] {
+        let data: ClipData = project
+            .db
+            .load(
+                &Project::sub(report, &format!("clip/{name}")),
+                AssetKind::Clip,
+            )
+            .unwrap();
+        assert_eq!(data.name, name);
+        let own = EntityId::try_from(report.id.as_uuid()).unwrap();
+        assert!(
+            data.channels.iter().all(|c| c.target == own),
+            "{name} targets its own asset"
+        );
+    }
+}

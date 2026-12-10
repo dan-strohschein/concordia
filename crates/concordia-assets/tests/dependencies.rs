@@ -89,6 +89,35 @@ impl Importer for Wholes {
     }
 }
 
+/// `*.named.ron`: its text with its own stem and asset id, so its output depends on its identity.
+struct Named;
+
+impl Importer for Named {
+    fn name(&self) -> &'static str {
+        "test-named"
+    }
+    fn version(&self) -> u32 {
+        1
+    }
+    fn extensions(&self) -> &'static [&'static str] {
+        &["named.ron"]
+    }
+    fn default_settings(&self) -> serde_json::Value {
+        serde_json::json!({})
+    }
+    fn keys_on_identity(&self) -> bool {
+        true
+    }
+    fn import(&self, input: ImportInput<'_>) -> Result<ImportOutput, AssetError> {
+        let stem = input.path.file_name().unwrap().to_string_lossy();
+        output(&format!(
+            "{}@{stem}#{}",
+            String::from_utf8_lossy(input.bytes).trim(),
+            input.sub_ids.parent()
+        ))
+    }
+}
+
 fn output(text: &str) -> Result<ImportOutput, AssetError> {
     let mut out = ImportOutput::default();
     out.artifacts.insert(
@@ -105,6 +134,7 @@ fn project() -> Project {
     let mut p = Project::new();
     p.db.register(Arc::new(Parts));
     p.db.register(Arc::new(Wholes));
+    p.db.register(Arc::new(Named));
     p
 }
 
@@ -290,4 +320,33 @@ impl Importer for Climber {
     fn import(&self, _input: ImportInput<'_>) -> Result<ImportOutput, AssetError> {
         output("climbed")
     }
+}
+
+/// Identical files share an import (the key is their bytes) unless the importer's output depends
+/// on the file's identity: then each keys on its path and id and gets its own output (M21 21.5b:
+/// the second of two identical clips played the first's).
+#[test]
+fn identical_files_share_an_import_unless_it_depends_on_their_identity() {
+    let mut p = project();
+    write(&p, "x/a.part.ron", "same");
+    write(&p, "y/a.part.ron", "same");
+    let (px, py) = (
+        p.db.import(Path::new("x/a.part.ron")).unwrap().id,
+        p.db.import(Path::new("y/a.part.ron")).unwrap().id,
+    );
+    assert_eq!(
+        p.db.source_key(px).unwrap(),
+        p.db.source_key(py).unwrap(),
+        "identity-free output is shared"
+    );
+
+    write(&p, "x/walk.named.ron", "same");
+    write(&p, "y/run.named.ron", "same");
+    let (nx, ny) = (
+        p.db.import(Path::new("x/walk.named.ron")).unwrap().id,
+        p.db.import(Path::new("y/run.named.ron")).unwrap().id,
+    );
+    assert_ne!(p.db.source_key(nx).unwrap(), p.db.source_key(ny).unwrap());
+    assert_eq!(text(&mut p, nx), format!("same@walk.named.ron#{nx}"));
+    assert_eq!(text(&mut p, ny), format!("same@run.named.ron#{ny}"));
 }

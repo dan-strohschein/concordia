@@ -198,6 +198,11 @@ pub trait Importer: Send + Sync {
     fn dependencies(&self, _path: &Path, _bytes: &[u8]) -> Vec<AssetRef> {
         Vec::new()
     }
+    /// Whether the output depends on the source's own path or asset id (names or targets derived
+    /// from them): then both are part of the import key, so identical files never share output.
+    fn keys_on_identity(&self) -> bool {
+        false
+    }
     /// Imports one file; must be deterministic.
     fn import(&self, input: ImportInput<'_>) -> Result<ImportOutput, AssetError>;
 }

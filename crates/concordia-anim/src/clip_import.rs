@@ -85,6 +85,11 @@ impl Importer for ClipImporter {
         "clip"
     }
 
+    /// The artifact is named from the file's stem and a bone clip targets the file's asset.
+    fn keys_on_identity(&self) -> bool {
+        true
+    }
+
     fn version(&self) -> u32 {
         let baker = self.baker.as_ref().map_or(0, |b| b.version());
         VERSION.wrapping_add(baker.wrapping_mul(1 << 8))
