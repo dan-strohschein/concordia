@@ -285,4 +285,127 @@ mod assets {
         let op = AssetOp::CreateMesh(tri().build());
         assert_eq!(op.check(), Ok(()));
     }
+
+    mod surfaces {
+        use concordia_core::transient::{TransientId, TransientKind};
+        use concordia_script_protocol::asset::{AssetCommand, AssetOp, MeshPatch};
+
+        use super::super::*;
+        use super::tri;
+        use crate::scene::{MeshRenderer, Name, Parent, Transform};
+        use crate::{Surface, SurfaceMesh, value};
+
+        const RED: &str = "builtin:material/default";
+
+        fn op(c: &Command) -> &AssetOp {
+            match c {
+                Command::Asset(AssetCommand { op, .. }) => op,
+                other => panic!("{other:?}"),
+            }
+        }
+
+        #[test]
+        fn a_two_surface_mesh_makes_one_mesh_each_and_shows_on_the_entity_and_a_child() {
+            let batch = Batch::default();
+            let mut sink = |_: &str| {};
+            let tick = TickContext {
+                seed: 7,
+                ..TickContext::default()
+            };
+            let mut ctx = RunCtx::new(tick, &batch, &mut sink);
+            let green = ctx.create_material(RED, Vec::new()).unwrap().to_string();
+            let mut mesh = SurfaceMesh::new();
+            assert_eq!(mesh.add_surface(&mut ctx, tri().build(), RED), Ok(0));
+            assert_eq!(mesh.add_surface(&mut ctx, tri().build(), &green), Ok(1));
+            assert_eq!(mesh.surface_count(), 2);
+            let meshes: Vec<_> = mesh.surfaces().iter().map(|s| s.mesh).collect();
+            let named = |n| TransientId::scripted(TransientKind::Mesh, 7, n);
+            assert_eq!(meshes, [named(1), named(2)]);
+            let entity = ids(1)[0];
+            let children = mesh.show(&mut ctx, entity).unwrap();
+            assert_eq!(children, [Target::Pending(0)]);
+            let out = ctx.finish();
+            assert_eq!(out.commands.len(), 5, "{out:#?}");
+            assert!(matches!(op(&out.commands[1]), AssetOp::CreateMesh(_)));
+            assert!(matches!(op(&out.commands[2]), AssetOp::CreateMesh(_)));
+            let first = MeshRenderer::new(named(1).to_string(), RED);
+            let insert = Command::Insert(Target::Entity(entity), value(&first).unwrap());
+            assert_eq!(out.commands[3], insert);
+            let child = vec![
+                value(&Name("surface 1".into())).unwrap(),
+                value(&Transform::default()).unwrap(),
+                value(&Parent(entity)).unwrap(),
+                value(&MeshRenderer::new(named(2).to_string(), green)).unwrap(),
+            ];
+            assert_eq!(out.commands[4], Command::Spawn(child));
+        }
+
+        #[test]
+        fn per_surface_updates_name_their_surface_and_release_frees_every_surface() {
+            let batch = Batch::default();
+            let mut sink = |_: &str| {};
+            let mut ctx = RunCtx::new(TickContext::default(), &batch, &mut sink);
+            let mut mesh = SurfaceMesh::new();
+            mesh.add_surface(&mut ctx, tri().build(), RED).unwrap();
+            mesh.add_surface(&mut ctx, tri().build(), RED).unwrap();
+            let [a, b] = [0, 1].map(|i| mesh.surfaces()[i].mesh);
+            mesh.replace_surface(&mut ctx, 1, tri().build()).unwrap();
+            let patch = MeshPatch {
+                positions: vec![[0.0, 0.0, 2.0]],
+                ..MeshPatch::default()
+            };
+            mesh.patch_surface(&mut ctx, 0, patch.clone()).unwrap();
+            mesh.set_material(1, "asset:00000000000000000000000000000001")
+                .unwrap();
+            assert_eq!(
+                mesh.surfaces()[1].material,
+                "asset:00000000000000000000000000000001"
+            );
+            mesh.release(&mut ctx).unwrap();
+            let out = ctx.finish();
+            let ops: Vec<&AssetOp> = out.commands.iter().map(op).collect();
+            assert_eq!(ops[2], &AssetOp::ReplaceMesh(b, tri().build()));
+            assert_eq!(ops[3], &AssetOp::PatchMesh(a, patch));
+            assert_eq!(ops[4..], [&AssetOp::Release(a), &AssetOp::Release(b)]);
+        }
+
+        #[test]
+        fn bad_surfaces_and_materials_are_errors_that_record_nothing() {
+            let batch = Batch::default();
+            let mut sink = |_: &str| {};
+            let mut ctx = RunCtx::new(TickContext::default(), &batch, &mut sink);
+            let mut mesh = SurfaceMesh::new();
+            let entity = ids(1)[0];
+            assert!(
+                mesh.show(&mut ctx, entity)
+                    .unwrap_err()
+                    .contains("no surfaces")
+            );
+            let texture = TransientId::scripted(TransientKind::Texture, 0, 3).to_string();
+            for bad in ["", "transient:junk", texture.as_str()] {
+                assert!(
+                    mesh.add_surface(&mut ctx, tri().build(), bad).is_err(),
+                    "{bad:?}"
+                );
+            }
+            mesh.add_surface(&mut ctx, tri().build(), RED).unwrap();
+            assert!(
+                mesh.set_material(1, RED)
+                    .unwrap_err()
+                    .contains("1 surfaces")
+            );
+            let past = mesh.replace_surface(&mut ctx, 3, tri().build());
+            assert!(past.unwrap_err().contains("surface 3"));
+            let wrong = Surface {
+                mesh: TransientId::scripted(TransientKind::Material, 0, 0),
+                material: RED.into(),
+            };
+            assert!(
+                SurfaceMesh::from_surfaces(vec![wrong])
+                    .unwrap_err()
+                    .contains("not a mesh")
+            );
+            assert_eq!(ctx.finish().commands.len(), 1, "only the good surface");
+        }
+    }
 }

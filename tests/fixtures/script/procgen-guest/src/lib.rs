@@ -1,15 +1,18 @@
 //! The procgen guest module (`procgen`, M21 21.9): a level made at run time. `procgen.build`
 //! makes, once per `procgen.Level`, a grid mesh (the SDK's `MeshBuilder`, one create call), a
 //! material instance with a colour parameter, a renderer entity and three omni lights;
-//! `procgen.wave` rewrites the grid's heights every tick with one `patch_mesh` call. The engine
-//! types are mirrored field for field (ADR-0062: wire layouts come from shapes).
+//! `procgen.wave` rewrites the grid's heights every tick with one `patch_mesh` call;
+//! `procgen.pair` shows a two-surface mesh (a red and a green quad, the SDK's `SurfaceMesh`) on
+//! each `procgen.Pair` and releases it when asked. The engine types the SDK doesn't mirror are
+//! mirrored here field for field (ADR-0062: wire layouts come from shapes).
 
 use concordia_core::math::{Quat, Vec3};
 use concordia_reflect::Reflect;
 use concordia_script_guest::material::{self, DEFAULT_MATERIAL};
+use concordia_script_guest::scene::{MeshRenderer, Transform};
 use concordia_script_guest::{
-    MeshBuilder, MeshPatch, Module, ModuleDesc, Phase, RunCtx, TransientId, describe_type,
-    export_module, math, processor, value,
+    MeshArrays, MeshBuilder, MeshPatch, Module, ModuleDesc, Phase, RunCtx, Surface, SurfaceMesh,
+    TransientId, describe_type, export_module, math, processor, value,
 };
 use serde::{Deserialize, Serialize};
 
@@ -27,43 +30,16 @@ pub struct Level {
     pub material: String,
 }
 
-/// The engine's `Transform`, mirrored.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
-#[reflect(name = "Transform")]
-pub struct Transform {
-    /// Position.
-    pub translation: Vec3,
-    /// Orientation.
-    pub rotation: Quat,
-    /// Scale.
-    pub scale: Vec3,
-}
-
-/// The engine's `Mobility`, mirrored.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Reflect)]
-#[reflect(name = "Mobility")]
-pub enum Mobility {
-    /// By motion.
-    #[default]
-    Auto,
-    /// Static.
-    Static,
-    /// Movable.
-    Movable,
-}
-
-/// The engine's `MeshRenderer`, mirrored (asset references as text).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
-#[reflect(name = "MeshRenderer")]
-pub struct MeshRenderer {
-    /// The mesh.
-    pub mesh: String,
-    /// The material.
-    pub material: String,
-    /// Casts shadows.
-    pub cast_shadows: bool,
-    /// Mobility hint.
-    pub mobility: Mobility,
+/// A two-surface mesh to show on this entity: its surfaces' meshes and materials once shown.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(name = "procgen.Pair", default)]
+pub struct Pair {
+    /// The surfaces' meshes (`transient:mesh/…`), once shown.
+    pub meshes: Vec<String>,
+    /// The surfaces' materials, once shown.
+    pub materials: Vec<String>,
+    /// Release the surfaces (and stop drawing them).
+    pub release: bool,
 }
 
 /// The engine's `PcfKernel`, mirrored.
@@ -109,6 +85,8 @@ pub struct PointLight {
 pub const HALF: f32 = 2.0;
 /// The grid's base colour (linear).
 pub const COLOR: [f32; 4] = [0.9, 0.35, 0.1, 1.0];
+/// The pair's surface colours (linear): left red, right green.
+pub const PAIR: [[f32; 4]; 2] = [[0.8, 0.0, 0.0, 1.0], [0.0, 0.8, 0.0, 1.0]];
 /// The lights' positions.
 pub const LIGHTS: [[f32; 3]; 3] = [[-1.5, 1.2, 0.0], [0.0, 1.2, -1.0], [1.5, 1.2, 0.5]];
 
@@ -120,7 +98,7 @@ impl Module for Procgen {
         ModuleDesc {
             name: "procgen".into(),
             version: 1,
-            components: vec![describe_type::<Level>()],
+            components: vec![describe_type::<Level>(), describe_type::<Pair>()],
             processors: vec![
                 processor("procgen.build", Phase::PostPhysics)
                     .writes::<Level>()
@@ -128,6 +106,9 @@ impl Module for Procgen {
                 processor("procgen.wave", Phase::PostPhysics)
                     .reads::<Level>()
                     .after("procgen.build")
+                    .build(),
+                processor("procgen.pair", Phase::PostPhysics)
+                    .writes::<Pair>()
                     .build(),
             ],
             ..ModuleDesc::default()
@@ -138,6 +119,7 @@ impl Module for Procgen {
         match name {
             "procgen.build" => build(ctx),
             "procgen.wave" => wave(ctx),
+            "procgen.pair" => pair(ctx),
             other => Err(format!("unknown processor {other}")),
         }
     }
@@ -150,12 +132,7 @@ fn build(ctx: &mut RunCtx<'_>) -> Result<(), String> {
         let mesh = grid(level.size).commit(ctx)?;
         let params = vec![material::albedo(COLOR), material::roughness(0.6)];
         let surface = ctx.create_material(DEFAULT_MATERIAL, params)?;
-        let renderer = MeshRenderer {
-            mesh: mesh.to_string(),
-            material: surface.to_string(),
-            cast_shadows: true,
-            mobility: Mobility::Auto,
-        };
+        let renderer = MeshRenderer::new(mesh.to_string(), surface.to_string());
         ctx.spawn(vec![value(&at([0.0; 3]))?, value(&renderer)?]);
         for (i, p) in LIGHTS.into_iter().enumerate() {
             let mut color = [0.3; 3];
@@ -189,6 +166,79 @@ fn wave(ctx: &mut RunCtx<'_>) -> Result<(), String> {
         ctx.patch_mesh(id, patch)?;
     }
     Ok(())
+}
+
+/// Shows each pair not shown yet; releases each pair asked to.
+fn pair(ctx: &mut RunCtx<'_>) -> Result<(), String> {
+    let mut pairs: Vec<Pair> = ctx.read()?;
+    let ids = ctx.ids().to_vec();
+    for (pair, id) in pairs.iter_mut().zip(ids) {
+        match (pair.meshes.is_empty(), pair.release) {
+            (true, false) => show_pair(ctx, pair, id)?,
+            (false, true) => release_pair(ctx, pair, id)?,
+            _ => {}
+        }
+    }
+    ctx.write(&pairs)
+}
+
+/// Two quads side by side facing +z, one surface each, drawn unlit in [`PAIR`]'s colours.
+fn show_pair(
+    ctx: &mut RunCtx<'_>,
+    pair: &mut Pair,
+    id: concordia_script_guest::EntityId,
+) -> Result<(), String> {
+    let mut mesh = SurfaceMesh::new();
+    for (i, color) in PAIR.into_iter().enumerate() {
+        let params = vec![material::albedo(color), material::unlit(true)];
+        let surface = ctx.create_material(DEFAULT_MATERIAL, params)?;
+        mesh.add_surface(ctx, quad(i as f32 - 1.0), &surface.to_string())?;
+    }
+    mesh.show(ctx, id)?;
+    pair.meshes = mesh.surfaces().iter().map(|s| s.mesh.to_string()).collect();
+    pair.materials = mesh.surfaces().iter().map(|s| s.material.clone()).collect();
+    Ok(())
+}
+
+/// Stops drawing surface 0 and releases every surface's mesh and the pair's materials.
+fn release_pair(
+    ctx: &mut RunCtx<'_>,
+    pair: &mut Pair,
+    id: concordia_script_guest::EntityId,
+) -> Result<(), String> {
+    let surfaces = pair
+        .meshes
+        .iter()
+        .zip(&pair.materials)
+        .map(|(m, material)| {
+            Ok(Surface {
+                mesh: m.parse().map_err(|e| format!("{e}"))?,
+                material: material.clone(),
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    ctx.remove::<MeshRenderer>(id);
+    SurfaceMesh::from_surfaces(surfaces)?.release(ctx)?;
+    for material in std::mem::take(&mut pair.materials) {
+        ctx.release(material.parse().map_err(|e| format!("{e}"))?)?;
+    }
+    pair.meshes.clear();
+    Ok(())
+}
+
+/// A unit quad on z = 0 from x = `left`, counter-clockwise seen from +z.
+fn quad(left: f32) -> MeshArrays {
+    let right = left + 1.0;
+    MeshArrays {
+        positions: vec![
+            [left, 0.0, 0.0],
+            [right, 0.0, 0.0],
+            [right, 1.0, 0.0],
+            [left, 1.0, 0.0],
+        ],
+        indices: vec![0, 1, 2, 0, 2, 3],
+        ..MeshArrays::default()
+    }
 }
 
 fn at(p: [f32; 3]) -> Transform {

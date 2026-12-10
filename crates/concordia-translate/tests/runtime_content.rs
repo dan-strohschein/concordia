@@ -109,3 +109,58 @@ fn a_runtime_level_script_needs_no_agent_for_its_content_calls() {
         assert_eq!(entry(property).status, ApiStatus::Mapped, "{property}");
     }
 }
+
+const SURFACES: &str = r#"extends Node3D
+
+func _ready() -> void:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	var rooms := ArrayMesh.new()
+	rooms.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	rooms.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var red := StandardMaterial3D.new()
+	var green := StandardMaterial3D.new()
+	rooms.surface_set_material(0, red)
+	rooms.surface_set_material(1, green)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_material(red)
+	st.commit(rooms)
+	var mi := MeshInstance3D.new()
+	mi.mesh = rooms
+	for i in rooms.get_surface_count():
+		mi.set_surface_override_material(i, rooms.surface_get_material(i))
+	print(mi.get_surface_override_material(0))
+"#;
+
+#[test]
+fn a_multi_surface_mesh_script_maps_every_surface_call() {
+    let maps = Maps::builtin().unwrap();
+    let s = structure(SURFACES, &maps.api).unwrap();
+    assert!(s.errors.is_empty(), "{:?}", s.errors);
+    let status = |key: &str| {
+        s.api_calls
+            .iter()
+            .find(|c| c.godot.ends_with(key))
+            .map(|c| c.status)
+            .unwrap_or_else(|| panic!("{key} not found in {:#?}", s.api_calls))
+    };
+    for key in [
+        "ArrayMesh.add_surface_from_arrays",
+        ".surface_set_material",
+        ".surface_get_material",
+        ".get_surface_count",
+        "SurfaceTool.set_material",
+        "SurfaceTool.commit",
+        "MeshInstance3D.set_surface_override_material",
+        "MeshInstance3D.get_surface_override_material",
+    ] {
+        assert_eq!(status(key), ApiStatus::Mapped, "{key}");
+    }
+    let entry = |key: &str| maps.api.entry(key).unwrap_or_else(|| panic!("{key}"));
+    assert_eq!(
+        entry("ArrayMesh.surface_update_vertex_region").status,
+        ApiStatus::Partial,
+        "raw vertex bytes have no exact counterpart"
+    );
+}

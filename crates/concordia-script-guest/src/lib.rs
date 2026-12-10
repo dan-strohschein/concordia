@@ -20,6 +20,8 @@ pub mod material;
 mod mesh;
 #[doc(hidden)]
 pub mod native;
+pub mod scene;
+mod surfaces;
 
 #[doc(hidden)]
 pub use concordia_script_abi as abi;
@@ -31,6 +33,7 @@ pub use concordia_script_protocol::asset::{
 pub use ctx::{RunCtx, run_module, value};
 pub use describe::{ProcessorBuilder, describe_type, processor};
 pub use mesh::MeshBuilder;
+pub use surfaces::{Surface, SurfaceMesh};
 
 /// Deterministic float math (libm), identical on every target.
 pub mod math {
