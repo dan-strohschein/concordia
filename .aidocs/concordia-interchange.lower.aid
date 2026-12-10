@@ -50,7 +50,7 @@
 @type str
 @value "mesh/mesh/0"
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 26
+@source_line 27
 
 ---
 
@@ -59,7 +59,7 @@
 @type str
 @value "skin/0"
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 28
+@source_line 29
 
 ---
 
@@ -530,7 +530,7 @@
 @fields
   (alias): dict[str, [str?]]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 31
+@source_line 32
 
 ---
 
@@ -542,27 +542,45 @@
   meshes: dict[str, IxMesh]
   skeletons: dict[str, IxSkeleton]
   assets: Assets
-@methods surfaces, skinned
+@methods surfaces, skinned, further, skinned_surface
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 68
+@source_line 69
 
 ---
 
 @fn Draw.surfaces
 @purpose Points mesh components at their first surface's file (a skinned one with its skin) and adds a child per further surface
 @sig (mut self, container: str, nodes: [IxNode], ctx: Ctx) -> None
-@calls [SurfaceParent.of, source, concordia-interchange.IxId.as_str, Draw.skinned, material_of, concordia-interchange.IxId.new, Ctx.report, entry, SurfaceParent.child]
+@calls [SurfaceParent.of, source, concordia-interchange.IxId.as_str, Draw.skinned, material_of, Draw.further, Draw.skinned_surface, SurfaceParent.skinned_child, SurfaceParent.child, concordia-interchange.IxId.new, Ctx.report, entry]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 155
+@source_line 156
 
 ---
 
 @fn Draw.skinned
-@purpose The skinned GLB of a data mesh with joint weights, written with its skeleton and skin; `None` (reported when it has...
+@purpose The skinned GLB of a data mesh's first drawn surface, if it has joint weights, written with its skeleton and skin;...
 @sig (mut self, mesh: IxMeshRef, wanted: Wanted, at: SourceRef, ctx: Ctx) -> Made?
+@calls [concordia-interchange.IxId.as_str, Draw.skinned_surface]
+@source_file crates/concordia-interchange/src/lower/meshes.rs
+@source_line 242
+
+---
+
+@fn Draw.further
+@purpose The written surfaces of `mesh` after `first`, with their static files
+@sig (self, mesh: IxMeshRef, first: usize) -> [(usize, str)]
+@calls [concordia-interchange.IxId.as_str]
+@source_file crates/concordia-interchange/src/lower/meshes.rs
+@source_line 258
+
+---
+
+@fn Draw.skinned_surface
+@purpose Surface `surface` of `mesh` skinned (M21 21.5b: each surface of a skinned mesh is), or `None` when it has no joint...
+@sig (mut self, mesh: IxMeshRef, surface: usize, wanted: Wanted, at: SourceRef, ctx: Ctx) -> Made?
 @calls [concordia-interchange.IxId.as_str, skinned_glb, Ctx.generate_content, Assets.add_generated, concordia-interchange.IxId.new, Ctx.report, entry]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 233
+@source_line 271
 
 ---
 
@@ -573,7 +591,7 @@
   skeleton: str?
   binds: [IxSkinBind]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 292
+@source_line 329
 
 ---
 
@@ -585,7 +603,7 @@
   skin: IxMeshRef
   surface: usize
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 298
+@source_line 335
 
 ---
 
@@ -596,25 +614,43 @@
   id: IxId
   name: str
   layer: u32?
-@methods of, child
+@methods of, child, skinned_child, surface_node
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 437
+@source_line 474
 
 ---
 
 @fn SurfaceParent.of
 @sig (node: IxNode) -> SurfaceParent
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 444
+@source_line 481
 
 ---
 
 @fn SurfaceParent.child
 @purpose The child drawing surface `k` (generated asset `key`)
 @sig (self, k: usize, key: str, materials: [IxId], cast_shadows: bool) -> IxNode
+@calls [SurfaceParent.surface_node, concordia-interchange.IxId.new]
+@source_file crates/concordia-interchange/src/lower/meshes.rs
+@source_line 490
+
+---
+
+@fn SurfaceParent.skinned_child
+@purpose The child drawing skinned surface `k` on the node's skeleton
+@sig (self, k: usize, made: Made, materials: [IxId], skeleton: IxId?) -> IxNode
+@calls [SurfaceParent.surface_node]
+@source_file crates/concordia-interchange/src/lower/meshes.rs
+@source_line 505
+
+---
+
+@fn SurfaceParent.surface_node
+@purpose The child entity `<node>#surface/<k>` holding `component`
+@sig (self, k: usize, component: IxComponent) -> IxNode
 @calls [concordia-interchange.IxId.new, concordia-interchange.IxId.as_str]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 453
+@source_line 525
 
 ---
 
@@ -999,9 +1035,17 @@
 @fn clip_file
 @purpose A sampled clip written as `<dest>/anim/<stem>.clip.ron` (sub-asset `clip/<stem>`)
 @sig (a: IxAnimation, sampled: IxSampledClip, stem: str, at: SourceRef, ctx: Ctx, files: [PlannedFile]) -> AssetRef?
-@calls [concordia-anim.Clip.new, concordia-anim.write_clip, report, concordia-anim/clip_text.describe, written, concordia-interchange.IxId.as_str]
+@calls [concordia-anim.Clip.new, concordia-anim.write_clip, report, concordia-anim/clip_text.describe, same_clip, written, concordia-interchange.IxId.as_str]
 @source_file crates/concordia-interchange/src/lower/anim.rs
 @source_line 135
+
+---
+
+@fn same_clip
+@purpose The clip already written with `text` (M21 21.5b: equal clips, as scenes sharing a rig have, share one file; a second...
+@sig (text: str, files: [PlannedFile]) -> AssetRef?
+@source_file crates/concordia-interchange/src/lower/anim.rs
+@source_line 191
 
 ---
 
@@ -1010,7 +1054,7 @@
 @sig (doc: IxDocument, clips: dict[str, AssetRef], ctx: Ctx, files: [PlannedFile]) -> dict[str, AssetRef]
 @calls [stems, source, resolved, concordia-assets.write_animgraph, written, report, Ctx.cover]
 @source_file crates/concordia-interchange/src/lower/anim.rs
-@source_line 187
+@source_line 203
 
 ---
 
@@ -1018,7 +1062,7 @@
 @purpose `g`'s graph with every `builtin:animation/<n>` reference replaced by the clip's asset
 @sig (g: IxAnimGraph, clips: dict[str, AssetRef]) -> AnimGraph ! str
 @source_file crates/concordia-interchange/src/lower/anim.rs
-@source_line 230
+@source_line 246
 
 ---
 
@@ -1026,7 +1070,7 @@
 @sig (doc: IxDocument, assets: Assets, ctx: Ctx, files: [PlannedFile]) -> None
 @calls [stems, source, rig_text, written, report, Ctx.cover]
 @source_file crates/concordia-interchange/src/lower/anim.rs
-@source_line 267
+@source_line 283
 
 ---
 
@@ -1035,7 +1079,7 @@
 @sig (r: IxRig, assets: Assets, ctx: Ctx) -> str ! str
 @calls [Assets.plain, concordia-interchange.IxId.as_str, concordia-rig.write_rig]
 @source_file crates/concordia-interchange/src/lower/anim.rs
-@source_line 294
+@source_line 310
 
 ---
 
@@ -1044,7 +1088,7 @@
 @sig (ctx: Ctx, item: str, file: str, text: str, files: [PlannedFile]) -> AssetId?
 @calls [Ctx.id, report, source]
 @source_file crates/concordia-interchange/src/lower/anim.rs
-@source_line 316
+@source_line 332
 
 ---
 
@@ -1053,7 +1097,7 @@
 @sig (names: impl IntoIterator[Item=str]) -> [str]
 @calls [unique_slugs]
 @source_file crates/concordia-interchange/src/lower/anim.rs
-@source_line 347
+@source_line 363
 
 ---
 
@@ -1061,7 +1105,7 @@
 @sig (ctx: Ctx, severity: Severity, at: SourceRef, feature: str, message: str) -> None
 @calls [Ctx.report, entry]
 @source_file crates/concordia-interchange/src/lower/anim.rs
-@source_line 354
+@source_line 370
 
 ---
 
@@ -1718,7 +1762,7 @@
 @sig (mesh: MeshData) -> bytes ! str
 @calls [concordia-assets.MeshData.validate, concordia-gen/glb.write_glb]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 34
+@source_line 35
 
 ---
 
@@ -1727,7 +1771,7 @@
 @sig (doc: IxDocument, assets: Assets, ctx: Ctx) -> None
 @calls [concordia-interchange.IxId.as_str, plan_mesh, Draw.surfaces]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 41
+@source_line 42
 
 ---
 
@@ -1736,7 +1780,7 @@
 @sig (mesh: IxMesh, assets: Assets, ctx: Ctx) -> [str?]
 @calls [source, concordia-interchange.IxId.as_str, surfaces, Ctx.report, entry, concordia-import-model.finish_mesh, glb_bytes, Ctx.generate_content, Assets.add_generated]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 76
+@source_line 77
 
 ---
 
@@ -1745,14 +1789,14 @@
 @sig (geometry: IxMeshGeometry) -> [MeshData] ! str
 @calls [concordia-assets.Primitive.build, concordia-assets.flip_faces]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 125
+@source_line 126
 
 ---
 
 @fn mesh_data
 @sig (s: IxMeshSurface) -> MeshData
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 139
+@source_line 140
 
 ---
 
@@ -1761,7 +1805,7 @@
 @sig (surface: IxMeshSurface, skeleton: IxSkeleton, binds: [IxSkinBind]) -> bytes ! str
 @calls [glb_skin, mesh_data, remap, concordia-import-model.finish_mesh, concordia-assets.MeshData.validate, concordia-gen/glb.GlbModel.mesh, concordia-gen/glb.write_glb_model]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 305
+@source_line 342
 
 ---
 
@@ -1769,7 +1813,7 @@
 @purpose Vertex `v`'s bind indices as joint indices
 @sig (v: usize, js: [u16; 4], joint_of: [u16]) -> [u16; 4] ! str
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 329
+@source_line 366
 
 ---
 
@@ -1778,7 +1822,7 @@
 @sig (skeleton: IxSkeleton, binds: [IxSkinBind]) -> (GlbSkin, [u16]) ! str
 @calls [concordia-gen/glb.GlbSkin.new, rest_joints, bound_joints]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 343
+@source_line 380
 
 ---
 
@@ -1786,7 +1830,7 @@
 @purpose Each bind's joint and inverse bind (no binds: every bone at its rest, `rest` inverted)
 @sig (skeleton: IxSkeleton, binds: [IxSkinBind], rest: [DMat4]) -> [(usize, DMat4)] ! str
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 375
+@source_line 412
 
 ---
 
@@ -1795,7 +1839,7 @@
 @sig (skeleton: IxSkeleton) -> [GlbJoint] ! str
 @calls [concordia-gen/glb.GlbJoint.new]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 405
+@source_line 442
 
 ---
 
@@ -1803,7 +1847,7 @@
 @purpose Surface `k`'s material, if the component names one
 @sig (all: [IxId], k: usize) -> [IxId]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 432
+@source_line 469
 
 ---
 

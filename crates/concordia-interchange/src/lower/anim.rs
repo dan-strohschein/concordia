@@ -176,9 +176,25 @@ fn clip_file(
             return None;
         }
     };
+    if let Some(same) = same_clip(&text, files) {
+        return Some(same);
+    }
     let id = written(ctx, a.id.as_str(), &format!("{stem}.clip.ron"), text, files)?;
     Some(AssetRef::Asset {
         id,
+        sub: Some(format!("clip/{stem}")),
+    })
+}
+
+/// The clip already written with `text` (M21 21.5b: equal clips, as scenes sharing a rig have,
+/// share one file; a second equal file's `clip/<stem>` didn't resolve).
+fn same_clip(text: &str, files: &[PlannedFile]) -> Option<AssetRef> {
+    let f = files.iter().find(|f| {
+        f.path.ends_with(".clip.ron") && matches!(&f.content, PlannedContent::Text(t) if t == text)
+    })?;
+    let stem = f.path.rsplit('/').next()?.strip_suffix(".clip.ron")?;
+    Some(AssetRef::Asset {
+        id: f.asset.as_ref()?.id,
         sub: Some(format!("clip/{stem}")),
     })
 }

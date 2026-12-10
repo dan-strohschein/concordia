@@ -280,6 +280,7 @@
             components: [],
             property_map: {
                 "libraries": "IxDocument.animations: glTF/FBX clips by sub-path, resource clips sampled (`.clip.ron`)",
+                "libraries/*": "the same, one property per library (`libraries/` is the default library)",
                 "autoplay": "AnimPlayer.clip on the skinned meshes of the skeleton it drives (M21 21.5)",
                 "current_animation": "AnimPlayer.clip when there is no autoplay",
                 "speed_scale": "AnimPlayer.speed",

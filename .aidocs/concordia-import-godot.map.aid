@@ -1766,9 +1766,27 @@
 @fn model_settings
 @purpose The settings in `model`'s `.import` file (defaults if it has none)
 @sig (root: Path, model: ResPath, entries: [ReportEntry]) -> ModelSettings
-@calls [concordia-import-godot.ResPath.relative, ModelSettings.default, entry, concordia-import-godot.ImportFile.parse, number, light_baking, is_default, texel_size]
+@calls [concordia-import-godot.ResPath.relative, ModelSettings.default, entry, concordia-import-godot.ImportFile.parse, number, light_baking, is_default, subresources, texel_size]
 @source_file crates/concordia-import-godot/src/map/import_params.rs
 @source_line 76
+
+---
+
+@fn subresources
+@purpose `_subresources` (the import dock's per-item overrides): each overridden animation is reported by name, slices with...
+@sig (kinds: [(GodotVariant, GodotVariant)], report: fn(Severity, str, str) -> None) -> None
+@calls [concordia-import-godot/text.GodotVariant.as_str, concordia-import-godot/text.GodotVariant.as_dictionary, animation_overrides]
+@source_file crates/concordia-import-godot/src/map/import_params.rs
+@source_line 151
+
+---
+
+@fn animation_overrides
+@purpose One animation's import overrides that change what plays (Godot writes every key, so defaults are quiet): slices...
+@sig (name: str, settings: GodotVariant, report: fn(Severity, str, str) -> None) -> None
+@calls [concordia-import-godot/text.GodotVariant.get, concordia-import-godot/text.GodotVariant.as_str]
+@source_file crates/concordia-import-godot/src/map/import_params.rs
+@source_line 181
 
 ---
 
@@ -1777,7 +1795,7 @@
 @sig (value: GodotVariant, report: fn(Severity, str, str) -> None) -> bool
 @calls [number, concordia-import-godot/text.emit_variant]
 @source_file crates/concordia-import-godot/src/map/import_params.rs
-@source_line 149
+@source_line 217
 
 ---
 
@@ -1785,7 +1803,7 @@
 @purpose How a non-default `meshes/lightmap_texel_size` is reported
 @sig (generate_uv1: bool) -> (Severity, str)
 @source_file crates/concordia-import-godot/src/map/import_params.rs
-@source_line 189
+@source_line 257
 
 ---
 
@@ -1793,7 +1811,7 @@
 @sig (key: str, value: GodotVariant) -> bool
 @calls [concordia-import-godot/text.parse_variant, number]
 @source_file crates/concordia-import-godot/src/map/import_params.rs
-@source_line 203
+@source_line 271
 
 ---
 

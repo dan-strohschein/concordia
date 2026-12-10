@@ -9,6 +9,7 @@ use concordia_interchange::{
 };
 
 use super::track::{bone_track_nodes, sampled};
+use crate::instance::FlatProperty;
 use crate::map::model_scene::MODEL_CLIP;
 use crate::map::value::file_id;
 use crate::map::view::{MappedNode, NodeView};
@@ -27,6 +28,8 @@ pub(crate) struct PlayerClips {
     pub assets: Vec<IxAsset>,
     /// The nodes resource clips' bone tracks name, as written (M21 21.5).
     pub track_nodes: BTreeSet<String>,
+    /// Animations the libraries hold that the import couldn't read or map (reported there).
+    pub dropped: BTreeSet<String>,
 }
 
 /// Whether Godot's scene importer makes a model clip of this name loop: names that begin or end
@@ -40,32 +43,13 @@ pub fn looping_by_name(name: &str) -> bool {
 /// The clips of the `AnimationPlayer` (or mixer) `player`; problems are notes on `out`.
 pub(crate) fn player_clips(player: &NodeView<'_>, out: &mut MappedNode) -> PlayerClips {
     let mut found = PlayerClips::default();
-    let Some(value) = player.get("libraries") else {
-        return found;
-    };
-    let entries = match value {
-        GodotVariant::Dictionary(e) | GodotVariant::TypedDictionary { entries: e, .. } => e,
-        _ => {
-            out.reject(
-                ReportCategory::Animation,
-                "libraries",
-                "libraries should be a dictionary of AnimationLibrary resources",
-            );
-            return found;
-        }
-    };
-    for (key, lib) in entries {
-        let prefix = key.as_str().unwrap_or_default();
-        let library = match lib {
-            GodotVariant::Resource(_) => player_library(player, lib),
-            _ => None,
-        };
-        match library {
+    for (prefix, lib, written) in libraries(player, out) {
+        match player_library(player, written, lib) {
             Some(library) => library_clips(&library, prefix, out, &mut found),
             None => out.note(
                 Severity::Dropped,
                 ReportCategory::Animation,
-                "libraries",
+                &written.key,
                 "library",
                 format!("library {prefix:?} is not a resource the import can read"),
             ),
@@ -74,13 +58,53 @@ pub(crate) fn player_clips(player: &NodeView<'_>, out: &mut MappedNode) -> Playe
     found
 }
 
-/// The library `value` names, resolved in the file that wrote the player's `libraries`.
-fn player_library<'a>(player: &NodeView<'a>, value: &GodotVariant) -> Option<Res<'a>> {
-    let p = player.property("libraries")?;
-    let file = player.ctx.sources.get(p.source.0)?;
+/// The player property holding its libraries as one dictionary.
+const LIBRARIES: &str = "libraries";
+/// The per-library properties' prefix (`libraries/<name>`; `libraries/` is the default library).
+const LIBRARY_PREFIX: &str = "libraries/";
+
+/// The player's libraries as (name, value, the property that wrote it): the `libraries`
+/// dictionary, and the one `libraries/<name>` property per library newer Godot writes instead.
+fn libraries<'a>(
+    player: &NodeView<'a>,
+    out: &mut MappedNode,
+) -> Vec<(&'a str, &'a GodotVariant, &'a FlatProperty)> {
+    let mut found = Vec::new();
+    for p in player.properties {
+        if let Some(name) = p.key.strip_prefix(LIBRARY_PREFIX) {
+            found.push((name, &p.value, p));
+            continue;
+        }
+        if p.key != LIBRARIES {
+            continue;
+        }
+        match &p.value {
+            GodotVariant::Dictionary(e) | GodotVariant::TypedDictionary { entries: e, .. } => {
+                found.extend(
+                    e.iter()
+                        .map(|(k, lib)| (k.as_str().unwrap_or_default(), lib, p)),
+                );
+            }
+            _ => out.reject(
+                ReportCategory::Animation,
+                LIBRARIES,
+                "libraries should be a dictionary of AnimationLibrary resources",
+            ),
+        }
+    }
+    found
+}
+
+/// The library `value` names, resolved in the file that wrote it (`written`).
+fn player_library<'a>(
+    player: &NodeView<'a>,
+    written: &FlatProperty,
+    value: &GodotVariant,
+) -> Option<Res<'a>> {
     let GodotVariant::Resource(r) = value else {
         return None;
     };
+    let file = player.ctx.sources.get(written.source.0)?;
     Res::from_resolved(&player.ctx.resolve(file, r)?, player.ctx)
 }
 
@@ -102,10 +126,16 @@ fn library_clips(library: &Res<'_>, prefix: &str, out: &mut MappedNode, found: &
                 "animation",
                 format!("animation {full} is not a resource the import can read"),
             );
+            found.dropped.insert(full);
             continue;
         };
-        if let Some(clip) = clip(&anim, &full, out, found) {
-            found.clips.insert(full, clip);
+        match clip(&anim, &full, out, found) {
+            Some(clip) => {
+                found.clips.insert(full, clip);
+            }
+            None => {
+                found.dropped.insert(full);
+            }
         }
     }
 }

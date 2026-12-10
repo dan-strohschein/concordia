@@ -14,7 +14,25 @@
 @type str
 @value "RESET"
 @source_file crates/concordia-import-godot/src/map/anim/clips.rs
-@source_line 19
+@source_line 20
+
+---
+
+@const LIBRARIES
+@purpose The player property holding its libraries as one dictionary
+@type str
+@value "libraries"
+@source_file crates/concordia-import-godot/src/map/anim/clips.rs
+@source_line 62
+
+---
+
+@const LIBRARY_PREFIX
+@purpose The per-library properties' prefix (`libraries/<name>`; `libraries/` is the default library)
+@type str
+@value "libraries/"
+@source_file crates/concordia-import-godot/src/map/anim/clips.rs
+@source_line 64
 
 ---
 
@@ -293,7 +311,7 @@
 @type i64
 @value 0
 @source_file crates/concordia-import-godot/src/map/anim/tree.rs
-@source_line 146
+@source_line 156
 
 ---
 
@@ -301,7 +319,7 @@
 @type i64
 @value 1
 @source_file crates/concordia-import-godot/src/map/anim/tree.rs
-@source_line 147
+@source_line 157
 
 ---
 
@@ -312,9 +330,10 @@
   clips: dict[str, IxAnimation] — Clips by name
   assets: [IxAsset] — The model files model clips come from
   track_nodes: set[str] — The nodes resource clips' bone tracks name, as written (M21 21.5).
+  dropped: set[str] — Animations the libraries hold that the import couldn't read or map (reported there)
 @implements [Debug, Clone, Default, PartialEq]
 @source_file crates/concordia-import-godot/src/map/anim/clips.rs
-@source_line 23
+@source_line 24
 
 ---
 
@@ -351,7 +370,7 @@
 @purpose What graph building reads besides the tree's resources
 @fields
   tree: NodeView — The tree node (its `parameters/*` values are the defaults)
-  clips: dict[str, IxAnimation] — The player's clips by name
+  clips: PlayerClips — The player's clips by name
   expression_base: NodeView? — The node advance expressions read (`advance_expression_base_node`)
 @source_file crates/concordia-import-godot/src/map/anim/graph.rs
 @source_line 49
@@ -365,7 +384,7 @@
   inputs: Inputs
   graph: AnimGraph
   animations: [IxId]
-  ports: dict[str, [(usize, str)]] — Each node's inputs by port, as graph names (keyed by the node's graph name)
+  ports: dict[str, [Port]] — Each node's inputs by port, as graph names (keyed by the node's graph name)
   converted: dict[str, str?] — Blend-tree nodes already converted (graph name → what plays)
   claimed: set[str] — Graph nodes that already have a parent (a graph node has one)
   out: MappedNode
@@ -379,7 +398,7 @@
 @sig (inputs: Inputs, out: MappedNode) -> Builder
 @calls [concordia-assets.AnimGraph.default]
 @source_file crates/concordia-import-godot/src/map/anim/graph.rs
-@source_line 76
+@source_line 86
 
 ---
 
@@ -388,7 +407,7 @@
 @sig (self, root: Res) -> (AnimGraph, [IxId]) ! str
 @calls [Builder.node, Builder.prune, concordia-assets.AnimGraph.validate]
 @source_file crates/concordia-import-godot/src/map/anim/graph.rs
-@source_line 89
+@source_line 99
 
 ---
 
@@ -397,7 +416,7 @@
 @sig (mut self) -> None
 @calls [concordia-assets.AnimNode.children]
 @source_file crates/concordia-import-godot/src/map/anim/graph.rs
-@source_line 100
+@source_line 110
 
 ---
 
@@ -406,7 +425,7 @@
 @sig (mut self, res: Res, path: Path) -> str?
 @calls [join, Builder.clip, Builder.blend_tree, Builder.machine, Builder.blend2, Builder.one_shot, Builder.input, Builder.float_param, bool_of, Builder.transition, Builder.unmapped]
 @source_file crates/concordia-import-godot/src/map/anim/graph.rs
-@source_line 115
+@source_line 125
 
 ---
 
@@ -414,7 +433,7 @@
 @sig (mut self, res: Res, name: str) -> AnimNode?
 @calls [concordia-import-godot/map/world.Res.get, Builder.note, Builder.animation, animation_ref]
 @source_file crates/concordia-import-godot/src/map/anim/graph.rs
-@source_line 141
+@source_line 151
 
 ---
 
@@ -422,25 +441,25 @@
 @purpose The index of `id` in the graph's clip list (added once)
 @sig (mut self, id: IxId) -> usize
 @source_file crates/concordia-import-godot/src/map/anim/graph.rs
-@source_line 180
+@source_line 194
 
 ---
 
 @fn Builder.blend_tree
 @purpose A blend tree: its nodes join the graph; returns what its output plays
 @sig (mut self, res: Res, path: Path) -> str?
-@calls [connections, Builder.note, join, Builder.tree_node]
+@calls [connections, join, Builder.note, Builder.tree_node]
 @source_file crates/concordia-import-godot/src/map/anim/graph.rs
-@source_line 193
+@source_line 207
 
 ---
 
 @fn Builder.tree_node
 @purpose Converts blend-tree node `name` (inside the tree at `path`)
 @sig (mut self, tree: Res, path: Path, connections: [Connection], name: str) -> str?
-@calls [join, concordia-import-godot/map/world.Res.sub, Builder.claim, Builder.node]
+@calls [join, concordia-import-godot/map/world.Res.sub, Builder.note, Builder.claim, Builder.node]
 @source_file crates/concordia-import-godot/src/map/anim/graph.rs
-@source_line 212
+@source_line 230
 
 ---
 
@@ -449,7 +468,7 @@
 @sig (mut self, input: str, consumer: str) -> str?
 @calls [Builder.note]
 @source_file crates/concordia-import-godot/src/map/anim/graph.rs
-@source_line 243
+@source_line 271
 
 ---
 
@@ -458,7 +477,7 @@
 @sig (mut self, path: Path, port: usize) -> str?
 @calls [join, Builder.note]
 @source_file crates/concordia-import-godot/src/map/anim/graph.rs
-@source_line 265
+@source_line 293
 
 ---
 
@@ -466,7 +485,7 @@
 @sig (mut self, res: Res, path: Path, name: str) -> AnimNode?
 @calls [concordia-import-godot/map/world.Res.get, Builder.note, Builder.input, Builder.float_param, filter]
 @source_file crates/concordia-import-godot/src/map/anim/graph.rs
-@source_line 283
+@source_line 311
 
 ---
 
@@ -474,7 +493,7 @@
 @sig (mut self, res: Res, path: Path, name: str) -> AnimNode?
 @calls [Builder.input, Builder.default_of, Builder.note, int_of, Builder.reset_reference, seconds, Builder.curve, bool_of, filter, concordia-import-godot/map/world.Res.get]
 @source_file crates/concordia-import-godot/src/map/anim/graph.rs
-@source_line 295
+@source_line 323
 
 ---
 
@@ -483,7 +502,7 @@
 @sig (mut self, name: str) -> AssetRef?
 @calls [Builder.note, animation_ref, Builder.animation]
 @source_file crates/concordia-import-godot/src/map/anim/graph.rs
-@source_line 343
+@source_line 371
 
 ---
 
@@ -491,7 +510,7 @@
 @sig (mut self, res: Res, path: Path, name: str) -> AnimNode?
 @calls [transition_inputs, concordia-import-godot/map/world.Res.get, Builder.input, bool_of, Builder.default_of, seconds, Builder.curve]
 @source_file crates/concordia-import-godot/src/map/anim/graph.rs
-@source_line 354
+@source_line 382
 
 ---
 
@@ -499,7 +518,7 @@
 @sig (mut self, res: Res, path: Path, name: str) -> AnimNode?
 @calls [int_of, Builder.note, bool_of, state_names, concordia-import-godot/map/world.Res.sub, Builder.node, machine_transitions, Builder.state_transition]
 @source_file crates/concordia-import-godot/src/map/anim/graph.rs
-@source_line 402
+@source_line 430
 
 ---
 
@@ -507,7 +526,7 @@
 @sig (mut self, t: Res, path: Path, machine: str, from: str, to: str) -> StateTransition
 @calls [int_of, concordia-import-godot/map/world.Res.get, join, Builder.default_at, Builder.expression, seconds, Builder.curve, bool_of]
 @source_file crates/concordia-import-godot/src/map/anim/graph.rs
-@source_line 464
+@source_line 492
 
 ---
 
@@ -516,7 +535,7 @@
 @sig (mut self, text: str, machine: str, from: str, to: str, condition: str?) -> str?
 @calls [map_expression, Builder.note, join]
 @source_file crates/concordia-import-godot/src/map/anim/graph.rs
-@source_line 522
+@source_line 550
 
 ---
 
@@ -525,7 +544,7 @@
 @sig (mut self, res: Res, type_name: str, path: Path) -> str?
 @calls [join, Builder.blend_point, Builder.note]
 @source_file crates/concordia-import-godot/src/map/anim/graph.rs
-@source_line 569
+@source_line 597
 
 ---
 
@@ -534,7 +553,7 @@
 @sig (mut self, res: Res, path: Path) -> str?
 @calls [concordia-import-godot/map/world.Res.sub, Builder.node]
 @source_file crates/concordia-import-godot/src/map/anim/graph.rs
-@source_line 607
+@source_line 635
 
 ---
 
@@ -543,7 +562,7 @@
 @sig (mut self, path: Path, key: str, default: f32) -> str
 @calls [param_path_name, Builder.default_of]
 @source_file crates/concordia-import-godot/src/map/anim/graph.rs
-@source_line 617
+@source_line 645
 
 ---
 
@@ -552,7 +571,7 @@
 @sig (self, path: Path, key: str) -> GodotVariant?
 @calls [Builder.default_at]
 @source_file crates/concordia-import-godot/src/map/anim/graph.rs
-@source_line 631
+@source_line 659
 
 ---
 
@@ -560,7 +579,7 @@
 @sig (self, path: Path) -> GodotVariant?
 @calls [concordia-import-godot/map.NodeView.get]
 @source_file crates/concordia-import-godot/src/map/anim/graph.rs
-@source_line 637
+@source_line 665
 
 ---
 
@@ -568,7 +587,7 @@
 @sig (mut self, res: Res, key: str, name: str, cross_fade: bool) -> FadeCurve
 @calls [concordia-import-godot/map/world.Res.sub, fade_curve, mirrored, Builder.note]
 @source_file crates/concordia-import-godot/src/map/anim/graph.rs
-@source_line 643
+@source_line 671
 
 ---
 
@@ -576,7 +595,7 @@
 @sig (mut self, severity: Severity, node: str, feature: str, message: str) -> None
 @calls [concordia-import-godot/map.MappedNode.note]
 @source_file crates/concordia-import-godot/src/map/anim/graph.rs
-@source_line 660
+@source_line 688
 
 ---
 
@@ -590,6 +609,18 @@
 
 ---
 
+@type Port
+@kind struct
+@purpose One connected input of a blend-tree node
+@fields
+  index: usize — The input's index
+  from: str — The blend-tree node connected there
+  plays: str? — What plays there, as a graph name (`None`: `from` plays nothing the engine can map)
+@source_file crates/concordia-import-godot/src/map/anim/graph.rs
+@source_line 76
+
+---
+
 @type Connection
 @kind struct
 @purpose One `node_connections` entry: `to`'s input `port` plays `from`
@@ -599,7 +630,7 @@
   from: str
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-import-godot/src/map/anim/graph.rs
-@source_line 687
+@source_line 715
 
 ---
 
@@ -864,7 +895,7 @@
 
 @fn AnimationTree.map
 @sig (self, node: NodeView, out: MappedNode) -> None
-@calls [concordia-import-godot/map/world.Res.of_node, concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.reject, concordia-import-godot/map.NodeView.node_path, concordia-import-godot/map.NodeView.at, player_clips, concordia-import-godot/map.MappedNode.note, Builder.new, Builder.build, report_settings, graph_id, driven, concordia-interchange/model.IxAnimatorRef.new, graph_name]
+@calls [concordia-import-godot/map/world.Res.of_node, concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.reject, named_player, player_clips, concordia-import-godot/map.NodeView.node_path, concordia-import-godot/map.NodeView.at, Builder.new, Builder.build, concordia-import-godot/map.MappedNode.note, report_settings, graph_id, driven, concordia-interchange/model.IxAnimatorRef.new, graph_name]
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/anim/tree.rs
 @source_line 24
@@ -875,25 +906,34 @@
 @purpose Whether Godot's scene importer makes a model clip of this name loop: names that begin or end with the token `loop`...
 @sig (name: str) -> bool
 @source_file crates/concordia-import-godot/src/map/anim/clips.rs
-@source_line 34
+@source_line 37
 
 ---
 
 @fn player_clips
 @purpose The clips of the `AnimationPlayer` (or mixer) `player`; problems are notes on `out`
 @sig (player: NodeView, out: MappedNode) -> PlayerClips
-@calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.reject, player_library, library_clips, concordia-import-godot/map.MappedNode.note]
+@calls [libraries, player_library, library_clips, concordia-import-godot/map.MappedNode.note]
 @source_file crates/concordia-import-godot/src/map/anim/clips.rs
-@source_line 41
+@source_line 44
+
+---
+
+@fn libraries
+@purpose The player's libraries as (name, value, the property that wrote it): the `libraries` dictionary, and the one...
+@sig (player: NodeView, out: MappedNode) -> [(str, GodotVariant, FlatProperty)]
+@calls [concordia-import-godot/map.MappedNode.reject]
+@source_file crates/concordia-import-godot/src/map/anim/clips.rs
+@source_line 68
 
 ---
 
 @fn player_library
-@purpose The library `value` names, resolved in the file that wrote the player's `libraries`
-@sig (player: NodeView, value: GodotVariant) -> Res?
-@calls [concordia-import-godot/map.NodeView.property, concordia-import-godot/map/world.Res.from_resolved, concordia-import-godot/map.MapContext.resolve]
+@purpose The library `value` names, resolved in the file that wrote it (`written`)
+@sig (player: NodeView, written: FlatProperty, value: GodotVariant) -> Res?
+@calls [concordia-import-godot/map/world.Res.from_resolved, concordia-import-godot/map.MapContext.resolve]
 @source_file crates/concordia-import-godot/src/map/anim/clips.rs
-@source_line 78
+@source_line 96
 
 ---
 
@@ -901,7 +941,7 @@
 @sig (library: Res, prefix: str, out: MappedNode, found: PlayerClips) -> None
 @calls [concordia-import-godot/map/world.Res.get, concordia-import-godot/text.GodotVariant.as_str, concordia-import-godot/map/world.Res.follow_value, concordia-import-godot/map.MappedNode.note, clip]
 @source_file crates/concordia-import-godot/src/map/anim/clips.rs
-@source_line 87
+@source_line 108
 
 ---
 
@@ -910,7 +950,7 @@
 @sig (anim: Res, name: str, out: MappedNode, found: PlayerClips) -> IxAnimation?
 @calls [concordia-import-godot/map/world.Res.get, concordia-import-godot/map.file_id, concordia-import-godot.ResPath.relative, concordia-import-godot/map/world.Res.id, looping_by_name, bone_track_nodes, sampled]
 @source_file crates/concordia-import-godot/src/map/anim/clips.rs
-@source_line 114
+@source_line 141
 
 ---
 
@@ -1001,7 +1041,7 @@
 @purpose The reference to the n-th clip of an `IxAnimGraph`
 @sig (index: usize) -> AssetRef
 @source_file crates/concordia-import-godot/src/map/anim/graph.rs
-@source_line 672
+@source_line 700
 
 ---
 
@@ -1009,16 +1049,25 @@
 @sig (path: Path, key: str) -> str
 @calls [parameter_name]
 @source_file crates/concordia-import-godot/src/map/anim/graph.rs
-@source_line 679
+@source_line 707
 
 ---
 
 @fn connections
-@purpose `node_connections = [&"to", port, &"from", …]`
-@sig (res: Res) -> [Connection]
-@calls [concordia-import-godot/map/world.Res.get]
+@purpose `node_connections = [&"to", port, &"from", …]` (names as `StringName`s or strings): the connections, and why each...
+@sig (res: Res) -> ([Connection], [str])
+@calls [concordia-import-godot/map/world.Res.get, concordia-import-godot/text.GodotVariant.type_name, connection]
 @source_file crates/concordia-import-godot/src/map/anim/graph.rs
-@source_line 694
+@source_line 724
+
+---
+
+@fn connection
+@purpose One `[to, port, from]` triple
+@sig (entry: [GodotVariant]) -> Connection ! str
+@calls [concordia-import-godot/text.GodotVariant.as_str, concordia-import-godot/text.GodotVariant.type_name]
+@source_file crates/concordia-import-godot/src/map/anim/graph.rs
+@source_line 748
 
 ---
 
@@ -1026,7 +1075,7 @@
 @purpose The machine's states (`states/<name>/node`), Start and End aside, in file order
 @sig (res: Res) -> [str]
 @source_file crates/concordia-import-godot/src/map/anim/graph.rs
-@source_line 712
+@source_line 772
 
 ---
 
@@ -1035,7 +1084,7 @@
 @sig (res: Res) -> [(str, str, Res?)]
 @calls [concordia-import-godot/map/world.Res.get, concordia-import-godot/map/world.Res.follow_value]
 @source_file crates/concordia-import-godot/src/map/anim/graph.rs
-@source_line 730
+@source_line 790
 
 ---
 
@@ -1044,7 +1093,7 @@
 @sig (res: Res) -> usize
 @calls [concordia-import-godot/map/world.Res.get]
 @source_file crates/concordia-import-godot/src/map/anim/graph.rs
-@source_line 748
+@source_line 808
 
 ---
 
@@ -1053,7 +1102,7 @@
 @sig (res: Res) -> [str]
 @calls [concordia-import-godot/map/world.Res.get]
 @source_file crates/concordia-import-godot/src/map/anim/graph.rs
-@source_line 768
+@source_line 828
 
 ---
 
@@ -1061,7 +1110,7 @@
 @sig (res: Res, key: str, default: bool) -> bool
 @calls [concordia-import-godot/map/world.Res.get]
 @source_file crates/concordia-import-godot/src/map/anim/graph.rs
-@source_line 790
+@source_line 850
 
 ---
 
@@ -1069,7 +1118,7 @@
 @sig (res: Res, key: str, default: i64) -> i64
 @calls [concordia-import-godot/map/world.Res.get]
 @source_file crates/concordia-import-godot/src/map/anim/graph.rs
-@source_line 797
+@source_line 857
 
 ---
 
@@ -1078,7 +1127,7 @@
 @sig (res: Res, key: str) -> f32
 @calls [concordia-import-godot/map/world.Res.get]
 @source_file crates/concordia-import-godot/src/map/anim/graph.rs
-@source_line 804
+@source_line 864
 
 ---
 
@@ -1381,12 +1430,21 @@
 
 ---
 
+@fn named_player
+@purpose The `AnimationPlayer` the tree's `anim_player` names (one inside an instanced model is the player its import made...
+@sig (tree: NodeView, out: MappedNode) -> NodeView?
+@calls [concordia-import-godot/map.NodeView.node_path, concordia-import-godot/map.NodeView.at, concordia-import-godot/map.MappedNode.note]
+@source_file crates/concordia-import-godot/src/map/anim/tree.rs
+@source_line 92
+
+---
+
 @fn driven
 @purpose The skeleton the tree drives: its player's `root_node` and tracks rule when it names one (Godot binds them to the...
 @sig (tree: NodeView, player: NodeView?, found: PlayerClips, out: MappedNode) -> IxId?
 @calls [driven_skeleton, skeleton_id, concordia-import-godot/map.MappedNode.note]
 @source_file crates/concordia-import-godot/src/map/anim/tree.rs
-@source_line 103
+@source_line 113
 
 ---
 
@@ -1395,7 +1453,7 @@
 @sig (node: NodeView) -> IxId
 @calls [concordia-import-godot/map.NodeView.scene_id, concordia-interchange.IxId.new]
 @source_file crates/concordia-import-godot/src/map/anim/tree.rs
-@source_line 126
+@source_line 136
 
 ---
 
@@ -1404,7 +1462,7 @@
 @sig (node: NodeView) -> str
 @calls [concordia-import-godot.ResPath.relative, join]
 @source_file crates/concordia-import-godot/src/map/anim/tree.rs
-@source_line 132
+@source_line 142
 
 ---
 
@@ -1413,4 +1471,4 @@
 @sig (node: NodeView, out: MappedNode) -> None
 @calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.note]
 @source_file crates/concordia-import-godot/src/map/anim/tree.rs
-@source_line 150
+@source_line 160

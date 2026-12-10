@@ -8,9 +8,9 @@ use concordia_assets::{
     AdvanceMode, AnimGraph, AnimNode, AssetRef, FadeCurve, MixMode, Parameter, StateTransition,
     SwitchMode, TransitionInput,
 };
-use concordia_interchange::{ANIMATION_REF_KIND, IxAnimation, IxId, ReportCategory, Severity};
+use concordia_interchange::{ANIMATION_REF_KIND, IxId, ReportCategory, Severity};
 
-use super::clips::RESET;
+use super::clips::{PlayerClips, RESET};
 use super::curve::{fade_curve, mirrored};
 use super::expression::{ExpressionOutcome, map_expression};
 use super::{join, parameter_name};
@@ -50,7 +50,7 @@ pub(crate) struct Inputs<'a, 'v> {
     /// The tree node (its `parameters/*` values are the defaults).
     pub tree: &'a NodeView<'v>,
     /// The player's clips by name.
-    pub clips: &'a BTreeMap<String, IxAnimation>,
+    pub clips: &'a PlayerClips,
     /// The node advance expressions read (`advance_expression_base_node`).
     pub expression_base: Option<NodeView<'v>>,
 }
@@ -61,7 +61,7 @@ pub(crate) struct Builder<'a, 'v> {
     graph: AnimGraph,
     animations: Vec<IxId>,
     /// Each node's inputs by port, as graph names (keyed by the node's graph name).
-    ports: BTreeMap<String, Vec<(usize, String)>>,
+    ports: BTreeMap<String, Vec<Port>>,
     /// Blend-tree nodes already converted (graph name → what plays).
     converted: BTreeMap<String, Option<String>>,
     /// Graph nodes that already have a parent (a graph node has one).
@@ -71,6 +71,16 @@ pub(crate) struct Builder<'a, 'v> {
 
 /// A Godot path inside the tree (its parameter path, without `parameters/`).
 type Path = Vec<String>;
+
+/// One connected input of a blend-tree node.
+struct Port {
+    /// The input's index.
+    index: usize,
+    /// The blend-tree node connected there.
+    from: String,
+    /// What plays there, as a graph name (`None`: `from` plays nothing the engine can map).
+    plays: Option<String>,
+}
 
 impl<'a, 'v> Builder<'a, 'v> {
     pub(crate) fn new(inputs: Inputs<'a, 'v>, out: &'a mut MappedNode) -> Self {
@@ -143,12 +153,18 @@ impl<'a, 'v> Builder<'a, 'v> {
             .get("animation")
             .and_then(GodotVariant::as_str)
             .unwrap_or("");
-        let Some(anim) = self.inputs.clips.get(wanted) else {
+        let Some(anim) = self.inputs.clips.clips.get(wanted) else {
+            let why = match self.inputs.clips.dropped.contains(wanted) {
+                true => {
+                    "which the tree's player has but the import couldn't map (see the player's libraries entries)"
+                }
+                false => "which the tree's player doesn't have",
+            };
             self.note(
                 Severity::Blocked,
                 name,
                 "animation",
-                format!("{name} plays animation {wanted:?}, which the tree's player doesn't have"),
+                format!("{name} plays animation {wanted:?}, {why}"),
             );
             return None;
         };
@@ -191,7 +207,11 @@ impl<'a, 'v> Builder<'a, 'v> {
 
     /// A blend tree: its nodes join the graph; returns what its output plays.
     fn blend_tree(&mut self, res: &Res<'v>, path: &Path) -> Option<String> {
-        let connections = connections(res);
+        let (connections, skipped) = connections(res);
+        let tree_name = join(path.iter().map(String::as_str));
+        for why in skipped {
+            self.note(Severity::Dropped, &tree_name, "node_connections", why);
+        }
         let source = connections
             .iter()
             .find(|c| c.to == "output" && c.port == 0)
@@ -199,7 +219,7 @@ impl<'a, 'v> Builder<'a, 'v> {
         let Some(source) = source else {
             self.note(
                 Severity::Blocked,
-                &join(path.iter().map(String::as_str)),
+                &tree_name,
                 "output",
                 "the blend tree's output is not connected".to_owned(),
             );
@@ -224,13 +244,23 @@ impl<'a, 'v> Builder<'a, 'v> {
         }
         // Marked first, so a cycle stops here instead of recursing.
         self.converted.insert(graph_name.clone(), None);
-        let res = tree.sub(&format!("nodes/{name}/node"))?;
+        let Some(res) = tree.sub(&format!("nodes/{name}/node")) else {
+            self.note(
+                Severity::Blocked,
+                &graph_name,
+                "node_connections",
+                format!("node_connections names {name}, which is not a node of the blend tree"),
+            );
+            return None;
+        };
         let mut ports = Vec::new();
         for c in connections.iter().filter(|c| c.to == name) {
             let input = self.tree_node(tree, path, connections, &c.from);
-            if let Some(input) = input.and_then(|i| self.claim(i, &graph_name)) {
-                ports.push((c.port, input));
-            }
+            ports.push(Port {
+                index: c.port,
+                from: c.from.clone(),
+                plays: input.and_then(|i| self.claim(i, &graph_name)),
+            });
         }
         self.ports.insert(graph_name.clone(), ports);
         let played = self.node(&res, &here);
@@ -264,20 +294,20 @@ impl<'a, 'v> Builder<'a, 'v> {
     /// The graph name of input `port` of the node at `path`.
     fn input(&mut self, path: &Path, port: usize) -> Option<String> {
         let name = join(path.iter().map(String::as_str));
-        let found = self
+        let connected = self
             .ports
             .get(&name)
-            .and_then(|p| p.iter().find(|(i, _)| *i == port))
-            .map(|(_, n)| n.clone());
-        if found.is_none() {
-            self.note(
-                Severity::Blocked,
-                &name,
-                "input",
-                format!("{name}'s input {port} is not connected"),
-            );
-        }
-        found
+            .and_then(|p| p.iter().find(|p| p.index == port))
+            .map(|p| (p.from.clone(), p.plays.clone()));
+        let why = match connected {
+            Some((_, Some(plays))) => return Some(plays),
+            Some((from, None)) => format!(
+                "{name}'s input {port} is {from}, which plays nothing the engine can map (see {from}'s entries)"
+            ),
+            None => format!("{name}'s input {port} is not connected"),
+        };
+        self.note(Severity::Blocked, &name, "input", why);
+        None
     }
 
     fn blend2(&mut self, res: &Res<'v>, path: &Path, name: &str) -> Option<AnimNode> {
@@ -341,7 +371,7 @@ impl<'a, 'v> Builder<'a, 'v> {
 
     /// The player's `RESET` animation as an additive one-shot's reference (none without one).
     fn reset_reference(&mut self, name: &str) -> Option<AssetRef> {
-        let reset = self.inputs.clips.get(RESET)?.id.clone();
+        let reset = self.inputs.clips.clips.get(RESET)?.id.clone();
         self.note(
             Severity::Info,
             name,
@@ -579,8 +609,8 @@ impl<'a, 'v> Builder<'a, 'v> {
             _ => self
                 .ports
                 .get(&name)
-                .and_then(|p| p.iter().find(|(i, _)| *i == main))
-                .map(|(_, n)| n.clone()),
+                .and_then(|p| p.iter().find(|p| p.index == main))
+                .and_then(|p| p.plays.clone()),
         };
         // The stand-in is played by this node's consumer, not by this node.
         if let Some(s) = &stand_in {
@@ -690,22 +720,59 @@ struct Connection {
     from: String,
 }
 
-/// `node_connections = [&"to", port, &"from", …]`.
-fn connections(res: &Res<'_>) -> Vec<Connection> {
-    let Some(GodotVariant::Array(items)) = res.get("node_connections") else {
-        return Vec::new();
+/// `node_connections = [&"to", port, &"from", …]` (names as `StringName`s or strings): the
+/// connections, and why each entry that can't be one was skipped. A second connection to the
+/// same input is skipped too.
+fn connections(res: &Res<'_>) -> (Vec<Connection>, Vec<String>) {
+    let items = match res.get("node_connections") {
+        None => return (Vec::new(), Vec::new()),
+        Some(GodotVariant::Array(items)) => items,
+        Some(other) => {
+            let why = format!("node_connections is {}, not an array", other.type_name());
+            return (Vec::new(), vec![why]);
+        }
     };
-    items
-        .chunks(3)
-        .filter_map(|c| match c {
-            [to, GodotVariant::Int(port), from] => Some(Connection {
-                to: to.as_str()?.to_owned(),
-                port: usize::try_from(*port).ok()?,
-                from: from.as_str()?.to_owned(),
-            }),
-            _ => None,
-        })
-        .collect()
+    let mut found: Vec<Connection> = Vec::new();
+    let mut problems = Vec::new();
+    for (i, entry) in items.chunks(3).enumerate() {
+        match connection(entry) {
+            Ok(c) if found.iter().any(|f| f.to == c.to && f.port == c.port) => problems.push(
+                format!("node_connections entry {i} connects {}'s input {} again; the first connection is kept", c.to, c.port),
+            ),
+            Ok(c) => found.push(c),
+            Err(why) => problems.push(format!("node_connections entry {i} is skipped: {why}")),
+        }
+    }
+    (found, problems)
+}
+
+/// One `[to, port, from]` triple.
+fn connection(entry: &[GodotVariant]) -> Result<Connection, String> {
+    let [to, port, from] = entry else {
+        return Err(format!(
+            "it has {} of its 3 values (to node, input index, from node)",
+            entry.len()
+        ));
+    };
+    let name = |v: &GodotVariant, what: &str| {
+        v.as_str()
+            .map(str::to_owned)
+            .ok_or_else(|| format!("its {what} node is {}, not a name", v.type_name()))
+    };
+    let port = match port.as_int() {
+        Some(p) => usize::try_from(p).map_err(|_| format!("its input index {p} is negative"))?,
+        None => {
+            return Err(format!(
+                "its input index is {}, not an int",
+                port.type_name()
+            ));
+        }
+    };
+    Ok(Connection {
+        to: name(to, "to")?,
+        port,
+        from: name(from, "from")?,
+    })
 }
 
 /// The machine's states (`states/<name>/node`), Start and End aside, in file order.
