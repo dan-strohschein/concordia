@@ -1487,6 +1487,7 @@ impl Renderer {
     pub fn forget(&mut self, reference: &AssetRef) {
         if let Some(mesh) = self.assets.meshes.remove(reference) {
             self.retired.buffers.extend(mesh.buffers());
+            self.gi.forget_mesh(reference);
         }
         self.assets.joint_bounds.remove(reference);
         if let Some((texture, _)) = self.assets.textures.remove(reference) {

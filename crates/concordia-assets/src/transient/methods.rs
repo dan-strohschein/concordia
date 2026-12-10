@@ -229,7 +229,7 @@ pub struct TransientReleased {
     pub reference: TransientRef,
 }
 
-/// List the play world's live transient assets (empty when not playing).
+/// List the play world's live transient assets (empty when not playing) and the last stopped session's leaks.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 pub struct AssetTransientList;
 
@@ -247,6 +247,8 @@ pub struct AssetTransientListResult {
     pub assets: Vec<TransientInfo>,
     /// Transient commands applied this session.
     pub applied: u64,
+    /// What the last stopped session never released (its leak report).
+    pub leaked: Vec<TransientInfo>,
 }
 
 impl Method for AssetTransientCreate {
@@ -335,6 +337,10 @@ impl Method for AssetTransientList {
             playing: session.is_some(),
             assets: session.map(|s| s.assets.list()).unwrap_or_default(),
             applied: session.map_or(0, |s| s.log.applied()),
+            leaked: engine
+                .state::<super::LastLeaks>()
+                .map(|l| l.0.clone())
+                .unwrap_or_default(),
         })
     }
 }

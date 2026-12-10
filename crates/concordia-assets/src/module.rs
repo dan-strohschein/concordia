@@ -129,9 +129,10 @@ impl EngineModule for AssetsModule {
     }
 
     /// Drops the play world's transient assets, reporting those never released.
-    fn stop_play(&self, _: &mut Engine, world: &mut concordia_terra::World) {
+    fn stop_play(&self, engine: &mut Engine, world: &mut concordia_terra::World) {
         if let Some(session) = world.remove_resource::<crate::transient::TransientSession>() {
-            crate::transient::report_leaks(&session.assets);
+            let leaks = crate::transient::report_leaks(&session.assets);
+            engine.insert_state(crate::transient::LastLeaks(leaks));
         }
     }
 

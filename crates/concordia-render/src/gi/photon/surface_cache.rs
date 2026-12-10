@@ -264,6 +264,11 @@ impl SurfaceCache {
         Ok(())
     }
 
+    /// Drops mesh `reference`'s cards (its instances' atlas space is freed once unseen).
+    pub(crate) fn forget_mesh(&mut self, reference: &AssetRef) {
+        self.cards.remove(reference);
+    }
+
     /// Notes the instances in `world` that went, moved or changed material since they were
     /// captured (every card is relit and the gathers start over); the drawn cards. The technique
     /// calls it before it records the frame's lighting and gathers, so they follow a change on

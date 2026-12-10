@@ -653,3 +653,17 @@ fn module_resources_are_read_by_uri_and_checked_at_start() {
         assert!(Engine::new(config).is_err(), "{label} is refused");
     }
 }
+
+/// `Engine::insert_state` keeps engine-lifetime state beside the modules' own (M21 21.8: the last
+/// play session's leak report), replacing an earlier value of the same type.
+#[test]
+fn inserted_state_replaces_its_type_and_leaves_the_rest() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut engine = Engine::new(concordia_api::EngineConfig::new(dir.path())).unwrap();
+    assert!(engine.state::<Seen>().is_none());
+    engine.insert_state(Seen(vec![1.0]));
+    engine.insert_state(Health(3));
+    engine.insert_state(Seen(vec![2.0]));
+    assert_eq!(engine.state::<Seen>().map(|s| s.0.clone()), Some(vec![2.0]));
+    assert_eq!(engine.state::<Health>().map(|h| h.0), Some(3));
+}

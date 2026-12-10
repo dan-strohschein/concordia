@@ -102,6 +102,11 @@ impl RadianceCache {
             .map_err(|e| RenderError::InvalidSettings(format!("{reference}: {e}")))
     }
 
+    /// Drops mesh `reference`'s proxy.
+    pub(crate) fn forget_mesh(&mut self, reference: &AssetRef) {
+        self.scene.remove_mesh(reference);
+    }
+
     /// Takes a material (its mean look).
     pub(crate) fn add_material(&mut self, reference: &AssetRef, material: &Material) {
         self.scene.add_material(reference, material);

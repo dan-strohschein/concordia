@@ -70,6 +70,13 @@ impl GiState {
         }
     }
 
+    /// Drops what GI holds of mesh `reference` (released).
+    pub(crate) fn forget_mesh(&mut self, reference: &AssetRef) {
+        if let Some(t) = &mut self.technique {
+            t.forget_mesh(reference);
+        }
+    }
+
     /// Gives GI a material (while on).
     pub(crate) fn add_material(&mut self, reference: &AssetRef, material: &Material) {
         if let Some(t) = &mut self.technique {

@@ -264,6 +264,17 @@ impl Technique for PhotonTechnique {
             }
     }
 
+    fn forget_mesh(&mut self, reference: &AssetRef) {
+        if let Some(c) = &mut self.radiance {
+            c.forget_mesh(reference);
+        }
+        if let Some(p) = &mut self.parts {
+            p.cache.forget_mesh(reference);
+            p.scene.forget_mesh(reference);
+        }
+        self.pending.retain(|(r, _)| r != reference);
+    }
+
     fn add_mesh(&mut self, reference: &AssetRef, mesh: &MeshData) -> Result<(), RenderError> {
         if let Some(c) = &mut self.radiance {
             c.add_mesh(reference, mesh)?;
