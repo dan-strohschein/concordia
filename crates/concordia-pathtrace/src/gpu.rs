@@ -254,7 +254,8 @@ fn kernel_request(target: Target, traversal: Traversal, graphs: Option<&Path>) -
     }
 }
 
-/// One shader graph's generated module (`emit_slang`), named by its hash.
+/// One shader graph's generated module (`emit_stand_in_slang`: a Slang material's CPU stand-in, so
+/// the kernels shade it as the CPU tracer does), named by its hash.
 #[derive(Debug)]
 struct GraphCode {
     hash: [u8; 32],
@@ -285,7 +286,7 @@ impl Graphs {
             .iter()
             .map(|m| {
                 m.program.shader().map(|shader| {
-                    let code = concordia_material_graph::emit_slang(shader);
+                    let code = concordia_material_graph::emit_stand_in_slang(shader);
                     GraphCode {
                         hash: *blake3::hash(code.as_bytes()).as_bytes(),
                         code,

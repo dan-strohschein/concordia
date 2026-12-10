@@ -203,7 +203,7 @@ impl AssetDb {
             gated: Vec::new(),
             importers: vec![
                 Arc::new(ImageImporter),
-                Arc::new(MaterialImporter),
+                Arc::new(MaterialImporter::new()),
                 Arc::new(AnimGraphImporter),
                 Arc::new(LutImporter),
             ],

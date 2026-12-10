@@ -8,8 +8,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::data::{AlphaMode, DepthWrite, FaceCull};
 use crate::material_m1::M1Material;
+use crate::material_slang::SlangMaterial;
 use crate::reference::AssetRef;
-use concordia_material_graph::{ShaderError, ShaderGraph, ShaderProgram, WORLD_POSITION_OFFSET};
+use concordia_material_graph::slang::SlangBindError;
+use concordia_material_graph::{
+    ParamValue, ShaderError, ShaderGraph, ShaderProgram, SlangProblem, WORLD_POSITION_OFFSET,
+};
 
 /// A layered material: named nodes, the root node, and how the surface is drawn.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
@@ -34,7 +38,11 @@ pub struct Material {
     #[reflect(range(min = 0.0, max = 1000.0))]
     pub max_world_position_offset: f32,
     /// Per-pixel expression nodes driving node inputs (ADR-0386); left out of the text when absent.
+    /// With `slang`, the CPU stand-in of the Slang code.
     pub shader: Option<ShaderGraph>,
+    /// A hand-written Slang file the GPU runs in place of the graph (M21 21.14a); left out of the
+    /// text when absent.
+    pub slang: Option<SlangMaterial>,
 }
 
 /// One node of a material: a slab or an operator over other nodes (by name).
@@ -372,6 +380,18 @@ pub enum MaterialError {
         /// How many more there are.
         more: usize,
     },
+    /// The Slang material is malformed (M21 21.14a): its file, stand-in or bound.
+    #[error("slang: {0}")]
+    Slang(String),
+    /// The Slang material's values or stand-in don't fit its file's header.
+    #[error("slang: {0}")]
+    SlangBind(#[from] SlangBindError),
+    /// The Slang file has problems, each at its line.
+    #[error("{}", problems.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n"))]
+    SlangSource {
+        /// Every problem found.
+        problems: Vec<SlangProblem>,
+    },
 }
 
 fn more_suffix(more: usize) -> String {
@@ -388,6 +408,7 @@ impl MaterialError {
             Self::OutOfRange { field, .. } => Some(field),
             Self::Cutoff(_) => Some("alpha_mode.cutoff"),
             Self::Shader { first, .. } => first.drive.as_deref(),
+            Self::Slang(_) | Self::SlangBind(_) | Self::SlangSource { .. } => Some("slang"),
             _ => None,
         }
     }
@@ -401,7 +422,12 @@ impl MaterialError {
             Self::Cycle { path } => path.first().map(String::as_str),
             Self::OutOfRange { field, .. } => field.split('.').next(),
             Self::Shader { first, .. } => first.node.as_deref(),
-            Self::MissingRoot { .. } | Self::Cutoff(_) | Self::Parse(_) => None,
+            Self::MissingRoot { .. }
+            | Self::Cutoff(_)
+            | Self::Parse(_)
+            | Self::Slang(_)
+            | Self::SlangBind(_)
+            | Self::SlangSource { .. } => None,
         }
     }
 }
@@ -418,6 +444,7 @@ impl Default for Material {
             unlit: false,
             max_world_position_offset: Material::DEFAULT_MAX_WORLD_POSITION_OFFSET,
             shader: None,
+            slang: None,
         }
     }
 }
@@ -454,6 +481,16 @@ impl Default for Slab {
 }
 
 /// The first text value in a shader graph that isn't an asset reference (text values are textures).
+/// The first texture value that isn't a texture reference, with its parameter's name.
+fn bad_texture_value(values: &BTreeMap<String, ParamValue>) -> Option<(&str, &str)> {
+    values.iter().find_map(|(name, v)| match v {
+        ParamValue::Texture(t) if t.parse::<AssetRef>().is_err() => {
+            Some((name.as_str(), t.as_str()))
+        }
+        _ => None,
+    })
+}
+
 fn bad_texture(graph: &ShaderGraph) -> Option<ShaderError> {
     graph.nodes.iter().find_map(|(name, node)| {
         node.inputs.iter().find_map(|(pin, input)| match input {
@@ -536,7 +573,43 @@ impl Material {
             0.0,
             Self::MAX_WORLD_POSITION_OFFSET,
         )?;
+        self.check_slang()?;
         self.shader_program().map(|_| ())
+    }
+
+    /// A Slang material names a `.slang` file, has a CPU stand-in, valid texture values and one
+    /// World Position Offset bound (M21 21.14a).
+    fn check_slang(&self) -> Result<(), MaterialError> {
+        let Some(slang) = &self.slang else {
+            return Ok(());
+        };
+        let fail = |m: String| Err(MaterialError::Slang(m));
+        if !slang.file.ends_with(".slang") {
+            return fail(format!("file {:?} must name a .slang file", slang.file));
+        }
+        if self.shader.as_ref().is_none_or(ShaderGraph::is_empty) {
+            return fail(
+                "a Slang material needs its CPU stand-in as the `shader` graph (constant drives \
+                 or a graph driving what the Slang declares)"
+                    .to_owned(),
+            );
+        }
+        let values = slang.values();
+        if let Some((name, t)) = bad_texture_value(&values) {
+            return fail(format!(
+                "parameter `{name}`: {t:?} is not a texture reference (asset:<uuid> or \
+                 builtin:texture/<name>)"
+            ));
+        }
+        if slang.declared_bound().is_some()
+            && self.max_world_position_offset != Self::DEFAULT_MAX_WORLD_POSITION_OFFSET
+        {
+            return fail(
+                "the Slang file declares max_world_position_offset; remove it from the material"
+                    .to_owned(),
+            );
+        }
+        Ok(())
     }
 
     /// A mask's cutoff must be in 0..=1.
@@ -579,26 +652,45 @@ impl Material {
     /// The World Position Offset bound when the shader graph drives the offset (M21 21.13):
     /// how far any vertex may move, so culling bounds grow by it (`None`: nothing moves).
     pub fn displacement(&self) -> Option<f32> {
+        let bound = self
+            .slang
+            .as_ref()
+            .and_then(SlangMaterial::declared_bound)
+            .unwrap_or(self.max_world_position_offset);
         self.shader
             .as_ref()
             .is_some_and(|g| g.drives.contains_key(WORLD_POSITION_OFFSET))
-            .then_some(self.max_world_position_offset)
+            .then_some(bound)
     }
 
-    /// The compiled shader graph (`None` without one).
+    /// The compiled shader graph (`None` without one). A Slang material's is its stand-in with
+    /// the Slang's parameters, and, once its file is read, the Slang as its GPU code.
     pub fn shader_program(&self) -> Result<Option<ShaderProgram>, MaterialError> {
         let Some(graph) = self.shader.as_ref().filter(|g| !g.is_empty()) else {
             return Ok(None);
         };
-        if let Some(first) = bad_texture(graph) {
+        let graph = match &self.slang {
+            Some(slang) => std::borrow::Cow::Owned(graph.with_parameters(&slang.values())),
+            None => std::borrow::Cow::Borrowed(graph),
+        };
+        if let Some(first) = bad_texture(&graph) {
             return Err(MaterialError::Shader { first, more: 0 });
         }
-        ShaderProgram::compile(graph, &self.shader_targets())
-            .map(Some)
-            .map_err(|mut errors| MaterialError::Shader {
-                more: errors.len() - 1,
-                first: errors.swap_remove(0),
-            })
+        let program =
+            ShaderProgram::compile(&graph, &self.shader_targets()).map_err(|mut errors| {
+                MaterialError::Shader {
+                    more: errors.len() - 1,
+                    first: errors.swap_remove(0),
+                }
+            })?;
+        match self
+            .slang
+            .as_ref()
+            .and_then(|s| Some((s.module.as_ref()?, s)))
+        {
+            Some((module, slang)) => Ok(Some(program.with_slang(module, &slang.parameters)?)),
+            None => Ok(Some(program)),
+        }
     }
 
     /// One slab named `surface`, opaque and single-sided.
@@ -942,9 +1034,12 @@ const UV_FIELDS: [&str; 6] = [
 /// JSON, so files written before them don't change.
 fn omit_defaults(json: &mut serde_json::Value) {
     if let Some(fields) = json.as_object_mut() {
-        if fields.get("shader").is_some_and(serde_json::Value::is_null) {
-            fields.remove("shader");
+        for absent in ["shader", "slang"] {
+            if fields.get(absent).is_some_and(serde_json::Value::is_null) {
+                fields.remove(absent);
+            }
         }
+        omit_slang_derived(fields);
         omit_state_defaults(fields);
     }
     let Some(nodes) = json.get_mut("nodes").and_then(|n| n.as_object_mut()) else {
@@ -960,6 +1055,21 @@ fn omit_defaults(json: &mut serde_json::Value) {
         {
             omit_node_defaults(fields);
         }
+    }
+}
+
+/// Drops what a Slang material's import reads from its file (the module), and its empty overrides.
+fn omit_slang_derived(fields: &mut serde_json::Map<String, serde_json::Value>) {
+    let Some(slang) = fields.get_mut("slang").and_then(|s| s.as_object_mut()) else {
+        return;
+    };
+    slang.remove("module");
+    if slang
+        .get("parameters")
+        .and_then(serde_json::Value::as_object)
+        .is_some_and(serde_json::Map::is_empty)
+    {
+        slang.remove("parameters");
     }
 }
 

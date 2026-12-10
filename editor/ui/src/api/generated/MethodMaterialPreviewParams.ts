@@ -148,6 +148,102 @@ export type Literal =
       Vec4: [number, number, number, number];
     };
 /**
+ * The kind and default value.
+ */
+export type SlangParamValue =
+  | {
+      Float: number;
+    }
+  | {
+      /**
+       * @minItems 2
+       * @maxItems 2
+       */
+      Vec2: [number, number];
+    }
+  | {
+      /**
+       * @minItems 3
+       * @maxItems 3
+       */
+      Vec3: [number, number, number];
+    }
+  | {
+      /**
+       * @minItems 4
+       * @maxItems 4
+       */
+      Vec4: [number, number, number, number];
+    }
+  | {
+      /**
+       * @minItems 4
+       * @maxItems 4
+       */
+      Color: [number, number, number, number];
+    }
+  | {
+      Texture: string;
+    };
+/**
+ * A parameter's kind with its value (a default in the header, an override in a material).
+ */
+export type SlangParamValue1 =
+  | {
+      Float: number;
+    }
+  | {
+      /**
+       * @minItems 2
+       * @maxItems 2
+       */
+      Vec2: [number, number];
+    }
+  | {
+      /**
+       * @minItems 3
+       * @maxItems 3
+       */
+      Vec3: [number, number, number];
+    }
+  | {
+      /**
+       * @minItems 4
+       * @maxItems 4
+       */
+      Vec4: [number, number, number, number];
+    }
+  | {
+      /**
+       * @minItems 4
+       * @maxItems 4
+       */
+      Color: [number, number, number, number];
+    }
+  | {
+      Texture: string;
+    };
+/**
+ * How the CPU stand-in (the material's `shader` graph) compares with the Slang.
+ */
+export type StandIn =
+  | {
+      Matches: {
+        /**
+         * The largest per-channel difference allowed.
+         */
+        tolerance: number;
+      };
+    }
+  | {
+      Approximate: {
+        /**
+         * What it leaves out.
+         */
+        reason: string;
+      };
+    };
+/**
  * The shape (default sphere).
  */
 export type PreviewShape = "sphere" | "cube" | "plane";
@@ -220,8 +316,14 @@ export interface Material {
   root?: string;
   /**
    * Per-pixel expression nodes driving node inputs (ADR-0386); left out of the text when absent.
+   * With `slang`, the CPU stand-in of the Slang code.
    */
   shader?: null | ShaderGraph;
+  /**
+   * A hand-written Slang file the GPU runs in place of the graph (M21 21.14a); left out of the
+   * text when absent.
+   */
+  slang?: null | SlangMaterial;
   /**
    * Ignore lighting: the root's base color plus emission.
    */
@@ -567,4 +669,86 @@ export interface Node {
    * The operation (a node library `op`).
    */
   op: string;
+}
+/**
+ * A material's Slang source: the file, the parameter values it overrides and its stand-in.
+ */
+export interface SlangMaterial {
+  /**
+   * The `.slang` file, relative to the material's folder.
+   */
+  file?: string;
+  /**
+   * The file as read on import (or by `material.get`): its code and reflected header; left out
+   * of the text.
+   */
+  module?: null | SlangModule;
+  /**
+   * Values overriding the file's parameter defaults, by name (an instance's overrides).
+   */
+  parameters?: {
+    [k: string]: SlangParamValue1;
+  };
+  stand_in?: StandIn;
+}
+/**
+ * A Slang material's source as imported: its file, its text and its header.
+ */
+export interface SlangModule {
+  /**
+   * The whole file (the header is a comment in it).
+   */
+  code: string;
+  /**
+   * The project-relative path diagnostics name.
+   */
+  file: string;
+  header: SlangHeader;
+}
+/**
+ * The parsed header.
+ */
+export interface SlangHeader {
+  /**
+   * The drive targets the code writes, as `<node>.<field>` (`vertex.world_position_offset`
+   * for the vertex function).
+   */
+  drives?: string[];
+  /**
+   * The longest World Position Offset in metres (the material's own bound when absent).
+   */
+  max_world_position_offset?: null | number;
+  /**
+   * Parameters by name (a Slang identifier); their values are material data.
+   */
+  parameters?: {
+    [k: string]: SlangParam;
+  };
+  /**
+   * The code changes between frames on a still surface (also found from its reads of
+   * `cx.i.time`, `cx.i.camera` and `cx.i.view`).
+   */
+  per_frame?: boolean;
+}
+/**
+ * A declared parameter: its default and how the editor shows it.
+ */
+export interface SlangParam {
+  default: SlangParamValue;
+  /**
+   * A one-line description (the editor's tooltip).
+   */
+  docs?: null | string;
+  /**
+   * The editor's label (the name when absent).
+   */
+  label?: null | string;
+  /**
+   * The slider's highest value (a `Float` only).
+   */
+  max?: null | number;
+  /**
+   * The slider's lowest value (a `Float` only).
+   */
+  min?: null | number;
 }

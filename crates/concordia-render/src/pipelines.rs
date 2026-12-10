@@ -2,7 +2,7 @@
 //! shape) and tonemapping.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use concordia_rhi::{
     BlendMode, ColorWrites, CompareOp, ComputePipelineDesc, CullMode, DepthState, Device, Format,
@@ -45,6 +45,25 @@ pub fn include_dirs() -> Vec<PathBuf> {
         concordia_bvh::shader_dir(),
         concordia_material_graph::shader_dir(),
     ]
+}
+
+/// The folder `<root>/<name>` holding the generated material module `code` as
+/// `shader_graph.slang` (written atomically on first use; `name` is the code's hash).
+pub(crate) fn generated_module(
+    root: &Path,
+    name: &str,
+    code: &str,
+) -> Result<PathBuf, RenderError> {
+    let dir = root.join(name);
+    let file = dir.join("shader_graph.slang");
+    if !file.is_file() {
+        let fail = |e: std::io::Error| RenderError::Shader(format!("{}: {e}", file.display()));
+        std::fs::create_dir_all(&dir).map_err(fail)?;
+        let partial = dir.join(format!("shader_graph.{}.tmp", std::process::id()));
+        std::fs::write(&partial, code).map_err(fail)?;
+        std::fs::rename(&partial, &file).map_err(fail)?;
+    }
+    Ok(dir)
 }
 
 /// Compiles one entry point of a render shader for the device's backend.
@@ -856,16 +875,7 @@ impl Pipelines {
 
     /// The folder holding `shader`'s generated `shader_graph.slang` (written on first use).
     fn generated_dir(&self, shader: &crate::shape::ShaderShape) -> Result<PathBuf, RenderError> {
-        let dir = self.material_shaders.join(shader.name());
-        let file = dir.join("shader_graph.slang");
-        if !file.is_file() {
-            let fail = |e: std::io::Error| RenderError::Shader(format!("{}: {e}", file.display()));
-            std::fs::create_dir_all(&dir).map_err(fail)?;
-            let partial = dir.join(format!("shader_graph.{}.tmp", std::process::id()));
-            std::fs::write(&partial, shader.code()).map_err(fail)?;
-            std::fs::rename(&partial, &file).map_err(fail)?;
-        }
-        Ok(dir)
+        generated_module(&self.material_shaders, &shader.name(), shader.code())
     }
 
     /// Where generated shader-graph modules go (the project DDC's `material-shaders`).

@@ -25,6 +25,7 @@ mod material;
 mod material_importer;
 mod material_m1;
 mod material_method;
+mod material_slang;
 mod mesh_parts;
 mod meshlet_stats;
 mod module;
@@ -89,6 +90,7 @@ pub use material_method::{
     MaterialListNodes, MaterialListNodesParams, MaterialListNodesResult, MaterialSet,
     MaterialSetParams, MaterialSetResult,
 };
+pub use material_slang::{SlangMaterial, read_slang_module};
 pub use meshlet_stats::{
     AssetMeshletStats, AssetMeshletStatsParams, AssetMeshletStatsResult, MeshMeshlets,
 };

@@ -57,6 +57,7 @@ mod shadow_pass;
 pub mod shadow_select;
 mod shape;
 mod skinning;
+mod slang_material;
 pub mod sparx;
 mod stats;
 mod surface_state;
@@ -130,6 +131,7 @@ pub use representation::Representation;
 pub use scan::{ScanAddPush, ScanPush};
 pub use scene_cache::{RenderScene, SceneCache, SceneDelta, SceneItems};
 pub use shadow_pass::{ShadowMaterialPush, ShadowPush};
+pub use slang_material::{SlangMaterialCompiler, slang_material_compiler};
 pub use stats::{
     ClosureMergeStats, FrameStats, MaterialDowngrade, MergedOperator, MeshletCounts, RasterPath,
     RenderStatsGet, RenderStatsParams, RenderStatsResult, VfxFrameStats, VfxGpuTime,
