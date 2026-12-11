@@ -156,6 +156,13 @@ fn points(count: usize) -> Vec<concordia_material_graph::ShaderIn> {
                 // As `run_graph.slang`'s `TestData::instance` reads every point's block.
                 instance: std::array::from_fn(|k| [k as f32 * 0.125 + 0.0625, 0.25, 0.5, 0.75]),
                 color: [next().abs(), next().abs(), next().abs(), next().abs()],
+                model: std::array::from_fn(|_| [next(), next(), next(), next()]),
+                model_normal: std::array::from_fn(|_| [next(), next(), next()]),
+                view_matrix: std::array::from_fn(|_| [next(), next(), next(), next()]),
+                inv_view_matrix: std::array::from_fn(|_| [next(), next(), next(), next()]),
+                projection: std::array::from_fn(|_| [next(), next(), next(), next()]),
+                inv_projection: std::array::from_fn(|_| [next(), next(), next(), next()]),
+                viewport: [next().abs() * 1000.0, next().abs() * 1000.0],
             }
         })
         .map(|mut p| {
@@ -223,6 +230,14 @@ fn run_gpu(
                 [p.camera[0], p.camera[1], p.camera[2], 0.0],
                 p.color,
             ]
+            .into_iter()
+            .chain(p.model)
+            .chain(p.view_matrix)
+            .chain(p.inv_view_matrix)
+            .chain(p.projection)
+            .chain(p.inv_projection)
+            .chain(p.model_normal.map(|c| [c[0], c[1], c[2], 0.0]))
+            .chain([[p.viewport[0], p.viewport[1], 0.0, 0.0]])
         })
         .collect();
     let (_, slots) = put(&floats(program.slots()), BufferUsage::empty());

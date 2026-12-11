@@ -29,6 +29,15 @@ public struct ShaderIn
     public float random;
     // The mesh's vertex colour, linear RGBA (white without one).
     public float4 color;
+    // Matrices store a column per row (`mul(v, m)` is m · v): object to world and its normal
+    // matrix, world to view and back, view to clip and back; the viewport in pixels.
+    public float4x4 model;
+    public float3x3 model_normal;
+    public float4x4 view_matrix;
+    public float4x4 inv_view_matrix;
+    public float4x4 projection;
+    public float4x4 inv_projection;
+    public float2 viewport;
 }
 
 public struct ShaderCx<D : IShaderData>

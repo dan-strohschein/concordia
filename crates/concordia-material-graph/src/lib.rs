@@ -18,7 +18,7 @@ mod value;
 
 pub use emit::{EMIT_VERSION, emit_slang, emit_stand_in_slang, slang_type};
 pub use error::ShaderError;
-pub use eval::{Driven, ShaderIn};
+pub use eval::{Driven, IDENTITY3, IDENTITY4, ShaderIn};
 pub use format::ShaderGraph;
 pub use instance::{
     INSTANCE_CUSTOM_OP, INSTANCE_CUSTOM_ROW, INSTANCE_FAMILY, INSTANCE_ROWS, InstanceParam,

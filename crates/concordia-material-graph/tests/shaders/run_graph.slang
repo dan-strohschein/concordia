@@ -14,8 +14,9 @@ struct TestData : IShaderData
     float4 instance(uint k) { return float4(float(k) * 0.125 + 0.0625, 0.25, 0.5, 0.75); }
 };
 
-// points: six rows each: (uv0, uv1), (world, time), (normal, random), (view, 0), (camera, 0),
-// vertex colour.
+// points: 30 rows each: (uv0, uv1), (world, time), (normal, random), (view, 0), (camera, 0),
+// vertex colour, then the model, view, inverse view, projection and inverse projection matrices
+// (four columns each), the normal matrix's three columns and (viewport, 0, 0).
 struct Push { uint slots; uint points; uint results; uint count; };
 
 [shader("compute")]
@@ -23,7 +24,7 @@ struct Push { uint slots; uint points; uint results; uint count; };
 void run_graph(uint3 id : SV_DispatchThreadID, uniform Push push)
 {
     if (id.x >= push.count) return;
-    float4* rows = (float4*)g_buffers.ptr[push.points] + id.x * 6;
+    float4* rows = (float4*)g_buffers.ptr[push.points] + id.x * 30;
     ShaderCx<TestData> cx;
     cx.d.slots = (float4*)g_buffers.ptr[push.slots];
     cx.i.uv0 = rows[0].xy;
@@ -37,6 +38,13 @@ void run_graph(uint3 id : SV_DispatchThreadID, uniform Push push)
     cx.i.object = rows[1].xyz;
     cx.i.object_normal = rows[2].xyz;
     cx.i.color = rows[5];
+    cx.i.model = float4x4(rows[6], rows[7], rows[8], rows[9]);
+    cx.i.view_matrix = float4x4(rows[10], rows[11], rows[12], rows[13]);
+    cx.i.inv_view_matrix = float4x4(rows[14], rows[15], rows[16], rows[17]);
+    cx.i.projection = float4x4(rows[18], rows[19], rows[20], rows[21]);
+    cx.i.inv_projection = float4x4(rows[22], rows[23], rows[24], rows[25]);
+    cx.i.model_normal = float3x3(rows[26].xyz, rows[27].xyz, rows[28].xyz);
+    cx.i.viewport = rows[29].xy;
     float4 drives[SHADER_DRIVE_SLOTS];
     shader_run(cx, drives);
     float4* out = (float4*)g_buffers.ptr[push.results] + id.x * SHADER_DRIVES;

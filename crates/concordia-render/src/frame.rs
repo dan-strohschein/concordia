@@ -105,6 +105,8 @@ pub(crate) fn columns(m: &Mat4) -> [Vec4; 4] {
 pub(crate) struct FrameParams<'a> {
     pub(crate) view_proj: Mat4,
     pub(crate) view: Mat4,
+    /// The camera's projection (`view_proj` = `projection` · `view`; materials read it).
+    pub(crate) projection: Mat4,
     pub(crate) eye: Vec3,
     pub(crate) sun_dir: Vec3,
     /// Sun radiance, already multiplied by exposure.
@@ -260,8 +262,12 @@ pub(crate) fn frame_block(p: &FrameParams<'_>) -> Vec<u8> {
     ];
     out.extend(fog.iter().flat_map(|w| w.to_le_bytes()));
     out.extend(p.layers.words().iter().flat_map(|w| w.to_le_bytes()));
-    // The clock (M21 21.13), the last row.
+    // The clock (M21 21.13).
     push_rows(&mut out, &[Vec4::new(p.prev_time, 0.0, 0.0, 0.0)]);
+    // What materials read of the camera: projection, its inverse and the inverse view.
+    push_rows(&mut out, &columns(&p.projection));
+    push_rows(&mut out, &columns(&p.projection.inverse()));
+    push_rows(&mut out, &columns(&p.view.inverse()));
     out
 }
 

@@ -215,26 +215,6 @@ const HELPERS: &[(&str, &str)] = &[
         "float4x4 gd_diag4(float s) { return float4x4(s, 0.0, 0.0, 0.0, 0.0, s, 0.0, 0.0, 0.0, 0.0, s, 0.0, 0.0, 0.0, 0.0, s); }\n",
     ),
     (
-        "gd_translation",
-        "// A translation by t (matrices are stored a Godot column per row).\n\
-         float4x4 gd_translation(float3 t) { return float4x4(float4(1.0, 0.0, 0.0, 0.0), float4(0.0, 1.0, 0.0, 0.0), float4(0.0, 0.0, 1.0, 0.0), float4(t, 1.0)); }\n",
-    ),
-    (
-        "gd_model",
-        "// MODEL_MATRIX: the node's translation (rotation and scale aren't in the context).\n\
-         float4x4 gd_model<D : IShaderData>(ShaderCx<D> gd_cx) { return gd_translation(gd_cx.i.world - gd_cx.i.object); }\n",
-    ),
-    (
-        "gd_view",
-        "// VIEW_MATRIX: world to the camera-centred world frame.\n\
-         float4x4 gd_view<D : IShaderData>(ShaderCx<D> gd_cx) { return gd_translation(-gd_cx.i.camera); }\n",
-    ),
-    (
-        "gd_inv_view",
-        "// INV_VIEW_MATRIX: the camera-centred world frame to world.\n\
-         float4x4 gd_inv_view<D : IShaderData>(ShaderCx<D> gd_cx) { return gd_translation(gd_cx.i.camera); }\n",
-    ),
-    (
         "gd_tangent",
         "// A unit vector perpendicular to n (the tangent frame isn't in the context).\n\
          float3 gd_tangent(float3 n) { float3 a = abs(n.y) < 0.99 ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0); return normalize(cross(a, n)); }\n",
@@ -273,11 +253,3 @@ const HELPERS: &[(&str, &str)] = &[
         "float gd_atanh(float x) { return 0.5 * log((1.0 + x) / (1.0 - x)); }\n",
     ),
 ];
-
-/// Helpers another helper calls.
-pub fn helper_needs(name: &str) -> &'static [&'static str] {
-    match name {
-        "gd_model" | "gd_view" | "gd_inv_view" => &["gd_translation"],
-        _ => &[],
-    }
-}

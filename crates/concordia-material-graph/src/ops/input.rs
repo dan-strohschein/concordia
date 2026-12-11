@@ -112,6 +112,36 @@ pub(super) fn ops() -> Vec<OpSpec> {
             "cx.i.camera",
         ),
         input(
+            "input.object_world_position",
+            "The object's origin in the world (Unreal's ObjectPositionWS).",
+            3,
+            |c, _| {
+                v3([
+                    c.input.model[3][0],
+                    c.input.model[3][1],
+                    c.input.model[3][2],
+                ])
+            },
+            "cx.i.model[3].xyz",
+        ),
+        input(
+            "input.camera_direction",
+            "The camera's forward axis in the world (unit length).",
+            3,
+            |c, _| {
+                let z = c.input.inv_view_matrix[2];
+                v3([-z[0], -z[1], -z[2]])
+            },
+            "(-cx.i.inv_view_matrix[2].xyz)",
+        ),
+        input(
+            "input.view_size",
+            "The viewport's size in pixels (Unreal's ViewSize).",
+            2,
+            |c, _| v2(c.input.viewport),
+            "cx.i.viewport",
+        ),
+        input(
             "input.camera_distance",
             "Distance from the camera to the surface.",
             1,

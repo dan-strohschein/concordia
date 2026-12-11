@@ -49,6 +49,8 @@ struct Ctx {
     uint texels_index;
     // Corner vertex colours parallel to `tris` (has_colors 0: none, white everywhere; M21 21.13).
     uint colors_index; uint has_colors;
+    // The header (shader graphs read the camera's matrices from its rows 17–33).
+    uint header_index;
     uint has_env; uint sky_visible; uint light_count;
     uint emitter_count; uint env_w; uint env_h; uint width; uint height; uint seed; uint max_bounces;
     uint proj_kind; float proj_param; float exposure; float emitter_area; float3 clear;
@@ -142,6 +144,7 @@ Ctx context(uint header) {
     c.has_fog = h[15].w;
     c.colors_index = h[16].x;
     c.has_colors = h[16].y;
+    c.header_index = header;
     return c;
 }
 
@@ -298,6 +301,16 @@ void run_drives(Ctx c, uint mat, uint inst, inout Point p, float3 view) {
     cx.i.time = c.time;
     cx.i.random = c.shading[inst * SHADING_ROWS + 3].z;
     cx.i.color = p.uv.color;
+    // The instance's world rows (4–6) and normal rows (0–2), turned to a column per row.
+    uint row = inst * SHADING_ROWS;
+    cx.i.model = transpose(float4x4(c.shading[row + 4], c.shading[row + 5], c.shading[row + 6], float4(0.0, 0.0, 0.0, 1.0)));
+    cx.i.model_normal = transpose(float3x3(c.shading[row].xyz, c.shading[row + 1].xyz, c.shading[row + 2].xyz));
+    float4* h = (float4*)g_buffers.ptr[c.header_index];
+    cx.i.view_matrix = float4x4(h[17], h[18], h[19], h[20]);
+    cx.i.inv_view_matrix = float4x4(h[21], h[22], h[23], h[24]);
+    cx.i.projection = float4x4(h[25], h[26], h[27], h[28]);
+    cx.i.inv_projection = float4x4(h[29], h[30], h[31], h[32]);
+    cx.i.viewport = h[33].xy;
     cx.d.params = asuint(c.shading[inst * SHADING_ROWS + 3].w);
     run_graph(g.x, cx, p.drives);
 }

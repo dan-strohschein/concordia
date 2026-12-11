@@ -696,6 +696,106 @@ fn gpu_and_cpu_agree_on_vertex_colours() {
     assert_follows(&cpu, &gpu.render(&scene, &s).unwrap(), "gpu");
 }
 
+/// An unlit slab whose base colour is node `out` of `nodes` (RON map body).
+fn context_material(nodes: &str) -> Material {
+    concordia_assets::read_material(&format!(
+        r#"(
+    nodes: {{ "s": Slab((base_color: (1.0, 1.0, 1.0, 1.0))) }},
+    root: "s",
+    unlit: true,
+    shader: (
+        nodes: {{ {nodes} }},
+        drives: {{ "s.base_color": Link("out", "out") }},
+    ),
+)"#
+    ))
+    .unwrap()
+}
+
+/// A 4 m quad turned 90° about y and placed at (0.1, 0, 0.2) under the top camera, 2×1 pixels,
+/// shaded by `material`.
+fn context_scene(material: &Material) -> concordia_pathtrace::Scene {
+    let mut b = SceneBuilder::new();
+    let m = b.material(material).unwrap();
+    let mesh = b.mesh(&quad(4.0)).unwrap();
+    let placed = Mat4::from_rotation_translation(
+        concordia_core::math::Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),
+        Vec3::new(0.1, 0.0, 0.2),
+    );
+    b.instance(mesh, placed, m);
+    top_camera(&mut b, 1.0);
+    b.viewport(2, 1);
+    b.build().unwrap()
+}
+
+/// What graphs read of the instance's and the camera's matrices and the image (`ShaderIn`'s model,
+/// view, projection and viewport) on every backend, as each node documents.
+fn context_cases() -> [(&'static str, &'static str, [f32; 3]); 4] {
+    [
+        (
+            "the object's position",
+            r#""p": (op: "input.object_world_position"),
+               "out": (op: "math.add", inputs: {"a": Link("p", "out"), "b": Value(Float(0.5))}),"#,
+            [0.6, 0.5, 0.7],
+        ),
+        (
+            "an object direction in the world",
+            r#""d": (op: "transform.object_to_world_vector", inputs: {"value": Value(Vec3((0.5, 0.0, 0.0)))}),
+               "out": (op: "math.add", inputs: {"a": Link("d", "out"), "b": Value(Float(0.5))}),"#,
+            [0.5, 0.5, 0.0],
+        ),
+        (
+            "the world origin in view space",
+            r#""v": (op: "transform.world_to_view", inputs: {"value": Value(Vec3((0.0, 0.0, 0.0)))}),
+               "out": (op: "math.mul", inputs: {"a": Link("v", "out"), "b": Value(Float(-0.1))}),"#,
+            [0.0, 0.0, 0.5],
+        ),
+        (
+            "the viewport and the camera's forward axis",
+            r#""size": (op: "input.view_size"),
+               "s": (op: "vector.split", inputs: {"v": Link("size", "out")}),
+               "f": (op: "input.camera_direction"),
+               "g": (op: "vector.split", inputs: {"v": Link("f", "out")}),
+               "x": (op: "math.mul", inputs: {"a": Link("s", "x"), "b": Value(Float(0.25))}),
+               "y": (op: "math.mul", inputs: {"a": Link("s", "y"), "b": Value(Float(0.25))}),
+               "z": (op: "math.mul", inputs: {"a": Link("g", "y"), "b": Value(Float(-1.0))}),
+               "c": (op: "vector.combine", inputs: {"x": Link("x", "out"), "y": Link("y", "out"), "z": Link("z", "out"), "w": Value(Float(1.0))}),
+               "out": (op: "math.add", inputs: {"a": Link("c", "xyzw"), "b": Value(Float(0.0))}),"#,
+            [0.5, 0.25, 1.0],
+        ),
+    ]
+}
+
+/// Shader graphs see the instance's world matrix, the camera's view and the image's size.
+#[test]
+fn a_graph_reads_the_instance_s_and_the_camera_s_matrices() {
+    for (what, nodes, want) in context_cases() {
+        let scene = context_scene(&context_material(nodes));
+        for (name, backend) in tracers() {
+            let image = render(&scene, &settings(2, 1, 4), &backend).unwrap();
+            for px in image.pixels {
+                for c in 0..3 {
+                    near(px[c], want[c], 0.02, &format!("{name}: {what} {c}"));
+                }
+            }
+        }
+    }
+}
+
+/// The GPU tracer reads the matrices as the CPU does, sample for sample.
+#[test]
+fn gpu_and_cpu_agree_on_the_matrices() {
+    let Some(gpu) = gpu_tracer() else {
+        return;
+    };
+    for (what, nodes, _) in context_cases() {
+        let scene = context_scene(&context_material(nodes));
+        let s = settings(8, 4, 1);
+        let cpu = render(&scene, &s, &Backend::Cpu).unwrap();
+        assert_follows(&cpu, &gpu.render(&scene, &s).unwrap(), what);
+    }
+}
+
 /// A shader graph reading `texture` (`texture.sample` at uv0) as node `texel`, plus `nodes`, driving
 /// `drives` (RON map bodies).
 fn graph(material: &str, texture: &AssetRef, nodes: &str, drives: &str) -> Material {

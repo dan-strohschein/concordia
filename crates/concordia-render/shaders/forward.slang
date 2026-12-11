@@ -87,6 +87,9 @@ struct Frame {
     // clock.x = the simulated time last frame (a World Position Offset's motion, M21 21.13;
     // temporal.w without one), yzw = 0.
     float4 clock;
+    // What materials read of the camera (shader graphs' `cx.i`): its projection, the projection's
+    // inverse and the view's inverse (columns).
+    float4 proj[4]; float4 inv_proj[4]; float4 inv_view[4];
 };
 // Per light: position+range, direction, exposed radiance, spot (scale, offset).
 struct Light { float4 position_range; float4 direction; float4 radiance; float4 spot; };
@@ -194,6 +197,9 @@ uint mix_id(uint x) {
 // the dynamic bit (`motion.z`) and its random's bits (`motion.w`).
 uint2 instance_data(Instance* inst) { return inst.motion.zw; }
 
+// Instance `index` of the `instances` buffer (caster fragments carry the index, not the data).
+Instance* caster_instance(uint instances, uint index) { return ((Instance*)g_buffers.ptr[instances]) + index; }
+
 float4 xform(float4 m[4], float4 v) { return m[0] * v.x + m[1] * v.y + m[2] * v.z + m[3] * v.w; }
 
 // Where the camera rasterizes clip position `clip`: moved by the frame's sub-pixel jitter. Motion
@@ -228,11 +234,11 @@ static float3 g_wpo = float3(0.0);
 static float3 g_prev_wpo = float3(0.0);
 
 // The World Position Offset of the material at row `material` of buffer `materials` at vertex
-// `at` (after skinning and instancing) of an instance whose data words are `inst_data`
+// `at` (after skinning and instancing) of instance `inst`
 // (`instance_data`), at `time`: the graph's `shader_wpo`, clamped to the material's bound. Every
 // pass placing its vertices runs it.
-float3 wpo_offset(Frame* frame, uint materials, uint material, UvPoint at, uint2 inst_data, float time) {
-    ShaderCx<MaterialData> cx = shader_cx(frame, materials, material, at, inst_data);
+float3 wpo_offset(Frame* frame, uint materials, uint material, UvPoint at, Instance* inst, float time) {
+    ShaderCx<MaterialData> cx = shader_cx(frame, materials, material, at, inst);
     cx.i.time = time;
     return shader_wpo(cx);
 }
@@ -255,7 +261,7 @@ UvPoint vertex_point(Instance* inst, float3 p, float3 n, float4 uv, float4 color
 float3 streamed_wpo(Frame* frame, Instance* inst, uint materials, uint material, uint4 streams, uint v, float3 p) {
     float3 n = read3(streams.x, v);
     float4 uv = float4(((float2*)g_buffers.ptr[streams.y])[v], ((float2*)g_buffers.ptr[streams.z])[v]);
-    return wpo_offset(frame, materials, material, vertex_point(inst, p, n, uv, read_color(streams.w, v)), instance_data(inst), frame.temporal.w);
+    return wpo_offset(frame, materials, material, vertex_point(inst, p, n, uv, read_color(streams.w, v)), inst, frame.temporal.w);
 }
 #endif
 
@@ -311,11 +317,10 @@ VsOut vs(uint vid : SV_VertexID, uint iid : SV_InstanceID, uniform DrawPush push
     float4 color = read_color(push.colors, v);
 #ifdef SHAPE_WPO
     // Offset after skinning and instancing, last frame's at last frame's time (motion vectors).
-    uint2 inst_data = instance_data(inst);
-    g_wpo = wpo_offset(frame, push.materials, push.material, vertex_point(inst, p, n, uv, color), inst_data, frame.temporal.w);
+    g_wpo = wpo_offset(frame, push.materials, push.material, vertex_point(inst, p, n, uv, color), inst, frame.temporal.w);
     UvPoint before = vertex_point(inst, prev_p, n, uv, color);
     before.world = xform(inst.prev_model, float4(prev_p, 1.0)).xyz;
-    g_prev_wpo = wpo_offset(frame, push.materials, push.material, before, inst_data, frame.clock.x);
+    g_prev_wpo = wpo_offset(frame, push.materials, push.material, before, inst, frame.clock.x);
 #endif
     uint2 ids = uint2(NO_ID, mix_id(push.instance + iid) ^ mix_id(vid / 3 + 0x9e3779b9));
     return surface_vertex(frame, inst, push.instance + iid, p, prev_p, n, t, uv, uint2(push.uvs, push.uv1s), color, vid % 3, ids); // pulled per triangle corner
@@ -355,11 +360,11 @@ float4 shadow_vs(uint vid : SV_VertexID, uint iid : SV_InstanceID, uniform Shado
 
 // Cut-out and blended casters (M10 10.3, ADR-0221): `shadow_vs` with what their materials read:
 // both UV sets, and world and object positions (normals come from their derivatives: faceted).
-// With a shader graph (ADR-0386) the instance's data words too (`instance_data`).
+// With a shader graph (ADR-0386) the instance's index too (its data and matrices, `caster_instance`).
 struct ShadowMaterialOut {
     float4 position : SV_Position; float4 uv : UV; float3 world : WORLD; float3 object : OBJECT; float4 color : COLOR;
 #ifdef SHAPE_SHADER
-    nointerpolation uint2 inst_data : INST_DATA;
+    nointerpolation uint inst : INST;
 #endif
 };
 
@@ -396,7 +401,7 @@ ShadowMaterialOut shadow_material_vs(uint vid : SV_VertexID, uint iid : SV_Insta
     o.world = world.xyz;
     o.object = p;
 #ifdef SHAPE_SHADER
-    o.inst_data = instance_data(inst);
+    o.inst = push.instance + iid;
 #endif
     return o;
 }
@@ -409,11 +414,11 @@ bool cut_out(uint4* rows, UvPoint at) {
 #ifdef SHAPE_SHADER
 // `cut_out` with the material's graph run at the caster's point (ADR-0386), into a local: no
 // static is written before the discard.
-bool cut_out_driven(uint frame, uint materials, uint material, UvPoint at, uint2 inst_data) {
+bool cut_out_driven(uint frame, uint materials, uint material, UvPoint at, Instance* inst) {
     uint4* rows = ((uint4*)g_buffers.ptr[materials]) + material;
     if ((rows[0].z & FLAG_MASK) == 0) { return false; }
     float4 d[SHADER_DRIVE_SLOTS];
-    run_shader_at((Frame*)g_buffers.ptr[frame], materials, material, at, inst_data, d);
+    run_shader_at((Frame*)g_buffers.ptr[frame], materials, material, at, inst, d);
     return program_alpha_with(rows, at, d) < asfloat(rows[0].w);
 }
 #endif
@@ -422,7 +427,7 @@ bool cut_out_driven(uint frame, uint materials, uint material, UvPoint at, uint2
 [shader("fragment")]
 void shadow_cutout_fs(ShadowMaterialOut i, uniform ShadowMaterialPush push) {
 #ifdef SHAPE_SHADER
-    if (cut_out_driven(push.frame, push.materials, push.material, caster_point(i.uv, i.world, i.object, i.color), i.inst_data)) { discard; }
+    if (cut_out_driven(push.frame, push.materials, push.material, caster_point(i.uv, i.world, i.object, i.color), caster_instance(push.instances, i.inst))) { discard; }
 #else
     if (cut_out(((uint4*)g_buffers.ptr[push.materials]) + push.material, caster_point(i.uv, i.world, i.object, i.color))) { discard; }
 #endif
@@ -469,7 +474,7 @@ float3 optical_stops(float3 t) {
 float4 shadow_optical_fs(ShadowMaterialOut i, uniform ShadowMaterialPush push) : SV_Target0 {
 #ifdef SHAPE_SHADER
     UvPoint at = caster_point(i.uv, i.world, i.object, i.color);
-    run_shader_at((Frame*)g_buffers.ptr[push.frame], push.materials, push.material, at, i.inst_data, g_drives);
+    run_shader_at((Frame*)g_buffers.ptr[push.frame], push.materials, push.material, at, caster_instance(push.instances, i.inst), g_drives);
     float3 t = caster_transmittance(((uint4*)g_buffers.ptr[push.materials]) + push.material, at);
 #else
     float3 t = caster_transmittance(((uint4*)g_buffers.ptr[push.materials]) + push.material, caster_point(i.uv, i.world, i.object, i.color));
@@ -521,11 +526,15 @@ float3 vsm_tint(Frame* frame, float3 world, float3 n, uint mode) {
 // and UV streams, the normal stream a World Position Offset reads and the colour stream (M21 21.13).
 struct VsmPagePush { uint frame; uint instances; uint indices; uint positions; uint joints; uint weights; uint pairs; uint bases; uint units; uint draw; uint materials; uint material; uint uvs; uint uv1s; uint normals; uint colors; };
 
-// The instance a page caster's draw `iid` places, and its object-space vertex `vid`.
-Instance* page_instance(VsmPagePush push, uint iid) {
+// The index in `push.instances` of the instance a page caster's draw `iid` places.
+uint page_instance_index(VsmPagePush push, uint iid) {
     uint4 pair = ((uint4*)g_buffers.ptr[push.pairs])[g_buffers.ptr[push.bases][push.draw] + iid];
-    uint instance = ((uint4*)g_buffers.ptr[push.units])[pair.x * 2 + 1].z;
-    return ((Instance*)g_buffers.ptr[push.instances]) + instance;
+    return ((uint4*)g_buffers.ptr[push.units])[pair.x * 2 + 1].z;
+}
+
+// The instance a page caster's draw `iid` places.
+Instance* page_instance(VsmPagePush push, uint iid) {
+    return caster_instance(push.instances, page_instance_index(push, iid));
 }
 
 float3 page_object(Frame* frame, Instance* inst, VsmPagePush push, uint v) {
@@ -563,7 +572,7 @@ struct PageMaterialVertex {
     float3 object : OBJECT;
     float4 color : COLOR;
 #ifdef SHAPE_SHADER
-    nointerpolation uint2 inst_data : INST_DATA;
+    nointerpolation uint inst : INST;
 #endif
 };
 
@@ -586,7 +595,7 @@ PageMaterialVertex vsm_page_material_vs(uint vid : SV_VertexID, uint iid : SV_In
     o.position = vsm_page_position(frame.vsm.y, frame.vsm.x - 1, pair.y, pair.z, o.world);
 #endif
 #ifdef SHAPE_SHADER
-    o.inst_data = instance_data(inst);
+    o.inst = page_instance_index(push, iid);
 #endif
     return o;
 }
@@ -595,7 +604,7 @@ PageMaterialVertex vsm_page_material_vs(uint vid : SV_VertexID, uint iid : SV_In
 [shader("fragment")]
 void vsm_page_cutout_fs(PageMaterialVertex v, uniform VsmPagePush push) {
 #ifdef SHAPE_SHADER
-    if (cut_out_driven(push.frame, push.materials, push.material, caster_point(v.uv, v.world, v.object, v.color), v.inst_data)) { discard; }
+    if (cut_out_driven(push.frame, push.materials, push.material, caster_point(v.uv, v.world, v.object, v.color), caster_instance(push.instances, v.inst))) { discard; }
 #else
     if (cut_out(((uint4*)g_buffers.ptr[push.materials]) + push.material, caster_point(v.uv, v.world, v.object, v.color))) { discard; }
 #endif
@@ -610,7 +619,7 @@ void vsm_page_translucent_fs(PageMaterialVertex v, uniform VsmPagePush push) {
     if (frame.layer.y == 0) { return; }
 #ifdef SHAPE_SHADER
     UvPoint at = caster_point(v.uv, v.world, v.object, v.color);
-    run_shader_at(frame, push.materials, push.material, at, v.inst_data, g_drives);
+    run_shader_at(frame, push.materials, push.material, at, caster_instance(push.instances, v.inst), g_drives);
     float3 t = caster_transmittance(((uint4*)g_buffers.ptr[push.materials]) + push.material, at);
 #else
     float3 t = caster_transmittance(((uint4*)g_buffers.ptr[push.materials]) + push.material, caster_point(v.uv, v.world, v.object, v.color));
@@ -1384,14 +1393,18 @@ struct MaterialData : IShaderData {
 };
 
 // Runs the graph of the material whose rows start at row `material` of buffer `materials` at
-// point `at` of an instance whose data words are `inst_data`: every pass runs it so (ADR-0386).
-void run_shader_at(Frame* frame, uint materials, uint material, UvPoint at, uint2 inst_data, out float4 d[SHADER_DRIVE_SLOTS]) {
-    shader_run(shader_cx(frame, materials, material, at, inst_data), d);
+// point `at` of instance `inst`: every pass runs it so (ADR-0386).
+void run_shader_at(Frame* frame, uint materials, uint material, UvPoint at, Instance* inst, out float4 d[SHADER_DRIVE_SLOTS]) {
+    shader_run(shader_cx(frame, materials, material, at, inst), d);
 }
 
+// A float4x4 holding the columns `c` (a column per row: `mul(v, m)` is m · v).
+float4x4 columns4(float4 c[4]) { return float4x4(c[0], c[1], c[2], c[3]); }
+
 // The graph's context for the material at row `material` of buffer `materials` at point `at` of
-// an instance whose data words are `inst_data` (`instance_data`), at the frame's time.
-ShaderCx<MaterialData> shader_cx(Frame* frame, uint materials, uint material, UvPoint at, uint2 inst_data) {
+// instance `inst` (its block, random and matrices), seen by the frame's camera at its time.
+ShaderCx<MaterialData> shader_cx(Frame* frame, uint materials, uint material, UvPoint at, Instance* inst) {
+    uint2 inst_data = instance_data(inst);
     uint4* rows = ((uint4*)g_buffers.ptr[materials]) + material;
     ShaderCx<MaterialData> cx;
     cx.d.buffer = materials;
@@ -1410,6 +1423,13 @@ ShaderCx<MaterialData> shader_cx(Frame* frame, uint materials, uint material, Uv
     cx.i.time = frame.temporal.w;
     cx.i.random = asfloat(inst_data.y);
     cx.i.color = at.color;
+    cx.i.model = columns4(inst.model);
+    cx.i.model_normal = float3x3(inst.normal[0].xyz, inst.normal[1].xyz, inst.normal[2].xyz);
+    cx.i.view_matrix = columns4(frame.view);
+    cx.i.inv_view_matrix = columns4(frame.inv_view);
+    cx.i.projection = columns4(frame.proj);
+    cx.i.inv_projection = columns4(frame.inv_proj);
+    cx.i.viewport = frame.screen.xy;
     return cx;
 }
 
@@ -1417,7 +1437,7 @@ ShaderCx<MaterialData> shader_cx(Frame* frame, uint materials, uint material, Uv
 // the material's rows.
 void run_shader(Frame* frame, DrawPush push, out float4 d[SHADER_DRIVE_SLOTS]) {
     Instance* inst = ((Instance*)g_buffers.ptr[g_instances]) + g_instance;
-    run_shader_at(frame, push.materials, push.material, g_at, instance_data(inst), d);
+    run_shader_at(frame, push.materials, push.material, g_at, inst, d);
 }
 
 void begin_shader(Frame* frame, DrawPush push, uint4* rows) { run_shader(frame, push, g_drives); }

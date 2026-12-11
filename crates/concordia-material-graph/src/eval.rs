@@ -35,10 +35,36 @@ pub struct ShaderIn {
     pub instance: [[f32; 4]; INSTANCE_ROWS],
     /// The mesh's vertex colour, linear RGBA (white for a mesh without one; M21 21.13).
     pub color: [f32; 4],
+    /// Object to world, as columns (the drawn instance's world matrix).
+    pub model: [[f32; 4]; 4],
+    /// Object normals to world normals (the inverse transpose of `model`'s 3×3), as columns.
+    pub model_normal: [[f32; 3]; 3],
+    /// World to view (the camera's view matrix), as columns.
+    pub view_matrix: [[f32; 4]; 4],
+    /// View to world (the camera's world matrix without scale), as columns.
+    pub inv_view_matrix: [[f32; 4]; 4],
+    /// View to clip (the camera's projection, reverse-Z), as columns.
+    pub projection: [[f32; 4]; 4],
+    /// Clip to view, as columns.
+    pub inv_projection: [[f32; 4]; 4],
+    /// The viewport's size in pixels.
+    pub viewport: [f32; 2],
 }
 
+/// The 4×4 identity, as columns.
+pub const IDENTITY4: [[f32; 4]; 4] = [
+    [1.0, 0.0, 0.0, 0.0],
+    [0.0, 1.0, 0.0, 0.0],
+    [0.0, 0.0, 1.0, 0.0],
+    [0.0, 0.0, 0.0, 1.0],
+];
+
+/// The 3×3 identity, as columns.
+pub const IDENTITY3: [[f32; 3]; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+
 impl Default for ShaderIn {
-    /// A point at the origin of a mesh without vertex colours (white).
+    /// A point at the origin of a mesh without vertex colours (white), every matrix the identity
+    /// and a 1×1 viewport.
     fn default() -> Self {
         Self {
             uv0: [0.0; 2],
@@ -53,6 +79,13 @@ impl Default for ShaderIn {
             random: 0.0,
             instance: [[0.0; 4]; INSTANCE_ROWS],
             color: [1.0; 4],
+            model: IDENTITY4,
+            model_normal: IDENTITY3,
+            view_matrix: IDENTITY4,
+            inv_view_matrix: IDENTITY4,
+            projection: IDENTITY4,
+            inv_projection: IDENTITY4,
+            viewport: [1.0; 2],
         }
     }
 }

@@ -33,16 +33,32 @@ pub enum View {
     },
 }
 
-/// The scene `world` shows from `view`, its assets loaded from `assets`.
+/// The scene `world` shows from `view`, its assets loaded from `assets` (shader graphs see a
+/// 1×1 image; [`scene_from_world_at`] names the size).
 pub fn scene_from_world(
     world: &World,
     assets: &mut dyn AssetSource,
     view: &View,
 ) -> Result<Scene, PathTraceError> {
+    scene_from_world_at(world, assets, view, None)
+}
+
+/// [`scene_from_world`] for an image of `viewport` pixels (its aspect and size reach shader
+/// graphs, as the renderer's do).
+pub fn scene_from_world_at(
+    world: &World,
+    assets: &mut dyn AssetSource,
+    view: &View,
+    viewport: Option<[u32; 2]>,
+) -> Result<Scene, PathTraceError> {
     let transforms = world_transforms(world);
     let activity = Activity::of(world);
+    let mut builder = SceneBuilder::new();
+    if let Some([w, h]) = viewport {
+        builder.viewport(w, h);
+    }
     let mut reader = Reader {
-        builder: SceneBuilder::new(),
+        builder,
         meshes: BTreeMap::new(),
         materials: BTreeMap::new(),
         textures: BTreeSet::new(),

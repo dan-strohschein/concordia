@@ -262,7 +262,9 @@ impl<'a> Shading<'a> {
 /// as it does normal and occlusion maps.
 fn shader_in(scene: &Scene, at: &UvPoint, instance: u32, view: Vec3) -> ShaderIn {
     let unit = |v: Vec3| v.normalize_or_zero().to_array();
-    ShaderIn {
+    let placed = scene.accel.instances()[instance as usize].world;
+    let normals = scene.instances[instance as usize].normals;
+    let input = ShaderIn {
         uv0: at.uv0.to_array(),
         uv1: at.uv1.to_array(),
         world: at.world.to_array(),
@@ -275,7 +277,9 @@ fn shader_in(scene: &Scene, at: &UvPoint, instance: u32, view: Vec3) -> ShaderIn
         random: scene.instances[instance as usize].random,
         instance: scene.instances[instance as usize].instance,
         color: at.color.to_array(),
-    }
+        ..ShaderIn::default()
+    };
+    scene.view.fill(input, placed, normals)
 }
 
 fn surface(scene: &Scene, ray: &Ray, hit: &InstanceHit) -> Surface {

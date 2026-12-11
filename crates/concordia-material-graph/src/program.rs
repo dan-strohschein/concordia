@@ -82,7 +82,15 @@ pub struct Drive {
 }
 
 /// Shader inputs that change between frames on a still surface, as op templates read them.
-pub(crate) const PER_FRAME_INPUTS: [&str; 3] = ["cx.i.time", "cx.i.camera", "cx.i.view"];
+/// (`cx.i.view` covers `view_matrix` and `viewport`.)
+pub(crate) const PER_FRAME_INPUTS: [&str; 6] = [
+    "cx.i.time",
+    "cx.i.camera",
+    "cx.i.view",
+    "cx.i.inv_view_matrix",
+    "cx.i.projection",
+    "cx.i.inv_projection",
+];
 
 /// A compiled shader graph; for a Slang material (M21 21.14a), the graph is its CPU stand-in and
 /// the GPU runs the material's own Slang ([`ShaderProgram::slang`]).
