@@ -58,6 +58,8 @@ pub struct RenderModule {
     pose_sources: concordia_anim::PoseSources,
     /// What the rig overlay, control picks and control drags ask for rigs (M12 12.13a).
     rig_views: Option<Arc<dyn concordia_anim::RigViewSource>>,
+    /// What lays out 3D text (M21 21.19; none: text is not drawn).
+    text_layout: Option<Arc<dyn concordia_render_types::sprite::TextLayout>>,
 }
 
 impl std::fmt::Debug for RenderModule {
@@ -83,6 +85,18 @@ impl RenderModule {
             vfx_telemetry: None,
             pose_sources: Default::default(),
             rig_views: None,
+            text_layout: None,
+        }
+    }
+
+    /// Lays out 3D text (`TextRender`) with `layout` (the UI's `WorldText`; M21 21.19).
+    pub fn with_text_layout(
+        self,
+        layout: Arc<dyn concordia_render_types::sprite::TextLayout>,
+    ) -> Self {
+        Self {
+            text_layout: Some(layout),
+            ..self
         }
     }
 
@@ -193,6 +207,8 @@ pub(crate) struct RenderState {
     pose_sources: Arc<concordia_anim::PoseSources>,
     /// What rig overlays, control picks and control drags ask for rigs.
     pub(crate) rig_views: Option<Arc<dyn concordia_anim::RigViewSource>>,
+    /// What lays out 3D text.
+    text_layout: Option<Arc<dyn concordia_render_types::sprite::TextLayout>>,
     thread: Option<RenderThread>,
     /// Whether a host attached the editor's native viewport.
     surface: bool,
@@ -319,6 +335,7 @@ impl EngineModule for RenderModule {
             vfx_telemetry: self.vfx_telemetry.clone(),
             pose_sources: Arc::new(self.pose_sources.clone()),
             rig_views: self.rig_views.clone(),
+            text_layout: self.text_layout.clone(),
             thread: None,
             surface: false,
             shipped: BTreeSet::new(),
@@ -707,6 +724,7 @@ pub(crate) fn render_thread(engine: &mut Engine) -> Result<&RenderThread, ApiErr
         let last = state.last.clone();
         let telemetry = state.vfx_telemetry.clone();
         let draw_replay = state.draw_replay;
+        let text_layout = state.text_layout.clone();
         state.thread = Some(
             RenderThread::spawn(
                 move || {
@@ -714,6 +732,9 @@ pub(crate) fn render_thread(engine: &mut Engine) -> Result<&RenderThread, ApiErr
                     renderer.set_draw_replay(draw_replay);
                     if let Some(t) = telemetry {
                         renderer.set_vfx_telemetry(t);
+                    }
+                    if let Some(layout) = text_layout {
+                        renderer.set_text_layout(layout);
                     }
                     Ok(renderer)
                 },

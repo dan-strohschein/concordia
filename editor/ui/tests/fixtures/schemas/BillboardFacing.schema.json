@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "How a billboard or 3D text turns toward the camera.",
+  "oneOf": [
+    {
+      "const": "Camera",
+      "description": "Parallel to the view plane, turning with the camera (Godot's `BILLBOARD_ENABLED`)."
+    },
+    {
+      "const": "AxisY",
+      "description": "Turns about world Y only, upright (cylindrical; Godot's `BILLBOARD_FIXED_Y`)."
+    },
+    {
+      "const": "Fixed",
+      "description": "Fixed in the world: the entity's own rotation, facing its +Z."
+    }
+  ],
+  "title": "BillboardFacing",
+  "x-concordia-type": "BillboardFacing"
+}

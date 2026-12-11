@@ -16,6 +16,7 @@ mod settings;
 mod shapes;
 mod skins;
 mod skipped;
+mod sprites;
 mod support;
 mod table;
 mod tree_links;

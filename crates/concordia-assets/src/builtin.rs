@@ -51,11 +51,20 @@ impl Builtin {
         }
     }
 
-    /// `cube` (1 m), `plane` (1 m, +Y up) or `sphere` (radius 0.5).
+    /// `cube` (1 m), `plane` (1 m, +Y up), `quad` (1 m on XY facing +Z, v down; billboards) or
+    /// `sphere` (radius 0.5).
     pub fn mesh(name: &str) -> Option<MeshData> {
         match name {
             "cube" => Some(shapes::cube([1.0; 3])),
             "plane" => Some(shapes::plane([1.0, 1.0])),
+            "quad" => crate::Primitive::Plane {
+                size: [1.0, 1.0],
+                subdivide: [0, 0],
+                center_offset: [0.0; 3],
+                facing: crate::PlaneFacing::Z,
+            }
+            .build()
+            .ok(),
             "sphere" => Some(shapes::sphere(0.5, 32, 16)),
             _ => None,
         }

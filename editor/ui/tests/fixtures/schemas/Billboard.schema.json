@@ -1,0 +1,221 @@
+{
+  "$defs": {
+    "AlphaMode": {
+      "description": "How alpha is used: the blend mode.",
+      "oneOf": [
+        {
+          "const": "Opaque",
+          "description": "Fully opaque."
+        },
+        {
+          "additionalProperties": false,
+          "description": "Alpha-tested at a cutoff.",
+          "properties": {
+            "Mask": {
+              "additionalProperties": false,
+              "properties": {
+                "cutoff": {
+                  "description": "Cutoff (glTF default 0.5).",
+                  "maximum": 1.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "cutoff"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Mask"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "Blend",
+          "description": "Alpha-blended (sorted back to front)."
+        },
+        {
+          "const": "Additive",
+          "description": "Added to what is behind, scaled by alpha; casts no shadow."
+        },
+        {
+          "const": "Premultiplied",
+          "description": "Premultiplied-alpha over: the colour is added as it is, alpha dims what is behind."
+        },
+        {
+          "const": "Modulate",
+          "description": "Multiplies what is behind by `lerp(1, unlit colour, alpha)`; casts no shadow."
+        }
+      ],
+      "title": "AlphaMode",
+      "x-concordia-type": "AlphaMode"
+    },
+    "BillboardFacing": {
+      "description": "How a billboard or 3D text turns toward the camera.",
+      "oneOf": [
+        {
+          "const": "Camera",
+          "description": "Parallel to the view plane, turning with the camera (Godot's `BILLBOARD_ENABLED`)."
+        },
+        {
+          "const": "AxisY",
+          "description": "Turns about world Y only, upright (cylindrical; Godot's `BILLBOARD_FIXED_Y`)."
+        },
+        {
+          "const": "Fixed",
+          "description": "Fixed in the world: the entity's own rotation, facing its +Z."
+        }
+      ],
+      "title": "BillboardFacing",
+      "x-concordia-type": "BillboardFacing"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "alpha_mode": "Blend",
+    "cast_shadows": false,
+    "depth_test": true,
+    "double_sided": true,
+    "facing": "Camera",
+    "fixed_size": false,
+    "material": null,
+    "offset": [
+      0.0,
+      0.0
+    ],
+    "pivot": [
+      0.5,
+      0.5
+    ],
+    "region": null,
+    "shaded": false,
+    "size": [
+      1.0,
+      1.0
+    ],
+    "texture": null,
+    "tint": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ]
+  },
+  "description": "A quad facing the camera, drawn with a texture (an unlit sprite) or a material.",
+  "properties": {
+    "alpha_mode": {
+      "$ref": "#/$defs/AlphaMode",
+      "description": "The sprite material's blending."
+    },
+    "cast_shadows": {
+      "description": "Rendered into shadow maps (facing the camera there too).",
+      "type": "boolean"
+    },
+    "depth_test": {
+      "description": "Hidden behind nearer surfaces (off: drawn over them; Godot's `no_depth_test`).",
+      "type": "boolean"
+    },
+    "double_sided": {
+      "description": "The sprite material draws both faces.",
+      "type": "boolean"
+    },
+    "facing": {
+      "$ref": "#/$defs/BillboardFacing",
+      "description": "How it turns toward the camera."
+    },
+    "fixed_size": {
+      "description": "Keeps its size on screen: `size` is how big it looks from one unit away (Godot's\n`fixed_size`; an orthographic camera already keeps it).",
+      "type": "boolean"
+    },
+    "material": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "description": "Asset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+          "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+          "type": "string"
+        }
+      ],
+      "description": "The material drawn (none: a sprite material from `texture`, `alpha_mode`, `shaded` and\n`double_sided`; given, the material keeps its own blending, lighting and culling)."
+    },
+    "offset": {
+      "description": "Moves the quad in its own plane, in world units (x right, y up).",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 2,
+      "minItems": 2,
+      "type": "array"
+    },
+    "pivot": {
+      "description": "The point of the quad on the entity's origin: (0, 0) bottom left, (1, 1) top right.",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 2,
+      "minItems": 2,
+      "type": "array"
+    },
+    "region": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        }
+      ],
+      "description": "The part of the texture shown: u, v, width, height in UV units (none: all of it)."
+    },
+    "shaded": {
+      "description": "The sprite material is lit (else unlit).",
+      "type": "boolean"
+    },
+    "size": {
+      "description": "Width and height in world units (scaled by the entity's scale).",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 2,
+      "minItems": 2,
+      "type": "array"
+    },
+    "texture": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "description": "Asset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+          "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+          "type": "string"
+        }
+      ],
+      "description": "The image drawn (its slabs' base colour texture when a material is given)."
+    },
+    "tint": {
+      "description": "Linear colour multiplied into the base colour.",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 4,
+      "minItems": 4,
+      "type": "array",
+      "x-concordia-widget": "color"
+    }
+  },
+  "title": "Billboard",
+  "type": "object",
+  "x-concordia-category": "Rendering",
+  "x-concordia-type": "Billboard"
+}

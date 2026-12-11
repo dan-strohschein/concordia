@@ -155,6 +155,8 @@ pub struct RenderWorld {
     pub effects: Vec<concordia_sparx::engine::EffectInstance>,
     /// Simulated seconds (the world's `SimClock`; 0 without one): material shader graphs' time.
     pub time: f32,
+    /// Billboards and 3D text, before facing a camera (M21 21.19), in entity-id order.
+    pub sprites: Vec<concordia_render_types::sprite::SpriteItem>,
 }
 
 impl RenderWorld {
@@ -202,6 +204,7 @@ impl RenderWorld {
             }
             out.cameras.extend(item.camera);
             out.effects.extend(item.effect);
+            out.sprites.extend(item.sprites);
         }
         let (draws, pieces) = crate::pieces::join(parts);
         if !draws.is_empty() {
@@ -253,6 +256,8 @@ pub struct EntityItems {
     pub pieces: Option<crate::PieceItems>,
     /// Its particle effect instance, in play (M11 11.5).
     pub effect: Option<concordia_sparx::engine::EffectInstance>,
+    /// Its billboard and 3D text (M21 21.19).
+    pub sprites: Vec<concordia_render_types::sprite::SpriteItem>,
     /// Its `Parent`, if any.
     pub parent: Option<EntityId>,
 }
@@ -566,6 +571,7 @@ impl EntityItems {
                 })
             }),
             effect: concordia_sparx::engine::EffectInstance::extract(world, entity, matrix),
+            sprites: concordia_render_types::sprite::SpriteItem::of(world, entity, matrix),
             parent: world.get::<Parent>(entity).map(|p| p.0),
         }
     }

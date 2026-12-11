@@ -86,6 +86,7 @@ impl RenderWorld {
             pieces: self.pieces.clone(),
             effects: self.effects.clone(),
             time: self.time,
+            sprites: self.sprites.clone(),
         };
         out.build_skins();
         out

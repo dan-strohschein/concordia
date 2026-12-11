@@ -373,30 +373,11 @@ impl Drawer<'_> {
             let Some(font) = block.fonts.get(g.font as usize) else {
                 continue;
             };
-            let Some(slot) = self
-                .atlas
-                .glyph(font, g.id, g.size * size_scale, x - x.floor())
+            let Some((slot, rect, uv)) = self.atlas.quad(font, g.id, g.size * size_scale, [x, y])
             else {
                 continue;
             };
             let texture = self.page(slot.page);
-            let (pw, ph) = self
-                .atlas
-                .pages()
-                .get(slot.page as usize)
-                .map_or((1.0, 1.0), |p| (p.width as f32, p.height as f32));
-            let rect = [
-                x.floor() + slot.left as f32,
-                y.round() - slot.top as f32,
-                slot.w as f32,
-                slot.h as f32,
-            ];
-            let uv = [
-                slot.x as f32 / pw,
-                slot.y as f32 / ph,
-                (slot.x + slot.w) as f32 / pw,
-                (slot.y + slot.h) as f32 / ph,
-            ];
             let color = block
                 .colors
                 .get(g.run as usize)

@@ -2,6 +2,7 @@
 
 pub mod anim;
 pub mod audio;
+pub mod billboard;
 pub mod coords;
 pub mod data;
 pub mod document;
@@ -27,6 +28,7 @@ pub use anim::{
     IxSkinBind, IxTrackInterpolation,
 };
 pub use audio::IxAudioBus;
+pub use billboard::{IxBillboard, IxFacing, IxSpriteDraw, IxText3d, IxTextAlign};
 pub use coords::{Axis, Handedness, IxCoordSys, IxTrs};
 pub use data::{IxDataDoc, IxDataValue};
 pub use document::{IxAsset, IxAssetKind, IxDocument, IxMeshRef, IxSource};

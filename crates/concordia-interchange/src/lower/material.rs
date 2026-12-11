@@ -369,7 +369,7 @@ fn split(
     slot.map_or_else(Default::default, |(t, uv)| (Some(t), uv))
 }
 
-fn alpha(id: &str, mode: IxAlphaMode, ctx: &mut Ctx<'_>) -> AlphaMode {
+pub(crate) fn alpha(id: &str, mode: IxAlphaMode, ctx: &mut Ctx<'_>) -> AlphaMode {
     match mode {
         IxAlphaMode::Opaque => AlphaMode::Opaque,
         IxAlphaMode::Blend => AlphaMode::Blend,

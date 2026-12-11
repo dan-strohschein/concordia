@@ -16,8 +16,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Backend, FireflyCap, GpuTracer, LightPaths, LoadedAssets, PathTraceError, Settings, View,
-    asset_refs, render, scene_from_world_at,
+    asset_refs, render, scene_from_world_with,
 };
+use concordia_render_types::sprite::TextLayout;
 
 /// Creates the GPU device on first use (None: CPU only).
 pub use concordia_rhi::DeviceFactory;
@@ -25,6 +26,8 @@ pub use concordia_rhi::DeviceFactory;
 /// Provides `capture.reference`.
 pub struct PathTraceModule {
     device: Option<DeviceFactory>,
+    /// Lays out 3D text (M21 21.19; none: text is left out).
+    text: Option<Arc<dyn TextLayout>>,
 }
 
 impl std::fmt::Debug for PathTraceModule {
@@ -36,7 +39,15 @@ impl std::fmt::Debug for PathTraceModule {
 impl PathTraceModule {
     /// A module tracing on devices from `device` (None: always the CPU).
     pub fn new(device: Option<DeviceFactory>) -> Self {
-        Self { device }
+        Self { device, text: None }
+    }
+
+    /// Lays out 3D text with `text` (the UI's `WorldText`), as the renderer does.
+    pub fn with_text_layout(self, text: Arc<dyn TextLayout>) -> Self {
+        Self {
+            text: Some(text),
+            ..self
+        }
     }
 }
 
@@ -53,6 +64,7 @@ impl EngineModule for PathTraceModule {
         Some(Box::new(State {
             factory: self.device.clone(),
             tracer: None,
+            text: self.text.clone(),
         }))
     }
 }
@@ -240,6 +252,7 @@ pub fn trace(engine: &mut Engine, p: &CaptureReferenceParams) -> Result<Traced, 
         Some(db) => LoadedAssets::load(&refs, db),
         None => LoadedAssets::load(&refs, &mut BuiltinsOnly),
     };
+    let text = engine.state_mut::<State>().and_then(|s| s.text.clone());
     let world = engine.world(sel)?;
     let view = match (&p.camera, &p.view) {
         (Some(c), _) => View::Camera(Some(c.resolve(world)?)),
@@ -250,7 +263,8 @@ pub fn trace(engine: &mut Engine, p: &CaptureReferenceParams) -> Result<Traced, 
         },
         (None, None) => View::Camera(None),
     };
-    let scene = scene_from_world_at(world, &mut assets, &view, Some([p.width, p.height]))
+    let viewport = Some([p.width, p.height]);
+    let scene = scene_from_world_with(world, &mut assets, &view, viewport, text.as_deref())
         .map_err(api_error)?;
     let (backend, used) = backend(engine, p.backend)?;
     let settings = Settings {
@@ -323,6 +337,7 @@ fn backend(
 pub(crate) struct State {
     factory: Option<DeviceFactory>,
     tracer: Option<Option<Arc<GpuTracer>>>,
+    text: Option<Arc<dyn TextLayout>>,
 }
 
 impl State {

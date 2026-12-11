@@ -379,6 +379,14 @@ fn component(b: &Basis, c: &mut IxComponent) {
                 *m = b.conjugate(m);
             }
         }
+        IxComponent::Billboard(s) => {
+            s.size = s.size.map(|l| b.length(l));
+            s.draw.offset = s.draw.offset.map(|l| b.length(l));
+        }
+        IxComponent::Text3d(t) => {
+            t.size = b.length(t.size);
+            t.draw.offset = t.draw.offset.map(|l| b.length(l));
+        }
         IxComponent::MeshRenderer { .. }
         | IxComponent::RigidBody(_)
         | IxComponent::Animator(_)

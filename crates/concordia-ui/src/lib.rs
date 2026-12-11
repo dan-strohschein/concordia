@@ -31,6 +31,7 @@ mod text;
 mod textbox;
 mod theme;
 mod widgets;
+mod world_text;
 
 pub use anchor::{PRESETS, Preset, anchored_rect};
 pub use assets::{AssetCache, DbAssets, ImageData, MemoryAssets, UiAssets};
@@ -93,6 +94,7 @@ pub use widgets::{
     AxisStretch, FillMode, ImageMode, MAX_TEXT_BYTES, MAX_TILES, Orientation, Overflow, RadialFill,
     TextAlign, TextRun, UiImage, UiNinePatch, UiProgress, UiSeparator, UiText, VAlign, Wrap,
 };
+pub use world_text::WorldText;
 
 /// The importers every project registers for UI (`font`: ttf, otf; `theme`: .theme.ron).
 pub fn importers() -> Vec<std::sync::Arc<dyn concordia_assets::Importer>> {

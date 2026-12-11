@@ -7,6 +7,8 @@ use concordia_assets::{AssetRef, AssetSource, MeshRenderer};
 use concordia_core::id::EntityId;
 use concordia_core::math::{Mat4, Vec3};
 use concordia_material::MaterialProgram;
+use concordia_render_types::generated::GeneratedSource;
+use concordia_render_types::sprite::{SpriteItem, SpriteView, Sprites, TextLayout};
 use concordia_render_types::{
     Camera, DirectionalLight, Environment, Fog, PointLight, Projection, SpotLight, pick_camera,
 };
@@ -51,6 +53,18 @@ pub fn scene_from_world_at(
     view: &View,
     viewport: Option<[u32; 2]>,
 ) -> Result<Scene, PathTraceError> {
+    scene_from_world_with(world, assets, view, viewport, None)
+}
+
+/// [`scene_from_world_at`] with 3D text laid out by `text` (the UI's; without one, text is left
+/// out, as the renderer leaves it out). Billboards and text face the chosen view (M21 21.19).
+pub fn scene_from_world_with(
+    world: &World,
+    assets: &mut dyn AssetSource,
+    view: &View,
+    viewport: Option<[u32; 2]>,
+    text: Option<&dyn TextLayout>,
+) -> Result<Scene, PathTraceError> {
     let transforms = world_transforms(world);
     let activity = Activity::of(world);
     let mut builder = SceneBuilder::new();
@@ -66,6 +80,7 @@ pub fn scene_from_world_at(
         sky: None,
     };
     let mut fog: Option<Fog> = None;
+    let mut sprites = Vec::new();
     for id in world.entity_ids_sorted() {
         if !activity.is_drawn(id) {
             continue;
@@ -82,6 +97,7 @@ pub fn scene_from_world_at(
             continue;
         };
         reader.entity(world, assets, id, placed)?;
+        sprites.extend(SpriteItem::of(world, id, placed));
     }
     if let Some(sky) = reader.sky.take() {
         let texture = assets
@@ -96,7 +112,8 @@ pub fn scene_from_world_at(
     if let Some(fog) = &fog {
         reader.builder.fog(fog)?;
     }
-    reader.camera(view)?;
+    let facing = reader.camera(view)?;
+    reader.sprites(assets, &sprites, &facing, text)?;
     let time = world
         .resource::<concordia_terra::SimClock>()
         .map_or(0.0, |c| c.time as f32);
@@ -211,8 +228,38 @@ impl Reader {
         self.builder.texture(t.clone(), &data).map_err(|e| what(&e))
     }
 
-    /// Sets the builder's camera from `view` (the renderer's rule for which camera).
-    fn camera(&mut self, view: &View) -> Result<(), PathTraceError> {
+    /// `items` as instances facing `view`, their generated assets in front of `assets`; invalid
+    /// ones (and text without a layout) are left out, as the renderer leaves them out.
+    fn sprites(
+        &mut self,
+        assets: &mut dyn AssetSource,
+        items: &[SpriteItem],
+        view: &SpriteView,
+        text: Option<&dyn TextLayout>,
+    ) -> Result<(), PathTraceError> {
+        let mut placed = Sprites::default();
+        for item in items {
+            // Left out as the renderer leaves it out (it logs why).
+            let _ = placed.add(item, view, text);
+        }
+        let mut source = GeneratedSource {
+            generated: &placed.generated,
+            inner: assets,
+        };
+        for d in &placed.draws {
+            let mesh = self.mesh(&mut source, d.entity, &d.mesh)?;
+            let material = self.material(&mut source, d.entity, &d.material)?;
+            let random =
+                concordia_material_graph::noise::object_random(d.entity.as_uuid().as_u128());
+            self.builder
+                .instance_with_params(mesh, d.world, material, random, None);
+        }
+        Ok(())
+    }
+
+    /// Sets the builder's camera from `view` (the renderer's rule for which camera); returns the
+    /// view sprites face.
+    fn camera(&mut self, view: &View) -> Result<SpriteView, PathTraceError> {
         let requested = match view {
             View::Camera(id) => *id,
             View::Look { .. } => None,
@@ -220,8 +267,8 @@ impl Reader {
         let keys = self.cameras.iter().map(|(id, _, c)| (*id, c.priority));
         let chosen =
             pick_camera(keys, requested).and_then(|id| self.cameras.iter().find(|c| c.0 == id));
-        match (view, chosen) {
-            (View::Camera(_), Some((_, world, camera))) => self.builder.camera(*world, camera),
+        let (world, camera) = match (view, chosen) {
+            (View::Camera(_), Some((_, world, camera))) => (*world, camera.clone()),
             (View::Camera(_), None) => return Err(PathTraceError::NoCamera),
             (
                 View::Look {
@@ -233,10 +280,14 @@ impl Reader {
             ) => {
                 let mut camera = scene.map(|c| c.2.clone()).unwrap_or_default();
                 camera.projection = *projection;
-                self.builder.camera(look(*eye, *target)?, &camera);
+                (look(*eye, *target)?, camera)
             }
-        }
-        Ok(())
+        };
+        self.builder.camera(world, &camera);
+        Ok(SpriteView {
+            camera: world,
+            perspective: matches!(camera.projection, Projection::Perspective { .. }),
+        })
     }
 }
 
@@ -272,6 +323,17 @@ pub fn asset_refs(world: &World) -> Vec<(AssetKind, AssetRef)> {
         }
         if let Some(env) = world.get::<Environment>(id) {
             refs.insert((AssetKind::Texture, env.map.clone()));
+        }
+        for item in SpriteItem::of(world, id, Mat4::IDENTITY) {
+            refs.extend(item.sourced_refs().into_iter().filter_map(|(kind, r)| {
+                let kind = match kind {
+                    concordia_assets::AssetKind::Mesh => AssetKind::Mesh,
+                    concordia_assets::AssetKind::Material => AssetKind::Material,
+                    concordia_assets::AssetKind::Texture => AssetKind::Texture,
+                    _ => return None,
+                };
+                Some((kind, r))
+            }));
         }
     }
     refs.into_iter().collect()

@@ -5,6 +5,7 @@
 mod anim;
 mod anim_props;
 mod assets;
+mod billboard;
 mod ctx;
 mod document;
 mod entity;

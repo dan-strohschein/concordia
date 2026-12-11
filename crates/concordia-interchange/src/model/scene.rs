@@ -4,6 +4,7 @@ use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
 use super::anim::{IxAnimatorRef, IxSkinBind};
+use super::billboard::{IxBillboard, IxText3d};
 use super::coords::IxTrs;
 use super::document::IxMeshRef;
 use super::effects::IxParticles;
@@ -185,6 +186,10 @@ pub enum IxComponent {
     /// Values of the node's material's per-instance parameters (Godot's
     /// `instance_shader_parameters`; since 1.14).
     MaterialParams(concordia_assets::MaterialParams),
+    /// A camera-facing textured quad (since 1.23).
+    Billboard(IxBillboard),
+    /// World-space text (since 1.23).
+    Text3d(IxText3d),
     /// A component no variant expresses, kept for the report and provenance.
     Unknown {
         /// The source type name, e.g. "GPUParticles3D".
@@ -221,6 +226,8 @@ impl IxComponent {
             Self::Particles(_) => "Particles",
             Self::Environment(_) => "Environment",
             Self::MaterialParams(_) => "MaterialParams",
+            Self::Billboard(_) => "Billboard",
+            Self::Text3d(_) => "Text3d",
             Self::Unknown { .. } => "Unknown",
         }
     }

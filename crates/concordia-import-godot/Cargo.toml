@@ -26,6 +26,7 @@ concordia-scene.workspace = true
 concordia-sparx.workspace = true
 glam.workspace = true
 ignore = "0.4.34"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
@@ -43,7 +44,6 @@ concordia-physics.workspace = true
 concordia-render-types.workspace = true
 concordia-terra.workspace = true
 concordia-ui.workspace = true
-image = { version = "0.25.10", default-features = false, features = ["png"] }
 insta.workspace = true
 proptest.workspace = true
 tempfile.workspace = true

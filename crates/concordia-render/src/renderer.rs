@@ -244,6 +244,8 @@ pub struct Renderer {
     hint_warned: std::collections::BTreeSet<EntityId>,
     /// Shadow losses logged once (the CSM fallback's and the local-light limit's; M10 S2).
     shadow_notices: crate::vsm::ShadowNotices,
+    /// Billboards and 3D text: the text layout and the generated assets' last use (M21 21.19).
+    sprites: crate::sprites::SpriteFrames,
 }
 
 /// A presented frame the GPU may still be working on.
@@ -619,6 +621,7 @@ impl Renderer {
             invalid_params: std::collections::BTreeSet::new(),
             hint_warned: std::collections::BTreeSet::new(),
             shadow_notices: Default::default(),
+            sprites: Default::default(),
         })
     }
 
@@ -920,7 +923,18 @@ impl Renderer {
         let mut frame = FrameResources::default();
         // Representation LOD is this camera's choice for this frame only (ADR-0076, E2).
         self.report_invalid_representations(world);
-        let world = &world.represented(crate::camera::eye(&view.world));
+        let represented = world.represented(crate::camera::eye(&view.world));
+        // Billboards and 3D text face this frame's camera (M21 21.19).
+        let (placed, generated) = self.sprites.place(represented, view);
+        let world = &placed;
+        for stale in self.sprites.stale() {
+            self.forget(&stale);
+        }
+        let mut generated_source = concordia_render_types::generated::GeneratedSource {
+            generated: &generated,
+            inner: assets,
+        };
+        let assets: &mut dyn AssetSource = &mut generated_source;
         let target = |output| FrameTarget {
             size: (width, height),
             output,
@@ -1230,6 +1244,12 @@ impl Renderer {
         self.perf_mode
             && granularity.times_passes()
             && (self.draw_replay || !granularity.times_draws())
+    }
+
+    /// Shapes 3D text (`TextRender`) with `layout` (the UI's, `concordia_ui::WorldText`); without
+    /// one, text is not drawn (M21 21.19).
+    pub fn set_text_layout(&mut self, layout: Arc<dyn concordia_render_types::sprite::TextLayout>) {
+        self.sprites.layout = Some(layout);
     }
 
     /// Replays the particle draws in perf mode even on devices that time them in place, to check

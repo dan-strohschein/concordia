@@ -44,7 +44,7 @@ Serves agents porting game logic with structure, not translations (ADR-0123, M5 
 - Unreal Engine 5 public docs only (never its source): the Blueprint API reference (KismetMathLibrary, Actor, SceneComponent, PrimitiveComponent events), "Timelines" and "Coordinate System and Spaces". From own knowledge, recorded in plan M5 5.12: a two-key cubic timeline with flat tangents is s²(3 − 2s), and the MakeRotator pitch and roll signs.
 
 ## Status
-M5 5.7 (crate, methods, maps, scaffolds, oracle and trace conversion); 5.12 (Blueprints, the K2 map, graph skeletons, playtest-verified units, Unreal traces).
+M21 21.19: `Sprite3D`, `SpriteBase3D` and `Label3D` entries (construction and common properties) onto `Billboard` and `TextRender`. M5 5.7 (crate, methods, maps, scaffolds, oracle and trace conversion); 5.12 (Blueprints, the K2 map, graph skeletons, playtest-verified units, Unreal traces).
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

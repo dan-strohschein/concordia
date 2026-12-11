@@ -9,6 +9,7 @@ mod node3d;
 mod physics;
 mod shape;
 mod skin;
+mod sprite;
 
 pub(crate) use light::GODOT_ENERGY;
 pub(crate) use mesh::{SURFACES, cast_shadows, material, material_ref, node_instance_uniforms};
@@ -34,6 +35,8 @@ pub(crate) fn standard() -> Vec<Arc<dyn NodeMapper>> {
         Arc::new(physics::Body),
         Arc::new(physics::Area),
         Arc::new(shape::CollisionShape),
+        Arc::new(sprite::Sprite),
+        Arc::new(sprite::Label),
     ];
     own.into_iter()
         .chain(crate::map::anim::mappers())

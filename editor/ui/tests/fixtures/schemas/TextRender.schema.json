@@ -1,0 +1,193 @@
+{
+  "$defs": {
+    "AlphaMode": {
+      "description": "How alpha is used: the blend mode.",
+      "oneOf": [
+        {
+          "const": "Opaque",
+          "description": "Fully opaque."
+        },
+        {
+          "additionalProperties": false,
+          "description": "Alpha-tested at a cutoff.",
+          "properties": {
+            "Mask": {
+              "additionalProperties": false,
+              "properties": {
+                "cutoff": {
+                  "description": "Cutoff (glTF default 0.5).",
+                  "maximum": 1.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "cutoff"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Mask"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "Blend",
+          "description": "Alpha-blended (sorted back to front)."
+        },
+        {
+          "const": "Additive",
+          "description": "Added to what is behind, scaled by alpha; casts no shadow."
+        },
+        {
+          "const": "Premultiplied",
+          "description": "Premultiplied-alpha over: the colour is added as it is, alpha dims what is behind."
+        },
+        {
+          "const": "Modulate",
+          "description": "Multiplies what is behind by `lerp(1, unlit colour, alpha)`; casts no shadow."
+        }
+      ],
+      "title": "AlphaMode",
+      "x-concordia-type": "AlphaMode"
+    },
+    "BillboardFacing": {
+      "description": "How a billboard or 3D text turns toward the camera.",
+      "oneOf": [
+        {
+          "const": "Camera",
+          "description": "Parallel to the view plane, turning with the camera (Godot's `BILLBOARD_ENABLED`)."
+        },
+        {
+          "const": "AxisY",
+          "description": "Turns about world Y only, upright (cylindrical; Godot's `BILLBOARD_FIXED_Y`)."
+        },
+        {
+          "const": "Fixed",
+          "description": "Fixed in the world: the entity's own rotation, facing its +Z."
+        }
+      ],
+      "title": "BillboardFacing",
+      "x-concordia-type": "BillboardFacing"
+    },
+    "HorizontalAlign": {
+      "description": "Where 3D text sits across its entity's origin.",
+      "oneOf": [
+        {
+          "const": "Left",
+          "description": "Lines start at the origin."
+        },
+        {
+          "const": "Center",
+          "description": "Lines are centred on the origin."
+        },
+        {
+          "const": "Right",
+          "description": "Lines end at the origin."
+        }
+      ],
+      "title": "HorizontalAlign",
+      "x-concordia-type": "HorizontalAlign"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "align": "Center",
+    "alpha_mode": "Blend",
+    "cast_shadows": false,
+    "color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "depth_test": true,
+    "double_sided": true,
+    "facing": "Camera",
+    "fixed_size": false,
+    "offset": [
+      0.0,
+      0.0
+    ],
+    "resolution": 32.0,
+    "shaded": false,
+    "size": 0.1599999964237213,
+    "text": ""
+  },
+  "description": "World-space text shaped and rasterized by the UI (its fonts and glyph atlas).",
+  "properties": {
+    "align": {
+      "$ref": "#/$defs/HorizontalAlign",
+      "description": "Where the lines sit across the origin (the block is centred vertically)."
+    },
+    "alpha_mode": {
+      "$ref": "#/$defs/AlphaMode",
+      "description": "Blending (`Mask` cuts glyph edges at its cutoff)."
+    },
+    "cast_shadows": {
+      "description": "Rendered into shadow maps.",
+      "type": "boolean"
+    },
+    "color": {
+      "description": "Linear colour.",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 4,
+      "minItems": 4,
+      "type": "array",
+      "x-concordia-widget": "color"
+    },
+    "depth_test": {
+      "description": "Hidden behind nearer surfaces (off: drawn over them).",
+      "type": "boolean"
+    },
+    "double_sided": {
+      "description": "Both faces drawn.",
+      "type": "boolean"
+    },
+    "facing": {
+      "$ref": "#/$defs/BillboardFacing",
+      "description": "How it turns toward the camera."
+    },
+    "fixed_size": {
+      "description": "Keeps its size on screen (as [`Billboard::fixed_size`]).",
+      "type": "boolean"
+    },
+    "offset": {
+      "description": "Moves the text in its own plane, in world units (x right, y up).",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 2,
+      "minItems": 2,
+      "type": "array"
+    },
+    "resolution": {
+      "description": "Glyphs are rasterized at this many pixels per em (Godot's `font_size`).",
+      "maximum": 256.0,
+      "minimum": 1.0,
+      "type": "number"
+    },
+    "shaded": {
+      "description": "Lit (else unlit).",
+      "type": "boolean"
+    },
+    "size": {
+      "description": "The em height in world units (Godot's `font_size` × `pixel_size`).",
+      "maximum": 10000.0,
+      "minimum": 0.0001,
+      "type": "number"
+    },
+    "text": {
+      "description": "The text (lines split at `\\n`).",
+      "type": "string"
+    }
+  },
+  "title": "TextRender",
+  "type": "object",
+  "x-concordia-category": "Rendering",
+  "x-concordia-type": "TextRender"
+}

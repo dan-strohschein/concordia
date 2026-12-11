@@ -17,6 +17,7 @@ pub const LEVEL: &str = r#"[gd_scene format=3]
 [ext_resource type="Material" path="res://materials/wood.tres" id="2_wood"]
 [ext_resource type="PackedScene" path="res://models/body.glb" id="3_body"]
 [ext_resource type="AudioStream" path="res://sounds/hum.wav" id="4_hum"]
+[ext_resource type="Texture2D" path="res://art/icon.png" id="5_icon"]
 
 [sub_resource type="BoxShape3D" id="Box"]
 size = Vector3(2, 4, 6)
@@ -190,10 +191,17 @@ text = "[b]Level[/b] one"
 
 [node name="Mark" type="Marker3D" parent="."]
 gizmo_extents = 0.5
+
+[node name="Icon" type="Sprite3D" parent="."]
+texture = ExtResource("5_icon")
+billboard = 1
+
+[node name="Tag" type="Label3D" parent="."]
+text = "Level one"
 "#;
 
 /// The node in `LEVEL` that shows each table type (for `Parent` targets, the shape node).
-const FIXTURES: [(&str, &str); 42] = [
+const FIXTURES: [(&str, &str); 44] = [
     ("Node", "Holder"),
     ("Node3D", "Pivot"),
     ("MeshInstance3D", "Pivot/Crate/mesh"),
@@ -236,13 +244,25 @@ const FIXTURES: [(&str, &str); 42] = [
     ("CenterContainer", "Hud/Middle"),
     ("RichTextLabel", "Hud/Prose"),
     ("Marker3D", "Mark"),
+    ("Sprite3D", "Icon"),
+    ("Label3D", "Tag"),
 ];
+
+/// A 16 × 16 picture for the sprite.
+fn icon_png() -> Vec<u8> {
+    let mut out = Vec::new();
+    image::RgbaImage::from_pixel(16, 16, image::Rgba([255, 255, 255, 255]))
+        .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+        .unwrap();
+    out
+}
 
 pub fn level_project() -> Project {
     let p = Project::new();
     p.cube_glb("models/crate.glb");
     p.skinned_glb("models/body.glb");
     p.bytes("sounds/hum.wav", b"RIFF fixture");
+    p.bytes("art/icon.png", &icon_png());
     p.write("scenes/level.tscn", LEVEL);
     p
 }
