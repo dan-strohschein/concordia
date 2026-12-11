@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose World systems (M5 5.6): navigation, UI, audio, particles, the environment and data resources, mapped onto...
-@depends [concordia-import-godot, concordia-import-godot/map, concordia-import-godot/map/mappers, concordia-import-godot/text, concordia-interchange, concordia-interchange/model]
+@depends [concordia-anim, concordia-import-godot, concordia-import-godot/map, concordia-import-godot/map/mappers, concordia-import-godot/text, concordia-interchange, concordia-interchange/model, concordia-sparx/interface]
 @aid_version 0.2
 
 ---
@@ -14,6 +14,41 @@
 @value ReportCategory::Audio
 @source_file crates/concordia-import-godot/src/map/world/audio.rs
 @source_line 20
+
+---
+
+@const UNMAPPED_TAGS
+@purpose Godot's tags with no engine text style: their text stays, their effect is dropped
+@type [str; 24]
+@source_file crates/concordia-import-godot/src/map/world/bbcode.rs
+@source_line 13
+
+---
+
+@const OBJECT_TAGS
+@purpose Tags Godot draws as an image or object (no text to keep)
+@type [str; 1]
+@value ["img"]
+@source_file crates/concordia-import-godot/src/map/world/bbcode.rs
+@source_line 41
+
+---
+
+@const SAMPLES_PER_SEGMENT
+@purpose Samples taken inside each segment, besides its ends
+@type usize
+@value 8
+@source_file crates/concordia-import-godot/src/map/world/curve.rs
+@source_line 11
+
+---
+
+@const POINT_WORDS
+@purpose Numbers per point in a `Curve`'s `_data`: position, left and right tangents, left and right tangent modes
+@type usize
+@value 5
+@source_file crates/concordia-import-godot/src/map/world/curve.rs
+@source_line 15
 
 ---
 
@@ -79,7 +114,7 @@
 @type ReportCategory
 @value ReportCategory::Effects
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 18
+@source_line 22
 
 ---
 
@@ -88,15 +123,24 @@
 @type [f64; 6]
 @value [-4.0, -4.0, -4.0, 8.0, 8.0, 8.0]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 21
+@source_line 25
 
 ---
 
 @const PROCESS_KEYS
-@purpose Process parameters the emitter reads, shared by both node types (CPU names its scale range `scale_amount_*`)
-@type [str; 18]
+@purpose Process parameters the emitter reads, shared by both node types (CPU names its scale range `scale_amount_*` and its...
+@type [str; 33]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 25
+@source_line 29
+
+---
+
+@const SHAPE_RING
+@purpose Godot's `EMISSION_SHAPE_RING` (both node types)
+@type i64
+@value 6
+@source_file crates/concordia-import-godot/src/map/world/particles.rs
+@source_line 86
 
 ---
 
@@ -201,10 +245,18 @@
 ---
 
 @const FLAT_KEYS
-@purpose `StyleBoxFlat` properties `stylebox` reads
-@type [str; 11]
+@purpose `StyleBoxFlat` properties `stylebox` reads (`corner_detail` is the arc's segment count; the engine draws exact arcs)
+@type [str; 13]
 @source_file crates/concordia-import-godot/src/map/world/style.rs
-@source_line 19
+@source_line 22
+
+---
+
+@const TEXTURE_KEYS
+@purpose `StyleBoxTexture` properties `stylebox` reads
+@type [str; 10]
+@source_file crates/concordia-import-godot/src/map/world/style.rs
+@source_line 39
 
 ---
 
@@ -212,7 +264,7 @@
 @type ReportCategory
 @value ReportCategory::Ui
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 19
+@source_line 20
 
 ---
 
@@ -221,7 +273,7 @@
 @type [str; 3]
 @value ["panel", "normal", "background"]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 202
+@source_line 227
 
 ---
 
@@ -230,7 +282,7 @@
 @type [str; 4]
 @value ["margin_left", "margin_top", "margin_right", "margin_bottom"]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 457
+@source_line 644
 
 ---
 
@@ -285,6 +337,32 @@
 @trait_impl ProjectMapper
 @source_file crates/concordia-import-godot/src/map/world/audio.rs
 @source_line 119
+
+---
+
+@type Rich
+@kind struct
+@purpose The parsed text
+@fields
+  runs: [IxUiTextRun] — Styled runs, adjacent equal styles merged
+  centered: bool — Some text is inside `[center]`
+  partly_centered: bool — Some visible text is outside `[center]` while other text is inside
+  unmapped: set[str] — Godot tags whose effect is dropped, and colours that don't parse
+@implements [Debug, Default, PartialEq]
+@source_file crates/concordia-import-godot/src/map/world/bbcode.rs
+@source_line 45
+
+---
+
+@type Open
+@kind struct
+@purpose One open tag
+@fields
+  name: str
+  value: str?
+@implements [Debug, Clone]
+@source_file crates/concordia-import-godot/src/map/world/bbcode.rs
+@source_line 58
 
 ---
 
@@ -487,7 +565,7 @@
   | Material(Res) — On its process material (`GPUParticles3D`)
 @methods get, sub, float, vec3, at
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 47
+@source_line 89
 
 ---
 
@@ -495,7 +573,7 @@
 @sig (self, key: str) -> GodotVariant?
 @calls [concordia-import-godot/map.NodeView.get, Res.get]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 55
+@source_line 97
 
 ---
 
@@ -503,7 +581,7 @@
 @sig (self, key: str) -> Res?
 @calls [Res.of_node, Res.sub]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 62
+@source_line 104
 
 ---
 
@@ -511,7 +589,7 @@
 @sig (self, key: str, default: f64) -> f64
 @calls [Params.get]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 69
+@source_line 111
 
 ---
 
@@ -519,7 +597,7 @@
 @sig (self, key: str, default: [f64; 3]) -> [f64; 3]
 @calls [Params.get]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 73
+@source_line 115
 
 ---
 
@@ -527,7 +605,7 @@
 @purpose Report-entry prefix for a parameter
 @sig (self, key: str) -> str
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 81
+@source_line 123
 
 ---
 
@@ -537,7 +615,7 @@
 @methods name, map
 @implements [NodeMapper]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 90
+@source_line 132
 
 ---
 
@@ -545,16 +623,16 @@
 @sig (self) -> str
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 93
+@source_line 135
 
 ---
 
 @fn Particles.map
 @sig (self, node: NodeView, out: MappedNode) -> None
-@calls [concordia-import-godot/map.MapContext.is_a, Res.of_node, concordia-import-godot/map.MappedNode.reject, emitter]
+@calls [concordia-import-godot/map.MapContext.is_a, Res.of_node, concordia-import-godot/map.MappedNode.reject, unmapped_reason, emitter]
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 97
+@source_line 139
 
 ---
 
@@ -716,9 +794,10 @@
 @purpose What a style box gives a look, and what of it doesn't map
 @fields
   style: IxUiStyle — The look
+  nine_patch: (IxUiNinePatch, IxAsset)? — A `StyleBoxTexture`'s picture, with the image asset it needs
   unmapped: [(str, str)] — Properties (or the whole box, `""`) with no engine equivalent, with why
 @source_file crates/concordia-import-godot/src/map/world/style.rs
-@source_line 34
+@source_line 53
 
 ---
 
@@ -770,7 +849,7 @@
 @methods name, map
 @implements [NodeMapper]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 30
+@source_line 49
 
 ---
 
@@ -778,16 +857,16 @@
 @sig (self) -> str
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 33
+@source_line 52
 
 ---
 
 @fn Control.map
 @sig (self, node: NodeView, out: MappedNode) -> None
-@calls [concordia-import-godot/map.MapContext.is_a, in_flow, anchored, concordia-import-godot/map/mappers.boolean, pointer, concordia-import-godot/map/mappers.int, overrides, ui::theme]
+@calls [concordia-import-godot/map.MapContext.is_a, overrides, in_flow, scaled, anchored, concordia-import-godot/map/mappers.boolean, pointer, concordia-import-godot/map/mappers.int, ui::theme]
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 37
+@source_line 56
 
 ---
 
@@ -797,7 +876,7 @@
 @methods name, map
 @implements [NodeMapper]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 224
+@source_line 256
 
 ---
 
@@ -805,16 +884,43 @@
 @sig (self) -> str
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 227
+@source_line 259
 
 ---
 
 @fn Label.map
 @sig (self, node: NodeView, out: MappedNode) -> None
-@calls [text, element]
+@calls [text, label_settings, show]
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 231
+@source_line 263
+
+---
+
+@type RichTextLabel
+@kind struct
+@purpose Maps `RichTextLabel`: its BBCode as styled runs (plain text when `bbcode_enabled` is off)
+@methods name, map
+@implements [NodeMapper]
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 271
+
+---
+
+@fn RichTextLabel.name
+@sig (self) -> str
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 274
+
+---
+
+@fn RichTextLabel.map
+@sig (self, node: NodeView, out: MappedNode) -> None
+@calls [text, concordia-import-godot/map/mappers.int, concordia-import-godot/map/mappers.boolean, rich, show]
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 278
 
 ---
 
@@ -824,7 +930,7 @@
 @methods name, map
 @implements [NodeMapper]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 240
+@source_line 431
 
 ---
 
@@ -832,16 +938,16 @@
 @sig (self) -> str
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 243
+@source_line 434
 
 ---
 
 @fn Button.map
 @sig (self, node: NodeView, out: MappedNode) -> None
-@calls [text, element]
+@calls [text, show]
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 247
+@source_line 438
 
 ---
 
@@ -851,7 +957,7 @@
 @methods name, map
 @implements [NodeMapper]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 287
+@source_line 477
 
 ---
 
@@ -859,16 +965,16 @@
 @sig (self) -> str
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 290
+@source_line 480
 
 ---
 
 @fn TextureRect.map
 @sig (self, node: NodeView, out: MappedNode) -> None
-@calls [concordia-import-godot/map.NodeView.resource, concordia-import-godot/map.file_id, concordia-import-godot/map.file_asset, concordia-import-godot/map.MappedNode.reject, concordia-import-godot/map/mappers.int, element]
+@calls [concordia-import-godot/map.NodeView.resource, concordia-import-godot/map.file_id, concordia-import-godot/map.file_asset, concordia-import-godot/map.MappedNode.reject, concordia-import-godot/map/mappers.int, expand_mode, show]
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 294
+@source_line 484
 
 ---
 
@@ -878,7 +984,7 @@
 @methods name, map
 @implements [NodeMapper]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 328
+@source_line 517
 
 ---
 
@@ -886,7 +992,7 @@
 @sig (self) -> str
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 331
+@source_line 520
 
 ---
 
@@ -895,7 +1001,7 @@
 @calls [concordia-import-godot/map.NodeView.get, element, linear]
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 335
+@source_line 524
 
 ---
 
@@ -905,7 +1011,7 @@
 @methods name, map
 @implements [NodeMapper]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 348
+@source_line 537
 
 ---
 
@@ -913,16 +1019,16 @@
 @sig (self) -> str
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 351
+@source_line 540
 
 ---
 
 @fn ProgressBar.map
 @sig (self, node: NodeView, out: MappedNode) -> None
-@calls [concordia-import-godot/map/mappers.float, concordia-import-godot/map/mappers.boolean, concordia-import-godot/map.MappedNode.note, element]
+@calls [concordia-import-godot/map/mappers.float, concordia-import-godot/map/mappers.boolean, concordia-import-godot/map.MappedNode.note, show]
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 355
+@source_line 544
 
 ---
 
@@ -932,7 +1038,7 @@
 @methods name, map
 @implements [NodeMapper]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 382
+@source_line 569
 
 ---
 
@@ -940,7 +1046,7 @@
 @sig (self) -> str
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 385
+@source_line 572
 
 ---
 
@@ -949,7 +1055,7 @@
 @calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MapContext.is_a, concordia-import-godot/map/mappers.int, concordia-import-godot/map.MappedNode.note, concordia-import-godot/map.MappedNode.reject, element]
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 389
+@source_line 576
 
 ---
 
@@ -977,6 +1083,123 @@
 @calls [concordia-interchange.ReportEntry.new, concordia-import-godot/text.GodotVariant.as_str, concordia-import-godot/map.number]
 @source_file crates/concordia-import-godot/src/map/world/audio.rs
 @source_line 142
+
+---
+
+@fn parse
+@purpose Parses BBCode `text` into runs
+@sig (text: str) -> Rich
+@calls [next_tag, push_text, close, split_tag]
+@source_file crates/concordia-import-godot/src/map/world/bbcode.rs
+@source_line 64
+
+---
+
+@fn next_tag
+@purpose The text before the next well-formed `[tag]`, the tag's inside, and what follows it
+@sig (s: str) -> (str, str?, str)
+@source_file crates/concordia-import-godot/src/map/world/bbcode.rs
+@source_line 106
+
+---
+
+@fn split_tag
+@purpose A tag's name and `=value` (quotes removed)
+@sig (tag: str) -> (str, str?)
+@source_file crates/concordia-import-godot/src/map/world/bbcode.rs
+@source_line 120
+
+---
+
+@fn close
+@purpose Closes the innermost open tag named `name` (and any opened inside it)
+@sig (stack: [Open], name: str) -> None
+@source_file crates/concordia-import-godot/src/map/world/bbcode.rs
+@source_line 129
+
+---
+
+@fn push_text
+@purpose Appends `text` with the style the open tags give it
+@sig (rich: Rich, stack: [Open], text: str, inside: bool, outside: bool) -> None
+@calls [bbcode::style, same_style]
+@source_file crates/concordia-import-godot/src/map/world/bbcode.rs
+@source_line 137
+
+---
+
+@fn bbcode::style
+@purpose Applies one open tag to a run
+@sig (run: IxUiTextRun, o: Open, unmapped: set[str]) -> None
+@source_file crates/concordia-import-godot/src/map/world/bbcode.rs
+@source_line 160
+
+---
+
+@fn same_style
+@sig (a: IxUiTextRun, b: IxUiTextRun) -> bool
+@source_file crates/concordia-import-godot/src/map/world/bbcode.rs
+@source_line 186
+
+---
+
+@fn color
+@purpose A BBCode colour (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, the hash optional, or a basic Godot colour name) as linear...
+@sig (v: str) -> [f64; 4]?
+@calls [named, hex]
+@source_file crates/concordia-import-godot/src/map/world/bbcode.rs
+@source_line 196
+
+---
+
+@fn hex
+@sig (h: str) -> [f64; 4]?
+@source_file crates/concordia-import-godot/src/map/world/bbcode.rs
+@source_line 203
+
+---
+
+@fn named
+@purpose Godot's basic colour names (sRGB)
+@sig (name: str) -> [f64; 4]?
+@source_file crates/concordia-import-godot/src/map/world/bbcode.rs
+@source_line 226
+
+---
+
+@fn sampled
+@purpose The `Curve` a texture or curve resource holds (a `CurveTexture`'s `curve`), sampled
+@sig (r: Res) -> [[f64; 2]] ! str
+@calls [sample, curve, Res.sub]
+@source_file crates/concordia-import-godot/src/map/world/curve.rs
+@source_line 18
+
+---
+
+@fn curve
+@purpose The curve a `Curve` resource's `_data` describes
+@sig (r: Res) -> Curve ! str
+@calls [Res.get, concordia-anim.Curve.new]
+@source_file crates/concordia-import-godot/src/map/world/curve.rs
+@source_line 30
+
+---
+
+@fn key
+@purpose One point: `Vector2(x, y), left tangent, right tangent, left mode, right mode`
+@sig (point: [GodotVariant]) -> CurveKey ! str
+@calls [concordia-import-godot/map.number]
+@source_file crates/concordia-import-godot/src/map/world/curve.rs
+@source_line 48
+
+---
+
+@fn sample
+@purpose The curve at each key and [`SAMPLES_PER_SEGMENT`] points inside each segment
+@sig (c: Curve) -> [[f64; 2]] ! str
+@calls [concordia-anim.Curve.keys, concordia-anim.Curve.sample]
+@source_file crates/concordia-import-godot/src/map/world/curve.rs
+@source_line 65
 
 ---
 
@@ -1045,7 +1268,7 @@
 @purpose The node mappers 5.6 registers
 @sig () -> [Arc[dyn NodeMapper]]
 @source_file crates/concordia-import-godot/src/map/world/mod.rs
-@source_line 21
+@source_line 23
 
 ---
 
@@ -1053,7 +1276,7 @@
 @purpose The project mappers 5.6 registers
 @sig () -> [Arc[dyn ProjectMapper]]
 @source_file crates/concordia-import-godot/src/map/world/mod.rs
-@source_line 40
+@source_line 43
 
 ---
 
@@ -1075,11 +1298,80 @@
 
 ---
 
+@fn unmapped_reason
+@purpose Why a process parameter no Sparx built-in expresses is dropped
+@sig (key: str) -> str
+@source_file crates/concordia-import-godot/src/map/world/particles.rs
+@source_line 66
+
+---
+
 @fn emitter
 @sig (node: NodeView, p: Params, gpu: bool, out: MappedNode) -> IxParticles
-@calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.note, concordia-import-godot/map/mappers.float, draw_pass, concordia-import-godot/map/mappers.int, Params.float, concordia-import-godot/map/mappers.boolean, particles::bounds, emission, Params.vec3, range, range_or, linear, Params.get, ramp]
+@calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.note, concordia-import-godot/map/mappers.float, draw_pass, concordia-import-godot/map/mappers.material, concordia-import-godot/map/mappers.int, Params.float, concordia-import-godot/map/mappers.boolean, particles::bounds, emission, Params.vec3, range, range_or, scale_curve, linear, Params.get, with_alpha, ramp, alpha_curve, concordia-import-godot/map/mappers.cast_shadows, turbulence]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 134
+@source_line 171
+
+---
+
+@fn turbulence
+@purpose Godot's turbulence as a noise flow (its influence and the noise's octaves are not modelled)
+@sig (p: Params, out: MappedNode) -> IxTurbulence?
+@calls [Params.get, Params.at, concordia-import-godot/map.MappedNode.note, Params.float, Params.vec3]
+@source_file crates/concordia-import-godot/src/map/world/particles.rs
+@source_line 239
+
+---
+
+@fn curve_param
+@purpose A curve parameter sampled to `(age, value)` keys (empty when unset), or reported Dropped
+@sig (p: Params, key: str, out: MappedNode) -> [[f64; 2]]
+@calls [Params.get, Params.sub, Params.at, concordia-import-godot/map.MappedNode.note, Res.sub, sampled]
+@source_file crates/concordia-import-godot/src/map/world/particles.rs
+@source_line 260
+
+---
+
+@fn scale_curve
+@purpose The scale multiplier over each particle's life
+@sig (p: Params, gpu: bool, out: MappedNode) -> [[f64; 2]]
+@calls [curve_param]
+@source_file crates/concordia-import-godot/src/map/world/particles.rs
+@source_line 289
+
+---
+
+@fn alpha_curve
+@purpose The alpha multiplier over each particle's life (GPU particles only)
+@sig (p: Params, out: MappedNode) -> [[f64; 2]]
+@calls [curve_param]
+@source_file crates/concordia-import-godot/src/map/world/particles.rs
+@source_line 299
+
+---
+
+@fn with_alpha
+@purpose The colour ramp with its alpha multiplied by `alpha`, keyed at both's ages
+@sig (ramp: [IxGradientStop], alpha: [[f64; 2]]) -> [IxGradientStop]
+@calls [piecewise, eval]
+@source_file crates/concordia-import-godot/src/map/world/particles.rs
+@source_line 304
+
+---
+
+@fn piecewise
+@purpose A piecewise-linear curve through `keys` sorted by age (none when there are no keys)
+@sig (keys: [(f64, [f64; 4])], width: u8) -> SparxCurve?
+@source_file crates/concordia-import-godot/src/map/world/particles.rs
+@source_line 334
+
+---
+
+@fn eval
+@sig (c: SparxCurve, t: f64) -> [f64; 4]
+@calls [concordia-sparx/interface.Curve.eval]
+@source_file crates/concordia-import-godot/src/map/world/particles.rs
+@source_line 345
 
 ---
 
@@ -1087,7 +1379,7 @@
 @sig (p: Params, prefix: str) -> [f64; 2]
 @calls [range_or]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 181
+@source_line 349
 
 ---
 
@@ -1095,7 +1387,7 @@
 @sig (p: Params, prefix: str, default: f64) -> [f64; 2]
 @calls [Params.float]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 185
+@source_line 353
 
 ---
 
@@ -1104,16 +1396,33 @@
 @sig (node: NodeView) -> [f64; 6]
 @calls [concordia-import-godot/map.NodeView.get]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 192
+@source_line 360
 
 ---
 
 @fn emission
-@purpose Where particles start
+@purpose Where particles start, scaled by `emission_shape_scale`
+@sig (p: Params, out: MappedNode) -> IxEmission
+@calls [Params.vec3, unscaled, Params.at, concordia-import-godot/map.MappedNode.note, scale_shape]
+@source_file crates/concordia-import-godot/src/map/world/particles.rs
+@source_line 373
+
+---
+
+@fn scale_shape
+@purpose A point, sphere or ring grown evenly by `s`
+@sig (shape: IxEmission, s: f64) -> IxEmission
+@source_file crates/concordia-import-godot/src/map/world/particles.rs
+@source_line 408
+
+---
+
+@fn unscaled
+@purpose The emission shape as the parameters give it
 @sig (p: Params, out: MappedNode) -> IxEmission
 @calls [Params.vec3, Params.get, Params.at, concordia-import-godot/map.MappedNode.note, Params.float]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 205
+@source_line 432
 
 ---
 
@@ -1122,7 +1431,7 @@
 @sig (p: Params, out: MappedNode) -> [IxGradientStop]
 @calls [Params.get, Params.sub, gradient, Params.at, concordia-import-godot/map.MappedNode.note]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 251
+@source_line 490
 
 ---
 
@@ -1130,7 +1439,7 @@
 @sig (g: Res) -> [IxGradientStop]
 @calls [Res.get, linear]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 277
+@source_line 516
 
 ---
 
@@ -1139,7 +1448,7 @@
 @sig (node: NodeView, gpu: bool, out: MappedNode) -> ([f64; 2], IxId?)
 @calls [Res.of_node, Res.get, concordia-import-godot/map.MappedNode.note, Res.sub, Res.id]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 298
+@source_line 537
 
 ---
 
@@ -1156,7 +1465,7 @@
 @sig (env: Res, r: EnvPost, out: MappedNode) -> None
 @calls [Res.boolean, Res.int, concordia-import-godot/map.MappedNode.note, Res.float]
 @source_file crates/concordia-import-godot/src/map/world/post.rs
-@source_line 75
+@source_line 78
 
 ---
 
@@ -1164,7 +1473,7 @@
 @sig (env: Res, r: EnvPost, out: MappedNode) -> None
 @calls [Res.int, concordia-import-godot/map.MappedNode.note, Res.float, Res.get]
 @source_file crates/concordia-import-godot/src/map/world/post.rs
-@source_line 134
+@source_line 138
 
 ---
 
@@ -1172,7 +1481,7 @@
 @sig (env: Res, r: EnvPost, out: MappedNode) -> None
 @calls [Res.boolean, Res.float, concordia-import-godot/map.MappedNode.note, lut]
 @source_file crates/concordia-import-godot/src/map/world/post.rs
-@source_line 171
+@source_line 174
 
 ---
 
@@ -1180,7 +1489,7 @@
 @sig (env: Res, r: EnvPost, out: MappedNode) -> None
 @calls [Res.get, Res.external_path, concordia-import-godot.ResPath.as_str, concordia-import-godot/map.MappedNode.note, concordia-import-godot/map.file_asset, concordia-import-godot/map.file_id]
 @source_file crates/concordia-import-godot/src/map/world/post.rs
-@source_line 193
+@source_line 196
 
 ---
 
@@ -1188,7 +1497,7 @@
 @purpose How an `Environment` post property no mapping read is reported, if it is one
 @sig (key: str) -> (Severity, str)?
 @source_file crates/concordia-import-godot/src/map/world/post.rs
-@source_line 218
+@source_line 221
 
 ---
 
@@ -1197,7 +1506,7 @@
 @sig (attr: Res, post: IxPost, out: MappedNode) -> None
 @calls [exposure_common, physical_attributes, practical_attributes, Res.keep_unread]
 @source_file crates/concordia-import-godot/src/map/world/post.rs
-@source_line 252
+@source_line 255
 
 ---
 
@@ -1206,7 +1515,7 @@
 @sig (attr: Res, physical: bool, post: IxPost, out: MappedNode) -> None
 @calls [Res.float, Res.boolean, concordia-import-godot/map.MappedNode.note]
 @source_file crates/concordia-import-godot/src/map/world/post.rs
-@source_line 277
+@source_line 286
 
 ---
 
@@ -1214,7 +1523,7 @@
 @purpose EV100 of ISO `iso` on the unit camera (f/1, 1 s): Practical has no aperture or shutter
 @sig (iso: f64) -> f64
 @source_file crates/concordia-import-godot/src/map/world/post.rs
-@source_line 313
+@source_line 325
 
 ---
 
@@ -1222,7 +1531,7 @@
 @sig (attr: Res, post: IxPost, read: set[str], out: MappedNode) -> None
 @calls [Res.float, unit_camera_ev100, Res.boolean, concordia-import-godot/map.MappedNode.note]
 @source_file crates/concordia-import-godot/src/map/world/post.rs
-@source_line 317
+@source_line 329
 
 ---
 
@@ -1230,7 +1539,7 @@
 @sig (attr: Res, post: IxPost, read: set[str], out: MappedNode) -> None
 @calls [Res.float, concordia-import-godot/map.MappedNode.note]
 @source_file crates/concordia-import-godot/src/map/world/post.rs
-@source_line 378
+@source_line 390
 
 ---
 
@@ -1239,16 +1548,24 @@
 @sig (c: [f64; 4]) -> [f64; 4]
 @calls [concordia-import-godot/map.srgb_to_linear]
 @source_file crates/concordia-import-godot/src/map/world/style.rs
-@source_line 9
+@source_line 11
 
 ---
 
 @fn stylebox
-@purpose A `StyleBoxFlat` (or `StyleBoxEmpty`) as a look
+@purpose A `StyleBoxFlat`, `StyleBoxTexture` or `StyleBoxEmpty` as a look
 @sig (r: Res) -> StyleBox
-@calls [flat]
+@calls [flat, texture]
 @source_file crates/concordia-import-godot/src/map/world/style.rs
-@source_line 42
+@source_line 63
+
+---
+
+@fn overlay
+@purpose Sets every field `from` sets (a style box's look over an element's or a theme state's)
+@sig (into: IxUiStyle, from: IxUiStyle) -> None
+@source_file crates/concordia-import-godot/src/map/world/style.rs
+@source_line 111
 
 ---
 
@@ -1256,7 +1573,16 @@
 @sig (r: Res, unmapped: [(str, str)]) -> IxUiStyle
 @calls [Res.boolean, linear, Res.color, Res.float]
 @source_file crates/concordia-import-godot/src/map/world/style.rs
-@source_line 74
+@source_line 121
+
+---
+
+@fn texture
+@purpose A `StyleBoxTexture` as a nine-part picture of its image file
+@sig (r: Res) -> (IxUiNinePatch, IxAsset) ! str
+@calls [Res.get, Res.external_path, Res.float, Res.int, concordia-import-godot/map.file_id, Res.boolean, linear, Res.color, concordia-import-godot/map.file_asset]
+@source_file crates/concordia-import-godot/src/map/world/style.rs
+@source_line 148
 
 ---
 
@@ -1271,7 +1597,7 @@
 @fn item_into
 @purpose One `<Class>/<kind>/<item>` entry into its class; `Err` says why it doesn't map
 @sig (res: Res, key: str, kind: str, item: str, value: GodotVariant, class: IxUiThemeClass, report: dyn fn(str, Severity, str) -> None) -> None ! str
-@calls [font_color_state, style, linear, concordia-import-godot/map.number, box_state, stylebox, Res.follow]
+@calls [font_color_state, theme::style, linear, concordia-import-godot/map.number, box_state, stylebox, Res.follow, overlay]
 @source_file crates/concordia-import-godot/src/map/world/theme.rs
 @source_line 106
 
@@ -1280,21 +1606,21 @@
 @fn font_color_state
 @sig (item: str) -> State?
 @source_file crates/concordia-import-godot/src/map/world/theme.rs
-@source_line 146
+@source_line 149
 
 ---
 
 @fn box_state
 @sig (item: str) -> State?
 @source_file crates/concordia-import-godot/src/map/world/theme.rs
-@source_line 157
+@source_line 160
 
 ---
 
-@fn style
+@fn theme::style
 @sig (class: IxUiThemeClass, state: State) -> IxUiStyle
 @source_file crates/concordia-import-godot/src/map/world/theme.rs
-@source_line 168
+@source_line 171
 
 ---
 
@@ -1303,7 +1629,16 @@
 @sig (path: ResPath) -> str
 @calls [concordia-import-godot.ResPath.relative]
 @source_file crates/concordia-import-godot/src/map/world/theme.rs
-@source_line 179
+@source_line 182
+
+---
+
+@fn show
+@purpose Sets what the element shows; a texture box it already draws is reported (one widget a box)
+@sig (out: MappedNode, widget: IxUiWidget) -> None
+@calls [element, concordia-import-godot/map.MappedNode.note]
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 23
 
 ---
 
@@ -1311,7 +1646,7 @@
 @purpose The element the `control` mapper made, for the mappers that run after it
 @sig (out: MappedNode) -> IxUiElement?
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 22
+@source_line 41
 
 ---
 
@@ -1320,7 +1655,7 @@
 @sig (node: NodeView, out: MappedNode) -> IxUiPlacement
 @calls [concordia-import-godot/map/mappers.int, concordia-import-godot/map.MappedNode.note, vec2]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 66
+@source_line 86
 
 ---
 
@@ -1329,7 +1664,7 @@
 @sig (node: NodeView, out: MappedNode) -> IxUiPlacement
 @calls [concordia-import-godot/map/mappers.float, vec2, concordia-import-godot/map.MappedNode.note, grow]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 88
+@source_line 108
 
 ---
 
@@ -1337,7 +1672,7 @@
 @sig (node: NodeView, out: MappedNode, key: str) -> IxUiGrow
 @calls [concordia-import-godot/map/mappers.int]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 110
+@source_line 130
 
 ---
 
@@ -1345,7 +1680,7 @@
 @sig (node: NodeView, key: str) -> [f64; 2]
 @calls [concordia-import-godot/map.NodeView.get]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 118
+@source_line 138
 
 ---
 
@@ -1354,7 +1689,7 @@
 @sig (node: NodeView, out: MappedNode) -> IxUiPointer
 @calls [concordia-import-godot/map.MapContext.is_a, concordia-import-godot/map/mappers.int, concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.note]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 127
+@source_line 147
 
 ---
 
@@ -1363,24 +1698,60 @@
 @sig (node: NodeView, out: MappedNode) -> IxId?
 @calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.NodeView.resource, concordia-import-godot/map.file_id, concordia-import-godot/map.MappedNode.reject]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 154
+@source_line 174
 
 ---
 
 @fn overrides
-@purpose Inline `theme_override_*` values as the element's own look
-@sig (node: NodeView, out: MappedNode) -> IxUiStyle?
+@purpose Inline `theme_override_*` values as the element's own look, and the picture a texture box draws
+@sig (node: NodeView, out: MappedNode) -> (IxUiStyle?, IxUiNinePatch?)
 @calls [concordia-import-godot/map.MapContext.is_a, linear, concordia-import-godot/map.number, merge_box, concordia-import-godot/map.MappedNode.reject]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 170
+@source_line 191
 
 ---
 
 @fn merge_box
-@sig (node: NodeView, key: str, style: IxUiStyle, out: MappedNode) -> None
-@calls [Res.of_node, concordia-import-godot/map.MappedNode.reject, stylebox, concordia-import-godot/map.MappedNode.note]
+@sig (node: NodeView, key: str, style: IxUiStyle, nine_patch: IxUiNinePatch?, out: MappedNode) -> None
+@calls [Res.of_node, concordia-import-godot/map.MappedNode.reject, stylebox, concordia-import-godot/map.MappedNode.note, overlay]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 204
+@source_line 229
+
+---
+
+@fn rich
+@purpose Parses the label's BBCode into runs, reporting what doesn't map
+@sig (text: IxUiText, out: MappedNode) -> None
+@calls [parse, concordia-import-godot/map.MappedNode.note]
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 290
+
+---
+
+@fn label_settings
+@purpose A `LabelSettings` resource's font size and colour as the element's text style; its outline, shadow and font are reported
+@sig (node: NodeView, out: MappedNode) -> None
+@calls [concordia-import-godot/map.NodeView.get, Res.of_node, concordia-import-godot/map.MappedNode.reject, Res.get, linear, concordia-import-godot/map.MappedNode.note, element]
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 322
+
+---
+
+@fn expand_mode
+@purpose Godot's `expand_mode`: KEEP_SIZE (the picture's size is the minimum) is the engine's; the others are reported
+@sig (node: NodeView, out: MappedNode) -> None
+@calls [concordia-import-godot/map/mappers.int, concordia-import-godot/map.MappedNode.note]
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 357
+
+---
+
+@fn scaled
+@purpose An anchored box's `scale` (about `pivot_offset`) as a scaled footprint: a fixed-size box (both anchors of each axis...
+@sig (node: NodeView, placement: IxUiPlacement, out: MappedNode) -> IxUiPlacement
+@calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.reject, vec2, concordia-import-godot/map.MappedNode.note]
+@source_file crates/concordia-import-godot/src/map/world/ui.rs
+@source_line 376
 
 ---
 
@@ -1389,4 +1760,4 @@
 @sig (node: NodeView, out: MappedNode, default: IxUiTextAlign) -> IxUiText
 @calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map/mappers.int]
 @source_file crates/concordia-import-godot/src/map/world/ui.rs
-@source_line 256
+@source_line 445

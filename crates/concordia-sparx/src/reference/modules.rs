@@ -288,6 +288,10 @@ pub const MODULE_MIRRORS: &[ModuleMirror] = &[
         run: spawn_point,
     },
     ModuleMirror {
+        name: "spawn_ring",
+        run: spawn_ring,
+    },
+    ModuleMirror {
         name: "spawn_sphere",
         run: spawn_sphere,
     },
@@ -446,10 +450,15 @@ fn length(a: [f32; 3]) -> f32 {
 
 /// `a / |a|`, or +Y when `a` is (nearly) zero.
 fn unit_or_up(a: [f32; 3]) -> [f32; 3] {
+    unit_or(a, [0.0, 1.0, 0.0])
+}
+
+/// `a` normalized, else `fallback` when it is (nearly) zero.
+fn unit_or(a: [f32; 3], fallback: [f32; 3]) -> [f32; 3] {
     let len = length(a);
     match len > 1e-6 {
         true => scale(a, 1.0 / len),
-        false => [0.0, 1.0, 0.0],
+        false => fallback,
     }
 }
 
@@ -491,6 +500,19 @@ fn spawn_sphere(
     w.set("position", Value::Float3(add(p.float3("center")?, offset)))
 }
 
+fn spawn_ring(_: &Slots, w: &mut Slots, p: &Slots, ctx: &MirrorCtx) -> Result<(), ReferenceError> {
+    let n = unit_or(p.float3("axis")?, [0.0, 0.0, 1.0]);
+    let (t1, t2) = basis(n);
+    let radius = p.f32("radius")?;
+    let inner = p.f32("inner_radius")?.min(radius);
+    let reach = lerp(inner * inner, radius * radius, ctx.random(0)).sqrt();
+    let phi = TWO_PI * ctx.random(1);
+    let along = (ctx.random(2) - 0.5) * p.f32("height")?;
+    let around = add(scale(t1, phi.cos()), scale(t2, phi.sin()));
+    let offset = add(scale(around, reach), scale(n, along));
+    w.set("position", Value::Float3(add(p.float3("center")?, offset)))
+}
+
 fn spawn_cone(_: &Slots, w: &mut Slots, p: &Slots, ctx: &MirrorCtx) -> Result<(), ReferenceError> {
     let h = p.f32("height")? * ctx.random(0).powf(1.0 / 3.0);
     let reach = h * p.f32("angle")?.tan() * ctx.random(1).sqrt();
@@ -519,7 +541,8 @@ fn init_rotation(
     w.set("rotation", Value::F32(a - TWO_PI * (a / TWO_PI).floor()))
 }
 
-/// Duff et al.'s branchless orthonormal basis around the unit `n` (JCGT 2017).
+/// Duff et al.'s branchless orthonormal basis around the unit `n` (JCGT 2017), as the prelude's
+/// `sparx_basis`.
 fn basis(n: [f32; 3]) -> ([f32; 3], [f32; 3]) {
     let s = if n[2] >= 0.0 { 1.0 } else { -1.0 };
     let a = -1.0 / (s + n[2]);

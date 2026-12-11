@@ -3,13 +3,14 @@
 //! run after it fill in what the box shows and how it lays out its children.
 
 use concordia_interchange::{
-    IxAssetKind, IxComponent, IxUiElement, IxUiGrow, IxUiImageMode, IxUiLayout, IxUiPlacement,
-    IxUiPointer, IxUiStyle, IxUiText, IxUiTextAlign, IxUiTextVAlign, IxUiWidget, ReportCategory,
-    Severity,
+    IxAssetKind, IxComponent, IxUiElement, IxUiGrow, IxUiImageMode, IxUiLayout, IxUiNinePatch,
+    IxUiPlacement, IxUiPointer, IxUiStyle, IxUiText, IxUiTextAlign, IxUiTextVAlign, IxUiWidget,
+    ReportCategory, Severity,
 };
 
+use super::bbcode;
 use super::res::Res;
-use super::style::{linear, stylebox};
+use super::style::{linear, overlay, stylebox};
 use crate::map::mappers::{boolean, float, int};
 use crate::map::registry::NodeMapper;
 use crate::map::value::{file_asset, file_id};
@@ -17,6 +18,24 @@ use crate::map::view::{MappedNode, NodeView, Resolved};
 use crate::text::GodotVariant;
 
 const C: ReportCategory = ReportCategory::Ui;
+
+/// Sets what the element shows; a texture box it already draws is reported (one widget a box).
+fn show(out: &mut MappedNode, widget: IxUiWidget) {
+    let Some(e) = element(out) else {
+        return;
+    };
+    let covered = matches!(e.widget, IxUiWidget::NinePatch(_));
+    e.widget = widget;
+    if covered {
+        out.note(
+            Severity::Dropped,
+            C,
+            "theme_override_styles",
+            "theme_override_styles",
+            "the engine draws one widget a box; the texture style box behind this one is not drawn",
+        );
+    }
+}
 
 /// The element the `control` mapper made, for the mappers that run after it.
 fn element(out: &mut MappedNode) -> Option<&mut IxUiElement> {
@@ -41,11 +60,12 @@ impl NodeMapper for Control {
         let is_root = !node
             .parent_type
             .is_some_and(|t| node.ctx.is_a(t, "Control"));
+        let (style, nine_patch) = overrides(node, out);
         let element = IxUiElement {
             root: is_root,
             placement: match in_container {
                 true => in_flow(node, out),
-                false => anchored(node, out),
+                false => scaled(node, anchored(node, out), out),
             },
             layout: IxUiLayout::Free,
             padding: [0.0; 4],
@@ -53,8 +73,8 @@ impl NodeMapper for Control {
             clip: boolean(node, out, C, "clip_contents", false),
             pointer: pointer(node, out),
             z: int(node, out, C, "z_index", 0).clamp(-4096, 4096) as i32,
-            widget: IxUiWidget::None,
-            style: overrides(node, out),
+            widget: nine_patch.map_or(IxUiWidget::None, IxUiWidget::NinePatch),
+            style,
             theme: theme(node, out),
             class: node.type_name.to_owned(),
         };
@@ -166,9 +186,14 @@ fn theme(node: &NodeView<'_>, out: &mut MappedNode) -> Option<concordia_intercha
     }
 }
 
-/// Inline `theme_override_*` values as the element's own look.
-fn overrides(node: &NodeView<'_>, out: &mut MappedNode) -> Option<IxUiStyle> {
+/// Inline `theme_override_*` values as the element's own look, and the picture a texture box
+/// draws.
+fn overrides(
+    node: &NodeView<'_>,
+    out: &mut MappedNode,
+) -> (Option<IxUiStyle>, Option<IxUiNinePatch>) {
     let mut style = IxUiStyle::default();
+    let mut nine_patch = None;
     let container = node.ctx.is_a(node.type_name, "Container");
     for p in node.properties {
         let Some(item) = p.key.strip_prefix("theme_override_") else {
@@ -184,7 +209,7 @@ fn overrides(node: &NodeView<'_>, out: &mut MappedNode) -> Option<IxUiStyle> {
                 style.font_size = crate::map::value::number(&p.value)
             }
             Some(("styles", name)) if BOX_STYLES.contains(&name) => {
-                merge_box(node, &p.key, &mut style, out);
+                merge_box(node, &p.key, &mut style, &mut nine_patch, out);
             }
             Some(("constants", _)) if container => {}
             _ => out.reject(
@@ -195,13 +220,19 @@ fn overrides(node: &NodeView<'_>, out: &mut MappedNode) -> Option<IxUiStyle> {
             ),
         }
     }
-    (style != IxUiStyle::default()).then_some(style)
+    ((style != IxUiStyle::default()).then_some(style), nine_patch)
 }
 
 /// Style boxes that are a control's resting look.
 const BOX_STYLES: [&str; 3] = ["panel", "normal", "background"];
 
-fn merge_box(node: &NodeView<'_>, key: &str, style: &mut IxUiStyle, out: &mut MappedNode) {
+fn merge_box(
+    node: &NodeView<'_>,
+    key: &str,
+    style: &mut IxUiStyle,
+    nine_patch: &mut Option<IxUiNinePatch>,
+    out: &mut MappedNode,
+) {
     let Some(r) = Res::of_node(node, key) else {
         out.reject(C, key, "the style box does not resolve");
         return;
@@ -214,10 +245,11 @@ fn merge_box(node: &NodeView<'_>, key: &str, style: &mut IxUiStyle, out: &mut Ma
         };
         out.note(Severity::Dropped, C, key, &at, why);
     }
-    style.background = b.style.background.or(style.background);
-    style.border_width = b.style.border_width.or(style.border_width);
-    style.border_color = b.style.border_color.or(style.border_color);
-    style.radius = b.style.radius.or(style.radius);
+    overlay(style, &b.style);
+    if let Some((patch, image)) = b.nine_patch {
+        out.assets.push(image);
+        *nine_patch = Some(patch);
+    }
 }
 
 /// Maps `Label`: its text.
@@ -230,9 +262,168 @@ impl NodeMapper for Label {
 
     fn map(&self, node: &NodeView<'_>, out: &mut MappedNode) {
         let text = text(node, out, IxUiTextAlign::Start);
-        if let Some(e) = element(out) {
-            e.widget = IxUiWidget::Text(text);
+        label_settings(node, out);
+        show(out, IxUiWidget::Text(text));
+    }
+}
+
+/// Maps `RichTextLabel`: its BBCode as styled runs (plain text when `bbcode_enabled` is off).
+pub(crate) struct RichTextLabel;
+
+impl NodeMapper for RichTextLabel {
+    fn name(&self) -> &'static str {
+        "rich_text_label"
+    }
+
+    fn map(&self, node: &NodeView<'_>, out: &mut MappedNode) {
+        let mut text = text(node, out, IxUiTextAlign::Start);
+        // Rich text wraps at words unless told otherwise (AUTOWRAP_WORD_SMART).
+        text.wrap = int(node, out, C, "autowrap_mode", 3) != 0;
+        if boolean(node, out, C, "bbcode_enabled", false) {
+            rich(&mut text, out);
         }
+        show(out, IxUiWidget::Text(text));
+    }
+}
+
+/// Parses the label's BBCode into runs, reporting what doesn't map.
+fn rich(text: &mut IxUiText, out: &mut MappedNode) {
+    let parsed = bbcode::parse(&text.text);
+    if parsed.centered {
+        text.align = IxUiTextAlign::Center;
+    }
+    if parsed.partly_centered {
+        out.note(
+            Severity::Approximated,
+            C,
+            "text",
+            "bbcode_center",
+            "[center] covers part of the text; the engine centres the whole label",
+        );
+    }
+    if !parsed.unmapped.is_empty() {
+        let list: Vec<&str> = parsed.unmapped.iter().map(String::as_str).collect();
+        out.note(
+            Severity::Approximated,
+            C,
+            "text",
+            "bbcode",
+            format!(
+                "BBCode [{}] has no engine text style; the text is kept unstyled",
+                list.join("], [")
+            ),
+        );
+    }
+    text.runs = parsed.runs;
+}
+
+/// A `LabelSettings` resource's font size and colour as the element's text style; its outline,
+/// shadow and font are reported.
+fn label_settings(node: &NodeView<'_>, out: &mut MappedNode) {
+    if node.get("label_settings").is_none() {
+        return;
+    }
+    let Some(r) = Res::of_node(node, "label_settings") else {
+        out.reject(C, "label_settings", "the label settings do not resolve");
+        return;
+    };
+    let size = r.get("font_size").and_then(crate::map::value::number);
+    let color = match r.get("font_color") {
+        Some(GodotVariant::Color(c)) => Some(linear(*c)),
+        _ => None,
+    };
+    for p in r.properties {
+        if !matches!(p.key.as_str(), "font_size" | "font_color") {
+            let at = format!("label_settings/{}", p.key);
+            out.note(
+                Severity::Dropped,
+                C,
+                "label_settings",
+                &at,
+                "label settings' font size and colour map; outlines, shadows, fonts and line \
+                 spacing have no engine text style",
+            );
+        }
+    }
+    if let Some(e) = element(out) {
+        let style = e.style.get_or_insert_with(IxUiStyle::default);
+        style.font_size = size.or(style.font_size);
+        style.color = color.or(style.color);
+    }
+}
+
+/// Godot's `expand_mode`: KEEP_SIZE (the picture's size is the minimum) is the engine's;
+/// the others are reported.
+fn expand_mode(node: &NodeView<'_>, out: &mut MappedNode) {
+    let mode = int(node, out, C, "expand_mode", 0);
+    if mode != 0 {
+        out.note(
+            Severity::Approximated,
+            C,
+            "expand_mode",
+            "expand_mode",
+            format!(
+                "expand mode {mode}: the engine measures a picture at its texture's size \
+                 (KEEP_SIZE); the box's own size still stretches it"
+            ),
+        );
+    }
+}
+
+/// An anchored box's `scale` (about `pivot_offset`) as a scaled footprint: a fixed-size box
+/// (both anchors of each axis equal) grows its offsets; its contents are laid out at that size,
+/// not magnified.
+fn scaled(node: &NodeView<'_>, placement: IxUiPlacement, out: &mut MappedNode) -> IxUiPlacement {
+    let scale = match node.get("scale") {
+        Some(GodotVariant::Vector2(s)) if s.iter().all(|v| v.is_finite() && *v > 0.0) => *s,
+        Some(_) => {
+            out.reject(
+                C,
+                "scale",
+                "a zero, negative or flipped scale has no engine layout",
+            );
+            return placement;
+        }
+        None => return placement,
+    };
+    if scale == [1.0; 2] {
+        return placement;
+    }
+    let IxUiPlacement::Anchored {
+        anchors,
+        mut offsets,
+        grow_h,
+        grow_v,
+    } = placement
+    else {
+        return placement;
+    };
+    let pivot = vec2(node, "pivot_offset");
+    for (axis, (lo, hi)) in [(0, 2), (1, 3)].into_iter().enumerate() {
+        if anchors[lo] != anchors[hi] {
+            out.reject(
+                C,
+                "scale",
+                "a scaled box stretched by its anchors keeps its anchored size in the engine",
+            );
+            continue;
+        }
+        let size = offsets[hi] - offsets[lo];
+        offsets[lo] += pivot[axis] * (1.0 - scale[axis]);
+        offsets[hi] = offsets[lo] + size * scale[axis];
+    }
+    out.note(
+        Severity::Approximated,
+        C,
+        "scale",
+        "scale",
+        "the box's footprint is scaled; its contents are laid out at that size, not magnified",
+    );
+    IxUiPlacement::Anchored {
+        anchors,
+        offsets,
+        grow_h,
+        grow_v,
     }
 }
 
@@ -246,9 +437,7 @@ impl NodeMapper for Button {
 
     fn map(&self, node: &NodeView<'_>, out: &mut MappedNode) {
         let text = text(node, out, IxUiTextAlign::Center);
-        if let Some(e) = element(out) {
-            e.widget = IxUiWidget::Button(text);
-        }
+        show(out, IxUiWidget::Button(text));
     }
 }
 
@@ -280,6 +469,7 @@ fn text(node: &NodeView<'_>, out: &mut MappedNode, default: IxUiTextAlign) -> Ix
             _ => IxUiTextVAlign::Top,
         },
         wrap: int(node, out, C, "autowrap_mode", 0) != 0,
+        runs: Vec::new(),
     }
 }
 
@@ -318,9 +508,8 @@ impl NodeMapper for TextureRect {
             6 => IxUiImageMode::KeepAspectCovered,
             _ => IxUiImageMode::Scale,
         };
-        if let Some(e) = element(out) {
-            e.widget = IxUiWidget::Image { image, mode };
-        }
+        expand_mode(node, out);
+        show(out, IxUiWidget::Image { image, mode });
     }
 }
 
@@ -372,9 +561,7 @@ impl NodeMapper for ProgressBar {
                 "the percentage is hidden, as the engine's bar draws none",
             ),
         }
-        if let Some(e) = element(out) {
-            e.widget = IxUiWidget::Progress { value, min, max };
-        }
+        show(out, IxUiWidget::Progress { value, min, max });
     }
 }
 

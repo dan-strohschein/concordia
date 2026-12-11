@@ -177,6 +177,7 @@ fn ui_gradients_borders_radii() {
                 border: Some(Border {
                     width: 4.0,
                     color: WHITE,
+                    blend: false,
                 }),
                 radius: Some([12.0; 4]),
                 ..UiStyle::default()
@@ -240,6 +241,7 @@ fn ui_gradients_borders_radii() {
                 border: Some(Border {
                     width: 2.0,
                     color: WHITE,
+                    blend: false,
                 }),
                 radius: Some([8.0; 4]),
                 ..UiStyle::default()

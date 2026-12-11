@@ -286,6 +286,7 @@ pub fn hud_fixture(fill: f32) -> (Tree, MemoryAssets) {
                 border: Some(Border {
                     width: 2.0,
                     color: [0.6, 0.65, 0.8, 1.0],
+                    blend: false,
                 }),
                 radius: Some([8.0; 4]),
                 color: Some([1.0; 4]),

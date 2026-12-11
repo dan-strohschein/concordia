@@ -6,14 +6,13 @@
 @purpose Template code generation: one emitter to one Spawn and one Update kernel (ADR-0240 item 5)
 @depends [concordia-core, concordia-sparx, concordia-sparx/interface]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
 @const TEMPLATE_VERSION
 @purpose The template's version: part of every kernel key, bumped whenever the generated text changes
 @type u32
-@value 5
+@value 6
 @source_file crates/concordia-sparx/src/codegen/template.rs
 @source_line 21
 

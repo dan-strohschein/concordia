@@ -629,9 +629,26 @@
   color: [f64; 4] — Colour at spawn
   color_ramp: [IxGradientStop] — Colour multiplier over normalized age (empty: constant)
   material: IxId? — The particles' material (none: the engine default)
+  cast_shadows: bool — Sprites cast shadows (since 1.21).
+  align_velocity: bool — Sprites stretch along their velocity rather than face the camera (since 1.21).
+  angle_deg: [f64; 2] — Initial sprite angle `[min, max]`, degrees (since 1.21).
+  turbulence: IxTurbulence? — A swirling noise flow pushing particles (since 1.21).
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/effects.rs
 @source_line 12
+
+---
+
+@type IxTurbulence
+@kind struct
+@purpose A noise flow pushing particles (since 1.21).
+@fields
+  strength: f64 — Its push, in lengths per second squared
+  scale: f64 — The size of its swirls, in lengths
+  speed: [f64; 3] — How fast the pattern moves, in lengths per second
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/effects.rs
+@source_line 82
 
 ---
 
@@ -642,9 +659,10 @@
   | Point(offset: [f64; 3]) — At one point
   | Sphere(offset: [f64; 3], radius: f64) — Inside a sphere
   | Box(offset: [f64; 3], half_extents: [f64; 3]) — Inside a box
+  | Ring(offset: [f64; 3], axis: [f64; 3], radius: f64, inner_radius: f64, height: f64) — Inside a ring: an annulus around `axis`, `height` tall (since 1.21).
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/effects.rs
-@source_line 81
+@source_line 106
 
 ---
 
@@ -656,7 +674,7 @@
   color: [f64; 4] — The colour there
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/effects.rs
-@source_line 109
+@source_line 150
 
 ---
 
@@ -927,6 +945,7 @@
   | Blend — Alpha-blended
   | Additive — Added to what is behind, scaled by alpha (since 1.10).
   | Premultiplied — Premultiplied-alpha over (since 1.10).
+  | Modulate — Multiplies what is behind by the colour faded by alpha (since 1.18).
 @implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
 @source_line 228
@@ -943,7 +962,7 @@
   channels: ChannelMap — Swizzle and invert, e.g. a DirectX normal map's green
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 248
+@source_line 250
 
 ---
 
@@ -957,7 +976,7 @@
 @methods default
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 265
+@source_line 267
 
 ---
 
@@ -965,7 +984,7 @@
 @sig () -> IxUvTransform
 @trait_impl Default
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 284
+@source_line 286
 
 ---
 
@@ -978,7 +997,7 @@
   instance_parameters: [IxInstanceParameter] — The source shader's per-instance parameters (Godot's `instance uniform`; since 1.14).
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 292
+@source_line 294
 
 ---
 
@@ -991,7 +1010,7 @@
   drives: IxPbrInput? — The PBR input it stands for in the stand-in (none: the stand-in can't use it; reported)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 306
+@source_line 308
 
 ---
 
@@ -1005,7 +1024,7 @@
   | Roughness — Perceptual roughness (a `Float` parameter)
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/material.rs
-@source_line 318
+@source_line 320
 
 ---
 
@@ -1957,10 +1976,28 @@
   | Text(IxUiText) — A label
   | Button(IxUiText) — A clickable button with a label
   | Image(image: IxId?, mode: IxUiImageMode) — A picture
+  | NinePatch(IxUiNinePatch) — A picture cut into nine parts whose corners keep their size (since 1.21).
   | Progress(value: f64, min: f64, max: f64) — A bar between `min` and `max`
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/ui.rs
 @source_line 139
+
+---
+
+@type IxUiNinePatch
+@kind struct
+@purpose A nine-part picture (since 1.21).
+@fields
+  image: IxId — The image asset
+  region: [f64; 4]? — A sub-rect `[x, y, w, h]` in image pixels (none: all of it)
+  margins: [f64; 4] — The fixed borders in image pixels: left, top, right, bottom
+  tile_h: bool — Horizontal edges and centre repeat rather than stretch
+  tile_v: bool — Vertical edges and centre repeat rather than stretch
+  draw_center: bool — Draws the centre part
+  tint: [f64; 4] — Colour multiplier
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/ui.rs
+@source_line 172
 
 ---
 
@@ -1972,9 +2009,28 @@
   align: IxUiTextAlign — Horizontal alignment
   valign: IxUiTextVAlign — Vertical alignment
   wrap: bool — Breaks lines at words
+  runs: [IxUiTextRun] — Styled runs that replace `text` when there are any (since 1.21).
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/ui.rs
-@source_line 170
+@source_line 201
+
+---
+
+@type IxUiTextRun
+@kind struct
+@purpose A run of text with its own look (since 1.21); unset fields come from the element's style
+@fields
+  text: str — The text
+  bold: bool — Bold
+  italic: bool — Italic
+  underline: bool — Underlined
+  strikethrough: bool — Struck through
+  color: [f64; 4]? — Colour
+  size: f64? — Text size
+  link: str? — A link target the run stands for
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/ui.rs
+@source_line 221
 
 ---
 
@@ -1988,7 +2044,7 @@
   | Justify — Both edges
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/ui.rs
-@source_line 186
+@source_line 242
 
 ---
 
@@ -2001,7 +2057,7 @@
   | Bottom — Bottom
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/ui.rs
-@source_line 200
+@source_line 256
 
 ---
 
@@ -2018,7 +2074,7 @@
   | KeepAspectCovered — Cover the box, centred
 @implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/ui.rs
-@source_line 212
+@source_line 268
 
 ---
 
@@ -2030,11 +2086,12 @@
   border_width: f64? — Border width
   border_color: [f64; 4]? — Border colour
   radius: [f64; 4]? — Corner radii `[top left, top right, bottom right, bottom left]`
+  border_blend: bool? — The border fades into the fill (since 1.21).
   font_size: f64? — Text size
   color: [f64; 4]? — Text colour
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/ui.rs
-@source_line 233
+@source_line 289
 
 ---
 
@@ -2047,7 +2104,7 @@
   classes: dict[str, IxUiThemeClass] — Class name → looks
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/ui.rs
-@source_line 251
+@source_line 310
 
 ---
 
@@ -2062,7 +2119,7 @@
   focused: IxUiStyle — Focused
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/ui.rs
-@source_line 264
+@source_line 323
 
 ---
 
@@ -2083,21 +2140,21 @@
 @fn effects::yes
 @sig () -> bool
 @source_file crates/concordia-interchange/src/model/effects.rs
-@source_line 67
+@source_line 92
 
 ---
 
 @fn unit_range
 @sig () -> [f64; 2]
 @source_file crates/concordia-interchange/src/model/effects.rs
-@source_line 71
+@source_line 96
 
 ---
 
 @fn effects::white
 @sig () -> [f64; 4]
 @source_file crates/concordia-interchange/src/model/effects.rs
-@source_line 75
+@source_line 100
 
 ---
 
@@ -2197,3 +2254,10 @@
 @sig () -> bool
 @source_file crates/concordia-interchange/src/model/ui.rs
 @source_line 52
+
+---
+
+@fn ui::white
+@sig () -> [f64; 4]
+@source_file crates/concordia-interchange/src/model/ui.rs
+@source_line 194

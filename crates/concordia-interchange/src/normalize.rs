@@ -431,12 +431,30 @@ fn particles(b: &Basis, p: &mut IxParticles) {
             *offset = b.point(*offset);
             *h = half_extents(b, *h);
         }
+        IxEmission::Ring {
+            offset,
+            axis,
+            radius,
+            inner_radius,
+            height,
+        } => {
+            *offset = b.point(*offset);
+            *axis = direction(b, *axis);
+            *radius = b.length(*radius);
+            *inner_radius = b.length(*inner_radius);
+            *height = b.length(*height);
+        }
     }
     p.direction = direction(b, p.direction);
     p.speed = p.speed.map(|s| b.length(s));
     p.gravity = b.point(p.gravity);
     p.damping = p.damping.map(|d| b.length(d));
     p.size = p.size.map(|s| b.length(s));
+    if let Some(t) = &mut p.turbulence {
+        t.strength = b.length(t.strength);
+        t.scale = b.length(t.scale);
+        t.speed = b.point(t.speed);
+    }
 }
 
 fn environment(b: &Basis, e: &mut IxEnvironment) {

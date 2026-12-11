@@ -46,8 +46,8 @@ material = SubResource("StandardMaterial3D_spark")
 size = Vector2(0.15, 0.15)
 
 [sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_odd"]
-emission_shape = 6
-turbulence_enabled = true
+emission_shape = 4
+radial_velocity_min = 2.0
 angular_velocity_min = 90.0
 angular_velocity_max = 90.0
 hue_variation_min = -0.1
@@ -258,7 +258,7 @@ fn unmapped_particle_params_reported() {
     let doc = p.read();
     let entries = &doc.report.entries;
     for param in [
-        "process_material/turbulence_enabled",
+        "process_material/radial_velocity_min",
         "process_material/angular_velocity_min",
         "process_material/hue_variation_min",
         "process_material/collision_mode",
@@ -281,7 +281,7 @@ fn unmapped_particle_params_reported() {
     else {
         unreachable!()
     };
-    assert_eq!(raw["turbulence_enabled"], true);
+    assert_eq!(raw["radial_velocity_min"], 2.0);
     // Node properties no module expresses go to provenance like any leftover.
     let IxComponent::Unknown { raw, .. } = node(fx, "Odd")
         .components
@@ -363,4 +363,212 @@ fn particle_sprite_materials_resolve_or_are_reported() {
         panic!()
     };
     assert_eq!(material, "builtin:material/default");
+}
+
+const RINGS: &str = r#"[gd_scene format=3]
+
+[sub_resource type="Curve" id="Curve_grow"]
+_data = [Vector2(0, 0.5), 0.0, 1.0, 0, 0, Vector2(1, 1.5), 1.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="CurveTexture" id="CurveTexture_grow"]
+curve = SubResource("Curve_grow")
+
+[sub_resource type="Curve" id="Curve_fade"]
+_data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(0.5, 1), 0.0, 0.0, 0, 0, Vector2(1, 0), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="CurveTexture" id="CurveTexture_fade"]
+curve = SubResource("Curve_fade")
+
+[sub_resource type="Gradient" id="Gradient_three"]
+offsets = PackedFloat32Array(0, 0.25, 1)
+colors = PackedColorArray(1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 1)
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_ring"]
+emission_shape = 6
+emission_shape_offset = Vector3(0, 1, 0)
+emission_shape_scale = Vector3(2, 2, 2)
+emission_ring_axis = Vector3(0, 1, 0)
+emission_ring_radius = 1.5
+emission_ring_inner_radius = 0.5
+emission_ring_height = 0.2
+scale_curve = SubResource("CurveTexture_grow")
+alpha_curve = SubResource("CurveTexture_fade")
+color_ramp = SubResource("Gradient_three")
+particle_flag_align_y = true
+angle_min = -45.0
+angle_max = 90.0
+turbulence_enabled = true
+turbulence_noise_strength = 2.0
+turbulence_noise_scale = 4.0
+turbulence_noise_speed = Vector3(0, 0.5, 0)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_draw"]
+albedo_color = Color(1, 0, 0, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_over"]
+albedo_color = Color(0, 0, 1, 1)
+
+[sub_resource type="QuadMesh" id="QuadMesh_ring"]
+material = SubResource("StandardMaterial3D_draw")
+size = Vector2(0.2, 0.4)
+
+[sub_resource type="Curve" id="Curve_cpu"]
+_data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(1, 0), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[node name="Fx" type="Node3D"]
+
+[node name="Ring" type="GPUParticles3D" parent="."]
+amount = 32
+cast_shadow = 0
+randomness = 0.5
+material_override = SubResource("StandardMaterial3D_over")
+process_material = SubResource("ParticleProcessMaterial_ring")
+draw_pass_1 = SubResource("QuadMesh_ring")
+
+[node name="Plain" type="GPUParticles3D" parent="."]
+process_material = SubResource("ParticleProcessMaterial_ring")
+draw_pass_1 = SubResource("QuadMesh_ring")
+
+[node name="Shrink" type="CPUParticles3D" parent="."]
+emission_shape = 6
+scale_amount_curve = SubResource("Curve_cpu")
+"#;
+
+fn curve_arg<'m>(m: &'m ModuleUse, arg: &str) -> &'m str {
+    match args(m).get(arg) {
+        Some(ParamValue::Curve(c)) => c,
+        other => panic!("{}.{arg}: {other:?}", m.module),
+    }
+}
+
+#[test]
+fn ring_emission_curves_and_render_flags_map() {
+    let p = Project::new();
+    p.write("scenes/rings.tscn", RINGS);
+    let doc = p.read();
+    let fx = scene(&doc, "scenes/rings.tscn");
+    let IxComponent::Particles(ring) = component(node(fx, "Ring"), "Particles") else {
+        unreachable!()
+    };
+    // The shape scale grows the ring evenly.
+    assert_eq!(
+        ring.emission,
+        IxEmission::Ring {
+            offset: [0.0, 1.0, 0.0],
+            axis: [0.0, 1.0, 0.0],
+            radius: 3.0,
+            inner_radius: 1.0,
+            height: 0.4,
+        }
+    );
+    // The scale curve is the Hermite through its points: 0.5 → 1.5 with slope 1 at both ends
+    // and 0 between, sampled; its ends are exact.
+    let first = ring.scale_curve.first().unwrap();
+    let last = ring.scale_curve.last().unwrap();
+    assert_eq!((first[0], first[1]), (0.0, 0.5));
+    assert_eq!((last[0], last[1]), (1.0, 1.5));
+    assert!(ring.scale_curve.len() > 2, "sampled between the points");
+    // The ramp's three stops times the alpha curve, keyed at both.
+    let at = |t: f64| ring.color_ramp.iter().find(|s| (s.offset - t).abs() < 1e-9);
+    assert_eq!(at(0.25).unwrap().color[1], 1.0, "the green stop is kept");
+    assert_eq!(
+        at(0.5).unwrap().color[3],
+        1.0,
+        "the alpha curve's middle key"
+    );
+    assert_eq!(
+        at(1.0).unwrap().color[3],
+        0.0,
+        "faded out by the alpha curve"
+    );
+    assert!(
+        at(1.0).unwrap().color[2] > 0.99,
+        "the ramp's last stop is blue"
+    );
+    let over = IxId::new("godot:res://scenes/rings.tscn::StandardMaterial3D_over");
+    assert_eq!(
+        ring.material.as_ref(),
+        Some(&over),
+        "material_override wins"
+    );
+    assert!(!ring.cast_shadows, "cast_shadow = 0");
+    assert!(ring.align_velocity);
+    assert_eq!(ring.angle_deg, [-45.0, 90.0]);
+    let t = ring.turbulence.as_ref().expect("turbulence");
+    assert_eq!((t.strength, t.scale, t.speed), (2.0, 4.0, [0.0, 0.5, 0.0]));
+    let IxComponent::Particles(plain) = component(node(fx, "Plain"), "Particles") else {
+        unreachable!()
+    };
+    assert!(plain.cast_shadows, "Godot casts shadows by default");
+    let draw = IxId::new("godot:res://scenes/rings.tscn::StandardMaterial3D_draw");
+    assert_eq!(plain.material.as_ref(), Some(&draw));
+    let IxComponent::Particles(shrink) = component(node(fx, "Shrink"), "Particles") else {
+        unreachable!()
+    };
+    assert_eq!(
+        shrink.scale_curve.last().map(|k| k[1]),
+        Some(0.0),
+        "CPU particles' scale_amount_curve"
+    );
+    assert!(matches!(shrink.emission, IxEmission::Ring { radius, .. } if radius == 1.0));
+
+    let entries = &doc.report.entries;
+    assert_reported(entries, "Ring", "randomness", Severity::Approximated);
+    assert_reported(
+        entries,
+        "Ring",
+        "process_material/turbulence_enabled",
+        Severity::Approximated,
+    );
+    for mapped in [
+        "process_material/scale_curve",
+        "process_material/alpha_curve",
+        "process_material/emission_ring_radius",
+        "process_material/particle_flag_align_y",
+        "material_override",
+        "cast_shadow",
+    ] {
+        assert!(
+            !reported(entries, "Ring", mapped, Severity::Dropped),
+            "{mapped} maps"
+        );
+    }
+
+    let plan = p.lower(&doc);
+    assert_no_silent_drop(&doc, &plan);
+    let s = read_scene(&plan, "rings");
+    let (_, effect) = effect_of(&plan, &s, "Ring");
+    let e = &effect.emitters["main"];
+    let spawn = module(&e.spawn_stack, "spawn_ring");
+    assert_eq!(lit(spawn, "radius"), Value::F32(3.0));
+    assert_eq!(lit(spawn, "inner_radius"), Value::F32(1.0));
+    assert_eq!(lit(spawn, "axis"), Value::Float3([0.0, 1.0, 0.0]));
+    let rotation = module(&e.spawn_stack, "init_rotation");
+    assert_eq!(lit(rotation, "smallest"), Value::F32((-45f32).to_radians()));
+    let noise = module(&e.update_stack, "curl_noise_force");
+    assert_eq!(lit(noise, "frequency"), Value::F32(0.25));
+    assert_eq!(lit(noise, "scroll"), Value::Float3([0.0, 0.125, 0.0]));
+    let color = module(&e.update_stack, "color_over_life");
+    assert_eq!(curve_arg(color, "start"), curve_arg(color, "end"));
+    assert!(curve_arg(color, "start").starts_with("0.0: (1.0, 0.0, 0.0, 1.0)"));
+    let size = module(&e.update_stack, "size_over_life");
+    let curve = concordia_sparx::interface::parse_curve(curve_arg(size, "start")).unwrap();
+    assert_eq!(curve.width, 2);
+    let start = curve.eval(0.0);
+    assert!((start[0] - 0.2 * 0.5).abs() < 1e-6 && (start[1] - 0.4 * 0.5).abs() < 1e-6);
+    let end = curve.eval(1.0);
+    assert!((end[0] - 0.2 * 1.5).abs() < 1e-6, "{end:?}");
+    let RendererDesc::Sprite {
+        facing,
+        cast_shadows,
+        ..
+    } = &e.renderers[0]
+    else {
+        panic!()
+    };
+    assert_eq!(*facing, concordia_sparx::format::Facing::Velocity);
+    assert!(!cast_shadows);
 }

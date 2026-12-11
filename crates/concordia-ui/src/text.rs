@@ -20,8 +20,8 @@ pub struct TextBlock {
     pub lines: Vec<TextLine>,
     /// Glyphs, in visual order per line.
     pub glyphs: Vec<PlacedGlyph>,
-    /// Underlines `[x, y, w, h]` with their run.
-    pub underlines: Vec<([f32; 4], u32)>,
+    /// Underlines and strikethroughs `[x, y, w, h]` with their run.
+    pub decorations: Vec<([f32; 4], u32)>,
     /// Each run's resolved color (linear RGBA).
     pub colors: Vec<[f32; 4]>,
     /// The fonts glyphs name by index.
@@ -103,6 +103,7 @@ struct Run {
     italic: bool,
     color: [f32; 4],
     underline: bool,
+    strikethrough: bool,
 }
 
 fn resolve_runs(
@@ -129,6 +130,7 @@ fn resolve_runs(
             italic: run.italic.unwrap_or(style.italic),
             color: run.color.unwrap_or(style.color),
             underline: run.underline,
+            strikethrough: run.strikethrough,
         })
         .collect()
 }
@@ -217,10 +219,14 @@ fn collect(shaped: &parley::Layout<u32>, joined: &str, runs: &[Run]) -> TextBloc
                     run: run_index,
                 });
             }
-            if runs.get(run_index as usize).is_some_and(|r| r.underline) {
-                let thickness = (size / 14.0).max(1.0);
-                let y = glyph_run.baseline() + size * 0.1;
-                block.underlines.push((
+            let Some(run) = runs.get(run_index as usize) else {
+                continue;
+            };
+            let thickness = (size / 14.0).max(1.0);
+            let lines = [(run.underline, 0.1), (run.strikethrough, -0.3)];
+            for (_, below) in lines.into_iter().filter(|(on, _)| *on) {
+                let y = glyph_run.baseline() + size * below;
+                block.decorations.push((
                     [glyph_run.offset(), y, glyph_run.advance(), thickness],
                     run_index,
                 ));
@@ -326,7 +332,7 @@ fn truncate(mut block: TextBlock, keep: usize) -> TextBlock {
     let bottom = block.lines[keep - 1].top + block.lines[keep - 1].height;
     block.lines.truncate(keep);
     block.glyphs.retain(|g| g.y <= bottom);
-    block.underlines.retain(|(r, _)| r[1] <= bottom);
+    block.decorations.retain(|(r, _)| r[1] <= bottom);
     block.height = bottom;
     block.width = block.lines.iter().map(|l| l.width).fold(0.0, f32::max);
     block

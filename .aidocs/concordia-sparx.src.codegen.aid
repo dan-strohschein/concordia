@@ -4,7 +4,6 @@
 @lang slang
 @version 0.0.0
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -13,7 +12,7 @@
 @type uint
 @value 0x80000000u
 @source_file crates/concordia-sparx/src/codegen/prelude.slang
-@source_line 42
+@source_line 53
 
 ---
 
@@ -51,11 +50,19 @@
 
 ---
 
+@fn sparx_basis
+@purpose Two unit tangents completing the unit `n` to an orthonormal basis: the branchless basis of Duff et al.
+@sig (n: float3, out t1: float3, out t2: float3) -> None
+@source_file crates/concordia-sparx/src/codegen/prelude.slang
+@source_line 41
+
+---
+
 @fn sparx_argument_random
 @sig (ctx: SparxCtx, stream: uint) -> float
 @calls [sparx_random]
 @source_file crates/concordia-sparx/src/codegen/prelude.slang
-@source_line 44
+@source_line 55
 
 ---
 
@@ -65,7 +72,7 @@
 @sig (ctx: SparxCtx, stream: uint, lo: int, hi: int) -> int
 @calls [sparx_argument_random]
 @source_file crates/concordia-sparx/src/codegen/prelude.slang
-@source_line 51
+@source_line 62
 
 ---
 
@@ -73,81 +80,81 @@
 @purpose Pool access by byte address (`sparx_<name>_address`) through a bindless buffer pointer.
 @sig (p: *uint, a: uint) -> uint
 @source_file crates/concordia-sparx/src/codegen/prelude.slang
-@source_line 66
+@source_line 77
 
 ---
 
 @fn sparx_get_int
 @sig (p: *uint, a: uint) -> int
 @source_file crates/concordia-sparx/src/codegen/prelude.slang
-@source_line 67
+@source_line 78
 
 ---
 
 @fn sparx_get_float
 @sig (p: *uint, a: uint) -> float
 @source_file crates/concordia-sparx/src/codegen/prelude.slang
-@source_line 68
+@source_line 79
 
 ---
 
 @fn sparx_get_float2
 @sig (p: *uint, a: uint) -> float2
 @source_file crates/concordia-sparx/src/codegen/prelude.slang
-@source_line 69
+@source_line 80
 
 ---
 
 @fn sparx_get_float3
 @sig (p: *uint, a: uint) -> float3
 @source_file crates/concordia-sparx/src/codegen/prelude.slang
-@source_line 70
+@source_line 81
 
 ---
 
 @fn sparx_get_float4
 @sig (p: *uint, a: uint) -> float4
 @source_file crates/concordia-sparx/src/codegen/prelude.slang
-@source_line 71
+@source_line 82
 
 ---
 
 @fn sparx_set_uint
 @sig (p: *uint, a: uint, v: uint) -> None
 @source_file crates/concordia-sparx/src/codegen/prelude.slang
-@source_line 72
+@source_line 83
 
 ---
 
 @fn sparx_set_int
 @sig (p: *uint, a: uint, v: int) -> None
 @source_file crates/concordia-sparx/src/codegen/prelude.slang
-@source_line 73
+@source_line 84
 
 ---
 
 @fn sparx_set_float
 @sig (p: *uint, a: uint, v: float) -> None
 @source_file crates/concordia-sparx/src/codegen/prelude.slang
-@source_line 74
+@source_line 85
 
 ---
 
 @fn sparx_set_float2
 @sig (p: *uint, a: uint, v: float2) -> None
 @source_file crates/concordia-sparx/src/codegen/prelude.slang
-@source_line 75
+@source_line 86
 
 ---
 
 @fn sparx_set_float3
 @sig (p: *uint, a: uint, v: float3) -> None
 @source_file crates/concordia-sparx/src/codegen/prelude.slang
-@source_line 76
+@source_line 87
 
 ---
 
 @fn sparx_set_float4
 @sig (p: *uint, a: uint, v: float4) -> None
 @source_file crates/concordia-sparx/src/codegen/prelude.slang
-@source_line 77
+@source_line 88

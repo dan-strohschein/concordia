@@ -2,6 +2,8 @@
 //! resources, mapped onto interchange 1.3.
 
 mod audio;
+mod bbcode;
+mod curve;
 mod data;
 mod environment;
 mod nav;
@@ -25,6 +27,7 @@ pub(crate) fn node_mappers() -> Vec<Arc<dyn NodeMapper>> {
         Arc::new(nav::NavAgentMapper),
         Arc::new(ui::Control),
         Arc::new(ui::Label),
+        Arc::new(ui::RichTextLabel),
         Arc::new(ui::Button),
         Arc::new(ui::TextureRect),
         Arc::new(ui::ColorRect),

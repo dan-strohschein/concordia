@@ -11,7 +11,7 @@ mod shape;
 mod skin;
 
 pub(crate) use light::GODOT_ENERGY;
-pub(crate) use mesh::{SURFACES, material_ref, node_instance_uniforms};
+pub(crate) use mesh::{SURFACES, cast_shadows, material, material_ref, node_instance_uniforms};
 
 use std::sync::Arc;
 

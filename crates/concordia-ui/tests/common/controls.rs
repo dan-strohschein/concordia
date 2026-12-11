@@ -25,6 +25,7 @@ fn style(bg: [f32; 4]) -> UiStyle {
         border: Some(Border {
             width: 1.0,
             color: [0.25, 0.28, 0.36, 1.0],
+            blend: false,
         }),
         ..UiStyle::default()
     }

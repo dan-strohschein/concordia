@@ -49,6 +49,7 @@
         "font": null,
         "italic": null,
         "size": null,
+        "strikethrough": false,
         "text": "",
         "underline": false,
         "weight": null
@@ -105,6 +106,10 @@
             }
           ],
           "description": "The size in logical pixels."
+        },
+        "strikethrough": {
+          "description": "Struck through.",
+          "type": "boolean"
         },
         "text": {
           "description": "The text.",

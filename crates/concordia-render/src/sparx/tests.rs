@@ -372,6 +372,35 @@ fn gpu_matches_cpu_reference_for_curl_noise() {
 }
 
 #[test]
+fn gpu_matches_cpu_reference_for_ring_emission() {
+    let effect = emitter(
+        1024,
+        "Rate(per_second: Lit(F32(200.0)))",
+        &[
+            module(
+                "spawn_ring",
+                "\"axis\": Lit(Float3((0.3, 1.0, -0.2))), \"radius\": Lit(F32(2.0)), \"inner_radius\": Lit(F32(0.5)), \"height\": Lit(F32(0.25))",
+            ),
+            module("init_lifetime", "\"shortest\": Lit(F32(1.0)), \"longest\": Lit(F32(2.0))"),
+            module(
+                "init_velocity_cone",
+                "\"direction\": Lit(Float3((0.0, 0.0, -1.0))), \"angle\": Lit(F32(0.6))",
+            ),
+        ]
+        .join(", "),
+        &[module("gravity", ""), module("kill_by_age", "")].join(", "),
+    );
+    let Some(err) = run_against_reference(&effect, 240, 1.0) else {
+        return;
+    };
+    eprintln!(
+        "ring emission, 240 ticks: max relative {:.3e}, max absolute {:.3e}",
+        err.relative, err.absolute
+    );
+    assert!(err.relative <= 1e-4, "{err:?}");
+}
+
+#[test]
 fn gpu_matches_cpu_reference_for_rotation() {
     let effect = emitter(
         1024,

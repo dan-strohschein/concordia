@@ -1,6 +1,7 @@
 // The in-game UI (ADR-0060): rounded, bordered quads painted with a color, a gradient, a texture
 // or glyph coverage, masked for radial progress fills and clipped per quad, in display space after
 // tonemapping. Quads are 40 floats and stops 8 (see `ui_pass.rs`); output is premultiplied.
+// Float 39 holds flags: 1 the angular mask, 2 a border that fades into the fill.
 import bindless;
 
 struct UiPush { uint quads; uint stops; float width; float height; };
@@ -13,6 +14,10 @@ struct UiOut {
 static const uint QUAD_FLOATS = 40;
 static const uint STOP_FLOATS = 8;
 static const float TAU = 6.28318530718;
+static const uint FLAG_ANGULAR_MASK = 1;
+static const uint FLAG_BORDER_BLEND = 2;
+
+bool has_flag(float* q, uint flag) { return (uint(q[39]) & flag) != 0; }
 
 float* quad_at(UiPush push, uint i) { return ((float*)g_buffers.ptr[push.quads]) + i * QUAD_FLOATS; }
 
@@ -86,7 +91,7 @@ float4 paint(UiPush push, float* q, float2 p) {
 
 // Whether p is inside the angular mask (0 up, clockwise positive, y down).
 bool masked_out(float* q, float2 p) {
-    if (uint(q[39]) != 1) { return false; }
+    if (!has_flag(q, FLAG_ANGULAR_MASK)) { return false; }
     float2 d = p - float2(q[28], q[29]);
     float angle = atan2(d.x, -d.y);
     float rel = angle - q[30];
@@ -110,7 +115,12 @@ float4 ui_fs(UiOut i, uniform UiPush push) : SV_Target {
     float border = q[33];
     if (border > 0.0) {
         float inner = saturate(0.5 - (dist + border));
-        color = lerp(premultiply(float4(q[12], q[13], q[14], q[15])), color, inner);
+        float4 edge = premultiply(float4(q[12], q[13], q[14], q[15]));
+        if (has_flag(q, FLAG_BORDER_BLEND)) {
+            // Godot's StyleBoxFlat border_blend: the border's color at the edge, the fill's inside.
+            edge = lerp(edge, color, saturate(-dist / border));
+        }
+        color = lerp(edge, color, inner);
     }
     return color * (cover * q[34]);
 }

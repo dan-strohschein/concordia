@@ -1,5 +1,6 @@
 //! Particles → Sparx: each emitter becomes a generated `.vfx.ron` built from Sparx's built-in
-//! modules, played by a `VfxEffect`.
+//! modules, played by a `VfxEffect`. Colour ramps and scale curves past a start and an end
+//! become `Curve` arguments sampled over each particle's age.
 
 use std::collections::BTreeMap;
 
@@ -95,7 +96,6 @@ fn sprite_material(
 }
 
 fn emitter(p: &IxParticles, material: String, at: &SourceRef, ctx: &mut Ctx<'_>) -> Emitter {
-    report_curves(p, at, ctx);
     let lifetime = ctx.clamp(C, at, "lifetime", p.lifetime, (1e-3, 3600.0));
     let (spawn, duration) = spawn(p, lifetime, at, ctx);
     Emitter {
@@ -113,13 +113,16 @@ fn emitter(p: &IxParticles, material: String, at: &SourceRef, ctx: &mut Ctx<'_>)
             material,
             blend: Blend::PremultipliedAlpha,
             lighting: Lighting::Unlit,
-            facing: Facing::Camera,
+            facing: match p.align_velocity {
+                true => Facing::Velocity,
+                false => Facing::Camera,
+            },
             sort: SortMode::None,
             size_attr: "size".to_owned(),
             color_attr: "color".to_owned(),
             flipbook: None,
             soft_fade: None,
-            cast_shadows: false,
+            cast_shadows: p.cast_shadows,
         }],
         duration,
         cull: None,
@@ -159,28 +162,6 @@ fn spawn(
         per_second: lit(Value::F32(p.amount as f32 / lifetime)),
     };
     (vec![rate], p.one_shot.then_some(lifetime))
-}
-
-/// Curves the built-in start-to-end modules can't follow.
-fn report_curves(p: &IxParticles, at: &SourceRef, ctx: &mut Ctx<'_>) {
-    let mut approx = |feature: &str, why: String| {
-        ctx.report(entry(Severity::Approximated, C, at.clone(), feature, why));
-    };
-    if p.color_ramp.len() > 2 {
-        approx(
-            "color_ramp",
-            format!(
-                "the colour ramp's {} stops become its first and last",
-                p.color_ramp.len()
-            ),
-        );
-    }
-    if !p.scale_curve.is_empty() {
-        approx(
-            "scale_curve",
-            "the scale curve is not followed; particles keep their mean scale".to_owned(),
-        );
-    }
 }
 
 fn bounds(p: &IxParticles) -> Bounds {
@@ -230,10 +211,26 @@ fn spawn_stack(p: &IxParticles, lifetime: f32) -> Vec<ModuleUse> {
                 ("extent", f3(half_extents.map(|e| e.clamp(0.0, 1000.0)))),
             ],
         ),
+        IxEmission::Ring {
+            offset,
+            axis,
+            radius,
+            inner_radius,
+            height,
+        } => module(
+            "spawn_ring",
+            &[
+                ("center", f3(*offset)),
+                ("axis", f3(*axis)),
+                ("radius", length(*radius)),
+                ("inner_radius", length(*inner_radius)),
+                ("height", length(*height)),
+            ],
+        ),
     };
     let shortest = lifetime * (1.0 - p.lifetime_randomness.clamp(0.0, 1.0) as f32);
     let speed = |v: f64| Value::F32(v.clamp(0.0, 1000.0) as f32);
-    vec![
+    let mut stack = vec![
         position,
         module(
             "init_lifetime",
@@ -254,11 +251,36 @@ fn spawn_stack(p: &IxParticles, lifetime: f32) -> Vec<ModuleUse> {
                 ("fastest", speed(p.speed[1])),
             ],
         ),
-    ]
+    ];
+    if p.angle_deg != [0.0; 2] {
+        let angle = |d: f64| Value::F32((d.clamp(-57_000.0, 57_000.0) as f32).to_radians());
+        stack.push(module(
+            "init_rotation",
+            &[
+                ("smallest", angle(p.angle_deg[0].min(p.angle_deg[1]))),
+                ("largest", angle(p.angle_deg[0].max(p.angle_deg[1]))),
+            ],
+        ));
+    }
+    stack
 }
 
 fn update_stack(p: &IxParticles) -> Vec<ModuleUse> {
     let mut out = vec![module("gravity", &[("acceleration", f3(p.gravity))])];
+    if let Some(t) = &p.turbulence {
+        let frequency = 1.0 / t.scale.max(1e-3);
+        out.push(module(
+            "curl_noise_force",
+            &[
+                ("strength", length(t.strength)),
+                ("frequency", Value::F32(frequency.clamp(0.0, 1000.0) as f32)),
+                (
+                    "scroll",
+                    f3(t.speed.map(|v| (v * frequency).clamp(-1000.0, 1000.0))),
+                ),
+            ],
+        ));
+    }
     let damping = (p.damping[0] + p.damping[1]) / 2.0;
     if damping > 0.0 {
         out.push(module(
@@ -266,26 +288,83 @@ fn update_stack(p: &IxParticles) -> Vec<ModuleUse> {
             &[("coefficient", Value::F32(damping.clamp(0.0, 1000.0) as f32))],
         ));
     }
-    let (start, end) = colors(p);
-    out.push(module(
-        "color_over_life",
-        &[("start", Value::Float4(start)), ("end", Value::Float4(end))],
-    ));
-    let scale = (p.scale[0] + p.scale[1]) / 2.0;
-    let size = p.size.map(|s| (s * scale).clamp(0.0, 1000.0) as f32);
-    out.push(module(
-        "size_over_life",
-        &[("start", Value::Float2(size)), ("end", Value::Float2(size))],
-    ));
+    out.push(over_life("color_over_life", color_keys(p)));
+    out.push(over_life("size_over_life", size_keys(p)));
     out.push(module("kill_by_age", &[]));
     out
 }
 
-/// The colour at spawn and at death: the base colour times the ramp's ends.
-fn colors(p: &IxParticles) -> ([f32; 4], [f32; 4]) {
-    let tint = |stop: Option<&crate::model::IxGradientStop>| {
-        let c = stop.map_or([1.0; 4], |s| s.color);
-        std::array::from_fn(|i| (p.color[i] * c[i]).clamp(0.0, 1000.0) as f32)
+fn length(v: f64) -> Value {
+    Value::F32(v.clamp(0.0, 1000.0) as f32)
+}
+
+/// A start-to-end module following `keys` (age, value): literals when the keys are just the two
+/// ends, else the same curve for both (the module's blend of a value with itself is the value).
+fn over_life(name: &str, keys: Vec<(f64, Value)>) -> ModuleUse {
+    let ends = match keys.as_slice() {
+        [] => None,
+        [(_, v)] => Some((*v, *v)),
+        [(a, s), (b, e)] if *a <= 0.0 && *b >= 1.0 => Some((*s, *e)),
+        _ => None,
     };
-    (tint(p.color_ramp.first()), tint(p.color_ramp.last()))
+    let args = match ends {
+        Some((start, end)) => vec![("start", lit(start)), ("end", lit(end))],
+        None => {
+            let curve = ParamValue::Curve(curve_text(&keys));
+            vec![("start", curve.clone()), ("end", curve)]
+        }
+    };
+    ModuleUse {
+        module: format!("builtin:vfx-module/{name}"),
+        args: args.into_iter().map(|(k, v)| (k.to_owned(), v)).collect(),
+    }
+}
+
+/// Sparx curve text: `time: (components)` keys, times clamped to 0..1 and strictly increasing
+/// (a key at an earlier or equal time is skipped).
+fn curve_text(keys: &[(f64, Value)]) -> String {
+    let mut last = f64::NEG_INFINITY;
+    let mut parts = Vec::new();
+    for (t, v) in keys {
+        let t = t.clamp(0.0, 1.0);
+        if t <= last {
+            continue;
+        }
+        last = t;
+        let c: Vec<String> = match v {
+            Value::Float2(c) => c.iter().map(|x| format!("{x:?}")).collect(),
+            Value::Float4(c) => c.iter().map(|x| format!("{x:?}")).collect(),
+            Value::F32(x) => vec![format!("{x:?}")],
+            _ => Vec::new(),
+        };
+        parts.push(format!("{t:?}: ({})", c.join(", ")));
+    }
+    parts.join(", ")
+}
+
+/// The colour over life: the base colour times each ramp stop (one key when there is no ramp).
+fn color_keys(p: &IxParticles) -> Vec<(f64, Value)> {
+    let tint = |c: [f64; 4]| -> Value {
+        Value::Float4(std::array::from_fn(|i| {
+            (p.color[i] * c[i]).clamp(0.0, 1000.0) as f32
+        }))
+    };
+    match p.color_ramp.is_empty() {
+        true => vec![(0.0, tint([1.0; 4]))],
+        false => p
+            .color_ramp
+            .iter()
+            .map(|s| (s.offset, tint(s.color)))
+            .collect(),
+    }
+}
+
+/// The size over life: the quad size at the mean scale, times the scale curve's keys.
+fn size_keys(p: &IxParticles) -> Vec<(f64, Value)> {
+    let scale = (p.scale[0] + p.scale[1]) / 2.0;
+    let size = |f: f64| Value::Float2(p.size.map(|s| (s * scale * f).clamp(0.0, 1000.0) as f32));
+    match p.scale_curve.is_empty() {
+        true => vec![(0.0, size(1.0))],
+        false => p.scale_curve.iter().map(|[t, f]| (*t, size(*f))).collect(),
+    }
 }
