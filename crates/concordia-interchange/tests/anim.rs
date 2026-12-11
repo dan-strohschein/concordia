@@ -337,3 +337,85 @@ fn sampled_clips_normalize_with_the_document() {
     assert_eq!(t[1], b.point([0.0, 2.0, 0.0]));
     assert_ne!(t[1], [0.0, 2.0, 0.0], "centimetres and Z up convert");
 }
+
+/// One linear track on `Body` keying `property` (`element`) from `a` to `b`.
+fn param_track(
+    property: IxAnimProperty,
+    element: Option<u8>,
+    a: Vec<f64>,
+    b: Vec<f64>,
+) -> IxPropertyTrack {
+    let key = |time, v| IxPropertyKey {
+        time,
+        value: IxPropertyValue::Numbers(v),
+        tangents: Vec::new(),
+    };
+    IxPropertyTrack {
+        node: "Body".into(),
+        property,
+        element,
+        interpolation: IxTrackInterpolation::Linear,
+        angle: false,
+        keys: vec![key(0.0, a), key(1.0, b)],
+    }
+}
+
+fn parameter(name: &str, width: u8) -> IxAnimProperty {
+    IxAnimProperty::MaterialParameter {
+        name: name.into(),
+        width,
+    }
+}
+
+/// 1.20: a material-parameter track writes `MaterialParams`' value of that name (its variant by
+/// width, one element by index); a bad name, width or element is reported and left out.
+#[test]
+fn material_parameter_tracks_lower_onto_material_params() {
+    let mut d = doc();
+    let mut clip = sampled("flash");
+    let tracks = [
+        param_track(
+            parameter("albedo_color", 4),
+            None,
+            vec![0.0, 1.0, 0.0, 1.0],
+            vec![1.0, 1.0, 0.0, 1.0],
+        ),
+        param_track(parameter("albedo_color", 4), Some(3), vec![1.0], vec![0.5]),
+        param_track(parameter("pulse", 1), None, vec![0.0], vec![2.0]),
+        param_track(parameter("bad name", 1), None, vec![0.0], vec![1.0]),
+        param_track(parameter("wide", 5), None, vec![0.0; 5], vec![1.0; 5]),
+        param_track(parameter("pulse", 1), Some(0), vec![0.0], vec![1.0]),
+        param_track(parameter("tint", 3), Some(3), vec![0.0], vec![1.0]),
+    ];
+    clip.sampled.as_mut().unwrap().properties.extend(tracks);
+    d.animations.push(clip);
+    let plan = lowered(&d);
+    let file = text(&plan, "imported/anim/anim/flash.clip.ron");
+    for field in [
+        "\"/values/albedo_color/Color\"",
+        "\"/values/albedo_color/Color/3\"",
+        "\"/values/pulse/Float\"",
+    ] {
+        assert!(file.contains(field), "{field}: {file}");
+    }
+    assert_eq!(file.matches("MaterialParams").count(), 3, "{file}");
+    let dropped: Vec<&str> = plan
+        .report
+        .entries
+        .iter()
+        .filter(|e| e.severity == Severity::Dropped && e.feature == "property_track")
+        .map(|e| e.message.as_str())
+        .collect();
+    assert_eq!(dropped.len(), 4, "{dropped:?}");
+    for needle in [
+        "not a valid name",
+        "5 numbers wide",
+        "no element Some(0)",
+        "no element Some(3)",
+    ] {
+        assert!(
+            dropped.iter().any(|m| m.contains(needle)),
+            "{needle}: {dropped:?}"
+        );
+    }
+}

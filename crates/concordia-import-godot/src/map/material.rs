@@ -67,6 +67,7 @@ impl Materials {
             source_shader: view.type_name.to_owned(),
             from_model: None,
             slang: None,
+            instance_parameters: Vec::new(),
         }
     }
 
@@ -97,6 +98,7 @@ impl Materials {
             source_shader: source_shader.clone(),
             from_model: None,
             slang,
+            instance_parameters: Vec::new(),
         };
         match (translation.map(|t| t.outcome), &source) {
             (Some(Outcome::Slang(s)), Some(source)) => {

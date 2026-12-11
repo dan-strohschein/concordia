@@ -2,10 +2,13 @@
 //! properties that have an engine field (a `Node3D`'s `position`, `rotation`,
 //! `rotation_degrees`, `scale`, `quaternion` and `visible`, a light's `light_energy` and
 //! `light_color`, a particle system's `emitting`, and their `:x`/`:y`/`:z` parts), and
-//! `position_3d`/`rotation_3d`/`scale_3d` tracks on plain nodes. Paths stay relative to the
-//! player's `root_node`. Godot's cubic interpolation becomes Hermite keys with its tangents
-//! (non-uniform Catmull-Rom, flat at the ends), angle interpolation unwraps the short way round,
-//! and a looping clip's wrap (`loop_wrap`) becomes keys one length before and after.
+//! `position_3d`/`rotation_3d`/`scale_3d` tracks on plain nodes; material parameters are in
+//! `material_track`. Paths stay relative to the player's `root_node`; they reach into
+//! instanced scenes and models (flattened), and a path to a node the scene lacks is kept for
+//! the properties every node has (it resolves when the clip plays, as Godot's does). Godot's
+//! cubic interpolation becomes Hermite keys with its tangents (non-uniform Catmull-Rom, flat at
+//! the ends), angle interpolation unwraps the short way round, and a looping clip's wrap
+//! (`loop_wrap`) becomes keys one length before and after.
 
 use concordia_assets::EulerOrder;
 use concordia_interchange::{
@@ -14,6 +17,8 @@ use concordia_interchange::{
 };
 use glam::DQuat;
 
+use super::material_track::{material_target, param_numbers};
+use crate::map::animated_params::AnimatedParam;
 use crate::map::mappers::GODOT_ENERGY;
 use crate::map::value::{number, srgb_to_linear};
 use crate::map::view::{NodeView, relative_path};
@@ -49,20 +54,31 @@ impl<'p, 'v> TrackRoot<'p, 'v> {
     }
 
     /// The node `path` names from the root.
-    fn node(&self, path: &str) -> Result<NodeView<'v>, String> {
+    fn node(&self, path: &str) -> Result<NodeView<'v>, Miss> {
         let root = self
             .root
             .as_deref()
-            .ok_or("the player's root_node names no node")?;
+            .ok_or_else(|| Miss::Unusable("the player's root_node names no node".to_owned()))?;
         if path.starts_with('%') || path.contains("/%") {
-            return Err(format!(
+            return Err(Miss::Unusable(format!(
                 "{path:?} uses a scene-unique name, which the import can't follow"
-            ));
+            )));
         }
-        relative_path(root, path)
-            .and_then(|p| self.player.at(&p))
-            .ok_or_else(|| format!("{path:?} names no node under the player's root_node"))
+        let full = relative_path(root, path).ok_or_else(|| {
+            Miss::Unusable(format!(
+                "{path:?} leaves the scene from the player's root_node"
+            ))
+        })?;
+        self.player.at(&full).ok_or(Miss::Absent)
     }
+}
+
+/// Why a track's node isn't found.
+enum Miss {
+    /// The path is fine but names no node the scene has (a script may add it).
+    Absent,
+    /// The path can't be followed.
+    Unusable(String),
 }
 
 /// One track of an `Animation`, as written.
@@ -94,6 +110,8 @@ pub(crate) struct Mapped {
     pub track: IxPropertyTrack,
     /// Approximations, each one report entry.
     pub notes: Vec<String>,
+    /// The per-instance material parameter it keys, to declare.
+    pub param: Option<AnimatedParam>,
 }
 
 /// `t` as a property track, or why it can't be one (its severity and message).
@@ -104,9 +122,20 @@ pub(crate) fn property_track(
 ) -> Result<Mapped, (Severity, String)> {
     let dropped = |why: String| (Severity::Dropped, why);
     let (node_path, property, sub) = split(t);
-    let node = root.node(node_path).map_err(dropped)?;
-    let target = target(t.kind, &node, property, sub).map_err(dropped)?;
     let mut notes = Vec::new();
+    let node = match root.node(node_path) {
+        Ok(node) => Some(node),
+        Err(Miss::Absent) => {
+            notes.push(format!(
+                "{node_path:?} names no node under the player's root_node; the track is kept and \
+                 resolves by name when the clip plays, as Godot's does (a node a script adds)"
+            ));
+            None
+        }
+        Err(Miss::Unusable(why)) => return Err(dropped(why)),
+    };
+    let target = target(t.kind, node.as_ref(), property, sub).map_err(dropped)?;
+    notes.extend(target.note.map(str::to_owned));
     let (times, values, discrete) = match t.kind {
         "value" => value_keys(t.keys, &target.conv, &mut notes),
         _ => transform_keys(t.keys, &target.conv),
@@ -137,6 +166,7 @@ pub(crate) fn property_track(
             keys: keys.into_ix(tangents, target.conv == Conv::Bool),
         },
         notes,
+        param: target.param,
     })
 }
 
@@ -149,7 +179,7 @@ fn split<'a>(t: &Track<'a>) -> (&'a str, &'a str, Option<&'a str>) {
 
 /// How a Godot key value becomes interchange numbers.
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum Conv {
+pub(super) enum Conv {
     /// A `Vector3` (or one float of it), times a factor.
     Vector(f64),
     /// A `Quaternion`.
@@ -158,19 +188,32 @@ enum Conv {
     Bool,
     /// A `Color`'s red, green and blue, made linear (or one of them).
     Color,
+    /// A per-instance material parameter `width` numbers wide (a colour made linear when
+    /// `srgb`, its alpha kept).
+    Param {
+        /// Numbers per key.
+        width: u8,
+        /// Whether the value is an sRGB colour.
+        srgb: bool,
+    },
 }
 
 /// The property, element and conversion a track keys.
-struct Target {
-    property: IxAnimProperty,
-    element: Option<u8>,
-    conv: Conv,
+pub(super) struct Target {
+    pub property: IxAnimProperty,
+    pub element: Option<u8>,
+    pub conv: Conv,
+    /// The per-instance material parameter it keys, to declare.
+    pub param: Option<AnimatedParam>,
+    /// An approximation to report.
+    pub note: Option<&'static str>,
 }
 
-/// What `kind` keys of `property` (part `sub`) on `node` become.
+/// What `kind` keys of `property` (part `sub`) on `node` become (`None`: a node the scene
+/// lacks, so only properties every node has map).
 fn target(
     kind: &str,
-    node: &NodeView<'_>,
+    node: Option<&NodeView<'_>>,
     property: &str,
     sub: Option<&str>,
 ) -> Result<Target, String> {
@@ -178,6 +221,8 @@ fn target(
         property,
         element: None,
         conv,
+        param: None,
+        note: None,
     };
     match kind {
         "position_3d" => return Ok(whole(IxAnimProperty::Translation, Conv::Vector(1.0))),
@@ -185,11 +230,23 @@ fn target(
         "scale_3d" => return Ok(whole(IxAnimProperty::Scale, Conv::Vector(1.0))),
         _ => {}
     }
-    let (mapped, conv) = match (property, light_type(node.type_name)) {
+    let typed = |what: &str| match node {
+        Some(n) => Ok(n),
+        None => Err(format!(
+            "the node isn't in the scene, so the engine field of its {what} can't be known"
+        )),
+    };
+    if !matches!(property, "position" | "scale" | "quaternion" | "visible")
+        && let Some(found) = material_target(typed(property)?, property, sub)
+    {
+        return found;
+    }
+    let type_name = node.map_or("", |n| n.type_name);
+    let (mapped, conv) = match (property, light_type(type_name)) {
         ("position", _) => (IxAnimProperty::Translation, Conv::Vector(1.0)),
         ("scale", _) => (IxAnimProperty::Scale, Conv::Vector(1.0)),
-        ("rotation", _) => (euler(node)?, Conv::Vector(1f64.to_degrees())),
-        ("rotation_degrees", _) => (euler(node)?, Conv::Vector(1.0)),
+        ("rotation", _) => (euler(typed(property)?)?, Conv::Vector(1f64.to_degrees())),
+        ("rotation_degrees", _) => (euler(typed(property)?)?, Conv::Vector(1.0)),
         ("quaternion", _) if sub.is_none() => (IxAnimProperty::Rotation, Conv::Quaternion),
         ("visible", _) => (IxAnimProperty::Visible, Conv::Bool),
         ("light_energy", Some(light)) => (
@@ -202,14 +259,14 @@ fn target(
             Conv::Vector(1.0),
         ),
         ("light_color", Some(light)) => (IxAnimProperty::LightColor { light }, Conv::Color),
-        ("emitting", _) if node.type_name.ends_with("Particles3D") => {
+        ("emitting", _) if type_name.ends_with("Particles3D") => {
             (IxAnimProperty::Emitting, Conv::Bool)
         }
         _ => {
             let part = sub.map(|s| format!(":{s}")).unwrap_or_default();
             return Err(format!(
                 "property {property}{part} of a {} has no engine field a property track can key",
-                node.type_name
+                typed(property)?.type_name
             ));
         }
     };
@@ -223,6 +280,8 @@ fn target(
         property: mapped,
         element,
         conv,
+        param: None,
+        note: None,
     })
 }
 
@@ -347,6 +406,7 @@ fn value(v: &GodotVariant, conv: Conv) -> Option<Vec<f64>> {
             finite([r, g, b].iter().map(|c| srgb_to_linear(**c)).collect())
         }
         (Conv::Color, other) => finite(vec![srgb_to_linear(number(other)?)]),
+        (Conv::Param { width, srgb }, other) => finite(param_numbers(other, width, srgb)?),
         _ => None,
     }
 }

@@ -338,6 +338,8 @@ pub struct MappedNode {
     pub skeletons: Vec<IxSkeleton>,
     /// Report entries.
     pub notes: Vec<Note>,
+    /// Per-instance material parameters the node's clips key (applied once all is mapped).
+    pub animated_params: Vec<super::animated_params::AnimatedParam>,
 }
 
 impl MappedNode {

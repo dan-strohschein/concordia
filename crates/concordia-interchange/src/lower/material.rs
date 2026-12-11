@@ -157,14 +157,17 @@ fn material(
     };
     ctx.cover(at, outcome);
     let mut material = substrate(m.id.as_str(), &pbr, assets, ctx);
-    let params = m
+    let params: Vec<_> = m
         .fallback
-        .as_ref()
-        .map_or(&[][..], |f| &f.instance_parameters[..]);
+        .iter()
+        .flat_map(|f| &f.instance_parameters)
+        .chain(&m.instance_parameters)
+        .cloned()
+        .collect();
     if params.is_empty() {
         return (material, BTreeSet::new());
     }
-    let (graph, declared) = instance_graph(m.id.as_str(), params, BASE_SLAB, ctx);
+    let (graph, declared) = instance_graph(m.id.as_str(), &params, BASE_SLAB, ctx);
     material.shader = graph;
     (material, declared)
 }
@@ -453,6 +456,22 @@ fn attach_slang(
         if let Some(r) = assets.texture(ctx, &at, &t.texture, usage) {
             parameters.insert(name.clone(), ParamValue::Texture(r.to_string()));
         }
+    }
+    for p in &m.instance_parameters {
+        ctx.report(
+            entry(
+                Severity::Dropped,
+                ReportCategory::Material,
+                source("", m.id.as_str(), &p.name),
+                "instance_parameter",
+                format!(
+                    "per-instance parameter {:?} can't be added to translated Slang (its code \
+                     declares the parameters); instances' values for it are ignored",
+                    p.name
+                ),
+            )
+            .with_fallback("the material's value"),
+        );
     }
     material.shader = Some(slang.graph.clone());
     material.slang = Some(SlangMaterial {

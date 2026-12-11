@@ -166,6 +166,7 @@ fn tracks(
 ) -> (Vec<Keys>, Vec<IxPropertyTrack>) {
     let mut bones = Vec::new();
     let mut properties = Vec::new();
+    let mut params = Vec::new();
     for i in 0.. {
         let key = |k: &str| format!("tracks/{i}/{k}");
         let Some(kind) = anim.get(&key("type")).and_then(GodotVariant::as_str) else {
@@ -241,6 +242,7 @@ fn tracks(
                         format!("{name}: track {i} ({kind} on {path:?}): {note}"),
                     );
                 }
+                params.extend(mapped.param);
                 properties.push(mapped.track);
             }
             Err((severity, why)) => report(
@@ -249,6 +251,7 @@ fn tracks(
             ),
         }
     }
+    out.animated_params.append(&mut params);
     (bones, properties)
 }
 

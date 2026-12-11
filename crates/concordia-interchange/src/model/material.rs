@@ -45,6 +45,10 @@ pub struct IxMaterial {
     /// `base`) with its stand-in graph for the CPU (since 1.16, M21 21.14b).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slang: Option<IxSlang>,
+    /// Per-instance parameters the material declares for its PBR inputs, e.g. a colour an
+    /// animation keys per node (since 1.20; a fallback's are in `fallback`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub instance_parameters: Vec<IxInstanceParameter>,
 }
 
 /// A material's Slang code, translated from its source shader (since 1.16).

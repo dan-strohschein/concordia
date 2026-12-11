@@ -11,6 +11,7 @@ use concordia_interchange::{
     IxPhysicsSettings, IxScene, IxSource, ReportCategory, ReportEntry, Severity, SourceRef,
 };
 
+use super::animated_params;
 use super::import_params::{ModelSettings, model_settings};
 use super::inventory::inventory;
 use super::material::Materials;
@@ -129,7 +130,13 @@ impl IxFormat for GodotFormat {
             }
         }
         report.append(&mut extras.entries);
-        let materials = materials(&ix_scenes, &ctx);
+        let mut materials = materials(&ix_scenes, &ctx);
+        animated_params::apply(
+            &extras.animated_params,
+            &mut ix_scenes,
+            &mut materials.materials,
+            &mut report,
+        );
         let inventory = inventory(
             scenes.iter().filter_map(|s| library.scenes.get(s)),
             resources.values(),

@@ -742,6 +742,7 @@ pub(crate) fn map_material(
             source_shader: shader,
             from_model: None,
             slang: None,
+            instance_parameters: Vec::new(),
         },
         Err(why) => match baked {
             Some(mesh) => {
@@ -763,6 +764,7 @@ pub(crate) fn map_material(
                     source_shader: shader,
                     from_model: Some(mesh),
                     slang: None,
+                    instance_parameters: Vec::new(),
                 }
             }
             None => fallback(path, &name, why, IxPbr::default(), &shader, cx),
@@ -802,5 +804,6 @@ fn fallback(
         source_shader: shader.to_owned(),
         from_model: None,
         slang: None,
+        instance_parameters: Vec::new(),
     }
 }

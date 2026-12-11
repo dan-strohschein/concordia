@@ -229,6 +229,7 @@ proptest! {
             source_shader: "ShaderMaterial:toon.gdshader".into(),
             from_model: None,
             slang: None,
+            instance_parameters: Vec::new(),
         });
         d.materials.push(material("mat:empty", None));
         let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
@@ -310,6 +311,7 @@ fn fallback_material_uses_its_nearest_inputs() {
         source_shader: "ShaderMaterial".into(),
         from_model: None,
         slang: None,
+        instance_parameters: Vec::new(),
     });
     let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
     let m = read_material(&plan, "imported/materials/toon.material.ron");
@@ -572,4 +574,56 @@ fn slang_materials_share_one_file_per_shader_and_keep_their_values() {
         .map(|f| f.asset.as_ref().unwrap().settings.clone().unwrap())
         .find(|s| s["normal_map"] == true);
     assert!(normal.is_some(), "the texture is decoded as a normal map");
+}
+
+/// A per-instance base colour `albedo_color` defaulting to `default`.
+fn albedo(default: [f32; 4]) -> IxInstanceParameter {
+    IxInstanceParameter {
+        name: "albedo_color".into(),
+        default: concordia_assets::ParamValue::Color(default),
+        drives: Some(IxPbrInput::BaseColor),
+    }
+}
+
+/// 1.20: a PBR material's own per-instance parameters drive its slab like a fallback's do; on
+/// translated Slang (which declares its own) they are reported and left out.
+#[test]
+fn materials_declare_their_own_per_instance_parameters() {
+    let mut d = with_texture(doc());
+    let mut plain = material("mat:plain", Some(pbr()));
+    plain.instance_parameters.push(albedo([0.0, 1.0, 0.0, 1.0]));
+    d.materials.push(plain);
+    let mut slang = slang_material("mat:glow", "shader:glow", [1.0; 4]);
+    slang.instance_parameters.push(albedo([1.0; 4]));
+    d.materials.push(slang);
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    assert_no_silent_drop(&d, &plan);
+    let m = read_material(&plan, "imported/materials/mat-plain.material.ron");
+    let program = m.shader_program().unwrap().expect("a shader graph");
+    let declared = program.instance_param("albedo_color").expect("declared");
+    assert_eq!(
+        (declared.width, declared.default),
+        (4, [0.0, 1.0, 0.0, 1.0])
+    );
+    assert!(
+        m.shader
+            .as_ref()
+            .unwrap()
+            .drives
+            .contains_key("base.base_color")
+    );
+    let glow = read_material(&plan, "imported/materials/mat-glow.material.ron");
+    assert!(
+        glow.shader_program()
+            .unwrap()
+            .is_none_or(|p| p.instance_param("albedo_color").is_none()),
+        "Slang keeps its own declarations"
+    );
+    let dropped = plan
+        .report
+        .entries
+        .iter()
+        .find(|e| e.feature == "instance_parameter" && e.severity == Severity::Dropped)
+        .expect("the Slang material's parameter is reported");
+    assert!(dropped.message.contains("translated Slang"), "{dropped:?}");
 }

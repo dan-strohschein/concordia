@@ -4,6 +4,7 @@
 //! modifiers as rigs.
 
 pub mod anim;
+pub mod animated_params;
 pub mod array_mesh;
 mod format;
 mod import_params;
@@ -25,6 +26,7 @@ pub mod value;
 pub mod view;
 mod world;
 
+pub use animated_params::AnimatedParam;
 pub use format::GodotFormat;
 pub use project_mapper::{ProjectMapper, ProjectView};
 pub use registry::{MapperRegistry, NodeMapper};

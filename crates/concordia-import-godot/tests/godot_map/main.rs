@@ -2,6 +2,7 @@
 //! (M5 5.4a and 5.4b). Every fixture project is written by the tests themselves.
 
 mod anim;
+mod anim_tracks;
 mod edges;
 mod inactive;
 mod instance_params;
