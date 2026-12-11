@@ -16,7 +16,7 @@ const EXPECTED: [(&str, Option<bool>); 14] = [
     ("glass", Some(true)),
     ("glow_add", Some(true)),
     ("gradient", Some(true)),
-    ("heat_haze", Some(false)),
+    ("heat_haze", Some(true)),
     ("instance_tint", Some(true)),
     ("palette_world", Some(false)),
     ("pulse", Some(true)),
@@ -58,13 +58,13 @@ fn unsupported_features_are_named_with_their_planned_steps() {
             .collect()
     };
     assert!(planned("toon").contains(&(NoteKind::NeedsAgent, step::CUSTOM_LIGHTING)));
-    assert!(planned("heat_haze").contains(&(NoteKind::NeedsAgent, step::SCENE_READS)));
     for clean in [
         "flat_color",
         "glow_add",
         "gradient",
         "pulse",
         "glass",
+        "heat_haze",
         "brick",
         "vertex_tint",
         "palette_world",

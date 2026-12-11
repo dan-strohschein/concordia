@@ -8,7 +8,7 @@
 //! anything reading the camera's orientation is not. `MODEL_MATRIX` is the node's translation
 //! (`world - object`): its rotation and scale aren't in the shader context.
 
-use super::notes::{Note, NoteKind, step};
+use super::notes::{Note, NoteKind};
 use super::types::Ty;
 use crate::shader::error::At;
 
@@ -102,18 +102,6 @@ const fn report(kind: NoteKind, message: &'static str) -> Option<Report> {
     })
 }
 
-const fn later(message: &'static str, step: &'static str) -> Option<Report> {
-    Some(Report {
-        kind: NoteKind::NeedsAgent,
-        message,
-        step: Some(step),
-    })
-}
-
-const SCREEN: Option<Report> = later(
-    "screen-space positions aren't in the shader context yet; a neutral value stands in",
-    step::SCENE_READS,
-);
 const NOT_IN_CONTEXT: Option<Report> = report(
     NoteKind::NeedsAgent,
     "the instance and vertex indices and custom vertex attributes aren't in the shader context; \
@@ -159,8 +147,8 @@ fn global(name: &str) -> Option<Builtin> {
         "VIEW_MATRIX" => value("mat4", "gd_cx.i.view_matrix"),
         "INV_VIEW_MATRIX" | "MAIN_CAM_INV_VIEW_MATRIX" => value("mat4", "gd_cx.i.inv_view_matrix"),
         "CAMERA_DIRECTION_WORLD" => value("vec3", "(-gd_cx.i.inv_view_matrix[2].xyz)"),
-        "PROJECTION_MATRIX" => value("mat4", "gd_cx.i.projection"),
-        "INV_PROJECTION_MATRIX" => value("mat4", "gd_cx.i.inv_projection"),
+        "PROJECTION_MATRIX" => value("mat4", "gd_projection(gd_cx.i.projection)"),
+        "INV_PROJECTION_MATRIX" => value("mat4", "gd_inv_projection(gd_cx.i.inv_projection)"),
         "VIEWPORT_SIZE" => value("vec2", "gd_cx.i.viewport"),
         _ => return None,
     };
@@ -189,9 +177,9 @@ fn vertex(name: &str) -> Option<Builtin> {
             ..field("float", Access::Vertex)
         },
         "POSITION" => Builtin {
-            on_write: later(
+            on_write: report(
+                NoteKind::NeedsAgent,
                 "a clip-space position can't be written; the mesh's own is used",
-                step::SCENE_READS,
             ),
             ..field("vec4", Access::Vertex)
         },
@@ -254,12 +242,13 @@ fn fragment(name: &str) -> Option<Builtin> {
             ),
             ..value("bool", "true")
         },
-        "FRAGCOORD" => Builtin {
-            on_use: SCREEN,
-            ..value("vec4", "float4(0.0, 0.0, 0.5, 1.0)")
-        },
-        "SCREEN_UV" | "POINT_COORD" => Builtin {
-            on_use: SCREEN,
+        "FRAGCOORD" => value("vec4", "gd_fragcoord(gd_cx.i)"),
+        "SCREEN_UV" => value("vec2", "sg_screen_uv(gd_cx.i)"),
+        "POINT_COORD" => Builtin {
+            on_use: report(
+                NoteKind::Dropped,
+                "points aren't drawn as sprites; the point's centre stands in",
+            ),
             ..value("vec2", "float2(0.5)")
         },
         "INSTANCE_CUSTOM" => value("vec4", "gd_cx.d.instance(0u)"),
@@ -313,9 +302,9 @@ fn fragment_output(name: &str) -> Option<Builtin> {
         ),
         "DEPTH" => (
             "float",
-            later(
+            report(
+                NoteKind::NeedsAgent,
                 "a written depth isn't kept; the surface's own is used",
-                step::SCENE_READS,
             ),
         ),
         _ => return None,

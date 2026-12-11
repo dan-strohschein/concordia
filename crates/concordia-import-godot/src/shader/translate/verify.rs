@@ -8,13 +8,13 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use concordia_assets::{Material, MaterialNode, Slab, SlangMaterial, read_slang_module};
+use concordia_assets::{AlphaMode, Material, MaterialNode, Slab, SlangMaterial, read_slang_module};
 
 use super::lower::instance_row;
 use super::module::{ROWS_BEGIN, ROWS_END, SLAB};
 use super::notes::Unsupported;
 use super::stand_in::{self, Nearest};
-use super::{Outcome, SlangShader};
+use super::{AlphaUse, Outcome, SlangShader};
 
 /// The name problems are reported against.
 const FILE: &str = "translated.slang";
@@ -86,10 +86,20 @@ fn slab_material(shader: Option<concordia_material_graph::ShaderGraph>) -> Mater
     }
 }
 
+/// The alpha mode an import gives a translation that uses alpha so (`shader_material::slab`).
+fn alpha_mode(alpha: AlphaUse) -> AlphaMode {
+    match alpha {
+        AlphaUse::Opaque => AlphaMode::Opaque,
+        AlphaUse::Blend => AlphaMode::Blend,
+        AlphaUse::Mask => AlphaMode::Mask { cutoff: 0.5 },
+    }
+}
+
 /// Problems with the module or its stand-in, joined.
 fn check(shader: &SlangShader) -> Result<(), String> {
     let module = read_slang_module(Path::new(FILE), &shader.code).map_err(|p| p.to_string())?;
     let mut material = slab_material(None);
+    material.alpha_mode = alpha_mode(shader.alpha);
     let problems = module.check(&material.shader_targets());
     if !problems.is_empty() {
         let text: Vec<String> = problems.iter().map(ToString::to_string).collect();

@@ -177,14 +177,15 @@ fn the_vertex_stage_refuses_texture_reads() {
     compile(&sway(0.5));
 }
 
-/// Exactly the ops sampling a texture are pixel-only (a texture parameter only passes one along);
-/// the rest of the library runs per vertex.
+/// Exactly the ops sampling a texture (a texture parameter only passes one along) and the scene
+/// reads (M21 21.15) are pixel-only; the rest of the library runs per vertex.
 #[test]
-fn only_texture_reads_are_pixel_only() {
+fn only_texture_and_scene_reads_are_pixel_only() {
     use concordia_material_graph::{PinTy, Res};
     for o in concordia_material_graph::ops() {
         let samples = o.result != Res::Texture && o.inputs.iter().any(|i| i.ty == PinTy::Texture);
-        assert_eq!(o.pixel_only().is_some(), samples, "{}", o.op);
+        let scene = o.family == "scene";
+        assert_eq!(o.pixel_only().is_some(), samples || scene, "{}", o.op);
     }
     assert!(
         concordia_material_graph::op("texture.sample")

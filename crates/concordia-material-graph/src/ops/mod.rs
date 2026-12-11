@@ -5,6 +5,7 @@ mod color;
 mod input;
 mod math;
 mod noise;
+pub(crate) mod scene;
 mod texture;
 mod transform;
 mod uv;
@@ -27,6 +28,7 @@ pub fn all() -> &'static [OpSpec] {
             uv::ops(),
             view::ops(),
             transform::ops(),
+            scene::ops(),
         ]
         .concat()
     })

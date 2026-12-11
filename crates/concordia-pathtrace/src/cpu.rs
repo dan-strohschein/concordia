@@ -1,8 +1,9 @@
 //! The CPU backend: a unidirectional path tracer with next-event estimation and multiple
 //! importance sampling, one counter-based sample stream per pixel sample, rows in parallel.
 
-use concordia_material_graph::ShaderIn;
+use concordia_material_graph::{SceneSource, ShaderIn};
 use std::borrow::Cow;
+use std::cell::RefCell;
 use std::f32::consts::PI;
 
 use concordia_assets::AlphaMode;
@@ -182,17 +183,32 @@ fn pixel(scene: &Scene, s: &Settings, x: u32, y: u32) -> [f32; 3] {
     let cap = s.firefly_cap.map(|c| c.nits(scene.camera.exposure));
     for sample in 0..s.spp {
         let mut rng = SampleStream::new(s.seed, index, sample);
-        let ray = camera_ray(&scene.camera, s, x, y, &mut rng);
-        sum += trace(scene, ray, &mut rng, s, cap);
+        let (jx, jy) = (rng.next_f32(), rng.next_f32());
+        let uv = screen_uv(s, [x as f32 + jx, y as f32 + jy]);
+        let ray = screen_ray(&scene.camera, s, uv);
+        sum += trace(scene, (ray, in_viewport(scene, uv)), &mut rng, s, cap);
     }
     (sum / s.spp as f32 * scene.camera.exposure).to_array()
 }
 
-/// A ray through a jittered point of pixel (x, y).
-fn camera_ray(camera: &CameraSetup, s: &Settings, x: u32, y: u32, rng: &mut SampleStream) -> Ray {
-    let (jx, jy) = (rng.next_f32(), rng.next_f32());
-    let ndc_x = (x as f32 + jx) / s.width as f32 * 2.0 - 1.0;
-    let ndc_y = 1.0 - (y as f32 + jy) / s.height as f32 * 2.0;
+/// Image point `pixel` (in pixels from the top left) as a screen UV.
+fn screen_uv(s: &Settings, pixel: [f32; 2]) -> [f32; 2] {
+    [pixel[0] / s.width as f32, pixel[1] / s.height as f32]
+}
+
+/// Screen point `uv` in the shader graphs' viewport's pixels (`ShaderIn::pixel`; the image may
+/// differ from the viewport graphs see).
+fn in_viewport(scene: &Scene, uv: [f32; 2]) -> [f32; 2] {
+    [
+        uv[0] * scene.view.viewport[0],
+        uv[1] * scene.view.viewport[1],
+    ]
+}
+
+/// The camera's ray through screen point `uv` (0..1 from the top left).
+fn screen_ray(camera: &CameraSetup, s: &Settings, uv: [f32; 2]) -> Ray {
+    let ndc_x = uv[0] * 2.0 - 1.0;
+    let ndc_y = 1.0 - uv[1] * 2.0;
     let aspect = s.width as f32 / s.height as f32;
     let (origin, dir) = match camera.projection {
         Projection::Perspective { fov_y, .. } => {
@@ -234,9 +250,27 @@ struct Shading<'a> {
     emission: Vec3,
 }
 
+/// Where a camera segment's hit is on the screen and the scene behind it (M21 21.15); other hits
+/// are at the first pixel's centre with nothing behind them, as in the renderer's other passes.
+#[derive(Clone, Copy)]
+struct OnScreen<'s> {
+    pixel: [f32; 2],
+    behind: &'s dyn SceneSource,
+}
+
 impl<'a> Shading<'a> {
     /// The material at `at` on instance `instance`, seen from direction `view` (toward the viewer).
     fn at(scene: &Scene, m: &'a SceneMaterial, at: &UvPoint, instance: u32, view: Vec3) -> Self {
+        Self::on(scene, m, (at, instance, view), None)
+    }
+
+    /// [`Self::at`] on the screen (`None`: off it).
+    fn on(
+        scene: &Scene,
+        m: &'a SceneMaterial,
+        (at, instance, view): (&UvPoint, u32, Vec3),
+        screen: Option<OnScreen<'_>>,
+    ) -> Self {
         if !m.textured {
             return Self {
                 program: Cow::Borrowed(&m.program),
@@ -246,9 +280,16 @@ impl<'a> Shading<'a> {
         }
         let mut program = m.program.textured_with(&|slot| scene.slot_texel(slot, at));
         if program.shader().is_some() {
-            let input = shader_in(scene, at, instance, view);
+            let mut input = shader_in(scene, at, instance, view);
             let sample = |k: usize, uv: [f32; 2]| scene.shader_texel(m, k, uv);
-            program = program.driven(&input, &sample).program;
+            let behind: &dyn SceneSource = match screen {
+                Some(on) => {
+                    input.pixel = on.pixel;
+                    on.behind
+                }
+                None => &concordia_material_graph::NoScene,
+            };
+            program = program.driven_in(&input, &sample, behind).program;
         }
         Self {
             lobes: Cow::Owned(lobes(&program)),
@@ -313,13 +354,117 @@ fn surface(scene: &Scene, ray: &Ray, hit: &InstanceHit) -> Surface {
 /// over `bounce` surfaces, a light sample at that bounce over one more; `cap` (cd/m²) limits
 /// those of two or more. `s.light` may leave out the first surface's direct light. The camera's
 /// path, then the path the fog's light continues on from one of its scattering points (M9 9.8b1).
-fn trace(scene: &Scene, ray: Ray, rng: &mut SampleStream, s: &Settings, cap: Option<f32>) -> Vec3 {
+fn trace(
+    scene: &Scene,
+    (ray, pixel): (Ray, [f32; 2]),
+    rng: &mut SampleStream,
+    s: &Settings,
+    cap: Option<f32>,
+) -> Vec3 {
     let mut fog = FogPath::default();
-    let mut radiance = walk(scene, (ray, Vec3::ONE, 0), rng, (s, cap), Some(&mut fog));
+    let camera = Camera {
+        pixel: Some(pixel),
+        fog: Some(&mut fog),
+    };
+    let mut radiance = walk(scene, (ray, Vec3::ONE, 0), rng, (s, cap), camera);
     if let Some((ray, beta)) = fog.chosen() {
-        radiance += walk(scene, (ray, beta, 1), rng, (s, cap), None);
+        radiance += walk(scene, (ray, beta, 1), rng, (s, cap), Camera::default());
     }
     radiance
+}
+
+/// What a path's camera segments are (M21 21.15): the pixel they go through (None: not the
+/// camera's) and where the fog's continuations go (None: the path doesn't meet the fog). Only
+/// the camera's own path, with both, traces what is behind the surfaces it meets.
+#[derive(Default)]
+struct Camera<'f> {
+    pixel: Option<[f32; 2]>,
+    fog: Option<&'f mut FogPath>,
+}
+
+/// The scene behind a camera segment's hit (M21 21.15), the CPU oracle of the renderer's scene
+/// reads: SceneColor is the radiance along the camera's ray through the read point, continued
+/// from the surface's view depth on (exposed); SceneDepth the device depth of the first opaque
+/// surface along that ray. What is behind is traced once, without scene reads of its own.
+struct Behind<'r, 'a> {
+    scene: &'a Scene,
+    settings: (&'a Settings, Option<f32>),
+    rng: RefCell<&'r mut SampleStream>,
+    /// The surface's view depth (metres ahead of the camera).
+    depth: f32,
+}
+
+/// The camera's forward axis and position.
+fn camera_frame(scene: &Scene) -> (Vec3, Vec3) {
+    let world = &scene.camera.world;
+    (
+        world.transform_vector3(Vec3::NEG_Z).normalize_or_zero(),
+        world.transform_point3(Vec3::ZERO),
+    )
+}
+
+impl SceneSource for Behind<'_, '_> {
+    fn color(&self, uv: [f32; 2]) -> [f32; 3] {
+        let (s, cap) = self.settings;
+        let mut ray = screen_ray(&self.scene.camera, s, uv);
+        let (forward, eye) = camera_frame(self.scene);
+        let along = ray.dir.dot(forward);
+        if along <= 0.0 {
+            return [0.0; 3];
+        }
+        let t = (self.depth - (ray.origin - eye).dot(forward)) / along;
+        ray.origin += ray.dir * (t.max(0.0) + offset(ray.origin));
+        let camera = Camera {
+            pixel: Some(in_viewport(self.scene, uv)),
+            fog: None,
+        };
+        let mut rng = self.rng.borrow_mut();
+        let radiance = walk(self.scene, (ray, Vec3::ONE, 0), &mut rng, (s, cap), camera);
+        (radiance * self.scene.camera.exposure).to_array()
+    }
+
+    fn depth(&self, uv: [f32; 2]) -> f32 {
+        let (s, _) = self.settings;
+        let mut ray = screen_ray(&self.scene.camera, s, uv);
+        let (forward, eye) = camera_frame(self.scene);
+        for _ in 0..MAX_PASSES {
+            let Some(hit) = self.scene.accel.intersect(&ray) else {
+                return 0.0;
+            };
+            if opaque_at(self.scene, &ray, &hit) {
+                let view_depth = (ray.origin + ray.dir * hit.t - eye).dot(forward);
+                return device_depth(self.scene, view_depth);
+            }
+            ray.t_min = hit.t + offset(ray.origin + ray.dir * hit.t);
+        }
+        0.0
+    }
+}
+
+/// Whether a camera ray's `hit` is in the depth prepass: opaque, or a cut-out at or above its
+/// cutoff (translucent surfaces write no depth there).
+fn opaque_at(scene: &Scene, ray: &Ray, hit: &InstanceHit) -> bool {
+    let inst = &scene.instances[hit.instance as usize];
+    let m = &scene.materials[inst.material as usize];
+    match m.alpha {
+        AlphaMode::Opaque => true,
+        AlphaMode::Mask { cutoff } => {
+            let at = scene.uv_point(hit.instance, hit.prim, hit.u, hit.w);
+            let shading = Shading::at(scene, m, &at, hit.instance, -ray.dir);
+            shading.program.unlit().alpha >= cutoff
+        }
+        _ => false,
+    }
+}
+
+/// The reverse-Z device depth of a point `view_depth` metres ahead of the camera (0, the far
+/// plane, past it).
+fn device_depth(scene: &Scene, view_depth: f32) -> f32 {
+    let clip = scene.view.projection * concordia_core::math::Vec4::new(0.0, 0.0, -view_depth, 1.0);
+    match clip.w == 0.0 {
+        true => 0.0,
+        false => (clip.z / clip.w).clamp(0.0, 1.0),
+    }
 }
 
 /// Where the fog's scattered light continues (M9 9.8b1): one of the camera's fog segments' scattering
@@ -346,15 +491,18 @@ impl FogPath {
     }
 }
 
-/// One path from `start` (ray, throughput, bounce); `fog` takes the camera segments' fog
-/// continuations (None: the path doesn't meet the fog).
+/// One path from `start` (ray, throughput, bounce); `camera` says what its camera segments are.
 fn walk(
     scene: &Scene,
     start: (Ray, Vec3, u32),
     rng: &mut SampleStream,
     (s, cap): (&Settings, Option<f32>),
-    mut fog_path: Option<&mut FogPath>,
+    camera: Camera<'_>,
 ) -> Vec3 {
+    let Camera {
+        pixel,
+        fog: mut fog_path,
+    } = camera;
     let exposure = scene.camera.exposure.max(f32::MIN_POSITIVE);
     let (mut ray, mut beta, mut bounce) = start;
     let mut radiance = Vec3::ZERO;
@@ -393,7 +541,16 @@ fn walk(
         };
         let surf = surface(scene, &ray, &hit);
         let m = &scene.materials[surf.material as usize];
-        let sh = Shading::at(scene, m, &surf.at, hit.instance, -ray.dir);
+        let on_camera = bounce == 0 && last_pdf.is_none();
+        let point = (&surf, hit.instance, -ray.dir);
+        let sh = match pixel.filter(|_| on_camera) {
+            Some(pixel) => {
+                let reads = fog_path.is_some() && m.scene_reads.any();
+                let behind = reads.then_some((&mut *rng, (s, cap)));
+                shade_on_screen(scene, m, point, pixel, behind)
+            }
+            None => Shading::at(scene, m, &surf.at, hit.instance, -ray.dir),
+        };
         match meet(m, &sh, rng) {
             Meet::Through(weight) if passes < MAX_PASSES => {
                 passes += 1;
@@ -450,6 +607,37 @@ fn walk(
         };
     }
     radiance
+}
+
+/// A camera segment's hit shaded at `pixel`; with `behind` (its own path's sample stream and
+/// settings) it reads what is behind it, else nothing.
+fn shade_on_screen<'a>(
+    scene: &'a Scene,
+    m: &'a SceneMaterial,
+    (surf, instance, view): (&Surface, u32, Vec3),
+    pixel: [f32; 2],
+    behind: Option<(&mut SampleStream, (&'a Settings, Option<f32>))>,
+) -> Shading<'a> {
+    let point = (&surf.at, instance, view);
+    let Some((rng, settings)) = behind else {
+        let screen = OnScreen {
+            pixel,
+            behind: &concordia_material_graph::NoScene,
+        };
+        return Shading::on(scene, m, point, Some(screen));
+    };
+    let (forward, eye) = camera_frame(scene);
+    let source = Behind {
+        scene,
+        settings,
+        rng: RefCell::new(rng),
+        depth: (surf.p - eye).dot(forward),
+    };
+    let screen = OnScreen {
+        pixel,
+        behind: &source,
+    };
+    Shading::on(scene, m, point, Some(screen))
 }
 
 /// What a path does at a surface.

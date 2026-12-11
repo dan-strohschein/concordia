@@ -218,19 +218,17 @@ fn imported_shaders_become_slang_materials_with_precise_hints() {
     // The instance uniform is a per-instance parameter (M21 21.10).
     let tint = stage.file("materials/instance_tint.material.ron").unwrap();
     assert!(tint.contains("instance.color"), "{tint}");
-    // Unsupported features name their steps; the canvas shader keeps a stand-in.
-    for (feature, planned) in [
-        ("feature: \"light\"", "M21 21.16"),
-        ("feature: \"hint_screen_texture\"", "M21 21.15"),
-    ] {
-        let found = entries_with(&stage.report, feature);
-        assert!(
-            found
-                .iter()
-                .any(|e| e.contains("NeedsAgent") && e.contains(planned)),
-            "{feature}: {found:#?}"
-        );
-    }
+    // Unsupported features name their steps; scene reads map since 21.15, so the screen texture
+    // reports nothing; the canvas shader keeps a stand-in.
+    let light = entries_with(&stage.report, "feature: \"light\"");
+    assert!(
+        light
+            .iter()
+            .any(|e| e.contains("NeedsAgent") && e.contains("M21 21.16")),
+        "{light:#?}"
+    );
+    let screen = entries_with(&stage.report, "feature: \"hint_screen_texture\"");
+    assert!(screen.is_empty(), "{screen:#?}");
     let canvas = entries_with(&stage.report, "canvas.gdshader");
     assert!(
         canvas

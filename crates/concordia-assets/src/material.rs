@@ -378,6 +378,19 @@ pub enum MaterialError {
         /// How many more there are.
         more: usize,
     },
+    /// An opaque or masked material reads the scene behind it (M21 21.15), as Unreal refuses.
+    #[error(
+        "the shader reads {reads}, which only translucent materials (Blend, Additive, \
+         Premultiplied, Modulate) may read: the scene behind a surface is drawn before \
+         translucent surfaces and after opaque ones; this material is {mode}: set alpha_mode \
+         to a translucent mode or remove the read"
+    )]
+    SceneRead {
+        /// What it reads (`SceneColor`, `SceneDepth`).
+        reads: String,
+        /// Its alpha mode.
+        mode: String,
+    },
     /// The Slang material is malformed (M21 21.14a): its file, stand-in or bound.
     #[error("slang: {0}")]
     Slang(String),
@@ -405,6 +418,7 @@ impl MaterialError {
         match self {
             Self::OutOfRange { field, .. } => Some(field),
             Self::Cutoff(_) => Some("alpha_mode.cutoff"),
+            Self::SceneRead { .. } => Some("alpha_mode"),
             Self::Shader { first, .. } => first.drive.as_deref(),
             Self::Slang(_) | Self::SlangBind(_) | Self::SlangSource { .. } => Some("slang"),
             _ => None,
@@ -422,6 +436,7 @@ impl MaterialError {
             Self::Shader { first, .. } => first.node.as_deref(),
             Self::MissingRoot { .. }
             | Self::Cutoff(_)
+            | Self::SceneRead { .. }
             | Self::Parse(_)
             | Self::Slang(_)
             | Self::SlangBind(_)
@@ -572,7 +587,20 @@ impl Material {
             Self::MAX_WORLD_POSITION_OFFSET,
         )?;
         self.check_slang()?;
-        self.shader_program().map(|_| ())
+        let program = self.shader_program()?;
+        self.check_scene_reads(program.as_ref())
+    }
+
+    /// Only translucent materials may read the scene behind them (M21 21.15).
+    fn check_scene_reads(&self, program: Option<&ShaderProgram>) -> Result<(), MaterialError> {
+        let reads = program.map(ShaderProgram::scene_reads).unwrap_or_default();
+        if !reads.any() || self.alpha_mode.is_translucent() {
+            return Ok(());
+        }
+        Err(MaterialError::SceneRead {
+            reads: reads.names().join(" and "),
+            mode: format!("{:?}", self.alpha_mode),
+        })
     }
 
     /// A Slang material names a `.slang` file, has a CPU stand-in, valid texture values and one

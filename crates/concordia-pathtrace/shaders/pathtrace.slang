@@ -274,6 +274,10 @@ struct GraphData : IShaderData {
     float4 slot(uint n) { return asfloat(c.mrows[rows + slots + n]); }
     float4 sample(uint k, float2 uv) { return sample_tex(c, c.mrows[rows + textures + k / 4][k % 4], uv, float4(1.0)); }
     float4 instance(uint k) { return params == 0 ? float4(0.0) : asfloat(c.mrows[params - 1 + k]); }
+    // Scenes whose materials read the scene behind them trace on the CPU (`render`, M21 21.15):
+    // here nothing is behind (black, the far plane).
+    float3 scene_color(float2 uv) { return float3(0.0); }
+    float scene_depth(float2 uv) { return 0.0; }
 };
 
 // The first row of a material's shader section: per closure its emission before strength.
@@ -311,6 +315,7 @@ void run_drives(Ctx c, uint mat, uint inst, inout Point p, float3 view) {
     cx.i.projection = float4x4(h[25], h[26], h[27], h[28]);
     cx.i.inv_projection = float4x4(h[29], h[30], h[31], h[32]);
     cx.i.viewport = h[33].xy;
+    cx.i.pixel = float2(0.5);
     cx.d.params = asuint(c.shading[inst * SHADING_ROWS + 3].w);
     run_graph(g.x, cx, p.drives);
 }

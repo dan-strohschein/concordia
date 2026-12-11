@@ -27,13 +27,19 @@ impl Stage {
 }
 
 /// Op families that read pixel-stage data (textures need derivatives; scene reads need the frame).
-const PIXEL_FAMILIES: [&str; 2] = ["texture", "scene"];
+const PIXEL_FAMILIES: [&str; 1] = ["texture"];
 
 /// Slang that only the pixel stage has: screen-space derivatives.
 const PIXEL_SLANG: [&str; 3] = ["ddx", "ddy", "fwidth"];
 
 /// Slang that samples a texture: `IShaderData::sample` and the texture objects' methods.
 const TEXTURE_SLANG: [&str; 4] = [".sample(", ".Sample(", ".SampleBias(", ".SampleGrad("];
+
+/// Slang that reads the scene or the pixel's place (M21 21.15).
+const SCENE_SLANG: [&str; 4] = [".scene_color(", ".scene_depth(", "i.pixel", "sg_screen_uv("];
+
+/// Why scene reads are pixel-only.
+const READS_SCENE: &str = "reads the scene or the pixel's place, which only the pixel stage has";
 
 /// Why texture reads are pixel-only.
 const READS_TEXTURE: &str = "reads a texture, which needs the pixel stage's derivatives";
@@ -44,6 +50,9 @@ const TAKES_DERIVATIVES: &str = "takes screen-space derivatives, which only the 
 impl OpSpec {
     /// Why the op can't run in the vertex stage (`None`: it can).
     pub fn pixel_only(&self) -> Option<&'static str> {
+        if self.family == "scene" {
+            return Some(READS_SCENE);
+        }
         if PIXEL_FAMILIES.contains(&self.family)
             || (self.result != Res::Texture && self.inputs.iter().any(|i| i.ty == PinTy::Texture))
         {
@@ -58,10 +67,20 @@ impl OpSpec {
 pub fn pixel_only_code(code: &str) -> Option<(usize, &'static str)> {
     let texture = first_of(code, &TEXTURE_SLANG).map(|at| (at, READS_TEXTURE));
     let derivative = first_of(code, &PIXEL_SLANG).map(|at| (at, TAKES_DERIVATIVES));
-    [texture, derivative]
+    let scene = first_of(code, &SCENE_SLANG).map(|at| (at, READS_SCENE));
+    [texture, derivative, scene]
         .into_iter()
         .flatten()
         .min_by_key(|(at, _)| *at)
+}
+
+/// What hand-written Slang `code` reads of the scene (its `scene_color(` and `scene_depth(`
+/// calls on the shader data).
+pub(crate) fn scene_reads_in(code: &str) -> crate::program::SceneReads {
+    crate::program::SceneReads {
+        color: code.contains("scene_color("),
+        depth: code.contains("scene_depth("),
+    }
 }
 
 /// The byte offset of the first of `needles` in `text` (a needle that starts with a letter

@@ -220,6 +220,21 @@ const HELPERS: &[(&str, &str)] = &[
          float3 gd_tangent(float3 n) { float3 a = abs(n.y) < 0.99 ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0); return normalize(cross(a, n)); }\n",
     ),
     (
+        "gd_projection",
+        "// Godot's PROJECTION_MATRIX: the camera's, flipped to Vulkan's downward clip y.\n\
+         float4x4 gd_projection(float4x4 p) { return mul(p, float4x4(1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0)); }\n",
+    ),
+    (
+        "gd_inv_projection",
+        "// Godot's INV_PROJECTION_MATRIX: the inverse of gd_projection's.\n\
+         float4x4 gd_inv_projection(float4x4 q) { return mul(float4x4(1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0), q); }\n",
+    ),
+    (
+        "gd_fragcoord",
+        "// Godot's FRAGCOORD: the pixel (top-left origin), its reverse-Z device depth and 1/w.\n\
+         float4 gd_fragcoord(ShaderIn i) { float4 c = mul(mul(float4(i.world, 1.0), i.view_matrix), i.projection); float w = c.w == 0.0 ? 1.0 : c.w; return float4(i.pixel, c.z / w, 1.0 / w); }\n",
+    ),
+    (
         "gd_inverse2",
         "float2x2 gd_inverse2(float2x2 m) { float d = determinant(m); d = d == 0.0 ? 0.0 : 1.0 / d; return float2x2(m[1][1], -m[0][1], -m[1][0], m[0][0]) * d; }\n",
     ),

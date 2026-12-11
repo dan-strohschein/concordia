@@ -81,6 +81,48 @@ pub struct Drive {
     pub width: u8,
 }
 
+/// What a program reads of the scene behind the pixel (M21 21.15, ADR-0441).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct SceneReads {
+    /// SceneColor: the lit opaque scene's colour.
+    pub color: bool,
+    /// SceneDepth: the opaque scene's depth.
+    pub depth: bool,
+}
+
+impl SceneReads {
+    /// Reads nothing.
+    pub const NONE: Self = Self {
+        color: false,
+        depth: false,
+    };
+
+    /// Whether it reads anything (only translucent materials may).
+    pub fn any(self) -> bool {
+        self.color || self.depth
+    }
+
+    /// The reads, as Unreal names them (`SceneColor`, `SceneDepth`), for messages.
+    pub fn names(self) -> Vec<&'static str> {
+        [(self.color, "SceneColor"), (self.depth, "SceneDepth")]
+            .into_iter()
+            .filter_map(|(on, name)| on.then_some(name))
+            .collect()
+    }
+}
+
+impl std::ops::BitOr for SceneReads {
+    type Output = Self;
+
+    /// What either reads.
+    fn bitor(self, other: Self) -> Self {
+        Self {
+            color: self.color || other.color,
+            depth: self.depth || other.depth,
+        }
+    }
+}
+
 /// Shader inputs that change between frames on a still surface, as op templates read them.
 /// (`cx.i.view` covers `view_matrix` and `viewport`.)
 pub(crate) const PER_FRAME_INPUTS: [&str; 6] = [
@@ -195,6 +237,18 @@ impl ShaderProgram {
         self.drives
             .iter()
             .position(|d| Stage::of(&d.target) == Stage::Vertex)
+    }
+
+    /// What the program reads of the scene behind the pixel (M21 21.15): its steps' scene ops,
+    /// and for a Slang material its code's `scene_color(` / `scene_depth(` calls too.
+    pub fn scene_reads(&self) -> SceneReads {
+        let own = self.slang.as_ref().map_or(SceneReads::NONE, |part| {
+            crate::stage::scene_reads_in(&part.code)
+        });
+        self.steps.iter().fold(own, |reads, step| {
+            let (color, depth) = ops::scene::reads_of(step.op.op);
+            reads | SceneReads { color, depth }
+        })
     }
 
     /// The Slang material part, when the GPU runs hand-written Slang (M21 21.14a).
@@ -654,7 +708,7 @@ fn fallback(ty: PinTy, fallback: Fallback) -> Option<Arg> {
         (Fallback::Required, _) => return None,
         (Fallback::Const(_), Some(w)) => w,
         (Fallback::Const(_), None) => 1,
-        (Fallback::Uv0, _) => 2,
+        (Fallback::Uv0 | Fallback::ScreenUv, _) => 2,
         (Fallback::World | Fallback::Normal, _) => 3,
         (Fallback::Time, _) => 1,
     };

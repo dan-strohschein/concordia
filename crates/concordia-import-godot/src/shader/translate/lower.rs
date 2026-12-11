@@ -9,7 +9,7 @@ use super::consts::ConstEnv;
 use super::functions;
 use super::names::slang_name;
 use super::notes::{Note, NoteKind, Unsupported};
-use super::params::{Params, Read, UniformInfo, UniformKind};
+use super::params::{Params, Read, SceneTex, UniformInfo, UniformKind};
 use super::types::{SamplerKind, Scalar, Ty, arithmetic, swizzle, swizzle_xyzw};
 use crate::shader::ast::{Expr, ExprKind, Lit};
 use crate::shader::error::At;
@@ -85,6 +85,8 @@ pub struct Used {
     pub discard: bool,
     /// The first texture sample or derivative (pixel-stage only code), and what it is.
     pub pixel_only: Option<(At, &'static str)>,
+    /// Reads the scene colour or depth (M21 21.15; Godot then draws the surface transparent).
+    pub scene: bool,
 }
 
 /// Lowers one function's code.
@@ -549,6 +551,13 @@ impl<'e> Lower<'e> {
                 format!("{name}() without a sampler"),
             ));
         };
+        if let Some(scene) = self.scene_sampler(sampler, at) {
+            let rest = args[1..]
+                .iter()
+                .map(|a| self.expr(a))
+                .collect::<Result<Vec<_>, _>>()?;
+            return Ok(Some(self.scene_sample(scene, kind, &rest, at)));
+        }
         if let Some(code) = self.unsampled(kind, sampler, at) {
             return Ok(Some(code));
         }
@@ -604,6 +613,75 @@ impl<'e> Lower<'e> {
         }
     }
 
+    /// The scene read `sampler` names (M21 21.15): a `hint_screen_texture` or
+    /// `hint_depth_texture` uniform, or Godot 3's `SCREEN_TEXTURE` and `DEPTH_TEXTURE` (noted).
+    fn scene_sampler(&mut self, sampler: &Expr, at: At) -> Option<SceneTex> {
+        let name = sampler.ident().filter(|n| self.local(n).is_none())?;
+        if let Some(info) = self.env.params.uniforms.get(name) {
+            return match info.kind {
+                UniformKind::Scene(s) if s != SceneTex::NormalRoughness => Some(s),
+                _ => None,
+            };
+        }
+        let scene = SceneTex::builtin(name)?;
+        let message = match scene {
+            SceneTex::Depth => format!(
+                "{name} is Godot 3's: it reads the engine's reverse-Z depth, which Godot 4's \
+                 hint_depth_texture idiom linearises but Godot 3's (forward Z, ndc = depth * 2 - 1) \
+                 doesn't; rewrite the linearisation for Godot 4"
+            ),
+            _ => format!("{name} is Godot 3's; it reads the scene colour as hint_screen_texture"),
+        };
+        let kind = match scene {
+            SceneTex::Depth => NoteKind::NeedsAgent,
+            _ => NoteKind::Approximated,
+        };
+        self.note(Note::new(at, kind, name, message));
+        Some(scene)
+    }
+
+    /// `kind` (`texture()` and its relatives) over scene read `scene` with arguments `rest`
+    /// after the sampler.
+    fn scene_sample(&mut self, scene: SceneTex, kind: &str, rest: &[Code], at: At) -> Code {
+        self.pixel_only(at, "reads the scene");
+        self.used.scene = true;
+        let uv = match (kind, rest) {
+            ("textureSize", _) => {
+                return Code::new("int2(gd_cx.i.viewport)", Ty::Vector(Scalar::Int, 2));
+            }
+            ("texture" | "textureLod" | "textureGrad", [c, ..]) => c.text.clone(),
+            ("textureProj" | "textureProjLod", [c, ..]) => {
+                let w = if c.ty.width() == Some(3) { "z" } else { "w" };
+                format!("({}.xy / {}.{w})", c.text, c.text)
+            }
+            ("texelFetch", [c, ..]) => {
+                format!("((float2({}) + 0.5) / gd_cx.i.viewport)", c.text)
+            }
+            _ => {
+                self.note(Note::new(
+                    at,
+                    NoteKind::NeedsAgent,
+                    kind,
+                    format!("{kind}() of the scene has no engine equivalent; zero stands in"),
+                ));
+                return Code::new("float4(0.0)", Ty::vec(4));
+            }
+        };
+        if scene == SceneTex::Color && lod_above_zero(kind, rest) {
+            self.note(Note::new(
+                at,
+                NoteKind::Approximated,
+                kind,
+                format!(
+                    "{kind}: the scene colour copy has no mip levels; its full resolution is read"
+                ),
+            ));
+        }
+        let read = scene.read(&uv);
+        debug_assert!(read.is_some(), "scene_sampler gives only colour and depth");
+        Code::new(read.unwrap_or_else(|| "float4(0.0)".to_owned()), Ty::vec(4))
+    }
+
     /// A sample of a scene-read or unsupported sampler: its stand-in value, noted.
     fn unsampled(&mut self, kind: &str, sampler: &Expr, at: At) -> Option<Code> {
         let info = sampler
@@ -625,6 +703,18 @@ impl<'e> Lower<'e> {
             "textureSize" => Code::new("int2(1)", Ty::Vector(Scalar::Int, 2)),
             _ => Code::new(value, Ty::vec(4)),
         })
+    }
+}
+
+/// Whether a scene colour read `kind` with arguments `rest` asks for a coarser level than the
+/// full image (a level-of-detail other than a literal 0, or explicit gradients).
+fn lod_above_zero(kind: &str, rest: &[Code]) -> bool {
+    match kind {
+        "textureLod" | "textureProjLod" => {
+            !matches!(rest.get(1).map(|c| c.text.as_str()), Some("0.0" | "0"))
+        }
+        "textureGrad" => true,
+        _ => false,
     }
 }
 

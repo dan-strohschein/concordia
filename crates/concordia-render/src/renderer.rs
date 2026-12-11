@@ -377,8 +377,11 @@ struct FramePlan<'a> {
     particles: Option<(Vec<Command>, Vec<Command>)>,
     /// The particles' draws into the lights' transmittance layers (M10 10.3b).
     particle_shadows: Option<crate::sparx::shadow::ParticleShadows>,
-    /// Whether the forward pass samples the prepass's depth (soft particles).
+    /// Whether the forward pass samples the prepass's depth (soft particles, and materials'
+    /// SceneDepth, M21 21.15).
     scene_depth: bool,
+    /// The scene colour copy translucent materials read (M21 21.15; None: none reads it).
+    scene_color: Option<Texture>,
     /// The editor grid's pipeline and push constants, drawn after the scene in the forward pass.
     grid: Option<(Pipeline, Vec<u8>)>,
     /// The tonemapper (`Linear` for debug views, which show their data as is).
@@ -1712,12 +1715,26 @@ impl Renderer {
                 &world.effects,
                 resolved.effects(),
             ) || vfx_interfaces.contains("scene_depth"));
+        // What visible translucent materials read of the scene (M21 21.15): their depth is the
+        // prepass's, as soft particles read it; their colour a copy made only for them.
+        let scene_reads = self.visible_scene_reads(world, &skinning.placements, view_proj);
+        let depth_read = soft_particles || scene_reads.depth;
         let normals_on = needs.normals
             || view_mode == crate::ViewMode::prepass_normals
             || self.prepass_readback
-            || (soft_particles && !vsm_on);
-        let prepass_on = vsm_on || needs.prepass() || normals_on || soft_particles;
-        let scene_depth = match soft_particles {
+            || (depth_read && !vsm_on);
+        let prepass_on = vsm_on || needs.prepass() || normals_on || depth_read;
+        let scene_color = match scene_reads.color {
+            true => Some(frame.texture(device.create_texture(&desc(
+                (width, height),
+                crate::pipelines::HDR,
+                SampleCount::X1,
+                crate::forward_pass::SCENE_COLOR_USAGE,
+                "scene_color",
+            ))?)),
+            false => None,
+        };
+        let scene_depth = match depth_read {
             true => Some(frame.texture(device.create_texture(&desc(
                 (width, height),
                 crate::pipelines::DEPTH,
@@ -2019,6 +2036,14 @@ impl Renderer {
             fog: fog.as_ref().filter(|f| f.fogged()).map(|f| f.params),
             volume_light: fog.as_ref().filter(|f| f.lit()).map(|f| f.params),
             layers: layer_rows(vsm.as_ref(), &cascade_layers),
+            scene: crate::frame::SceneTextures {
+                color: scene_color
+                    .map(|t| device.texture_index(t).map(|i| i.0))
+                    .transpose()?,
+                depth: scene_depth
+                    .map(|t| device.texture_index(t).map(|i| i.0))
+                    .transpose()?,
+            },
         };
         let block = frame_block(&frame_params);
         let frame_buf = frame.keep(up.buffer(device, &block, "frame")?);
@@ -2699,6 +2724,7 @@ impl Renderer {
             particles,
             particle_shadows,
             scene_depth: scene_depth.is_some(),
+            scene_color,
             metering: match (shown.resolves(), view.camera.exposure.auto()) {
                 (true, Some(auto)) => Some((auto.metering, view.camera.exposure())),
                 _ => None,
@@ -3222,6 +3248,23 @@ impl Renderer {
     /// Instance and material blocks plus the draw order: opaque draws (by pipeline, material and
     /// mesh, the culled after the visible, then entity id), then blended draws back to front by the
     /// view depth of their bounds' center.
+    /// What the visible translucent draws' materials read of the scene (M21 21.15).
+    fn visible_scene_reads(
+        &self,
+        world: &RenderWorld,
+        placements: &[Placement],
+        view_proj: Mat4,
+    ) -> concordia_material_graph::SceneReads {
+        let frustum = crate::cull::Frustum::new(view_proj);
+        world
+            .draws
+            .iter()
+            .zip(placements)
+            .filter(|(_, p)| frustum.sees(&p.world, p.bounds.0, p.bounds.1))
+            .map(|(d, _)| self.programs.scene_reads(&d.material))
+            .fold(Default::default(), |a, b| a | b)
+    }
+
     fn instance_data(
         &self,
         world: &RenderWorld,
@@ -3401,6 +3444,8 @@ impl Renderer {
                 // Fog is a view effect: cards capture surfaces as they are.
                 fog: None,
                 volume_light: None,
+                // Scene reads are the camera's (M21 21.15).
+                scene: Default::default(),
                 ..*params
             });
             let buffer = frame.keep(up.buffer(device, &block, "card frame")?);
@@ -3708,6 +3753,7 @@ impl Renderer {
             particles,
             particle_shadows,
             scene_depth,
+            scene_color,
             metering,
         } = plan;
         let job = &job;
@@ -3866,6 +3912,22 @@ impl Renderer {
             true => DepthResolve::Min,
             false => DepthResolve::SampleZero,
         };
+        // The scene colour copy translucent materials read (M21 21.15).
+        let scene_color = scene_color.map(|texture| {
+            graph.import_texture(
+                "scene_color",
+                texture,
+                desc(
+                    scene,
+                    crate::pipelines::HDR,
+                    SampleCount::X1,
+                    crate::forward_pass::SCENE_COLOR_USAGE,
+                    "scene_color",
+                ),
+                Layout::Undefined,
+                None,
+            )
+        });
         let targets = add_forward(
             &mut graph,
             view,
@@ -3877,6 +3939,7 @@ impl Renderer {
                 split,
                 (temporal.is_some(), dof.is_some() || motion_blur.is_some()),
                 self.replays_draws(),
+                scene_color,
             ),
         );
         // Depth of field before the resolve, so TAA smooths its gather (ADR-0343).

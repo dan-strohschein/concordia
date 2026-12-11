@@ -49,6 +49,8 @@ pub enum Fallback {
     Normal,
     /// Time in seconds.
     Time,
+    /// The pixel's screen UV (M21 21.15).
+    ScreenUv,
     /// Nothing: the input must be connected or given a value.
     Required,
 }
@@ -142,6 +144,8 @@ pub struct Cx<'a> {
     pub width: u8,
     /// Texture `k` of the program at a UV.
     pub sample: &'a dyn Fn(usize, [f32; 2]) -> [f32; 4],
+    /// The scene behind the pixel (M21 21.15).
+    pub scene: &'a dyn crate::eval::SceneSource,
 }
 
 /// An op's CPU evaluation on its inputs (textures arrive as their index in `c[0]`).

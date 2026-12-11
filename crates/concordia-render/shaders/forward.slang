@@ -90,6 +90,9 @@ struct Frame {
     // What materials read of the camera (shader graphs' `cx.i`): its projection, the projection's
     // inverse and the view's inverse (columns).
     float4 proj[4]; float4 inv_proj[4]; float4 inv_view[4];
+    // Scene reads (M21 21.15): scene.x = the lit opaque colour copied before the translucent
+    // draws + 1, scene.y = the camera prepass's opaque depth + 1 (0: not made this frame), zw = 0.
+    uint4 scene;
 };
 // Per light: position+range, direction, exposed radiance, spot (scale, offset).
 struct Light { float4 position_range; float4 direction; float4 radiance; float4 spot; };
@@ -1266,6 +1269,9 @@ static UvPoint g_at;
 // Where the fragment's instance is: the push's instances buffer and its index there.
 static uint g_instances = 0;
 static uint g_instance = 0;
+// The fragment's pixel position (M21 21.15; the viewport's first pixel's centre outside
+// `begin_surface`'s passes, e.g. the vertex stage and shadow casters).
+static float2 g_pixel = float2(0.5);
 
 // Fills `g_at` for fragment `i` drawn from the push's `instances` (the object-space normal is
 // Mᵀ n: normals move by the inverse transpose).
@@ -1281,6 +1287,7 @@ void begin_surface(VsOut i, uint instances) {
     g_at.object = i.object;
     g_at.object_normal = float3(dot(inst.model[0].xyz, n), dot(inst.model[1].xyz, n), dot(inst.model[2].xyz, n));
     g_at.color = i.color;
+    g_pixel = i.position.xy;
 }
 
 // An unpacked tangent-space normal-map texel with strength `scale` applied.
@@ -1390,7 +1397,22 @@ struct MaterialData : IShaderData {
     float4 slot(uint n) { return asfloat(row(slots + n)); }
     float4 sample(uint k, float2 uv) { return sample_or(row(textures + k / 4)[k % 4], uv, float4(1.0)); }
     float4 instance(uint k) { return params == 0 ? float4(0.0) : asfloat(((uint4*)g_buffers.ptr[buffer])[params - 1 + k]); }
+    // The scene reads' textures + 1 (0: none; M21 21.15): the colour copy and the opaque depth.
+    uint color_copy;
+    uint opaque_depth;
+    float3 scene_color(float2 uv) {
+        if (color_copy == 0) { return float3(0.0); }
+        return g_textures.tex[in_table(color_copy - 1)].SampleLevel(g_textures.samplers[SAMPLER_LINEAR_CLAMP], uv, 0).rgb;
+    }
+    float scene_depth(float2 uv) {
+        if (opaque_depth == 0) { return 0.0; }
+        return g_textures.tex[in_table(opaque_depth - 1)].SampleLevel(g_textures.samplers[SAMPLER_NEAREST_CLAMP], uv, 0).r;
+    }
 };
+
+// Whether this fragment may read the scene (M21 21.15): only the forward pass's translucent
+// draws, drawn after the copy, do; every other pass (shadows, prepasses, captures) reads none.
+static bool g_scene = false;
 
 // Runs the graph of the material whose rows start at row `material` of buffer `materials` at
 // point `at` of instance `inst`: every pass runs it so (ADR-0386).
@@ -1412,6 +1434,8 @@ ShaderCx<MaterialData> shader_cx(Frame* frame, uint materials, uint material, Uv
     cx.d.textures = shader_base(rows) + rows[0].x;
     cx.d.slots = cx.d.textures + (SHADER_TEXTURES + 3) / 4;
     cx.d.params = inst_data.x >> 1;
+    cx.d.color_copy = g_scene ? frame.scene.x : 0;
+    cx.d.opaque_depth = g_scene ? frame.scene.y : 0;
     cx.i.uv0 = at.uv0;
     cx.i.uv1 = at.uv1;
     cx.i.world = at.world;
@@ -1430,6 +1454,7 @@ ShaderCx<MaterialData> shader_cx(Frame* frame, uint materials, uint material, Uv
     cx.i.projection = columns4(frame.proj);
     cx.i.inv_projection = columns4(frame.inv_proj);
     cx.i.viewport = frame.screen.xy;
+    cx.i.pixel = g_pixel;
     return cx;
 }
 
@@ -2009,6 +2034,9 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     uint count = min(rows[0].x, MAX_CLOSURES);
     uint flags = rows[0].z;
     bool blend = (flags & FLAG_BLEND) != 0;
+#ifdef SHAPE_SHADER
+    g_scene = blend;
+#endif
     // Coverage scales the shading (premultiplying it), unless the colour arrives premultiplied.
     bool cover = blend && (flags & FLAG_PREMUL) == 0;
     float3 v = normalize(frame.eye.xyz - i.world);

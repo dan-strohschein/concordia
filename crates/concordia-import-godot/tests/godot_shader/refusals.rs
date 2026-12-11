@@ -37,30 +37,21 @@ fn other_shader_types_are_refused_with_their_reason() {
     ));
 }
 
+/// The engine keeps no normal-roughness buffer: its reads are substituted and need an agent (the
+/// scene colour and depth map exactly, `builtins.rs`).
 #[test]
-fn scene_reads_are_substituted_and_name_21_15() {
-    for (decl, read) in [
-        (
-            "uniform sampler2D s : hint_screen_texture;",
-            "texture(s, SCREEN_UV).rgb",
-        ),
-        (
-            "uniform sampler2D d : hint_depth_texture;",
-            "vec3(texture(d, SCREEN_UV).r)",
-        ),
-        (
-            "uniform sampler2D n : hint_normal_roughness_texture;",
-            "texture(n, SCREEN_UV).rgb",
-        ),
-    ] {
-        let (_, notes) = slang(&fragment(decl, &format!("ALBEDO = {read};")));
-        assert!(
-            notes
-                .iter()
-                .any(|n| n.kind == NoteKind::NeedsAgent && n.step == Some(step::SCENE_READS)),
-            "{decl}: {notes:#?}"
-        );
-    }
+fn normal_roughness_reads_are_substituted() {
+    let (s, notes) = slang(&fragment(
+        "uniform sampler2D n : hint_normal_roughness_texture;",
+        "ALBEDO = texture(n, SCREEN_UV).rgb;",
+    ));
+    assert!(s.code.contains("float4(0.5, 0.5, 1.0, 1.0)"), "{}", s.code);
+    assert!(
+        notes
+            .iter()
+            .any(|n| n.kind == NoteKind::NeedsAgent && n.feature == "hint_normal_roughness_texture"),
+        "{notes:#?}"
+    );
 }
 
 #[test]

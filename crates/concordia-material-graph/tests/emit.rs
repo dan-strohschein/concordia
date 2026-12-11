@@ -163,6 +163,7 @@ fn points(count: usize) -> Vec<concordia_material_graph::ShaderIn> {
                 projection: std::array::from_fn(|_| [next(), next(), next(), next()]),
                 inv_projection: std::array::from_fn(|_| [next(), next(), next(), next()]),
                 viewport: [next().abs() * 1000.0, next().abs() * 1000.0],
+                pixel: [next().abs() * 1000.0, next().abs() * 1000.0],
             }
         })
         .map(|mut p| {
@@ -237,7 +238,7 @@ fn run_gpu(
             .chain(p.projection)
             .chain(p.inv_projection)
             .chain(p.model_normal.map(|c| [c[0], c[1], c[2], 0.0]))
-            .chain([[p.viewport[0], p.viewport[1], 0.0, 0.0]])
+            .chain([[p.viewport[0], p.viewport[1], p.pixel[0], p.pixel[1]]])
         })
         .collect();
     let (_, slots) = put(&floats(program.slots()), BufferUsage::empty());
@@ -293,6 +294,19 @@ fn run_gpu(
         .collect()
 }
 
+/// The scene behind every point, as `run_graph.slang`'s `TestData` reads it (M21 21.15).
+struct TestScene;
+
+impl concordia_material_graph::SceneSource for TestScene {
+    fn color(&self, uv: [f32; 2]) -> [f32; 3] {
+        [uv[0] * 0.5, uv[1] * 0.25, 0.75]
+    }
+
+    fn depth(&self, uv: [f32; 2]) -> f32 {
+        0.25 + uv[0] * 0.5
+    }
+}
+
 #[test]
 fn every_op_on_the_gpu_matches_the_cpu() {
     let Some(device) = device() else { return };
@@ -306,7 +320,11 @@ fn every_op_on_the_gpu_matches_the_cpu() {
         let mut bad: BTreeMap<String, usize> = BTreeMap::new();
         let mut example: BTreeMap<String, String> = BTreeMap::new();
         for (p, point) in at.iter().enumerate() {
-            for (k, d) in program.eval(point, &sample).iter().enumerate() {
+            for (k, d) in program
+                .eval_in(point, &sample, &TestScene)
+                .iter()
+                .enumerate()
+            {
                 let got = gpu[p * drives + k];
                 let width = usize::from(program.drives()[k].width);
                 let off = (0..width).any(|i| {
