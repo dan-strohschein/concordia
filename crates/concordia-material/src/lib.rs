@@ -4,6 +4,7 @@
 
 mod bsdf;
 mod budget;
+mod decal;
 pub mod dfg;
 mod film;
 mod program;
@@ -14,6 +15,7 @@ pub mod uv;
 
 pub use bsdf::{SSS_SCALE, eval_slab, slab_transmittance};
 pub use budget::{BudgetError, ClosureBudget, ClosureMerge, ClosureReport, MergeKind, fit_budget};
+pub use decal::{DecalChannels, DecalLayer};
 pub use film::{WAVELENGTHS_NM, thin_film_reflectance};
 pub use program::{DrivenPoint, MaterialProgram, Op, Shaded, TextureSlot};
 pub use shadow::blended_transmittance;

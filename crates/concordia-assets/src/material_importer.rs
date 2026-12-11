@@ -113,7 +113,8 @@ impl Importer for MaterialImporter {
         // 4 (M18 18.27a): the shader graph.
         // 5 (M21 21.12): additive and premultiplied blending, cull and depth state.
         // 6 (M21 21.13 + 21.14a): the World Position Offset bound; the Slang material.
-        6
+        // 7 (M21 21.18): the material domain (decals).
+        7
     }
 
     fn extensions(&self) -> &'static [&'static str] {

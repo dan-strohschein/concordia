@@ -67,7 +67,7 @@ impl SpriteFrames {
     }
 }
 
-/// A sprite draw as the renderer's draw: unskinned, movable.
+/// A sprite draw as the renderer's draw: unskinned, movable, never decaled (as Unreal's sprites).
 fn draw_item(d: SpriteDraw) -> DrawItem {
     DrawItem {
         entity: d.entity,
@@ -82,5 +82,6 @@ fn draw_item(d: SpriteDraw) -> DrawItem {
         sim_lod: None,
         cloth: None,
         params: None,
+        receives_decals: false,
     }
 }

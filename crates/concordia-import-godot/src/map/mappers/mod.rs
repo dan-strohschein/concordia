@@ -1,6 +1,7 @@
 //! The mappers 5.4 ships, and the typed property readers they share.
 
 mod camera;
+mod decal;
 mod light;
 mod mesh;
 mod mesh_data;
@@ -11,6 +12,7 @@ mod shape;
 mod skin;
 mod sprite;
 
+pub(crate) use decal::DecalTextures;
 pub(crate) use light::GODOT_ENERGY;
 pub(crate) use mesh::{SURFACES, cast_shadows, material, material_ref, node_instance_uniforms};
 
@@ -31,6 +33,7 @@ pub(crate) fn standard() -> Vec<Arc<dyn NodeMapper>> {
         Arc::new(mesh::MeshInstance),
         Arc::new(light::Light),
         Arc::new(camera::Camera),
+        Arc::new(decal::Decal),
         Arc::new(physics::CollisionObject),
         Arc::new(physics::Body),
         Arc::new(physics::Area),

@@ -50,6 +50,10 @@ pub struct FrameStats {
     pub meshlets: MeshletCounts,
     /// Point and spot lights in the world.
     pub punctual_lights: u64,
+    /// Decals drawn (M21 21.18).
+    pub decals: u64,
+    /// Decals past the frame's cap, not drawn.
+    pub dropped_decals: u64,
     /// The sun's shadow maps were reused from the previous frame.
     pub shadows_cached: bool,
     /// GPU memory the device has allocated, in bytes (null if the device cannot tell).
@@ -287,6 +291,8 @@ pub(crate) fn record(
         raster_path: stats.raster_path,
         meshlets: stats.meshlets,
         punctual_lights: stats.punctual_lights as u64,
+        decals: stats.decals as u64,
+        dropped_decals: stats.dropped_decals as u64,
         shadows_cached: stats.shadows_cached,
         memory_bytes: stats.memory_bytes,
         asset_upload_bytes: stats.asset_upload_bytes,

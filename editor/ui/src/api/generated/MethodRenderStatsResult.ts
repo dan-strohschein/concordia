@@ -119,6 +119,10 @@ export interface FrameStats {
    */
   culled: number;
   /**
+   * Decals drawn (M21 21.18).
+   */
+  decals: number;
+  /**
    * This frame's materials that were simplified to fit the closure budget.
    */
   downgraded_materials: MaterialDowngrade[];
@@ -130,6 +134,10 @@ export interface FrameStats {
    * Meshes drawn.
    */
   draws: number;
+  /**
+   * Decals past the frame's cap, not drawn.
+   */
+  dropped_decals: number;
   /**
    * The renderer's frame number (counts captures and viewport frames).
    */

@@ -192,8 +192,8 @@ pub(crate) enum AssetKind {
 }
 
 /// The CPU asset data a frame of `world` needs that `held` does not report as already loaded:
-/// meshes, materials (with their textures), what billboards name, the cameras' LUTs and lens dirt
-/// masks, and the environment map.
+/// meshes, materials (with their textures; decals' too), what billboards name, the cameras' LUTs and
+/// lens dirt masks, and the environment map.
 pub fn resolve(
     world: &crate::RenderWorld,
     source: &mut dyn AssetSource,
@@ -217,6 +217,11 @@ pub fn resolve(
     for (kind, r) in world.sprites.iter().flat_map(|s| s.sourced_refs()) {
         if wanted(&out, &r) {
             add_sourced(&mut out, source, kind, &r, held)?;
+        }
+    }
+    for decal in &world.decals {
+        if wanted(&out, &decal.decal.material) {
+            add_material(&mut out, source, &decal.decal.material, held)?;
         }
     }
     for instance in &world.effects {

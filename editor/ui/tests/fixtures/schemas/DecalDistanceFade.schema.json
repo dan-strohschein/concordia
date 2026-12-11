@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "begin": 40.0,
+    "length": 10.0
+  },
+  "description": "Fading a decal out with the camera's distance from its centre.",
+  "properties": {
+    "begin": {
+      "description": "Where the fade starts, in metres.",
+      "maximum": 1000000.0,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "length": {
+      "description": "Over how many metres it fades to nothing.",
+      "maximum": 1000000.0,
+      "minimum": 0.001,
+      "type": "number"
+    }
+  },
+  "title": "DecalDistanceFade",
+  "type": "object",
+  "x-concordia-type": "DecalDistanceFade"
+}

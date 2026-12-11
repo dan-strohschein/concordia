@@ -7,6 +7,7 @@ mod anim_props;
 mod assets;
 mod billboard;
 mod ctx;
+mod decal;
 mod document;
 mod entity;
 mod flatten;

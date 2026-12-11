@@ -47,6 +47,7 @@ pub(crate) fn lower_materials(
         declared: Declared::new(),
     };
     let mut shaders = SlangFiles::new(doc, ctx);
+    let decals = super::decal::decal_materials(doc);
     for (m, name) in doc.materials.iter().zip(names) {
         if let Some(model) = &m.from_model {
             if let Some(r) = model_material(m, model, assets, ctx) {
@@ -62,6 +63,10 @@ pub(crate) fn lower_materials(
             let file = shaders.file(slang, &mut out.files);
             attach_slang(m, slang, file, &mut material, assets, ctx);
             declared = declared_by(&material);
+        }
+        if decals.contains(m.id.as_str()) {
+            super::decal::as_decal(m.id.as_str(), &mut material, ctx);
+            declared.clear();
         }
         if !declared.is_empty() {
             out.declared.insert(m.id.as_str().to_owned(), declared);
@@ -243,6 +248,7 @@ fn substrate(id: &str, pbr: &IxPbr, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) 
         _ => BASE_SLAB.to_owned(),
     };
     Material {
+        domain: Default::default(),
         nodes,
         root,
         alpha_mode,

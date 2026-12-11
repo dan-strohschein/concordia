@@ -10,6 +10,7 @@ pub mod cluster;
 mod components;
 mod cull;
 mod cull_stats;
+mod decals;
 mod environment;
 mod error;
 pub mod exposure;
@@ -84,9 +85,10 @@ pub use budget::{effective_closure_budget, platform_closure_budget};
 pub use camera::view_matrix;
 pub use cloth::{ClothDraw, ClothStats};
 pub use components::{
-    AutoExposure, Billboard, Bloom, Camera, DepthOfField, DirectionalLight, DofError, Environment,
-    Exposure, ExposureMode, Facing, Fog, Grading, HorizontalAlign, Lens, Metering, MotionBlur,
-    MotionBlurError, Msaa, PointLight, Projection, Sensor, SpotLight, TextRender, Tonemap,
+    AutoExposure, Billboard, Bloom, Camera, Decal, DecalDistanceFade, DepthOfField,
+    DirectionalLight, DofError, Environment, Exposure, ExposureMode, Facing, Fog, Grading,
+    HorizontalAlign, Lens, Metering, MotionBlur, MotionBlurError, Msaa, NoDecals, PointLight,
+    Projection, Sensor, SpotLight, TextRender, Tonemap,
 };
 pub use concordia_material::{ClosureBudget, ClosureReport};
 pub use cull::{CullCode, CullView, Culling};
@@ -94,7 +96,7 @@ pub use cull_stats::CulledMeshlet;
 pub use error::RenderError;
 pub use exposure::ExposurePush;
 pub use extract::{
-    CameraView, DrawItem, EntityItems, LightView, PoseView, PunctualKind, PunctualLight,
+    CameraView, DecalView, DrawItem, EntityItems, LightView, PoseView, PunctualKind, PunctualLight,
     RenderWorld, SkinView,
 };
 pub use frame::DrawPush;

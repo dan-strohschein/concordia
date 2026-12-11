@@ -74,6 +74,9 @@ fov = 60.0
 near = 0.1
 far = 500.0
 
+[node name="Splash" type="Decal" parent="."]
+size = Vector3(1, 1, 1)
+
 [node name="Map" type="Camera3D" parent="."]
 projection = 1
 size = 20.0
@@ -201,7 +204,7 @@ text = "Level one"
 "#;
 
 /// The node in `LEVEL` that shows each table type (for `Parent` targets, the shape node).
-const FIXTURES: [(&str, &str); 44] = [
+const FIXTURES: [(&str, &str); 45] = [
     ("Node", "Holder"),
     ("Node3D", "Pivot"),
     ("MeshInstance3D", "Pivot/Crate/mesh"),
@@ -209,6 +212,7 @@ const FIXTURES: [(&str, &str); 44] = [
     ("OmniLight3D", "Lamp"),
     ("SpotLight3D", "Spot"),
     ("Camera3D", "Eye"),
+    ("Decal", "Splash"),
     ("StaticBody3D", "Ground"),
     ("AnimatableBody3D", "Lift"),
     ("RigidBody3D", "Rock"),

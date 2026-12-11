@@ -83,7 +83,7 @@ pub use key::{PLATFORM, import_key};
 pub use lut::{IDENTITY_LUT_SIZE, LUT_SIZES, LutData, LutError};
 pub use lut_importer::LutImporter;
 pub use material::{
-    Fuzz, Haze, Material, MaterialError, MaterialFormat, MaterialNode, NormalBlend,
+    Fuzz, Haze, Material, MaterialDomain, MaterialError, MaterialFormat, MaterialNode, NormalBlend,
     ProjectionSpace, SLAB_TARGETS, SURFACE, Slab, Subsurface, TextureUv, ThinFilm, Triplanar,
     UvSet, read_material, read_material_with_format, write_material,
 };

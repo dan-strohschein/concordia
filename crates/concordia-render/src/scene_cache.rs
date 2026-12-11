@@ -234,6 +234,9 @@ fn blend(before: &EntityItems, now: &EntityItems, alpha: f32) -> EntityItems {
     if let (Some(a), Some(b)) = (&before.camera, &mut out.camera) {
         b.world = lerp_matrix(a.world, b.world, alpha);
     }
+    if let (Some(a), Some(b)) = (&before.decal, &mut out.decal) {
+        b.world = lerp_matrix(a.world, b.world, alpha);
+    }
     if let (Some(a), Some(b)) = (&before.light, &mut out.light) {
         b.direction = a
             .direction

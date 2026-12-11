@@ -87,6 +87,12 @@ threads-required = "num-test-threads"
 retries = 2
 slow-timeout = { period = "60s", terminate-after = 10 }
 
+# The path tracer's decal tests (M21 21.18) compile the GPU tracer's decal kernel (about 100 s in a
+# debug build, longer under a full workspace run), as the shader-graph kernels do.
+[[profile.default.overrides]]
+filter = "binary_id(concordia-pathtrace::decals)"
+slow-timeout = { period = "60s", terminate-after = 6 }
+
 # The VSM TAA trailing test (M4 4.7b) runs CSM and VSM through four renderers each (about 90 s
 # alone, longer under a full workspace run).
 [[profile.default.overrides]]

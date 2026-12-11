@@ -131,6 +131,9 @@ impl IxFormat for GodotFormat {
         }
         report.append(&mut extras.entries);
         let mut materials = materials(&ix_scenes, &ctx);
+        for d in &extras.decals {
+            materials.decal(d);
+        }
         animated_params::apply(
             &extras.animated_params,
             &mut ix_scenes,

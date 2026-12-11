@@ -3,6 +3,7 @@
 
 mod anim;
 mod anim_tracks;
+mod decals;
 mod edges;
 mod inactive;
 mod instance_params;

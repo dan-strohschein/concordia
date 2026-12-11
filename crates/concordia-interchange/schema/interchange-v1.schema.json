@@ -2583,6 +2583,19 @@
         },
         {
           "additionalProperties": false,
+          "description": "A decal (since 1.24).",
+          "properties": {
+            "Decal": {
+              "$ref": "#/$defs/IxDecal"
+            }
+          },
+          "required": [
+            "Decal"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "A component no variant expresses, kept for the report and provenance.",
           "properties": {
             "Unknown": {
@@ -2851,6 +2864,102 @@
       ],
       "title": "IxDataValue",
       "x-concordia-type": "IxDataValue"
+    },
+    "IxDecal": {
+      "additionalProperties": false,
+      "description": "A decal: its box (centred on the node, lengths in document units) projects `material`, which\nlowers as a decal material, onto the surfaces inside it.",
+      "properties": {
+        "albedo_mix": {
+          "description": "How much of the surface's base colour the decal's replaces (0..=1).",
+          "type": "number"
+        },
+        "cull_mask": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          ],
+          "description": "Render layers it projects onto (none: all; the engine has no decal layers, so a mask is\nreported)."
+        },
+        "distance_fade": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            }
+          ],
+          "description": "Fades out with camera distance: begin and length, document units."
+        },
+        "emission_energy": {
+          "description": "Scales the material's emission.",
+          "type": "number"
+        },
+        "lower_fade": {
+          "description": "Share of the box's height fading towards its bottom (0..=1).",
+          "type": "number"
+        },
+        "material": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxId"
+            }
+          ],
+          "description": "The material it projects (its base colour, metallic-roughness, normal, occlusion and\nemissive textures); none: the engine's built-in decal."
+        },
+        "modulate": {
+          "description": "Linear RGBA tint; alpha scales coverage.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "normal_fade": {
+          "description": "Fades on surfaces turned away from the projection axis (0: off; 0..1).",
+          "type": "number"
+        },
+        "size": {
+          "description": "The box's size along the node's axes.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "sort_order": {
+          "description": "Overlapping decals apply lowest first.",
+          "maximum": 2147483647,
+          "minimum": -2147483648,
+          "type": "integer"
+        },
+        "upper_fade": {
+          "description": "Share of the box's height fading towards its top (0..=1).",
+          "type": "number"
+        }
+      },
+      "required": [
+        "size"
+      ],
+      "title": "IxDecal",
+      "type": "object",
+      "x-concordia-type": "IxDecal"
     },
     "IxDepthOfField": {
       "additionalProperties": false,
@@ -10806,6 +10915,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.23",
+  "x-concordia-schema-version": "1.24",
   "x-concordia-type": "IxDocument"
 }

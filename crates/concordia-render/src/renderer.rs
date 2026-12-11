@@ -238,6 +238,8 @@ pub struct Renderer {
     unskinnable: std::collections::BTreeSet<AssetRef>,
     /// Entities whose invalid `Representation` was logged.
     invalid_representations: std::collections::BTreeSet<EntityId>,
+    /// Decals already logged as not drawn (M21 21.18).
+    refused_decals: std::collections::BTreeSet<EntityId>,
     /// `MaterialParams` problems already logged (entity, material, message; M21 21.10).
     invalid_params: std::collections::BTreeSet<(EntityId, AssetRef, String)>,
     /// Entities warned about a `Static` mobility hint that doesn't hold (VSM, 4.7b).
@@ -493,11 +495,13 @@ fn add_readback(
     Ok(readback)
 }
 
-/// The frame's light clustering, recorded before the graph.
+/// The frame's light clustering, recorded before the graph, and its decals' (M21 21.18).
 struct ClusterJob<'a> {
     buffers: &'a ClusterBuffers,
     grid: &'a ClusterGrid,
     light_count: usize,
+    /// The decals' clustering and how many there are (none: no decals this frame).
+    decals: Option<(&'a ClusterBuffers, usize)>,
 }
 
 /// Light and overflow counts of the last frame.
@@ -507,6 +511,10 @@ pub struct RenderStats {
     pub punctual_lights: usize,
     /// Lights beyond the frame budget (not drawn).
     pub dropped_lights: usize,
+    /// Decals drawn this frame (M21 21.18).
+    pub decals: usize,
+    /// Decals beyond the frame budget (not drawn).
+    pub dropped_decals: usize,
     /// Cluster assignments dropped because a cluster was full (lights missing there).
     pub cluster_overflow: u32,
     /// Meshes in view (drawn).
@@ -618,6 +626,7 @@ impl Renderer {
             adapted_ev100: None,
             unskinnable: std::collections::BTreeSet::new(),
             invalid_representations: std::collections::BTreeSet::new(),
+            refused_decals: std::collections::BTreeSet::new(),
             invalid_params: std::collections::BTreeSet::new(),
             hint_warned: std::collections::BTreeSet::new(),
             shadow_notices: Default::default(),
@@ -1936,6 +1945,28 @@ impl Renderer {
             order,
             rows: material_rows,
         } = blocks?;
+        let decals = crate::decals::pack(
+            world,
+            &crate::decals::DecalInputs {
+                materials: &materials,
+                rows: &material_rows,
+                view: &view_m,
+                eye: eye(&view.world),
+                max: crate::decals::MAX_DECALS,
+            },
+            &mut self.refused_decals,
+        );
+        let decal_cluster = match decals.is_empty() {
+            true => None,
+            false => {
+                let rows = frame.keep(up.buffer(device, &decals.rows, "decals")?);
+                let c = self.culler.prepare(&mut up, grid, &decals.bounds)?;
+                c.buffers().iter().for_each(|b| {
+                    frame.keep(*b);
+                });
+                Some((index(rows)?, c))
+            }
+        };
         let visibility_buf = self.visibility_buffer.ensure(
             device,
             &mut up,
@@ -2064,6 +2095,9 @@ impl Renderer {
                     .map(|t| device.texture_index(t).map(|i| i.0))
                     .transpose()?,
             },
+            decals: decal_cluster
+                .as_ref()
+                .map(|(rows, c)| [*rows, c.counts_index, c.indices_index, decals.len() as u32]),
         };
         let block = frame_block(&frame_params);
         let frame_buf = frame.keep(up.buffer(device, &block, "frame")?);
@@ -2599,6 +2633,7 @@ impl Renderer {
             buffers: &cluster,
             grid,
             light_count: lights.bounds.len(),
+            decals: decal_cluster.as_ref().map(|(_, c)| (c, decals.len())),
         };
         let sky_shown = view_mode.draws_sky();
         let sky = match sky_shown && environment.as_ref().is_some_and(|(_, _, skybox)| *skybox) {
@@ -2771,6 +2806,8 @@ impl Renderer {
         }
         self.stats.punctual_lights = world.punctual.len();
         self.stats.dropped_lights = lights.dropped;
+        self.stats.decals = decals.len();
+        self.stats.dropped_decals = decals.dropped;
         if let Overflow::Read(count) = overflow {
             self.record_overflow(count);
         }
@@ -3357,7 +3394,8 @@ impl Renderer {
                 let placed = &placements[d.item];
                 let draw = &world.draws[d.item];
                 let mut skin = placed.skin;
-                skin[2] = lod_code(draw.sim_lod, draw.instanced);
+                skin[2] = lod_code(draw.sim_lod, draw.instanced)
+                    | if draw.receives_decals { 0 } else { NO_DECALS };
                 skin[3] = d.meshlet_row.map_or(0, |row| row + 1);
                 crate::frame::InstanceRow {
                     model: placed.world,
@@ -3466,6 +3504,7 @@ impl Renderer {
                 volume_light: None,
                 // Scene reads are the camera's (M21 21.15).
                 scene: Default::default(),
+                decals: None,
                 ..*params
             });
             let buffer = frame.keep(up.buffer(device, &block, "card frame")?);
@@ -3781,10 +3820,12 @@ impl Renderer {
         let device = device.as_ref();
         let (w, h) = (size.0.get(), size.1.get());
         let clusters = job.grid.len() as u64;
+        // Lights' dropped counts, then decals' (M21 21.18).
+        let overflow_words = clusters * (1 + u64::from(job.decals.is_some()));
         let overflow_rb = frame.keep(self.recycle.buffer(
             device,
             &BufferDesc {
-                size: NonZeroU64::new(clusters * 4).unwrap_or(NonZeroU64::MIN),
+                size: NonZeroU64::new(overflow_words * 4).unwrap_or(NonZeroU64::MIN),
                 usage: BufferUsage::COPY_DST,
                 memory: MemoryLocation::Readback,
                 label: "cluster overflow".into(),
@@ -4115,6 +4156,10 @@ impl Renderer {
             job.light_count,
             fragment_read,
         );
+        if let Some((decals, count)) = job.decals {
+            self.culler
+                .record(&mut list, decals, job.grid, count, fragment_read);
+        }
         match &mut timer {
             Some(t) => {
                 t.end(&mut list);
@@ -4134,6 +4179,15 @@ impl Renderer {
             dst_offset: 0,
             size: clusters * 4,
         });
+        if let Some((decals, _)) = job.decals {
+            list.push(Command::CopyBuffer {
+                src: decals.counts,
+                src_offset: clusters * 4,
+                dst: overflow_rb,
+                dst_offset: clusters * 4,
+                size: clusters * 4,
+            });
+        }
         let tally_pipelines = self.pipelines.cull();
         let index = |b: Buffer| device.buffer_index(b).map(|i| i.0);
         let vsm_readback = match vsm_counts {
@@ -4300,7 +4354,7 @@ impl Renderer {
             }
             let pending = Overflow::Pending {
                 buffer: overflow_rb,
-                clusters,
+                clusters: overflow_words,
                 value,
                 cull,
                 vsm: vsm_readback,
@@ -4348,7 +4402,7 @@ impl Renderer {
         }
         Ok((
             image,
-            Overflow::Read(read_overflow(device, overflow_rb, clusters)?),
+            Overflow::Read(read_overflow(device, overflow_rb, overflow_words)?),
         ))
     }
 
@@ -4759,7 +4813,7 @@ impl Renderer {
     fn record_overflow(&mut self, overflow: u32) {
         self.stats.cluster_overflow = overflow;
         if overflow > 0 {
-            tracing::warn!(target: "concordia::render", overflow, "clusters overflowed; raise max_per_cluster or reduce light ranges");
+            tracing::warn!(target: "concordia::render", overflow, "clusters overflowed; raise max_per_cluster or reduce light ranges or decal sizes");
         }
     }
 
@@ -5207,6 +5261,9 @@ fn read_overflow(device: &dyn Device, buffer: Buffer, clusters: u64) -> Result<u
 }
 
 /// The `lod` view mode's per-instance code: simulation level + 1 (0: none), plus 16 if instanced.
+/// The instance's lod word bit that keeps decals off it (`forward.slang`'s `NO_DECALS`; M21 21.18).
+const NO_DECALS: u32 = 32;
+
 fn lod_code(sim_lod: Option<u8>, instanced: bool) -> u32 {
     let level = sim_lod.map_or(0, |l| u32::from(l.min(3)) + 1);
     level | if instanced { 16 } else { 0 }

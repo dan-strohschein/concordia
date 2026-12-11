@@ -10,6 +10,7 @@ import light;
 import gi;
 import sh;
 import fog_volume;
+import decal;
 #ifdef SHAPE_SHADER
 import shader_lib;
 import shader_graph;
@@ -93,6 +94,9 @@ struct Frame {
     // Scene reads (M21 21.15): scene.x = the lit opaque colour copied before the translucent
     // draws + 1, scene.y = the camera prepass's opaque depth + 1 (0: not made this frame), zw = 0.
     uint4 scene;
+    // Decals (M21 21.18): decals.x = their rows + 1 (0: none), y / z = their cluster counts and
+    // indices (the light grid's), w = how many.
+    uint4 decals;
 };
 // Per light: position+range, direction, exposed radiance, spot (scale, offset).
 struct Light { float4 position_range; float4 direction; float4 radiance; float4 spot; };
@@ -1365,6 +1369,7 @@ Closure load_closure(Frame* frame, uint4* rows, uint4* r, VsOut i, bool front, f
 #ifdef SHAPE_SHADER
     n = drive_closure(c, rows, k, emissive.rgb, i, n);
 #endif
+    if (g_decaled) { apply_decals(frame, c, n, i); }
     n *= front ? 1.0 : -1.0;
     finish_closure(c, tables_of(frame), n, v, layered);
     return c;
@@ -1754,6 +1759,45 @@ Entry run(Frame* frame, uint4* rows, uint eval, float3 v, float3 l, UvPoint at, 
     return stack[0];
 }
 
+// ---- Decals (M21 21.18): the fragment's cluster's decals, lowest order first, laid over each
+// closure's factors before lighting (`decal.slang`). Set per pixel by `shade_pixel`: whether decals
+// apply (some exist, the mesh receives them, the material isn't blended), the materials buffer, and
+// the world position's screen derivatives (decal textures are read with explicit gradients: the
+// loop's control flow isn't uniform).
+static const uint NO_DECALS = 32;
+static bool g_decaled = false;
+static uint g_material_buffer = 0;
+static float3 g_dpdx = float3(0.0);
+static float3 g_dpdy = float3(0.0);
+
+// Decal textures, read with the gradients of the decal's UV.
+struct DecalTexels : ITexels {
+    float2 dx; float2 dy;
+    float4 texel(uint tex, float2 uv) { return g_textures.tex[NonUniformResourceIndex(in_table(tex))].SampleGrad(g_textures.samplers[SAMPLER_LINEAR_REPEAT], uv, dx, dy); }
+};
+
+// Every decal of fragment `i`'s cluster over closure `c` and its normal `n`, in order.
+void apply_decals(Frame* frame, inout Closure c, inout float3 n, VsOut i) {
+    uint cl = cluster_of(frame, i.position, i.world);
+    uint* counts = (uint*)g_buffers.ptr[frame.decals.y];
+    uint* indices = (uint*)g_buffers.ptr[frame.decals.z];
+    float4* rows = (float4*)g_buffers.ptr[frame.decals.x - 1];
+    uint4* materials = (uint4*)g_buffers.ptr[g_material_buffer];
+    float3 ng = normalize(i.normal);
+    for (uint k = 0; k < counts[cl]; k++) {
+        float4* d = rows + indices[cl * frame.dims.w + k] * DECAL_ROWS;
+        float3 local;
+        if (!decal_local(d, i.world, local)) { continue; }
+        float fade = decal_fade(d, local, ng);
+        if (fade <= 0.0) { continue; }
+        DecalTexels t;
+        t.dx = float2(dot(d[0].xyz, g_dpdx), dot(d[2].xyz, g_dpdx));
+        t.dy = float2(dot(d[0].xyz, g_dpdy), dot(d[2].xyz, g_dpdy));
+        DecalLayer l = decal_layer(t, materials + asuint(d[5].z), d, local, i.world, ng);
+        decal_apply(c, n, l, fade, d[4].w);
+    }
+}
+
 // ---- Lights.
 // The cluster of a fragment: screen tile (rows from the top), then the depth slice.
 uint cluster_of(Frame* frame, float4 frag, float3 world) {
@@ -2046,6 +2090,10 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
 #ifdef SHAPE_SHADER
     begin_shader(frame, push, rows);
 #endif
+    g_decaled = frame.decals.x != 0 && (i.lod & NO_DECALS) == 0 && !blend;
+    g_material_buffer = push.materials;
+    g_dpdx = ddx(i.world);
+    g_dpdy = ddy(i.world);
     uint mode = frame.debug.x;
     // The `hzb` view draws the HZB over everything at the end (`hzb_view_fs`); surfaces only need
     // their depth.

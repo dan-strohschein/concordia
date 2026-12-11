@@ -7,6 +7,7 @@ pub mod billboard;
 pub mod bloom;
 mod camera;
 mod components;
+mod decal;
 pub mod dof;
 pub mod equirect;
 pub mod exposure;
@@ -26,6 +27,7 @@ pub use camera::{ProjectionError, pick_camera, view_matrix};
 pub use components::{
     Camera, DirectionalLight, Environment, Msaa, PointLight, Projection, SpotLight, Tonemap,
 };
+pub use decal::{DECAL_ROWS, Decal, DecalDistanceFade, DecalProjector, MAX_DECAL_SIZE, NoDecals};
 pub use dof::{DepthOfField, DofError, Sensor};
 pub use exposure::{
     AutoExposure, Exposure, ExposureError, ExposureMode, Metering, ev100_from_camera,
@@ -49,5 +51,7 @@ pub fn register_components(
     concordia_terra::register_component::<Environment>(registry)?;
     concordia_terra::register_component::<Fog>(registry)?;
     concordia_terra::register_component::<Billboard>(registry)?;
-    concordia_terra::register_component::<TextRender>(registry)
+    concordia_terra::register_component::<TextRender>(registry)?;
+    concordia_terra::register_component::<Decal>(registry)?;
+    concordia_terra::register_component::<NoDecals>(registry)
 }

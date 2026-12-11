@@ -1,6 +1,5 @@
 ---
 source: crates/concordia-assets/tests/material_model.rs
-assertion_line: 271
 expression: schema
 ---
 {
@@ -307,6 +306,21 @@ expression: schema
       ],
       "title": "Literal",
       "x-concordia-type": "Literal"
+    },
+    "MaterialDomain": {
+      "description": "What a material shades (ADR-0441 7; Unreal's Material Domain).",
+      "oneOf": [
+        {
+          "const": "Surface",
+          "description": "A mesh's surface."
+        },
+        {
+          "const": "Decal",
+          "description": "A decal (M21 21.18): one slab whose base colour and alpha, normal map, metallic-roughness\nand occlusion maps and emission are projected onto the surfaces a `Decal` overlaps."
+        }
+      ],
+      "title": "MaterialDomain",
+      "x-concordia-type": "MaterialDomain"
     },
     "MaterialNode": {
       "description": "One node of a material: a slab or an operator over other nodes (by name).",
@@ -1193,6 +1207,10 @@ expression: schema
     "depth_write": {
       "$ref": "#/$defs/DepthWrite",
       "description": "Whether it writes depth (`Auto`: as its alpha mode does)."
+    },
+    "domain": {
+      "$ref": "#/$defs/MaterialDomain",
+      "description": "What the material shades: a surface (the default) or a decal projected onto surfaces."
     },
     "max_world_position_offset": {
       "description": "The longest World Position Offset in metres: `vertex.world_position_offset` is clamped to\nit and culling bounds grow by it.",

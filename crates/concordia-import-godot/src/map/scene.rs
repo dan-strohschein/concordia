@@ -40,6 +40,8 @@ pub(crate) struct SceneExtras {
     pub skeletons: Vec<IxSkeleton>,
     /// Per-instance material parameters clips key, by scene.
     pub animated_params: Vec<super::animated_params::SceneParam>,
+    /// Decals' textures (M21 21.18).
+    pub decals: Vec<super::mappers::DecalTextures>,
 }
 
 /// Maps `flat` (the scene at `path`).
@@ -169,6 +171,7 @@ fn map_node(
     extras.anim_graphs.append(&mut out.anim_graphs);
     extras.rigs.append(&mut out.rigs);
     extras.skeletons.append(&mut out.skeletons);
+    extras.decals.append(&mut out.decals);
     let scene = IxId::new(at("").file);
     extras
         .animated_params
