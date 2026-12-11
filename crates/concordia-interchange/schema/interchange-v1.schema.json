@@ -1637,6 +1637,67 @@
       "type": "object",
       "x-concordia-type": "IxBehaviorTrace"
     },
+    "IxBillboard": {
+      "additionalProperties": false,
+      "description": "A textured quad.",
+      "properties": {
+        "draw": {
+          "$ref": "#/$defs/IxSpriteDraw",
+          "description": "Facing, sizing and surface state."
+        },
+        "pivot": {
+          "description": "The quad point on the node's origin: (0, 0) bottom left, (1, 1) top right.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "region": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          ],
+          "description": "The part of the image shown: u, v, width, height in UV units (none: all of it)."
+        },
+        "size": {
+          "description": "Width and height in document units.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "texture": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxId"
+            }
+          ],
+          "description": "The image asset drawn (none: a plain quad of `draw.color`)."
+        }
+      },
+      "required": [
+        "size"
+      ],
+      "title": "IxBillboard",
+      "type": "object",
+      "x-concordia-type": "IxBillboard"
+    },
     "IxBlendChild": {
       "additionalProperties": false,
       "description": "A blend child: a clip at a position (1D uses `position[0]`).",
@@ -2496,6 +2557,32 @@
         },
         {
           "additionalProperties": false,
+          "description": "A camera-facing textured quad (since 1.23).",
+          "properties": {
+            "Billboard": {
+              "$ref": "#/$defs/IxBillboard"
+            }
+          },
+          "required": [
+            "Billboard"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "World-space text (since 1.23).",
+          "properties": {
+            "Text3d": {
+              "$ref": "#/$defs/IxText3d"
+            }
+          },
+          "required": [
+            "Text3d"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "A component no variant expresses, kept for the report and provenance.",
           "properties": {
             "Unknown": {
@@ -3181,6 +3268,25 @@
       ],
       "title": "IxExposureMode",
       "x-concordia-type": "IxExposureMode"
+    },
+    "IxFacing": {
+      "description": "How a sprite or text turns toward the camera.",
+      "oneOf": [
+        {
+          "const": "Fixed",
+          "description": "Fixed in the world, facing the node's +Z."
+        },
+        {
+          "const": "Camera",
+          "description": "Parallel to the view plane."
+        },
+        {
+          "const": "AxisY",
+          "description": "Upright, turning about Y only."
+        }
+      ],
+      "title": "IxFacing",
+      "x-concordia-type": "IxFacing"
     },
     "IxFallback": {
       "additionalProperties": false,
@@ -6275,6 +6381,61 @@
       "title": "IxSource",
       "x-concordia-type": "IxSource"
     },
+    "IxSpriteDraw": {
+      "additionalProperties": false,
+      "description": "How a sprite or text is drawn: facing, sizing and surface state.",
+      "properties": {
+        "alpha": {
+          "$ref": "#/$defs/IxAlphaMode",
+          "description": "Blending."
+        },
+        "cast_shadows": {
+          "description": "Casts shadows.",
+          "type": "boolean"
+        },
+        "color": {
+          "description": "Linear RGBA multiplied into its colour.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "depth_test": {
+          "description": "Hidden behind nearer surfaces.",
+          "type": "boolean"
+        },
+        "double_sided": {
+          "description": "Both faces drawn.",
+          "type": "boolean"
+        },
+        "facing": {
+          "$ref": "#/$defs/IxFacing",
+          "description": "How it turns toward the camera."
+        },
+        "fixed_size": {
+          "description": "Keeps its size on screen (sized as seen from one unit away).",
+          "type": "boolean"
+        },
+        "offset": {
+          "description": "Moves it in its own plane, in document units (x right, y up).",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "shaded": {
+          "description": "Lit (else unlit).",
+          "type": "boolean"
+        }
+      },
+      "title": "IxSpriteDraw",
+      "type": "object",
+      "x-concordia-type": "IxSpriteDraw"
+    },
     "IxStretch": {
       "description": "Whether a UI canvas scales with the window.",
       "oneOf": [
@@ -6445,6 +6606,58 @@
       "title": "IxTerrainLayer",
       "type": "object",
       "x-concordia-type": "IxTerrainLayer"
+    },
+    "IxText3d": {
+      "additionalProperties": false,
+      "description": "World-space text.",
+      "properties": {
+        "align": {
+          "$ref": "#/$defs/IxTextAlign",
+          "description": "Line alignment."
+        },
+        "draw": {
+          "$ref": "#/$defs/IxSpriteDraw",
+          "description": "Facing, sizing and surface state."
+        },
+        "resolution": {
+          "description": "Pixels per em the glyphs are rasterized at.",
+          "type": "number"
+        },
+        "size": {
+          "description": "The em height in document units.",
+          "type": "number"
+        },
+        "text": {
+          "description": "The text.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "size"
+      ],
+      "title": "IxText3d",
+      "type": "object",
+      "x-concordia-type": "IxText3d"
+    },
+    "IxTextAlign": {
+      "description": "How 3D text lines sit across the origin.",
+      "oneOf": [
+        {
+          "const": "Left",
+          "description": "Lines start at the origin."
+        },
+        {
+          "const": "Center",
+          "description": "Lines are centred on it."
+        },
+        {
+          "const": "Right",
+          "description": "Lines end at it."
+        }
+      ],
+      "title": "IxTextAlign",
+      "x-concordia-type": "IxTextAlign"
     },
     "IxTexture": {
       "additionalProperties": false,
@@ -10593,6 +10806,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.21",
+  "x-concordia-schema-version": "1.23",
   "x-concordia-type": "IxDocument"
 }

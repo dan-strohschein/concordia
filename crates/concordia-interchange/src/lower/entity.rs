@@ -485,6 +485,8 @@ fn component(
             at,
             ctx,
         ),
+        IxComponent::Billboard(b) => super::billboard::billboard(b, refs.assets, at, ctx),
+        IxComponent::Text3d(t) => super::billboard::text(t, at, ctx),
         IxComponent::Script(_) => unreachable!("scripts are lowered by script::lower"),
         IxComponent::Unknown { source_type, .. } => not_mapped(entry(
             Severity::Dropped,

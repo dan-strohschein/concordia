@@ -1,8 +1,9 @@
 //! The render vocabulary shared by the GPU renderer (`concordia-render`) and the reference path
 //! tracer (`concordia-pathtrace`): reflected render components, photometric units and the CPU
-//! tone-mapping, exposure, bloom, depth-of-field, grading, motion blur and lens references. No GPU
-//! types or dependencies (ADR-0101).
+//! tone-mapping, exposure, bloom, depth-of-field, grading, motion blur and lens references; and
+//! billboards and 3D text as draws (M21 21.19). No GPU types or dependencies (ADR-0101).
 
+pub mod billboard;
 pub mod bloom;
 mod camera;
 mod components;
@@ -10,13 +11,16 @@ pub mod dof;
 pub mod equirect;
 pub mod exposure;
 mod fog;
+pub mod generated;
 pub mod grading;
 pub mod lens;
 pub mod motion_blur;
 mod shadow_settings;
+pub mod sprite;
 pub mod tonemap;
 mod units;
 
+pub use billboard::{Billboard, Facing, HorizontalAlign, TextRender};
 pub use bloom::{Bloom, BloomError};
 pub use camera::{ProjectionError, pick_camera, view_matrix};
 pub use components::{
@@ -43,5 +47,7 @@ pub fn register_components(
     concordia_terra::register_component::<PointLight>(registry)?;
     concordia_terra::register_component::<SpotLight>(registry)?;
     concordia_terra::register_component::<Environment>(registry)?;
-    concordia_terra::register_component::<Fog>(registry)
+    concordia_terra::register_component::<Fog>(registry)?;
+    concordia_terra::register_component::<Billboard>(registry)?;
+    concordia_terra::register_component::<TextRender>(registry)
 }

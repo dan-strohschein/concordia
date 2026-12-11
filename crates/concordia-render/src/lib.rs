@@ -60,6 +60,7 @@ mod shape;
 mod skinning;
 mod slang_material;
 pub mod sparx;
+mod sprites;
 mod stats;
 mod surface_state;
 mod templates;
@@ -83,9 +84,9 @@ pub use budget::{effective_closure_budget, platform_closure_budget};
 pub use camera::view_matrix;
 pub use cloth::{ClothDraw, ClothStats};
 pub use components::{
-    AutoExposure, Bloom, Camera, DepthOfField, DirectionalLight, DofError, Environment, Exposure,
-    ExposureMode, Fog, Grading, Lens, Metering, MotionBlur, MotionBlurError, Msaa, PointLight,
-    Projection, Sensor, SpotLight, Tonemap,
+    AutoExposure, Billboard, Bloom, Camera, DepthOfField, DirectionalLight, DofError, Environment,
+    Exposure, ExposureMode, Facing, Fog, Grading, HorizontalAlign, Lens, Metering, MotionBlur,
+    MotionBlurError, Msaa, PointLight, Projection, Sensor, SpotLight, TextRender, Tonemap,
 };
 pub use concordia_material::{ClosureBudget, ClosureReport};
 pub use cull::{CullCode, CullView, Culling};

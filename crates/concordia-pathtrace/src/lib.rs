@@ -26,4 +26,7 @@ pub use module::{CaptureReference, PathTraceModule, Traced, trace};
 pub use rng::SampleStream;
 pub use scene::{Light, MaterialId, MeshId, Scene, SceneBuilder, ViewInputs};
 pub use texture::SceneTexture;
-pub use world::{AssetKind, LoadedAssets, View, asset_refs, scene_from_world, scene_from_world_at};
+pub use world::{
+    AssetKind, LoadedAssets, View, asset_refs, scene_from_world, scene_from_world_at,
+    scene_from_world_with,
+};

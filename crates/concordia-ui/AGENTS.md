@@ -67,9 +67,10 @@ The in-game UI (M2 phase 2.7b, ADR-0060): retained widgets as ECS components on 
 - Crate documentation: taffy, parley, fontique, swash.
 - Fonts: Noto Sans v2.015 and Noto Sans Mono v2.014 (SIL OFL 1.1; `fonts/OFL.txt`, `fonts/VENDOR.md`).
 - No Unreal (UMG, Slate), Unity UI or other non-open source was consulted.
+- 3D text (M21 21.19): Epic's public Billboard, Material Billboard and Text Render component documentation and Godot's `SpriteBase3D`, `Sprite3D` and `Label3D` class reference (behaviour only; no engine code read).
 
 ## Status
-M2 phase 2.7b.1 (display widgets, layout, text, themes, the draw list and its renderer pass, `ui.inspect`, the `ui_bounds` layer; the UI/UX role) and 2.7b.2 (controls, `ui.interact`, focus, scrolling, tooltips, sounds, pointer consumption, `ui.hit_test`, cursors). and 2.7b.3 (text boxes, spin boxes, lists, typed text, the clipboard, world-space roots). M3 phase 3.0c: text sizes its box; world roots take input through an injected lens; the play asset snapshot covers templates.
+M21 21.19 (ADR-0444): `WorldText`, the `TextLayout` the renderers draw 3D text with: the same `shape` and `GlyphAtlas` (`GlyphAtlas::quad`, shared with the draw list), pages handed out as RGBA8 coverage textures. M2 phase 2.7b.1 (display widgets, layout, text, themes, the draw list and its renderer pass, `ui.inspect`, the `ui_bounds` layer; the UI/UX role) and 2.7b.2 (controls, `ui.interact`, focus, scrolling, tooltips, sounds, pointer consumption, `ui.hit_test`, cursors). and 2.7b.3 (text boxes, spin boxes, lists, typed text, the clipboard, world-space roots). M3 phase 3.0c: text sizes its box; world roots take input through an injected lens; the play asset snapshot covers templates.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

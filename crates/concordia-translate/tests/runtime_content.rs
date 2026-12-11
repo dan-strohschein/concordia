@@ -164,3 +164,81 @@ fn a_multi_surface_mesh_script_maps_every_surface_call() {
         "raw vertex bytes have no exact counterpart"
     );
 }
+
+const LABELS: &str = r#"extends Node3D
+
+@export var icon: Texture2D
+
+func _ready() -> void:
+	for i in 3:
+		var tag := Label3D.new()
+		tag.text = "+%d" % i
+		tag.font_size = 48
+		tag.modulate = Color.YELLOW
+		tag.billboard = 1
+		tag.no_depth_test = true
+		add_child(tag)
+	var marker := Sprite3D.new()
+	marker.texture = icon
+	marker.pixel_size = 0.02
+	add_child(marker)
+"#;
+
+/// M21 21.19: floating labels and markers made at run time map onto `TextRender` and `Billboard`.
+#[test]
+fn label_and_sprite_construction_and_properties_are_mapped() {
+    let maps = Maps::builtin().unwrap();
+    let s = structure(LABELS, &maps.api).unwrap();
+    assert!(s.errors.is_empty(), "{:?}", s.errors);
+    for expected in ["Label3D.new", "Sprite3D.new"] {
+        let call = s
+            .api_calls
+            .iter()
+            .find(|c| c.godot == expected)
+            .unwrap_or_else(|| panic!("{expected} not found in {:#?}", s.api_calls));
+        assert_eq!(call.status, ApiStatus::Mapped, "{expected}");
+    }
+    let member = |class: &str, name: &str| {
+        maps.api
+            .resolve_member(class, name)
+            .unwrap_or_else(|| panic!("{class}.{name}"))
+    };
+    for name in [
+        "text",
+        "font_size",
+        "pixel_size",
+        "modulate",
+        "billboard",
+        "no_depth_test",
+        "horizontal_alignment",
+    ] {
+        assert_eq!(
+            member("Label3D", name).status,
+            ApiStatus::Mapped,
+            "Label3D.{name}"
+        );
+    }
+    for name in [
+        "texture",
+        "pixel_size",
+        "modulate",
+        "billboard",
+        "centered",
+        "offset",
+        "region_rect",
+        "frame",
+        "no_depth_test",
+        "shaded",
+    ] {
+        assert_eq!(
+            member("Sprite3D", name).status,
+            ApiStatus::Mapped,
+            "Sprite3D.{name}"
+        );
+    }
+    assert_eq!(
+        member("Label3D", "outline_modulate").status,
+        ApiStatus::Unmapped,
+        "the outline is not drawn"
+    );
+}

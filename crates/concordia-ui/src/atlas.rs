@@ -139,6 +139,36 @@ impl GlyphAtlas {
         slot
     }
 
+    /// Glyph `id` of `font` at `size` pixels with its pen at `pen` (pixels, y down): its slot, its
+    /// rectangle snapped to the pixel grid (left, top, width, height) and its page UVs (u0, v0,
+    /// u1, v1); `None` without a mask. The UI and 3D text (M21 21.19) place glyphs with it.
+    pub fn quad(
+        &mut self,
+        font: &FontData,
+        id: u32,
+        size: f32,
+        [x, y]: [f32; 2],
+    ) -> Option<(GlyphSlot, [f32; 4], [f32; 4])> {
+        let slot = self.glyph(font, id, size, x - x.floor())?;
+        let (pw, ph) = self
+            .pages
+            .get(slot.page as usize)
+            .map_or((1.0, 1.0), |p| (p.width as f32, p.height as f32));
+        let rect = [
+            x.floor() + slot.left as f32,
+            y.round() - slot.top as f32,
+            slot.w as f32,
+            slot.h as f32,
+        ];
+        let uv = [
+            slot.x as f32 / pw,
+            slot.y as f32 / ph,
+            (slot.x + slot.w) as f32 / pw,
+            (slot.y + slot.h) as f32 / ph,
+        ];
+        Some((slot, rect, uv))
+    }
+
     fn rasterize(&mut self, font: &FontData, id: u32, size: f32, offset: f32) -> Option<GlyphSlot> {
         let font_ref = FontRef::from_index(font.data.data(), font.index as usize)?;
         let glyph = u16::try_from(id).ok()?;

@@ -192,8 +192,8 @@ pub(crate) enum AssetKind {
 }
 
 /// The CPU asset data a frame of `world` needs that `held` does not report as already loaded:
-/// meshes, materials (with their textures), the cameras' LUTs and lens dirt masks, and the
-/// environment map.
+/// meshes, materials (with their textures), what billboards name, the cameras' LUTs and lens dirt
+/// masks, and the environment map.
 pub fn resolve(
     world: &crate::RenderWorld,
     source: &mut dyn AssetSource,
@@ -212,6 +212,11 @@ pub fn resolve(
         }
         if wanted(&out, &item.material) {
             add_material(&mut out, source, &item.material, held)?;
+        }
+    }
+    for (kind, r) in world.sprites.iter().flat_map(|s| s.sourced_refs()) {
+        if wanted(&out, &r) {
+            add_sourced(&mut out, source, kind, &r, held)?;
         }
     }
     for instance in &world.effects {
@@ -288,6 +293,32 @@ pub(crate) fn reload(
         }
     }
     Ok(out)
+}
+
+/// Adds `reference`, a mesh, material (with its textures) or texture a billboard names.
+fn add_sourced(
+    out: &mut MemoryAssets,
+    source: &mut dyn AssetSource,
+    kind: concordia_assets::AssetKind,
+    reference: &AssetRef,
+    held: &dyn Fn(&AssetRef) -> bool,
+) -> Result<(), crate::RenderError> {
+    let fail = |message: String| crate::RenderError::Asset {
+        reference: reference.to_string(),
+        message,
+    };
+    match kind {
+        concordia_assets::AssetKind::Material => add_material(out, source, reference, held)?,
+        concordia_assets::AssetKind::Mesh => {
+            out.meshes
+                .insert(reference.clone(), source.mesh(reference).map_err(fail)?);
+        }
+        _ => {
+            out.textures
+                .insert(reference.clone(), source.texture(reference).map_err(fail)?);
+        }
+    }
+    Ok(())
 }
 
 /// Adds a material and its textures that are neither held nor already in `out`.

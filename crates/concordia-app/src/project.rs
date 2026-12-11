@@ -515,6 +515,10 @@ impl Project {
                     .with_rig_view_source(r.view_source()),
                 None => render,
             };
+            // 3D text is laid out with the UI's fonts and glyph atlas (M21 21.19).
+            let text: Arc<dyn concordia_render_types::sprite::TextLayout> =
+                Arc::new(concordia_ui::WorldText::new());
+            let render = render.with_text_layout(text.clone());
             modules.push(Arc::new(
                 render
                     .with_closure_budget(self.closure_budget())
@@ -554,9 +558,9 @@ impl Project {
                     ),
             ));
             // Reference renders with the path tracer (ADR-0090, ADR-0101): GPU by default.
-            modules.push(Arc::new(concordia_pathtrace::PathTraceModule::new(Some(
-                device,
-            ))));
+            modules.push(Arc::new(
+                concordia_pathtrace::PathTraceModule::new(Some(device)).with_text_layout(text),
+            ));
         }
         if let Some(studio) = &self.manifest.studio {
             modules.push(Arc::new(StudioModule::new(&self.root, &studio.dir)));
