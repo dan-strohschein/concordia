@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What a material shades (ADR-0441 7; Unreal's Material Domain).",
+  "oneOf": [
+    {
+      "const": "Surface",
+      "description": "A mesh's surface."
+    },
+    {
+      "const": "Decal",
+      "description": "A decal (M21 21.18): one slab whose base colour and alpha, normal map, metallic-roughness\nand occlusion maps and emission are projected onto the surfaces a `Decal` overlaps."
+    }
+  ],
+  "title": "MaterialDomain",
+  "x-concordia-type": "MaterialDomain"
+}

@@ -374,6 +374,12 @@ fn component(b: &Basis, c: &mut IxComponent) {
         }
         IxComponent::Particles(p) => particles(b, p),
         IxComponent::Environment(e) => environment(b, e),
+        IxComponent::Decal(d) => {
+            d.size = b.sizes(d.size).map(|l| b.length(l));
+            for l in d.distance_fade.iter_mut().flatten() {
+                *l = b.length(*l);
+            }
+        }
         IxComponent::SkinnedMesh { binds, .. } => {
             for m in binds.iter_mut().filter_map(|j| j.inverse_bind.as_mut()) {
                 *m = b.conjugate(m);

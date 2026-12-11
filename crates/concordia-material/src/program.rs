@@ -216,6 +216,11 @@ impl MaterialProgram {
         &self.slabs
     }
 
+    /// The slabs' factors, for writing (decals).
+    pub(crate) fn slabs_mut(&mut self) -> impl Iterator<Item = &mut Slab> {
+        self.slabs.iter_mut().map(|(_, s)| s)
+    }
+
     /// The postfix ops.
     pub fn ops(&self) -> &[Op] {
         &self.ops

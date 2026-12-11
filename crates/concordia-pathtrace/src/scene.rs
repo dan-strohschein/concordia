@@ -30,7 +30,7 @@ pub struct MeshId(u32);
 
 /// A material added to a [`SceneBuilder`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct MaterialId(u32);
+pub struct MaterialId(pub(crate) u32);
 
 /// A light, in world space, by the engine's definitions (`concordia-render-types`).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -71,6 +71,10 @@ pub enum Light {
         angular_radius: f32,
     },
 }
+
+/// An instance as added: placement, material, random value, per-instance rows and whether it
+/// takes decals.
+type PendingInstance = (Instance, u32, f32, [[f32; 4]; INSTANCE_ROWS], bool);
 
 /// A material as the tracer uses it.
 #[derive(Debug, Clone)]
@@ -181,6 +185,9 @@ pub struct InstanceShading {
     /// Its per-instance block (custom data, then per-instance parameters; M21 21.10), zero when
     /// its material reads none.
     pub instance: [[f32; 4]; INSTANCE_ROWS],
+    /// Decals project onto it (M21 21.18; false for a `NoDecals` entity or a translucent
+    /// material).
+    pub receives_decals: bool,
 }
 
 /// A built scene.
@@ -224,6 +231,8 @@ pub struct Scene {
     pub time: f32,
     /// What shader graphs read of the camera and the image (`SceneBuilder::viewport`).
     pub view: ViewInputs,
+    /// Decals, lowest order first (M21 21.18).
+    pub decals: Vec<crate::decal::SceneDecal>,
 }
 
 /// A mesh's BVH with its corner normals, both sets of texture coordinates and its vertex colours
@@ -239,13 +248,14 @@ pub struct SceneBuilder {
     textures: Vec<SceneTexture>,
     texture_ids: BTreeMap<AssetRef, u32>,
     materials: Vec<SceneMaterial>,
-    instances: Vec<(Instance, u32, f32, [[f32; 4]; INSTANCE_ROWS])>,
+    instances: Vec<PendingInstance>,
     lights: Vec<Light>,
     environment: Option<(EnvMap, bool)>,
     camera: Option<CameraSetup>,
     fog: Option<Fog>,
     time: f32,
     viewport: Option<[u32; 2]>,
+    pub(crate) decals: Vec<crate::decal::SceneDecal>,
 }
 
 impl SceneBuilder {
@@ -334,7 +344,20 @@ impl SceneBuilder {
             material.0,
             random,
             instance_rows_of(&block),
+            true,
         ));
+    }
+
+    /// Keeps decals off the last instance added (`NoDecals`, M21 21.18).
+    pub fn without_decals(&mut self) {
+        if let Some(last) = self.instances.last_mut() {
+            last.4 = false;
+        }
+    }
+
+    /// Material `id`, if added.
+    pub(crate) fn material_of(&self, id: MaterialId) -> Option<&SceneMaterial> {
+        self.materials.get(id.0 as usize)
     }
 
     /// Sets the simulated seconds shader graphs see.
@@ -426,11 +449,12 @@ impl SceneBuilder {
         let shading: Vec<InstanceShading> = self
             .instances
             .iter()
-            .map(|(i, m, random, instance)| InstanceShading {
+            .map(|(i, m, random, instance, receives)| InstanceShading {
                 material: *m,
                 normals: Mat3::from_mat4(i.world).inverse().transpose(),
                 random: *random,
                 instance: *instance,
+                receives_decals: *receives && self.materials[*m as usize].alpha.takes_decals(),
             })
             .collect();
         let emitters = emitters(&bvhs, &instances, &shading, &self.materials);
@@ -454,6 +478,7 @@ impl SceneBuilder {
             fog: self.fog,
             time: self.time,
             view,
+            decals: self.decals,
         })
     }
 }
@@ -463,7 +488,7 @@ impl SceneBuilder {
     /// scene's time (M21 21.13).
     fn displace(&mut self, eye: Vec3, view: ViewInputs) -> Result<(), PathTraceError> {
         for k in 0..self.instances.len() {
-            let (instance, material, random, rows) = self.instances[k];
+            let (instance, material, random, rows, _) = self.instances[k];
             let program = &self.materials[material as usize].program;
             let at = crate::displace::OffsetInputs {
                 time: self.time,

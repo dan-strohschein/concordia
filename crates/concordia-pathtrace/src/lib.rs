@@ -4,6 +4,7 @@
 
 mod backend;
 pub mod cpu;
+mod decal;
 mod displace;
 pub mod env;
 mod error;
@@ -19,6 +20,7 @@ pub use concordia_bvh::{
     Accel, Bvh, Hit, Instance, InstanceHit, Ray, Triangle, accel, bvh, geometry,
 };
 pub use cpu::{FireflyCap, HdrImage, LightPaths, Settings, render_cpu};
+pub use decal::SceneDecal;
 pub use env::EnvMap;
 pub use error::PathTraceError;
 pub use gpu::{GpuTracer, Traversal};

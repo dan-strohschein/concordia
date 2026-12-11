@@ -1,6 +1,7 @@
 //! The procgen guest module (`procgen`, M21 21.9): a level made at run time. `procgen.build`
 //! makes, once per `procgen.Level`, a grid mesh (the SDK's `MeshBuilder`, one create call), a
-//! material instance with a colour parameter, a renderer entity and three omni lights;
+//! material instance with a colour parameter, a renderer entity, three omni lights and a decal
+//! (M21 21.18, Godot's `Decal.new`);
 //! `procgen.wave` rewrites the grid's heights every tick with one `patch_mesh` call;
 //! `procgen.pair` shows a two-surface mesh (a red and a green quad, the SDK's `SurfaceMesh`) on
 //! each `procgen.Pair` and releases it when asked. The engine types the SDK doesn't mirror are
@@ -81,6 +82,45 @@ pub struct PointLight {
     pub source_radius: f32,
 }
 
+/// The engine's `DecalDistanceFade`, mirrored.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(name = "DecalDistanceFade")]
+pub struct DecalDistanceFade {
+    /// Fully shown up to here.
+    pub begin: f32,
+    /// Gone this much further.
+    pub length: f32,
+}
+
+/// The engine's `Decal`, mirrored (M21 21.18).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(name = "Decal")]
+pub struct Decal {
+    /// Its Decal-domain material.
+    pub material: String,
+    /// The box's size; it projects along the entity's −Y.
+    pub size: [f32; 3],
+    /// Lowest first.
+    pub sort_order: i32,
+    /// How much of the base colour it replaces.
+    pub albedo_mix: f32,
+    /// Linear tint; alpha scales coverage.
+    pub modulate: [f32; 4],
+    /// Emission scale.
+    pub emission_energy: f32,
+    /// Angle fade (0: off).
+    pub normal_fade: f32,
+    /// Top fade share.
+    pub upper_fade: f32,
+    /// Bottom fade share.
+    pub lower_fade: f32,
+    /// Camera distance fade.
+    pub distance_fade: Option<DecalDistanceFade>,
+}
+
+/// The decal's place: a corner of the grid.
+pub const DECAL_AT: [f32; 3] = [1.4, 0.0, 1.4];
+
 /// The grid's half width in metres.
 pub const HALF: f32 = 2.0;
 /// The grid's base colour (linear).
@@ -146,6 +186,19 @@ fn build(ctx: &mut RunCtx<'_>) -> Result<(), String> {
             };
             ctx.spawn(vec![value(&at(p))?, value(&light)?]);
         }
+        let decal = Decal {
+            material: "builtin:material/decal".into(),
+            size: [0.8, 2.0, 0.8],
+            sort_order: 0,
+            albedo_mix: 1.0,
+            modulate: [1.0; 4],
+            emission_energy: 1.0,
+            normal_fade: 0.0,
+            upper_fade: 0.0,
+            lower_fade: 0.0,
+            distance_fade: None,
+        };
+        ctx.spawn(vec![value(&at(DECAL_AT))?, value(&decal)?]);
         level.mesh = mesh.to_string();
         level.material = surface.to_string();
     }

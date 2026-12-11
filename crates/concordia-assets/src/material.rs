@@ -41,6 +41,19 @@ pub struct Material {
     pub shader: Option<ShaderGraph>,
     /// A hand-written Slang file the GPU runs in place of the graph.
     pub slang: Option<SlangMaterial>,
+    /// What the material shades: a surface (the default) or a decal projected onto surfaces.
+    pub domain: MaterialDomain,
+}
+
+/// What a material shades (ADR-0441 7; Unreal's Material Domain).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+pub enum MaterialDomain {
+    /// A mesh's surface.
+    #[default]
+    Surface,
+    /// A decal (M21 21.18): one slab whose base colour and alpha, normal map, metallic-roughness
+    /// and occlusion maps and emission are projected onto the surfaces a `Decal` overlaps.
+    Decal,
 }
 
 /// One node of a material: a slab or an operator over other nodes (by name).
@@ -397,6 +410,9 @@ pub enum MaterialError {
     /// The Slang material's values or stand-in don't fit its file's header.
     #[error("slang: {0}")]
     SlangBind(#[from] SlangBindError),
+    /// The material doesn't fit its domain (M21 21.18).
+    #[error("domain: {0}")]
+    Domain(String),
     /// The Slang file has problems, each at its line.
     #[error("{}", problems.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n"))]
     SlangSource {
@@ -421,6 +437,7 @@ impl MaterialError {
             Self::SceneRead { .. } => Some("alpha_mode"),
             Self::Shader { first, .. } => first.drive.as_deref(),
             Self::Slang(_) | Self::SlangBind(_) | Self::SlangSource { .. } => Some("slang"),
+            Self::Domain(_) => Some("domain"),
             _ => None,
         }
     }
@@ -440,7 +457,8 @@ impl MaterialError {
             | Self::Parse(_)
             | Self::Slang(_)
             | Self::SlangBind(_)
-            | Self::SlangSource { .. } => None,
+            | Self::SlangSource { .. }
+            | Self::Domain(_) => None,
         }
     }
 }
@@ -458,6 +476,7 @@ impl Default for Material {
             max_world_position_offset: Material::DEFAULT_MAX_WORLD_POSITION_OFFSET,
             shader: None,
             slang: None,
+            domain: MaterialDomain::Surface,
         }
     }
 }
@@ -587,6 +606,7 @@ impl Material {
             Self::MAX_WORLD_POSITION_OFFSET,
         )?;
         self.check_slang()?;
+        self.check_domain()?;
         let program = self.shader_program()?;
         self.check_scene_reads(program.as_ref())
     }
@@ -601,6 +621,30 @@ impl Material {
             reads: reads.names().join(" and "),
             mode: format!("{:?}", self.alpha_mode),
         })
+    }
+
+    /// A decal material is one slab drawn by factors and textures, with no graph, Slang code or
+    /// World Position Offset (M21 21.18): the forward pass reads its rows per decal.
+    fn check_domain(&self) -> Result<(), MaterialError> {
+        if self.domain != MaterialDomain::Decal {
+            return Ok(());
+        }
+        let fail = |m: &str| Err(MaterialError::Domain(m.to_owned()));
+        if !matches!(self.node(&self.root), Some(MaterialNode::Slab(_))) || self.nodes.len() != 1 {
+            return fail("a decal material is a single slab (its root)");
+        }
+        if self.shader.is_some() || self.slang.is_some() {
+            return fail(
+                "a decal material takes factors and textures; shader graphs and Slang code are \
+                 surface-only for now",
+            );
+        }
+        Ok(())
+    }
+
+    /// Whether it is a decal material (M21 21.18).
+    pub fn is_decal(&self) -> bool {
+        self.domain == MaterialDomain::Decal
     }
 
     /// A Slang material names a `.slang` file, has a CPU stand-in, valid texture values and one
@@ -1111,6 +1155,7 @@ fn omit_state_defaults(fields: &mut serde_json::Map<String, serde_json::Value>) 
             "max_world_position_offset",
             serde_json::to_value(defaults.max_world_position_offset),
         ),
+        ("domain", serde_json::to_value(defaults.domain)),
     ];
     for (name, default) in state {
         if default.is_ok_and(|d| fields.get(name) == Some(&d)) {

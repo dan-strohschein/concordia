@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {},
+  "description": "Opts a mesh out of every decal (Unreal's \"Receives Decals\" off).",
+  "properties": {},
+  "title": "NoDecals",
+  "type": "object",
+  "x-concordia-category": "Rendering",
+  "x-concordia-type": "NoDecals"
+}

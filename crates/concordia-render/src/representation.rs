@@ -85,6 +85,7 @@ impl RenderWorld {
             skins: Vec::new(),
             pieces: self.pieces.clone(),
             effects: self.effects.clone(),
+            decals: self.decals.clone(),
             time: self.time,
             sprites: self.sprites.clone(),
         };

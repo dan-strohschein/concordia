@@ -217,6 +217,12 @@ impl AlphaMode {
         matches!(self, Self::Blend | Self::Additive)
     }
 
+    /// Whether decals project onto it (opaque and masked surfaces; Unreal's decals skip
+    /// translucent ones; M21 21.18).
+    pub fn takes_decals(self) -> bool {
+        matches!(self, Self::Opaque | Self::Mask { .. })
+    }
+
     /// Whether it casts shadows (additive and modulating surfaces block no light).
     pub fn casts_shadow(self) -> bool {
         !matches!(self, Self::Additive | Self::Modulate)

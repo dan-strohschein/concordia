@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use concordia_assets::AlphaMode;
 use concordia_bvh::hardware::HardwareAccel;
-use concordia_core::math::{Mat3, Mat4, Vec4};
+use concordia_core::math::{Mat3, Mat4, Vec3, Vec4};
 use concordia_material::rows::{NO_TEXTURE, Row, drive_uses, material_rows, shader_section};
 use concordia_render_types::Projection;
 use concordia_rhi::{
@@ -25,7 +25,7 @@ use crate::scene::{InstanceShading, Light, Scene};
 /// Samples per dispatch.
 const BATCH: u32 = 16;
 /// Header rows.
-const HEADER_ROWS: usize = 34;
+const HEADER_ROWS: usize = 35;
 /// Table rows per material (`pathtrace.slang`'s `MTAB_ROWS`).
 const MTAB_ROWS: usize = 7;
 /// A material without a shader graph.
@@ -51,8 +51,9 @@ pub struct GpuTracer {
     compiler: Arc<dyn ShaderCompiler>,
     pipeline: Pipeline,
     traversal: Traversal,
-    /// Kernels with shader graphs (ADR-0386), by the set of graph codes they run.
-    variants: Mutex<BTreeMap<Vec<[u8; 32]>, Pipeline>>,
+    /// Kernels with shader graphs (ADR-0386) or decals (M21 21.18), by the set of graph codes
+    /// they run and whether they apply decals.
+    variants: Mutex<BTreeMap<KernelKey, Pipeline>>,
 }
 
 impl std::fmt::Debug for GpuTracer {
@@ -92,7 +93,7 @@ impl GpuTracer {
         if traversal == Traversal::Hardware && !device.caps().ray_tracing {
             return Err(gpu("the device has no ray queries for hardware traversal"));
         }
-        let pipeline = compile_kernel(device.as_ref(), compiler.as_ref(), traversal, None)?;
+        let pipeline = compile_kernel(device.as_ref(), compiler.as_ref(), traversal, None, false)?;
         Ok(Self {
             device,
             compiler,
@@ -107,13 +108,17 @@ impl GpuTracer {
         self.traversal
     }
 
-    /// The kernel running `graphs`: the base one without any, else one compiled per set of graph
-    /// codes (values are slots, so a changed literal reuses it).
-    fn kernel(&self, graphs: &Graphs) -> Result<Pipeline, PathTraceError> {
-        if graphs.codes.is_empty() {
+    /// The kernel running `graphs`, applying decals when `decals`: the base one without either,
+    /// else one compiled per set of graph codes (values are slots, so a changed literal reuses it)
+    /// and decal flag, so scenes without decals never compile their code.
+    fn kernel(&self, graphs: &Graphs, decals: bool) -> Result<Pipeline, PathTraceError> {
+        if graphs.codes.is_empty() && !decals {
             return Ok(self.pipeline);
         }
-        let key: Vec<[u8; 32]> = graphs.codes.iter().map(|g| g.hash).collect();
+        let key = (
+            graphs.codes.iter().map(|g| g.hash).collect::<Vec<_>>(),
+            decals,
+        );
         let mut variants = self
             .variants
             .lock()
@@ -121,9 +126,13 @@ impl GpuTracer {
         if let Some(p) = variants.get(&key) {
             return Ok(*p);
         }
-        let dir = write_graphs(&graphs.codes)?;
+        let dir = match graphs.codes.is_empty() {
+            true => None,
+            false => Some(write_graphs(&graphs.codes)?),
+        };
         let device = self.device.as_ref();
-        let pipeline = compile_kernel(device, self.compiler.as_ref(), self.traversal, Some(&dir))?;
+        let compiler = self.compiler.as_ref();
+        let pipeline = compile_kernel(device, compiler, self.traversal, dir.as_deref(), decals)?;
         variants.insert(key, pipeline);
         Ok(pipeline)
     }
@@ -132,7 +141,7 @@ impl GpuTracer {
     pub fn render(&self, scene: &Scene, settings: &Settings) -> Result<HdrImage, PathTraceError> {
         validate(settings)?;
         let graphs = Graphs::of(scene);
-        let pipeline = self.kernel(&graphs)?;
+        let pipeline = self.kernel(&graphs, !scene.decals.is_empty())?;
         let device = self.device.as_ref();
         let packed = Packed::of(scene, &graphs)?;
         let mut owned = Vec::new();
@@ -163,6 +172,7 @@ impl GpuTracer {
             &packed.texels,
             &packed.shading,
             &packed.colors,
+            &packed.decals,
         ]
         .into_iter()
         .map(|bytes| upload(bytes))
@@ -217,8 +227,10 @@ fn compile_kernel(
     compiler: &dyn ShaderCompiler,
     traversal: Traversal,
     graphs: Option<&Path>,
+    decals: bool,
 ) -> Result<Pipeline, PathTraceError> {
-    let request = kernel_request(Target::from(device.caps().backend), traversal, graphs);
+    let target = Target::from(device.caps().backend);
+    let request = kernel_request(target, traversal, graphs, decals);
     let module = compiler.compile(&request).map_err(gpu)?;
     device
         .create_compute_pipeline(&ComputePipelineDesc {
@@ -229,10 +241,21 @@ fn compile_kernel(
         .map_err(gpu)
 }
 
+/// A kernel variant: its graph codes' hashes and whether it applies decals.
+type KernelKey = (Vec<[u8; 32]>, bool);
+
 /// The kernel's compile request: `PT_RAY_QUERY` for hardware traversal, `PT_GRAPHS` and the
-/// graphs' folder (`pt_graphs.slang`) with shader graphs.
-fn kernel_request(target: Target, traversal: Traversal, graphs: Option<&Path>) -> CompileRequest {
+/// graphs' folder (`pt_graphs.slang`) with shader graphs, `PT_DECALS` with decals.
+fn kernel_request(
+    target: Target,
+    traversal: Traversal,
+    graphs: Option<&Path>,
+    decals: bool,
+) -> CompileRequest {
     let mut defines = BTreeMap::new();
+    if decals {
+        defines.insert("PT_DECALS".to_owned(), "1".to_owned());
+    }
     if traversal == Traversal::Hardware {
         defines.insert("PT_RAY_QUERY".to_owned(), "1".to_owned());
     }
@@ -439,6 +462,8 @@ struct Packed {
     ttab: Vec<u8>,
     /// Every texture's linear RGBA texels, rows from the top.
     texels: Vec<u8>,
+    /// Decals' `decal.slang` rows, lowest order first (M21 21.18).
+    decals: Vec<u8>,
     tlas_node: u32,
     tlas_order: u32,
 }
@@ -479,6 +504,7 @@ impl Packed {
         }
         let (mtab, mut mrows) = material_rows_of(scene, graphs)?;
         let shading = shading_rows(scene, &mut mrows);
+        let decals = decal_rows(scene, &mtab);
         let emitters: Vec<Row> = scene
             .emitters
             .iter()
@@ -533,6 +559,7 @@ impl Packed {
             colors: bytes_of(&colors),
             ttab: bytes_of(&ttab),
             texels: bytes_of(&texels),
+            decals: bytes_of(&decals),
             tlas_node: geometry.tlas_node,
             tlas_order: geometry.tlas_order,
         })
@@ -619,8 +646,26 @@ impl Packed {
             cols(&v.inv_projection, 2),
             cols(&v.inv_projection, 3),
             f4([v.viewport[0], v.viewport[1], 0.0, 0.0]),
+            // Decals (M21 21.18): their rows and count.
+            [ids[20], scene.decals.len() as u32, 0, 0],
         ]
     }
+}
+
+/// `DECAL_ROWS` rows per decal, in the scene's order, naming its material's first row in `mrows`
+/// (`mtab`'s first word for it).
+fn decal_rows(scene: &Scene, mtab: &[Row]) -> Vec<Row> {
+    let eye = scene.camera.world.transform_point3(Vec3::ZERO);
+    scene
+        .decals
+        .iter()
+        .flat_map(|d| {
+            let first = mtab
+                .get(d.material as usize * MTAB_ROWS)
+                .map_or(0, |r| r[0]);
+            d.projector.rows(&d.decal, eye, first).map(f4)
+        })
+        .collect()
 }
 
 /// The fog's two header rows: [density, falloff, base height, anisotropy], [albedo, active].
@@ -645,7 +690,12 @@ fn fog_rows(scene: &Scene) -> [Row; 2] {
 fn shading_rows(scene: &Scene, mrows: &mut Vec<Row>) -> Vec<Row> {
     let mut rows = Vec::new();
     for (placed, shading) in scene.accel.instances().iter().zip(&scene.instances) {
-        rows.extend((0..3).map(|r| f4(row3(&shading.normals, r))));
+        let mut normal = (0..3)
+            .map(|r| f4(row3(&shading.normals, r)))
+            .collect::<Vec<_>>();
+        // Row 0's w: 1 keeps decals off the instance (M21 21.18).
+        normal[0][3] = f32::from(u8::from(!shading.receives_decals)).to_bits();
+        rows.extend(normal);
         let block = instance_block_row(scene, shading, mrows);
         rows.push([
             placed.mesh,
@@ -713,7 +763,8 @@ fn material_rows_of(
         table.push([
             cutoff.to_bits(),
             shown.alpha.to_bits(),
-            u32::from(m.textured),
+            // Decals make every material vary per point (M21 21.18).
+            u32::from(m.textured || !scene.decals.is_empty()),
             0,
         ]);
         table.push(f4([m.emission.x, m.emission.y, m.emission.z, 0.0]));
@@ -871,7 +922,7 @@ mod tests {
         let compiler = concordia_testkit::shaders::shader_compiler();
         for target in [Target::Msl, Target::SpirV] {
             for traversal in [Traversal::Software, Traversal::Hardware] {
-                let request = kernel_request(target, traversal, Some(&dir));
+                let request = kernel_request(target, traversal, Some(&dir), true);
                 if let Err(e) = compiler.compile(&request) {
                     panic!("{target:?} {traversal:?}: {e}");
                 }

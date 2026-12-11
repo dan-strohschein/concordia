@@ -242,3 +242,62 @@ fn label_and_sprite_construction_and_properties_are_mapped() {
         "the outline is not drawn"
     );
 }
+
+const DECALS: &str = r#"extends Node3D
+
+var splat := preload("res://splat.png")
+
+func _ready() -> void:
+	var d := Decal.new()
+	d.size = Vector3(2, 1, 2)
+	d.texture_albedo = splat
+	d.albedo_mix = 0.8
+	d.modulate = Color(1, 0.5, 0.5, 1)
+	d.upper_fade = 0.1
+	d.lower_fade = 0.2
+	d.normal_fade = 0.5
+	d.distance_fade_enabled = true
+	d.distance_fade_begin = 20.0
+	d.distance_fade_length = 5.0
+	add_child(d)
+"#;
+
+/// M21 21.18: a script that spawns decals (Godot's `Decal.new`) maps every call: the box, its
+/// textures (its Decal-domain material) and fades.
+#[test]
+fn a_decal_spawning_script_maps_every_decal_call() {
+    let maps = Maps::builtin().unwrap();
+    let s = structure(DECALS, &maps.api).unwrap();
+    assert!(s.errors.is_empty(), "{:?}", s.errors);
+    assert!(
+        s.api_calls.iter().any(|c| c.godot == "Decal.new"),
+        "{:#?}",
+        s.api_calls
+    );
+    let open: Vec<_> = s
+        .api_calls
+        .iter()
+        .filter(|c| c.godot.starts_with("Decal.") || c.godot == "Node.add_child")
+        .filter(|c| c.status != ApiStatus::Mapped)
+        .map(|c| (&c.godot, c.status))
+        .collect();
+    assert!(open.is_empty(), "decal calls not mapped: {open:?}");
+    for property in [
+        "Decal.size",
+        "Decal.texture_albedo",
+        "Decal.albedo_mix",
+        "Decal.modulate",
+        "Decal.upper_fade",
+        "Decal.lower_fade",
+        "Decal.normal_fade",
+        "Decal.distance_fade_enabled",
+        "Decal.distance_fade_begin",
+        "Decal.distance_fade_length",
+    ] {
+        let entry = maps
+            .api
+            .entry(property)
+            .unwrap_or_else(|| panic!("{property}"));
+        assert_eq!(entry.status, ApiStatus::Mapped, "{property}");
+    }
+}

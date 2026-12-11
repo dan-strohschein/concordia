@@ -478,6 +478,7 @@ fn component(
         IxComponent::Ui(u) => ui::element(u, scope.ui, refs, at, ctx),
         IxComponent::Particles(p) => vfx::particles(p, &n.node.name, refs.materials, at, ctx),
         IxComponent::Environment(e) => environment::environment(e, refs.assets, at, ctx),
+        IxComponent::Decal(d) => super::decal::decal(d, refs.materials, at, ctx),
         IxComponent::MaterialParams(p) => super::instance_params::material_params(
             p,
             &node_materials(n),

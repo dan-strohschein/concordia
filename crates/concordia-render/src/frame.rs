@@ -162,6 +162,8 @@ pub(crate) struct FrameParams<'a> {
     /// What translucent materials read of the scene (M21 21.15): the scene colour copy and the
     /// opaque depth (bindless; None: not made this frame).
     pub(crate) scene: SceneTextures,
+    /// Decals' bindless rows, cluster counts and indices, and their count (None: none; M21 21.18).
+    pub(crate) decals: Option<[u32; 4]>,
 }
 
 /// The scene reads' textures (M21 21.15): the lit opaque colour copied before the translucent
@@ -287,6 +289,11 @@ pub(crate) fn frame_block(p: &FrameParams<'_>) -> Vec<u8> {
         0,
     ];
     out.extend(scene.iter().flat_map(|w| w.to_le_bytes()));
+    // Decals (M21 21.18): rows + 1 (0: none), cluster counts, cluster indices, count.
+    let decals = p.decals.map_or([0; 4], |[rows, counts, indices, n]| {
+        [rows + 1, counts, indices, n]
+    });
+    out.extend(decals.iter().flat_map(|w| w.to_le_bytes()));
     out
 }
 

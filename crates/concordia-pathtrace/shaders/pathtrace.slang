@@ -6,6 +6,9 @@ import wrap;
 import bvh;
 import material;
 import fog_medium;
+#ifdef PT_DECALS
+import decal;
+#endif
 #ifdef PT_RAY_QUERY
 import raytracing;
 #endif
@@ -83,6 +86,9 @@ struct Ctx {
     property float4* texels { get { return (float4*)g_buffers.ptr[texels_index]; } }
     // Fog between the camera and what it sees (M9 9.8a2; has_fog 0: none).
     FogMedium fog; float3 fog_albedo; uint has_fog;
+    // Decals, lowest order first (`decal.slang` rows; M21 21.18; decal_count 0: none).
+    uint decals_index; uint decal_count;
+    property float4* decals { get { return (float4*)g_buffers.ptr[decals_index]; } }
 };
 
 // `term`, scaled down to the cap's luminance when it reached the camera over `surfaces` >= 2.
@@ -144,6 +150,8 @@ Ctx context(uint header) {
     c.has_fog = h[15].w;
     c.colors_index = h[16].x;
     c.has_colors = h[16].y;
+    c.decals_index = h[34].x;
+    c.decal_count = h[34].y;
     c.header_index = header;
     return c;
 }
@@ -257,6 +265,8 @@ float3 unit_or_zero(float3 v) { return dot(v, v) > 0.0 ? normalize(v) : float3(0
 // A shading point: where textures are read and, with shader graphs, the drives' values there.
 struct Point {
     UvPoint uv;
+    // 1 when decals project onto it (some exist, the instance receives them, it isn't translucent).
+    uint decaled;
 #ifdef PT_GRAPHS
     float4 drives[GRAPH_DRIVES];
 #endif
@@ -356,6 +366,12 @@ float op_drive(Ctx c, uint mat, uint4* rows, uint at, uint field, float fallback
 Point point_at(Ctx c, uint inst, uint prim, float u, float w, float3 view) {
     Point p;
     p.uv = uv_point(c, inst, prim, u, w);
+    p.decaled = 0;
+#ifdef PT_DECALS
+    uint mat = asuint(c.shading[inst * SHADING_ROWS + 3].y);
+    bool translucent = (c.mrows[c.mtab[mat * MTAB_ROWS].x].z & FLAG_BLEND) != 0;
+    p.decaled = c.decal_count > 0 && c.shading[inst * SHADING_ROWS].w == 0.0 && !translucent ? 1 : 0;
+#endif
 #ifdef PT_GRAPHS
     run_drives(c, asuint(c.shading[inst * SHADING_ROWS + 3].y), inst, p, view);
 #endif
@@ -373,8 +389,30 @@ Closure load_slab(Ctx c, uint mat, uint4* rows, uint k, Point p) {
 #ifdef PT_GRAPHS
     drive_closure(c, mat, rows, k, emissive.rgb, p, cl);
 #endif
+#ifdef PT_DECALS
+    if (p.decaled != 0) { apply_decals(c, p, cl); }
+#endif
     return cl;
 }
+#ifdef PT_DECALS
+
+// Every decal over `p`, in order, on closure `cl` (`Scene::decaled`; their normals aren't traced).
+void apply_decals(Ctx c, Point p, inout Closure cl) {
+    float3 n = unit_or_zero(p.uv.world_normal);
+    float3 ignored = n;
+    TracerTexels t;
+    t.c = c;
+    for (uint k = 0; k < c.decal_count; k++) {
+        float4* d = c.decals + k * DECAL_ROWS;
+        float3 local;
+        if (!decal_local(d, p.uv.world, local)) { continue; }
+        float fade = decal_fade(d, local, n);
+        if (fade <= 0.0) { continue; }
+        DecalLayer l = decal_layer(t, c.mrows + asuint(d[5].z), d, local, p.uv.world, n);
+        decal_apply(cl, ignored, l, fade, d[4].w);
+    }
+}
+#endif
 
 // The program's result at a point: lit by direction `l` (RUN_LIGHT, `eval`) or unlit (`unlit`).
 Entry run_program(Ctx c, uint mat, Point p, uint mode, float3 n, float3 v, float3 l) {

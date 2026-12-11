@@ -1,0 +1,130 @@
+{
+  "$defs": {
+    "DecalDistanceFade": {
+      "additionalProperties": false,
+      "default": {
+        "begin": 40.0,
+        "length": 10.0
+      },
+      "description": "Fading a decal out with the camera's distance from its centre.",
+      "properties": {
+        "begin": {
+          "description": "Where the fade starts, in metres.",
+          "maximum": 1000000.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "length": {
+          "description": "Over how many metres it fades to nothing.",
+          "maximum": 1000000.0,
+          "minimum": 0.001,
+          "type": "number"
+        }
+      },
+      "title": "DecalDistanceFade",
+      "type": "object",
+      "x-concordia-type": "DecalDistanceFade"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "albedo_mix": 1.0,
+    "distance_fade": null,
+    "emission_energy": 1.0,
+    "lower_fade": 0.30000001192092896,
+    "material": "builtin:material/decal",
+    "modulate": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "normal_fade": 0.0,
+    "size": [
+      2.0,
+      2.0,
+      2.0
+    ],
+    "sort_order": 0,
+    "upper_fade": 0.30000001192092896
+  },
+  "description": "A projected decal: a box of `size` metres centred on the entity, projecting `material` (a\ndecal-domain material) down the entity's -Y. U runs along +X and V along +Z.",
+  "properties": {
+    "albedo_mix": {
+      "description": "How much of the surface's base colour the decal replaces (0: only its other channels).",
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "distance_fade": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/DecalDistanceFade"
+        }
+      ],
+      "description": "Fading out with the camera's distance (`None`: drawn at any distance)."
+    },
+    "emission_energy": {
+      "description": "Multiplies the material's emission.",
+      "maximum": 1000000.0,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "lower_fade": {
+      "description": "The bottom share of the box over which the decal fades out (0: no fade).",
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "material": {
+      "description": "The decal material (`domain: Decal`).\n\nAsset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+      "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+      "type": "string"
+    },
+    "modulate": {
+      "description": "Linear tint of the base colour and emission, and opacity (alpha).",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 4,
+      "minItems": 4,
+      "type": "array",
+      "x-concordia-widget": "color"
+    },
+    "normal_fade": {
+      "description": "Fades surfaces facing away from the projection: none at 0, only nearly facing ones near 1.",
+      "maximum": 0.999,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "size": {
+      "description": "The box's size along the entity's X, Y (the projection depth) and Z, in metres.",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 3,
+      "minItems": 3,
+      "type": "array"
+    },
+    "sort_order": {
+      "description": "Decals with a higher order draw over lower ones (ties: by entity).",
+      "maximum": 2147483647,
+      "minimum": -2147483648,
+      "type": "integer"
+    },
+    "upper_fade": {
+      "description": "The top share of the box over which the decal fades in (0: no fade).",
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "type": "number"
+    }
+  },
+  "title": "Decal",
+  "type": "object",
+  "x-concordia-category": "Rendering",
+  "x-concordia-type": "Decal"
+}

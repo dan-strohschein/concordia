@@ -190,6 +190,8 @@ pub enum IxComponent {
     Billboard(IxBillboard),
     /// World-space text (since 1.23).
     Text3d(IxText3d),
+    /// A decal (since 1.24).
+    Decal(super::decal::IxDecal),
     /// A component no variant expresses, kept for the report and provenance.
     Unknown {
         /// The source type name, e.g. "GPUParticles3D".
@@ -228,6 +230,7 @@ impl IxComponent {
             Self::MaterialParams(_) => "MaterialParams",
             Self::Billboard(_) => "Billboard",
             Self::Text3d(_) => "Text3d",
+            Self::Decal(_) => "Decal",
             Self::Unknown { .. } => "Unknown",
         }
     }

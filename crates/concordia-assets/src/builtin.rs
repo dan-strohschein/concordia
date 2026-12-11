@@ -2,7 +2,7 @@
 
 use crate::data::{MeshData, TextureData, TextureFormat};
 use crate::lut::{IDENTITY_LUT_SIZE, LutData};
-use crate::material::{Material, Slab};
+use crate::material::{Material, MaterialDomain, Slab};
 use crate::reference::AssetRef;
 use crate::shapes;
 
@@ -38,6 +38,13 @@ impl Builtin {
                     ..Slab::default()
                 })))
             }
+            "material" if name == "decal" => Some(BuiltinAsset::Material(Material {
+                domain: MaterialDomain::Decal,
+                ..Material::from_slab(Slab {
+                    base_color: [0.05, 0.05, 0.05, 1.0],
+                    ..Slab::default()
+                })
+            })),
             "lut" => Self::lut(name).map(BuiltinAsset::Lut),
             _ => None,
         }

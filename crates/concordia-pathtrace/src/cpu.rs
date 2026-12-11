@@ -271,7 +271,9 @@ impl<'a> Shading<'a> {
         (at, instance, view): (&UvPoint, u32, Vec3),
         screen: Option<OnScreen<'_>>,
     ) -> Self {
-        if !m.textured {
+        let decaled =
+            !scene.decals.is_empty() && scene.instances[instance as usize].receives_decals;
+        if !m.textured && !decaled {
             return Self {
                 program: Cow::Borrowed(&m.program),
                 lobes: Cow::Borrowed(&m.lobes),
@@ -290,6 +292,9 @@ impl<'a> Shading<'a> {
                 None => &concordia_material_graph::NoScene,
             };
             program = program.driven_in(&input, &sample, behind).program;
+        }
+        if decaled && let Some(over) = scene.decaled(&program, at) {
+            program = over;
         }
         Self {
             lobes: Cow::Owned(lobes(&program)),

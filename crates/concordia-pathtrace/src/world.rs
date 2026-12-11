@@ -10,7 +10,8 @@ use concordia_material::MaterialProgram;
 use concordia_render_types::generated::GeneratedSource;
 use concordia_render_types::sprite::{SpriteItem, SpriteView, Sprites, TextLayout};
 use concordia_render_types::{
-    Camera, DirectionalLight, Environment, Fog, PointLight, Projection, SpotLight, pick_camera,
+    Camera, Decal, DirectionalLight, Environment, Fog, NoDecals, PointLight, Projection, SpotLight,
+    pick_camera,
 };
 use concordia_scene::builtin::{Activity, world_transforms};
 use concordia_terra::World;
@@ -147,6 +148,13 @@ impl Reader {
             let params = w.get::<concordia_assets::MaterialParams>(id);
             self.builder
                 .instance_with_params(mesh, world, material, random, params);
+            if w.get::<NoDecals>(id).is_some() {
+                self.builder.without_decals();
+            }
+        }
+        if let Some(decal) = w.get::<Decal>(id) {
+            let material = self.material(assets, id, &decal.material)?;
+            self.builder.decal(world, decal, material)?;
         }
         let at = world.transform_point3(Vec3::ZERO);
         let forward = world.transform_vector3(Vec3::NEG_Z);
@@ -313,7 +321,8 @@ fn look(eye: Vec3, target: Vec3) -> Result<Mat4, PathTraceError> {
     ))
 }
 
-/// Every asset `world` draws with: meshes, materials and sky textures (sorted, no repeats).
+/// Every asset `world` draws with: meshes, materials (decals' too) and sky textures (sorted, no
+/// repeats).
 pub fn asset_refs(world: &World) -> Vec<(AssetKind, AssetRef)> {
     let mut refs = std::collections::BTreeSet::new();
     for id in world.entity_ids_sorted() {
@@ -334,6 +343,9 @@ pub fn asset_refs(world: &World) -> Vec<(AssetKind, AssetRef)> {
                 };
                 Some((kind, r))
             }));
+        }
+        if let Some(decal) = world.get::<Decal>(id) {
+            refs.insert((AssetKind::Material, decal.material.clone()));
         }
     }
     refs.into_iter().collect()

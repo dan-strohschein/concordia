@@ -340,6 +340,8 @@ pub struct MappedNode {
     pub notes: Vec<Note>,
     /// Per-instance material parameters the node's clips key (applied once all is mapped).
     pub animated_params: Vec<super::animated_params::AnimatedParam>,
+    /// Decals' textures, made into their materials once every scene is mapped (M21 21.18).
+    pub decals: Vec<super::mappers::DecalTextures>,
 }
 
 impl MappedNode {

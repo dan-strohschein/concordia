@@ -11,6 +11,7 @@ use concordia_interchange::{
 };
 
 use super::instance_uniform::{COLOURISH, InstanceUniform, instance_uniforms, linear};
+use super::mappers::DecalTextures;
 use super::render_mode;
 use super::scene::entry;
 use super::shader_material::{self, ShaderSource};
@@ -149,6 +150,88 @@ impl Materials {
                 material(None, Some(fallback), None)
             }
         }
+    }
+
+    /// The material a `Decal`'s textures make (M21 21.18): white, its albedo's alpha as
+    /// coverage, its ORM as occlusion, roughness and metallic, emissive when it has an emission
+    /// texture. Interchange lowers it in the Decal domain.
+    pub(crate) fn decal(&mut self, d: &DecalTextures) {
+        if self.materials.contains_key(d.id.as_str()) {
+            return;
+        }
+        let mut slot = |k: usize| {
+            let path = d.slots[k].clone()?;
+            let r = Resolved::External {
+                path: path.clone(),
+                type_name: "Texture2D",
+            };
+            match self.texture(&r) {
+                Ok(texture) => Some(IxTextureRef {
+                    texture,
+                    uv_set: 0,
+                    transform: IxUvTransform::default(),
+                    channels: ChannelMap::IDENTITY,
+                }),
+                Err(why) => {
+                    let at = SourceRef {
+                        file: path.to_string(),
+                        object: d.id.to_string(),
+                        property_path: String::new(),
+                    };
+                    let e = entry(
+                        Severity::Dropped,
+                        ReportCategory::Material,
+                        at,
+                        "texture",
+                        why,
+                    );
+                    self.entries.push(e);
+                    None
+                }
+            }
+        };
+        let [albedo, normal, orm, emission] = [0, 1, 2, 3].map(&mut slot);
+        let pbr = IxPbr {
+            base_color: [1.0; 4],
+            base_color_texture: albedo,
+            metallic: 1.0,
+            roughness: 1.0,
+            metallic_roughness_texture: orm.clone(),
+            occlusion_texture: orm,
+            normal_texture: normal,
+            emissive: if emission.is_some() {
+                [1.0; 3]
+            } else {
+                [0.0; 3]
+            },
+            emissive_texture: emission,
+            ..IxPbr::default()
+        };
+        let name = d
+            .slots
+            .iter()
+            .flatten()
+            .next()
+            .map_or("decal".to_owned(), |p| {
+                let file = p
+                    .relative()
+                    .rsplit('/')
+                    .next()
+                    .unwrap_or("decal")
+                    .to_owned();
+                format!("decal-{}", file.split('.').next().unwrap_or("decal"))
+            });
+        let material = IxMaterial {
+            id: d.id.clone(),
+            name,
+            model: Some(pbr),
+            fallback: None,
+            source_shader: "Decal".to_owned(),
+            from_model: None,
+            slang: None,
+            instance_parameters: Vec::new(),
+        };
+        self.materials.insert(d.id.to_string(), material);
     }
 
     /// The translation of `source`, translated (and its notes reported) the first time.

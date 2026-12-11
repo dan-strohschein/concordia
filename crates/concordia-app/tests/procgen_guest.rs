@@ -1,6 +1,6 @@
 //! M21 21.9 acceptance: a WASM gameplay module builds a level in play (a grid mesh through the
 //! SDK's SurfaceTool-like builder, a material instance with a colour parameter, three omni
-//! lights) and rewrites the grid's vertices every tick. It draws; it plays identically at 1 and
+//! lights, a decal) and rewrites the grid's vertices every tick. It draws; it plays identically at 1 and
 //! 8 threads; the play session's log replays to the same assets when the rewrites are recorded,
 //! and holds only the creates when they aren't (the module makes them again on replay). Renders
 //! are kept in `target/m21/21.9/` (untracked).
@@ -163,7 +163,22 @@ fn a_guest_builds_a_level_at_run_time_and_it_draws() {
     let rows = lights["rows"].as_array().unwrap().len();
     assert_eq!(rows, 3, "three omni lights: {lights}");
 
+    let decals = stage.ok(
+        "query.run",
+        json!({"world": "play", "with": ["Decal", "Transform"]}),
+    );
+    let rows = decals["rows"].as_array().unwrap().len();
+    assert_eq!(
+        rows, 1,
+        "one decal (Godot's Decal.new, M21 21.18): {decals}"
+    );
+
     let first = stage.capture("level");
+    let stats = stage.ok("render.stats", json!({}));
+    assert_eq!(
+        stats["frame"]["decals"], 1,
+        "the script's decal is drawn: {stats}"
+    );
     let lit = warm(&first);
     assert!(
         lit * 100 > first.len() / 4 * 15,

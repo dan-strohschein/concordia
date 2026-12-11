@@ -11,7 +11,9 @@ use concordia_scene::builtin::{
 };
 use concordia_terra::{SimLod, World};
 
-use crate::{Camera, DirectionalLight, Environment, Fog, PointLight, RenderError, SpotLight};
+use crate::{
+    Camera, Decal, DirectionalLight, Environment, Fog, NoDecals, PointLight, RenderError, SpotLight,
+};
 
 /// A mesh to draw.
 #[derive(Debug, Clone, PartialEq)]
@@ -41,6 +43,19 @@ pub struct DrawItem {
     pub cloth: Option<crate::ClothDraw>,
     /// Its per-instance material parameters (`MaterialParams`, M21 21.10), if it has any.
     pub params: Option<Arc<concordia_assets::MaterialParams>>,
+    /// Decals project onto it (false with `NoDecals`; M21 21.18).
+    pub receives_decals: bool,
+}
+
+/// A decal in world space (M21 21.18).
+#[derive(Debug, Clone, PartialEq)]
+pub struct DecalView {
+    /// The entity.
+    pub entity: EntityId,
+    /// World matrix (the box is `decal.size` around it).
+    pub world: Mat4,
+    /// The component.
+    pub decal: Decal,
 }
 
 /// A posed character as extracted: its skeleton, pose and world matrix.
@@ -153,6 +168,8 @@ pub struct RenderWorld {
     pub pieces: Vec<SkinView>,
     /// Particle effect instances in play, in entity-id order (M11 11.5).
     pub effects: Vec<concordia_sparx::engine::EffectInstance>,
+    /// Decals, in entity-id order (M21 21.18).
+    pub decals: Vec<DecalView>,
     /// Simulated seconds (the world's `SimClock`; 0 without one): material shader graphs' time.
     pub time: f32,
     /// Billboards and 3D text, before facing a camera (M21 21.19), in entity-id order.
@@ -205,6 +222,7 @@ impl RenderWorld {
             out.cameras.extend(item.camera);
             out.effects.extend(item.effect);
             out.sprites.extend(item.sprites);
+            out.decals.extend(item.decal);
         }
         let (draws, pieces) = crate::pieces::join(parts);
         if !draws.is_empty() {
@@ -258,6 +276,8 @@ pub struct EntityItems {
     pub effect: Option<concordia_sparx::engine::EffectInstance>,
     /// Its billboard and 3D text (M21 21.19).
     pub sprites: Vec<concordia_render_types::sprite::SpriteItem>,
+    /// Its decal (M21 21.18).
+    pub decal: Option<DecalView>,
     /// Its `Parent`, if any.
     pub parent: Option<EntityId>,
 }
@@ -441,7 +461,13 @@ fn piece_draw(
         sim_lod: sim_lod_of(world, entity, poses),
         cloth: None,
         params: material_params(world, entity),
+        receives_decals: receives_decals(world, entity),
     }
+}
+
+/// Whether decals project onto `entity`'s meshes (M21 21.18).
+fn receives_decals(world: &World, entity: EntityId) -> bool {
+    world.get::<NoDecals>(entity).is_none()
 }
 
 /// `entity`'s garment draw: its `ClothRenderer`'s mesh deformed by its cloth, placed in the
@@ -468,6 +494,7 @@ fn cloth_draw(
         sim_lod: sim_lod_of(world, entity, poses),
         cloth: Some(cloth),
         params: material_params(world, entity),
+        receives_decals: receives_decals(world, entity),
     })
 }
 
@@ -551,6 +578,7 @@ impl EntityItems {
                     sim_lod: sim_lod_of(world, entity, poses),
                     cloth: None,
                     params: material_params(world, entity),
+                    receives_decals: receives_decals(world, entity),
                 })
             }),
             light: world
@@ -572,6 +600,11 @@ impl EntityItems {
             }),
             effect: concordia_sparx::engine::EffectInstance::extract(world, entity, matrix),
             sprites: concordia_render_types::sprite::SpriteItem::of(world, entity, matrix),
+            decal: world.get::<Decal>(entity).map(|decal| DecalView {
+                entity,
+                world: matrix,
+                decal: decal.clone(),
+            }),
             parent: world.get::<Parent>(entity).map(|p| p.0),
         }
     }

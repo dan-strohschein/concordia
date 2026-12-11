@@ -300,7 +300,7 @@ fn ix_rejects_unusable_node_ids() {
 }
 
 #[test]
-fn interchange_version_is_1_23() {
+fn interchange_version_is_1_24() {
     // 1.9 (M21 21.4) added IxDocument.meshes; 1.10 (M21 21.12) additive and premultiplied alpha
     // modes and IxPbr's cull, depth_test and depth_write; 1.11 (M21 21.6) IxNode.visible;
     // 1.12 (M21 21.5) skeleton rests, skins and animator playback; 1.13 and 1.15 unused (held
@@ -309,8 +309,9 @@ fn interchange_version_is_1_23() {
     // Modulate alpha mode; 1.19 (M21 cleanup) model meshes named by their surfaces; 1.20 material-parameter tracks and materials'
     // own per-instance parameters; 1.21 (M21 21.21) ring emission, particle shadows, facing,
     // angle and turbulence, styled text runs, blended borders and nine-part pictures; 1.22
-    // held for the decals; 1.23 (M21 21.19) billboards and 3D text.
-    assert_eq!(CURRENT_VERSION, "1.23");
-    assert_eq!(version::CURRENT_MINOR, 23);
-    assert_eq!(doc().schema_version, "1.23");
+    // unused; 1.23 (M21 21.19) billboards and 3D text;
+    // 1.24 (M21 21.18) decals.
+    assert_eq!(CURRENT_VERSION, "1.24");
+    assert_eq!(version::CURRENT_MINOR, 24);
+    assert_eq!(doc().schema_version, "1.24");
 }

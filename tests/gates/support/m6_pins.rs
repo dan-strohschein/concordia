@@ -94,7 +94,27 @@ pub(super) const DELIBERATE: &[Deliberate] = &[
         pr: "M21 21.6 cleanup",
         apply: play_world_add_and_remove,
     },
+    Deliberate {
+        what: "struck-through text runs: every scene `TextRun` gains `strikethrough: false` \
+               (dropped before hashing, `SCENE_FIELDS_ADDED`)",
+        pr: "#526 (M21 21.21)",
+        apply: scene_fields_added,
+    },
 ];
+
+/// Field lines a deliberate change adds to every canonical scene, at their default; a scene's pin
+/// hashes its text without them, so any other byte still has to match.
+const SCENE_FIELDS_ADDED: &[&str] = &["strikethrough: false,"];
+
+/// #526: the scene side is `SCENE_FIELDS_ADDED`, applied when a scene is captured.
+fn scene_fields_added(_: &mut Pins, _: &Pins) {}
+
+/// `text` without the lines of `SCENE_FIELDS_ADDED`.
+fn without_added_fields(text: &str) -> String {
+    text.split_inclusive('\n')
+        .filter(|line| !SCENE_FIELDS_ADDED.contains(&line.trim()))
+        .collect()
+}
 
 /// M21 21.6 cleanup: two tools gain the optional `world` param and a sentence on it.
 fn play_world_add_and_remove(pins: &mut Pins, now: &Pins) {
@@ -365,7 +385,7 @@ async fn scene_pin(client: &McpClient, scene: &str) -> Value {
     }
     match call(client, "scene_text", json!({})).await {
         Ok(out) => {
-            let text = out["text"].as_str().expect("scene text");
+            let text = without_added_fields(out["text"].as_str().expect("scene text"));
             json!({"blake3": blake3::hash(text.as_bytes()).to_hex().to_string(), "bytes": text.len()})
         }
         Err(kind) => json!({"error": kind}),
