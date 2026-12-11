@@ -1,0 +1,56 @@
+---
+source: crates/concordia-sparx/tests/module.rs
+expression: text
+---
+ModuleDescriptor(
+    doc: "Places each new particle uniformly in a ring (an annulus with a height) around an axis.",
+    interfaces: [],
+    params: {
+        "axis": (
+            default: Float3((0.0, 0.0, 1.0)),
+            doc: "The ring's axis in emitter space (normalized; zero is +Z).",
+            range: None,
+            ty: Float3,
+        ),
+        "center": (
+            default: Float3((0.0, 0.0, 0.0)),
+            doc: "The ring's centre in emitter space, in metres.",
+            range: None,
+            ty: Float3,
+        ),
+        "height": (
+            default: F32(0.0),
+            doc: "The ring's height along its axis, centred on the centre, in metres.",
+            range: Some((
+                max: 1000.0,
+                min: 0.0,
+            )),
+            ty: F32,
+        ),
+        "inner_radius": (
+            default: F32(0.0),
+            doc: "The hole's radius in metres (at most the radius).",
+            range: Some((
+                max: 1000.0,
+                min: 0.0,
+            )),
+            ty: F32,
+        ),
+        "radius": (
+            default: F32(1.0),
+            doc: "The ring's outer radius in metres.",
+            range: Some((
+                max: 1000.0,
+                min: 0.0,
+            )),
+            ty: F32,
+        ),
+    },
+    reads: {},
+    stages: [
+        Spawn,
+    ],
+    writes: {
+        "position": Float3,
+    },
+)

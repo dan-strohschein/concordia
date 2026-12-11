@@ -30,7 +30,7 @@ pub use audio::IxAudioBus;
 pub use coords::{Axis, Handedness, IxCoordSys, IxTrs};
 pub use data::{IxDataDoc, IxDataValue};
 pub use document::{IxAsset, IxAssetKind, IxDocument, IxMeshRef, IxSource};
-pub use effects::{IxEmission, IxGradientStop, IxParticles};
+pub use effects::{IxEmission, IxGradientStop, IxParticles, IxTurbulence};
 pub use environment::{IxEnvironment, IxFog, IxSky};
 pub use light::{IxCamera, IxLight, IxLightIntensity, IxLightKind, IxLightUnit, IxProjection};
 pub use material::{
@@ -59,6 +59,7 @@ pub use script::{
 };
 pub use terrain::{IxTerrain, IxTerrainGrid, IxTerrainLayer};
 pub use ui::{
-    IxUiElement, IxUiGrow, IxUiImageMode, IxUiLayout, IxUiPlacement, IxUiPointer, IxUiStyle,
-    IxUiText, IxUiTextAlign, IxUiTextVAlign, IxUiTheme, IxUiThemeClass, IxUiWidget,
+    IxUiElement, IxUiGrow, IxUiImageMode, IxUiLayout, IxUiNinePatch, IxUiPlacement, IxUiPointer,
+    IxUiStyle, IxUiText, IxUiTextAlign, IxUiTextRun, IxUiTextVAlign, IxUiTheme, IxUiThemeClass,
+    IxUiWidget,
 };

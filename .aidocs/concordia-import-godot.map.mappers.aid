@@ -636,15 +636,16 @@
 @sig (node: NodeView, out: MappedNode, key: str) -> IxId?
 @calls [concordia-import-godot/map.NodeView.resource, concordia-import-godot/map.file_id, concordia-interchange.IxId.new, concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.reject]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 267
+@source_line 268
 
 ---
 
 @fn cast_shadows
+@purpose `GeometryInstance3D.cast_shadow` (on by default); double-sided and shadows-only reported
 @sig (node: NodeView, out: MappedNode) -> bool
 @calls [int, concordia-import-godot/map.MappedNode.note]
 @source_file crates/concordia-import-godot/src/map/mappers/mesh.rs
-@source_line 286
+@source_line 288
 
 ---
 
@@ -723,7 +724,7 @@
 @sig () -> [Arc[dyn NodeMapper]]
 @calls [concordia-import-godot/map/anim.mappers, concordia-import-godot/map/world.node_mappers]
 @source_file crates/concordia-import-godot/src/map/mappers/mod.rs
-@source_line 25
+@source_line 26
 
 ---
 
@@ -732,7 +733,7 @@
 @sig (node: NodeView, out: MappedNode, category: ReportCategory, key: str, default: f64) -> f64
 @calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.number, concordia-import-godot/map.MappedNode.reject]
 @source_file crates/concordia-import-godot/src/map/mappers/mod.rs
-@source_line 44
+@source_line 45
 
 ---
 
@@ -741,7 +742,7 @@
 @sig (node: NodeView, out: MappedNode, category: ReportCategory, key: str, default: i64) -> i64
 @calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.reject]
 @source_file crates/concordia-import-godot/src/map/mappers/mod.rs
-@source_line 65
+@source_line 66
 
 ---
 
@@ -750,7 +751,7 @@
 @sig (node: NodeView, out: MappedNode, category: ReportCategory, key: str, default: bool) -> bool
 @calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.reject]
 @source_file crates/concordia-import-godot/src/map/mappers/mod.rs
-@source_line 87
+@source_line 88
 
 ---
 

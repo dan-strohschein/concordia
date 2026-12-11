@@ -272,6 +272,45 @@ fn spawn_point_box_and_sphere_place_positions() {
 }
 
 #[test]
+fn spawn_ring_places_positions_in_the_annulus_around_its_axis() {
+    let c = ctx(0.0);
+    let u = |s| c.random(s);
+    let mut p = particle(&[]);
+    let a = [
+        ("center", Value::Float3([1.0, 2.0, 3.0])),
+        ("axis", Value::Float3([0.0, 4.0, 0.0])),
+        ("radius", Value::F32(2.0)),
+        ("inner_radius", Value::F32(1.0)),
+        ("height", Value::F32(0.5)),
+    ];
+    run("spawn_ring", &mut p, &a, &c);
+    let got = f3(&p, "position");
+    let reach = (1.0 + (4.0 - 1.0) * u(0)).sqrt();
+    let along = (u(2) - 0.5) * 0.5;
+    let (dx, dy, dz) = (got[0] - 1.0, got[1] - 2.0, got[2] - 3.0);
+    assert!(close(dy, along), "height {dy} != {along}");
+    assert!(close((dx * dx + dz * dz).sqrt(), reach), "radius");
+    assert!((1.0..=2.0).contains(&reach));
+
+    // A zero axis is +Z; an inner radius past the radius is the radius (a circle).
+    let mut p = particle(&[]);
+    let a = [
+        ("center", Value::Float3([0.0; 3])),
+        ("axis", Value::Float3([0.0; 3])),
+        ("radius", Value::F32(1.5)),
+        ("inner_radius", Value::F32(9.0)),
+        ("height", Value::F32(0.0)),
+    ];
+    run("spawn_ring", &mut p, &a, &c);
+    let got = f3(&p, "position");
+    assert!(close(got[2], 0.0), "on the plane normal to +Z: {got:?}");
+    assert!(
+        close((got[0] * got[0] + got[1] * got[1]).sqrt(), 1.5),
+        "{got:?}"
+    );
+}
+
+#[test]
 fn spawn_cone_places_positions_inside_the_cone() {
     let c = ctx(0.0);
     let u = |s| c.random(s);

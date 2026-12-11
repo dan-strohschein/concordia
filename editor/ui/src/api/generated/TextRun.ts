@@ -21,6 +21,10 @@ export interface TextRun {
    */
   size?: null | number;
   /**
+   * Struck through.
+   */
+  strikethrough?: boolean;
+  /**
    * The text.
    */
   text?: string;

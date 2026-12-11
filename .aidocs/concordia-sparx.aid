@@ -901,10 +901,19 @@
 @type VfxModuleImporter
 @kind struct
 @purpose The importer for project modules
-@methods name, version, extensions, default_settings, companions, import
+@methods keys_on_identity, name, version, extensions, default_settings, companions, import
 @implements [Debug, Clone, Copy, Default, Importer]
 @source_file crates/concordia-sparx/src/module_import.rs
 @source_line 145
+
+---
+
+@fn VfxModuleImporter.keys_on_identity
+@purpose The module's name and source file come from its path
+@sig (self) -> bool
+@trait_impl Importer
+@source_file crates/concordia-sparx/src/module_import.rs
+@source_line 149
 
 ---
 
@@ -912,7 +921,7 @@
 @sig (self) -> str
 @trait_impl Importer
 @source_file crates/concordia-sparx/src/module_import.rs
-@source_line 148
+@source_line 153
 
 ---
 
@@ -920,7 +929,7 @@
 @sig (self) -> u32
 @trait_impl Importer
 @source_file crates/concordia-sparx/src/module_import.rs
-@source_line 152
+@source_line 157
 
 ---
 
@@ -928,7 +937,7 @@
 @sig (self) -> [str]
 @trait_impl Importer
 @source_file crates/concordia-sparx/src/module_import.rs
-@source_line 156
+@source_line 161
 
 ---
 
@@ -936,7 +945,7 @@
 @sig (self) -> Value
 @trait_impl Importer
 @source_file crates/concordia-sparx/src/module_import.rs
-@source_line 160
+@source_line 165
 
 ---
 
@@ -945,7 +954,7 @@
 @calls [module_name]
 @trait_impl Importer
 @source_file crates/concordia-sparx/src/module_import.rs
-@source_line 164
+@source_line 169
 
 ---
 
@@ -954,7 +963,7 @@
 @calls [VfxModuleImporter.companions, read_project_module, concordia-assets.encode]
 @trait_impl Importer
 @source_file crates/concordia-sparx/src/module_import.rs
-@source_line 170
+@source_line 175
 
 ---
 
@@ -1482,7 +1491,7 @@
 @purpose The built-in module a reference names (`builtin:vfx-module/<name>`), if any
 @sig (reference: str) -> BuiltinModule?
 @source_file crates/concordia-sparx/src/module.rs
-@source_line 223
+@source_line 224
 
 ---
 
@@ -1491,7 +1500,7 @@
 @sig (name: str) -> str
 @calls [pascal_case]
 @source_file crates/concordia-sparx/src/module.rs
-@source_line 230
+@source_line 231
 
 ---
 
@@ -1499,7 +1508,7 @@
 @purpose `spawn_sphere` as `SpawnSphere`: the prefix of a module's generated struct names
 @sig (name: str) -> str
 @source_file crates/concordia-sparx/src/module.rs
-@source_line 236
+@source_line 237
 
 ---
 
@@ -1533,14 +1542,14 @@
 @purpose One diagnostic as a line of an import error
 @sig (d: VfxDiagnostic) -> str
 @source_file crates/concordia-sparx/src/module_import.rs
-@source_line 202
+@source_line 207
 
 ---
 
 @fn slashed
 @sig (path: Path) -> str
 @source_file crates/concordia-sparx/src/module_import.rs
-@source_line 209
+@source_line 214
 
 ---
 
@@ -1548,7 +1557,7 @@
 @purpose Whether `name` is a Slang identifier
 @sig (name: str) -> bool
 @source_file crates/concordia-sparx/src/module_import.rs
-@source_line 214
+@source_line 219
 
 ---
 
@@ -1557,7 +1566,7 @@
 @sig (file: str, text: str, d: VfxDiagnostic) -> VfxDiagnostic
 @calls [line_of]
 @source_file crates/concordia-sparx/src/module_import.rs
-@source_line 223
+@source_line 228
 
 ---
 

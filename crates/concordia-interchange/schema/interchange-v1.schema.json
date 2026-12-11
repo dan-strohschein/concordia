@@ -2936,6 +2936,56 @@
             "Box"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Inside a ring: an annulus around `axis`, `height` tall (since 1.21).",
+          "properties": {
+            "Ring": {
+              "additionalProperties": false,
+              "properties": {
+                "axis": {
+                  "description": "The axis it turns around.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                "height": {
+                  "description": "Its height along the axis, centred on `offset`.",
+                  "type": "number"
+                },
+                "inner_radius": {
+                  "description": "The hole's radius.",
+                  "type": "number"
+                },
+                "offset": {
+                  "description": "Its centre.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                "radius": {
+                  "description": "Its outer radius.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "axis",
+                "radius"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Ring"
+          ],
+          "type": "object"
         }
       ],
       "title": "IxEmission",
@@ -4670,11 +4720,24 @@
       "additionalProperties": false,
       "description": "A particle emitter on a node.",
       "properties": {
+        "align_velocity": {
+          "description": "Sprites stretch along their velocity rather than face the camera (since 1.21).",
+          "type": "boolean"
+        },
         "amount": {
           "description": "Most particles alive at once.",
           "maximum": 4294967295,
           "minimum": 0,
           "type": "integer"
+        },
+        "angle_deg": {
+          "description": "Initial sprite angle `[min, max]`, degrees (since 1.21).",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
         },
         "bounds": {
           "anyOf": [
@@ -4691,6 +4754,10 @@
             }
           ],
           "description": "A box holding every particle, relative to the node: min then max."
+        },
+        "cast_shadows": {
+          "description": "Sprites cast shadows (since 1.21).",
+          "type": "boolean"
         },
         "color": {
           "description": "Colour at spawn.",
@@ -4816,6 +4883,17 @@
         "spread_deg": {
           "description": "Half-angle around `direction`, degrees.",
           "type": "number"
+        },
+        "turbulence": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxTurbulence"
+            }
+          ],
+          "description": "A swirling noise flow pushing particles (since 1.21)."
         }
       },
       "required": [
@@ -6609,6 +6687,36 @@
       "type": "object",
       "x-concordia-type": "IxTrs"
     },
+    "IxTurbulence": {
+      "additionalProperties": false,
+      "description": "A noise flow pushing particles (since 1.21).",
+      "properties": {
+        "scale": {
+          "description": "The size of its swirls, in lengths.",
+          "type": "number"
+        },
+        "speed": {
+          "description": "How fast the pattern moves, in lengths per second.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "strength": {
+          "description": "Its push, in lengths per second squared.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "strength",
+        "scale"
+      ],
+      "title": "IxTurbulence",
+      "type": "object",
+      "x-concordia-type": "IxTurbulence"
+    },
     "IxUiElement": {
       "additionalProperties": false,
       "description": "One UI node: its box, how it lays out its children and what it shows.",
@@ -6844,6 +6952,69 @@
       "title": "IxUiLayout",
       "x-concordia-type": "IxUiLayout"
     },
+    "IxUiNinePatch": {
+      "additionalProperties": false,
+      "description": "A nine-part picture (since 1.21).",
+      "properties": {
+        "draw_center": {
+          "description": "Draws the centre part.",
+          "type": "boolean"
+        },
+        "image": {
+          "$ref": "#/$defs/IxId",
+          "description": "The image asset."
+        },
+        "margins": {
+          "description": "The fixed borders in image pixels: left, top, right, bottom.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "region": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          ],
+          "description": "A sub-rect `[x, y, w, h]` in image pixels (none: all of it)."
+        },
+        "tile_h": {
+          "description": "Horizontal edges and centre repeat rather than stretch.",
+          "type": "boolean"
+        },
+        "tile_v": {
+          "description": "Vertical edges and centre repeat rather than stretch.",
+          "type": "boolean"
+        },
+        "tint": {
+          "description": "Colour multiplier.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        }
+      },
+      "required": [
+        "image",
+        "margins"
+      ],
+      "title": "IxUiNinePatch",
+      "type": "object",
+      "x-concordia-type": "IxUiNinePatch"
+    },
     "IxUiPlacement": {
       "description": "Where a box goes.",
       "oneOf": [
@@ -7002,6 +7173,17 @@
           ],
           "description": "The box's fill."
         },
+        "border_blend": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "boolean"
+            }
+          ],
+          "description": "The border fades into the fill (since 1.21)."
+        },
         "border_color": {
           "anyOf": [
             {
@@ -7085,6 +7267,13 @@
           "$ref": "#/$defs/IxUiTextAlign",
           "description": "Horizontal alignment."
         },
+        "runs": {
+          "description": "Styled runs that replace `text` when there are any (since 1.21).",
+          "items": {
+            "$ref": "#/$defs/IxUiTextRun"
+          },
+          "type": "array"
+        },
         "text": {
           "description": "The text.",
           "type": "string"
@@ -7127,6 +7316,73 @@
       ],
       "title": "IxUiTextAlign",
       "x-concordia-type": "IxUiTextAlign"
+    },
+    "IxUiTextRun": {
+      "additionalProperties": false,
+      "description": "A run of text with its own look (since 1.21); unset fields come from the element's style.",
+      "properties": {
+        "bold": {
+          "description": "Bold.",
+          "type": "boolean"
+        },
+        "color": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          ],
+          "description": "Colour."
+        },
+        "italic": {
+          "description": "Italic.",
+          "type": "boolean"
+        },
+        "link": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "A link target the run stands for."
+        },
+        "size": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Text size."
+        },
+        "strikethrough": {
+          "description": "Struck through.",
+          "type": "boolean"
+        },
+        "text": {
+          "description": "The text.",
+          "type": "string"
+        },
+        "underline": {
+          "description": "Underlined.",
+          "type": "boolean"
+        }
+      },
+      "title": "IxUiTextRun",
+      "type": "object",
+      "x-concordia-type": "IxUiTextRun"
     },
     "IxUiTextVAlign": {
       "description": "Vertical text alignment.",
@@ -7265,6 +7521,19 @@
           },
           "required": [
             "Image"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A picture cut into nine parts whose corners keep their size (since 1.21).",
+          "properties": {
+            "NinePatch": {
+              "$ref": "#/$defs/IxUiNinePatch"
+            }
+          },
+          "required": [
+            "NinePatch"
           ],
           "type": "object"
         },
@@ -10324,6 +10593,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.20",
+  "x-concordia-schema-version": "1.21",
   "x-concordia-type": "IxDocument"
 }

@@ -18,7 +18,7 @@ use super::{
 };
 
 /// The template's version: part of every kernel key, bumped whenever the generated text changes.
-pub const TEMPLATE_VERSION: u32 = 5;
+pub const TEMPLATE_VERSION: u32 = 6;
 
 /// The first random stream of `Random` module arguments (`SPARX_ARGUMENT_STREAM` in Slang):
 /// argument `k` (in the descriptor's parameter order), component `c` draws stream

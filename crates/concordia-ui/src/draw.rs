@@ -187,6 +187,7 @@ impl Drawer<'_> {
         if let Some(border) = style.border {
             quad.border = px.len(border.width);
             quad.border_color = border.color;
+            quad.border_blend = border.blend;
         }
     }
 
@@ -357,7 +358,7 @@ impl Drawer<'_> {
             base.clip = [c[0].max(x0), c[1].max(y0), c[2].min(x1), c[3].min(y1)];
         }
         self.glyphs(block, [content.x, content.y + dy], &base, px);
-        for (r, run) in &block.underlines {
+        for (r, run) in &block.decorations {
             let color = block.colors.get(*run as usize).copied().unwrap_or([1.0; 4]);
             let line = Rect::new(content.x + r[0], content.y + dy + r[1], r[2], r[3]);
             self.push(px.rect(line), UiPaint::Solid(color), &base);

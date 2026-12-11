@@ -299,7 +299,7 @@ pub(crate) fn material_ref(node: &NodeView<'_>, key: &str) -> Option<IxId> {
 }
 
 /// The material property `key` names, as an interchange id.
-fn material(node: &NodeView<'_>, out: &mut MappedNode, key: &str) -> Option<IxId> {
+pub(crate) fn material(node: &NodeView<'_>, out: &mut MappedNode, key: &str) -> Option<IxId> {
     match material_ref(node, key) {
         Some(id) => Some(id),
         None => {
@@ -315,7 +315,8 @@ fn material(node: &NodeView<'_>, out: &mut MappedNode, key: &str) -> Option<IxId
     }
 }
 
-fn cast_shadows(node: &NodeView<'_>, out: &mut MappedNode) -> bool {
+/// `GeometryInstance3D.cast_shadow` (on by default); double-sided and shadows-only reported.
+pub(crate) fn cast_shadows(node: &NodeView<'_>, out: &mut MappedNode) -> bool {
     let c = ReportCategory::Component;
     let mode = int(node, out, c, "cast_shadow", 1);
     let note = match mode {

@@ -88,6 +88,8 @@ pub struct UiQuad {
     pub border: f32,
     /// Linear RGBA border color.
     pub border_color: [f32; 4],
+    /// The border fades from its color at the edge into the fill at its inner side.
+    pub border_blend: bool,
     /// What fills the inside.
     pub paint: UiPaint,
     /// Which part of the quad shows.
@@ -105,6 +107,7 @@ impl UiQuad {
             radius: [0.0; 4],
             border: 0.0,
             border_color: [0.0; 4],
+            border_blend: false,
             paint,
             mask: UiMask::None,
             opacity: 1.0,

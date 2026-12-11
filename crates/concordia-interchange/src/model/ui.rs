@@ -153,6 +153,8 @@ pub enum IxUiWidget {
         #[serde(default)]
         mode: IxUiImageMode,
     },
+    /// A picture cut into nine parts whose corners keep their size (since 1.21).
+    NinePatch(IxUiNinePatch),
     /// A bar between `min` and `max`.
     Progress {
         /// The value.
@@ -162,6 +164,35 @@ pub enum IxUiWidget {
         /// The full end.
         max: f64,
     },
+}
+
+/// A nine-part picture (since 1.21).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxUiNinePatch {
+    /// The image asset.
+    pub image: IxId,
+    /// A sub-rect `[x, y, w, h]` in image pixels (none: all of it).
+    #[serde(default)]
+    pub region: Option<[f64; 4]>,
+    /// The fixed borders in image pixels: left, top, right, bottom.
+    pub margins: [f64; 4],
+    /// Horizontal edges and centre repeat rather than stretch.
+    #[serde(default)]
+    pub tile_h: bool,
+    /// Vertical edges and centre repeat rather than stretch.
+    #[serde(default)]
+    pub tile_v: bool,
+    /// Draws the centre part.
+    #[serde(default = "yes")]
+    pub draw_center: bool,
+    /// Colour multiplier.
+    #[serde(default = "white")]
+    pub tint: [f64; 4],
+}
+
+fn white() -> [f64; 4] {
+    [1.0; 4]
 }
 
 /// Text in a box.
@@ -179,6 +210,31 @@ pub struct IxUiText {
     /// Breaks lines at words.
     #[serde(default)]
     pub wrap: bool,
+    /// Styled runs that replace `text` when there are any (since 1.21).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub runs: Vec<IxUiTextRun>,
+}
+
+/// A run of text with its own look (since 1.21); unset fields come from the element's style.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[serde(default, deny_unknown_fields)]
+pub struct IxUiTextRun {
+    /// The text.
+    pub text: String,
+    /// Bold.
+    pub bold: bool,
+    /// Italic.
+    pub italic: bool,
+    /// Underlined.
+    pub underline: bool,
+    /// Struck through.
+    pub strikethrough: bool,
+    /// Colour.
+    pub color: Option<[f64; 4]>,
+    /// Text size.
+    pub size: Option<f64>,
+    /// A link target the run stands for.
+    pub link: Option<String>,
 }
 
 /// Horizontal text alignment.
@@ -239,6 +295,9 @@ pub struct IxUiStyle {
     pub border_color: Option<[f64; 4]>,
     /// Corner radii `[top left, top right, bottom right, bottom left]`.
     pub radius: Option<[f64; 4]>,
+    /// The border fades into the fill (since 1.21).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub border_blend: Option<bool>,
     /// Text size.
     pub font_size: Option<f64>,
     /// Text colour.

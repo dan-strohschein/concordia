@@ -6,9 +6,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use concordia_assets::AssetRef;
 use concordia_core::id::AssetId;
 use concordia_ui::{
-    Align, Anchored, Background, Border, Direction, Edges, Flex, Grid, Grow, ImageMode, Justify,
-    Layout, Length, PointerFilter, Position, TextAlign, TextRun, Theme, ThemeClass, Track,
-    UiButton, UiImage, UiNode, UiProgress, UiStyle, UiText, UiThemed, VAlign, Wrap, write_theme,
+    Align, Anchored, AxisStretch, Background, Border, Direction, Edges, Flex, Grid, Grow,
+    ImageMode, Justify, Layout, Length, PointerFilter, Position, TextAlign, TextRun, Theme,
+    ThemeClass, Track, UiButton, UiImage, UiNinePatch, UiNode, UiProgress, UiStyle, UiText,
+    UiThemed, VAlign, Wrap, write_theme,
 };
 
 use super::super::assets::Assets;
@@ -18,8 +19,9 @@ use super::super::names::unique_slugs;
 use super::super::{PlannedAsset, PlannedContent, PlannedFile};
 use crate::IxId;
 use crate::model::{
-    IxDocument, IxUiElement, IxUiGrow, IxUiImageMode, IxUiLayout, IxUiPlacement, IxUiPointer,
-    IxUiStyle, IxUiText, IxUiTextAlign, IxUiTextVAlign, IxUiTheme, IxUiThemeClass, IxUiWidget,
+    IxDocument, IxUiElement, IxUiGrow, IxUiImageMode, IxUiLayout, IxUiNinePatch, IxUiPlacement,
+    IxUiPointer, IxUiStyle, IxUiText, IxUiTextAlign, IxUiTextRun, IxUiTextVAlign, IxUiTheme,
+    IxUiThemeClass, IxUiWidget,
 };
 use crate::report::{ReportCategory, Severity, SourceRef};
 
@@ -107,6 +109,7 @@ fn style(s: &IxUiStyle) -> UiStyle {
         border: s.border_width.map(|w| Border {
             width: w.clamp(0.0, 1024.0) as f32,
             color: rgba(s.border_color.unwrap_or([1.0; 4])),
+            blend: s.border_blend.unwrap_or(false),
         }),
         radius: s.radius.map(|r| r.map(|v| v.max(0.0) as f32)),
         font_size: s.font_size.map(|v| v.clamp(1.0, 1024.0) as f32),
@@ -245,23 +248,13 @@ fn pointer(p: IxUiPointer) -> PointerFilter {
 fn widget(w: &IxUiWidget, assets: &Assets<'_>, at: &SourceRef, ctx: &mut Ctx<'_>) -> Vec<Named> {
     match w {
         IxUiWidget::None => Vec::new(),
-        IxUiWidget::Text(t) => vec![named(text(t))],
-        IxUiWidget::Button(t) => vec![named(UiButton::default()), named(text(t))],
+        IxUiWidget::Text(t) => vec![named(text(t, at, ctx))],
+        IxUiWidget::Button(t) => vec![named(UiButton::default()), named(text(t, at, ctx))],
         IxUiWidget::Image { image, mode } => {
             let Some(image) = image else {
                 return Vec::new();
             };
-            let Some(id) = assets.plain(ctx, image.as_str()) else {
-                ctx.report(
-                    entry(
-                        Severity::Approximated,
-                        C,
-                        at.clone(),
-                        "image",
-                        format!("picture {image} is not an asset in the document"),
-                    )
-                    .with_fallback("an empty box"),
-                );
+            let Some(id) = picture(image, assets, at, ctx) else {
                 return Vec::new();
             };
             vec![named(UiImage {
@@ -273,6 +266,10 @@ fn widget(w: &IxUiWidget, assets: &Assets<'_>, at: &SourceRef, ctx: &mut Ctx<'_>
                 flip_v: false,
             })]
         }
+        IxUiWidget::NinePatch(n) => match picture(&n.image, assets, at, ctx) {
+            Some(id) => vec![named(nine_patch(n, id))],
+            None => Vec::new(),
+        },
         IxUiWidget::Progress { value, min, max } => {
             let (lo, hi) = (min.min(*max) as f32, max.max(*min) as f32);
             vec![named(UiProgress {
@@ -285,12 +282,59 @@ fn widget(w: &IxUiWidget, assets: &Assets<'_>, at: &SourceRef, ctx: &mut Ctx<'_>
     }
 }
 
-fn text(t: &IxUiText) -> UiText {
-    UiText {
-        runs: vec![TextRun {
+/// The image asset a picture names, else reported (the box draws empty).
+fn picture(
+    image: &IxId,
+    assets: &Assets<'_>,
+    at: &SourceRef,
+    ctx: &mut Ctx<'_>,
+) -> Option<AssetId> {
+    let id = assets.plain(ctx, image.as_str());
+    if id.is_none() {
+        ctx.report(
+            entry(
+                Severity::Approximated,
+                C,
+                at.clone(),
+                "image",
+                format!("picture {image} is not an asset in the document"),
+            )
+            .with_fallback("an empty box"),
+        );
+    }
+    id
+}
+
+fn nine_patch(n: &IxUiNinePatch, id: AssetId) -> UiNinePatch {
+    let px = |v: f64| v.clamp(0.0, f64::from(u32::MAX)) as u32;
+    let axis = |tile: bool| match tile {
+        true => AxisStretch::Tile,
+        false => AxisStretch::Stretch,
+    };
+    UiNinePatch {
+        image: AssetRef::Asset { id, sub: None },
+        region: n
+            .region
+            .filter(|r| r[2] > 0.0 && r[3] > 0.0)
+            .map(|r| r.map(px)),
+        margins: n.margins.map(px),
+        axis_h: axis(n.tile_h),
+        axis_v: axis(n.tile_v),
+        draw_center: n.draw_center,
+        tint: n.tint.map(|c| c.max(0.0) as f32),
+    }
+}
+
+fn text(t: &IxUiText, at: &SourceRef, ctx: &mut Ctx<'_>) -> UiText {
+    let runs = match t.runs.is_empty() {
+        true => vec![TextRun {
             text: t.text.clone(),
             ..TextRun::default()
         }],
+        false => t.runs.iter().map(|r| run(r, at, ctx)).collect(),
+    };
+    UiText {
+        runs,
         align: match t.align {
             IxUiTextAlign::Start => TextAlign::Start,
             IxUiTextAlign::Center => TextAlign::Center,
@@ -307,6 +351,32 @@ fn text(t: &IxUiText) -> UiText {
             false => Wrap::None,
         },
         ..UiText::default()
+    }
+}
+
+/// Weight of a bold run.
+const BOLD: f32 = 700.0;
+
+/// One styled run; a link draws as its text (the engine's text has no link action).
+fn run(r: &IxUiTextRun, at: &SourceRef, ctx: &mut Ctx<'_>) -> TextRun {
+    if let Some(link) = &r.link {
+        ctx.report(entry(
+            Severity::Approximated,
+            C,
+            at.clone(),
+            "text_link",
+            format!("link `{link}` draws as its styled text; the engine's text has no link action"),
+        ));
+    }
+    TextRun {
+        text: r.text.clone(),
+        size: r.size.map(|v| v.clamp(1.0, 1024.0) as f32),
+        weight: r.bold.then_some(BOLD),
+        italic: r.italic.then_some(true),
+        color: r.color.map(rgba),
+        underline: r.underline,
+        strikethrough: r.strikethrough,
+        ..TextRun::default()
     }
 }
 

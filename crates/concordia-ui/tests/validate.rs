@@ -223,6 +223,7 @@ fn ui_style_rules_name_their_field() {
                 border: Some(Border {
                     width: -1.0,
                     color: [1.0; 4],
+                    blend: false,
                 }),
                 ..UiStyle::default()
             },

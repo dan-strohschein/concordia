@@ -4,8 +4,8 @@
 //! Each quad is 40 floats: rect 0–3, clip 4–7, radii 8–11, border color 12–15, color/tint
 //! 16–19, uv 20–23, gradient 24–27 (from, to | center, radius), mask 28–31 (center, start, cw),
 //! 32 ccw, 33 border width, 34 opacity, 35 paint kind (0 none, 1 solid, 2 linear, 3 radial,
-//! 4 texture, 5 glyph), 36 bindless texture, 37 first stop, 38 stop count, 39 mask kind (0 none,
-//! 1 angular). Each stop is 8 floats: offset, three unused, then linear RGBA.
+//! 4 texture, 5 glyph), 36 bindless texture, 37 first stop, 38 stop count, 39 flags (1 the
+//! angular mask, 2 a border blended into the fill). Each stop is 8 floats: offset, three unused, then linear RGBA.
 
 mod common;
 
@@ -72,6 +72,7 @@ fn ui_quads_encode_to_forty_floats_and_stops_to_eight() {
         cw: 1.0,
         ccw: 2.0,
     };
+    tex.border_blend = true;
     let glyph = UiQuad::new(
         [0.0; 4],
         UiPaint::Glyph {
@@ -105,7 +106,11 @@ fn ui_quads_encode_to_forty_floats_and_stops_to_eight() {
     assert_eq!(&q(2)[35..39], &[3.0, 0.0, 2.0, 2.0]);
     assert_eq!(&q(3)[16..24], &[1.0, 1.0, 1.0, 1.0, 0.1, 0.2, 0.3, 0.4]);
     assert_eq!(&q(3)[28..33], &[9.0, 10.0, 0.5, 1.0, 2.0]);
-    assert_eq!((q(3)[35], q(3)[36], q(3)[39]), (4.0, 42.0, 1.0));
+    assert_eq!(
+        (q(3)[35], q(3)[36], q(3)[39]),
+        (4.0, 42.0, 3.0),
+        "mask and blend flags"
+    );
     assert_eq!(&q(4)[16..20], &[0.9; 4]);
     assert_eq!((q(4)[35], q(4)[36]), (5.0, 17.0));
     assert_eq!(&stops[0..8], &[0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0]);

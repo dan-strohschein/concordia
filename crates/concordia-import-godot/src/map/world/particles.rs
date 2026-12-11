@@ -4,12 +4,16 @@
 use std::collections::BTreeSet;
 
 use concordia_interchange::{
-    IxComponent, IxEmission, IxGradientStop, IxId, IxParticles, ReportCategory, Severity,
+    IxComponent, IxEmission, IxGradientStop, IxId, IxParticles, IxTurbulence, ReportCategory,
+    Severity,
 };
 
+use concordia_sparx::interface::Curve as SparxCurve;
+
+use super::curve;
 use super::res::Res;
 use super::style::linear;
-use crate::map::mappers::{boolean, float, int};
+use crate::map::mappers::{self, boolean, float, int};
 use crate::map::registry::NodeMapper;
 use crate::map::value::number;
 use crate::map::view::{MappedNode, NodeView};
@@ -21,12 +25,29 @@ const C: ReportCategory = ReportCategory::Effects;
 const DEFAULT_AABB: [f64; 6] = [-4.0, -4.0, -4.0, 8.0, 8.0, 8.0];
 
 /// Process parameters the emitter reads, shared by both node types (CPU names its scale range
-/// `scale_amount_*`).
-const PROCESS_KEYS: [&str; 18] = [
+/// `scale_amount_*` and its scale curve `scale_amount_curve`).
+const PROCESS_KEYS: [&str; 33] = [
     "emission_shape",
     "emission_shape_offset",
     "emission_sphere_radius",
     "emission_box_extents",
+    "emission_ring_axis",
+    "emission_ring_height",
+    "emission_ring_radius",
+    "emission_ring_inner_radius",
+    "scale_curve",
+    "scale_amount_curve",
+    "alpha_curve",
+    "particle_flag_align_y",
+    "angle_min",
+    "angle_max",
+    "turbulence_enabled",
+    "turbulence_noise_strength",
+    "turbulence_noise_scale",
+    "turbulence_noise_speed",
+    "emission_shape_scale",
+    "lifetime_randomness",
+    "color_ramp",
     "direction",
     "spread",
     "initial_velocity_min",
@@ -39,9 +60,30 @@ const PROCESS_KEYS: [&str; 18] = [
     "scale_amount_min",
     "scale_amount_max",
     "color",
-    "color_ramp",
-    "lifetime_randomness",
 ];
+
+/// Why a process parameter no Sparx built-in expresses is dropped.
+fn unmapped_reason(key: &str) -> String {
+    let why = if key.starts_with("radial_velocity") {
+        "no Sparx built-in pushes particles out from the emitter's centre (point_attractor pulls)"
+    } else if key.starts_with("velocity_limit") {
+        "no Sparx built-in limits speed over a particle's life"
+    } else if key.starts_with("orbit_velocity") || key.starts_with("angular_velocity") {
+        "no Sparx built-in orbits or spins particles by a curve"
+    } else if key.starts_with("hue_variation") || key == "color_initial_ramp" {
+        "Sparx colours particles by one ramp over life, without per-particle variation"
+    } else if key.starts_with("collision") || key.starts_with("sub_emitter") {
+        "collision and sub-emitters are set up per effect in Sparx (collide_* modules, bursts)"
+    } else if key.starts_with("attractor") {
+        "Godot's attractor nodes have no Sparx equivalent; point_attractor is per effect"
+    } else {
+        "no Sparx built-in module expresses this parameter"
+    };
+    why.to_owned()
+}
+
+/// Godot's `EMISSION_SHAPE_RING` (both node types).
+const SHAPE_RING: i64 = 6;
 
 /// Where an emitter's process parameters live.
 enum Params<'n, 'a> {
@@ -117,12 +159,7 @@ impl NodeMapper for Particles {
                 &read,
                 "process_material",
                 C,
-                &|_| {
-                    (
-                        Severity::Dropped,
-                        "no Sparx built-in module expresses this parameter".to_owned(),
-                    )
-                },
+                &|key| (Severity::Dropped, unmapped_reason(key)),
                 out,
             );
         }
@@ -146,8 +183,21 @@ fn emitter(
             "Sparx steps particles with the engine's frame, not at a fixed rate",
         );
     }
+    if gpu && node.get("randomness").is_some() {
+        out.note(
+            Severity::Approximated,
+            C,
+            "randomness",
+            "randomness",
+            "Sparx spawns at a steady rate; Godot's emission-time randomness is not applied",
+        );
+    }
     let lifetime = float(node, out, C, "lifetime", 1.0).max(1e-3);
-    let (size, material) = draw_pass(node, gpu, out);
+    let (size, drawn) = draw_pass(node, gpu, out);
+    let material = match node.get("material_override") {
+        Some(_) => mappers::material(node, out, "material_override").or(drawn),
+        None => drawn,
+    };
     IxParticles {
         amount: int(node, out, C, "amount", 8).clamp(1, 1 << 20) as u32,
         lifetime,
@@ -168,14 +218,132 @@ fn emitter(
             true => range_or(p, "scale", 1.0),
             false => range_or(p, "scale_amount", 1.0),
         },
-        scale_curve: Vec::new(),
+        scale_curve: scale_curve(p, gpu, out),
         color: linear(match p.get("color") {
             Some(GodotVariant::Color(c)) => *c,
             _ => [1.0; 4],
         }),
-        color_ramp: ramp(p, out),
+        color_ramp: with_alpha(ramp(p, out), alpha_curve(p, out)),
         material,
+        cast_shadows: mappers::cast_shadows(node, out),
+        align_velocity: p
+            .get("particle_flag_align_y")
+            .and_then(GodotVariant::as_bool)
+            == Some(true),
+        angle_deg: [p.float("angle_min", 0.0), p.float("angle_max", 0.0)],
+        turbulence: turbulence(p, out),
     }
+}
+
+/// Godot's turbulence as a noise flow (its influence and the noise's octaves are not modelled).
+fn turbulence(p: &Params<'_, '_>, out: &mut MappedNode) -> Option<IxTurbulence> {
+    let on = p.get("turbulence_enabled").and_then(GodotVariant::as_bool) == Some(true);
+    if on {
+        let at = p.at("turbulence_enabled");
+        out.note(
+            Severity::Approximated,
+            C,
+            "turbulence",
+            &at,
+            "turbulence becomes Sparx's curl-noise flow (noise strength, scale and speed); its \
+             influence range and noise octaves are not modelled",
+        );
+    }
+    on.then(|| IxTurbulence {
+        strength: p.float("turbulence_noise_strength", 1.0).max(0.0),
+        scale: p.float("turbulence_noise_scale", 9.0).max(1e-3),
+        speed: p.vec3("turbulence_noise_speed", [0.0; 3]),
+    })
+}
+
+/// A curve parameter sampled to `(age, value)` keys (empty when unset), or reported Dropped.
+fn curve_param(p: &Params<'_, '_>, key: &str, out: &mut MappedNode) -> Vec<[f64; 2]> {
+    if p.get(key).is_none() {
+        return Vec::new();
+    }
+    let sampled = match p.sub(key) {
+        Some(r) if r.type_name == "CurveXYZTexture" => {
+            let at = p.at(key);
+            out.note(
+                Severity::Approximated,
+                C,
+                key,
+                &at,
+                "a per-axis curve scales both sprite axes by its X curve",
+            );
+            r.sub("curve_x")
+                .ok_or_else(|| "the X curve does not resolve".to_owned())
+                .and_then(|x| curve::sampled(&x))
+        }
+        Some(r) => curve::sampled(&r),
+        None => Err("the curve does not resolve".to_owned()),
+    };
+    sampled.unwrap_or_else(|why| {
+        let at = p.at(key);
+        out.note(Severity::Dropped, C, key, &at, why);
+        Vec::new()
+    })
+}
+
+/// The scale multiplier over each particle's life.
+fn scale_curve(p: &Params<'_, '_>, gpu: bool, out: &mut MappedNode) -> Vec<[f64; 2]> {
+    let key = if gpu {
+        "scale_curve"
+    } else {
+        "scale_amount_curve"
+    };
+    curve_param(p, key, out)
+}
+
+/// The alpha multiplier over each particle's life (GPU particles only).
+fn alpha_curve(p: &Params<'_, '_>, out: &mut MappedNode) -> Vec<[f64; 2]> {
+    curve_param(p, "alpha_curve", out)
+}
+
+/// The colour ramp with its alpha multiplied by `alpha`, keyed at both's ages.
+fn with_alpha(ramp: Vec<IxGradientStop>, alpha: Vec<[f64; 2]>) -> Vec<IxGradientStop> {
+    if alpha.is_empty() {
+        return ramp;
+    }
+    let colors = piecewise(ramp.iter().map(|s| (s.offset, s.color)).collect(), 4);
+    let alphas = piecewise(
+        alpha
+            .iter()
+            .map(|[t, a]| (*t, [*a, 0.0, 0.0, 0.0]))
+            .collect(),
+        1,
+    );
+    let mut ages: Vec<f64> = ramp
+        .iter()
+        .map(|s| s.offset)
+        .chain(alpha.iter().map(|k| k[0]))
+        .map(|t| t.clamp(0.0, 1.0))
+        .collect();
+    ages.sort_by(f64::total_cmp);
+    ages.dedup();
+    ages.into_iter()
+        .map(|t| {
+            let mut color = colors.as_ref().map_or([1.0; 4], |c| eval(c, t));
+            color[3] *= alphas.as_ref().map_or(1.0, |a| eval(a, t)[0]);
+            IxGradientStop { offset: t, color }
+        })
+        .collect()
+}
+
+/// A piecewise-linear curve through `keys` sorted by age (none when there are no keys).
+fn piecewise(mut keys: Vec<(f64, [f64; 4])>, width: u8) -> Option<SparxCurve> {
+    keys.sort_by(|a, b| a.0.total_cmp(&b.0));
+    (!keys.is_empty()).then(|| SparxCurve {
+        keys: keys
+            .into_iter()
+            .map(|(t, v)| (t as f32, v.map(|c| c as f32)))
+            .collect(),
+        width,
+    })
+}
+
+fn eval(c: &SparxCurve, t: f64) -> [f64; 4] {
+    c.eval(t as f32).map(f64::from)
 }
 
 fn range(p: &Params<'_, '_>, prefix: &str) -> [f64; 2] {
@@ -201,8 +369,67 @@ fn bounds(node: &NodeView<'_>) -> [f64; 6] {
     [lo(0), lo(1), lo(2), hi(0), hi(1), hi(2)]
 }
 
-/// Where particles start.
+/// Where particles start, scaled by `emission_shape_scale`.
 fn emission(p: &Params<'_, '_>, out: &mut MappedNode) -> IxEmission {
+    let scale = p.vec3("emission_shape_scale", [1.0; 3]).map(f64::abs);
+    let shape = unscaled(p, out);
+    if scale == [1.0; 3] {
+        return shape;
+    }
+    let mean = (scale[0] + scale[1] + scale[2]) / 3.0;
+    let uniform = scale
+        .iter()
+        .all(|s| (s - mean).abs() <= 1e-6 * mean.max(1.0));
+    match shape {
+        IxEmission::Box {
+            offset,
+            half_extents,
+        } => IxEmission::Box {
+            offset,
+            half_extents: std::array::from_fn(|i| half_extents[i] * scale[i]),
+        },
+        other => {
+            if !uniform {
+                let at = p.at("emission_shape_scale");
+                out.note(
+                    Severity::Approximated,
+                    C,
+                    "emission_shape_scale",
+                    &at,
+                    format!("a sphere or ring scales evenly in Sparx, by the mean {mean}"),
+                );
+            }
+            scale_shape(other, mean)
+        }
+    }
+}
+
+/// A point, sphere or ring grown evenly by `s`.
+fn scale_shape(shape: IxEmission, s: f64) -> IxEmission {
+    match shape {
+        IxEmission::Sphere { offset, radius } => IxEmission::Sphere {
+            offset,
+            radius: radius * s,
+        },
+        IxEmission::Ring {
+            offset,
+            axis,
+            radius,
+            inner_radius,
+            height,
+        } => IxEmission::Ring {
+            offset,
+            axis,
+            radius: radius * s,
+            inner_radius: inner_radius * s,
+            height: height * s,
+        },
+        other => other,
+    }
+}
+
+/// The emission shape as the parameters give it.
+fn unscaled(p: &Params<'_, '_>, out: &mut MappedNode) -> IxEmission {
     let offset = p.vec3("emission_shape_offset", [0.0; 3]);
     let shape = p
         .get("emission_shape")
@@ -236,11 +463,23 @@ fn emission(p: &Params<'_, '_>, out: &mut MappedNode) -> IxEmission {
             offset,
             half_extents: p.vec3("emission_box_extents", [1.0; 3]).map(f64::abs),
         },
+        SHAPE_RING => {
+            let radius = p.float("emission_ring_radius", 1.0).max(0.0);
+            IxEmission::Ring {
+                offset,
+                axis: p.vec3("emission_ring_axis", [0.0, 0.0, 1.0]),
+                radius,
+                inner_radius: p
+                    .float("emission_ring_inner_radius", 0.0)
+                    .clamp(0.0, radius),
+                height: p.float("emission_ring_height", 1.0).max(0.0),
+            }
+        }
         _ => {
             approx(
                 out,
-                "point-list and ring emission have no Sparx built-in module; particles start at \
-                 the emitter",
+                "point-list emission has no Sparx built-in module; particles start at the \
+                 emitter",
             );
             IxEmission::Point { offset }
         }

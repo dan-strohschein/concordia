@@ -5,8 +5,8 @@
 use concordia_interchange::testing::assert_no_silent_drop;
 use concordia_interchange::*;
 use concordia_ui::{
-    Anchored, Aspect, Grow, Layout, Length, Position, Stretch, UiImage, UiNode, UiProgress, UiRoot,
-    UiStyle, UiText, UiThemed,
+    Anchored, Aspect, AxisStretch, Grow, Layout, Length, Position, Stretch, UiImage, UiNinePatch,
+    UiNode, UiProgress, UiRoot, UiStyle, UiText, UiThemed,
 };
 
 use crate::engine::*;
@@ -217,7 +217,11 @@ fn control_tree_maps_to_ui_widgets() {
         }
     );
     assert_eq!(ui(level, "HUD/Menu/Play").class, "Button");
-    assert_reported(entries, "HUD/Rich", "type:RichTextLabel", Severity::Info);
+    let IxUiWidget::Text(rich) = &ui(level, "HUD/Rich").widget else {
+        panic!("a RichTextLabel is text")
+    };
+    assert_eq!(rich.text, "[b]hi[/b]", "BBCode is off by default");
+    assert!(rich.runs.is_empty());
     assert_reported(entries, "HUD/Health", "show_percentage", Severity::Info);
     let theme = doc
         .ui_themes
@@ -440,4 +444,209 @@ fn control_tree_maps_to_ui_widgets_at_the_edges() {
         panic!("a grid container lowers to a grid")
     };
     assert_eq!(list.columns.len(), 1, "one column stays one track");
+}
+
+const RICH: &str = r#"[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://textures/frame.png" id="1_frame"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_soft"]
+bg_color = Color(0, 0, 0, 1)
+border_width_left = 4
+border_width_top = 4
+border_width_right = 4
+border_width_bottom = 4
+border_color = Color(1, 1, 1, 1)
+border_blend = true
+corner_detail = 5
+
+[sub_resource type="StyleBoxTexture" id="StyleBoxTexture_frame"]
+texture = ExtResource("1_frame")
+texture_margin_left = 8.0
+texture_margin_top = 6.0
+axis_stretch_horizontal = 1
+modulate_color = Color(1, 1, 1, 0.5)
+
+[sub_resource type="LabelSettings" id="LabelSettings_big"]
+font_size = 30
+font_color = Color(1, 0, 0, 1)
+outline_size = 2
+
+[node name="World" type="Node3D"]
+
+[node name="Root" type="Control" parent="."]
+layout_mode = 3
+
+[node name="Rich" type="RichTextLabel" parent="Root"]
+layout_mode = 0
+offset_right = 200.0
+offset_bottom = 40.0
+bbcode_enabled = true
+text = "[center]Hi [b]bold[/b] [i][color=#00ff00]green[/color][/i] [u]u[/u][s]s[/s] [font_size=20]big[/font_size] [url=https://example.com]link[/url] [wave]w[/wave] [lb]x[rb] [nope][/center]"
+
+[node name="Soft" type="Panel" parent="Root"]
+layout_mode = 0
+offset_right = 50.0
+offset_bottom = 50.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_soft")
+
+[node name="Framed" type="Panel" parent="Root"]
+layout_mode = 0
+offset_right = 50.0
+offset_bottom = 50.0
+metadata/_tab_index = 1
+theme_override_styles/panel = SubResource("StyleBoxTexture_frame")
+
+[node name="Big" type="Label" parent="Root"]
+layout_mode = 0
+text = "Big"
+label_settings = SubResource("LabelSettings_big")
+
+[node name="Scaled" type="MarginContainer" parent="Root"]
+layout_mode = 0
+offset_left = 10.0
+offset_top = 10.0
+offset_right = 30.0
+offset_bottom = 20.0
+scale = Vector2(2, 3)
+
+[node name="Pic" type="TextureRect" parent="Root"]
+layout_mode = 0
+texture = ExtResource("1_frame")
+expand_mode = 1
+
+[node name="Spot" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 2, 3)
+gizmo_extents = 0.5
+"#;
+
+fn rich_project() -> Project {
+    let p = Project::new();
+    p.bytes("textures/frame.png", b"\x89PNG fixture bytes");
+    p.write("scenes/rich.tscn", RICH);
+    p
+}
+
+#[test]
+fn rich_text_style_boxes_and_cheap_properties_map() {
+    let p = rich_project();
+    let doc = p.read();
+    let level = scene(&doc, "scenes/rich.tscn");
+    let entries = &doc.report.entries;
+
+    // BBCode → runs; [center] centres the label; [wave] keeps its text; unknown tags are text.
+    let IxUiWidget::Text(rich) = &ui(level, "Root/Rich").widget else {
+        panic!("{:?}", ui(level, "Root/Rich").widget)
+    };
+    assert_eq!(rich.align, IxUiTextAlign::Center);
+    let joined: String = rich.runs.iter().map(|r| r.text.as_str()).collect();
+    assert_eq!(joined, "Hi bold green us big link w [x] [nope]");
+    let run = |t: &str| {
+        rich.runs
+            .iter()
+            .find(|r| r.text == t)
+            .unwrap_or_else(|| panic!("{t}: {:#?}", rich.runs))
+    };
+    assert!(run("bold").bold);
+    let green = run("green");
+    assert!(green.italic && green.color == Some([0.0, 1.0, 0.0, 1.0]));
+    assert!(run("u").underline && run("s").strikethrough);
+    assert_eq!(run("big").size, Some(20.0));
+    assert_eq!(run("link").link.as_deref(), Some("https://example.com"));
+    assert_reported(entries, "Root/Rich", "bbcode", Severity::Approximated);
+
+    // StyleBoxFlat border_blend and corner_detail map; StyleBoxTexture is a nine-part picture.
+    let soft = ui(level, "Root/Soft").style.clone().unwrap();
+    assert_eq!(
+        (soft.border_width, soft.border_blend),
+        (Some(4.0), Some(true))
+    );
+    assert!(!reported(
+        entries,
+        "Root/Soft",
+        "theme_override_styles/panel/border_blend",
+        Severity::Dropped
+    ));
+    assert!(!reported(
+        entries,
+        "Root/Soft",
+        "theme_override_styles/panel/corner_detail",
+        Severity::Dropped
+    ));
+    let IxUiWidget::NinePatch(frame) = &ui(level, "Root/Framed").widget else {
+        panic!("{:?}", ui(level, "Root/Framed").widget)
+    };
+    assert_eq!(frame.image, IxId::new("godot:res://textures/frame.png"));
+    assert_eq!(frame.margins, [8.0, 6.0, 0.0, 0.0]);
+    assert!(frame.tile_h && !frame.tile_v);
+    assert_eq!(frame.tint[3], 0.5);
+
+    // LabelSettings' size and colour; its outline is reported.
+    let big = ui(level, "Root/Big").style.clone().unwrap();
+    assert_eq!(
+        (big.font_size, big.color),
+        (Some(30.0), Some([1.0, 0.0, 0.0, 1.0]))
+    );
+    assert_reported(
+        entries,
+        "Root/Big",
+        "label_settings/outline_size",
+        Severity::Dropped,
+    );
+
+    // A scaled fixed-size box grows its footprint about its top left.
+    let IxUiPlacement::Anchored { offsets, .. } = ui(level, "Root/Scaled").placement else {
+        panic!()
+    };
+    assert_eq!(offsets, [10.0, 10.0, 50.0, 40.0]);
+    assert_reported(entries, "Root/Scaled", "scale", Severity::Approximated);
+    assert_reported(entries, "Root/Pic", "expand_mode", Severity::Approximated);
+
+    // Marker3D is a plain point; editor metadata is not reported.
+    let spot = node(level, "Spot");
+    assert_eq!(spot.transform.translation, [1.0, 2.0, 3.0]);
+    for (object, feature) in [
+        ("Spot", "Unknown:Marker3D"),
+        ("Root/Framed", "Unknown:Panel:properties"),
+        ("Root/Scaled", "Unknown:MarginContainer:properties"),
+        ("Root/Big", "Unknown:Label:properties"),
+        ("Root/Pic", "Unknown:TextureRect:properties"),
+    ] {
+        assert!(
+            !reported(entries, object, feature, Severity::Dropped),
+            "{object}: {feature}"
+        );
+    }
+
+    // Lowered: styled runs, a blended border and the nine-patch reach the engine.
+    let plan = p.lower(&doc);
+    assert_no_silent_drop(&doc, &plan);
+    assert_reported(
+        &plan.report.entries,
+        "Root/Rich",
+        "text_link",
+        Severity::Approximated,
+    );
+    let s = read_scene(&plan, "rich");
+    let text: UiText = get(entity(&s, "Rich"), "UiText");
+    text.check().unwrap();
+    let r = |t: &str| text.runs.iter().find(|r| r.text == t).unwrap();
+    assert_eq!(r("bold").weight, Some(700.0));
+    assert_eq!(r("green").italic, Some(true));
+    assert!(r("s").strikethrough && r("u").underline);
+    assert_eq!(r("big").size, Some(20.0));
+    let style: UiStyle = get(entity(&s, "Soft"), "UiStyle");
+    style.check().unwrap();
+    assert!(style.border.expect("border").blend);
+    let patch: UiNinePatch = get(entity(&s, "Framed"), "UiNinePatch");
+    patch.check().unwrap();
+    assert_eq!(patch.margins, [8, 6, 0, 0]);
+    assert_eq!(
+        (patch.axis_h, patch.axis_v),
+        (AxisStretch::Tile, AxisStretch::Stretch)
+    );
+    assert_eq!(
+        path_of(&plan, &patch.image),
+        format!("{DEST}/assets/textures/frame.png")
+    );
 }

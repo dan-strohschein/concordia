@@ -1,6 +1,6 @@
 //! The UI pass's data (ADR-0060): each `UiQuad` packed into 40 floats and each gradient stop into
 //! 8, read by `ui.slang` through bindless buffers; and the UI's textures, cached on the GPU by
-//! `(key, generation)`.
+//! `(key, generation)`. Float 39 holds flags: [`FLAG_ANGULAR_MASK`], [`FLAG_BORDER_BLEND`].
 
 use std::collections::BTreeMap;
 
@@ -14,6 +14,10 @@ use crate::gpu::Uploads;
 pub const UI_QUAD_FLOATS: usize = 40;
 /// Floats per gradient stop.
 pub const UI_STOP_FLOATS: usize = 8;
+/// Quad flag: the angular mask applies.
+pub const FLAG_ANGULAR_MASK: u32 = 1;
+/// Quad flag: the border fades into the fill.
+pub const FLAG_BORDER_BLEND: u32 = 2;
 
 /// Push constants for the UI draw (mirrors `UiPush` in `ui.slang`).
 #[repr(C)]
@@ -62,6 +66,7 @@ pub fn encode_ui(list: &UiDrawList, textures: &[u32]) -> (Vec<f32>, Vec<f32>) {
 /// One quad's 40 floats, appending its gradient stops to `stops`.
 fn encode_quad(q: &UiQuad, textures: &[u32], stops: &mut Vec<f32>) -> [f32; UI_QUAD_FLOATS] {
     let mut f = [0.0f32; UI_QUAD_FLOATS];
+    let mut flags = 0u32;
     f[0..4].copy_from_slice(&q.rect);
     f[4..8].copy_from_slice(&q.clip);
     f[8..12].copy_from_slice(&q.radius);
@@ -115,8 +120,12 @@ fn encode_quad(q: &UiQuad, textures: &[u32], stops: &mut Vec<f32>) -> [f32; UI_Q
     {
         f[28..32].copy_from_slice(&[center[0], center[1], start, cw]);
         f[32] = ccw;
-        f[39] = 1.0;
+        flags |= FLAG_ANGULAR_MASK;
     }
+    if q.border_blend {
+        flags |= FLAG_BORDER_BLEND;
+    }
+    f[39] = flags as f32;
     f
 }
 

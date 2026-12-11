@@ -36,6 +36,17 @@ float sparx_random(SparxCtx ctx, uint stream)
     return float(h >> 8u) * (1.0 / 16777216.0);
 }
 
+// Two unit tangents completing the unit `n` to an orthonormal basis: the branchless basis of
+// Duff et al. (JCGT 2017). `reference::modules::basis` computes the same.
+void sparx_basis(float3 n, out float3 t1, out float3 t2)
+{
+    float s = n.z >= 0.0 ? 1.0 : -1.0;
+    float a = -1.0 / (s + n.z);
+    float b = n.x * n.y * a;
+    t1 = float3(1.0 + s * n.x * n.x * a, s * b, -s * n.x);
+    t2 = float3(b, s + n.y * n.y * a, -n.y);
+}
+
 // `Random` module arguments draw from their own streams: argument k (in the descriptor's
 // parameter order), component c, draws stream SPARX_ARGUMENT_STREAM + 4k + c. The tick is left
 // out, so a particle keeps its draw for life.

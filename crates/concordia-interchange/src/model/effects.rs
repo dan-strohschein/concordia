@@ -62,6 +62,31 @@ pub struct IxParticles {
     /// The particles' material (none: the engine default).
     #[serde(default)]
     pub material: Option<IxId>,
+    /// Sprites cast shadows (since 1.21).
+    #[serde(default)]
+    pub cast_shadows: bool,
+    /// Sprites stretch along their velocity rather than face the camera (since 1.21).
+    #[serde(default)]
+    pub align_velocity: bool,
+    /// Initial sprite angle `[min, max]`, degrees (since 1.21).
+    #[serde(default)]
+    pub angle_deg: [f64; 2],
+    /// A swirling noise flow pushing particles (since 1.21).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turbulence: Option<IxTurbulence>,
+}
+
+/// A noise flow pushing particles (since 1.21).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxTurbulence {
+    /// Its push, in lengths per second squared.
+    pub strength: f64,
+    /// The size of its swirls, in lengths.
+    pub scale: f64,
+    /// How fast the pattern moves, in lengths per second.
+    #[serde(default)]
+    pub speed: [f64; 3],
 }
 
 fn yes() -> bool {
@@ -100,6 +125,22 @@ pub enum IxEmission {
         offset: [f64; 3],
         /// Half its size along each axis.
         half_extents: [f64; 3],
+    },
+    /// Inside a ring: an annulus around `axis`, `height` tall (since 1.21).
+    Ring {
+        /// Its centre.
+        #[serde(default)]
+        offset: [f64; 3],
+        /// The axis it turns around.
+        axis: [f64; 3],
+        /// Its outer radius.
+        radius: f64,
+        /// The hole's radius.
+        #[serde(default)]
+        inner_radius: f64,
+        /// Its height along the axis, centred on `offset`.
+        #[serde(default)]
+        height: f64,
     },
 }
 

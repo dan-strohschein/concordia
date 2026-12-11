@@ -183,10 +183,17 @@ columns = 3
 [node name="Card" type="PanelContainer" parent="Hud"]
 
 [node name="Middle" type="CenterContainer" parent="Hud"]
+
+[node name="Prose" type="RichTextLabel" parent="Hud"]
+bbcode_enabled = true
+text = "[b]Level[/b] one"
+
+[node name="Mark" type="Marker3D" parent="."]
+gizmo_extents = 0.5
 "#;
 
 /// The node in `LEVEL` that shows each table type (for `Parent` targets, the shape node).
-const FIXTURES: [(&str, &str); 40] = [
+const FIXTURES: [(&str, &str); 42] = [
     ("Node", "Holder"),
     ("Node3D", "Pivot"),
     ("MeshInstance3D", "Pivot/Crate/mesh"),
@@ -227,6 +234,8 @@ const FIXTURES: [(&str, &str); 40] = [
     ("MarginContainer", "Hud/Inset"),
     ("PanelContainer", "Hud/Card"),
     ("CenterContainer", "Hud/Middle"),
+    ("RichTextLabel", "Hud/Prose"),
+    ("Marker3D", "Mark"),
 ];
 
 pub fn level_project() -> Project {

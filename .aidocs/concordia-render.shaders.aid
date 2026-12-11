@@ -3,19 +3,22 @@
 @module concordia-render/shaders
 @lang slang
 @version 0.0.0
-@depends [concordia-bvh/shaders, concordia-material/shaders, concordia-shaders/shaders]
+@depends [concordia-bvh/shaders, concordia-material-graph/shaders, concordia-material/shaders, concordia-shaders/shaders]
 @global_state
   g_bins: [uint; BINS] — groupshared (exposure.slang:17)
-  g_mip_bias: float — static (forward.slang:176)
-  g_closures: [Closure; SHAPE_CLOSURES] — static (forward.slang:1091)
-  g_at: UvPoint — static (forward.slang:1094)
-  g_instances: uint — static (forward.slang:1096)
-  g_instance: uint — static (forward.slang:1097)
-  g_gi_irradiance: float3 — static (forward.slang:1200)
-  g_gi_reflection: [float3; 3] — static (forward.slang:1204)
-  g_haze_closure: uint — static (forward.slang:1206)
-  g_screen_gi: bool — static (forward.slang:1209)
-  g_volume_gi: bool — static (forward.slang:1212)
+  g_mip_bias: float — static (forward.slang:201)
+  g_wpo: float3 — static (forward.slang:216)
+  g_prev_wpo: float3 — static (forward.slang:217)
+  g_closures: [Closure; SHAPE_CLOSURES] — static (forward.slang:1234)
+  g_at: UvPoint — static (forward.slang:1237)
+  g_instances: uint — static (forward.slang:1239)
+  g_instance: uint — static (forward.slang:1240)
+  g_drives: [float4; SHADER_DRIVE_SLOTS] — static (forward.slang:1345)
+  g_gi_irradiance: float3 — static (forward.slang:1481)
+  g_gi_reflection: [float3; 3] — static (forward.slang:1485)
+  g_haze_closure: uint — static (forward.slang:1487)
+  g_screen_gi: bool — static (forward.slang:1490)
+  g_volume_gi: bool — static (forward.slang:1493)
   g_luma: [float2; 64] — groupshared (gi_update.slang:171)
   g_ray: [float4; GI_MAX_RAYS] — groupshared (gi_update.slang:175)
   g_dir: [float3; GI_MAX_RAYS] — groupshared (gi_update.slang:176)
@@ -187,7 +190,7 @@
 @type uint
 @value 0xffffffff
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 14
+@source_line 18
 
 ---
 
@@ -195,7 +198,7 @@
 @type uint
 @value 1
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 15
+@source_line 19
 
 ---
 
@@ -203,7 +206,7 @@
 @type uint
 @value 2
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 16
+@source_line 20
 
 ---
 
@@ -211,43 +214,11 @@
 @type uint
 @value 4
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 17
-
----
-
-@const OP_SLAB
-@type uint
-@value 0
-@source_file crates/concordia-render/shaders/forward.slang
-@source_line 18
-
----
-
-@const OP_VERTICAL
-@type uint
-@value 1
-@source_file crates/concordia-render/shaders/forward.slang
-@source_line 19
-
----
-
-@const OP_HORIZONTAL
-@type uint
-@value 2
-@source_file crates/concordia-render/shaders/forward.slang
-@source_line 20
-
----
-
-@const OP_COVERAGE
-@type uint
-@value 3
-@source_file crates/concordia-render/shaders/forward.slang
 @source_line 21
 
 ---
 
-@const MAX_CLOSURES
+@const FLAG_PREMUL
 @type uint
 @value 8
 @source_file crates/concordia-render/shaders/forward.slang
@@ -255,11 +226,67 @@
 
 ---
 
+@const FLAG_ADDITIVE
+@type uint
+@value 16
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 23
+
+---
+
+@const FLAG_MODULATE
+@type uint
+@value 32
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 24
+
+---
+
+@const OP_SLAB
+@type uint
+@value 0
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 25
+
+---
+
+@const OP_VERTICAL
+@type uint
+@value 1
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 26
+
+---
+
+@const OP_HORIZONTAL
+@type uint
+@value 2
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 27
+
+---
+
+@const OP_COVERAGE
+@type uint
+@value 3
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 28
+
+---
+
+@const MAX_CLOSURES
+@type uint
+@value 8
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 29
+
+---
+
 @const CLOSURE_ROWS
 @type uint
 @value 10
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 23
+@source_line 30
 
 ---
 
@@ -268,7 +295,7 @@
 @type float
 @value 32.0
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 25
+@source_line 32
 
 ---
 
@@ -277,7 +304,7 @@
 @type uint
 @value 18
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 132
+@source_line 145
 
 ---
 
@@ -285,7 +312,7 @@
 @type uint
 @value 19
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 133
+@source_line 146
 
 ---
 
@@ -294,7 +321,7 @@
 @type uint
 @value 20
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 135
+@source_line 148
 
 ---
 
@@ -302,7 +329,7 @@
 @type uint
 @value 21
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 136
+@source_line 149
 
 ---
 
@@ -310,7 +337,7 @@
 @type uint
 @value 22
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 137
+@source_line 150
 
 ---
 
@@ -318,7 +345,7 @@
 @type uint
 @value 23
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 138
+@source_line 151
 
 ---
 
@@ -327,7 +354,7 @@
 @type uint
 @value 24
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 140
+@source_line 153
 
 ---
 
@@ -336,7 +363,7 @@
 @type uint
 @value 25
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 143
+@source_line 156
 
 ---
 
@@ -344,7 +371,7 @@
 @type uint
 @value 27
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 144
+@source_line 157
 
 ---
 
@@ -352,7 +379,7 @@
 @type uint
 @value 28
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 145
+@source_line 158
 
 ---
 
@@ -360,7 +387,7 @@
 @type uint
 @value 29
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 146
+@source_line 159
 
 ---
 
@@ -368,7 +395,7 @@
 @type uint
 @value 30
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 147
+@source_line 160
 
 ---
 
@@ -377,7 +404,7 @@
 @type uint
 @value 31
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 149
+@source_line 162
 
 ---
 
@@ -386,7 +413,7 @@
 @type uint
 @value 32
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 151
+@source_line 164
 
 ---
 
@@ -395,7 +422,7 @@
 @type uint
 @value 33
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 153
+@source_line 166
 
 ---
 
@@ -403,7 +430,7 @@
 @type uint
 @value 34
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 154
+@source_line 167
 
 ---
 
@@ -412,16 +439,24 @@
 @type uint
 @value 38
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 158
+@source_line 169
 
 ---
 
 @const UV_CELLS
-@purpose The `uv` view's checker cells per UV unit (`UV1_CELLS`, 64, the `uv1` view's: unique sets pack many charts into the square).
+@purpose The `uv` view's checker cells per UV unit, and the `uv1` view's (unique sets pack many charts into the square, so 8 would hide their distortion).
 @type float
 @value 8.0
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 161
+@source_line 172
+
+---
+
+@const UV1_CELLS
+@type float
+@value 64.0
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 173
 
 ---
 
@@ -430,7 +465,7 @@
 @type float3
 @value float3(1.0, 0.0, 1.0)
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 164
+@source_line 175
 
 ---
 
@@ -439,7 +474,7 @@
 @type float
 @value 512.0
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 156
+@source_line 177
 
 ---
 
@@ -447,7 +482,7 @@
 @type uint
 @value 0xffffffff
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 161
+@source_line 182
 
 ---
 
@@ -456,7 +491,7 @@
 @type float
 @value 16.0
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 328
+@source_line 443
 
 ---
 
@@ -465,7 +500,7 @@
 @type float
 @value 0.6
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 684
+@source_line 827
 
 ---
 
@@ -473,7 +508,7 @@
 @type int
 @value 1
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1066
+@source_line 1209
 
 ---
 
@@ -481,7 +516,7 @@
 @type int
 @value 0
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1067
+@source_line 1210
 
 ---
 
@@ -489,7 +524,7 @@
 @type int
 @value 0
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1068
+@source_line 1211
 
 ---
 
@@ -497,7 +532,7 @@
 @type int
 @value 1
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1069
+@source_line 1212
 
 ---
 
@@ -505,7 +540,7 @@
 @type int
 @value 0
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1070
+@source_line 1213
 
 ---
 
@@ -513,7 +548,7 @@
 @type [uint; SHAPE_OPS]
 @value { SHAPE_KINDS }
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1072
+@source_line 1215
 
 ---
 
@@ -521,7 +556,7 @@
 @type [uint; SHAPE_OPS]
 @value { SHAPE_SLABS }
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1073
+@source_line 1216
 
 ---
 
@@ -530,7 +565,7 @@
 @type bool
 @value SHAPE_LAYERED != 0
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1075
+@source_line 1218
 
 ---
 
@@ -538,7 +573,32 @@
 @type [uint; SHAPE_CLOSURES]
 @value { SHAPE_FEATURES }
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1077
+@source_line 1220
+
+---
+
+@const DRIVE_SRC
+@purpose ---- Material shader graphs (ADR-0386): the generated `shader_run`, fed from the material's rows, and its drives applied as `MaterialProgram::driven` applies them on the CPU.
+@type [uint; SHAPE_DRIVE_USES]
+@value { SHAPE_DRIVE_SRC }
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 1340
+
+---
+
+@const DRIVE_DST
+@type [uint; SHAPE_DRIVE_USES]
+@value { SHAPE_DRIVE_DST }
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 1341
+
+---
+
+@const DRIVE_FIELD
+@type [uint; SHAPE_DRIVE_USES]
+@value { SHAPE_DRIVE_FIELD }
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 1342
 
 ---
 
@@ -546,7 +606,7 @@
 @type uint
 @value 0xffffffff
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1205
+@source_line 1486
 
 ---
 
@@ -555,7 +615,7 @@
 @type uint
 @value 0
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1333
+@source_line 1614
 
 ---
 
@@ -563,7 +623,7 @@
 @type uint
 @value 1
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1334
+@source_line 1615
 
 ---
 
@@ -571,7 +631,7 @@
 @type uint
 @value 2
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1335
+@source_line 1616
 
 ---
 
@@ -579,7 +639,7 @@
 @type uint
 @value 3
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1336
+@source_line 1617
 
 ---
 
@@ -588,7 +648,7 @@
 @type float
 @value 0.25
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1539
+@source_line 1871
 
 ---
 
@@ -596,7 +656,7 @@
 @type uint
 @value 17
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1760
+@source_line 2123
 
 ---
 
@@ -1353,7 +1413,6 @@
 ---
 
 @const TONEMAP_BLOOM_VIEW
-@purpose The `bloom` view (M16 16.7a): bloom's chain alone in place of the frame
 @type int
 @value 0
 @source_file crates/concordia-render/shaders/tonemap.slang
@@ -1365,7 +1424,7 @@
 @type float
 @value - 12.47393
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 64
+@source_line 68
 
 ---
 
@@ -1373,7 +1432,7 @@
 @type float
 @value 4.026069
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 65
+@source_line 69
 
 ---
 
@@ -1397,7 +1456,7 @@
 @type uint
 @value 40
 @source_file crates/concordia-render/shaders/ui.slang
-@source_line 13
+@source_line 14
 
 ---
 
@@ -1405,7 +1464,7 @@
 @type uint
 @value 8
 @source_file crates/concordia-render/shaders/ui.slang
-@source_line 14
+@source_line 15
 
 ---
 
@@ -1413,7 +1472,23 @@
 @type float
 @value 6.28318530718
 @source_file crates/concordia-render/shaders/ui.slang
-@source_line 15
+@source_line 16
+
+---
+
+@const FLAG_ANGULAR_MASK
+@type uint
+@value 1
+@source_file crates/concordia-render/shaders/ui.slang
+@source_line 17
+
+---
+
+@const FLAG_BORDER_BLEND
+@type uint
+@value 2
+@source_file crates/concordia-render/shaders/ui.slang
+@source_line 18
 
 ---
 
@@ -2010,8 +2085,9 @@
   layer: uint4 — Transmittance layers (M10 10.3): layer.x = 1 when the sun has one; layer.y = the VSM layer pool's chunk list + 1 (0: none); layer_depth / layer_optical = each cascade's nearest translucent depth and optical depth textures (CSM).
   layer_depth: uint4
   layer_optical: uint4
+  clock: float4 — clock.x = the simulated time last frame (a World Position Offset's motion, M21 21.13; temporal.w without one), yzw = 0.
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 31
+@source_line 38
 
 ---
 
@@ -2024,7 +2100,7 @@
   radiance: float4
   spot: float4
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 82
+@source_line 92
 
 ---
 
@@ -2038,7 +2114,7 @@
   prev_model: [float4; 4]
   motion: uint4
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 88
+@source_line 99
 
 ---
 
@@ -2054,13 +2130,13 @@
   joints: uint
   weights: uint
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 97
+@source_line 108
 
 ---
 
 @type ShadowMaterialPush
 @kind struct
-@purpose A cut-out or blended caster's draw (M10 10.3): `ShadowPush`, then its material (the materials buffer and its first row) and UV streams.
+@purpose A cut-out or blended caster's draw (M10 10.3): `ShadowPush`, then its material (the materials buffer and its first row), UV streams and normal stream (a World Position Offset's, M21 21.13).
 @fields
   frame: uint
   instances: uint
@@ -2074,8 +2150,9 @@
   material: uint
   uvs: uint
   uv1s: uint
+  normals: uint
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 100
+@source_line 111
 
 ---
 
@@ -2097,7 +2174,7 @@
   weights: uint
   uv1s: uint
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 104
+@source_line 115
 
 ---
 
@@ -2109,7 +2186,7 @@
   normal: float3
   tangent: float4
   uv: float4 — Both UV sets: uv0 in xy, uv1 in zw (M5 5.0).
-  has_uv1: uint — 1 when the mesh has its own second set, 0 when zw repeats the first (the `uv1` view; M15 15.4a).
+  has_uv1: uint — 1 when the mesh has its own second set, 0 when zw repeats the first (the `uv1` view).
   object: float3 — The object-space position (triplanar projection in object space).
   bary: float3
   instance: uint — The instance's index in the push's `instances` buffer (its normal matrix, for object space).
@@ -2119,7 +2196,7 @@
   clip: float4 — Clip position this frame and last frame, computed alike (motion vectors; equal when still).
   prev_clip: float4
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 106
+@source_line 117
 
 ---
 
@@ -2130,7 +2207,7 @@
   color: float4
   motion: float2
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 130
+@source_line 143
 
 ---
 
@@ -2142,8 +2219,9 @@
   uv: float4
   world: float3
   object: float3
+  inst_data: uint2
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 265
+@source_line 344
 
 ---
 
@@ -2165,8 +2243,9 @@
   material: uint
   uvs: uint
   uv1s: uint
+  normals: uint
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 384
+@source_line 505
 
 ---
 
@@ -2179,8 +2258,9 @@
   uv: float4
   world: float3
   object: float3
+  inst_data: uint2
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 420
+@source_line 541
 
 ---
 
@@ -2196,7 +2276,7 @@
   base: int2
   depth: float
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 481
+@source_line 624
 
 ---
 
@@ -2211,7 +2291,7 @@
   range: float
   eps: float
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 688
+@source_line 831
 
 ---
 
@@ -2233,7 +2313,7 @@
   tan_theta: float
   from: float3
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 760
+@source_line 903
 
 ---
 
@@ -2248,7 +2328,7 @@
   f: float2
   k: int
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 889
+@source_line 1032
 
 ---
 
@@ -2257,7 +2337,7 @@
 @fields
   frame: uint
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 978
+@source_line 1121
 
 ---
 
@@ -2267,7 +2347,7 @@
   position: float4
   ndc: float2
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 979
+@source_line 1122
 
 ---
 
@@ -2277,7 +2357,7 @@
 @methods texel
 @implements [ITexels]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1029
+@source_line 1172
 
 ---
 
@@ -2285,7 +2365,7 @@
 @sig (tex: uint, uv: float2) -> float4
 @calls [sample_or]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1030
+@source_line 1173
 
 ---
 
@@ -2297,7 +2377,7 @@
 @methods direct_albedo, sheen_albedo
 @implements [IAlbedoTables]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1055
+@source_line 1198
 
 ---
 
@@ -2305,7 +2385,7 @@
 @sig (nov: float, roughness: float) -> float2
 @calls [albedo_tables]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1057
+@source_line 1200
 
 ---
 
@@ -2313,7 +2393,53 @@
 @sig (nov: float, roughness: float) -> float
 @calls [albedo_tables]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1058
+@source_line 1201
+
+---
+
+@type MaterialData
+@kind struct
+@purpose The material's rows by buffer index and row offset: a struct holding a pointer is refused on Vulkan (ADR-0088), so each read looks the buffer up.
+@fields
+  buffer: uint
+  offset: uint
+  textures: uint
+  slots: uint
+  params: uint — The instance's block: its first row in `buffer` + 1 (0: none; M21 21.10).
+@methods row, slot, sample, instance
+@implements [IShaderData]
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 1353
+
+---
+
+@fn MaterialData.row
+@sig (n: uint) -> uint4
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 1360
+
+---
+
+@fn MaterialData.slot
+@sig (n: uint) -> float4
+@calls [MaterialData.row]
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 1361
+
+---
+
+@fn MaterialData.sample
+@sig (k: uint, uv: float2) -> float4
+@calls [sample_or, MaterialData.row]
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 1362
+
+---
+
+@fn MaterialData.instance
+@sig (k: uint) -> float4
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 1363
 
 ---
 
@@ -2324,7 +2450,7 @@
   frame: uint
   extent: float
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1749
+@source_line 2112
 
 ---
 
@@ -2335,7 +2461,7 @@
   normals: float4
   lobes: float4
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1804
+@source_line 2184
 
 ---
 
@@ -2347,7 +2473,7 @@
   normal: float4
   emission: float4
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1827
+@source_line 2210
 
 ---
 
@@ -2357,7 +2483,7 @@
   position: float4
   world: float3
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1875
+@source_line 2261
 
 ---
 
@@ -3164,7 +3290,7 @@
   hdr: uint
   mode: uint
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 26
+@source_line 30
 
 ---
 
@@ -3197,7 +3323,7 @@
   dirt: uint
   dirt_intensity: float
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 30
+@source_line 34
 
 ---
 
@@ -3206,7 +3332,7 @@
 @fields
   position: float4
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 39
+@source_line 43
 
 ---
 
@@ -3258,7 +3384,7 @@
   width: float
   height: float
 @source_file crates/concordia-render/shaders/ui.slang
-@source_line 6
+@source_line 7
 
 ---
 
@@ -3269,7 +3395,7 @@
   px: float2
   quad: uint
 @source_file crates/concordia-render/shaders/ui.slang
-@source_line 7
+@source_line 8
 
 ---
 
@@ -4356,6 +4482,18 @@
 
 ---
 
+@fn dof_coc_view
+@purpose The `coc` view (M16 16.7a): each internal pixel's signed circle of confusion, near (in front of the focus) orange and far blue, scaled by its share of the limit (±2 · max_radius); black in focus.
+@sig (id: uint3, uniform push: DofPush) -> None
+@calls [coc, dof::load]
+@shader_stage compute
+@numthreads 8, 8, 1
+@semantics id: SV_DispatchThreadID
+@source_file crates/concordia-render/shaders/dof.slang
+@source_line 212
+
+---
+
 @fn metering_weight
 @purpose The metering weight of pixel `p` (distances in half image heights from the centre).
 @sig (metering: uint, p: uint2, size: uint2) -> uint
@@ -4365,7 +4503,7 @@
 ---
 
 @fn luminance_bin
-@purpose The bin of absolute luminance `l`, or -1 when it is not finite.
+@purpose The bin of absolute luminance `l`, or -1 when it is not finite or no light (empty background).
 @sig (l: float) -> int
 @source_file crates/concordia-render/shaders/exposure.slang
 @source_line 31
@@ -4379,7 +4517,7 @@
 @numthreads 64, 1, 1
 @semantics id: SV_DispatchThreadID
 @source_file crates/concordia-render/shaders/exposure.slang
-@source_line 41
+@source_line 40
 
 ---
 
@@ -4391,7 +4529,7 @@
 @numthreads 16, 16, 1
 @semantics id: SV_DispatchThreadID, index: SV_GroupIndex
 @source_file crates/concordia-render/shaders/exposure.slang
-@source_line 48
+@source_line 47
 
 ---
 
@@ -4567,7 +4705,7 @@
 @purpose UV (y down) of a clip position.
 @sig (clip: float4) -> float2
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 159
+@source_line 180
 
 ---
 
@@ -4575,14 +4713,22 @@
 @purpose A well-mixed hash of `x` (for id colors).
 @sig (x: uint) -> uint
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 164
+@source_line 185
+
+---
+
+@fn instance_data
+@purpose What a shader graph reads of an instance (M21 21.10): its per-instance block's row + 1 above the dynamic bit (`motion.z`) and its random's bits (`motion.w`).
+@sig (inst: *Instance) -> uint2
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 192
 
 ---
 
 @fn xform
 @sig (m: [float4; 4], v: float4) -> float4
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 169
+@source_line 194
 
 ---
 
@@ -4590,7 +4736,7 @@
 @purpose Where the camera rasterizes clip position `clip`: moved by the frame's sub-pixel jitter.
 @sig (frame: *Frame, clip: float4) -> float4
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 173
+@source_line 198
 
 ---
 
@@ -4598,33 +4744,60 @@
 @purpose A texture index inside the bindless table.
 @sig (index: uint) -> uint
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 181
+@source_line 206
 
 ---
 
 @fn read3
 @sig (buffer: uint, i: uint) -> float3
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 183
+@source_line 208
+
+---
+
+@fn wpo_offset
+@purpose The World Position Offset of the material at row `material` of buffer `materials` at vertex `at` (after skinning and instancing) of an instance whose data words are `inst_data` (`instance_data`), at `time`: the graph's `shader_wpo`, clam...
+@sig (frame: *Frame, materials: uint, material: uint, at: UvPoint, inst_data: uint2, time: float) -> float3
+@calls [shader_cx]
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 223
+
+---
+
+@fn vertex_point
+@purpose A vertex as the offset sees it: both UV sets, positions and normals.
+@sig (inst: *Instance, p: float3, n: float3, uv: float4) -> UvPoint
+@calls [xform]
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 230
+
+---
+
+@fn streamed_wpo
+@purpose Vertex `v`'s offset this frame, read from the streams (caster passes).
+@sig (frame: *Frame, inst: *Instance, materials: uint, material: uint, streams: uint3, v: uint, p: float3) -> float3
+@calls [read3, wpo_offset, vertex_point, instance_data]
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 242
 
 ---
 
 @fn surface_vertex
-@purpose An object-space vertex (at `prev_p` last frame) placed by `inst` (number `instance`) and seen by `frame`, as triangle corner `corner`; `uv` holds both UV sets, read from streams `uv_streams` (`uvs`, `uv1s`: the same buffer when the mesh has no second set, which sets `has_uv1` to 0).
+@purpose An object-space vertex (at `prev_p` last frame) placed by `inst` (number `instance`) and seen by `frame`, as triangle corner `corner`; `uv` holds both UV sets, read from streams `uvs` and `uv1s` (the same buffer when the mesh has no seco...
 @sig (frame: *Frame, inst: *Instance, instance: uint, p: float3, prev_p: float3, n: float3, t: float4, uv: float4, uv_streams: uint2, corner: uint, ids: uint2) -> VsOut
 @calls [xform, jittered]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 190
+@source_line 252
 
 ---
 
 @fn vs
 @sig (vid: uint, iid: uint, uniform push: DrawPush) -> VsOut
-@calls [read3, skin_vertex, mix_id, surface_vertex]
+@calls [read3, skin_vertex, instance_data, wpo_offset, vertex_point, xform, mix_id, surface_vertex]
 @shader_stage vertex
 @semantics vid: SV_VertexID, iid: SV_InstanceID
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 210
+@source_line 280
 
 ---
 
@@ -4632,7 +4805,7 @@
 @purpose The `lod` view mode's color (linear; the output is sRGB): hue from the simulation LOD (white without one, then green, yellow, orange, red for levels 0–3), half brightness when instanced.
 @sig (code: uint) -> float3
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 233
+@source_line 311
 
 ---
 
@@ -4640,7 +4813,7 @@
 @purpose Depth view `c` (a cascade, or with VSM on a row of the depth-view buffer) applied to `p`.
 @sig (frame: *Frame, c: uint, p: float4) -> float4
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 243
+@source_line 321
 
 ---
 
@@ -4650,7 +4823,7 @@
 @shader_stage vertex
 @semantics vid: SV_VertexID, iid: SV_InstanceID, return: SV_Position
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 252
+@source_line 330
 
 ---
 
@@ -4658,17 +4831,17 @@
 @purpose A caster fragment's texture point: interpolated UVs, faceted normals.
 @sig (uv: float4, world: float3, object: float3) -> UvPoint
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 268
+@source_line 352
 
 ---
 
 @fn shadow_material_vs
 @sig (vid: uint, iid: uint, uniform push: ShadowMaterialPush) -> ShadowMaterialOut
-@calls [read3, skin_vertex, xform, cascade_xform]
+@calls [read3, skin_vertex, xform, streamed_wpo, cascade_xform, instance_data]
 @shader_stage vertex
 @semantics vid: SV_VertexID, iid: SV_InstanceID
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 280
+@source_line 364
 
 ---
 
@@ -4677,35 +4850,44 @@
 @sig (rows: *uint4, at: UvPoint) -> bool
 @calls [program_alpha]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 298
+@source_line 388
+
+---
+
+@fn cut_out_driven
+@purpose `cut_out` with the material's graph run at the caster's point (ADR-0386), into a local: no static is written before the discard.
+@sig (frame: uint, materials: uint, material: uint, at: UvPoint, inst_data: uint2) -> bool
+@calls [run_shader_at, program_alpha_with]
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 395
 
 ---
 
 @fn shadow_cutout_fs
 @purpose A cut-out caster's depth: its cut-out fragments discarded (the depth itself is fixed-function).
 @sig (i: ShadowMaterialOut, uniform push: ShadowMaterialPush) -> None
-@calls [cut_out, caster_point]
+@calls [cut_out_driven, caster_point, cut_out]
 @shader_stage fragment
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 304
+@source_line 406
 
 ---
 
 @fn program_tint
 @purpose The first slab's unlit colour at `at` (its albedo, base texture applied): the hue a blended caster tints light by (the path tracer takes the program's; the same for one slab).
 @sig (rows: *uint4, at: UvPoint) -> float3
-@calls [read_tex, concordia-material/shaders.projection_of]
+@calls [read_tex, concordia-material/shaders.projection_of, driven_tint]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 310
+@source_line 416
 
 ---
 
 @fn caster_transmittance
-@purpose What a blended caster of the material at `rows` lets through at `at` (`blended_transmittance`).
+@purpose What a blended caster of the material at `rows` lets through at `at` (`blended_transmittance`; with a shader graph, its drives in `g_drives`).
 @sig (rows: *uint4, at: UvPoint) -> float3
-@calls [concordia-material/shaders.blended_transmittance, program_tint, program_alpha]
+@calls [concordia-material/shaders.blended_transmittance, program_tint, program_alpha_with, program_alpha]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 323
+@source_line 434
 
 ---
 
@@ -4713,18 +4895,18 @@
 @purpose The optical depth in stops of transmittance `t`, capped at none let through.
 @sig (t: float3) -> float3
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 331
+@source_line 446
 
 ---
 
 @fn shadow_optical_fs
 @purpose A blended caster's optical depth into a cascade's layer (additive blending sums its casters).
 @sig (i: ShadowMaterialOut, uniform push: ShadowMaterialPush) -> float4
-@calls [caster_transmittance, caster_point, optical_stops]
+@calls [caster_point, run_shader_at, caster_transmittance, optical_stops]
 @shader_stage fragment
 @semantics return: SV_Target0
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 337
+@source_line 452
 
 ---
 
@@ -4732,7 +4914,7 @@
 @purpose Light let through by `stops` of summed optical depth (none at the cap).
 @sig (stops: float3) -> float3
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 343
+@source_line 464
 
 ---
 
@@ -4741,7 +4923,7 @@
 @sig (frame: *Frame, world: float3, n: float3, mode: uint) -> float3
 @calls [vsm_params, vsm_find, vsm_level, mix_id, vsm_physical, vsm_texel]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 353
+@source_line 474
 
 ---
 
@@ -4749,7 +4931,7 @@
 @purpose The instance a page caster's draw `iid` places, and its object-space vertex `vid`.
 @sig (push: VsmPagePush, iid: uint) -> *Instance
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 387
+@source_line 508
 
 ---
 
@@ -4757,7 +4939,7 @@
 @sig (frame: *Frame, inst: *Instance, push: VsmPagePush, v: uint) -> float3
 @calls [read3, skin_vertex]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 393
+@source_line 514
 
 ---
 
@@ -4767,7 +4949,7 @@
 @shader_stage vertex
 @semantics vid: SV_VertexID, iid: SV_InstanceID
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 402
+@source_line 523
 
 ---
 
@@ -4776,37 +4958,37 @@
 @calls [vsm_write_page]
 @shader_stage fragment
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 414
+@source_line 535
 
 ---
 
 @fn vsm_page_material_vs
 @sig (vid: uint, iid: uint, uniform push: VsmPagePush) -> PageMaterialVertex
-@calls [vsm_page_vs, page_instance, page_object, xform]
+@calls [vsm_page_vs, page_instance, page_object, xform, streamed_wpo, vsm_page_position, instance_data]
 @shader_stage vertex
 @semantics vid: SV_VertexID, iid: SV_InstanceID
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 429
+@source_line 553
 
 ---
 
 @fn vsm_page_cutout_fs
 @purpose A cut-out caster's depth in its page, its cut-out fragments left out.
 @sig (v: PageMaterialVertex, uniform push: VsmPagePush) -> None
-@calls [cut_out, caster_point, vsm_write_page]
+@calls [cut_out_driven, caster_point, cut_out, vsm_write_page]
 @shader_stage fragment
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 444
+@source_line 577
 
 ---
 
 @fn vsm_page_translucent_fs
 @purpose A blended caster in its page's transmittance layer: the nearest translucent depth and its optical depth added (`vsm_layer_write`).
 @sig (v: PageMaterialVertex, uniform push: VsmPagePush) -> None
-@calls [caster_transmittance, caster_point, vsm_layer_write]
+@calls [caster_point, run_shader_at, caster_transmittance, vsm_layer_write]
 @shader_stage fragment
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 452
+@source_line 589
 
 ---
 
@@ -4815,7 +4997,7 @@
 @sig (frame: *Frame, world: float3, n: float3, out clip: float4, out entry: uint) -> uint
 @calls [vsm_params, vsm_level, vsm_clip, vsm_texel, vsm_entry, vsm_resident]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 463
+@source_line 606
 
 ---
 
@@ -4823,7 +5005,7 @@
 @sig (frame: *Frame, world: float3, n: float3, to_light: float3, out t: VsmSunTap) -> bool
 @calls [vsm_params, vsm_find, vsm_texel, vsm_span]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 483
+@source_line 626
 
 ---
 
@@ -4832,7 +5014,7 @@
 @sig (params: uint, table: uint, level: uint, centre: uint, page: int2, inout t: int2) -> uint
 @calls [vsm_entry, vsm_resident, vsm_physical]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 507
+@source_line 650
 
 ---
 
@@ -4841,7 +5023,7 @@
 @sig (frame: *Frame, world: float3, n: float3, to_light: float3, px: float2) -> float
 @calls [vsm_params, vsm_sun_tap, vsm_ign, vsm_sun_soft, vsm_texel, vsm_span, vsm_sun_tap_page, vsm_word]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 519
+@source_line 662
 
 ---
 
@@ -4850,7 +5032,7 @@
 @sig (frame: *Frame, world: float3, n: float3, to_light: float3) -> float3
 @calls [vsm_params, vsm_sun_tap, vsm_sun_tap_page, layer_absorbed]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 554
+@source_line 697
 
 ---
 
@@ -4859,7 +5041,7 @@
 @sig (frame: *Frame, physical: uint, texel: uint2, depth: float) -> float3
 @calls [vsm_layer_word, layer_light, vsm_layer_stops]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 578
+@source_line 721
 
 ---
 
@@ -4868,7 +5050,7 @@
 @sig (p: *VsmParams, params: uint, table: uint, level: uint, t: int2) -> float
 @calls [vsm_entry, vsm_resident, vsm_word, vsm_physical]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 585
+@source_line 728
 
 ---
 
@@ -4877,7 +5059,7 @@
 @sig (p: *VsmParams, params: uint, table: uint, level: uint, st: float2, depth: float, texel: float, span: float, tan_r: float, turn: float) -> float
 @calls [vsm_sun_depth_at, vsm_vogel]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 594
+@source_line 737
 
 ---
 
@@ -4886,7 +5068,7 @@
 @sig (p: *VsmParams, table: uint, map: uint, mip: uint, page: uint2) -> uint
 @calls [vsm_map_entry]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 615
+@source_line 758
 
 ---
 
@@ -4895,7 +5077,7 @@
 @sig (p: *VsmParams, table: uint, map: uint, mip: uint, t: int2) -> float
 @calls [vsm_local_entry, vsm_resident, vsm_word, vsm_physical]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 624
+@source_line 767
 
 ---
 
@@ -4903,7 +5085,7 @@
 @purpose Distance from the light of reverse-Z depth `d` in a local map reaching `range` (`local::map`'s projection: near 0.05 m at depth 1, the range at 0).
 @sig (d: float, range: float) -> float
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 634
+@source_line 777
 
 ---
 
@@ -4912,7 +5094,7 @@
 @sig (d: float, depth: float, recv: float, slack: float, range: float) -> bool
 @calls [vsm_local_distance]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 642
+@source_line 785
 
 ---
 
@@ -4921,7 +5103,7 @@
 @sig (p: *VsmParams, table: uint, map: uint, mip: uint, st: float2, depth: float, geo: float4, slope: float, turn: float) -> float
 @calls [vsm_local_distance, vsm_vogel, vsm_local_depth_at, vsm_local_blocks]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 649
+@source_line 792
 
 ---
 
@@ -4930,7 +5112,7 @@
 @sig (m: VsmSmrtMap, world: float3, out t: int2, out depth: float) -> bool
 @calls [vsm_clip, vsm_local_texel]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 699
+@source_line 842
 
 ---
 
@@ -4939,7 +5121,7 @@
 @sig (p: *VsmParams, table: uint, m: VsmSmrtMap, from: float3, to: float3, steps: uint, jitter: float) -> float
 @calls [vsm_smrt_project, vsm_local_depth_at, vsm_local_distance]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 710
+@source_line 853
 
 ---
 
@@ -4948,7 +5130,7 @@
 @sig (p: *VsmParams, table: uint, m: VsmSmrtMap, from: float3, centre: float3, radius: float, turn: float) -> float
 @calls [vsm_vogel, vsm_smrt_ray]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 740
+@source_line 883
 
 ---
 
@@ -4956,7 +5138,7 @@
 @sig (frame: *Frame, slot: uint, world: float3, n: float3, to_light: float3, out t: VsmLocalTap) -> bool
 @calls [vsm_params, vsm_local, vsm_local_map, vsm_local_header, vsm_local_pixel_mip, vsm_local_texel, vsm_clip, vsm_local_entry, vsm_resident]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 762
+@source_line 905
 
 ---
 
@@ -4965,7 +5147,7 @@
 @sig (p: *VsmParams, table: uint, at: VsmLocalTap, d: int2, out local: uint2) -> uint
 @calls [vsm_local_entry, vsm_resident, vsm_physical]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 801
+@source_line 944
 
 ---
 
@@ -4974,7 +5156,7 @@
 @sig (frame: *Frame, slot: uint, world: float3, n: float3, to_light: float3, px: float2) -> float
 @calls [vsm_local_tap, vsm_params, vsm_local, vsm_local_smrt, vsm_ign, vsm_local_soft, vsm_local_tap_page, vsm_word]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 816
+@source_line 959
 
 ---
 
@@ -4983,7 +5165,7 @@
 @sig (frame: *Frame, slot: uint) -> bool
 @calls [vsm_local, vsm_params]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 848
+@source_line 991
 
 ---
 
@@ -4992,7 +5174,7 @@
 @sig (frame: *Frame, slot: uint, world: float3, n: float3, to_light: float3) -> float3
 @calls [vsm_local_tap, vsm_params, vsm_local, vsm_local_tap_page, layer_absorbed]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 854
+@source_line 997
 
 ---
 
@@ -5001,7 +5183,7 @@
 @sig (frame: *Frame, world: float3) -> uint
 @calls [xform]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 878
+@source_line 1021
 
 ---
 
@@ -5009,7 +5191,7 @@
 @sig (frame: *Frame, world: float3, n: float3, to_light: float3, out t: CsmTap) -> bool
 @calls [cascade_of, cascade_xform]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 891
+@source_line 1034
 
 ---
 
@@ -5017,7 +5199,7 @@
 @sig (frame: *Frame, world: float3, n: float3, to_light: float3) -> float
 @calls [csm_tap, in_table]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 912
+@source_line 1055
 
 ---
 
@@ -5026,7 +5208,7 @@
 @sig (frame: *Frame, world: float3, n: float3, to_light: float3) -> float3
 @calls [csm_tap, in_table, layer_light]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 933
+@source_line 1076
 
 ---
 
@@ -5035,14 +5217,14 @@
 @sig (frame: *Frame, world: float3, n: float3, to_light: float3) -> float3
 @calls [vsm_sun_through, csm_sun_through]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 956
+@source_line 1099
 
 ---
 
 @fn env_level
 @sig (frame: *Frame, i: uint) -> uint
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 960
+@source_line 1103
 
 ---
 
@@ -5051,7 +5233,7 @@
 @sig (frame: *Frame, level: uint, dir: float3) -> float3
 @calls [in_table, env_level]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 965
+@source_line 1108
 
 ---
 
@@ -5059,7 +5241,7 @@
 @sig (frame: *Frame, n: float3) -> float3
 @calls [sh9_irradiance]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 976
+@source_line 1119
 
 ---
 
@@ -5068,7 +5250,7 @@
 @shader_stage vertex
 @semantics vid: SV_VertexID
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 982
+@source_line 1125
 
 ---
 
@@ -5078,7 +5260,7 @@
 @calls [xform, env_sample, fog_apply_far, clip_uv]
 @shader_stage fragment
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 992
+@source_line 1135
 
 ---
 
@@ -5087,7 +5269,7 @@
 @sig (i: SkyOut, uniform push: SkyPush) -> ForwardOut
 @shader_stage fragment
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1010
+@source_line 1153
 
 ---
 
@@ -5095,7 +5277,7 @@
 @sig (tex: uint, uv: float2, fallback: float4) -> float4
 @calls [in_table]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1023
+@source_line 1166
 
 ---
 
@@ -5104,7 +5286,7 @@
 @sig (rows: *uint4, tex: uint, entry: uint, pr: Projection, at: UvPoint, fallback: float4) -> float4
 @calls [concordia-material/shaders.read_slot, concordia-material/shaders.slot_uv]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1035
+@source_line 1178
 
 ---
 
@@ -5112,7 +5294,7 @@
 @purpose ---- Albedo tables: (N·V, roughness) at texel centers, clamped, like `dfg::bilinear`.
 @sig (table: uint, half: uint, nov: float, roughness: float) -> float4
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1044
+@source_line 1187
 
 ---
 
@@ -5120,14 +5302,14 @@
 @sig (frame: *Frame, nov: float, roughness: float) -> float2
 @calls [albedo_tables]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1051
+@source_line 1194
 
 ---
 
 @fn tables_of
 @sig (frame: *Frame) -> FrameTables
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1060
+@source_line 1203
 
 ---
 
@@ -5135,7 +5317,7 @@
 @purpose Closure k's feature bits, given its rows.
 @sig (r: *uint4, k: uint) -> uint
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1081
+@source_line 1224
 
 ---
 
@@ -5143,7 +5325,7 @@
 @purpose Fills `g_at` for fragment `i` drawn from the push's `instances` (the object-space normal is Mᵀ n: normals move by the inverse transpose).
 @sig (i: VsOut, instances: uint) -> None
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1101
+@source_line 1244
 
 ---
 
@@ -5151,7 +5333,7 @@
 @purpose An unpacked tangent-space normal-map texel with strength `scale` applied.
 @sig (t: float4, scale: float) -> float3
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1115
+@source_line 1258
 
 ---
 
@@ -5159,7 +5341,7 @@
 @purpose The vertex tangent frame (MikkTSpace on uv0) applied to `tn`.
 @sig (i: VsOut, n: float3, tn: float3) -> float3
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1122
+@source_line 1265
 
 ---
 
@@ -5167,7 +5349,7 @@
 @purpose A tangent frame from the derivatives of `uv` over the surface (Schüler 2013), for maps read through another set or a transform: tangent along +u, bitangent along -v (V runs down the texture, as glTF's; the vertex frame's MikkTSpace bitan...
 @sig (world: float3, n: float3, uv: float2, tn: float3) -> float3
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1131
+@source_line 1274
 
 ---
 
@@ -5176,7 +5358,7 @@
 @sig (tex: uint, s: SlotUv, pr: Projection, scale: float) -> float3
 @calls [concordia-material/shaders.projection_normal, concordia-material/shaders.triplanar_weights, concordia-material/shaders.triplanar_coords, concordia-material/shaders.projection_position, unpack_normal, sample_or, concordia-material/shaders.transform_uv, concordia-material/shaders.triplanar_normal, xform]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1147
+@source_line 1290
 
 ---
 
@@ -5185,16 +5367,95 @@
 @sig (i: VsOut, rows: *uint4, r: *uint4) -> float3
 @calls [concordia-material/shaders.projection_of, concordia-material/shaders.slot_uv, concordia-material/shaders.projected, triplanar_shading_normal, concordia-material/shaders.transform_uv, unpack_normal, sample_or, tangent_normal, derivative_normal]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1163
+@source_line 1306
 
 ---
 
 @fn load_closure
 @purpose Closure `r` of the material at `rows`: factors, texels through each slot, and its normal.
-@sig (frame: *Frame, rows: *uint4, r: *uint4, i: VsOut, front: bool, v: float3, layered: bool, features: uint) -> Closure
-@calls [concordia-material/shaders.closure_factors, concordia-material/shaders.projection_of, concordia-material/shaders.apply_texels, read_tex, shading_normal, concordia-material/shaders.finish_closure, tables_of]
+@sig (frame: *Frame, rows: *uint4, r: *uint4, i: VsOut, front: bool, v: float3, layered: bool, features: uint, k: uint) -> Closure
+@calls [concordia-material/shaders.closure_factors, concordia-material/shaders.projection_of, read_tex, concordia-material/shaders.apply_texels, shading_normal, drive_closure, concordia-material/shaders.finish_closure, tables_of]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1177
+@source_line 1321
+
+---
+
+@fn shader_base
+@purpose The shader section's first row: per closure its emission and strength, then the textures, then the literal slots (`rows.rs`'s `shader_rows`).
+@sig (rows: *uint4) -> uint
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 1349
+
+---
+
+@fn run_shader_at
+@purpose Runs the graph of the material whose rows start at row `material` of buffer `materials` at point `at` of an instance whose data words are `inst_data`: every pass runs it so (ADR-0386).
+@sig (frame: *Frame, materials: uint, material: uint, at: UvPoint, inst_data: uint2, out d: [float4; SHADER_DRIVE_SLOTS]) -> None
+@calls [shader_cx]
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 1368
+
+---
+
+@fn shader_cx
+@purpose The graph's context for the material at row `material` of buffer `materials` at point `at` of an instance whose data words are `inst_data` (`instance_data`), at the frame's time.
+@sig (frame: *Frame, materials: uint, material: uint, at: UvPoint, inst_data: uint2) -> ShaderCx[MaterialData]
+@calls [shader_base]
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 1374
+
+---
+
+@fn run_shader
+@purpose Runs the material's graph at the fragment's point (`g_at`, after `begin_surface`); `push` names the material's rows.
+@sig (frame: *Frame, push: DrawPush, out d: [float4; SHADER_DRIVE_SLOTS]) -> None
+@calls [run_shader_at, instance_data]
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 1397
+
+---
+
+@fn begin_shader
+@sig (frame: *Frame, push: DrawPush, rows: *uint4) -> None
+@calls [run_shader]
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 1402
+
+---
+
+@fn drive_closure
+@purpose Closure `k`'s driven factors replace its own (after textures); returns its shading normal `n`, or the driven tangent-space normal through the vertex frame.
+@sig (inout c: Closure, rows: *uint4, k: uint, emissive_texel: float3, i: VsOut, n: float3) -> float3
+@calls [shader_base, concordia-material/shaders.drive_unit, tangent_normal, concordia-material/shaders.drive_factor]
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 1406
+
+---
+
+@fn op_drive
+@purpose Op `at`'s driven `field` (mix or coverage) from `d`, or `fallback`.
+@sig (at: uint, field: uint, fallback: float, d: [float4; SHADER_DRIVE_SLOTS]) -> float
+@calls [concordia-material/shaders.drive_unit]
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 1432
+
+---
+
+@fn driven_tint
+@purpose Slab `k`'s blended-caster tint (`program_tint`) with its driven colour, transmittance and metallic from `g_drives` replacing `base`, `medium` (1 − transmittance) and `metallic`.
+@sig (k: uint, base: float3, medium: float3, metallic: float) -> float3
+@calls [concordia-material/shaders.drive_unit]
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 1443
+
+---
+
+@fn alpha_drive
+@purpose Slab `k`'s alpha from `d` when its base colour is driven, else `fallback`.
+@sig (k: uint, fallback: float, d: [float4; SHADER_DRIVE_SLOTS]) -> float
+@calls [concordia-material/shaders.drive_unit]
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 1460
 
 ---
 
@@ -5203,7 +5464,7 @@
 @sig (frame: *Frame, r: float3, roughness: float) -> float3
 @calls [env_sample]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1191
+@source_line 1472
 
 ---
 
@@ -5212,7 +5473,7 @@
 @sig (frame: *Frame, index: uint, px: float2) -> float3
 @calls [in_table]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1215
+@source_line 1496
 
 ---
 
@@ -5221,7 +5482,7 @@
 @sig (frame: *Frame, index: uint, px: float2, dist: float) -> float3
 @calls [in_table, screen_light]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1224
+@source_line 1505
 
 ---
 
@@ -5230,7 +5491,7 @@
 @sig (frame: *Frame, px: float2, dist: float, first_hazy: bool, second_hazy: bool) -> None
 @calls [screen_reflection]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1253
+@source_line 1534
 
 ---
 
@@ -5239,7 +5500,7 @@
 @sig (frame: *Frame, n: float3) -> float3
 @calls [sh9_irradiance]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1266
+@source_line 1547
 
 ---
 
@@ -5248,7 +5509,7 @@
 @sig (frame: *Frame, n: float3) -> float
 @calls [gathered_sky_irradiance]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1278
+@source_line 1559
 
 ---
 
@@ -5257,7 +5518,7 @@
 @sig (frame: *Frame, n: float3, r: float3, roughness: float) -> float3
 @calls [prefiltered, sky_visibility]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1286
+@source_line 1567
 
 ---
 
@@ -5266,7 +5527,7 @@
 @sig (frame: *Frame, k: uint, n: float3, r: float3, roughness: float) -> float3
 @calls [environment_light]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1294
+@source_line 1575
 
 ---
 
@@ -5275,7 +5536,7 @@
 @sig (frame: *Frame, c: Closure, v: float3, k: uint) -> float3
 @calls [concordia-material/shaders.has, concordia-material/shaders.thin_film, split_sum, lobe_light, sh_irradiance, environment_light, concordia-material/shaders.max3]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1301
+@source_line 1582
 
 ---
 
@@ -5284,7 +5545,7 @@
 @sig (c: Closure, mode: uint) -> float3
 @calls [concordia-material/shaders.has]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1339
+@source_line 1620
 
 ---
 
@@ -5293,7 +5554,7 @@
 @sig (frame: *Frame, c: Closure, k: uint, eval: uint, v: float3, l: float3, mode: uint, layered: bool) -> Entry
 @calls [concordia-material/shaders.eval_slab, concordia-material/shaders.transmittance, tables_of, ambient, concordia-material/shaders.albedo_of, feature_value]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1347
+@source_line 1628
 
 ---
 
@@ -5301,16 +5562,16 @@
 @sig (e: Entry, blend: bool) -> Entry
 @calls [concordia-material/shaders.cover]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1369
+@source_line 1650
 
 ---
 
 @fn run
 @purpose Runs the shape's ops (unrolled); slab alpha is coverage when `blend` (premultiplied results).
 @sig (frame: *Frame, rows: *uint4, eval: uint, v: float3, l: float3, at: UvPoint, mode: uint, blend: bool) -> Entry
-@calls [covered, slab_entry, concordia-material/shaders.cover, concordia-material/shaders.layer, concordia-material/shaders.mix_entries, read_tex, concordia-material/shaders.no_projection]
+@calls [covered, slab_entry, op_drive, concordia-material/shaders.cover, read_tex, concordia-material/shaders.no_projection, concordia-material/shaders.layer, concordia-material/shaders.mix_entries]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1378
+@source_line 1659
 
 ---
 
@@ -5319,7 +5580,7 @@
 @sig (frame: *Frame, frag: float4, world: float3) -> uint
 @calls [xform]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1402
+@source_line 1693
 
 ---
 
@@ -5327,7 +5588,7 @@
 @purpose A count as a heat color: blue at `low`, green at `mid`, red at `high` or more.
 @sig (count: float, low: float, mid: float, high: float) -> float3
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1414
+@source_line 1705
 
 ---
 
@@ -5336,7 +5597,7 @@
 @sig (frame: *Frame, frag: float4, world: float3) -> float3
 @calls [heat, cluster_of]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1423
+@source_line 1714
 
 ---
 
@@ -5344,7 +5605,7 @@
 @purpose Edge coverage of a fragment from its barycentrics (about a pixel wide, antialiased).
 @sig (bary: float3) -> float
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1429
+@source_line 1720
 
 ---
 
@@ -5352,7 +5613,25 @@
 @sig (frame: *Frame, frag: float4, world: float3, n: float3, rows: *uint4, v: float3, at: UvPoint, blend: bool) -> float3
 @calls [cluster_of, distance_attenuation, spot_attenuation, vsm_local_shadow, local_layered, run, vsm_local_through]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1435
+@source_line 1726
+
+---
+
+@fn mask_alpha
+@purpose The mask test's alpha: `program_alpha`, with a shader graph's drives (run into a local, so no static is written before the discard).
+@sig (frame: *Frame, push: DrawPush, rows: *uint4) -> float
+@calls [run_shader, program_alpha_with, program_alpha]
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 1752
+
+---
+
+@fn program_alpha_with
+@purpose `program_alpha` with driven alphas, coverages and mixes (`d`).
+@sig (rows: *uint4, at: UvPoint, d: [float4; SHADER_DRIVE_SLOTS]) -> float
+@calls [read_tex, concordia-material/shaders.projection_of, alpha_drive, op_drive, concordia-material/shaders.no_projection]
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 1764
 
 ---
 
@@ -5361,7 +5640,7 @@
 @sig (rows: *uint4, at: UvPoint) -> float
 @calls [read_tex, concordia-material/shaders.projection_of, concordia-material/shaders.no_projection]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1460
+@source_line 1791
 
 ---
 
@@ -5370,7 +5649,7 @@
 @sig (frame: *Frame, c: Closure, v: float3, l: float3, blend: bool) -> float3
 @calls [concordia-material/shaders.eval_slab]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1484
+@source_line 1815
 
 ---
 
@@ -5379,16 +5658,16 @@
 @sig (frame: *Frame, frag: float4, world: float3, n: float3, c: Closure, v: float3, blend: bool) -> float3
 @calls [cluster_of, distance_attenuation, spot_attenuation, vsm_local_shadow, local_layered, lit_single, vsm_local_through]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1490
+@source_line 1821
 
 ---
 
 @fn transmittance_seen
-@purpose The light the transmittance layers let through to `world` (the `shadow_transmittance` view): the sun's layer times each layered local light's that reaches it; 1 where none stands before.
-@sig (frame: *Frame, frag: float4, world: float3, n: float3, to_sun: float3) -> float3
-@calls [sun_through, cluster_of, local_layered, distance_attenuation, spot_attenuation, vsm_local_through]
+@purpose The light the transmittance layers let through to `world` (the `shadow_transmittance` view): the sun's layer (`sun`, `fs`'s own `sun_through`) times each layered local light's that reaches it; 1 where none stands before.
+@sig (frame: *Frame, frag: float4, world: float3, n: float3, sun: float3) -> float3
+@calls [cluster_of, local_layered, distance_attenuation, spot_attenuation, vsm_local_through]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1516
+@source_line 1849
 
 ---
 
@@ -5397,7 +5676,7 @@
 @sig (frame: *Frame, world: float3, n: float3) -> float3
 @calls [clip_uv, xform, light_irradiance]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1543
+@source_line 1875
 
 ---
 
@@ -5406,7 +5685,7 @@
 @sig (frame: *Frame, frag: float4, world: float3, color: float3, coverage: float) -> float3
 @calls [xform, fog_apply]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1553
+@source_line 1885
 
 ---
 
@@ -5414,15 +5693,15 @@
 @purpose ---- UV views (M5 5.0).
 @sig (i: VsOut, front: bool, v: float3) -> float
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1561
+@source_line 1893
 
 ---
 
 @fn uv_checker
-@purpose The UV views: `cells` checker cells per UV unit, tinted red along u and green along v (`uv` 8, `uv1` 64).
+@purpose The UV views: `cells` checker cells per UV unit, tinted red along u and green along v.
 @sig (uv: float2, cells: float) -> float3
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1566
+@source_line 1898
 
 ---
 
@@ -5430,7 +5709,7 @@
 @purpose The first texture the first closure reads (base, normal, metallic-roughness, occlusion, then emissive), with its UV entry; NO_TEXTURE when it reads none.
 @sig (r: *uint4) -> uint2
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1575
+@source_line 1907
 
 ---
 
@@ -5439,7 +5718,7 @@
 @sig (s: SlotUv, pr: Projection) -> float2
 @calls [concordia-material/shaders.projected, concordia-material/shaders.transform_uv, concordia-material/shaders.triplanar_weights, concordia-material/shaders.projection_normal, concordia-material/shaders.triplanar_coords, concordia-material/shaders.projection_position]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1584
+@source_line 1916
 
 ---
 
@@ -5448,7 +5727,7 @@
 @sig (rows: *uint4) -> float3
 @calls [density_texture, density_uv, concordia-material/shaders.slot_uv, concordia-material/shaders.projection_of, in_table, heat]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1594
+@source_line 1926
 
 ---
 
@@ -5456,16 +5735,33 @@
 @purpose Blended materials output premultiplied color (the program premultiplies); the rest are opaque.
 @sig (blend: bool, color: float3, alpha: float) -> float4
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1611
+@source_line 1943
+
+---
+
+@fn fog_coverage
+@purpose How much of the fog's own light a surface of `alpha` adds over what is behind (M21 21.12): all of it when opaque, `alpha` when blended or premultiplied, none when additive (what is behind already carries it).
+@sig (flags: uint, alpha: float) -> float
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 1950
+
+---
+
+@fn modulated
+@purpose A modulating surface's multiplier for what is behind (Unreal's Modulate, M21): `lerp(1, color, alpha)`, faded toward 1 by the fog in front of it (`fog_apply` is linear in its color, so fogging `color - 1` with no fog light of its own giv...
+@sig (frame: *Frame, i: VsOut, color: float3, alpha: float) -> float4
+@calls [fogged]
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 1958
 
 ---
 
 @fn shade_pixel
 @purpose The forward fragment shader's color (`fs` adds the motion).
 @sig (i: VsOut, front: bool, push: DrawPush) -> float4
-@calls [begin_surface, program_alpha, prepass_normal_view, gi_debug_view, uv_checker, facing_shade, texel_density_color, load_closure, closure_features, wire_edge, run, finish, fogged, heat, mix_id, lod_color, lit_single, vsm_sun_shadow, sun_shadow, sun_through, punctual_single, punctual, gi_irradiance, gi_volume, volume_irradiance, in_table, concordia-material/shaders.has, load_reflections, covered, slab_entry, cascade_of, transmittance_seen, vsm_tint, cluster_heat]
+@calls [begin_surface, mask_alpha, begin_shader, prepass_normal_view, gi_debug_view, uv_checker, facing_shade, texel_density_color, load_closure, closure_features, wire_edge, run, program_alpha_with, program_alpha, finish, fogged, fog_coverage, modulated, heat, mix_id, lod_color, lit_single, vsm_sun_shadow, sun_shadow, sun_through, punctual_single, punctual, gi_irradiance, gi_volume, volume_irradiance, in_table, concordia-material/shaders.has, load_reflections, covered, slab_entry, cascade_of, transmittance_seen, vsm_tint, cluster_heat]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1616
+@source_line 1963
 
 ---
 
@@ -5473,7 +5769,7 @@
 @purpose The `motion` view's color of a motion of `px` pixels: black when still, hue by direction (right red, up green-yellow, left cyan, down blue-violet), full brightness from 16 pixels.
 @sig (px: float2) -> float3
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1752
+@source_line 2115
 
 ---
 
@@ -5482,7 +5778,7 @@
 @sig (frame: *Frame, px: float2) -> float4
 @calls [in_table, gi_octa_decode]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1763
+@source_line 2126
 
 ---
 
@@ -5491,47 +5787,56 @@
 @sig (frame: *Frame, px: float2) -> float4
 @calls [in_table]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1771
+@source_line 2134
 
 ---
 
 @fn prepass_normals_fs
 @purpose The camera prepass's normals target (M9 9.0b4): the first closure's shading normal (normal maps applied, facing the viewer) octahedral in xy, its roughness in z, and 1 + the view distance in w where a surface was drawn (0 where none; Pho...
 @sig (i: VsOut, front: bool, uniform push: DrawPush) -> float4
-@calls [prepass_closure, gi_octa_encode]
+@calls [begin_prepass_shader, prepass_closure, gi_octa_encode]
 @shader_stage fragment
 @semantics front: SV_IsFrontFace, return: SV_Target0
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1783
+@source_line 2146
+
+---
+
+@fn begin_prepass_shader
+@purpose The prepass's mask test with the material's graph (`mask_alpha`, a local run), then its drives into `g_drives` for `prepass_closure` (which then skips its own test; ADR-0386).
+@sig (frame: *Frame, push: DrawPush, rows: *uint4, i: VsOut) -> None
+@calls [begin_surface, mask_alpha, begin_shader]
+@source_file crates/concordia-render/shaders/forward.slang
+@source_line 2159
 
 ---
 
 @fn prepass_closure
-@purpose Closure `k` of the material at `rows` for the prepass (masked fragments discarded).
+@purpose Closure `k` of the material at `rows` for the prepass (masked fragments discarded; with a shader graph, by `begin_prepass_shader` before it).
 @sig (frame: *Frame, rows: *uint4, k: uint, i: VsOut, front: bool, instances: uint) -> Closure
 @calls [begin_surface, program_alpha, load_closure, closure_features]
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1791
+@source_line 2169
 
 ---
 
 @fn prepass_lobes_fs
 @sig (i: VsOut, front: bool, uniform push: DrawPush) -> PrepassLobesOut
-@calls [prepass_closure, gi_octa_encode, concordia-material/shaders.has]
+@calls [begin_prepass_shader, prepass_closure, gi_octa_encode, concordia-material/shaders.has]
 @shader_stage fragment
 @semantics front: SV_IsFrontFace
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1807
+@source_line 2187
 
 ---
 
 @fn card_capture_fs
 @sig (i: VsOut, front: bool, uniform push: DrawPush) -> CaptureOut
-@calls [begin_surface, program_alpha, load_closure, closure_features, run, gi_octa_encode]
+@calls [begin_surface, mask_alpha, begin_shader, load_closure, closure_features, run, gi_octa_encode]
 @shader_stage fragment
 @semantics front: SV_IsFrontFace
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1830
+@source_line 2213
 
 ---
 
@@ -5540,7 +5845,7 @@
 @sig () -> CaptureOut
 @shader_stage fragment
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1852
+@source_line 2238
 
 ---
 
@@ -5550,7 +5855,7 @@
 @shader_stage fragment
 @semantics front: SV_IsFrontFace
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1861
+@source_line 2247
 
 ---
 
@@ -5560,7 +5865,7 @@
 @shader_stage vertex
 @semantics vid: SV_VertexID
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1878
+@source_line 2264
 
 ---
 
@@ -5568,7 +5873,7 @@
 @purpose Coverage of lines every `spacing` units at `p` (antialiased over about a pixel).
 @sig (p: float2, spacing: float) -> float
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1889
+@source_line 2275
 
 ---
 
@@ -5577,7 +5882,7 @@
 @calls [grid_lines]
 @shader_stage fragment
 @source_file crates/concordia-render/shaders/forward.slang
-@source_line 1896
+@source_line 2282
 
 ---
 
@@ -7613,28 +7918,28 @@
 @shader_stage vertex
 @semantics vid: SV_VertexID
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 42
+@source_line 46
 
 ---
 
 @fn pbr_neutral
 @sig (color: float3) -> float3
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 49
+@source_line 53
 
 ---
 
 @fn mul_rows
 @sig (r0: float3, r1: float3, r2: float3, v: float3) -> float3
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 67
+@source_line 71
 
 ---
 
 @fn agx_contrast
 @sig (x: float) -> float
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 69
+@source_line 73
 
 ---
 
@@ -7642,14 +7947,14 @@
 @sig (c: float3) -> float3
 @calls [mul_rows, agx_contrast]
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 75
+@source_line 79
 
 ---
 
 @fn aces
 @sig (x: float3) -> float3
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 86
+@source_line 90
 
 ---
 
@@ -7658,7 +7963,7 @@
 @sig (c: float3, mode: uint) -> float4
 @calls [agx, pbr_neutral, aces]
 @source_file crates/concordia-render/shaders/tonemap.slang
-@source_line 92
+@source_line 96
 
 ---
 
@@ -7690,7 +7995,7 @@
 
 @fn tonemap_post
 @sig (i: VsOut, uniform push: TonemapPostPush) -> float4
-@calls [lens_inputs, lens_chromatic_aberration, bloom_inputs, bloom_glow, bloom_mix, lens_dirt, grade_hdr, display, grade_lut, lens_vignette, lens_radius, lens_grain]
+@calls [lens_inputs, lens_chromatic_aberration, bloom_glow, bloom_inputs, bloom_mix, lens_dirt, grade_hdr, display, grade_lut, lens_vignette, lens_radius, lens_grain]
 @shader_stage fragment
 @semantics return: SV_Target
 @source_file crates/concordia-render/shaders/tonemap.slang
@@ -7802,10 +8107,17 @@
 
 ---
 
+@fn has_flag
+@sig (q: *float, flag: uint) -> bool
+@source_file crates/concordia-render/shaders/ui.slang
+@source_line 20
+
+---
+
 @fn quad_at
 @sig (push: UiPush, i: uint) -> *float
 @source_file crates/concordia-render/shaders/ui.slang
-@source_line 17
+@source_line 22
 
 ---
 
@@ -7815,14 +8127,14 @@
 @shader_stage vertex
 @semantics vid: SV_VertexID
 @source_file crates/concordia-render/shaders/ui.slang
-@source_line 20
+@source_line 25
 
 ---
 
 @fn premultiply
 @sig (c: float4) -> float4
 @source_file crates/concordia-render/shaders/ui.slang
-@source_line 34
+@source_line 39
 
 ---
 
@@ -7830,7 +8142,7 @@
 @purpose The rounded box's signed distance (negative inside); radii are tl, tr, br, bl.
 @sig (d: float2, half_size: float2, radii: float4) -> float
 @source_file crates/concordia-render/shaders/ui.slang
-@source_line 37
+@source_line 42
 
 ---
 
@@ -7839,7 +8151,7 @@
 @sig (push: UiPush, first: uint, count: uint, t: float) -> float4
 @calls [premultiply]
 @source_file crates/concordia-render/shaders/ui.slang
-@source_line 45
+@source_line 50
 
 ---
 
@@ -7847,25 +8159,26 @@
 @sig (push: UiPush, q: *float, p: float2) -> float4
 @calls [premultiply, gradient]
 @source_file crates/concordia-render/shaders/ui.slang
-@source_line 59
+@source_line 64
 
 ---
 
 @fn masked_out
 @purpose Whether p is inside the angular mask (0 up, clockwise positive, y down).
 @sig (q: *float, p: float2) -> bool
+@calls [has_flag]
 @source_file crates/concordia-render/shaders/ui.slang
-@source_line 88
+@source_line 93
 
 ---
 
 @fn ui_fs
 @sig (i: UiOut, uniform push: UiPush) -> float4
-@calls [quad_at, masked_out, rounded_box, paint, premultiply]
+@calls [quad_at, masked_out, rounded_box, paint, premultiply, has_flag]
 @shader_stage fragment
 @semantics return: SV_Target
 @source_file crates/concordia-render/shaders/ui.slang
-@source_line 100
+@source_line 105
 
 ---
 
@@ -8567,15 +8880,3 @@
 @semantics id: SV_DispatchThreadID
 @source_file crates/concordia-render/shaders/wrap_check.slang
 @source_line 11
-
----
-
-@fn dof_coc_view
-@purpose The `coc` view (M16 16.7a): each internal pixel's signed circle of confusion, near orange and far blue, scaled by its share of the limit (±2 · max_radius); black in focus.
-@sig (id: uint3, uniform push: DofPush) -> None
-@calls [dof::load, coc]
-@shader_stage compute
-@numthreads 8, 8, 1
-@semantics id: SV_DispatchThreadID
-@source_file crates/concordia-render/shaders/dof.slang
-@source_line 212

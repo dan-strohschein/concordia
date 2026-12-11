@@ -124,6 +124,9 @@ pub struct Border {
     /// Linear RGBA.
     #[reflect(widget = "color")]
     pub color: [f32; 4],
+    /// Fades from `color` at the box's edge into the fill at the border's inner side.
+    #[serde(default)]
+    pub blend: bool,
 }
 
 /// The pointer's look over a widget (a presentation hint).

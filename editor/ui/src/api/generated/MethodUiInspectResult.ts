@@ -325,6 +325,10 @@ export interface GradientStop {
  */
 export interface Border {
   /**
+   * Fades from `color` at the box's edge into the fill at the border's inner side.
+   */
+  blend?: boolean;
+  /**
    * Linear RGBA.
    *
    * @minItems 4

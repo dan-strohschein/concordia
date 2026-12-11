@@ -4,7 +4,6 @@
 @lang slang
 @version 0.0.0
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -173,6 +172,14 @@
 @sig (r: SpawnPointReads, inout w: SpawnPointWrites, p: SpawnPointParams, ctx: SparxCtx) -> None
 @source_file crates/concordia-sparx/modules/spawn_point.slang
 @source_line 2
+
+---
+
+@fn spawn_ring
+@purpose Places each new particle uniformly in a ring around `axis` through `center`: uniform over the annulus between `inner_radius` and `radius` (the square root of a uniform draw between their squares), and uniform over `height` along the axis...
+@sig (r: SpawnRingReads, inout w: SpawnRingWrites, p: SpawnRingParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/spawn_ring.slang
+@source_line 4
 
 ---
 
