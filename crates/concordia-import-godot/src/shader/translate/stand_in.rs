@@ -12,7 +12,7 @@ use concordia_material_graph::{INSTANCE_CUSTOM_OP, ShaderGraph, StandIn, WORLD_P
 
 use super::lower::Env;
 use super::module::{DRIVES, SLAB};
-use super::params::{InstanceParam, Read, UniformKind};
+use super::params::{InstanceParam, Read, SceneTex, UniformKind};
 use super::types::swizzle_xyzw;
 use crate::shader::ast::{Expr, ExprKind, Function, Lit, ParamDir, Shader, Stmt, StmtKind};
 
@@ -266,13 +266,14 @@ impl Builder<'_> {
             "TIME" => Some("input.time"),
             "VIEW" => Some("input.view"),
             "VIEWPORT_SIZE" => Some("input.view_size"),
+            "SCREEN_UV" => Some("scene.screen_uv"),
             "COLOR" => Some("input.vertex_color"),
             "INSTANCE_CUSTOM" => Some(INSTANCE_CUSTOM_OP),
             _ => None,
         };
         if let Some(op) = op {
             let width = match name {
-                "UV" | "UV2" | "VIEWPORT_SIZE" => 2,
+                "UV" | "UV2" | "VIEWPORT_SIZE" | "SCREEN_UV" => 2,
                 "TIME" => 1,
                 "INSTANCE_CUSTOM" | "COLOR" => 4,
                 _ => 3,
@@ -487,9 +488,14 @@ impl Builder<'_> {
         Some(link(combine, output, n))
     }
 
-    /// `texture(sampler, uv)` over a texture parameter.
+    /// `texture(sampler, uv)` over a texture parameter or the screen texture.
     fn texture(&mut self, args: &[Expr]) -> Option<Val> {
         let [sampler, uv] = args else { return None };
+        if self.reads_screen(sampler) {
+            let uv = self.eval(uv)?;
+            let color = self.node("scene.color", vec![("uv", uv.input)]);
+            return self.vector(4, vec![link(color, "out", 3), lit(Literal::Float(1.0), 1)]);
+        }
         let info = self.env.params.uniforms.get(sampler.ident()?)?;
         let UniformKind::Texture {
             param,
@@ -523,6 +529,18 @@ impl Builder<'_> {
             ],
         );
         Some(link(n, "rgba", 4))
+    }
+
+    /// Whether `sampler` is the scene colour (a `hint_screen_texture` uniform or Godot 3's
+    /// `SCREEN_TEXTURE`).
+    fn reads_screen(&self, sampler: &Expr) -> bool {
+        let Some(name) = sampler.ident() else {
+            return false;
+        };
+        match self.env.params.uniforms.get(name) {
+            Some(info) => matches!(info.kind, UniformKind::Scene(SceneTex::Color)),
+            None => SceneTex::builtin(name) == Some(SceneTex::Color),
+        }
     }
 
     /// A drive's followed value, or its constant (noting why).

@@ -16,6 +16,7 @@ Evaluates Substrate-style materials (ADR-0068): compiles a `concordia_assets::Ma
 
 - `uv::UvPoint` carries the mesh's vertex colour (`color`, white without one; M21 21.13 follow-up), as `material.slang`'s `UvPoint` does; `flat_point` gives white.
 - World Position Offset (M21 21.13): `MaterialProgram::displacement()` (the bound when the graph drives the offset) and `world_position_offset(&ShaderIn)` (clamped; the CPU oracle of the renderer's vertex stage and what the path tracer bakes). `driven` ignores vertex-stage drives. `rows::shader_rows` adds the bound as the row after the literal slots (`SHADER_WPO_BOUND`; `ShaderSection::end` includes it).
+- Scene reads (M21 21.15): `MaterialProgram::driven_in(input, sample, scene)` is `driven` with a `SceneSource` (the path tracer's view behind a camera hit); `driven` reads `NoScene`.
 
 ## Invariants
 - **Energy:** under uniform white light no slab or stack reflects more than it receives (furnace tests, ±2% integration error). Diffuse is scaled by 1 − E_spec(N·V) from the direct-lobe table (not M1's 1 − F(V·H), which gained up to 11% at grazing views); sheen is divided by max(1, E_sheen) and scales what is under it by 1 − max(color)·E_sheen; a layer passes (1 − E_spec(μ)) × transmittance^(1/μ) × (1 − sheen) of the light.
@@ -48,6 +49,7 @@ Evaluates Substrate-style materials (ADR-0068): compiles a `concordia_assets::Ma
 - Born & Wolf, "Principles of Optics" (Airy thin-film summation); Belcour & Barla, "A Practical Extension to Microfacet Theory for the Modeling of Varying Iridescence" (SIGGRAPH 2017).
 - Khronos glTF 2.0 specification and `KHR_texture_transform` (uv' = T · R · S · uv, `texCoord` override) for slot UV sets and transforms (M5 5.0).
 - Ben Golus, "Normal Mapping for a Triplanar Shader" (2017): triplanar projection axes, blend weights and the whiteout and reoriented (RNM) normal blends (M5 5.0).
+- SceneColor and SceneDepth (M21 21.15): Epic's public material expression references for SceneColor, SceneDepth, PixelDepth, DepthFade, ScreenPosition and PixelPosition (https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-material-expressions-reference: behaviour only: the opaque scene behind a translucent surface, its depth, read with an offset; readable by translucent materials only); Godot's public spatial shader reference and "Screen-reading shaders" tutorial (https://docs.godotengine.org/en/stable/tutorials/shaders/screen-reading_shaders.html: `hint_screen_texture`, `hint_depth_texture`, `SCREEN_UV`, `FRAGCOORD`, the NDC to linear depth idiom through `INV_PROJECTION_MATRIX`) and the Godot 4.3 reverse-Z blog post. No engine code read.
 
 ## Status
 M2 phase 2.3a: model evaluation, budget and CPU reference. Phase 2.3b: `unlit`, mix textures in programs; the renderer evaluates the same programs on the GPU. M5 5.0: slot UV sets and transforms, triplanar projection (`uv`, `material.slang`) and ten rows per closure.

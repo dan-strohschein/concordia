@@ -12,6 +12,12 @@ public interface IShaderData
     // Row `k` of the drawn instance's block (M21 21.10): 0 its custom data, then its
     // per-instance parameters (`ShaderProgram::instance_block`); zero without one.
     float4 instance(uint k);
+    // The lit opaque scene's colour at screen UV `uv`, linear and exposed (M21 21.15; black
+    // where the pass has no copy).
+    float3 scene_color(float2 uv);
+    // The opaque scene's device depth at `uv` (reverse-Z: 0 is the far plane, and where the
+    // pass has no depth).
+    float scene_depth(float2 uv);
 }
 
 // The surface point (see `ShaderIn`).
@@ -38,6 +44,8 @@ public struct ShaderIn
     public float4x4 projection;
     public float4x4 inv_projection;
     public float2 viewport;
+    // The pixel's position from the viewport's top left, centres at .5 (M21 21.15).
+    public float2 pixel;
 }
 
 public struct ShaderCx<D : IShaderData>
@@ -87,6 +95,19 @@ public float sg_vlength<let N : int>(vector<float, N> v) { return sqrt(dot(v, v)
 
 public float sg_vdot(float a, float b) { return a * b; }
 public float sg_vdot<let N : int>(vector<float, N> a, vector<float, N> b) { return dot(a, b); }
+
+// ---- scene reads (M21 21.15; `ops/scene.rs`) ----
+
+// The pixel's screen UV, 0..1 from the top left.
+public float2 sg_screen_uv(ShaderIn i) { return sg_sdiv(i.pixel, i.viewport); }
+// Metres ahead of the camera of device depth `z`, through the inverse projection.
+public float sg_linear_depth(ShaderIn i, float z)
+{
+    float4 v = mul(float4(0.0, 0.0, z, 1.0), i.inv_projection);
+    return -sg_sdiv(v.z, v.w);
+}
+// Metres ahead of the camera of the surface itself.
+public float sg_pixel_depth(ShaderIn i) { return -mul(float4(i.world, 1.0), i.view_matrix).z; }
 
 // ---- widths ----
 

@@ -9,6 +9,8 @@ struct CheckData : IShaderData
     float4 slot(uint n) { return float4(float(n)); }
     float4 sample(uint k, float2 uv) { return float4(uv, float(k), 1.0); }
     float4 instance(uint k) { return float4(float(k)); }
+    float3 scene_color(float2 uv) { return float3(uv, 1.0); }
+    float scene_depth(float2 uv) { return uv.x; }
 };
 
 ShaderCx<CheckData> check_cx(float4 p)
@@ -32,6 +34,7 @@ ShaderCx<CheckData> check_cx(float4 p)
     cx.i.projection = float4x4(p.yzwx, p.zwxy, p.wxyz, p);
     cx.i.inv_projection = float4x4(p, p, p.yzwx, p.wxyz);
     cx.i.viewport = p.xy + 1.0;
+    cx.i.pixel = p.xy;
     return cx;
 }
 

@@ -13,7 +13,8 @@ use std::sync::Arc;
 
 use concordia_rhi::{
     ClearValue, ColorAttachment, Command, DepthAttachment, DepthResolve, DepthResolveTarget,
-    Device, Layout, LoadOp, Pipeline, RenderPassDesc, SampleCount, StoreOp, TextureUsage,
+    Device, Layout, LoadOp, Pipeline, RenderPassDesc, SampleCount, StoreOp, TextureOrigin,
+    TextureUsage,
 };
 
 use crate::CameraView;
@@ -349,6 +350,25 @@ enum Part {
     Early,
     /// Pass 2 of a split: loads every target and resolves colour.
     Late,
+    /// The opaque part before the scene colour copy (M21 21.15): clears (`clears`) or loads like
+    /// `Whole` or `Late`, resolves colour for the copy, and keeps every target for the
+    /// translucent part after it (a `Late`).
+    BeforeCopy {
+        /// Whether it clears (no split) or loads (a split's pass 2).
+        clears: bool,
+    },
+}
+
+impl Part {
+    /// Whether it loads what an earlier part drew.
+    fn loads(self) -> bool {
+        matches!(self, Self::Late | Self::BeforeCopy { clears: false })
+    }
+
+    /// Whether a later part loads its targets.
+    fn keeps(self) -> bool {
+        matches!(self, Self::Early | Self::BeforeCopy { .. })
+    }
 }
 
 /// The graph textures a forward pass draws into.
@@ -374,7 +394,9 @@ struct Targets {
 /// Adds the forward pass (or, with `split`, its two halves, the HZB build and pass 2's culling),
 /// and, with `replay` and particles to draw, the draw replay after it ([`REPLAY_PASS`]). The depth
 /// is kept for a temporal resolve with `keep_depth`, and made sampleable with `sample_depth`; a
-/// multisampled depth resolves with `depth_filter` (a split needs [`DepthResolve::Min`]).
+/// multisampled depth resolves with `depth_filter` (a split needs [`DepthResolve::Min`]). With
+/// `scene_color` (M21 21.15) the lit opaque colour is copied into it before the translucent draws,
+/// which then draw in a part of their own ([`SCENE_COLOR_PASS`], [`TRANSLUCENT_PASS`]).
 pub(crate) fn add_forward(
     graph: &mut RenderGraph,
     view: &CameraView,
@@ -382,7 +404,12 @@ pub(crate) fn add_forward(
     (samples, size, depth_filter): (SampleCount, (NonZeroU32, NonZeroU32), DepthResolve),
     shadow_maps: &[GraphTexture],
     (sky, grid, over): (FullDraw, FullDraw, FullDraw),
-    (split, (keep_depth, sample_depth), replay): (Option<Split>, (bool, bool), bool),
+    (split, (keep_depth, sample_depth), replay, scene_color): (
+        Option<Split>,
+        (bool, bool),
+        bool,
+        Option<GraphTexture>,
+    ),
 ) -> ForwardTargets {
     let particles: Vec<Draw> = match replay {
         true => draws.iter().filter(|d| d.is_particle()).cloned().collect(),
@@ -392,7 +419,12 @@ pub(crate) fn add_forward(
         graph,
         samples,
         size,
-        (split.is_some(), keep_depth, sample_depth),
+        (
+            split.is_some(),
+            keep_depth,
+            sample_depth,
+            scene_color.is_some(),
+        ),
     );
     debug_assert!(
         split.is_none() || samples == SampleCount::X1 || depth_filter == DepthResolve::Min,
@@ -408,27 +440,34 @@ pub(crate) fn add_forward(
         Some(m) => (m.forward.clone(), m.forward_late.clone()),
         None => (Vec::new(), Vec::new()),
     };
-    match split {
+    let opaque = draws.iter().take_while(|d| !d.blend).count();
+    // With a scene colour copy (M21 21.15) the translucent draws, the grid and the draw over
+    // everything wait for a part of their own after it; the opaque parts keep their targets.
+    let copying = scene_color.is_some();
+    let mut draws = draws;
+    let translucent = match copying {
+        true => draws.split_off(opaque),
+        false => Vec::new(),
+    };
+    let unless_copying = |d: &FullDraw| d.clone().filter(|_| !copying);
+    let last_over = match split {
         None => {
             // After a prepass, pass 2's buckets are drawn here too (empty otherwise).
             let all = Contents {
                 sky,
                 draws,
                 buckets: forward.into_iter().chain(late).collect(),
-                grid,
-                over,
+                grid: unless_copying(&grid),
+                over: unless_copying(&over),
             };
-            add_part(
-                graph,
-                "forward",
-                Part::Whole,
-                (targets, clear),
-                shadow_maps,
-                all,
-            );
+            let part = match copying {
+                true => Part::BeforeCopy { clears: true },
+                false => Part::Whole,
+            };
+            add_part(graph, "forward", part, (targets, clear), shadow_maps, all);
+            over
         }
         Some(split) => {
-            let opaque = draws.iter().take_while(|d| !d.blend).count();
             let early = Contents {
                 sky,
                 draws: draws[..opaque].to_vec(),
@@ -453,18 +492,42 @@ pub(crate) fn add_forward(
                 sky: None,
                 draws: draws[opaque..].to_vec(),
                 buckets: late,
-                grid,
-                over: view,
+                grid: unless_copying(&grid),
+                over: unless_copying(&view),
+            };
+            let part = match copying {
+                true => Part::BeforeCopy { clears: false },
+                false => Part::Late,
             };
             add_part(
                 graph,
                 "forward_late",
-                Part::Late,
+                part,
                 (targets, clear),
                 shadow_maps,
                 rest,
             );
+            view
         }
+    };
+    if let Some(copy) = scene_color {
+        add_scene_color_copy(graph, targets.hdr, copy, size);
+        let sampled: Vec<GraphTexture> = shadow_maps.iter().copied().chain([copy]).collect();
+        let after = Contents {
+            sky: None,
+            draws: translucent,
+            buckets: Vec::new(),
+            grid,
+            over: last_over,
+        };
+        add_part(
+            graph,
+            TRANSLUCENT_PASS,
+            Part::Late,
+            (targets, clear),
+            &sampled,
+            after,
+        );
     }
     if !particles.is_empty() {
         add_replay(graph, targets.depth, (samples, size), particles);
@@ -475,6 +538,44 @@ pub(crate) fn add_forward(
         depth: targets.depth,
         sampled_depth: sample_depth.then(|| targets.resolved.unwrap_or(targets.depth)),
     }
+}
+
+/// The scene colour copy's pass (M21 21.15): the lit opaque colour, before the translucent draws.
+pub const SCENE_COLOR_PASS: &str = "forward.scene_color";
+
+/// The translucent draws' part of the forward pass after a scene colour copy (M21 21.15).
+pub const TRANSLUCENT_PASS: &str = "forward.translucent";
+
+/// The scene colour copy's usages: copied into, sampled by bindless index, read back by tests.
+pub(crate) const SCENE_COLOR_USAGE: TextureUsage = TextureUsage::SAMPLED
+    .union(TextureUsage::BINDLESS)
+    .union(TextureUsage::COPY_DST)
+    .union(TextureUsage::COPY_SRC);
+
+/// Adds [`SCENE_COLOR_PASS`]: the resolved HDR so far copied into `copy`.
+fn add_scene_color_copy(
+    graph: &mut RenderGraph,
+    hdr: GraphTexture,
+    copy: GraphTexture,
+    (width, height): (NonZeroU32, NonZeroU32),
+) {
+    graph.add_pass_recorded(
+        SCENE_COLOR_PASS,
+        |p| {
+            p.uses(hdr, Use::CopySrc);
+            p.uses(copy, Use::CopyDst);
+        },
+        Some(Box::new(move |ctx: &mut PassContext<'_>| {
+            ctx.commands.push(Command::CopyTexture {
+                src: ctx.texture(hdr),
+                src_origin: TextureOrigin::default(),
+                dst: ctx.texture(copy),
+                dst_origin: TextureOrigin::default(),
+                extent: [width, height, NonZeroU32::MIN],
+            });
+            Ok(())
+        })),
+    );
 }
 
 /// The draw replay's pass (M7 7.0b2): perf mode's particle draw time on devices that can't time
@@ -527,12 +628,13 @@ fn add_replay(
     );
 }
 
-/// The pass's targets; a split's HZB source (the depth, or its min resolve with MSAA) is sampled.
+/// The pass's targets; a split's HZB source (the depth, or its min resolve with MSAA) is sampled,
+/// and the HDR is a copy source when the scene colour is copied (`copy`, M21 21.15).
 fn create_targets(
     graph: &mut RenderGraph,
     samples: SampleCount,
     size: (NonZeroU32, NonZeroU32),
-    (split, keep_depth, sample_depth): (bool, bool, bool),
+    (split, keep_depth, sample_depth, copy): (bool, bool, bool, bool),
 ) -> Targets {
     debug_assert!(
         !keep_depth || samples == SampleCount::X1,
@@ -540,7 +642,11 @@ fn create_targets(
     );
     let sampled = TextureUsage::RENDER_TARGET | TextureUsage::SAMPLED | TextureUsage::BINDLESS;
     let multisampled = samples != SampleCount::X1;
-    let hdr = graph.create_texture(desc(size, HDR, SampleCount::X1, sampled, "hdr"));
+    let hdr_usage = match copy {
+        true => sampled | TextureUsage::COPY_SRC,
+        false => sampled,
+    };
+    let hdr = graph.create_texture(desc(size, HDR, SampleCount::X1, hdr_usage, "hdr"));
     let depth_usage = match (split || keep_depth || sample_depth) && !multisampled {
         true => sampled,
         false => TextureUsage::RENDER_TARGET,
@@ -615,8 +721,8 @@ fn add_part(
             for map in &shadow_maps {
                 p.uses(*map, Use::SampledRead);
             }
-            // Pass 2 loads what pass 1 keeps, which the graph doesn't see as a read.
-            if part == Part::Early {
+            // A later part loads what this one keeps, which the graph doesn't see as a read.
+            if part.keeps() {
                 p.side_effect();
             }
         },
@@ -638,14 +744,14 @@ fn add_part(
 /// Whether a forward pass of `part` resolves the multisampled depth: a split's first (for the
 /// HZB), and every pass that ends the depth when post-processing samples it.
 fn resolves(part: Part, t: &Targets) -> bool {
-    part == Part::Early || t.sample_depth
+    part == Part::Early || (t.sample_depth && !matches!(part, Part::BeforeCopy { .. }))
 }
 
 /// The attachments of a forward pass of `part`.
 fn pass_desc(ctx: &PassContext<'_>, part: Part, t: Targets, clear: [f32; 4]) -> RenderPassDesc {
-    let (load, depth_load) = match part {
-        Part::Late => (LoadOp::Load, LoadOp::Load),
-        _ => (
+    let (load, depth_load) = match part.loads() {
+        true => (LoadOp::Load, LoadOp::Load),
+        false => (
             LoadOp::Clear(ClearValue::Color(clear)),
             LoadOp::Clear(ClearValue::Depth(0.0)),
         ),
@@ -661,7 +767,10 @@ fn pass_desc(ctx: &PassContext<'_>, part: Part, t: Targets, clear: [f32; 4]) -> 
             texture: ctx.texture(m),
             resolve: Some(ctx.texture(single)),
             load,
-            store: StoreOp::DontCare,
+            store: match part.keeps() {
+                true => StoreOp::Store,
+                false => StoreOp::DontCare,
+            },
         },
         None => ColorAttachment {
             texture: ctx.texture(single),
@@ -670,9 +779,9 @@ fn pass_desc(ctx: &PassContext<'_>, part: Part, t: Targets, clear: [f32; 4]) -> 
             store: StoreOp::Store,
         },
     };
-    let motion_load = match part {
-        Part::Late => LoadOp::Load,
-        _ => LoadOp::Clear(ClearValue::Color([0.0; 4])),
+    let motion_load = match part.loads() {
+        true => LoadOp::Load,
+        false => LoadOp::Clear(ClearValue::Color([0.0; 4])),
     };
     RenderPassDesc {
         colors: vec![
@@ -689,9 +798,9 @@ fn pass_desc(ctx: &PassContext<'_>, part: Part, t: Targets, clear: [f32; 4]) -> 
                     filter: t.depth_filter,
                 }),
             load: depth_load,
-            store: match (part, t.store_depth) {
-                (Part::Early, _) | (_, true) => StoreOp::Store,
-                _ => StoreOp::DontCare,
+            store: match part.keeps() || t.store_depth {
+                true => StoreOp::Store,
+                false => StoreOp::DontCare,
             },
         }),
         extent: None,
@@ -830,7 +939,7 @@ mod tests {
             (samples, (n(8), n(8)), filter),
             &[],
             (None, None, None),
-            (None, (keep, sample), false),
+            (None, (keep, sample), false, None),
         );
         let read = targets.sampled_depth.unwrap_or(targets.depth);
         graph.add_pass_recorded(

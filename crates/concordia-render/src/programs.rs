@@ -116,6 +116,17 @@ impl Programs {
         self.shader(reference).filter(|s| s.reads_instance())
     }
 
+    /// What `reference` reads of the scene behind it (M21 21.15). Only translucent materials
+    /// read it: validation refuses an opaque or masked reader, and the frame gives one nothing.
+    pub(crate) fn scene_reads(&self, reference: &AssetRef) -> concordia_material_graph::SceneReads {
+        self.fitted
+            .get(reference)
+            .filter(|f| f.material.alpha_mode.is_translucent())
+            .and_then(|f| f.program.shader())
+            .map(concordia_material_graph::ShaderProgram::scene_reads)
+            .unwrap_or_default()
+    }
+
     /// How far `reference`'s World Position Offset may move a vertex (`None`: none; M21 21.13).
     pub(crate) fn displacement(&self, reference: &AssetRef) -> Option<f32> {
         self.fitted.get(reference)?.program.displacement()

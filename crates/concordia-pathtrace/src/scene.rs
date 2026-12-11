@@ -10,7 +10,9 @@ use concordia_assets::{
 use concordia_core::math::{Mat3, Mat4, Vec2, Vec3, Vec4};
 use concordia_material::uv::{UvPoint, sample_slot};
 use concordia_material::{MaterialProgram, TextureSlot};
-use concordia_material_graph::{INSTANCE_ROWS, ShaderIn, instance_rows_of};
+use concordia_material_graph::{
+    INSTANCE_ROWS, SceneReads, ShaderIn, ShaderProgram, instance_rows_of,
+};
 use concordia_render_types::{
     Camera, DirectionalLight, Fog, PointLight, Projection, SpotCone, SpotLight, Tonemap, candela,
 };
@@ -87,6 +89,9 @@ pub struct SceneMaterial {
     pub lobes: Vec<f32>,
     /// Whether shading applies textures at each hit (`MaterialProgram::samples_textures`).
     pub textured: bool,
+    /// What its shader graph reads of the scene behind it (M21 21.15; translucent materials only,
+    /// as the renderer gives no other a scene).
+    pub scene_reads: SceneReads,
 }
 
 /// One emitting triangle in world space, for light sampling.
@@ -277,6 +282,11 @@ impl SceneBuilder {
         let lobes = lobes(&program);
         let emission = program.unlit().emissive;
         let textured = program.samples_textures();
+        let scene_reads = match material.alpha_mode.is_translucent() {
+            true => program.shader().map(ShaderProgram::scene_reads),
+            false => None,
+        }
+        .unwrap_or_default();
         self.materials.push(SceneMaterial {
             source: material.clone(),
             program,
@@ -285,6 +295,7 @@ impl SceneBuilder {
             emission,
             lobes,
             textured,
+            scene_reads,
         });
         Ok(MaterialId(self.materials.len() as u32 - 1))
     }
@@ -519,6 +530,12 @@ pub(crate) fn lobes(program: &MaterialProgram) -> Vec<f32> {
 }
 
 impl Scene {
+    /// Whether some material reads the scene behind it (M21 21.15; only the CPU tracer traces
+    /// what is behind, so `render` takes such scenes there).
+    pub fn reads_scene(&self) -> bool {
+        self.materials.iter().any(|m| m.scene_reads.any())
+    }
+
     /// The fog, when it has any density.
     pub fn active_fog(&self) -> Option<&Fog> {
         self.fog.as_ref().filter(|f| f.density > 0.0)

@@ -5,7 +5,7 @@ use concordia_assets::{
     AssetRef, Material, MaterialError, MaterialNode, Slab, TextureUv, Triplanar,
 };
 use concordia_core::math::Vec3;
-use concordia_material_graph::{ShaderIn, ShaderProgram, Stage};
+use concordia_material_graph::{NoScene, SceneSource, ShaderIn, ShaderProgram, Stage};
 
 use crate::bsdf::{eval_slab, slab_transmittance};
 
@@ -164,6 +164,16 @@ impl MaterialProgram {
         input: &ShaderIn,
         sample: &dyn Fn(usize, [f32; 2]) -> [f32; 4],
     ) -> DrivenPoint {
+        self.driven_in(input, sample, &NoScene)
+    }
+
+    /// [`Self::driven`] with the graph's scene reads from `scene` (M21 21.15).
+    pub fn driven_in(
+        &self,
+        input: &ShaderIn,
+        sample: &dyn Fn(usize, [f32; 2]) -> [f32; 4],
+        scene: &dyn SceneSource,
+    ) -> DrivenPoint {
         let mut out = DrivenPoint {
             program: self.clone(),
             normals: vec![None; self.slabs.len()],
@@ -172,7 +182,7 @@ impl MaterialProgram {
         let Some(shader) = &self.shader else {
             return out;
         };
-        for d in shader.eval(input, sample) {
+        for d in shader.eval_in(input, sample, scene) {
             if Stage::of(&d.target) == Stage::Vertex {
                 continue;
             }

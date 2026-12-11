@@ -165,6 +165,7 @@ fn arg(a: &Arg) -> String {
             Fallback::World => "cx.i.world".into(),
             Fallback::Normal => "cx.i.normal".into(),
             Fallback::Time => "cx.i.time".into(),
+            Fallback::ScreenUv => "sg_screen_uv(cx.i)".into(),
             Fallback::Const(c) => constant(c, a.width.max(1)),
             Fallback::Required => "0.0".into(),
         },

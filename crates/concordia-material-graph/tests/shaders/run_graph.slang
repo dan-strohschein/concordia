@@ -12,11 +12,14 @@ struct TestData : IShaderData
     float4 sample(uint k, float2 uv) { return float4(uv, float(k) * 0.25, 1.0); }
     // Row k of every point's per-instance block, as the tests' CPU points hold it.
     float4 instance(uint k) { return float4(float(k) * 0.125 + 0.0625, 0.25, 0.5, 0.75); }
+    // The scene behind every point, as the tests' CPU `TestScene` reads it.
+    float3 scene_color(float2 uv) { return float3(uv.x * 0.5, uv.y * 0.25, 0.75); }
+    float scene_depth(float2 uv) { return 0.25 + uv.x * 0.5; }
 };
 
 // points: 30 rows each: (uv0, uv1), (world, time), (normal, random), (view, 0), (camera, 0),
 // vertex colour, then the model, view, inverse view, projection and inverse projection matrices
-// (four columns each), the normal matrix's three columns and (viewport, 0, 0).
+// (four columns each), the normal matrix's three columns and (viewport, pixel).
 struct Push { uint slots; uint points; uint results; uint count; };
 
 [shader("compute")]
@@ -45,6 +48,7 @@ void run_graph(uint3 id : SV_DispatchThreadID, uniform Push push)
     cx.i.inv_projection = float4x4(rows[22], rows[23], rows[24], rows[25]);
     cx.i.model_normal = float3x3(rows[26].xyz, rows[27].xyz, rows[28].xyz);
     cx.i.viewport = rows[29].xy;
+    cx.i.pixel = rows[29].zw;
     float4 drives[SHADER_DRIVE_SLOTS];
     shader_run(cx, drives);
     float4* out = (float4*)g_buffers.ptr[push.results] + id.x * SHADER_DRIVES;

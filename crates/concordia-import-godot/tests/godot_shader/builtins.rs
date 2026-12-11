@@ -353,3 +353,153 @@ fn reserved_names_are_renamed() {
     );
     assert!(c.contains("sample_gd") && c.contains("gd_x_gd"), "{c}");
 }
+
+/// No note of `kinds` among `notes`.
+fn quiet(notes: &[concordia_import_godot::shader::translate::Note], kinds: &[NoteKind]) -> bool {
+    notes.iter().all(|n| !kinds.contains(&n.kind))
+}
+
+/// Screen positions (M21 21.15): `SCREEN_UV` and `FRAGCOORD` (top-left pixel, device depth, 1/w)
+/// are the shader context's, exactly, and the projections carry Godot's Vulkan y-flip;
+/// `POINT_COORD` has no sprites to read.
+#[test]
+fn screen_positions_map_exactly() {
+    for (glsl, want) in [
+        ("SCREEN_UV.x", "sg_screen_uv(gd_cx.i)"),
+        ("FRAGCOORD.z", "gd_fragcoord(gd_cx.i)"),
+        (
+            "PROJECTION_MATRIX[2].z",
+            "gd_projection(gd_cx.i.projection)",
+        ),
+        (
+            "INV_PROJECTION_MATRIX[2].z",
+            "gd_inv_projection(gd_cx.i.inv_projection)",
+        ),
+    ] {
+        let (s, notes) = slang(&fragment("", &format!("ROUGHNESS = {glsl};")));
+        assert!(s.code.contains(want), "`{glsl}` → `{want}`:\n{}", s.code);
+        let helper = want.split('(').next().unwrap();
+        if helper.starts_with("gd_") {
+            assert!(
+                s.code.contains(&format!(" {helper}(")),
+                "{helper} defined:\n{}",
+                s.code
+            );
+        }
+        assert!(
+            quiet(&notes, &[NoteKind::Approximated, NoteKind::NeedsAgent]),
+            "{glsl}: {notes:#?}"
+        );
+    }
+    let (_, notes) = slang(&fragment("", "ROUGHNESS = POINT_COORD.x;"));
+    assert!(
+        !notes_of(&notes, NoteKind::Dropped, "POINT_COORD").is_empty(),
+        "{notes:#?}"
+    );
+}
+
+/// `hint_screen_texture` reads the scene colour behind the surface at the given point (refraction
+/// offsets included), and the surface is drawn transparent, as Godot draws a screen reader.
+#[test]
+fn the_screen_texture_reads_the_scene_colour() {
+    let (s, notes) = slang(&fragment(
+        "uniform sampler2D screen : hint_screen_texture, filter_linear_mipmap;",
+        "ALBEDO = texture(screen, SCREEN_UV + vec2(0.01, 0.0)).rgb;",
+    ));
+    assert!(s.code.contains("float4(gd_cx.d.scene_color("), "{}", s.code);
+    assert!(s.code.contains("float2(0.01, 0.0)"), "{}", s.code);
+    assert_eq!(
+        s.alpha,
+        concordia_import_godot::shader::translate::AlphaUse::Blend
+    );
+    assert!(
+        quiet(&notes, &[NoteKind::Approximated, NoteKind::NeedsAgent]),
+        "{notes:#?}"
+    );
+}
+
+/// `hint_depth_texture` reads the reverse-Z device depth, and Godot 4's linearisation idiom
+/// (NDC from `SCREEN_UV` and the depth through `INV_PROJECTION_MATRIX`) goes through the y-flipped
+/// projection, so it is exact with no note.
+#[test]
+fn the_depth_texture_and_its_linearisation_map_exactly() {
+    let (s, notes) = slang(&fragment(
+        "uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;",
+        "float depth = texture(depth_tex, SCREEN_UV).x;\n\
+         vec3 ndc = vec3(SCREEN_UV * 2.0 - 1.0, depth);\n\
+         vec4 view = INV_PROJECTION_MATRIX * vec4(ndc, 1.0);\n\
+         view.xyz /= view.w;\n\
+         float linear_depth = -view.z;\n\
+         ALBEDO = vec3(fract(linear_depth));",
+    ));
+    for want in [
+        "gd_cx.d.scene_depth(sg_screen_uv(gd_cx.i))",
+        "gd_inv_projection(gd_cx.i.inv_projection)",
+    ] {
+        assert!(s.code.contains(want), "{want}:\n{}", s.code);
+    }
+    assert_eq!(
+        s.alpha,
+        concordia_import_godot::shader::translate::AlphaUse::Blend
+    );
+    assert!(
+        quiet(&notes, &[NoteKind::Approximated, NoteKind::NeedsAgent]),
+        "{notes:#?}"
+    );
+}
+
+/// The other sampling functions: a level of detail above 0 is approximated (the copy has no mips);
+/// `texelFetch` reads the texel's centre and `textureSize` is the viewport's.
+#[test]
+fn scene_sampling_functions_map_or_say_why_not() {
+    let decl = "uniform sampler2D screen : hint_screen_texture;";
+    let (_, notes) = slang(&fragment(
+        decl,
+        "ALBEDO = textureLod(screen, SCREEN_UV, 0.0).rgb;",
+    ));
+    assert!(
+        quiet(&notes, &[NoteKind::Approximated, NoteKind::NeedsAgent]),
+        "{notes:#?}"
+    );
+    let (_, notes) = slang(&fragment(
+        decl,
+        "ALBEDO = textureLod(screen, SCREEN_UV, 3.0).rgb;",
+    ));
+    let lod = notes_of(&notes, NoteKind::Approximated, "textureLod");
+    assert!(lod.iter().any(|n| n.message.contains("mip")), "{notes:#?}");
+    let (s, notes) = slang(&fragment(
+        decl,
+        "ALBEDO = texelFetch(screen, ivec2(FRAGCOORD.xy), 0).rgb * float(textureSize(screen, 0).x);",
+    ));
+    assert!(s.code.contains("+ 0.5) / gd_cx.i.viewport)"), "{}", s.code);
+    assert!(s.code.contains("int2(gd_cx.i.viewport)"), "{}", s.code);
+    assert!(
+        quiet(&notes, &[NoteKind::Approximated, NoteKind::NeedsAgent]),
+        "{notes:#?}"
+    );
+}
+
+/// Godot 3's `SCREEN_TEXTURE` and `DEPTH_TEXTURE` (Godot 4 refuses them) read the same scene; the
+/// depth's Godot 3 linearisation (forward Z) needs rewriting, so it needs an agent.
+#[test]
+fn godot_3_scene_samplers_map_with_notes() {
+    let (s, notes) = slang(&fragment(
+        "",
+        "ALBEDO = texture(SCREEN_TEXTURE, SCREEN_UV).rgb;",
+    ));
+    assert!(s.code.contains("gd_cx.d.scene_color("), "{}", s.code);
+    assert!(
+        !notes_of(&notes, NoteKind::Approximated, "SCREEN_TEXTURE").is_empty(),
+        "{notes:#?}"
+    );
+    let (s, notes) = slang(&fragment(
+        "",
+        "ALBEDO = vec3(texture(DEPTH_TEXTURE, SCREEN_UV).r);",
+    ));
+    assert!(s.code.contains("gd_cx.d.scene_depth("), "{}", s.code);
+    let depth = notes_of(&notes, NoteKind::NeedsAgent, "DEPTH_TEXTURE");
+    assert!(
+        depth.iter().any(|n| n.message.contains("reverse-Z")),
+        "{notes:#?}"
+    );
+}

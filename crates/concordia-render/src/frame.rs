@@ -159,6 +159,17 @@ pub(crate) struct FrameParams<'a> {
     pub(crate) volume_light: Option<u32>,
     /// The transmittance layers (M10 10.3).
     pub(crate) layers: LayerRows,
+    /// What translucent materials read of the scene (M21 21.15): the scene colour copy and the
+    /// opaque depth (bindless; None: not made this frame).
+    pub(crate) scene: SceneTextures,
+}
+
+/// The scene reads' textures (M21 21.15): the lit opaque colour copied before the translucent
+/// draws, and the camera prepass's opaque depth.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct SceneTextures {
+    pub(crate) color: Option<u32>,
+    pub(crate) depth: Option<u32>,
 }
 
 /// The transmittance layers as the shaders find them (M10 10.3): whether the sun has one, the VSM
@@ -268,6 +279,14 @@ pub(crate) fn frame_block(p: &FrameParams<'_>) -> Vec<u8> {
     push_rows(&mut out, &columns(&p.projection));
     push_rows(&mut out, &columns(&p.projection.inverse()));
     push_rows(&mut out, &columns(&p.view.inverse()));
+    // The scene reads (M21 21.15), the last row.
+    let scene = [
+        p.scene.color.map_or(0, |i| i + 1),
+        p.scene.depth.map_or(0, |i| i + 1),
+        0,
+        0,
+    ];
+    out.extend(scene.iter().flat_map(|w| w.to_le_bytes()));
     out
 }
 

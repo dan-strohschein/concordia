@@ -49,6 +49,8 @@ pub struct ShaderIn {
     pub inv_projection: [[f32; 4]; 4],
     /// The viewport's size in pixels.
     pub viewport: [f32; 2],
+    /// The pixel's position in the viewport, from its top left (pixel centres at .5; M21 21.15).
+    pub pixel: [f32; 2],
 }
 
 /// The 4×4 identity, as columns.
@@ -64,7 +66,7 @@ pub const IDENTITY3: [[f32; 3]; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.
 
 impl Default for ShaderIn {
     /// A point at the origin of a mesh without vertex colours (white), every matrix the identity
-    /// and a 1×1 viewport.
+    /// and a 1×1 viewport whose centre is the pixel.
     fn default() -> Self {
         Self {
             uv0: [0.0; 2],
@@ -86,6 +88,7 @@ impl Default for ShaderIn {
             projection: IDENTITY4,
             inv_projection: IDENTITY4,
             viewport: [1.0; 2],
+            pixel: [0.5; 2],
         }
     }
 }
@@ -99,14 +102,51 @@ pub struct Driven {
     pub value: Value,
 }
 
+/// What a pixel reads of the scene already drawn behind it (M21 21.15, ADR-0441): Unreal's
+/// SceneColor and SceneDepth. Screen points are UVs from the viewport's top left.
+pub trait SceneSource {
+    /// The lit opaque scene's colour at `uv`, linear and exposed (as the HDR target holds it).
+    fn color(&self, uv: [f32; 2]) -> [f32; 3];
+    /// The opaque scene's device depth at `uv` (reverse-Z: 0 is the far plane, or nothing).
+    fn depth(&self, uv: [f32; 2]) -> f32;
+}
+
+/// No scene to read (shadow passes, the vertex stage, opaque draws): black, at the far plane.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct NoScene;
+
+impl SceneSource for NoScene {
+    fn color(&self, _: [f32; 2]) -> [f32; 3] {
+        [0.0; 3]
+    }
+
+    fn depth(&self, _: [f32; 2]) -> f32 {
+        0.0
+    }
+}
+
+/// A texture reader: texture `k` at a UV.
+type Sampler<'a> = dyn Fn(usize, [f32; 2]) -> [f32; 4] + 'a;
+
 impl ShaderProgram {
     /// Runs the program at `input`; `sample(k, uv)` reads texture `k` of [`Self::textures`].
+    /// Scene reads see [`NoScene`].
     pub fn eval(
         &self,
         input: &ShaderIn,
         sample: &dyn Fn(usize, [f32; 2]) -> [f32; 4],
     ) -> Vec<Driven> {
-        let results = self.run(input, sample, &vec![true; self.steps().len()]);
+        self.eval_in(input, sample, &NoScene)
+    }
+
+    /// [`Self::eval`] with scene reads from `scene` (M21 21.15).
+    pub fn eval_in(
+        &self,
+        input: &ShaderIn,
+        sample: &dyn Fn(usize, [f32; 2]) -> [f32; 4],
+        scene: &dyn SceneSource,
+    ) -> Vec<Driven> {
+        let results = self.run(input, (sample, scene), &vec![true; self.steps().len()]);
         self.drives()
             .iter()
             .map(|d| {
@@ -128,7 +168,7 @@ impl ShaderProgram {
     pub fn eval_offset(&self, input: &ShaderIn, bound: f32) -> Option<[f32; 3]> {
         let d = &self.drives()[self.vertex_drive()?];
         let no_texture = |_: usize, _: [f32; 2]| [1.0; 4];
-        let results = self.run(input, &no_texture, &self.reached([d.arg]));
+        let results = self.run(input, (&no_texture, &NoScene), &self.reached([d.arg]));
         let v = self.read(&d.arg, &results, input);
         Some(clamp_length([v.at(0), v.at(1), v.at(2)], bound.max(0.0)))
     }
@@ -137,7 +177,7 @@ impl ShaderProgram {
     fn run(
         &self,
         input: &ShaderIn,
-        sample: &dyn Fn(usize, [f32; 2]) -> [f32; 4],
+        (sample, scene): (&Sampler<'_>, &dyn SceneSource),
         reached: &[bool],
     ) -> Vec<Value> {
         let mut results: Vec<Value> = Vec::with_capacity(self.steps().len());
@@ -156,6 +196,7 @@ impl ShaderProgram {
                 generic: step.generic,
                 width: step.width,
                 sample,
+                scene,
             };
             results.push((step.op.eval)(&cx, &args));
         }
@@ -185,7 +226,19 @@ fn fallback_value(f: Fallback, i: &ShaderIn) -> Value {
         Fallback::World => v3(i.world),
         Fallback::Normal => v3(i.normal),
         Fallback::Time => Value::scalar(i.time),
+        Fallback::ScreenUv => v2(screen_uv(i)),
         Fallback::Const(c) => Value::of(c, 4),
         Fallback::Required => Value::scalar(0.0),
     }
+}
+
+/// The pixel's screen UV: its position over the viewport's size (0 where the size is 0).
+pub(crate) fn screen_uv(i: &ShaderIn) -> [f32; 2] {
+    let d = |a: f32, b: f32| if b == 0.0 { 0.0 } else { a / b };
+    [d(i.pixel[0], i.viewport[0]), d(i.pixel[1], i.viewport[1])]
+}
+
+/// A 2-wide value.
+pub(crate) fn v2(v: [f32; 2]) -> Value {
+    Value::of([v[0], v[1], 0.0, 0.0], 2)
 }

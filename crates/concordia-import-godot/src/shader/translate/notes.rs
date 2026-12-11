@@ -18,8 +18,6 @@ pub enum NoteKind {
 
 /// The step planned to cover a construct (named in hints).
 pub mod step {
-    /// Scene colour and depth reads (`hint_screen_texture`, `hint_depth_texture`, screen space).
-    pub const SCENE_READS: &str = "M21 21.15 (SceneColor and SceneDepth)";
     /// Custom lighting (`light()`).
     pub const CUSTOM_LIGHTING: &str = "M21 21.16 (the custom-lighting slab)";
     /// Sky and fog material domains.

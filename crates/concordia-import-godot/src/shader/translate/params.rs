@@ -11,7 +11,7 @@ use concordia_material_graph::slang::SlangParam;
 
 use super::consts::{ConstEnv, Value};
 use super::names::slang_name;
-use super::notes::{Note, NoteKind, Unsupported, step};
+use super::notes::{Note, NoteKind, Unsupported};
 use super::types::{SamplerKind, Scalar, Ty};
 use crate::shader::ast::{Uniform, UniformScope};
 
@@ -26,7 +26,7 @@ pub enum TexUsage {
     Normal,
 }
 
-/// A scene read a sampler stands for (M21 21.15 adds them).
+/// A scene read a sampler stands for (M21 21.15).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SceneTex {
     /// `hint_screen_texture`.
@@ -38,12 +38,32 @@ pub enum SceneTex {
 }
 
 impl SceneTex {
-    /// What sampling it gives until scene reads exist.
+    /// What sampling it gives where the engine has no such read (the normal-roughness buffer).
     pub fn stand_in(self) -> &'static str {
         match self {
             Self::Color => "float4(0.0, 0.0, 0.0, 1.0)",
             Self::Depth => "float4(0.0)",
             Self::NormalRoughness => "float4(0.5, 0.5, 1.0, 1.0)",
+        }
+    }
+
+    /// A read of it at screen point `uv` (Slang), as Godot's sampler returns it: the scene
+    /// colour with alpha 1, or the reverse-Z device depth in red (`None`: no such read).
+    pub fn read(self, uv: &str) -> Option<String> {
+        match self {
+            Self::Color => Some(format!("float4(gd_cx.d.scene_color({uv}), 1.0)")),
+            Self::Depth => Some(format!("float4(gd_cx.d.scene_depth({uv}), 0.0, 0.0, 1.0)")),
+            Self::NormalRoughness => None,
+        }
+    }
+
+    /// Godot 3's built-in scene samplers (`SCREEN_TEXTURE`, `DEPTH_TEXTURE`), which Godot 4
+    /// replaced with the uniform hints.
+    pub fn builtin(name: &str) -> Option<Self> {
+        match name {
+            "SCREEN_TEXTURE" => Some(Self::Color),
+            "DEPTH_TEXTURE" => Some(Self::Depth),
+            _ => None,
         }
     }
 }
@@ -219,21 +239,20 @@ impl Params {
         notes: &mut Vec<Note>,
     ) -> Result<UniformKind, Unsupported> {
         if let Some(scene) = scene_hint(u) {
-            notes.push(
-                Note::new(
+            if scene == SceneTex::NormalRoughness {
+                notes.push(Note::new(
                     u.at,
                     NoteKind::NeedsAgent,
                     hint_name(scene),
                     format!(
-                        "uniform `{}` reads the scene ({}), which materials can't yet; samples \
-                         read {}",
+                        "uniform `{}` reads the scene's normals and roughness ({}), which the \
+                         engine doesn't keep; samples read {}",
                         u.name,
                         hint_name(scene),
                         scene.stand_in()
                     ),
-                )
-                .planned(step::SCENE_READS),
-            );
+                ));
+            }
             return Ok(UniformKind::Scene(scene));
         }
         if count.is_some() {

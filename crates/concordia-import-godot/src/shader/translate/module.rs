@@ -276,6 +276,7 @@ fn merge(all: &mut Used, used: &Used) {
     all.time |= used.time;
     all.instance.extend(used.instance.iter().cloned());
     all.instance_custom |= used.instance_custom;
+    all.scene |= used.scene;
 }
 
 fn struct_text(s: &StructDef, env: &Env, out: &mut String) {
@@ -413,10 +414,15 @@ fn pixel_only(
     None
 }
 
+/// How the material uses alpha: Godot draws a surface reading the screen or depth texture in its
+/// transparent pass, so a scene reader blends (only translucent materials may read the scene).
 fn alpha_use(lowered: &Lowered) -> AlphaUse {
     let Some((_, used)) = &lowered.fragment else {
         return AlphaUse::Opaque;
     };
+    if lowered.all.scene {
+        return AlphaUse::Blend;
+    }
     let scissor = used.written.contains("ALPHA_SCISSOR_THRESHOLD")
         || used.written.contains("ALPHA_HASH_SCALE");
     match (used.discard || scissor, used.written.contains("ALPHA")) {
