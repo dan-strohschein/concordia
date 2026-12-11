@@ -1606,7 +1606,8 @@ impl Renderer {
         };
         let aspect = width.get() as f32 / height.get() as f32;
         let view_m = view_matrix(&view.world);
-        let view_proj = view.camera.projection.matrix(aspect)? * view_m;
+        let projection = view.camera.projection.matrix(aspect)?;
+        let view_proj = projection * view_m;
         // With temporal on, the scene renders at the internal size with one sample (M4 4.6);
         // `width` and `height` are the scene's from here, `output_size` the image's.
         let output_size = (width, height);
@@ -1975,6 +1976,7 @@ impl Renderer {
         let frame_params = FrameParams {
             view_proj,
             view: view_m,
+            projection,
             eye: eye(&view.world),
             sun_dir: dir,
             sun_radiance: radiance,
@@ -3389,6 +3391,7 @@ impl Renderer {
             let block = frame_block(&FrameParams {
                 view_proj: job.view_proj,
                 view: job.view,
+                projection: job.view_proj * job.view.inverse(),
                 eye: job.eye,
                 size: (job.rect.width, job.rect.height),
                 view_mode: 0,

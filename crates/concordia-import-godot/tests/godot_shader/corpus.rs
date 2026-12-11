@@ -67,6 +67,7 @@ fn unsupported_features_are_named_with_their_planned_steps() {
         "glass",
         "brick",
         "vertex_tint",
+        "palette_world",
     ] {
         let code = &fixtures().into_iter().find(|(n, _)| n == clean).unwrap().1;
         let t = run(code);

@@ -90,9 +90,82 @@ fn built_in_variables() {
         "ALBEDO = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;",
     ));
     assert!(s.code.contains("mul("), "{}", s.code);
+    assert!(s.code.contains("gd_cx.i.inv_view_matrix"), "{}", s.code);
     assert!(
-        !notes_of(&notes, NoteKind::Approximated, "INV_VIEW_MATRIX").is_empty(),
+        notes_of(&notes, NoteKind::Approximated, "INV_VIEW_MATRIX").is_empty(),
         "{notes:#?}"
+    );
+}
+
+/// The node's and the camera's matrices, the viewport and view space are the shader context's,
+/// exactly: read with no note.
+#[test]
+fn matrices_and_view_space_are_the_context_s() {
+    for (glsl, want) in [
+        ("MODEL_MATRIX[0].x", "gd_cx.i.model"),
+        ("MODEL_NORMAL_MATRIX[0].x", "gd_cx.i.model_normal"),
+        ("NODE_POSITION_WORLD.x", "gd_cx.i.model[3].xyz"),
+        ("NODE_POSITION_VIEW.z", "gd_cx.i.view_matrix"),
+        ("VIEW_MATRIX[3].z", "gd_cx.i.view_matrix"),
+        ("INV_VIEW_MATRIX[3].z", "gd_cx.i.inv_view_matrix"),
+        (
+            "CAMERA_DIRECTION_WORLD.z",
+            "-gd_cx.i.inv_view_matrix[2].xyz",
+        ),
+        ("PROJECTION_MATRIX[1].y", "gd_cx.i.projection"),
+        ("INV_PROJECTION_MATRIX[1].y", "gd_cx.i.inv_projection"),
+        ("VIEWPORT_SIZE.x", "gd_cx.i.viewport"),
+        (
+            "VERTEX.z",
+            "mul(float4(gd_cx.i.world, 1.0), gd_cx.i.view_matrix).xyz",
+        ),
+        (
+            "VIEW.z",
+            "mul(float4(gd_cx.i.view, 0.0), gd_cx.i.view_matrix).xyz",
+        ),
+    ] {
+        let (s, notes) = slang(&fragment("", &format!("ROUGHNESS = {glsl};")));
+        assert!(s.code.contains(want), "`{glsl}` → `{want}`:\n{}", s.code);
+        assert!(
+            notes
+                .iter()
+                .all(|n| n.kind != NoteKind::Approximated && n.kind != NoteKind::NeedsAgent),
+            "{glsl}: {notes:#?}"
+        );
+    }
+    let (s, _) = slang(&fragment("", "ROUGHNESS = NORMAL.z;"));
+    assert!(
+        s.code
+            .contains("normalize(mul(float4(gd_cx.i.normal, 0.0), gd_cx.i.view_matrix).xyz)"),
+        "{}",
+        s.code
+    );
+    let (s, notes) = slang(
+        "shader_type spatial;\nvarying vec3 p;\nvoid vertex() {\np = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;\n}\n\
+         void fragment() {\nALBEDO = p;\n}\n",
+    );
+    assert!(
+        s.code.contains("mul(gd_cx.i.model, gd_cx.i.view_matrix)"),
+        "{}",
+        s.code
+    );
+    assert!(
+        notes.iter().all(|n| n.feature != "MODELVIEW_MATRIX"),
+        "{notes:#?}"
+    );
+}
+
+/// A model-space `VERTEX` change is turned and scaled into the world by the node's matrix.
+#[test]
+fn a_model_space_vertex_change_goes_through_the_model_matrix() {
+    let (s, _) = slang(
+        "shader_type spatial;\nvoid vertex() {\nVERTEX.y += 1.0;\n}\nvoid fragment() {\nALBEDO = vec3(1.0);\n}\n",
+    );
+    assert!(
+        s.code
+            .contains("mul(float4(gd_v.VERTEX - cx.i.object, 0.0), cx.i.model).xyz"),
+        "{}",
+        s.code
     );
 }
 

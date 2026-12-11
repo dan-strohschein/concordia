@@ -25,6 +25,13 @@ ShaderCx<CheckData> check_cx(float4 p)
     cx.i.time = p.w;
     cx.i.random = frac(p.x);
     cx.i.color = p.wzyx;
+    cx.i.model = float4x4(p, p.yzwx, p.zwxy, p.wxyz);
+    cx.i.model_normal = float3x3(p.xyz, p.yzw, p.zwx);
+    cx.i.view_matrix = float4x4(p.wxyz, p, p.yzwx, p.zwxy);
+    cx.i.inv_view_matrix = float4x4(p.zwxy, p.wxyz, p, p.yzwx);
+    cx.i.projection = float4x4(p.yzwx, p.zwxy, p.wxyz, p);
+    cx.i.inv_projection = float4x4(p, p, p.yzwx, p.wxyz);
+    cx.i.viewport = p.xy + 1.0;
     return cx;
 }
 

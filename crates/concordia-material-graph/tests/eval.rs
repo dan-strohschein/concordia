@@ -76,6 +76,129 @@ fn vertex_color_reads_the_point_s_colour_and_white_without_one() {
     assert_eq!(ShaderIn::default().color, [1.0; 4]);
 }
 
+/// A point whose instance is turned 90° about y, scaled ×2 and placed at (5, 0, 0), seen by a
+/// camera at (0, 0, 10) looking down −z through a 640×480 viewport.
+fn placed_point() -> ShaderIn {
+    ShaderIn {
+        model: [
+            [0.0, 0.0, -2.0, 0.0],
+            [0.0, 2.0, 0.0, 0.0],
+            [2.0, 0.0, 0.0, 0.0],
+            [5.0, 0.0, 0.0, 1.0],
+        ],
+        model_normal: [[0.0, 0.0, -0.5], [0.0, 0.5, 0.0], [0.5, 0.0, 0.0]],
+        view_matrix: [
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [0.0, 0.0, -10.0, 1.0],
+        ],
+        inv_view_matrix: [
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+            [0.0, 0.0, 10.0, 1.0],
+        ],
+        viewport: [640.0, 480.0],
+        world: [5.0, 1.0, 0.0],
+        ..point([0.0, 0.0])
+    }
+}
+
+fn close3(a: &[f32], b: [f32; 3]) -> bool {
+    (0..3).all(|i| (a[i] - b[i]).abs() < 1e-5)
+}
+
+/// Unreal's Transform nodes: object points and directions go through the instance's matrix,
+/// world ones through the camera's.
+#[test]
+fn transforms_use_the_instance_s_and_the_camera_s_matrices() {
+    let at = placed_point();
+    let cases: [(&str, [f32; 3], [f32; 3]); 5] = [
+        (
+            "transform.object_to_world",
+            [1.0, 0.0, 0.0],
+            [5.0, 0.0, -2.0],
+        ),
+        (
+            "transform.object_to_world_vector",
+            [1.0, 0.0, 0.0],
+            [0.0, 0.0, -2.0],
+        ),
+        (
+            "transform.world_to_view",
+            [5.0, 1.0, 0.0],
+            [5.0, 1.0, -10.0],
+        ),
+        (
+            "transform.world_to_view_vector",
+            [0.0, 0.0, 1.0],
+            [0.0, 0.0, 1.0],
+        ),
+        (
+            "transform.view_to_world_vector",
+            [0.0, 0.0, -1.0],
+            [0.0, 0.0, -1.0],
+        ),
+    ];
+    for (op, value, want) in cases {
+        let g = graph(
+            &[("t", node(op, &[("value", v3(value))]))],
+            &[("surface.emissive", link("t", "out"))],
+        );
+        let got = run(&compile(&g), &at)["surface.emissive"];
+        assert!(close3(&got, want), "{op}: {got:?} ≠ {want:?}");
+    }
+    let g = graph(
+        &[("t", node("transform.world_to_view", &[]))],
+        &[("surface.emissive", link("t", "out"))],
+    );
+    let got = run(&compile(&g), &at)["surface.emissive"];
+    assert!(
+        close3(&got, [5.0, 1.0, -10.0]),
+        "the surface by default: {got:?}"
+    );
+}
+
+/// Unreal's ObjectPositionWS and ViewSize, and the camera's forward axis.
+#[test]
+fn object_position_view_size_and_camera_direction_read_the_context() {
+    let at = placed_point();
+    for (op, want) in [
+        ("input.object_world_position", [5.0, 0.0, 0.0]),
+        ("input.camera_direction", [0.0, 0.0, -1.0]),
+        ("input.view_size", [640.0, 480.0, 0.0]),
+    ] {
+        let g = graph(
+            &[
+                ("i", node(op, &[])),
+                ("s", node("vector.split", &[("v", link("i", "out"))])),
+                (
+                    "c",
+                    node(
+                        "vector.combine",
+                        &[
+                            ("x", link("s", "x")),
+                            ("y", link("s", "y")),
+                            ("z", link("s", "z")),
+                        ],
+                    ),
+                ),
+            ],
+            &[("surface.emissive", link("c", "xyz"))],
+        );
+        let got = run(&compile(&g), &at)["surface.emissive"];
+        let n = if op == "input.view_size" { 2 } else { 3 };
+        assert!(
+            (0..n).all(|k| (got[k] - want[k]).abs() < 1e-5),
+            "{op}: {got:?}"
+        );
+    }
+    let d = ShaderIn::default();
+    assert_eq!(d.model, concordia_material_graph::IDENTITY4);
+    assert_eq!(d.viewport, [1.0, 1.0]);
+}
+
 #[test]
 fn fresnel_is_its_base_head_on_and_one_at_grazing() {
     let g = graph(

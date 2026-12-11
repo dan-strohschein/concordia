@@ -10,7 +10,7 @@ use concordia_assets::{
 use concordia_core::math::{Mat3, Mat4, Vec2, Vec3, Vec4};
 use concordia_material::uv::{UvPoint, sample_slot};
 use concordia_material::{MaterialProgram, TextureSlot};
-use concordia_material_graph::{INSTANCE_ROWS, instance_rows_of};
+use concordia_material_graph::{INSTANCE_ROWS, ShaderIn, instance_rows_of};
 use concordia_render_types::{
     Camera, DirectionalLight, Fog, PointLight, Projection, SpotCone, SpotLight, Tonemap, candela,
 };
@@ -117,6 +117,53 @@ pub struct CameraSetup {
     pub clear: Vec3,
 }
 
+/// What shader graphs read of the camera and the image, as the renderer's `Frame` holds it: the
+/// view, its inverse, the projection and its inverse, and the viewport in pixels.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ViewInputs {
+    /// World to view.
+    pub view: Mat4,
+    /// View to world.
+    pub inv_view: Mat4,
+    /// View to clip (reverse-Z).
+    pub projection: Mat4,
+    /// Clip to view.
+    pub inv_projection: Mat4,
+    /// The image's size in pixels.
+    pub viewport: [f32; 2],
+}
+
+impl ViewInputs {
+    /// `camera` drawn at `viewport` pixels (each at least 1; a projection that can't be made
+    /// reads as the identity).
+    pub fn of(camera: &CameraSetup, viewport: [u32; 2]) -> Self {
+        let [w, h] = viewport.map(|v| v.max(1) as f32);
+        let view = concordia_render_types::view_matrix(&camera.world);
+        let projection = camera.projection.matrix(w / h).unwrap_or(Mat4::IDENTITY);
+        Self {
+            view,
+            inv_view: view.inverse(),
+            projection,
+            inv_projection: projection.inverse(),
+            viewport: [w, h],
+        }
+    }
+
+    /// `input` with these and an instance's `model` matrix and `normals` (its normal matrix).
+    pub fn fill(&self, input: ShaderIn, model: Mat4, normals: Mat3) -> ShaderIn {
+        ShaderIn {
+            model: model.to_cols_array_2d(),
+            model_normal: normals.to_cols_array_2d(),
+            view_matrix: self.view.to_cols_array_2d(),
+            inv_view_matrix: self.inv_view.to_cols_array_2d(),
+            projection: self.projection.to_cols_array_2d(),
+            inv_projection: self.inv_projection.to_cols_array_2d(),
+            viewport: self.viewport,
+            ..input
+        }
+    }
+}
+
 /// Per-instance shading data.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct InstanceShading {
@@ -170,6 +217,8 @@ pub struct Scene {
     pub fog: Option<Fog>,
     /// Simulated seconds (shader graphs' `input.time`).
     pub time: f32,
+    /// What shader graphs read of the camera and the image (`SceneBuilder::viewport`).
+    pub view: ViewInputs,
 }
 
 /// A mesh's BVH with its corner normals, both sets of texture coordinates and its vertex colours
@@ -191,6 +240,7 @@ pub struct SceneBuilder {
     camera: Option<CameraSetup>,
     fog: Option<Fog>,
     time: f32,
+    viewport: Option<[u32; 2]>,
 }
 
 impl SceneBuilder {
@@ -281,6 +331,12 @@ impl SceneBuilder {
         self.time = if seconds.is_finite() { seconds } else { 0.0 };
     }
 
+    /// Sets the image size shader graphs see (their projection's aspect and viewport; 1×1
+    /// unless set). Set it to the size the scene is rendered at.
+    pub fn viewport(&mut self, width: u32, height: u32) {
+        self.viewport = Some([width, height]);
+    }
+
     /// A point light at `position`.
     pub fn point_light(&mut self, position: Vec3, light: &PointLight) {
         self.lights.push(Light::Point {
@@ -344,7 +400,8 @@ impl SceneBuilder {
     /// The scene.
     pub fn build(mut self) -> Result<Scene, PathTraceError> {
         let camera = self.camera.ok_or(PathTraceError::NoCamera)?;
-        self.displace(camera.world.w_axis.truncate())?;
+        let view = ViewInputs::of(&camera, self.viewport.unwrap_or([1, 1]));
+        self.displace(camera.world.w_axis.truncate(), view)?;
         let (mut bvhs, mut normals, mut uvs, mut uv1s, mut colors) =
             (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for (bvh, n, [uv0, uv1], color) in self.meshes {
@@ -385,6 +442,7 @@ impl SceneBuilder {
             camera,
             fog: self.fog,
             time: self.time,
+            view,
         })
     }
 }
@@ -392,7 +450,7 @@ impl SceneBuilder {
 impl SceneBuilder {
     /// Gives each instance whose material offsets its vertices its own displaced mesh, at the
     /// scene's time (M21 21.13).
-    fn displace(&mut self, eye: Vec3) -> Result<(), PathTraceError> {
+    fn displace(&mut self, eye: Vec3, view: ViewInputs) -> Result<(), PathTraceError> {
         for k in 0..self.instances.len() {
             let (instance, material, random, rows) = self.instances[k];
             let program = &self.materials[material as usize].program;
@@ -401,6 +459,7 @@ impl SceneBuilder {
                 random,
                 instance: rows,
                 eye,
+                view,
             };
             let source = &self.sources[instance.mesh as usize];
             if let Some(moved) = crate::displace::displaced(source, instance.world, program, at) {

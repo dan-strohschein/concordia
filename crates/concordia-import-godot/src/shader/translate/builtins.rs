@@ -110,16 +110,6 @@ const fn later(message: &'static str, step: &'static str) -> Option<Report> {
     })
 }
 
-const MODEL: Option<Report> = report(
-    NoteKind::Approximated,
-    "the node's translation only: its rotation and scale are taken as identity (the shader context \
-     has no model matrix yet)",
-);
-const VIEW_FRAME: Option<Report> = report(
-    NoteKind::Approximated,
-    "view space is the camera-centred world frame: distances, dot products and round trips are \
-     exact; the camera's orientation is not available",
-);
 const SCREEN: Option<Report> = later(
     "screen-space positions aren't in the shader context yet; a neutral value stands in",
     step::SCENE_READS,
@@ -133,6 +123,9 @@ const NO_SLAB_INPUT: Option<Report> = report(
     NoteKind::Dropped,
     "the surface has no such input; the value is computed and not used",
 );
+
+/// The shaded point in view space (fragment `VERTEX`).
+const VIEW_VERTEX: &str = "mul(float4(gd_cx.i.world, 1.0), gd_cx.i.view_matrix).xyz";
 
 /// The built-in `name` as code in `stage` sees it (`None`: not a built-in there).
 pub fn lookup(stage: Stage, name: &str) -> Option<Builtin> {
@@ -156,46 +149,19 @@ fn global(name: &str) -> Option<Builtin> {
         "VIEW_RIGHT" => value("int", "1"),
         "EYE_OFFSET" => value("vec3", "float3(0.0)"),
         "CAMERA_VISIBLE_LAYERS" => value("uint", "0xffffffffu"),
-        "MODEL_MATRIX" => Builtin {
-            on_use: MODEL,
-            ..value("mat4", "gd_model(gd_cx)")
-        },
-        "MODEL_NORMAL_MATRIX" => Builtin {
-            on_use: MODEL,
-            ..value("mat3", "gd_diag3(1.0)")
-        },
-        "NODE_POSITION_WORLD" => Builtin {
-            on_use: MODEL,
-            ..value("vec3", "(gd_cx.i.world - gd_cx.i.object)")
-        },
-        "NODE_POSITION_VIEW" => Builtin {
-            on_use: MODEL,
-            ..value("vec3", "(gd_cx.i.world - gd_cx.i.object - gd_cx.i.camera)")
-        },
-        "VIEW_MATRIX" => Builtin {
-            on_use: VIEW_FRAME,
-            ..value("mat4", "gd_view(gd_cx)")
-        },
-        "INV_VIEW_MATRIX" | "MAIN_CAM_INV_VIEW_MATRIX" => Builtin {
-            on_use: VIEW_FRAME,
-            ..value("mat4", "gd_inv_view(gd_cx)")
-        },
-        "CAMERA_DIRECTION_WORLD" => Builtin {
-            on_use: report(
-                NoteKind::Approximated,
-                "the direction from the camera to the shaded point stands in for the camera's \
-                 forward axis",
-            ),
-            ..value("vec3", "(-gd_cx.i.view)")
-        },
-        "PROJECTION_MATRIX" | "INV_PROJECTION_MATRIX" => Builtin {
-            on_use: SCREEN,
-            ..value("mat4", "gd_diag4(1.0)")
-        },
-        "VIEWPORT_SIZE" => Builtin {
-            on_use: SCREEN,
-            ..value("vec2", "float2(1920.0, 1080.0)")
-        },
+        "MODEL_MATRIX" => value("mat4", "gd_cx.i.model"),
+        "MODEL_NORMAL_MATRIX" => value("mat3", "gd_cx.i.model_normal"),
+        "NODE_POSITION_WORLD" => value("vec3", "gd_cx.i.model[3].xyz"),
+        "NODE_POSITION_VIEW" => value(
+            "vec3",
+            "mul(float4(gd_cx.i.model[3].xyz, 1.0), gd_cx.i.view_matrix).xyz",
+        ),
+        "VIEW_MATRIX" => value("mat4", "gd_cx.i.view_matrix"),
+        "INV_VIEW_MATRIX" | "MAIN_CAM_INV_VIEW_MATRIX" => value("mat4", "gd_cx.i.inv_view_matrix"),
+        "CAMERA_DIRECTION_WORLD" => value("vec3", "(-gd_cx.i.inv_view_matrix[2].xyz)"),
+        "PROJECTION_MATRIX" => value("mat4", "gd_cx.i.projection"),
+        "INV_PROJECTION_MATRIX" => value("mat4", "gd_cx.i.inv_projection"),
+        "VIEWPORT_SIZE" => value("vec2", "gd_cx.i.viewport"),
         _ => return None,
     };
     Some(b)
@@ -230,17 +196,13 @@ fn vertex(name: &str) -> Option<Builtin> {
             ..field("vec4", Access::Vertex)
         },
         "MODELVIEW_MATRIX" => Builtin {
-            on_use: VIEW_FRAME,
             on_write: report(
                 NoteKind::NeedsAgent,
                 "the model-view matrix can't be replaced (billboards); the mesh is placed as usual",
             ),
             ..field("mat4", Access::Vertex)
         },
-        "MODELVIEW_NORMAL_MATRIX" => Builtin {
-            on_use: VIEW_FRAME,
-            ..field("mat3", Access::Vertex)
-        },
+        "MODELVIEW_NORMAL_MATRIX" => field("mat3", Access::Vertex),
         "INSTANCE_ID" | "VERTEX_ID" => Builtin {
             on_use: NOT_IN_CONTEXT,
             ..value("int", "0")
@@ -277,11 +239,11 @@ fn fragment(name: &str) -> Option<Builtin> {
         return Some(b);
     }
     let b = match name {
-        "VERTEX" => Builtin {
-            on_use: VIEW_FRAME,
-            ..value("vec3", "(gd_cx.i.world - gd_cx.i.camera)")
-        },
-        "VIEW" => value("vec3", "gd_cx.i.view"),
+        "VERTEX" => value("vec3", VIEW_VERTEX),
+        "VIEW" => value(
+            "vec3",
+            "mul(float4(gd_cx.i.view, 0.0), gd_cx.i.view_matrix).xyz",
+        ),
         "UV" => value("vec2", "gd_v.UV"),
         "UV2" => value("vec2", "gd_v.UV2"),
         "COLOR" => value("vec4", "gd_v.COLOR"),
@@ -378,8 +340,10 @@ pub fn vertex_init(name: &str, world: bool) -> &'static str {
         "COLOR" => "gd_cx.i.color",
         "POINT_SIZE" | "ROUGHNESS" => "1.0",
         "POSITION" => "float4(0.0)",
-        "MODELVIEW_MATRIX" => "mul(gd_model(gd_cx), gd_view(gd_cx))",
-        "MODELVIEW_NORMAL_MATRIX" => "gd_diag3(1.0)",
+        "MODELVIEW_MATRIX" => "mul(gd_cx.i.model, gd_cx.i.view_matrix)",
+        "MODELVIEW_NORMAL_MATRIX" => {
+            "mul(gd_cx.i.model_normal, float3x3(gd_cx.i.view_matrix[0].xyz, gd_cx.i.view_matrix[1].xyz, gd_cx.i.view_matrix[2].xyz))"
+        }
         _ => "0.0",
     }
 }
@@ -390,12 +354,17 @@ pub fn fragment_init(name: &str) -> &'static str {
         "ALBEDO" => "float3(1.0)",
         "ALPHA" | "AO" | "ROUGHNESS" | "NORMAL_MAP_DEPTH" | "ALPHA_HASH_SCALE" => "1.0",
         "SPECULAR" | "ALPHA_SCISSOR_THRESHOLD" | "RIM_TINT" => "0.5",
-        "NORMAL" => "gd_cx.i.normal",
-        "TANGENT" => "gd_tangent(gd_cx.i.normal)",
-        "BINORMAL" => "cross(gd_cx.i.normal, gd_tangent(gd_cx.i.normal))",
+        "NORMAL" => "normalize(mul(float4(gd_cx.i.normal, 0.0), gd_cx.i.view_matrix).xyz)",
+        "TANGENT" => {
+            "normalize(mul(float4(gd_tangent(gd_cx.i.normal), 0.0), gd_cx.i.view_matrix).xyz)"
+        }
+        "BINORMAL" => {
+            "normalize(mul(float4(cross(gd_cx.i.normal, gd_tangent(gd_cx.i.normal)), 0.0), \
+             gd_cx.i.view_matrix).xyz)"
+        }
         "NORMAL_MAP" | "BENT_NORMAL_MAP" => "float3(0.5, 0.5, 1.0)",
         "EMISSION" | "BACKLIGHT" => "float3(0.0)",
-        "LIGHT_VERTEX" => "(gd_cx.i.world - gd_cx.i.camera)",
+        "LIGHT_VERTEX" => VIEW_VERTEX,
         "ANISOTROPY_FLOW" => "float2(1.0, 0.0)",
         "ALPHA_TEXTURE_COORDINATE" => "float2(0.0)",
         "SSS_TRANSMITTANCE_COLOR" | "FOG" | "RADIANCE" | "IRRADIANCE" => "float4(0.0)",

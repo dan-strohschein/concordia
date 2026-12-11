@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Backend, FireflyCap, GpuTracer, LightPaths, LoadedAssets, PathTraceError, Settings, View,
-    asset_refs, render, scene_from_world,
+    asset_refs, render, scene_from_world_at,
 };
 
 /// Creates the GPU device on first use (None: CPU only).
@@ -250,7 +250,8 @@ pub fn trace(engine: &mut Engine, p: &CaptureReferenceParams) -> Result<Traced, 
         },
         (None, None) => View::Camera(None),
     };
-    let scene = scene_from_world(world, &mut assets, &view).map_err(api_error)?;
+    let scene = scene_from_world_at(world, &mut assets, &view, Some([p.width, p.height]))
+        .map_err(api_error)?;
     let (backend, used) = backend(engine, p.backend)?;
     let settings = Settings {
         width: p.width,

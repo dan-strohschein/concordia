@@ -265,18 +265,27 @@ impl Builder<'_> {
             "UV2" => Some("input.uv1"),
             "TIME" => Some("input.time"),
             "VIEW" => Some("input.view"),
+            "VIEWPORT_SIZE" => Some("input.view_size"),
             "COLOR" => Some("input.vertex_color"),
             "INSTANCE_CUSTOM" => Some(INSTANCE_CUSTOM_OP),
             _ => None,
         };
         if let Some(op) = op {
             let width = match name {
-                "UV" | "UV2" => 2,
+                "UV" | "UV2" | "VIEWPORT_SIZE" => 2,
                 "TIME" => 1,
                 "INSTANCE_CUSTOM" | "COLOR" => 4,
                 _ => 3,
             };
             let n = self.node(op, Vec::new());
+            if name == "VIEW" {
+                // Godot's VIEW is in view space.
+                let turned = self.node(
+                    "transform.world_to_view_vector",
+                    vec![("value", link(n, "out", 3).input)],
+                );
+                return Some(link(turned, "out", 3));
+            }
             return Some(link(n, "out", width));
         }
         output_default(name)

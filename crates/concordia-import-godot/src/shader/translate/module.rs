@@ -3,8 +3,7 @@
 //! `material_pixel` / `material_vertex` entry points that turn that state into drives.
 //!
 //! `vertex()` runs in both stages: per vertex for the World Position Offset (Godot's model-space
-//! `VERTEX` change, applied in world space as is: the node's rotation and scale aren't in the
-//! context), and per pixel for the varyings and the UVs and colour it writes (exact where they
+//! `VERTEX` change, turned and scaled into the world by the node's transform), and per pixel for the varyings and the UVs and colour it writes (exact where they
 //! are affine in the vertex attributes, smoother otherwise).
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -384,9 +383,8 @@ fn offset(shader: &Shader, lowered: &Lowered, notes: &mut Vec<Note>) -> bool {
                 at,
                 NoteKind::Approximated,
                 "VERTEX",
-                "vertex() moves vertices: the model-space change is applied in world space (the \
-                 node's rotation and scale don't turn or scale it) and bounded by the material's \
-                 max_world_position_offset",
+                "vertex() moves vertices: the change is bounded by the material's \
+                 max_world_position_offset and normals aren't turned with it",
             ));
             true
         }
@@ -576,18 +574,7 @@ fn helpers(
     for f in fragment {
         names.extend(functions::helpers_of(builtins::fragment_init(f)));
     }
-    let mut ordered: Vec<&'static str> = Vec::new();
-    for name in &names {
-        for need in functions::helper_needs(name) {
-            if !ordered.contains(need) {
-                ordered.push(need);
-            }
-        }
-        if !ordered.contains(name) {
-            ordered.push(name);
-        }
-    }
-    for name in ordered {
+    for name in names {
         if let Some(src) = functions::helper_source(name) {
             out.push_str(src);
         }
@@ -739,10 +726,15 @@ fn entries(
         out.push_str("}\n\n");
     }
     if drives.iter().any(|(d, _)| d == WORLD_POSITION_OFFSET) {
-        let origin = if world { "cx.i.world" } else { "cx.i.object" };
+        // A model-space change is turned and scaled into the world by the node's transform.
+        let offset = if world {
+            "gd_v.VERTEX - cx.i.world"
+        } else {
+            "mul(float4(gd_v.VERTEX - cx.i.object, 0.0), cx.i.model).xyz"
+        };
         let _ = writeln!(
             out,
-            "{}\n{{\n    GdVertex gd_v = gd_vertex_in(cx);\n    GdVarying gd_vy = {{}};\n    gd_vertex(cx, p, gd_v, gd_vy);\n    return gd_v.VERTEX - {origin};\n}}",
+            "{}\n{{\n    GdVertex gd_v = gd_vertex_in(cx);\n    GdVarying gd_vy = {{}};\n    gd_vertex(cx, p, gd_v, gd_vy);\n    return {offset};\n}}",
             concordia_material_graph::slang::VERTEX_SIGNATURE
         );
     }

@@ -9,13 +9,14 @@ use concordia_material::MaterialProgram;
 use concordia_material_graph::{INSTANCE_ROWS, ShaderIn};
 
 /// What a vertex's offset sees besides the vertex: the scene's time, the object's random number
-/// and per-instance block, and the camera's position.
+/// and per-instance block, the camera's position and what graphs read of the camera.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct OffsetInputs {
     pub(crate) time: f32,
     pub(crate) random: f32,
     pub(crate) instance: [[f32; 4]; INSTANCE_ROWS],
     pub(crate) eye: Vec3,
+    pub(crate) view: crate::scene::ViewInputs,
 }
 
 /// The streams a displaced copy needs (positions, normals, UVs, colours and indices; the rest is
@@ -72,7 +73,7 @@ fn vertex_input(
         .copied()
         .map_or(Vec3::ZERO, Vec3::from_array);
     let uv0 = mesh.uv0.get(i).copied().unwrap_or_default();
-    ShaderIn {
+    let input = ShaderIn {
         uv0,
         uv1: mesh.uv1.get(i).copied().unwrap_or(uv0),
         world: world_p.to_array(),
@@ -85,7 +86,9 @@ fn vertex_input(
         random: at.random,
         instance: at.instance,
         color: vertex_color(mesh, i),
-    }
+        ..ShaderIn::default()
+    };
+    at.view.fill(input, world, normals)
 }
 
 /// Vertex `i`'s colour (white unless every vertex has one, as the renderer reads it).

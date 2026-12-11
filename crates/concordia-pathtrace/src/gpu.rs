@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 
 use concordia_assets::AlphaMode;
 use concordia_bvh::hardware::HardwareAccel;
-use concordia_core::math::{Mat3, Vec4};
+use concordia_core::math::{Mat3, Mat4, Vec4};
 use concordia_material::rows::{NO_TEXTURE, Row, drive_uses, material_rows, shader_section};
 use concordia_render_types::Projection;
 use concordia_rhi::{
@@ -25,7 +25,7 @@ use crate::scene::{InstanceShading, Light, Scene};
 /// Samples per dispatch.
 const BATCH: u32 = 16;
 /// Header rows.
-const HEADER_ROWS: usize = 17;
+const HEADER_ROWS: usize = 34;
 /// Table rows per material (`pathtrace.slang`'s `MTAB_ROWS`).
 const MTAB_ROWS: usize = 7;
 /// A material without a shader graph.
@@ -541,6 +541,8 @@ impl Packed {
     /// The header: buffer indices, counts, the camera and the settings (`pathtrace.slang` `context`).
     fn header(&self, ids: &[u32], scene: &Scene, s: &Settings, tlas: u32) -> [Row; HEADER_ROWS] {
         let cam = &scene.camera;
+        let v = &scene.view;
+        let cols = |m: &Mat4, c: usize| f4(m.col(c).to_array());
         let rows = |r: usize| {
             let m = cam.world;
             f4([m.x_axis[r], m.y_axis[r], m.z_axis[r], m.w_axis[r]])
@@ -598,6 +600,25 @@ impl Packed {
             fog[0],
             fog[1],
             [ids[19], u32::from(!self.colors.is_empty()), 0, 0],
+            // What shader graphs read of the camera (`ViewInputs`): columns of the view, its
+            // inverse, the projection and its inverse, then the viewport.
+            cols(&v.view, 0),
+            cols(&v.view, 1),
+            cols(&v.view, 2),
+            cols(&v.view, 3),
+            cols(&v.inv_view, 0),
+            cols(&v.inv_view, 1),
+            cols(&v.inv_view, 2),
+            cols(&v.inv_view, 3),
+            cols(&v.projection, 0),
+            cols(&v.projection, 1),
+            cols(&v.projection, 2),
+            cols(&v.projection, 3),
+            cols(&v.inv_projection, 0),
+            cols(&v.inv_projection, 1),
+            cols(&v.inv_projection, 2),
+            cols(&v.inv_projection, 3),
+            f4([v.viewport[0], v.viewport[1], 0.0, 0.0]),
         ]
     }
 }
