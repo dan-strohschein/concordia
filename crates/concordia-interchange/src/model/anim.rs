@@ -140,6 +140,14 @@ pub enum IxAnimProperty {
     },
     /// Whether a particle system emits (bool).
     Emitting,
+    /// One of the node's per-instance material parameters (`MaterialParams`; `width` numbers,
+    /// linear; since 1.20).
+    MaterialParameter {
+        /// The parameter's name (the material's `instance.*` node).
+        name: String,
+        /// Its width: 1 (float) to 4 (colour).
+        width: u8,
+    },
 }
 
 /// A light's type, for a track on one of its properties.

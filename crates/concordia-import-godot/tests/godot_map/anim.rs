@@ -76,7 +76,7 @@ fn graph(doc: &IxDocument) -> &AnimGraph {
 }
 
 /// The text of the one planned file ending in `suffix`.
-fn file<'p>(plan: &'p ImportPlan, suffix: &str) -> &'p str {
+pub(crate) fn file<'p>(plan: &'p ImportPlan, suffix: &str) -> &'p str {
     let found: Vec<&str> = plan
         .files
         .iter()

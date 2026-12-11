@@ -1260,6 +1260,36 @@
         {
           "const": "Emitting",
           "description": "Whether a particle system emits (bool)."
+        },
+        {
+          "additionalProperties": false,
+          "description": "One of the node's per-instance material parameters (`MaterialParams`; `width` numbers,\nlinear; since 1.20).",
+          "properties": {
+            "MaterialParameter": {
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "description": "The parameter's name (the material's `instance.*` node).",
+                  "type": "string"
+                },
+                "width": {
+                  "description": "Its width: 1 (float) to 4 (colour).",
+                  "maximum": 255,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "name",
+                "width"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "MaterialParameter"
+          ],
+          "type": "object"
         }
       ],
       "title": "IxAnimProperty",
@@ -3873,6 +3903,13 @@
         "id": {
           "$ref": "#/$defs/IxId",
           "description": "Source-stable id."
+        },
+        "instance_parameters": {
+          "description": "Per-instance parameters the material declares for its PBR inputs, e.g. a colour an\nanimation keys per node (since 1.20; a fallback's are in `fallback`).",
+          "items": {
+            "$ref": "#/$defs/IxInstanceParameter"
+          },
+          "type": "array"
         },
         "model": {
           "anyOf": [
@@ -10287,6 +10324,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.19",
+  "x-concordia-schema-version": "1.20",
   "x-concordia-type": "IxDocument"
 }

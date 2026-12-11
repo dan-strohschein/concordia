@@ -44,6 +44,12 @@ impl ParamValue {
         }
     }
 
+    /// The variant a parameter `width` wide takes, by name (its key in the JSON form); `None`
+    /// outside 1–4.
+    pub fn variant_name(width: u8) -> Option<&'static str> {
+        (1..=4).contains(&width).then(|| Self::kind_for(width))
+    }
+
     /// The variant a parameter `width` wide takes, by name.
     fn kind_for(width: u8) -> &'static str {
         match width {

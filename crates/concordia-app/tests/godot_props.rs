@@ -116,6 +116,46 @@ anim_player = NodePath("../AnimationPlayer")
 parameters/speed/scale = 1.0
 "#;
 
+/// A mesh whose material colour `flash` (1 s) takes from green to linear-red yellow: the track
+/// keys a per-instance base colour on the mesh's `MaterialParams`.
+const FLASH: &str = r#"[gd_scene format=3]
+
+[sub_resource type="BoxMesh" id="box"]
+
+[sub_resource type="StandardMaterial3D" id="green"]
+albedo_color = Color(0, 1, 0, 1)
+
+[sub_resource type="Animation" id="flash"]
+resource_name = "flash"
+length = 1.0
+tracks/0/type = "value"
+tracks/0/path = NodePath("Body:surface_material_override/0:albedo_color")
+tracks/0/interp = 1
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 1),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [Color(0, 1, 0, 1), Color(1, 1, 0, 1)]
+}
+
+[sub_resource type="AnimationLibrary" id="lib"]
+_data = {
+&"flash": SubResource("flash")
+}
+
+[node name="Flash" type="Node3D"]
+
+[node name="Body" type="MeshInstance3D" parent="."]
+mesh = SubResource("box")
+surface_material_override/0 = SubResource("green")
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="."]
+libraries = {
+&"": SubResource("lib")
+}
+autoplay = "flash"
+"#;
+
 /// The same nodes, the player alone autoplaying `swing`.
 fn player_scene() -> String {
     let cut = SCENE.find("[node name=\"AnimationTree\"").unwrap();
@@ -136,6 +176,7 @@ fn source() -> tempfile::TempDir {
     std::fs::create_dir_all(root.join("scenes")).unwrap();
     std::fs::write(root.join("scenes/tree.tscn"), SCENE).unwrap();
     std::fs::write(root.join("scenes/player.tscn"), player_scene()).unwrap();
+    std::fs::write(root.join("scenes/flash.tscn"), FLASH).unwrap();
     dir
 }
 
@@ -287,4 +328,28 @@ fn node_property_clips_import_unblocked_and_play_like_godot() {
     );
     stage.plays_like_godot("tree");
     stage.plays_like_godot("player");
+}
+
+/// A material colour track plays on the mesh's own `MaterialParams` (the material stays shared).
+#[test]
+fn material_colour_tracks_play_on_material_params() {
+    let mut stage = Stage::new();
+    for e in lines_about(&stage.report, "Body") {
+        assert!(!e.contains("Dropped"), "Body: {e}");
+    }
+    stage.open("flash");
+    let body = stage.named("Body");
+    let red = |stage: &mut Stage| {
+        stage.play_get(&body, "MaterialParams")["values"]["albedo_color"]["Color"][0]
+            .as_f64()
+            .unwrap_or_else(|| panic!("{}", stage.play_get(&body, "MaterialParams")))
+    };
+    // 30 ticks at 60 Hz: 0.5 s. The keys are linear, so red is halfway.
+    stage.ok("sim.step", json!({"ticks": 30}));
+    let r = red(&mut stage);
+    assert!((r - 0.5).abs() < 0.02, "red at 0.5 s: {r}");
+    stage.ok("sim.step", json!({"ticks": 40}));
+    let r = red(&mut stage);
+    assert!((r - 1.0).abs() < 1e-4, "red after the clip: {r}");
+    stage.ok("sim.stop", json!({}));
 }

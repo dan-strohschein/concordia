@@ -38,6 +38,8 @@ pub(crate) struct SceneExtras {
     pub rigs: Vec<IxRig>,
     /// Skeletons (M21 21.5).
     pub skeletons: Vec<IxSkeleton>,
+    /// Per-instance material parameters clips key, by scene.
+    pub animated_params: Vec<super::animated_params::SceneParam>,
 }
 
 /// Maps `flat` (the scene at `path`).
@@ -167,6 +169,17 @@ fn map_node(
     extras.anim_graphs.append(&mut out.anim_graphs);
     extras.rigs.append(&mut out.rigs);
     extras.skeletons.append(&mut out.skeletons);
+    let scene = IxId::new(at("").file);
+    extras
+        .animated_params
+        .extend(
+            out.animated_params
+                .drain(..)
+                .map(|param| super::animated_params::SceneParam {
+                    scene: scene.clone(),
+                    param,
+                }),
+        );
     if let Some(bits) = out.collision {
         extras.collision.push((at(""), bits));
     }

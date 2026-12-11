@@ -10,7 +10,7 @@ use super::int;
 use super::mesh_data::data_mesh;
 use super::skin::{Drawn as SkinDrawn, skinning};
 use crate::document::SubResource;
-use crate::map::instance_uniform;
+use crate::map::instance_uniform::{self, InstanceUniform};
 use crate::map::material::material_instance_uniforms;
 use crate::map::registry::NodeMapper;
 use crate::map::value::{file_asset, file_id};
@@ -39,10 +39,7 @@ impl NodeMapper for MeshInstance {
         let Some(drawn) = mesh(node, out) else {
             return;
         };
-        let materials = match &drawn.surfaces {
-            Some(own) => data_materials(node, out, own),
-            None => materials(node, out),
-        };
+        let materials = drawn_materials(node, &drawn, out);
         let mesh = drawn.mesh;
         let cast_shadows = cast_shadows(node, out);
         let params = instance_params(node, &materials, out);
@@ -66,6 +63,31 @@ impl NodeMapper for MeshInstance {
     }
 }
 
+/// The materials `drawn` uses on `node`, by surface.
+fn drawn_materials(node: &NodeView<'_>, drawn: &Drawn, out: &mut MappedNode) -> Vec<IxId> {
+    match &drawn.surfaces {
+        Some(own) => data_materials(node, out, own),
+        None => materials(node, out),
+    }
+}
+
+/// The `instance uniform`s of the materials `node` draws with (problems aren't reported here:
+/// the node's own mapping reports them).
+pub(crate) fn node_instance_uniforms(node: &NodeView<'_>) -> Vec<InstanceUniform> {
+    let mut scratch = MappedNode::default();
+    let Some(drawn) = mesh(node, &mut scratch) else {
+        return Vec::new();
+    };
+    uniforms_of(&drawn_materials(node, &drawn, &mut scratch), node)
+}
+
+/// The `instance uniform`s the materials `ids` declare.
+fn uniforms_of(ids: &[IxId], node: &NodeView<'_>) -> Vec<InstanceUniform> {
+    ids.iter()
+        .flat_map(|m| material_instance_uniforms(m.as_str(), node.ctx))
+        .collect()
+}
+
 /// The node's `instance_shader_parameters/*` values (M21 21.10), read against its materials'
 /// `instance uniform`s; values without numbers are rejected.
 fn instance_params(
@@ -81,10 +103,7 @@ fn instance_params(
     if properties.is_empty() {
         return None;
     }
-    let uniforms: Vec<_> = materials
-        .iter()
-        .flat_map(|m| material_instance_uniforms(m.as_str(), node.ctx))
-        .collect();
+    let uniforms = uniforms_of(materials, node);
     let (params, unread) = instance_uniform::node_params(&properties, &uniforms);
     for name in unread {
         out.reject(
@@ -269,13 +288,20 @@ fn materials(node: &NodeView<'_>, out: &mut MappedNode) -> Vec<IxId> {
     ids
 }
 
-/// The material property `key` names, as an interchange id.
-fn material(node: &NodeView<'_>, out: &mut MappedNode, key: &str) -> Option<IxId> {
-    match node.resource(key) {
-        Some(Resolved::External { path, .. }) => Some(file_id(&path)),
-        Some(Resolved::Internal { file, resource }) => {
+/// The interchange id of the material property `key` of `node` names, if it resolves.
+pub(crate) fn material_ref(node: &NodeView<'_>, key: &str) -> Option<IxId> {
+    match node.resource(key)? {
+        Resolved::External { path, .. } => Some(file_id(&path)),
+        Resolved::Internal { file, resource } => {
             Some(IxId::new(format!("{}::{}", file_id(file), resource.id)))
         }
+    }
+}
+
+/// The material property `key` names, as an interchange id.
+fn material(node: &NodeView<'_>, out: &mut MappedNode, key: &str) -> Option<IxId> {
+    match material_ref(node, key) {
+        Some(id) => Some(id),
         None => {
             if !matches!(node.get(key), Some(GodotVariant::Nil) | None) {
                 out.reject(

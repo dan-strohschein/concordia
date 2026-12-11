@@ -167,13 +167,22 @@ pub(crate) fn node_value(
     v: &GodotVariant,
     uniform: Option<&InstanceUniform>,
 ) -> Option<ParamValue> {
-    let (raw, width) = components(v)?;
-    let srgb = uniform.is_some_and(|u| u.srgb);
+    let width = match uniform {
+        Some(u) => u.width,
+        None => components(v)?.1,
+    };
+    param_value(v, width, uniform.is_some_and(|u| u.srgb))
+}
+
+/// `v` as a value `width` numbers wide, its colour made linear when `srgb`; `None` for a
+/// variant without numbers.
+pub(crate) fn param_value(v: &GodotVariant, width: u8, srgb: bool) -> Option<ParamValue> {
+    let (raw, _) = components(v)?;
     let c = match srgb {
         true => linear(raw),
         false => raw.map(|x| x as f32),
     };
-    Some(value_of(uniform.map_or(width, |u| u.width), c))
+    Some(value_of(width, c))
 }
 
 /// A variant's numbers and its width.

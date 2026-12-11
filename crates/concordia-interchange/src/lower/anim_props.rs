@@ -1,10 +1,13 @@
 //! Property tracks (since 1.17, M21 21.20): each interchange property becomes the engine
 //! component field its node's lowering writes (`Transform`, `Hidden`, the light components,
-//! `VfxEffect`), with the same unit conversions; what has no field is reported `Dropped`.
+//! `VfxEffect`, and since 1.20 `MaterialParams`), with the same unit conversions; what has no
+//! field is reported `Dropped`.
 
 use concordia_assets::{
-    EulerAxis, Interp, PropertyKey, PropertyTrack, Tangent, TrackKind, TrackValue,
+    EulerAxis, Interp, MaterialParams, ParamValue, PropertyKey, PropertyTrack, Tangent, TrackKind,
+    TrackValue,
 };
+use concordia_material_graph::is_node_name;
 use concordia_reflect::Reflect;
 use concordia_render_types::{DirectionalLight, PointLight, SpotLight};
 use concordia_scene::builtin::{Hidden, Transform};
@@ -164,6 +167,36 @@ fn field(property: &IxAnimProperty, element: Option<u8>) -> Result<Field, String
             plain(component, &at("/color"))
         }
         IxAnimProperty::LightIntensity { light, unit } => light_intensity(*light, unit)?,
+        IxAnimProperty::MaterialParameter { name, width } => {
+            if element.is_some_and(|e| *width == 1 || e >= *width) {
+                return Err(format!("parameter {name:?} has no element {element:?}"));
+            }
+            let f = material_parameter(name, *width)?;
+            Field {
+                field: at(&f.field),
+                ..f
+            }
+        }
+    })
+}
+
+/// A per-instance material parameter: the variant inside `MaterialParams`' value of `name`.
+fn material_parameter(name: &str, width: u8) -> Result<Field, String> {
+    if !is_node_name(name) {
+        return Err(format!(
+            "per-instance parameter {name:?} is not a valid name (letters, digits, '_' and '-')"
+        ));
+    }
+    let variant = ParamValue::variant_name(width).ok_or_else(|| {
+        format!("per-instance parameter {name:?} is {width} numbers wide, not 1-4")
+    })?;
+    Ok(Field {
+        component: MaterialParams::type_info().name,
+        field: format!("/values/{name}/{variant}"),
+        kind: TrackKind::Numbers,
+        scale: 1.0,
+        negate_bools: false,
+        note: None,
     })
 }
 

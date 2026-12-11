@@ -7,6 +7,7 @@ mod clips;
 mod curve;
 mod expression;
 mod graph;
+mod material_track;
 mod player;
 mod property;
 mod rig;

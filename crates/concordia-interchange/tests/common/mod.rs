@@ -119,6 +119,7 @@ pub fn material(material_id: &str, model: Option<IxPbr>) -> IxMaterial {
         source_shader: "StandardMaterial3D".into(),
         from_model: None,
         slang: None,
+        instance_parameters: Vec::new(),
     }
 }
 
