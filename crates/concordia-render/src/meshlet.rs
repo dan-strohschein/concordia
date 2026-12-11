@@ -109,23 +109,25 @@ pub(crate) struct Streams {
     pub(crate) uvs: u32,
     /// The second UV set (the first again without one; M5 5.0).
     pub(crate) uv1s: u32,
+    /// Vertex colours (`gpu::NO_BUFFER`: none; M21 21.13).
+    pub(crate) colors: u32,
 }
 
 /// A mesh-table row (four `uint4`, mirrored by `meshlet.slang`'s `MESH_ROWS`): blob, positions,
-/// normals, tangents; UVs, meshlet count, triangles per meshlet, the second UVs; the local box's lo and hi
-/// (float bits, for instance culling).
+/// normals, tangents; UVs, meshlet count, triangles per meshlet, the second UVs; the local box's lo
+/// (float bits, for instance culling) and the colour stream; the box's hi.
 pub(crate) fn mesh_row(
     blob: u32,
     streams: Streams,
     info: MeshletInfo,
     (lo, hi): (Vec3, Vec3),
 ) -> [[u32; 4]; 4] {
-    let bits = |v: Vec3| [v.x.to_bits(), v.y.to_bits(), v.z.to_bits(), 0];
+    let bits = |v: Vec3, w: u32| [v.x.to_bits(), v.y.to_bits(), v.z.to_bits(), w];
     [
         [blob, streams.positions, streams.normals, streams.tangents],
         [streams.uvs, info.meshlets, info.max_triangles, streams.uv1s],
-        bits(lo),
-        bits(hi),
+        bits(lo, streams.colors),
+        bits(hi, 0),
     ]
 }
 
@@ -597,13 +599,14 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn mesh_table_rows_carry_the_blob_streams_and_local_bounds() {
+    fn mesh_table_rows_carry_the_blob_streams_colours_and_local_bounds() {
         let streams = Streams {
             positions: 11,
             normals: 12,
             tangents: 13,
             uvs: 14,
             uv1s: 15,
+            colors: 16,
         };
         let bounds = (Vec3::new(-1.0, -2.0, -3.0), Vec3::new(4.0, 5.0, 6.0));
         let f = |v: f32| v.to_bits();
@@ -612,7 +615,7 @@ pub(crate) mod tests {
             [
                 [10, 11, 12, 13],
                 [14, 3, 128, 15],
-                [f(-1.0), f(-2.0), f(-3.0), 0],
+                [f(-1.0), f(-2.0), f(-3.0), 16],
                 [f(4.0), f(5.0), f(6.0), 0]
             ]
         );

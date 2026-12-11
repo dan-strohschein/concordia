@@ -14,7 +14,8 @@ struct TestData : IShaderData
     float4 instance(uint k) { return float4(float(k) * 0.125 + 0.0625, 0.25, 0.5, 0.75); }
 };
 
-// points: five rows each: (uv0, uv1), (world, time), (normal, random), (view, 0), (camera, 0).
+// points: six rows each: (uv0, uv1), (world, time), (normal, random), (view, 0), (camera, 0),
+// vertex colour.
 struct Push { uint slots; uint points; uint results; uint count; };
 
 [shader("compute")]
@@ -22,7 +23,7 @@ struct Push { uint slots; uint points; uint results; uint count; };
 void run_graph(uint3 id : SV_DispatchThreadID, uniform Push push)
 {
     if (id.x >= push.count) return;
-    float4* rows = (float4*)g_buffers.ptr[push.points] + id.x * 5;
+    float4* rows = (float4*)g_buffers.ptr[push.points] + id.x * 6;
     ShaderCx<TestData> cx;
     cx.d.slots = (float4*)g_buffers.ptr[push.slots];
     cx.i.uv0 = rows[0].xy;
@@ -35,6 +36,7 @@ void run_graph(uint3 id : SV_DispatchThreadID, uniform Push push)
     cx.i.camera = rows[4].xyz;
     cx.i.object = rows[1].xyz;
     cx.i.object_normal = rows[2].xyz;
+    cx.i.color = rows[5];
     float4 drives[SHADER_DRIVE_SLOTS];
     shader_run(cx, drives);
     float4* out = (float4*)g_buffers.ptr[push.results] + id.x * SHADER_DRIVES;

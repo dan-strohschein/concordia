@@ -47,6 +47,8 @@ struct Ctx {
     uint mrows_index; uint lights_index; uint emitters_index; uint ecdf_index; uint tables_index;
     uint env_index; uint erows_index; uint ecols_index; uint uvs_index; uint ttab_index;
     uint texels_index;
+    // Corner vertex colours parallel to `tris` (has_colors 0: none, white everywhere; M21 21.13).
+    uint colors_index; uint has_colors;
     uint has_env; uint sky_visible; uint light_count;
     uint emitter_count; uint env_w; uint env_h; uint width; uint height; uint seed; uint max_bounces;
     uint proj_kind; float proj_param; float exposure; float emitter_area; float3 clear;
@@ -74,6 +76,7 @@ struct Ctx {
     property float* erows { get { return (float*)g_buffers.ptr[erows_index]; } }
     property float* ecols { get { return (float*)g_buffers.ptr[ecols_index]; } }
     property float4* uvs { get { return (float4*)g_buffers.ptr[uvs_index]; } }
+    property float4* colors { get { return (float4*)g_buffers.ptr[colors_index]; } }
     property uint4* ttab { get { return (uint4*)g_buffers.ptr[ttab_index]; } }
     property float4* texels { get { return (float4*)g_buffers.ptr[texels_index]; } }
     // Fog between the camera and what it sees (M9 9.8a2; has_fog 0: none).
@@ -137,6 +140,8 @@ Ctx context(uint header) {
     c.fog.g = medium.w;
     c.fog_albedo = asfloat(h[15].xyz);
     c.has_fog = h[15].w;
+    c.colors_index = h[16].x;
+    c.has_colors = h[16].y;
     return c;
 }
 
@@ -218,7 +223,7 @@ float4 read_tex(Ctx c, uint4* rows, uint tex, uint entry, Projection pr, UvPoint
 }
 
 // Where instance `inst`'s triangle `prim` is at barycentrics (u, w) (`Scene::uv_point`): both UV
-// sets (uv0 in xy, uv1 in zw), and position and normal in object and world space.
+// sets (uv0 in xy, uv1 in zw), position and normal in object and world space, and vertex colour.
 UvPoint uv_point(Ctx c, uint inst, uint prim, float u, float w) {
     uint mesh = asuint(c.shading[inst * SHADING_ROWS + 3].x);
     uint base = (c.meshes[mesh].y + prim) * 3;
@@ -227,6 +232,7 @@ UvPoint uv_point(Ctx c, uint inst, uint prim, float u, float w) {
     UvPoint p;
     p.uv0 = uv.xy;
     p.uv1 = uv.zw;
+    p.color = c.has_colors == 0 ? float4(1.0) : c.colors[base] * b0 + c.colors[base + 1] * u + c.colors[base + 2] * w;
     p.object = c.tris[base].xyz * b0 + c.tris[base + 1].xyz * u + c.tris[base + 2].xyz * w;
     p.object_normal = c.normals[base].xyz * b0 + c.normals[base + 1].xyz * u + c.normals[base + 2].xyz * w;
     float4 h = float4(p.object, 1.0);
@@ -291,6 +297,7 @@ void run_drives(Ctx c, uint mat, uint inst, inout Point p, float3 view) {
     cx.i.camera = float3(c.cam0.w, c.cam1.w, c.cam2.w);
     cx.i.time = c.time;
     cx.i.random = c.shading[inst * SHADING_ROWS + 3].z;
+    cx.i.color = p.uv.color;
     cx.d.params = asuint(c.shading[inst * SHADING_ROWS + 3].w);
     run_graph(g.x, cx, p.drives);
 }

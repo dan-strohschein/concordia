@@ -2072,6 +2072,7 @@ impl Renderer {
                         uvs: mesh.uvs,
                         uv1s: mesh.uv1s,
                         normals: mesh.normals,
+                        colors: mesh.colors,
                         shaped,
                     });
                 }
@@ -2150,6 +2151,7 @@ impl Renderer {
                 joints: mesh.joints,
                 weights: mesh.weights,
                 uv1s: mesh.uv1s,
+                colors: mesh.colors,
             };
             if capturing {
                 capture_sources[item] = Some(CaptureSource {
@@ -3648,6 +3650,7 @@ impl Renderer {
                     tangents: mesh.tangents,
                     uvs: mesh.uvs,
                     uv1s: mesh.uv1s,
+                    colors: mesh.colors,
                 };
                 crate::frame::push_rows_u32(
                     &mut table,

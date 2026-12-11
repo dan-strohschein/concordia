@@ -107,12 +107,13 @@ struct Instance { float4 model[4]; float4 normal[4]; uint4 skin; float4 prev_mod
 
 struct ShadowPush { uint frame; uint instances; uint instance; uint indices; uint positions; uint cascade; uint joints; uint weights; };
 // A cut-out or blended caster's draw (M10 10.3): `ShadowPush`, then its material (the materials
-// buffer and its first row), UV streams and normal stream (a World Position Offset's, M21 21.13).
-struct ShadowMaterialPush { uint frame; uint instances; uint instance; uint indices; uint positions; uint cascade; uint joints; uint weights; uint materials; uint material; uint uvs; uint uv1s; uint normals; };
+// buffer and its first row), UV streams and normal stream (a World Position Offset's, M21 21.13),
+// and the colour stream (NO_STREAM: none).
+struct ShadowMaterialPush { uint frame; uint instances; uint instance; uint indices; uint positions; uint cascade; uint joints; uint weights; uint materials; uint material; uint uvs; uint uv1s; uint normals; uint colors; };
 
 // `material` is the material's first row in the `materials` buffer; `uv1s` the second UV set
-// (the first again for a mesh without one).
-struct DrawPush { uint frame; uint instances; uint instance; uint materials; uint material; uint indices; uint positions; uint normals; uint tangents; uint uvs; uint joints; uint weights; uint uv1s; };
+// (the first again for a mesh without one); `colors` the vertex colours (NO_STREAM: none).
+struct DrawPush { uint frame; uint instances; uint instance; uint materials; uint material; uint indices; uint positions; uint normals; uint tangents; uint uvs; uint joints; uint weights; uint uv1s; uint colors; };
 
 struct VsOut {
     float4 position : SV_Position;
@@ -123,6 +124,8 @@ struct VsOut {
     float4 uv : UV;
     // 1 when the mesh has its own second set, 0 when zw repeats the first (the `uv1` view).
     nointerpolation uint has_uv1 : HAS_UV1;
+    // The mesh's vertex colour (white without one; M21 21.13).
+    float4 color : COLOR;
     // The object-space position (triplanar projection in object space).
     float3 object : OBJECT;
     float3 bary : BARY;
@@ -210,6 +213,14 @@ float3 read3(uint buffer, uint i) {
     return float3(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
 }
 
+// A stream the mesh lacks (`gpu::NO_BUFFER`).
+static const uint NO_STREAM = 0xffffffff;
+
+// Vertex `v`'s colour from stream `colors` (linear RGBA; white for a mesh without one, M21 21.13).
+float4 read_color(uint colors, uint v) {
+    return colors == NO_STREAM ? float4(1.0) : ((float4*)g_buffers.ptr[colors])[v];
+}
+
 #ifdef SHAPE_WPO
 // The material's World Position Offset (M21 21.13) at this vertex this frame and last frame
 // (`vs` sets them before `surface_vertex`, which adds them).
@@ -226,8 +237,8 @@ float3 wpo_offset(Frame* frame, uint materials, uint material, UvPoint at, uint2
     return shader_wpo(cx);
 }
 
-// A vertex as the offset sees it: both UV sets, positions and normals.
-UvPoint vertex_point(Instance* inst, float3 p, float3 n, float4 uv) {
+// A vertex as the offset sees it: both UV sets, positions, normals and its colour.
+UvPoint vertex_point(Instance* inst, float3 p, float3 n, float4 uv, float4 color) {
     UvPoint at;
     at.uv0 = uv.xy;
     at.uv1 = uv.zw;
@@ -235,21 +246,23 @@ UvPoint vertex_point(Instance* inst, float3 p, float3 n, float4 uv) {
     at.world_normal = xform(inst.normal, float4(n, 0.0)).xyz;
     at.object = p;
     at.object_normal = n;
+    at.color = color;
     return at;
 }
 
-// Vertex `v`'s offset this frame, read from the streams (caster passes).
-float3 streamed_wpo(Frame* frame, Instance* inst, uint materials, uint material, uint3 streams, uint v, float3 p) {
+// Vertex `v`'s offset this frame, read from the streams (caster passes): normals, both UV sets
+// and colours.
+float3 streamed_wpo(Frame* frame, Instance* inst, uint materials, uint material, uint4 streams, uint v, float3 p) {
     float3 n = read3(streams.x, v);
     float4 uv = float4(((float2*)g_buffers.ptr[streams.y])[v], ((float2*)g_buffers.ptr[streams.z])[v]);
-    return wpo_offset(frame, materials, material, vertex_point(inst, p, n, uv), instance_data(inst), frame.temporal.w);
+    return wpo_offset(frame, materials, material, vertex_point(inst, p, n, uv, read_color(streams.w, v)), instance_data(inst), frame.temporal.w);
 }
 #endif
 
 // An object-space vertex (at `prev_p` last frame) placed by `inst` (number `instance`) and seen by
 // `frame`, as triangle corner `corner`; `uv` holds both UV sets, read from streams `uvs` and
-// `uv1s` (the same buffer when the mesh has no second set).
-VsOut surface_vertex(Frame* frame, Instance* inst, uint instance, float3 p, float3 prev_p, float3 n, float4 t, float4 uv, uint2 uv_streams, uint corner, uint2 ids) {
+// `uv1s` (the same buffer when the mesh has no second set); `color` is its vertex colour.
+VsOut surface_vertex(Frame* frame, Instance* inst, uint instance, float3 p, float3 prev_p, float3 n, float4 t, float4 uv, uint2 uv_streams, float4 color, uint corner, uint2 ids) {
     float4 world = xform(inst.model, float4(p, 1.0));
 #ifdef SHAPE_WPO
     world.xyz += g_wpo;
@@ -267,6 +280,7 @@ VsOut surface_vertex(Frame* frame, Instance* inst, uint instance, float3 p, floa
     o.tangent = float4(xform(inst.model, float4(t.xyz, 0.0)).xyz, t.w);
     o.uv = uv;
     o.has_uv1 = uv_streams.x != uv_streams.y ? 1 : 0;
+    o.color = color;
     o.object = p;
     o.instance = instance;
     o.bary = float3(corner == 0 ? 1.0 : 0.0, corner == 1 ? 1.0 : 0.0, corner == 2 ? 1.0 : 0.0);
@@ -294,16 +308,17 @@ VsOut vs(uint vid : SV_VertexID, uint iid : SV_InstanceID, uniform DrawPush push
         t.xyz = s.tangent;
     }
     float4 uv = float4(((float2*)g_buffers.ptr[push.uvs])[v], ((float2*)g_buffers.ptr[push.uv1s])[v]);
+    float4 color = read_color(push.colors, v);
 #ifdef SHAPE_WPO
     // Offset after skinning and instancing, last frame's at last frame's time (motion vectors).
     uint2 inst_data = instance_data(inst);
-    g_wpo = wpo_offset(frame, push.materials, push.material, vertex_point(inst, p, n, uv), inst_data, frame.temporal.w);
-    UvPoint before = vertex_point(inst, prev_p, n, uv);
+    g_wpo = wpo_offset(frame, push.materials, push.material, vertex_point(inst, p, n, uv, color), inst_data, frame.temporal.w);
+    UvPoint before = vertex_point(inst, prev_p, n, uv, color);
     before.world = xform(inst.prev_model, float4(prev_p, 1.0)).xyz;
     g_prev_wpo = wpo_offset(frame, push.materials, push.material, before, inst_data, frame.clock.x);
 #endif
     uint2 ids = uint2(NO_ID, mix_id(push.instance + iid) ^ mix_id(vid / 3 + 0x9e3779b9));
-    return surface_vertex(frame, inst, push.instance + iid, p, prev_p, n, t, uv, uint2(push.uvs, push.uv1s), vid % 3, ids); // pulled per triangle corner
+    return surface_vertex(frame, inst, push.instance + iid, p, prev_p, n, t, uv, uint2(push.uvs, push.uv1s), color, vid % 3, ids); // pulled per triangle corner
 }
 
 // The `lod` view mode's color (linear; the output is sRGB): hue from the simulation LOD (white
@@ -342,15 +357,16 @@ float4 shadow_vs(uint vid : SV_VertexID, uint iid : SV_InstanceID, uniform Shado
 // both UV sets, and world and object positions (normals come from their derivatives: faceted).
 // With a shader graph (ADR-0386) the instance's data words too (`instance_data`).
 struct ShadowMaterialOut {
-    float4 position : SV_Position; float4 uv : UV; float3 world : WORLD; float3 object : OBJECT;
+    float4 position : SV_Position; float4 uv : UV; float3 world : WORLD; float3 object : OBJECT; float4 color : COLOR;
 #ifdef SHAPE_SHADER
     nointerpolation uint2 inst_data : INST_DATA;
 #endif
 };
 
-// A caster fragment's texture point: interpolated UVs, faceted normals.
-UvPoint caster_point(float4 uv, float3 world, float3 object) {
+// A caster fragment's texture point: interpolated UVs and vertex colour, faceted normals.
+UvPoint caster_point(float4 uv, float3 world, float3 object, float4 color) {
     UvPoint p;
+    p.color = color;
     p.uv0 = uv.xy;
     p.uv1 = uv.zw;
     p.world = world;
@@ -372,10 +388,11 @@ ShadowMaterialOut shadow_material_vs(uint vid : SV_VertexID, uint iid : SV_Insta
     ShadowMaterialOut o;
     float4 world = xform(inst.model, float4(p, 1.0));
 #ifdef SHAPE_WPO
-    world.xyz += streamed_wpo(frame, inst, push.materials, push.material, uint3(push.normals, push.uvs, push.uv1s), v, p);
+    world.xyz += streamed_wpo(frame, inst, push.materials, push.material, uint4(push.normals, push.uvs, push.uv1s, push.colors), v, p);
 #endif
     o.position = cascade_xform(frame, push.cascade, world);
     o.uv = float4(((float2*)g_buffers.ptr[push.uvs])[v], ((float2*)g_buffers.ptr[push.uv1s])[v]);
+    o.color = read_color(push.colors, v);
     o.world = world.xyz;
     o.object = p;
 #ifdef SHAPE_SHADER
@@ -405,9 +422,9 @@ bool cut_out_driven(uint frame, uint materials, uint material, UvPoint at, uint2
 [shader("fragment")]
 void shadow_cutout_fs(ShadowMaterialOut i, uniform ShadowMaterialPush push) {
 #ifdef SHAPE_SHADER
-    if (cut_out_driven(push.frame, push.materials, push.material, caster_point(i.uv, i.world, i.object), i.inst_data)) { discard; }
+    if (cut_out_driven(push.frame, push.materials, push.material, caster_point(i.uv, i.world, i.object, i.color), i.inst_data)) { discard; }
 #else
-    if (cut_out(((uint4*)g_buffers.ptr[push.materials]) + push.material, caster_point(i.uv, i.world, i.object))) { discard; }
+    if (cut_out(((uint4*)g_buffers.ptr[push.materials]) + push.material, caster_point(i.uv, i.world, i.object, i.color))) { discard; }
 #endif
 }
 
@@ -451,11 +468,11 @@ float3 optical_stops(float3 t) {
 [shader("fragment")]
 float4 shadow_optical_fs(ShadowMaterialOut i, uniform ShadowMaterialPush push) : SV_Target0 {
 #ifdef SHAPE_SHADER
-    UvPoint at = caster_point(i.uv, i.world, i.object);
+    UvPoint at = caster_point(i.uv, i.world, i.object, i.color);
     run_shader_at((Frame*)g_buffers.ptr[push.frame], push.materials, push.material, at, i.inst_data, g_drives);
     float3 t = caster_transmittance(((uint4*)g_buffers.ptr[push.materials]) + push.material, at);
 #else
-    float3 t = caster_transmittance(((uint4*)g_buffers.ptr[push.materials]) + push.material, caster_point(i.uv, i.world, i.object));
+    float3 t = caster_transmittance(((uint4*)g_buffers.ptr[push.materials]) + push.material, caster_point(i.uv, i.world, i.object, i.color));
 #endif
     return float4(optical_stops(t), 0.0);
 }
@@ -501,8 +518,8 @@ float3 vsm_tint(Frame* frame, float3 world, float3 n, uint mode) {
 // instance`; `units` the binned units), each placed in its page; `vsm_page_fs` keeps the nearest
 // depth there. The meshlet casters' vertex stage is `meshlet_vsm_page_vs`.
 // Cut-out and blended casters (M10 10.3) add their material (the materials buffer, its first row)
-// and UV streams, and the normal stream a World Position Offset reads (M21 21.13).
-struct VsmPagePush { uint frame; uint instances; uint indices; uint positions; uint joints; uint weights; uint pairs; uint bases; uint units; uint draw; uint materials; uint material; uint uvs; uint uv1s; uint normals; };
+// and UV streams, the normal stream a World Position Offset reads and the colour stream (M21 21.13).
+struct VsmPagePush { uint frame; uint instances; uint indices; uint positions; uint joints; uint weights; uint pairs; uint bases; uint units; uint draw; uint materials; uint material; uint uvs; uint uv1s; uint normals; uint colors; };
 
 // The instance a page caster's draw `iid` places, and its object-space vertex `vid`.
 Instance* page_instance(VsmPagePush push, uint iid) {
@@ -544,6 +561,7 @@ struct PageMaterialVertex {
     float4 uv : UV;
     float3 world : WORLD;
     float3 object : OBJECT;
+    float4 color : COLOR;
 #ifdef SHAPE_SHADER
     nointerpolation uint2 inst_data : INST_DATA;
 #endif
@@ -557,12 +575,13 @@ PageMaterialVertex vsm_page_material_vs(uint vid : SV_VertexID, uint iid : SV_In
     o.page = p.page;
     uint v = ((uint*)g_buffers.ptr[push.indices])[vid];
     o.uv = float4(((float2*)g_buffers.ptr[push.uvs])[v], ((float2*)g_buffers.ptr[push.uv1s])[v]);
+    o.color = read_color(push.colors, v);
     Instance* inst = page_instance(push, iid);
     Frame* frame = (Frame*)g_buffers.ptr[push.frame];
     o.object = page_object(frame, inst, push, v);
     o.world = xform(inst.model, float4(o.object, 1.0)).xyz;
 #ifdef SHAPE_WPO
-    o.world += streamed_wpo(frame, inst, push.materials, push.material, uint3(push.normals, push.uvs, push.uv1s), v, o.object);
+    o.world += streamed_wpo(frame, inst, push.materials, push.material, uint4(push.normals, push.uvs, push.uv1s, push.colors), v, o.object);
     uint4 pair = ((uint4*)g_buffers.ptr[push.pairs])[g_buffers.ptr[push.bases][push.draw] + iid];
     o.position = vsm_page_position(frame.vsm.y, frame.vsm.x - 1, pair.y, pair.z, o.world);
 #endif
@@ -576,9 +595,9 @@ PageMaterialVertex vsm_page_material_vs(uint vid : SV_VertexID, uint iid : SV_In
 [shader("fragment")]
 void vsm_page_cutout_fs(PageMaterialVertex v, uniform VsmPagePush push) {
 #ifdef SHAPE_SHADER
-    if (cut_out_driven(push.frame, push.materials, push.material, caster_point(v.uv, v.world, v.object), v.inst_data)) { discard; }
+    if (cut_out_driven(push.frame, push.materials, push.material, caster_point(v.uv, v.world, v.object, v.color), v.inst_data)) { discard; }
 #else
-    if (cut_out(((uint4*)g_buffers.ptr[push.materials]) + push.material, caster_point(v.uv, v.world, v.object))) { discard; }
+    if (cut_out(((uint4*)g_buffers.ptr[push.materials]) + push.material, caster_point(v.uv, v.world, v.object, v.color))) { discard; }
 #endif
     vsm_write_page(v.page.y, v.page.x, v.position);
 }
@@ -590,11 +609,11 @@ void vsm_page_translucent_fs(PageMaterialVertex v, uniform VsmPagePush push) {
     Frame* frame = (Frame*)g_buffers.ptr[push.frame];
     if (frame.layer.y == 0) { return; }
 #ifdef SHAPE_SHADER
-    UvPoint at = caster_point(v.uv, v.world, v.object);
+    UvPoint at = caster_point(v.uv, v.world, v.object, v.color);
     run_shader_at(frame, push.materials, push.material, at, v.inst_data, g_drives);
     float3 t = caster_transmittance(((uint4*)g_buffers.ptr[push.materials]) + push.material, at);
 #else
-    float3 t = caster_transmittance(((uint4*)g_buffers.ptr[push.materials]) + push.material, caster_point(v.uv, v.world, v.object));
+    float3 t = caster_transmittance(((uint4*)g_buffers.ptr[push.materials]) + push.material, caster_point(v.uv, v.world, v.object, v.color));
 #endif
     vsm_layer_write(frame.layer.y - 1, v.page.x, v.position, t);
 }
@@ -1252,6 +1271,7 @@ void begin_surface(VsOut i, uint instances) {
     g_at.world_normal = n;
     g_at.object = i.object;
     g_at.object_normal = float3(dot(inst.model[0].xyz, n), dot(inst.model[1].xyz, n), dot(inst.model[2].xyz, n));
+    g_at.color = i.color;
 }
 
 // An unpacked tangent-space normal-map texel with strength `scale` applied.
@@ -1389,6 +1409,7 @@ ShaderCx<MaterialData> shader_cx(Frame* frame, uint materials, uint material, Uv
     cx.i.view = normalize(frame.eye.xyz - at.world);
     cx.i.time = frame.temporal.w;
     cx.i.random = asfloat(inst_data.y);
+    cx.i.color = at.color;
     return cx;
 }
 

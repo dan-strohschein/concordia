@@ -403,6 +403,8 @@ pub(crate) struct GpuMesh {
     pub(crate) uvs: u32,
     /// The second UV set (M5 5.0), or `uvs` again for a mesh without one.
     pub(crate) uv1s: u32,
+    /// Vertex colours (`float4` per vertex), or [`NO_BUFFER`] for a mesh without them (M21 21.13).
+    pub(crate) colors: u32,
     /// Joint indices (`uint4` per vertex), or [`NO_BUFFER`].
     pub(crate) joints: u32,
     /// Joint weights (`float4` per vertex), or [`NO_BUFFER`].
@@ -419,7 +421,7 @@ pub(crate) struct GpuMesh {
     pub(crate) caster_aabb: (Vec3, Vec3),
     /// The `MeshletBlob` v1 buffer's bindless index and counts, when the mesh has valid meshlets.
     pub(crate) meshlets: Option<(u32, crate::meshlet::MeshletInfo)>,
-    buffers: [Option<Buffer>; 9],
+    buffers: [Option<Buffer>; 10],
 }
 
 impl GpuMesh {
@@ -454,6 +456,10 @@ impl GpuMesh {
             true => Some(up.buffer(device, &bytes(mesh.uv1.as_flattened()), label)?),
             false => None,
         };
+        let colors = match has_colors(mesh) {
+            true => Some(up.buffer(device, &bytes(mesh.colors.as_flattened()), label)?),
+            false => None,
+        };
         let skin = match skinnable(mesh) {
             true => Some((
                 up.buffer(device, &joint_words(mesh), label)?,
@@ -484,6 +490,7 @@ impl GpuMesh {
             tangents: index(tangents)?,
             uvs: index(uvs)?,
             uv1s: index(uv1s.unwrap_or(uvs))?,
+            colors: colors.map_or(Ok(NO_BUFFER), index)?,
             joints: skin.map_or(Ok(NO_BUFFER), |(j, _)| index(j))?,
             weights: skin.map_or(Ok(NO_BUFFER), |(_, w)| index(w))?,
             joint_count,
@@ -505,12 +512,13 @@ impl GpuMesh {
                 skin.map(|(j, _)| j),
                 skin.map(|(_, w)| w),
                 blob.map(|(b, _)| b),
+                colors,
             ],
         })
     }
 
     /// Copies a transient mesh's range update into its buffers (only the changed bytes) and
-    /// takes `aabb`, its new bounds. Streams the mesh has no buffer for (colors) are skipped.
+    /// takes `aabb`, its new bounds. Streams the mesh has no buffer for are skipped.
     pub(crate) fn write_range(
         &mut self,
         device: &dyn Device,
@@ -525,12 +533,13 @@ impl GpuMesh {
                 .collect::<Vec<u8>>()
         };
         let at = u64::from(range.first_vertex);
-        let streams: [(usize, u64, Vec<u8>); 5] = [
+        let streams: [(usize, u64, Vec<u8>); 6] = [
             (1, 12, floats(range.positions.as_flattened())),
             (2, 12, floats(range.normals.as_flattened())),
             (3, 16, floats(range.tangents.as_flattened())),
             (4, 8, floats(range.uv0.as_flattened())),
             (5, 8, floats(range.uv1.as_flattened())),
+            (9, 16, floats(range.colors.as_flattened())),
         ];
         for (slot, stride, bytes) in streams {
             if let Some(buffer) = self.buffers[slot].filter(|_| !bytes.is_empty()) {
@@ -575,6 +584,11 @@ fn meshlet_info(mesh: &MeshData, label: &str) -> Option<crate::meshlet::MeshletI
 /// A mesh with a second UV set for every vertex.
 fn has_uv1(mesh: &MeshData) -> bool {
     !mesh.uv1.is_empty() && mesh.uv1.len() == mesh.positions.len()
+}
+
+/// A mesh with a vertex colour for every vertex.
+fn has_colors(mesh: &MeshData) -> bool {
+    !mesh.colors.is_empty() && mesh.colors.len() == mesh.positions.len()
 }
 
 /// A mesh with one joint and one weight row per vertex.

@@ -213,13 +213,7 @@ fn vertex(name: &str) -> Option<Builtin> {
             ),
             ..field("vec3", Access::Vertex)
         },
-        "COLOR" => Builtin {
-            on_use: report(
-                NoteKind::Approximated,
-                "vertex colours aren't in the shader context yet; white stands in",
-            ),
-            ..field("vec4", Access::Vertex)
-        },
+        "COLOR" => field("vec4", Access::Vertex),
         "POINT_SIZE" => Builtin {
             on_write: report(NoteKind::Dropped, "points aren't drawn as sprites"),
             ..field("float", Access::Vertex)
@@ -290,13 +284,7 @@ fn fragment(name: &str) -> Option<Builtin> {
         "VIEW" => value("vec3", "gd_cx.i.view"),
         "UV" => value("vec2", "gd_v.UV"),
         "UV2" => value("vec2", "gd_v.UV2"),
-        "COLOR" => Builtin {
-            on_use: report(
-                NoteKind::Approximated,
-                "vertex colours aren't in the shader context yet; white stands in",
-            ),
-            ..value("vec4", "gd_v.COLOR")
-        },
+        "COLOR" => value("vec4", "gd_v.COLOR"),
         "FRONT_FACING" => Builtin {
             on_use: report(
                 NoteKind::Approximated,
@@ -387,7 +375,7 @@ pub fn vertex_init(name: &str, world: bool) -> &'static str {
         "BINORMAL" => "cross(gd_cx.i.object_normal, gd_tangent(gd_cx.i.object_normal))",
         "UV" => "gd_cx.i.uv0",
         "UV2" => "gd_cx.i.uv1",
-        "COLOR" => "float4(1.0)",
+        "COLOR" => "gd_cx.i.color",
         "POINT_SIZE" | "ROUGHNESS" => "1.0",
         "POSITION" => "float4(0.0)",
         "MODELVIEW_MATRIX" => "mul(gd_model(gd_cx), gd_view(gd_cx))",

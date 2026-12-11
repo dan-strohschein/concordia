@@ -538,6 +538,7 @@ mod tests {
             tangents: 0,
             uvs: 0,
             uv1s: 0,
+            colors: crate::gpu::NO_BUFFER,
         };
         let bounds = (Vec3::splat(-1.0), Vec3::splat(17.0));
         let mut meshes = Vec::new();

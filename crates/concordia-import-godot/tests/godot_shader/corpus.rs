@@ -8,7 +8,7 @@ use crate::support::{fixtures, run};
 
 /// What each fixture becomes: `Some(matches)` (Slang; whether its stand-in matches) or `None`
 /// (refused).
-const EXPECTED: [(&str, Option<bool>); 13] = [
+const EXPECTED: [(&str, Option<bool>); 14] = [
     ("brick", Some(false)),
     ("canvas", None),
     ("dissolve", Some(false)),
@@ -21,6 +21,7 @@ const EXPECTED: [(&str, Option<bool>); 13] = [
     ("palette_world", Some(false)),
     ("pulse", Some(true)),
     ("toon", Some(true)),
+    ("vertex_tint", Some(true)),
     ("wind_sway", Some(false)),
 ];
 
@@ -65,6 +66,7 @@ fn unsupported_features_are_named_with_their_planned_steps() {
         "pulse",
         "glass",
         "brick",
+        "vertex_tint",
     ] {
         let code = &fixtures().into_iter().find(|(n, _)| n == clean).unwrap().1;
         let t = run(code);
