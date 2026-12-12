@@ -1,0 +1,32 @@
+// Base attributes for the codegen tests (M21 21.22): a drawn colour and size kept as bases that
+// curves scale over life, velocity added per axis and away from a point, a random flipbook cell
+// and a delayed start.
+Effect(
+  version: 1,
+  params: {},
+  emitters: {
+    "based": Emitter(
+      capacity: 128,
+      bounds: (min: (-3.0, -3.0, -3.0), max: (3.0, 3.0, 3.0)),
+      spawn: [Burst(at: 0.0, count: 32)],
+      delay: Some(0.25),
+      attributes: { "base_color": Float4, "base_size": Float2, "frame": U32 },
+      spawn_stack: [
+        (module: "builtin:vfx-module/spawn_sphere", args: { "radius": Lit(F32(0.5)) }),
+        (module: "builtin:vfx-module/init_lifetime", args: { "shortest": Lit(F32(1.0)), "longest": Lit(F32(2.0)) }),
+        (module: "builtin:vfx-module/init_velocity_box", args: { "low": Lit(Float3((-1.0, 0.0, -1.0))), "high": Lit(Float3((1.0, 2.0, 1.0))) }),
+        (module: "builtin:vfx-module/init_velocity_from_point", args: { "origin": Lit(Float3((0.0, -0.5, 0.0))), "slowest": Lit(F32(1.0)), "fastest": Lit(F32(3.0)) }),
+        (module: "builtin:vfx-module/init_color", args: { "low": Lit(Float4((1.0, 0.5, 0.0, 1.0))), "high": Lit(Float4((1.0, 1.0, 0.2, 1.0))) }),
+        (module: "builtin:vfx-module/init_size", args: { "smallest": Lit(Float2((0.1, 0.2))), "largest": Lit(Float2((0.3, 0.4))), "per_axis": Lit(U32(1)) }),
+        (module: "builtin:vfx-module/init_frame", args: { "frames": Lit(U32(4)) }),
+      ],
+      update_stack: [
+        (module: "builtin:vfx-module/drag", args: { "coefficient": Lit(F32(1.0)) }),
+        (module: "builtin:vfx-module/scale_color", args: { "factor": Curve("0.0: (1.0, 1.0, 1.0, 1.0), 1.0: (2.0, 1.0, 0.5, 0.0)") }),
+        (module: "builtin:vfx-module/scale_size", args: { "factor": Curve("0.0: (1.0, 1.0), 0.5: (2.0, 1.5), 1.0: (0.0, 0.0)") }),
+        (module: "builtin:vfx-module/kill_by_age", args: {}),
+      ],
+      renderers: [Sprite(material: "asset:0193c1d4-0000-7000-8000-000000000004", blend: Additive, lighting: Unlit, facing: Camera, sort: None, flipbook: Some((columns: 2, rows: 2)))],
+    ),
+  },
+)

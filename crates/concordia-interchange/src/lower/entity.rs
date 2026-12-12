@@ -24,8 +24,8 @@ use super::skins::{Drivers, SkinOf, skin_components};
 use super::world::ui::{ThemeRef, UiScope};
 use super::world::{audio, environment, nav, ui, vfx};
 use crate::model::{
-    IxBody, IxBodyKind, IxCollider, IxCombine, IxComponent, IxMeshRef, IxPhysicsMaterial, IxShape,
-    IxShapeAxis, IxTrs,
+    IxBody, IxBodyKind, IxCollider, IxCombine, IxComponent, IxMaterial, IxMeshRef,
+    IxPhysicsMaterial, IxShape, IxShapeAxis, IxTrs,
 };
 use crate::provenance::{ProvenanceRecord, UnmappedItem};
 use crate::report::{ReportCategory, ReportEntry, Severity, SourceRef};
@@ -39,6 +39,8 @@ pub(crate) struct Refs<'a, 'd> {
     /// The per-instance parameters each material declares, by interchange id (M21 21.10).
     pub material_params: &'a super::instance_params::Declared,
     pub physics_materials: BTreeMap<&'d str, &'d IxPhysicsMaterial>,
+    /// The document's materials by id, for what lowering reads of their source (M21 21.22).
+    pub source_materials: BTreeMap<&'d str, &'d IxMaterial>,
     pub themes: &'a BTreeMap<String, ThemeRef>,
     /// The root every UI tree starts from (the document's `ui` scaling).
     pub ui_root: concordia_ui::UiRoot,
@@ -476,7 +478,10 @@ fn component(
         IxComponent::NavArea(a) => nav::area(a, at, ctx),
         IxComponent::NavAgent(a) => nav::agent(a, at, ctx),
         IxComponent::Ui(u) => ui::element(u, scope.ui, refs, at, ctx),
-        IxComponent::Particles(p) => vfx::particles(p, &n.node.name, refs.materials, at, ctx),
+        IxComponent::Particles(p) => vfx::particles(p, &n.node.name, refs, at, ctx),
+        IxComponent::ParticleSystem(s) => {
+            vfx::system(&s.emitters, s.playing, &n.node.name, refs, at, ctx)
+        }
         IxComponent::Environment(e) => {
             environment::environment(e, (refs.assets, refs.materials), at, ctx)
         }
@@ -622,7 +627,7 @@ fn mesh_renderer(
 
 /// An engine built-in named `builtin:<kind>/<name>` (since 1.5: format importers map engine
 /// content to built-ins).
-fn builtin(asset: &str) -> Option<AssetRef> {
+pub(crate) fn builtin(asset: &str) -> Option<AssetRef> {
     let (kind, name) = asset.strip_prefix("builtin:")?.split_once('/')?;
     (!kind.is_empty() && !name.is_empty()).then(|| AssetRef::Builtin {
         kind: kind.to_owned(),

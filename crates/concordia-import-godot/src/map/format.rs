@@ -422,7 +422,16 @@ fn materials(scenes: &[IxScene], ctx: &MapContext<'_>) -> Materials {
             }
             _ => &[],
         });
-    for id in used {
+    let emitters = scenes
+        .iter()
+        .flat_map(|s| &s.nodes)
+        .flat_map(|n| &n.components)
+        .flat_map(|c| match c {
+            IxComponent::ParticleSystem(s) => s.emitters.as_slice(),
+            _ => &[],
+        })
+        .flat_map(|p| p.material.as_slice());
+    for id in used.chain(emitters) {
         out.add(id.as_str(), ctx);
     }
     for path in ctx.resources.keys() {

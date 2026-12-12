@@ -1,0 +1,36 @@
+---
+source: crates/concordia-sparx/tests/module.rs
+expression: text
+---
+ModuleDescriptor(
+    doc: "Gives each new particle a colour drawn between two colours, kept as its base colour for scale_color; the emitter declares base_color: Float4.",
+    interfaces: [],
+    params: {
+        "high": (
+            default: Float4((1.0, 1.0, 1.0, 1.0)),
+            doc: "The other end of the range, linear RGBA.",
+            range: Some((
+                max: 1000.0,
+                min: 0.0,
+            )),
+            ty: Float4,
+        ),
+        "low": (
+            default: Float4((1.0, 1.0, 1.0, 1.0)),
+            doc: "One end of the range, linear RGBA.",
+            range: Some((
+                max: 1000.0,
+                min: 0.0,
+            )),
+            ty: Float4,
+        ),
+    },
+    reads: {},
+    stages: [
+        Spawn,
+    ],
+    writes: {
+        "base_color": Float4,
+        "color": Float4,
+    },
+)

@@ -6,9 +6,7 @@ use std::collections::BTreeMap;
 
 use concordia_interchange::testing::assert_no_silent_drop;
 use concordia_interchange::*;
-use concordia_sparx::engine::VfxEffect;
 use concordia_sparx::format::{ModuleUse, ParamValue, RendererDesc, SimSpace, SpawnRule, Value};
-use concordia_sparx::{Effect, NoAssetModules, read_effect_with};
 
 use crate::engine::*;
 use crate::support::*;
@@ -47,7 +45,7 @@ size = Vector2(0.15, 0.15)
 
 [sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_odd"]
 emission_shape = 4
-radial_velocity_min = 2.0
+orbit_velocity_min = 2.0
 angular_velocity_min = 90.0
 angular_velocity_max = 90.0
 hue_variation_min = -0.1
@@ -114,15 +112,6 @@ fn lit(m: &ModuleUse, arg: &str) -> Value {
         Some(ParamValue::Lit(v)) => *v,
         other => panic!("{}.{arg}: {other:?}", m.module),
     }
-}
-
-/// The effect the entity named `name` plays, read and validated against the built-ins.
-fn effect_of(plan: &ImportPlan, s: &concordia_scene::SceneDoc, name: &str) -> (VfxEffect, Effect) {
-    let vfx: VfxEffect = get(entity(s, name), "VfxEffect");
-    let text = text(plan, &path_of(plan, &vfx.effect));
-    let effect = read_effect_with(text, &NoAssetModules)
-        .unwrap_or_else(|d| panic!("{name}'s effect is invalid: {d:#?}\n{text}"));
-    (vfx, effect)
 }
 
 #[test]
@@ -258,7 +247,7 @@ fn unmapped_particle_params_reported() {
     let doc = p.read();
     let entries = &doc.report.entries;
     for param in [
-        "process_material/radial_velocity_min",
+        "process_material/orbit_velocity_min",
         "process_material/angular_velocity_min",
         "process_material/hue_variation_min",
         "process_material/collision_mode",
@@ -281,7 +270,7 @@ fn unmapped_particle_params_reported() {
     else {
         unreachable!()
     };
-    assert_eq!(raw["radial_velocity_min"], 2.0);
+    assert_eq!(raw["orbit_velocity_min"], 2.0);
     // Node properties no module expresses go to provenance like any leftover.
     let IxComponent::Unknown { raw, .. } = node(fx, "Odd")
         .components
@@ -571,4 +560,176 @@ fn ring_emission_curves_and_render_flags_map() {
     };
     assert_eq!(*facing, concordia_sparx::format::Facing::Velocity);
     assert!(!cast_shadows);
+}
+
+const SHAPED: &str = r#"[gd_scene format=3]
+
+[sub_resource type="Curve" id="Curve_ease"]
+_data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(1, 0), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="CurveTexture" id="CurveTexture_ease"]
+curve = SubResource("Curve_ease")
+
+[sub_resource type="Curve" id="Curve_limit"]
+max_value = 10.0
+_data = [Vector2(0, 8), 0.0, 0.0, 0, 0, Vector2(1, 2), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="CurveTexture" id="CurveTexture_limit"]
+curve = SubResource("Curve_limit")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_shaped"]
+initial_velocity_min = 4.0
+initial_velocity_max = 6.0
+radial_velocity_min = 1.0
+radial_velocity_max = 2.0
+radial_velocity_curve = SubResource("CurveTexture_ease")
+velocity_pivot = Vector3(0, 0.5, 0)
+velocity_limit_curve = SubResource("CurveTexture_limit")
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_steady"]
+radial_velocity_min = -1.5
+radial_velocity_max = -1.5
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_glow"]
+transparency = 1
+blend_mode = 1
+shading_mode = 0
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_leaf"]
+transparency = 2
+alpha_scissor_threshold = 0.4
+
+[sub_resource type="QuadMesh" id="QuadMesh_leaf"]
+material = SubResource("StandardMaterial3D_leaf")
+
+[node name="Fx" type="Node3D"]
+
+[node name="Shaped" type="GPUParticles3D" parent="."]
+amount = 20
+lifetime = 2.0
+one_shot = true
+explosiveness = 0.5
+material_override = SubResource("StandardMaterial3D_glow")
+process_material = SubResource("ParticleProcessMaterial_shaped")
+
+[node name="Steady" type="GPUParticles3D" parent="."]
+local_coords = true
+explosiveness = 0.5
+process_material = SubResource("ParticleProcessMaterial_steady")
+draw_pass_1 = SubResource("QuadMesh_leaf")
+"#;
+
+/// M21 21.22: radial velocity (range, curve and pivot), the velocity limit curve, a one-shot's
+/// explosiveness, and the sprite's blend and shading from its material.
+#[test]
+fn radial_velocity_speed_limits_explosiveness_and_sprite_look_map() {
+    let p = Project::new();
+    p.write("scenes/shaped.tscn", SHAPED);
+    let doc = p.read();
+    let fx = scene(&doc, "scenes/shaped.tscn");
+    let IxComponent::Particles(shaped) = component(node(fx, "Shaped"), "Particles") else {
+        unreachable!()
+    };
+    assert_eq!(shaped.radial_speed, [1.0, 2.0]);
+    assert_eq!(shaped.velocity_pivot, [0.0, 0.5, 0.0]);
+    assert_eq!(shaped.radial_curve.first(), Some(&[0.0, 1.0]));
+    assert_eq!(shaped.radial_curve.last(), Some(&[1.0, 0.0]));
+    assert_eq!(shaped.speed_limit.first(), Some(&[0.0, 8.0]));
+    assert_eq!(shaped.speed_limit.last(), Some(&[1.0, 2.0]));
+    let entries = &doc.report.entries;
+    for mapped in [
+        "process_material/radial_velocity_min",
+        "process_material/radial_velocity_max",
+        "process_material/radial_velocity_curve",
+        "process_material/velocity_pivot",
+        "process_material/velocity_limit_curve",
+    ] {
+        assert!(
+            !reported(entries, "Shaped", mapped, Severity::Dropped),
+            "{mapped} maps"
+        );
+    }
+
+    let plan = p.lower(&doc);
+    assert_no_silent_drop(&doc, &plan);
+    let lowered = &plan.report.entries;
+    let s = read_scene(&plan, "shaped");
+    let (_, effect) = effect_of(&plan, &s, "Shaped");
+    let e = &effect.emitters["main"];
+    // One cycle's particles spawn evenly over its first half, exactly; nothing to report.
+    let [
+        SpawnRule::Rate {
+            per_second: ParamValue::Lit(Value::F32(rate)),
+        },
+    ] = e.spawn.as_slice()
+    else {
+        panic!("{:?}", e.spawn)
+    };
+    assert!((rate - 20.0).abs() < 1e-4, "20 particles over 1 s: {rate}");
+    assert_eq!(e.duration, Some(1.0));
+    assert!(!reported(
+        lowered,
+        "Shaped",
+        "explosiveness",
+        Severity::Approximated
+    ));
+    // The radial speed is drawn per particle, shaped by the curve, from a pivot that moves
+    // with the emitter (World particles).
+    let radial = module(&e.update_stack, "radial_velocity");
+    assert_eq!(
+        args(radial)["speed"],
+        ParamValue::Random {
+            min: Value::F32(1.0),
+            max: Value::F32(2.0)
+        }
+    );
+    assert_eq!(lit(radial, "follow"), Value::U32(1));
+    assert_eq!(lit(radial, "pivot"), Value::Float3([0.0, 0.5, 0.0]));
+    let ease = concordia_sparx::interface::parse_curve(curve_arg(radial, "scale")).unwrap();
+    assert!((ease.eval(0.0)[0] - 1.0).abs() < 1e-6 && ease.eval(1.0)[0].abs() < 1e-6);
+    let limit = module(&e.update_stack, "limit_speed");
+    let limit = concordia_sparx::interface::parse_curve(curve_arg(limit, "limit")).unwrap();
+    assert!((limit.eval(0.0)[0] - 8.0).abs() < 1e-5);
+    assert!((limit.eval(1.0)[0] - 2.0).abs() < 1e-5);
+    // An additive, unshaded material draws additive, unlit sprites, which cast no shadow.
+    let RendererDesc::Sprite {
+        blend,
+        lighting,
+        cast_shadows,
+        ..
+    } = &e.renderers[0]
+    else {
+        panic!()
+    };
+    assert_eq!(*blend, concordia_sparx::format::Blend::Additive);
+    assert_eq!(*lighting, concordia_sparx::format::Lighting::Unlit);
+    assert!(!cast_shadows);
+    assert_reported(lowered, "Shaped", "cast_shadows", Severity::Approximated);
+
+    // A constant inward speed in a local emitter: a literal, the pivot in the node's space; a
+    // looping emitter's explosiveness is still a steady rate, reported; an alpha-scissor,
+    // shaded material clips and is lit.
+    let (_, steady) = effect_of(&plan, &s, "Steady");
+    let e = &steady.emitters["main"];
+    let radial = module(&e.update_stack, "radial_velocity");
+    assert_eq!(lit(radial, "speed"), Value::F32(-1.5));
+    assert_eq!(lit(radial, "follow"), Value::U32(0));
+    assert_eq!(lit(radial, "scale"), Value::F32(1.0));
+    assert!(
+        !e.update_stack
+            .iter()
+            .any(|m| m.module.ends_with("/limit_speed")),
+        "no limit without a curve"
+    );
+    assert_reported(lowered, "Steady", "explosiveness", Severity::Approximated);
+    let RendererDesc::Sprite {
+        blend, lighting, ..
+    } = &e.renderers[0]
+    else {
+        panic!()
+    };
+    assert_eq!(*blend, concordia_sparx::format::Blend::AlphaClip);
+    assert_eq!(*lighting, concordia_sparx::format::Lighting::Lit);
 }

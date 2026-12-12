@@ -60,7 +60,7 @@ Effect(
 )
 ```
 
-- **Emitter:** `capacity` (1 to 4,194,304; the pool never grows, so spawns beyond it are dropped and counted), `sim_space` (`World`: particles stay behind when the entity moves; `Local`: they move with it), `bounds` (a box holding every particle, in that space), `spawn`, `attributes` (extra ones by name and type: `F32`, `Float2`, `Float3`, `Float4`, `U32`, `I32`), `spawn_stack` (run once per new particle), `update_stack` (run every tick per live particle), `renderers`, `duration` (seconds it spawns for; none: until stopped) and `cull` (`Some((distance: 40.0))`: stop simulating beyond that many metres).
+- **Emitter:** `capacity` (1 to 4,194,304; the pool never grows, so spawns beyond it are dropped and counted), `sim_space` (`World`: particles stay behind when the entity moves; `Local`: they move with it), `bounds` (a box holding every particle, in that space), `spawn`, `attributes` (extra ones by name and type: `F32`, `Float2`, `Float3`, `Float4`, `U32`, `I32`), `spawn_stack` (run once per new particle), `update_stack` (run every tick per live particle), `renderers`, `duration` (seconds it spawns for; none: until stopped), `delay` (`Some(0.5)`: seconds before it starts spawning; spawn times count from then) and `cull` (`Some((distance: 40.0))`: stop simulating beyond that many metres).
 - **Spawn rules:** `Rate(per_second: ..)`, `Burst(at: 0.0, count: 24)` (seconds after the emitter starts) and `PerDistance(per_metre: ..)` (per metre the entity moves: trails).
 - **Arguments** (`args`, and rates): `Lit(F32(1.0))` (also `Float2((..))`, `Float3((..))`, `Float4((..))`, `U32(..)`, `I32(..)`), `Param(name: "rate", scale: 1.0)` (an effect param, scaled), `Random(min: .., max: ..)` (drawn once per particle, for its whole life), `Curve("0.0: 1.0, 1.0: 0.0")` (floats over the particle's normalized age; vectors as `(r, g, b, a)`; never a rate) and `Texture("asset:<id>")` (only a `U32` parameter of a module using `texture`).
 - **Built-in attributes:** `position`, `velocity` (`Float3`), `age`, `lifetime` (`F32`, seconds) and `id` (`U32`) always exist; `color` (`Float4`), `size` (`Float2`, metres), `rotation` (`F32`, radians), `mass` (`F32`), `ribbon_id` and `spawn_index` (`U32`) exist when a module writes them. Every particle needs a lifetime and a killer (`init_lifetime` plus `kill_by_age`), or the pool fills and stays full.
@@ -72,12 +72,14 @@ Effect(
 
 ## Built-in modules
 Name them `builtin:vfx-module/<name>`. Spawn stage:
-- `spawn_point` (`location`), `spawn_sphere` (`center`, `radius`), `spawn_box` (`center`, `extent`), `spawn_cone` (`apex`, `angle`, `height`; opens along +Y): where new particles start.
+- `spawn_point` (`location`), `spawn_sphere` (`center`, `radius`), `spawn_box` (`center`, `extent`), `spawn_cone` (`apex`, `angle`, `height`; opens along +Y), `spawn_ring` (`center`, `axis`, `radius`, `inner_radius`, `height`): where new particles start.
 - `init_lifetime` (`shortest`, `longest`), `init_velocity_cone` (`direction`, `angle`, `slowest`, `fastest`), `init_rotation` (`smallest`, `largest`), `inherit_velocity` (`factor`; uses `transform`), `inherit_motion` (`linear`, `angular`: a body's velocity at the spawn point, `linear + angular × position`; pass a moving body's motion through effect parameters).
+- Added velocity (after the position): `init_velocity_box` (`low`, `high`: drawn per axis), `init_velocity_from_point` (`origin`, `slowest`, `fastest`: away from a point).
+- Base looks: `init_color` (`low`, `high`; the emitter declares `base_color: Float4`), `init_size` (`smallest`, `largest`, `per_axis`; declares `base_size: Float2`), `init_frame` (`frames`: a random flipbook cell; declares `frame: U32`).
 
 Update stage:
-- Forces: `gravity` (`acceleration`), `drag` (`coefficient`), `curl_noise_force` (`frequency`, `strength`, `scroll`; swirling smoke and embers), `vortex_force` (`axis`, `center`, `strength`, `pull`), `point_attractor` (`target`, `strength`, `radius`).
-- Looks: `color_over_life` (`start`, `end`), `size_over_life` (`start`, `end`), `rotate` (`rate`; a random spin is `rate: Random(..)`), `flipbook_frame` (`frames`, `rate`; the emitter declares `frame: U32`).
+- Forces: `gravity` (`acceleration`), `drag` (`coefficient`), `curl_noise_force` (`frequency`, `strength`, `scroll`; swirling smoke and embers), `vortex_force` (`axis`, `center`, `strength`, `pull`), `point_attractor` (`target`, `strength`, `radius`), `limit_speed` (`limit`, a curve over life is fine), `radial_velocity` (`pivot`, `speed`, `scale`, `follow`: moves straight away from the pivot without building up velocity).
+- Looks: `color_over_life` (`start`, `end`), `size_over_life` (`start`, `end`), `rotate` (`rate`; a random spin is `rate: Random(..)`), `flipbook_frame` (`frames`, `rate`; the emitter declares `frame: U32`), `scale_color` (`factor`: the drawn base colour times a curve), `scale_size` (`factor`: the drawn base size times a curve).
 - Collisions: `collide_plane` (`origin`, `normal`, `restitution`, `friction`), `collide_depth` (`thickness`, `restitution`, `friction`; uses `scene_depth`), `collide_sdf` (`radius`, `restitution`, `friction`; uses `scene_sdf`).
 - Killers: `kill_by_age`, `kill_in_box` (`center`, `extent`, `invert`).
 

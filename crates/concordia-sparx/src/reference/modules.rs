@@ -244,6 +244,14 @@ pub const MODULE_MIRRORS: &[ModuleMirror] = &[
         run: inherit_velocity,
     },
     ModuleMirror {
+        name: "init_color",
+        run: init_color,
+    },
+    ModuleMirror {
+        name: "init_frame",
+        run: init_frame,
+    },
+    ModuleMirror {
         name: "init_lifetime",
         run: init_lifetime,
     },
@@ -252,8 +260,20 @@ pub const MODULE_MIRRORS: &[ModuleMirror] = &[
         run: init_rotation,
     },
     ModuleMirror {
+        name: "init_size",
+        run: init_size,
+    },
+    ModuleMirror {
+        name: "init_velocity_box",
+        run: init_velocity_box,
+    },
+    ModuleMirror {
         name: "init_velocity_cone",
         run: init_velocity_cone,
+    },
+    ModuleMirror {
+        name: "init_velocity_from_point",
+        run: init_velocity_from_point,
     },
     ModuleMirror {
         name: "kill_by_age",
@@ -264,12 +284,28 @@ pub const MODULE_MIRRORS: &[ModuleMirror] = &[
         run: kill_in_box,
     },
     ModuleMirror {
+        name: "limit_speed",
+        run: limit_speed,
+    },
+    ModuleMirror {
         name: "point_attractor",
         run: point_attractor,
     },
     ModuleMirror {
+        name: "radial_velocity",
+        run: radial_velocity,
+    },
+    ModuleMirror {
         name: "rotate",
         run: rotate,
+    },
+    ModuleMirror {
+        name: "scale_color",
+        run: scale_color,
+    },
+    ModuleMirror {
+        name: "scale_size",
+        run: scale_size,
     },
     ModuleMirror {
         name: "size_over_life",
@@ -692,6 +728,41 @@ fn point_attractor(
     accelerate(r, w, accel, ctx)
 }
 
+fn radial_velocity(
+    r: &Slots,
+    w: &mut Slots,
+    p: &Slots,
+    ctx: &MirrorCtx,
+) -> Result<(), ReferenceError> {
+    let pivot = match p.u32("follow")? != 0 {
+        true => ctx
+            .interface::<TransformMirror>(TransformInterface::NAME)?
+            .point(p.float3("pivot")?),
+        false => p.float3("pivot")?,
+    };
+    let position = r.float3("position")?;
+    let away = sub(position, pivot);
+    let d = length(away);
+    if d <= 1e-6 {
+        return Ok(());
+    }
+    let step = (p.f32("speed")? * p.f32("scale")? * ctx.dt).max(-d);
+    w.set(
+        "position",
+        Value::Float3(add(position, scale(away, step / d))),
+    )
+}
+
+fn limit_speed(r: &Slots, w: &mut Slots, p: &Slots, _: &MirrorCtx) -> Result<(), ReferenceError> {
+    let velocity = r.float3("velocity")?;
+    let speed = length(velocity);
+    let limit = p.f32("limit")?.max(0.0);
+    match speed > limit {
+        true => w.set("velocity", Value::Float3(scale(velocity, limit / speed))),
+        false => Ok(()),
+    }
+}
+
 fn color_over_life(
     r: &Slots,
     w: &mut Slots,
@@ -828,4 +899,80 @@ fn collide_sdf(r: &Slots, w: &mut Slots, p: &Slots, ctx: &MirrorCtx) -> Result<(
         w.set("velocity", Value::Float3(v))?;
     }
     Ok(())
+}
+
+fn init_color(_: &Slots, w: &mut Slots, p: &Slots, ctx: &MirrorCtx) -> Result<(), ReferenceError> {
+    let (low, high) = (p.float4("low")?, p.float4("high")?);
+    let t = ctx.random(0);
+    let color = Value::Float4(std::array::from_fn(|i| lerp(low[i], high[i], t)));
+    w.set("color", color)?;
+    w.set("base_color", color)
+}
+
+fn init_size(_: &Slots, w: &mut Slots, p: &Slots, ctx: &MirrorCtx) -> Result<(), ReferenceError> {
+    let (small, large) = (p.float2("smallest")?, p.float2("largest")?);
+    let u = ctx.random(0);
+    let v = match p.u32("per_axis")? != 0 {
+        true => ctx.random(1),
+        false => u,
+    };
+    let size = Value::Float2([lerp(small[0], large[0], u), lerp(small[1], large[1], v)]);
+    w.set("size", size)?;
+    w.set("base_size", size)
+}
+
+fn scale_color(r: &Slots, w: &mut Slots, p: &Slots, _: &MirrorCtx) -> Result<(), ReferenceError> {
+    let (base, factor) = (r.float4("base_color")?, p.float4("factor")?);
+    w.set(
+        "color",
+        Value::Float4(std::array::from_fn(|i| base[i] * factor[i])),
+    )
+}
+
+fn scale_size(r: &Slots, w: &mut Slots, p: &Slots, _: &MirrorCtx) -> Result<(), ReferenceError> {
+    let (base, factor) = (r.float2("base_size")?, p.float2("factor")?);
+    w.set(
+        "size",
+        Value::Float2([base[0] * factor[0], base[1] * factor[1]]),
+    )
+}
+
+fn init_velocity_box(
+    r: &Slots,
+    w: &mut Slots,
+    p: &Slots,
+    ctx: &MirrorCtx,
+) -> Result<(), ReferenceError> {
+    let (low, high) = (p.float3("low")?, p.float3("high")?);
+    let u = [ctx.random(0), ctx.random(1), ctx.random(2)];
+    let added = std::array::from_fn(|i| lerp(low[i], high[i], u[i]));
+    w.set("velocity", Value::Float3(add(r.float3("velocity")?, added)))
+}
+
+fn init_velocity_from_point(
+    r: &Slots,
+    w: &mut Slots,
+    p: &Slots,
+    ctx: &MirrorCtx,
+) -> Result<(), ReferenceError> {
+    let away = sub(r.float3("position")?, p.float3("origin")?);
+    let d = length(away);
+    let z = 2.0 * ctx.random(0) - 1.0;
+    let phi = TWO_PI * ctx.random(1);
+    let ring = (1.0 - z * z).max(0.0).sqrt();
+    let dir = match d > 1e-5 {
+        true => scale(away, 1.0 / d),
+        false => [ring * phi.cos(), ring * phi.sin(), z],
+    };
+    let speed = lerp(p.f32("slowest")?, p.f32("fastest")?, ctx.random(2));
+    w.set(
+        "velocity",
+        Value::Float3(add(r.float3("velocity")?, scale(dir, speed))),
+    )
+}
+
+fn init_frame(_: &Slots, w: &mut Slots, p: &Slots, ctx: &MirrorCtx) -> Result<(), ReferenceError> {
+    let frames = p.u32("frames")?.max(1);
+    let frame = ((ctx.random(0) * frames as f32).floor() as u32).min(frames - 1);
+    w.set("frame", Value::U32(frame))
 }

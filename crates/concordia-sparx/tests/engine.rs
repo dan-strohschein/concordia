@@ -336,6 +336,7 @@ fn emitter(spawn: Vec<SpawnRule>, spawn_stack: Vec<ModuleUse>, kill: bool) -> Em
         update_stack: if kill { vec![kill_by_age()] } else { vec![] },
         renderers: vec![],
         duration: None,
+        delay: None,
         cull: None,
     }
 }

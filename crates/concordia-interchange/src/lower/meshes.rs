@@ -175,6 +175,10 @@ impl Draw<'_, '_, '_> {
             let parent = SurfaceParent::of(node);
             for (c, comp) in node.components.iter_mut().enumerate() {
                 let at = source(container, parent.id.as_str(), &format!("components[{c}]"));
+                if let Some(meshes) = particle_meshes(comp) {
+                    meshes.into_iter().for_each(|m| self.first_surface(m));
+                    continue;
+                }
                 let (mesh, materials, cast_shadows) = match comp {
                     IxComponent::MeshRenderer {
                         mesh,
@@ -266,6 +270,17 @@ impl Draw<'_, '_, '_> {
             }
         }
         nodes.extend(added);
+    }
+
+    /// Points a particle mesh at its first drawn surface's file (particles draw one mesh).
+    fn first_surface(&self, mesh: &mut IxMeshRef) {
+        let first = self
+            .planned
+            .get(mesh.asset.as_str())
+            .and_then(|s| s.iter().flatten().next());
+        if let Some(key) = first {
+            *mesh = key.clone();
+        }
     }
 
     /// The skinned GLB of a data mesh's first drawn surface, if it has joint weights, written
@@ -590,5 +605,19 @@ impl SurfaceParent {
             prefab_instance: None,
             instance_of: Vec::new(),
         }
+    }
+}
+
+/// The meshes a particle component draws (M21 21.22), or `None` for other components.
+fn particle_meshes(c: &mut IxComponent) -> Option<Vec<&mut IxMeshRef>> {
+    match c {
+        IxComponent::Particles(p) => Some(p.mesh.iter_mut().collect()),
+        IxComponent::ParticleSystem(s) => Some(
+            s.emitters
+                .iter_mut()
+                .filter_map(|p| p.mesh.as_mut())
+                .collect(),
+        ),
+        _ => None,
     }
 }

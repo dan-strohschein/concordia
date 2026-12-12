@@ -1,0 +1,24 @@
+ModuleDescriptor(
+    doc: "Sets each particle's colour to its base colour (init_color) times a factor, a curve over its life, say.",
+    interfaces: [],
+    params: {
+        "factor": (
+            default: Float4((1.0, 1.0, 1.0, 1.0)),
+            doc: "The RGBA multiplier.",
+            range: Some((
+                max: 1000.0,
+                min: 0.0,
+            )),
+            ty: Float4,
+        ),
+    },
+    reads: {
+        "base_color": Float4,
+    },
+    stages: [
+        Update,
+    ],
+    writes: {
+        "color": Float4,
+    },
+)

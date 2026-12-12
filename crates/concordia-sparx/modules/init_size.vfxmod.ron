@@ -1,0 +1,41 @@
+ModuleDescriptor(
+    doc: "Gives each new particle a size drawn between two sizes, kept as its base size for scale_size; the emitter declares base_size: Float2.",
+    interfaces: [],
+    params: {
+        "largest": (
+            default: Float2((0.1, 0.1)),
+            doc: "The largest width and height, in metres.",
+            range: Some((
+                max: 1000.0,
+                min: 0.0,
+            )),
+            ty: Float2,
+        ),
+        "per_axis": (
+            default: U32(0),
+            doc: "1: width and height are drawn apart; 0: one draw keeps the proportions.",
+            range: Some((
+                max: 1.0,
+                min: 0.0,
+            )),
+            ty: U32,
+        ),
+        "smallest": (
+            default: Float2((0.1, 0.1)),
+            doc: "The smallest width and height, in metres.",
+            range: Some((
+                max: 1000.0,
+                min: 0.0,
+            )),
+            ty: Float2,
+        ),
+    },
+    reads: {},
+    stages: [
+        Spawn,
+    ],
+    writes: {
+        "base_size": Float2,
+        "size": Float2,
+    },
+)

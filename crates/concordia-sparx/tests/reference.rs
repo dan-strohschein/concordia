@@ -435,6 +435,235 @@ fn inherit_velocity_adds_the_emitters_velocity() {
     );
 }
 
+/// M21 21.22: `radial_velocity` moves the position along the line from the pivot, never the
+/// velocity; inwards it stops at the pivot, and `follow` places the pivot by the transform.
+#[test]
+fn radial_velocity_moves_particles_along_the_line_from_the_pivot() {
+    let speed = |s: f32, k: f32, follow: u32| {
+        [
+            ("pivot", Value::Float3([1.0, 0.0, 0.0])),
+            ("speed", Value::F32(s)),
+            ("scale", Value::F32(k)),
+            ("follow", Value::U32(follow)),
+        ]
+    };
+    let start = || {
+        particle(&[
+            ("position", Value::Float3([1.0, 3.0, 4.0])),
+            ("velocity", Value::Float3([7.0, 7.0, 7.0])),
+        ])
+    };
+    // 5 m from the pivot along (0, 0.6, 0.8); 2 m/s × 0.5 for 2 s is 2 m further.
+    let mut p = start();
+    run("radial_velocity", &mut p, &speed(2.0, 0.5, 0), &ctx(2.0));
+    assert_close3(f3(&p, "position"), [1.0, 4.2, 5.6], "outwards");
+    assert_eq!(f3(&p, "velocity"), [7.0, 7.0, 7.0], "velocity untouched");
+    // Inwards faster than the distance left: stops on the pivot, and stays there.
+    let mut p = start();
+    run("radial_velocity", &mut p, &speed(-10.0, 1.0, 0), &ctx(1.0));
+    assert_close3(f3(&p, "position"), [1.0, 0.0, 0.0], "inwards");
+    run("radial_velocity", &mut p, &speed(-10.0, 1.0, 0), &ctx(1.0));
+    assert_close3(f3(&p, "position"), [1.0, 0.0, 0.0], "on the pivot");
+    // Following the emitter moved by (0, 3, 4): the pivot is (1, 3, 4), so a particle at
+    // (1, 3, 6) moves along +Z.
+    let mut set = MirrorSet::default();
+    set.insert(
+        "transform",
+        Box::new(TransformMirror {
+            world: Mat4::from_translation(Vec3::new(0.0, 3.0, 4.0)),
+            previous: Mat4::IDENTITY,
+            dt: 0.5,
+            entities: Vec::new(),
+        }),
+    );
+    let mut c = ctx(1.0);
+    c.interfaces = Some(&set);
+    let mut p = particle(&[("position", Value::Float3([1.0, 3.0, 6.0]))]);
+    run("radial_velocity", &mut p, &speed(1.5, 1.0, 1), &c);
+    assert_close3(f3(&p, "position"), [1.0, 3.0, 7.5], "followed pivot");
+}
+
+/// M21 21.22: `limit_speed` scales a faster velocity down to the limit and keeps slower ones.
+#[test]
+fn limit_speed_caps_the_speed_keeping_the_direction() {
+    let mut fast = particle(&[("velocity", Value::Float3([0.0, 6.0, 8.0]))]);
+    run(
+        "limit_speed",
+        &mut fast,
+        &[("limit", Value::F32(5.0))],
+        &ctx(0.1),
+    );
+    assert_close3(f3(&fast, "velocity"), [0.0, 3.0, 4.0], "capped");
+    let mut slow = particle(&[("velocity", Value::Float3([0.0, 3.0, 0.0]))]);
+    run(
+        "limit_speed",
+        &mut slow,
+        &[("limit", Value::F32(5.0))],
+        &ctx(0.1),
+    );
+    assert_eq!(f3(&slow, "velocity"), [0.0, 3.0, 0.0], "kept");
+    let mut stopped = particle(&[("velocity", Value::Float3([1.0, 0.0, 0.0]))]);
+    run(
+        "limit_speed",
+        &mut stopped,
+        &[("limit", Value::F32(0.0))],
+        &ctx(0.1),
+    );
+    assert_eq!(f3(&stopped, "velocity"), [0.0; 3], "a zero limit stops it");
+}
+
+fn f4(p: &Particle, name: &str) -> [f32; 4] {
+    match p[name] {
+        Value::Float4(v) => v,
+        other => panic!("{name} is {other:?}"),
+    }
+}
+
+fn f2(p: &Particle, name: &str) -> [f32; 2] {
+    match p[name] {
+        Value::Float2(v) => v,
+        other => panic!("{name} is {other:?}"),
+    }
+}
+
+/// M21 21.22: `init_color` draws one blend between its two colours and keeps it as the base;
+/// `scale_color` multiplies the base, whatever the colour was.
+#[test]
+fn init_color_draws_a_base_that_scale_color_multiplies() {
+    let c = ctx(0.1);
+    let t = c.random(0);
+    let mut p = particle(&[]);
+    let a = [
+        ("low", Value::Float4([0.0, 1.0, 0.0, 1.0])),
+        ("high", Value::Float4([1.0, 1.0, 0.0, 0.5])),
+    ];
+    run("init_color", &mut p, &a, &c);
+    let want = [t, 1.0, 0.0, 1.0 - 0.5 * t];
+    assert_eq!(
+        f4(&p, "color"),
+        f4(&p, "base_color"),
+        "the colour is its base"
+    );
+    assert!(f4(&p, "color").iter().zip(want).all(|(g, w)| close(*g, w)));
+
+    let mut q = particle(&[
+        ("base_color", Value::Float4([0.5, 1.0, 2.0, 1.0])),
+        ("color", Value::Float4([9.0; 4])),
+    ]);
+    run(
+        "scale_color",
+        &mut q,
+        &[("factor", Value::Float4([2.0, 0.5, 1.0, 0.25]))],
+        &c,
+    );
+    assert_eq!(f4(&q, "color"), [1.0, 0.5, 2.0, 0.25]);
+}
+
+/// M21 21.22: `init_size` draws one size for both axes (or one per axis) between its bounds
+/// and keeps it as the base; `scale_size` multiplies the base.
+#[test]
+fn init_size_draws_a_base_that_scale_size_multiplies() {
+    let c = ctx(0.1);
+    let (u, v) = (c.random(0), c.random(1));
+    let bounds = [
+        ("smallest", Value::Float2([1.0, 2.0])),
+        ("largest", Value::Float2([3.0, 6.0])),
+    ];
+    let mut one = particle(&[]);
+    let mut a = bounds.to_vec();
+    a.push(("per_axis", Value::U32(0)));
+    run("init_size", &mut one, &a, &c);
+    let got = f2(&one, "size");
+    assert!(
+        close(got[0], 1.0 + 2.0 * u) && close(got[1], 2.0 + 4.0 * u),
+        "{got:?}"
+    );
+    assert_eq!(got, f2(&one, "base_size"));
+
+    let mut apart = particle(&[]);
+    let mut a = bounds.to_vec();
+    a.push(("per_axis", Value::U32(1)));
+    run("init_size", &mut apart, &a, &c);
+    let got = f2(&apart, "size");
+    assert!(
+        close(got[0], 1.0 + 2.0 * u) && close(got[1], 2.0 + 4.0 * v),
+        "{got:?}"
+    );
+
+    let mut q = particle(&[
+        ("base_size", Value::Float2([2.0, 4.0])),
+        ("size", Value::Float2([0.0; 2])),
+    ]);
+    run(
+        "scale_size",
+        &mut q,
+        &[("factor", Value::Float2([0.5, 3.0]))],
+        &c,
+    );
+    assert_eq!(f2(&q, "size"), [1.0, 12.0]);
+}
+
+/// M21 21.22: `init_velocity_box` adds a per-axis draw between its corners to the velocity.
+#[test]
+fn init_velocity_box_adds_a_per_axis_draw() {
+    let c = ctx(0.0);
+    let u = [c.random(0), c.random(1), c.random(2)];
+    let mut p = particle(&[("velocity", Value::Float3([1.0, 0.0, 0.0]))]);
+    let a = [
+        ("low", Value::Float3([-1.0, 2.0, 0.0])),
+        ("high", Value::Float3([1.0, 2.0, 4.0])),
+    ];
+    run("init_velocity_box", &mut p, &a, &c);
+    let want = [2.0 * u[0], 2.0, 4.0 * u[2]];
+    assert_close3(f3(&p, "velocity"), want, "init_velocity_box");
+}
+
+/// M21 21.22: `init_velocity_from_point` adds speed along the line from its origin, or in a
+/// random unit direction for a particle at the origin.
+#[test]
+fn init_velocity_from_point_pushes_away_from_its_origin() {
+    let c = ctx(0.0);
+    let speed = 2.0 + 2.0 * c.random(2);
+    let a = [
+        ("origin", Value::Float3([0.0, 1.0, 0.0])),
+        ("slowest", Value::F32(2.0)),
+        ("fastest", Value::F32(4.0)),
+    ];
+    let mut p = particle(&[
+        ("position", Value::Float3([3.0, 5.0, 0.0])),
+        ("velocity", Value::Float3([0.0, 0.0, 1.0])),
+    ]);
+    run("init_velocity_from_point", &mut p, &a, &c);
+    assert_close3(
+        f3(&p, "velocity"),
+        [0.6 * speed, 0.8 * speed, 1.0],
+        "away from the origin",
+    );
+    let mut at = particle(&[
+        ("position", Value::Float3([0.0, 1.0, 0.0])),
+        ("velocity", Value::Float3([0.0; 3])),
+    ]);
+    run("init_velocity_from_point", &mut at, &a, &c);
+    let v = f3(&at, "velocity");
+    let len = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+    assert!(close(len, speed), "a random direction at full speed: {v:?}");
+    let z = 2.0 * c.random(0) - 1.0;
+    assert!(close(v[2], z * speed), "z follows the first draw: {v:?}");
+}
+
+/// M21 21.22: `init_frame` picks a cell uniformly and stays inside the flipbook.
+#[test]
+fn init_frame_picks_a_cell_inside_the_flipbook() {
+    let c = ctx(0.0);
+    let mut p = particle(&[]);
+    run("init_frame", &mut p, &[("frames", Value::U32(12))], &c);
+    let want = ((c.random(0) * 12.0).floor() as u32).min(11);
+    assert_eq!(u1(&p, "frame"), want);
+    let mut one = particle(&[]);
+    run("init_frame", &mut one, &[("frames", Value::U32(1))], &c);
+    assert_eq!(u1(&one, "frame"), 0);
+}
+
 /// A camera 5 m above a floor at y = 0, looking straight down (orthographic, 10 × 10 m), and the
 /// depth image of that floor at `size` texels a side.
 fn floor_depth(size: u32) -> SceneDepthInputs {

@@ -1,0 +1,33 @@
+ModuleDescriptor(
+    doc: "Adds to each new particle's velocity a vector drawn per axis between two corners.",
+    interfaces: [],
+    params: {
+        "high": (
+            default: Float3((0.0, 1.0, 0.0)),
+            doc: "The highest velocity per axis, metres per second in emitter space.",
+            range: Some((
+                max: 1000.0,
+                min: -1000.0,
+            )),
+            ty: Float3,
+        ),
+        "low": (
+            default: Float3((0.0, 0.0, 0.0)),
+            doc: "The lowest velocity per axis, metres per second in emitter space.",
+            range: Some((
+                max: 1000.0,
+                min: -1000.0,
+            )),
+            ty: Float3,
+        ),
+    },
+    reads: {
+        "velocity": Float3,
+    },
+    stages: [
+        Spawn,
+    ],
+    writes: {
+        "velocity": Float3,
+    },
+)

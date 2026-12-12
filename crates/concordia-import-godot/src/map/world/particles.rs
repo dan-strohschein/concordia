@@ -26,7 +26,7 @@ const DEFAULT_AABB: [f64; 6] = [-4.0, -4.0, -4.0, 8.0, 8.0, 8.0];
 
 /// Process parameters the emitter reads, shared by both node types (CPU names its scale range
 /// `scale_amount_*` and its scale curve `scale_amount_curve`).
-const PROCESS_KEYS: [&str; 33] = [
+const PROCESS_KEYS: [&str; 38] = [
     "emission_shape",
     "emission_shape_offset",
     "emission_sphere_radius",
@@ -60,15 +60,16 @@ const PROCESS_KEYS: [&str; 33] = [
     "scale_amount_min",
     "scale_amount_max",
     "color",
+    "radial_velocity_min",
+    "radial_velocity_max",
+    "radial_velocity_curve",
+    "velocity_pivot",
+    "velocity_limit_curve",
 ];
 
 /// Why a process parameter no Sparx built-in expresses is dropped.
 fn unmapped_reason(key: &str) -> String {
-    let why = if key.starts_with("radial_velocity") {
-        "no Sparx built-in pushes particles out from the emitter's centre (point_attractor pulls)"
-    } else if key.starts_with("velocity_limit") {
-        "no Sparx built-in limits speed over a particle's life"
-    } else if key.starts_with("orbit_velocity") || key.starts_with("angular_velocity") {
+    let why = if key.starts_with("orbit_velocity") || key.starts_with("angular_velocity") {
         "no Sparx built-in orbits or spins particles by a curve"
     } else if key.starts_with("hue_variation") || key == "color_initial_ramp" {
         "Sparx colours particles by one ramp over life, without per-particle variation"
@@ -232,6 +233,11 @@ fn emitter(
             == Some(true),
         angle_deg: [p.float("angle_min", 0.0), p.float("angle_max", 0.0)],
         turbulence: turbulence(p, out),
+        radial_speed: range(p, "radial_velocity"),
+        radial_curve: curve_param(p, "radial_velocity_curve", out),
+        velocity_pivot: p.vec3("velocity_pivot", [0.0; 3]),
+        speed_limit: curve_param(p, "velocity_limit_curve", out),
+        ..IxParticles::default()
     }
 }
 
@@ -513,7 +519,8 @@ fn ramp(p: &Params<'_, '_>, out: &mut MappedNode) -> Vec<IxGradientStop> {
         })
 }
 
-fn gradient(g: &Res<'_>) -> Vec<IxGradientStop> {
+/// A `Gradient`'s stops, colours made linear.
+pub(super) fn gradient(g: &Res<'_>) -> Vec<IxGradientStop> {
     let offsets: Vec<f64> = match g.get("offsets") {
         Some(GodotVariant::PackedFloat32Array(o)) => o.iter().map(|v| f64::from(*v)).collect(),
         Some(GodotVariant::PackedFloat64Array(o)) => o.clone(),

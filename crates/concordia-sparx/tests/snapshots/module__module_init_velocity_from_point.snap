@@ -1,0 +1,44 @@
+---
+source: crates/concordia-sparx/tests/module.rs
+expression: text
+---
+ModuleDescriptor(
+    doc: "Adds to each new particle's velocity a speed straight away from a point (a random direction at the point itself); runs after the spawn position.",
+    interfaces: [],
+    params: {
+        "fastest": (
+            default: F32(1.0),
+            doc: "The highest speed in metres per second (negative moves towards the point).",
+            range: Some((
+                max: 1000.0,
+                min: -1000.0,
+            )),
+            ty: F32,
+        ),
+        "origin": (
+            default: Float3((0.0, 0.0, 0.0)),
+            doc: "The point, in emitter space.",
+            range: None,
+            ty: Float3,
+        ),
+        "slowest": (
+            default: F32(1.0),
+            doc: "The lowest speed in metres per second.",
+            range: Some((
+                max: 1000.0,
+                min: -1000.0,
+            )),
+            ty: F32,
+        ),
+    },
+    reads: {
+        "position": Float3,
+        "velocity": Float3,
+    },
+    stages: [
+        Spawn,
+    ],
+    writes: {
+        "velocity": Float3,
+    },
+)
