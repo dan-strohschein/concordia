@@ -58,7 +58,7 @@ pub struct Emitter {
     pub duration: Option<f32>,
     /// Seconds after the instance starts before the emitter's rules spawn; times in `spawn` and
     /// `duration` count from then (none: at once).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub delay: Option<f32>,
     /// When the emitter stops simulating (none: never culled).
     #[serde(default)]

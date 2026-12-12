@@ -92,9 +92,13 @@ impl ShaderShape {
         })
     }
 
-    /// `SHAPE_SHADER` and the drive table: what specializes a pass other than the forward pass.
+    /// `SHAPE_SHADER` and the drive table: what specializes a pass other than the forward pass
+    /// (no light function: those passes light nothing).
     pub(crate) fn defines(&self) -> BTreeMap<String, String> {
-        shader_defines(self).into_iter().collect()
+        shader_defines(self)
+            .into_iter()
+            .filter(|(k, _)| k != "SHAPE_LIGHT_FN")
+            .collect()
     }
 
     /// Whether a drive in the table changes between frames on a still surface (its cached
@@ -209,7 +213,13 @@ impl ProgramShape {
             self.custom_lit()
                 .then(|| ("SHAPE_LIGHT".to_owned(), "1".to_owned())),
         )
-        .chain(self.shader.iter().flat_map(shader_defines))
+        .chain(
+            self.shader
+                .iter()
+                .flat_map(shader_defines)
+                // A light function runs only inside custom-lit closures' light loops.
+                .filter(|(k, _)| k != "SHAPE_LIGHT_FN" || self.custom_lit()),
+        )
         .collect()
     }
 

@@ -8,6 +8,7 @@ Effect(
             ),
             capacity: 1000000,
             cull: None,
+            delay: None,
             duration: None,
             renderers: [
                 Sprite(

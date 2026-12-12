@@ -76,8 +76,7 @@ Tolerances(
             mean: 0.03,
             p99: 0.3,
         ),
-    },    // The path tracers' 16 samples smooth the cube's silhouette, the raster's one sample doesn't
-    // (Metal on macOS 26.2: mean 0.0124).
+    },
     paths: {
         "uv_texture_transform": (
             mean: 0.015,

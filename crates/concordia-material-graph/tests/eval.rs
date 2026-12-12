@@ -259,11 +259,16 @@ fn division_by_zero_and_negative_roots_stay_finite() {
     assert!(out.values().all(|v| v[0] == 0.0), "{out:?}");
 }
 
+/// Op families that run only in one stage or domain.
+const HOMED: [&str; 3] = ["light", "sky", "fog"];
+
 #[test]
 fn every_op_evaluates_with_its_fallbacks_to_finite_numbers() {
     let tex = Input::Value(Literal::Text("asset:t".into()));
     for op in ops() {
-        if op.result == concordia_material_graph::Res::Texture {
+        // Light, sky and fog ops run only in their stage or domain (M21 21.16 `tests/light.rs`,
+        // 21.17 `tests/domains.rs`), never in a surface's pixel stage.
+        if op.result == concordia_material_graph::Res::Texture || HOMED.contains(&op.family) {
             continue;
         }
         let needs_texture = op

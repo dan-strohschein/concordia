@@ -129,6 +129,17 @@
           ],
           "description": "When the emitter stops simulating (none: never culled)."
         },
+        "delay": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Seconds after the instance starts before the emitter's rules spawn; times in `spawn` and\n`duration` count from then (none: at once)."
+        },
         "duration": {
           "anyOf": [
             {

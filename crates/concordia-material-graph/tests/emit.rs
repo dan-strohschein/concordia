@@ -24,9 +24,9 @@ pub fn every_op(wide: bool) -> (ShaderGraph, BTreeMap<String, u8>) {
     );
     let mut targets = BTreeMap::new();
     for (i, op) in ops().iter().enumerate() {
-        // The light family runs only in the light stage (M21 21.16; `tests/light.rs`, and the
-        // renderer's custom-lighting tests on the GPU).
-        if op.result == Res::Texture || op.family == "light" {
+        // The light family runs only in the light stage and sky and fog only in their domains
+        // (M21 21.16 `tests/light.rs`, 21.17 `tests/domains.rs`, and the renderer's GPU tests).
+        if op.result == Res::Texture || ["light", "sky", "fog"].contains(&op.family) {
             continue;
         }
         let mut inputs = BTreeMap::new();

@@ -110,7 +110,33 @@ fn repo_golden() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/golden")
 }
 
-/// Every suite has a tolerances file, and every entry names a golden that exists.
+/// Whether a test source in the workspace names `entry` as a string literal.
+fn named_by_a_test(entry: &str) -> bool {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let literal = format!("\"{entry}\"");
+    let mut dirs: Vec<PathBuf> = std::fs::read_dir(root.join("crates"))
+        .unwrap()
+        .map(|c| c.unwrap().path().join("tests"))
+        .chain([root.join("tests")])
+        .filter(|d| d.is_dir())
+        .collect();
+    while let Some(dir) = dirs.pop() {
+        for item in std::fs::read_dir(&dir).unwrap() {
+            let path = item.unwrap().path();
+            if path.is_dir() {
+                dirs.push(path);
+            } else if path.extension().is_some_and(|e| e == "rs")
+                && std::fs::read_to_string(&path).is_ok_and(|t| t.contains(&literal))
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Every suite has a tolerances file, and every entry names a golden that exists (or, for a
+/// path-tracer entry, a check a test names).
 #[test]
 fn every_tolerance_entry_names_an_existing_golden() {
     let golden = Golden::new(repo_golden(), std::env::temp_dir(), false, false);
@@ -127,21 +153,26 @@ fn every_tolerance_entry_names_an_existing_golden() {
         let tolerances: concordia_testkit::golden::Tolerances =
             concordia_scene::read_document(&text).unwrap();
         tolerances.validate().expect("backend keys name backends");
-        let backend_entries = tolerances.backends.values().flat_map(|b| {
-            b.goldens
-                .keys()
-                .chain(b.paths.keys())
-                .chain(b.culling.keys())
-        });
-        let shared = tolerances
-            .goldens
-            .keys()
-            .chain(tolerances.paths.keys())
-            .chain(tolerances.culling.keys());
+        let backend_entries = tolerances
+            .backends
+            .values()
+            .flat_map(|b| b.goldens.keys().chain(b.culling.keys()));
+        let shared = tolerances.goldens.keys().chain(tolerances.culling.keys());
         for entry in shared.chain(backend_entries) {
             assert!(
                 suite.join(format!("{entry}.png")).is_file(),
                 "{name}/tolerances.ron names {entry}, which has no PNG"
+            );
+        }
+        // A path-tracer entry names a golden, or a tracer-against-raster check a test names.
+        let paths = tolerances
+            .paths
+            .keys()
+            .chain(tolerances.backends.values().flat_map(|b| b.paths.keys()));
+        for entry in paths {
+            assert!(
+                suite.join(format!("{entry}.png")).is_file() || named_by_a_test(entry),
+                "{name}/tolerances.ron names path entry {entry}: no PNG and no test names it"
             );
         }
         assert_eq!(

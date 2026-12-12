@@ -343,6 +343,8 @@ pub struct TextRun {
     pub color: Option<[f32; 4]>,
     /// Underlined.
     pub underline: bool,
+    /// Struck through.
+    pub strikethrough: bool,
 }
 
 /// The engine's `UiText`.

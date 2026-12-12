@@ -56,7 +56,8 @@ fn artifacts_hash(out: &ImportOutput) -> String {
 /// Every FBX fixture's artifact hash and import key at the pinned version, captured on main
 /// before 15.2b; models with materials re-pinned in M21 21.12 (their cull and depth state) and M21 21.13
 /// (their World Position Offset bound), and re-pinned in M21 21.20 (clips gain property tracks;
-/// material artifacts had changed in 21.14a unpinned).
+/// material artifacts had changed in 21.14a unpinned); models with materials re-pinned in
+/// M21 21.16 and 21.17 (a slab's light model; the Sky and Fog domains).
 const PINS: [(&str, &str, &str); 7] = [
     (
         "anim_stacks.fbx",
@@ -65,7 +66,7 @@ const PINS: [(&str, &str, &str); 7] = [
     ),
     (
         "external_texture.fbx",
-        "3a52d099333751f075bef729c111aff687f235e9d758e5ac0e4b6efd3de5ee1c",
+        "9a73262d95689acf7fcbffd9760a77895240e9b461f28891f4806ed10700e2d8",
         "ec9b1c8d4b1929ebc967598e77128042e80b2848fa5d714da5ced2d5ff4583f8",
     ),
     (
@@ -80,12 +81,12 @@ const PINS: [(&str, &str, &str); 7] = [
     ),
     (
         "skinned.fbx",
-        "e7818e14679f4a7b8b01defc06e0ddeec1eff0017a4aa8c5aa409b5bec52523b",
+        "711e4b2ad8f05df48a0c96e02af99d52a77a5649196976dc40b0e1f832826524",
         "54782d51f16f6d296025cc3d0b2a48add4035584cc148b14d9a9dec10c731616",
     ),
     (
         "static_quad.fbx",
-        "d61b3dc216af8e17f209c567172b45e733790d3234e3d9e1ffd9626b811f94dd",
+        "553fba1d2a1d139f9b92b81bdf8bacde21e7830bf9b2d2fb0a7102ab63ebfd05",
         "173a5b064a640a9234a61fc9986739136c1b170779813c037d3852c8dd8ceb21",
     ),
     (

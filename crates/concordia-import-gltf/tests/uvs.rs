@@ -67,7 +67,8 @@ fn artifacts_hash(out: &ImportOutput) -> String {
 /// Hand-made fixtures and Khronos samples, with their artifact hash and their import key at the
 /// pinned version, captured on main before 15.2b; models with materials re-pinned in M21 21.12
 /// (their cull and depth state) and M21 21.13 (their World Position Offset bound), and re-pinned
-/// in M21 21.20 (clips gain property tracks; material artifacts had changed in 21.14a unpinned).
+/// in M21 21.20 (clips gain property tracks; material artifacts had changed in 21.14a unpinned); models with materials re-pinned in
+/// M21 21.16 and 21.17 (a slab's light model; the Sky and Fog domains).
 const PINS: [(&str, &str, &str); 14] = [
     (
         "fixtures/light.gltf",
@@ -86,52 +87,52 @@ const PINS: [(&str, &str, &str); 14] = [
     ),
     (
         "AlphaBlendModeTest/glTF-Binary/AlphaBlendModeTest.glb",
-        "1ce92a320c20a3d8baef1a68c736e4819d770920c9cdce3911ee36a576c3899b",
+        "3ecddd5bd863f406d88ec751dcf995b0c66311e66417e727b83bac152679144c",
         "d464cc5935602ef6e0c98fdb5aaf613c318a22e6810551bf2cd3417e8d3918b6",
     ),
     (
         "BoomBox/glTF-Binary/BoomBox.glb",
-        "5422513c1625f3baf7c01ae996db915f663343dbf662d3e60dfd2cad8cc16bb4",
+        "659cd1589ec752a9012c4d7f5e2bbe89a08fb6305331af45ffe85da93c30aa7d",
         "3b71c52b7b593ca7afb8c3b4b393b9d64735d213ddea8ecc24bc06e2b1263699",
     ),
     (
         "Box/glTF-Binary/Box.glb",
-        "081908e31e5af3b6b6c60eaee32a152eae97a8bd05631fb0d4b081e054ddc300",
+        "b39cda48ab9743c347aea0c39e91a4970f98a4ca19230bfb96f480f8b46dd674",
         "8075c0f27b9afb8df801d80c525c5813cb7c039142b69d9d3c9b35d10f787d88",
     ),
     (
         "FlightHelmet/glTF/FlightHelmet.gltf",
-        "0cd6f168aa21e55770c4216063a54bd383e978410dc54c88e092530adb42ea19",
+        "3097ca42583a6ba8515586b25150dce59f0700298b148603885bc9a82c5f6e8e",
         "af5744f0086525953473eb80210d830fac6784367ceffadafd289e6a8221b0fc",
     ),
     (
         "Fox/glTF-Binary/Fox.glb",
-        "9326e461d9765259f869b2ec9f9f520ddf9eb601134e43e44d7717c9a254defa",
+        "fd94595495f3fd79353020f36c74f02e99130c1c084426c88168185f8eddaeb1",
         "07174632581ac3dd7b64be2b8b8dbb8d2b7243ea80e11e19783b2477b79cf013",
     ),
     (
         "MetalRoughSpheres/glTF-Binary/MetalRoughSpheres.glb",
-        "5d11dbd47c81b269b01b67d09b5a947ae405497502df5c80084d82416d4ff8af",
+        "1ee06803ab3b1cb284ef001bd8e2bbfc0f3cb1161d61f508d2ff685ea6643b36",
         "b709ab451b1d91b4fdb94a2ca43b8581387bab1695fde8f13cc7f0da4d3f513f",
     ),
     (
         "MetalRoughSpheresNoTextures/glTF-Binary/MetalRoughSpheresNoTextures.glb",
-        "0bcd65d6c69d8e62f2f900a3ce70879ba5fd76e00b087a20bfa81bda52d03438",
+        "0834dbdf93f01a26b7df4aea75ed07c8863d1da423830b78f55c847d51c2fd3d",
         "bbbcecf3da2ec8023ad5bb57aff44acaa8e9a9779eeeed7228532c1ea258810f",
     ),
     (
         "NormalTangentMirrorTest/glTF-Binary/NormalTangentMirrorTest.glb",
-        "6b1a8658157fa0290cdffac5805c6e012acc3f9a647882ed6b0ec4912543685d",
+        "9508fdbf7ed9ac1b7b59585c017a8d9f66c2ceef47e2217dc19823ccf612e549",
         "aa2475e92a6089ed223f0e9c1f2700db6438d02a17f8bd7bab453b2a952b80eb",
     ),
     (
         "NormalTangentTest/glTF-Binary/NormalTangentTest.glb",
-        "777cc4e3d7ec4b65261fbfa898bd35fb07fe461132a8f392f532252aab2cada1",
+        "42df115898a8494dc4c8f94a0e92f5adab87482dda9848fde4c65575e2167d1d",
         "f1222b3c22ac76f133a63a0238d1a4d09e0102f8215d308539d74db84bd6ac28",
     ),
     (
         "OrientationTest/glTF-Binary/OrientationTest.glb",
-        "adf7cdf12e8d8ccce5197e3fe0ed801cba40742b36b5ee8ad3a8eefcb8f27266",
+        "5f49bf3b0759cdbab00823b8aac3ea1c2a37a51999fee132fdde2be5602f0667",
         "a818f30d21a29faa9d903cc74bdac6a66121b8447ebe05a753753c2b74a76e0c",
     ),
     (
