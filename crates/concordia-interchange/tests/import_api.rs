@@ -486,6 +486,56 @@ fn a_registered_unit_writer_replaces_the_stub() {
     assert!(!tree.contains_key(UNIT));
 }
 
+/// A writer whose slice adds a script the document doesn't attach (M21 21.24).
+#[derive(Debug)]
+struct SlicingUnits;
+
+impl UnitWriter for SlicingUnits {
+    fn unit(&self, script: &IxScriptRef) -> Result<UnitFile, IxError> {
+        CustomUnits.unit(script)
+    }
+
+    fn slice(
+        &self,
+        _source: &std::path::Path,
+        mut scripts: Vec<IxScriptRef>,
+        _report: &mut concordia_interchange::ImportReport,
+    ) -> Result<Vec<IxScriptRef>, IxError> {
+        scripts.push(IxScriptRef {
+            unit_id: "scripts/lib.gd".into(),
+            language: IxScriptLanguage::GdScript,
+            source_path: "scripts/lib.gd".into(),
+            field_values: Default::default(),
+            singleton: None,
+        });
+        Ok(scripts)
+    }
+}
+
+/// The writer's slice decides which scripts get units: a script only reached from an attached
+/// one gets its unit and its report entry too.
+#[test]
+fn the_unit_writers_slice_adds_units_for_reached_scripts() {
+    let mut rig = Rig::with_module(ImportModule::new().with_units(Arc::new(SlicingUnits)));
+    add_script(&rig);
+    rig.run();
+    let tree = rig.tree();
+    assert_eq!(
+        tree["port/custom/scripts/door.gd.txt"],
+        b"unit scripts/door.gd\n"
+    );
+    assert_eq!(
+        tree["port/custom/scripts/lib.gd.txt"],
+        b"unit scripts/lib.gd\n"
+    );
+    let report = tree
+        .iter()
+        .find(|(k, _)| k.ends_with("import-report.ron"))
+        .map(|(_, v)| String::from_utf8_lossy(v).into_owned())
+        .unwrap();
+    assert!(report.contains("scripts/lib.gd"), "{report}");
+}
+
 /// A unit path outside the project is refused before anything is written.
 #[test]
 fn unit_ids_that_leave_the_project_are_refused() {

@@ -765,6 +765,8 @@ name = "concordia-assets"
 version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
+ "bevy_mikktspace",
+ "blake3",
  "concordia-api",
  "concordia-cluster",
  "concordia-command",
@@ -773,6 +775,7 @@ dependencies = [
  "concordia-material-graph",
  "concordia-reflect",
  "concordia-scene",
+ "concordia-script-protocol",
  "concordia-terra",
  "concordia-uv-metrics",
  "half",
@@ -876,6 +879,7 @@ dependencies = [
  "rand_core",
  "rayon",
  "serde",
+ "serde_json",
  "strsim",
  "thiserror 2.0.21",
  "tracing",
@@ -1081,15 +1085,20 @@ name = "concordia-import-godot"
 version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
+ "concordia-anim",
  "concordia-assets",
  "concordia-core",
+ "concordia-graph",
  "concordia-import-model",
  "concordia-interchange",
+ "concordia-material-graph",
  "concordia-reflect",
  "concordia-rig",
  "concordia-scene",
+ "concordia-sparx",
  "glam",
  "ignore",
+ "image",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -1099,7 +1108,6 @@ dependencies = [
 name = "concordia-import-model"
 version = "0.0.0"
 dependencies = [
- "bevy_mikktspace",
  "concordia-assets",
  "concordia-cluster",
  "concordia-core",
@@ -1169,8 +1177,10 @@ dependencies = [
  "concordia-command",
  "concordia-core",
  "concordia-gen",
+ "concordia-graph",
  "concordia-import-model",
  "concordia-input",
+ "concordia-material-graph",
  "concordia-nav",
  "concordia-physics",
  "concordia-reflect",
@@ -1178,12 +1188,14 @@ dependencies = [
  "concordia-rig",
  "concordia-scene",
  "concordia-sparx",
+ "concordia-terra",
  "concordia-ui",
  "glam",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
  "toml 1.2.1+spec-1.1.0",
+ "toml_edit 0.25.19+spec-1.1.0",
  "tracing",
 ]
 
@@ -1379,6 +1391,7 @@ version = "0.0.0"
 dependencies = [
  "concordia-assets",
  "concordia-core",
+ "concordia-material-graph",
  "concordia-reflect",
  "concordia-terra",
  "serde",
@@ -1741,6 +1754,7 @@ dependencies = [
  "concordia-core",
  "concordia-input",
  "concordia-reflect",
+ "concordia-render-types",
  "concordia-scene",
  "concordia-terra",
  "parley",

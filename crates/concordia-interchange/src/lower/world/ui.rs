@@ -6,10 +6,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use concordia_assets::AssetRef;
 use concordia_core::id::AssetId;
 use concordia_ui::{
-    Align, Anchored, AxisStretch, Background, Border, Direction, Edges, Flex, Grid, Grow,
-    ImageMode, Justify, Layout, Length, PointerFilter, Position, TextAlign, TextRun, Theme,
-    ThemeClass, Track, UiButton, UiImage, UiNinePatch, UiNode, UiProgress, UiStyle, UiText,
-    UiThemed, VAlign, Wrap, write_theme,
+    Align, Anchored, AxisStretch, Background, Border, Direction, Edges, FillMode, Flex, Grid, Grow,
+    ImageMode, Justify, Layout, Length, PointerFilter, Position, RadialFill, ScrollBar, TextAlign,
+    TextRun, Theme, ThemeClass, Track, UiButton, UiImage, UiNinePatch, UiNode, UiProgress,
+    UiScroll, UiStyle, UiTabs, UiText, UiThemed, VAlign, Wrap, write_theme,
 };
 
 use super::super::assets::Assets;
@@ -19,9 +19,9 @@ use super::super::names::unique_slugs;
 use super::super::{PlannedAsset, PlannedContent, PlannedFile};
 use crate::IxId;
 use crate::model::{
-    IxDocument, IxUiElement, IxUiGrow, IxUiImageMode, IxUiLayout, IxUiNinePatch, IxUiPlacement,
-    IxUiPointer, IxUiStyle, IxUiText, IxUiTextAlign, IxUiTextRun, IxUiTextVAlign, IxUiTheme,
-    IxUiThemeClass, IxUiWidget,
+    IxDocument, IxUiElement, IxUiFill, IxUiGrow, IxUiImageMode, IxUiLayout, IxUiNinePatch,
+    IxUiPlacement, IxUiPointer, IxUiScrollBar, IxUiStyle, IxUiText, IxUiTextAlign, IxUiTextRun,
+    IxUiTextVAlign, IxUiTextureProgress, IxUiTheme, IxUiThemeClass, IxUiWidget,
 };
 use crate::report::{ReportCategory, Severity, SourceRef};
 
@@ -271,14 +271,113 @@ fn widget(w: &IxUiWidget, assets: &Assets<'_>, at: &SourceRef, ctx: &mut Ctx<'_>
             None => Vec::new(),
         },
         IxUiWidget::Progress { value, min, max } => {
-            let (lo, hi) = (min.min(*max) as f32, max.max(*min) as f32);
-            vec![named(UiProgress {
-                value: (*value as f32).clamp(lo, hi),
-                min: lo,
-                max: hi,
-                ..UiProgress::default()
-            })]
+            vec![named(bar_range(*value, *min, *max))]
         }
+        IxUiWidget::TextureProgress(p) => vec![named(texture_progress(p, assets, at, ctx))],
+        IxUiWidget::ImageButton { image, mode } => {
+            let mut out = vec![named(UiButton::default())];
+            out.extend(widget(
+                &IxUiWidget::Image {
+                    image: image.clone(),
+                    mode: *mode,
+                },
+                assets,
+                at,
+                ctx,
+            ));
+            out
+        }
+        IxUiWidget::Scroll {
+            horizontal,
+            vertical,
+            offset,
+        } => vec![named(UiScroll {
+            offset: offset.map(|v| if v.is_finite() { v as f32 } else { 0.0 }),
+            horizontal: scroll_bar(*horizontal),
+            vertical: scroll_bar(*vertical),
+            ..UiScroll::default()
+        })],
+        IxUiWidget::Tabs { selected, titles } => vec![named(UiTabs {
+            selected: *selected,
+            titles: titles.clone(),
+        })],
+    }
+}
+
+/// A bar's value range, ordered and with the value inside it (other fields the defaults).
+fn bar_range(value: f64, min: f64, max: f64) -> UiProgress {
+    let (lo, hi) = (min.min(max) as f32, max.max(min) as f32);
+    UiProgress {
+        value: (value as f32).clamp(lo, hi),
+        min: lo,
+        max: hi,
+        ..UiProgress::default()
+    }
+}
+
+/// A picture bar: its pictures (one that isn't an asset is reported and left out), fill mode,
+/// tint and radial sweep; no solid track or bar.
+fn texture_progress(
+    p: &IxUiTextureProgress,
+    assets: &Assets<'_>,
+    at: &SourceRef,
+    ctx: &mut Ctx<'_>,
+) -> UiProgress {
+    let mut picture_ref = |image: &Option<IxId>| {
+        let id = picture(image.as_ref()?, assets, at, ctx)?;
+        Some(AssetRef::Asset { id, sub: None })
+    };
+    let (under, progress, over) = (
+        picture_ref(&p.under),
+        picture_ref(&p.progress),
+        picture_ref(&p.over),
+    );
+    let sweep = p.radial_sweep_deg as f32;
+    UiProgress {
+        fill: fill_mode(p.fill),
+        radial: RadialFill {
+            start_deg: if p.radial_start_deg.is_finite() {
+                p.radial_start_deg as f32
+            } else {
+                0.0
+            },
+            sweep_deg: if sweep.is_finite() && sweep > 0.0 {
+                sweep.min(360.0)
+            } else {
+                360.0
+            },
+            ..RadialFill::default()
+        },
+        under,
+        progress,
+        over,
+        track: None,
+        bar: None,
+        tint: rgba(p.tint),
+        ..bar_range(p.value, p.min, p.max)
+    }
+}
+
+/// Godot's and the engine's fill modes share their order.
+fn fill_mode(f: IxUiFill) -> FillMode {
+    match f {
+        IxUiFill::LeftToRight => FillMode::LeftToRight,
+        IxUiFill::RightToLeft => FillMode::RightToLeft,
+        IxUiFill::TopToBottom => FillMode::TopToBottom,
+        IxUiFill::BottomToTop => FillMode::BottomToTop,
+        IxUiFill::Clockwise => FillMode::Clockwise,
+        IxUiFill::CounterClockwise => FillMode::CounterClockwise,
+        IxUiFill::BilinearH => FillMode::BilinearH,
+        IxUiFill::BilinearV => FillMode::BilinearV,
+        IxUiFill::ClockwiseAndCounter => FillMode::ClockwiseAndCounter,
+    }
+}
+
+fn scroll_bar(b: IxUiScrollBar) -> ScrollBar {
+    match b {
+        IxUiScrollBar::Auto => ScrollBar::Auto,
+        IxUiScrollBar::Always => ScrollBar::Always,
+        IxUiScrollBar::Never => ScrollBar::Never,
     }
 }
 

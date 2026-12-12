@@ -3,6 +3,7 @@ AnimGraph(
         "arms": Clip(
             clip: "asset:01a238a6-4bbe-7725-b1e1-8a4811bd72cb#clip/walk",
             looping: false,
+            start_position: 0.0,
         ),
         "body": OneShot(
             abort: Some("stop"),
@@ -44,6 +45,7 @@ AnimGraph(
         "idle": Clip(
             clip: "asset:01a238a6-4bbe-7725-b1e1-8a4811bd72cb#clip/idle",
             looping: false,
+            start_position: 0.0,
         ),
         "moves": StateMachine(
             max_transitions_per_tick: 2,
@@ -125,10 +127,12 @@ AnimGraph(
         "stride": Clip(
             clip: "asset:01a238a6-4bbe-7725-b1e1-8a4811bd72cb#clip/walk",
             looping: true,
+            start_position: 0.0,
         ),
         "walk": Clip(
             clip: "asset:01a238a6-4bbe-7725-b1e1-8a4811bd72cb#clip/walk",
             looping: true,
+            start_position: 0.0,
         ),
     },
     parameters: {

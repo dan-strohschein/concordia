@@ -129,6 +129,7 @@ fn transition_graph(inputs: &[In], node: Node) -> AnimGraph {
             let clip = AnimNode::Clip {
                 clip: clip_ref(i.clip),
                 looping: i.looping,
+                start_position: 0.0,
             };
             (name.to_owned(), clip)
         })

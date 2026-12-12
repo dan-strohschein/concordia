@@ -18,7 +18,8 @@ use concordia_api::{ApiError, ApiErrorKind, CallCtx, Engine};
 use concordia_assets::{AssetDb, Sidecar, companion_path};
 use concordia_command::{Documents, EditOp, ProjectDocuments, bytes_hash};
 
-use crate::lower::{ImportPlan, PlannedAsset, PlannedContent, PlannedFile};
+use crate::lower::manifest::set_keys;
+use crate::lower::{ImportPlan, PlannedAsset, PlannedContent, PlannedFile, TomlKey};
 use crate::report::{ReportCategory, ReportEntry, Severity, SourceRef};
 
 /// Where staging copies go, under the project root.
@@ -98,7 +99,11 @@ fn file_ops(
     plan: &ImportPlan,
     file: &PlannedFile,
 ) -> Result<Vec<EditOp>, Failure> {
-    let bytes = content(file).map_err(Failure::File)?;
+    let bytes = match &file.content {
+        PlannedContent::TomlKeys(keys) => toml_content(docs, file, keys),
+        _ => content(file),
+    }
+    .map_err(Failure::File)?;
     let mut ops = Vec::new();
     if let Some(asset) = &file.asset {
         let sidecar =
@@ -168,6 +173,10 @@ fn content(file: &PlannedFile) -> Result<Vec<u8>, ApiError> {
             Ok(text.clone().into_bytes())
         }
         PlannedContent::Bytes(bytes) => Ok(bytes.clone()),
+        PlannedContent::TomlKeys(_) => Err(invalid(format!(
+            "{} sets keys in the project's file; only applying writes it",
+            file.path
+        ))),
         PlannedContent::Copy(from) => std::fs::read(from).map_err(|e| {
             invalid(format!(
                 "can't read source file {} for {}: {e}",
@@ -176,6 +185,18 @@ fn content(file: &PlannedFile) -> Result<Vec<u8>, ApiError> {
             ))
         }),
     }
+}
+
+/// The project's TOML file `file` names (empty when missing) with `keys` set.
+fn toml_content(
+    docs: &ProjectDocuments,
+    file: &PlannedFile,
+    keys: &[TomlKey],
+) -> Result<Vec<u8>, ApiError> {
+    let before = docs.read(&file.path).map_err(invalid)?.unwrap_or_default();
+    set_keys(&before, keys)
+        .map(String::into_bytes)
+        .map_err(invalid)
 }
 
 /// The sidecar text for `file`, from importing a staged copy (its planned companions beside it).
@@ -279,7 +300,9 @@ fn file_op(
         Ok(text)
             if matches!(
                 file.content,
-                PlannedContent::Text(_) | PlannedContent::TextIfAbsent(_)
+                PlannedContent::Text(_)
+                    | PlannedContent::TextIfAbsent(_)
+                    | PlannedContent::TomlKeys(_)
             ) =>
         {
             text_op(docs, &file.path, text)

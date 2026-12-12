@@ -123,6 +123,18 @@ pub enum IxComponent {
         /// Each copy's transform, relative to the node.
         #[serde(default)]
         instances: Vec<IxTrs>,
+        /// Each copy's linear colour, multiplying the vertex colour (empty: white; since 1.28).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        colors: Vec<[f32; 4]>,
+        /// Each copy's four numbers of custom data (empty: zero; since 1.28).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        custom: Vec<[f32; 4]>,
+        /// Casts shadows (since 1.28).
+        #[serde(default = "yes")]
+        cast_shadows: bool,
+        /// How many of the first copies are drawn (none: all; since 1.28).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        visible: Option<u32>,
     },
     /// A light.
     Light(IxLight),
@@ -196,6 +208,10 @@ pub enum IxComponent {
     FogVolume(super::fog_volume::IxFogVolume),
     /// Several emitters playing as one effect (since 1.27).
     ParticleSystem(super::effects::IxParticleSystem),
+    /// A countdown timer (since 1.29).
+    Timer(super::wiring::IxTimer),
+    /// Where this node's signals go (since 1.29).
+    SignalLinks(Vec<super::wiring::IxSignalLink>),
     /// A component no variant expresses, kept for the report and provenance.
     Unknown {
         /// The source type name, e.g. "GPUParticles3D".
@@ -211,6 +227,24 @@ fn one() -> f32 {
 }
 
 impl IxComponent {
+    /// An `InstancedMesh` of `instances`, white, without custom data, every copy drawn.
+    pub fn instanced_mesh(
+        mesh: IxMeshRef,
+        materials: Vec<IxId>,
+        instances: Vec<IxTrs>,
+        cast_shadows: bool,
+    ) -> Self {
+        Self::InstancedMesh {
+            mesh,
+            materials,
+            instances,
+            colors: Vec::new(),
+            custom: Vec::new(),
+            cast_shadows,
+            visible: None,
+        }
+    }
+
     /// The variant name (report features and provenance use it).
     pub fn kind(&self) -> &'static str {
         match self {
@@ -237,6 +271,8 @@ impl IxComponent {
             Self::Decal(_) => "Decal",
             Self::FogVolume(_) => "FogVolume",
             Self::ParticleSystem(_) => "ParticleSystem",
+            Self::Timer(_) => "Timer",
+            Self::SignalLinks(_) => "SignalLinks",
             Self::Unknown { .. } => "Unknown",
         }
     }

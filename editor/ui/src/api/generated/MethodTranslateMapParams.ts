@@ -3,7 +3,7 @@
 /**
  * How well a Godot API maps.
  */
-export type ApiStatus = "Mapped" | "Partial" | "Unmapped" | "Unresolved";
+export type ApiStatus = "Mapped" | "Partial" | "Unmapped" | "Unresolved" | "Project";
 
 /**
  * `translate.map` params (one of them, or none to list everything).

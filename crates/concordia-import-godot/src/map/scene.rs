@@ -86,6 +86,13 @@ pub(crate) fn map_scene(
         nodes.push(node);
     }
     add_instance_origins(flat, &mut nodes);
+    super::connections::link_signals(
+        &id,
+        &flat.connections,
+        &mut nodes,
+        &index,
+        &mut extras.entries,
+    );
     report_leftovers(&id, flat, extras);
     IxScene {
         id: id.clone(),
@@ -465,24 +472,8 @@ fn within(path: &str, root: &str) -> bool {
     root == "." || path == root || path.starts_with(&format!("{root}/"))
 }
 
-/// Signal connections and overrides that name no node, reported.
+/// Overrides that name no node, reported.
 fn report_leftovers(id: &IxId, flat: &FlatScene, extras: &mut SceneExtras) {
-    for c in &flat.connections {
-        extras.entries.push(entry(
-            Severity::NeedsAgent,
-            ReportCategory::Script,
-            SourceRef {
-                file: id.to_string(),
-                object: c.from.clone(),
-                property_path: format!("signal:{}", c.signal),
-            },
-            "connection",
-            format!(
-                "signal {} is connected to {}.{}() in Godot; wire it when translating",
-                c.signal, c.to, c.method
-            ),
-        ));
-    }
     for u in &flat.unresolved {
         let file = flat
             .sources

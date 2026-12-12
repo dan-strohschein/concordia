@@ -1,5 +1,6 @@
 ---
 source: tests/integration/../gates/m5_godot_import.rs
+assertion_line: 30
 expression: "gate.read_written(\"import-provenance.ron\")"
 ---
 ImportProvenance(
@@ -517,6 +518,6 @@ ImportProvenance(
             unmapped: [],
         ),
     ],
-    schema_version: "1.27",
+    schema_version: "1.29",
     source: "Godot 4.7",
 )

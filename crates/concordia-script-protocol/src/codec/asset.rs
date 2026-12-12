@@ -5,9 +5,11 @@ use concordia_core::transient::TransientId;
 
 use super::{Reader, Writer, invalid};
 use crate::ProtocolError;
+use concordia_core::id::EntityId;
+
 use crate::asset::{
-    AssetCommand, AssetOp, MeshArrays, MeshPatch, Param, ParamValue, PixelFormat, TextureImage,
-    TexturePatch,
+    AssetCommand, AssetOp, InstanceData, InstanceEdit, MeshArrays, MeshPatch, Param, ParamValue,
+    PixelFormat, TextureImage, TexturePatch,
 };
 
 impl Writer {
@@ -57,7 +59,43 @@ impl Writer {
                 self.u8(7);
                 self.id(*id);
             }
+            AssetOp::Instances { entity, edit } => {
+                self.u8(8);
+                self.ids(&[*entity]);
+                self.instance_edit(edit);
+            }
         }
+    }
+
+    fn instance_edit(&mut self, edit: &InstanceEdit) {
+        match edit {
+            InstanceEdit::Add(items) => {
+                self.u8(0);
+                self.instances(items);
+            }
+            InstanceEdit::Set { first, instances } => {
+                self.u8(1);
+                self.u32(*first);
+                self.instances(instances);
+            }
+            InstanceEdit::Remove { first, count } => {
+                self.u8(2);
+                self.u32(*first);
+                self.u32(*count);
+            }
+            InstanceEdit::Clear => self.u8(3),
+            InstanceEdit::Visible(n) => {
+                self.u8(4);
+                self.u8(u8::from(n.is_some()));
+                self.u32(n.unwrap_or(0));
+            }
+        }
+    }
+
+    fn instances(&mut self, items: &[InstanceData]) {
+        let rows: Vec<[f32; crate::asset::INSTANCE_FLOATS]> =
+            items.iter().map(InstanceData::to_floats).collect();
+        self.floats(&rows);
     }
 
     fn id(&mut self, id: TransientId) {
@@ -168,6 +206,10 @@ impl Reader<'_> {
                 },
             ),
             7 => AssetOp::Release(self.id()?),
+            8 => AssetOp::Instances {
+                entity: self.entity()?,
+                edit: self.instance_edit()?,
+            },
             tag => return Err(invalid(format!("unknown asset op tag {tag}"))),
         };
         Ok(AssetCommand { op, record })
@@ -177,6 +219,43 @@ impl Reader<'_> {
         self.string()?
             .parse()
             .map_err(|e: concordia_core::transient::TransientIdError| invalid(e.to_string()))
+    }
+
+    fn entity(&mut self) -> Result<EntityId, ProtocolError> {
+        let ids = self.ids()?;
+        match ids.as_slice() {
+            [id] => Ok(*id),
+            _ => Err(invalid(format!("{} entity ids, not one", ids.len()))),
+        }
+    }
+
+    fn instance_edit(&mut self) -> Result<InstanceEdit, ProtocolError> {
+        Ok(match self.u8()? {
+            0 => InstanceEdit::Add(self.instances()?),
+            1 => InstanceEdit::Set {
+                first: self.u32()?,
+                instances: self.instances()?,
+            },
+            2 => InstanceEdit::Remove {
+                first: self.u32()?,
+                count: self.u32()?,
+            },
+            3 => InstanceEdit::Clear,
+            4 => {
+                let some = self.u8()? != 0;
+                let n = self.u32()?;
+                InstanceEdit::Visible(some.then_some(n))
+            }
+            tag => return Err(invalid(format!("unknown instance edit tag {tag}"))),
+        })
+    }
+
+    fn instances(&mut self) -> Result<Vec<InstanceData>, ProtocolError> {
+        Ok(self
+            .floats::<{ crate::asset::INSTANCE_FLOATS }>()?
+            .iter()
+            .map(InstanceData::from_floats)
+            .collect())
     }
 
     fn format(&mut self) -> Result<PixelFormat, ProtocolError> {

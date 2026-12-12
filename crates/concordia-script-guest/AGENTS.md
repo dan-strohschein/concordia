@@ -23,6 +23,7 @@ The SDK gameplay modules are written with (ADR-0062). One crate for every backen
 ## Native libraries (ADR-0061)
 - `export_module!` emits the `concordia_module_v1` exports (through `concordia-script-abi`) only when the calling crate enables its own `dylib` feature, so plain `rlib` builds export no C symbols and many modules can be linked statically into one binary.
 - The native backend copies and loads the library; `check_module_source` (in `concordia-script-native`) rejects statics that keep state.
+- Instance edits (M21 21.11): `RunCtx::add_instances`, `set_instances`, `remove_instances`, `clear_instances` and `set_visible_instances` send `AssetOp::Instances` for an entity's `InstancedMesh` (native: the run's commands; WASM: `assets.edit-instances`); an entity spawned in the same run has no instances to edit until a later run.
 
 ## How to test
 `cargo nextest run -p concordia-script-guest` (run-context unit tests). The conformance module (`tests/fixtures/script/conformance-guest`) is written with this SDK and checked on every backend; `just wasm` builds it for `wasm32-wasip2`, and `just lint` runs clippy for that target.
@@ -40,9 +41,10 @@ The SDK gameplay modules are written with (ADR-0062). One crate for every backen
 - wit-bindgen README and the WebAssembly Component Model documentation (guest bindings, `pub_export_macro`).
 - libm (Rust port of musl's libm, MIT/Apache-2.0) for portable float math.
 - Bytecode Alliance `wasip2` crate documentation (clocks and random APIs used by the conformance module).
+- Instanced meshes (M21 21.11): Epic's public Instanced Static Mesh and Hierarchical Instanced Static Mesh documentation (one mesh, per-instance transforms and PerInstanceCustomData, instances culled one by one and in clusters, AddInstances / BatchUpdateInstancesTransforms / RemoveInstance / ClearInstances) and Godot's `MultiMesh` / `MultiMeshInstance3D` class reference (instance colour and custom data, `visible_instance_count`, the saved buffer layout), behaviour only; no engine code read.
 
 ## Status
-M2 phase 2.6b complete (2026-11-20); 2.6c added the native export (ADR-0061).
+M21 21.11: instance edits. M2 phase 2.6b complete (2026-11-20); 2.6c added the native export (ADR-0061).
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

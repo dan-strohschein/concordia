@@ -179,6 +179,8 @@ impl Draw<'_, '_, '_> {
                     meshes.into_iter().for_each(|m| self.first_surface(m));
                     continue;
                 }
+                let instanced =
+                    matches!(comp, IxComponent::InstancedMesh { .. }).then(|| comp.clone());
                 let (mesh, materials, cast_shadows) = match comp {
                     IxComponent::MeshRenderer {
                         mesh,
@@ -251,6 +253,13 @@ impl Draw<'_, '_, '_> {
                 if rest.is_empty() {
                     continue;
                 }
+                if let Some(template) = &instanced {
+                    for (k, key) in rest {
+                        let drawn = instanced_surface(template, key, material_of(&all, k));
+                        added.push(parent.surface_node(k, drawn));
+                    }
+                    continue;
+                }
                 let Some(cast_shadows) = cast_shadows else {
                     ctx.report(entry(
                         Severity::Approximated,
@@ -258,7 +267,7 @@ impl Draw<'_, '_, '_> {
                         at,
                         "mesh_surfaces",
                         format!(
-                            "the mesh has {} surfaces; skinned and instanced meshes draw the first",
+                            "the mesh has {} surfaces; skinned meshes without weights draw the first",
                             rest.len() + 1
                         ),
                     ));
@@ -606,6 +615,22 @@ impl SurfaceParent {
             instance_of: Vec::new(),
         }
     }
+}
+
+/// `template` (an instanced mesh) drawing surface file `key` with `materials`: the same
+/// instances, colours and custom data (M21 21.11).
+fn instanced_surface(template: &IxComponent, key: &IxMeshRef, materials: Vec<IxId>) -> IxComponent {
+    let mut out = template.clone();
+    if let IxComponent::InstancedMesh {
+        mesh,
+        materials: own,
+        ..
+    } = &mut out
+    {
+        *mesh = key.clone();
+        *own = materials;
+    }
+    out
 }
 
 /// The meshes a particle component draws (M21 21.22), or `None` for other components.

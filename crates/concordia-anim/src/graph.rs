@@ -40,6 +40,8 @@ pub(crate) enum Node {
         clip: BoundClip,
         reference: AssetRef,
         looping: bool,
+        /// Where (re)starts begin, in clip seconds (wrapped or clamped to the clip).
+        start: f32,
     },
     Blend2 {
         a: usize,
@@ -348,8 +350,13 @@ impl BoundGraph {
             Node::Machine(m) => m.start,
             _ => 0,
         };
+        let time = match &self.nodes[n] {
+            Node::Clip { start, .. } => *start,
+            _ => 0.0,
+        };
         NodeState {
             current,
+            time,
             ..NodeState::default()
         }
     }
@@ -414,11 +421,20 @@ fn bind_node(
     clips: &mut dyn FnMut(&AssetRef) -> Result<BoundClip, AnimError>,
 ) -> Result<Node, String> {
     Ok(match node {
-        AnimNode::Clip { clip, looping } => Node::Clip {
-            clip: clips(clip).map_err(|e| format!("clip {clip}: {e}"))?,
-            reference: clip.clone(),
-            looping: *looping,
-        },
+        AnimNode::Clip {
+            clip,
+            looping,
+            start_position,
+        } => {
+            let bound = clips(clip).map_err(|e| format!("clip {clip}: {e}"))?;
+            let start = crate::player::advance(0.0, *start_position, bound.duration(), *looping);
+            Node::Clip {
+                clip: bound,
+                reference: clip.clone(),
+                looping: *looping,
+                start,
+            }
+        }
         AnimNode::Blend2 {
             a,
             b,

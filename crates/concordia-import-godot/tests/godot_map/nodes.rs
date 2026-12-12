@@ -42,6 +42,14 @@ direction = Vector3(0, 1, 0)
 [sub_resource type="Environment" id="Haze"]
 fog_enabled = true
 
+[sub_resource type="BoxMesh" id="Pebble"]
+
+[sub_resource type="MultiMesh" id="Pebbles"]
+transform_format = 1
+instance_count = 1
+mesh = SubResource("Pebble")
+buffer = PackedFloat32Array(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0)
+
 [node name="Level" type="Node3D"]
 
 [node name="Holder" type="Node" parent="."]
@@ -76,6 +84,9 @@ far = 500.0
 
 [node name="Splash" type="Decal" parent="."]
 size = Vector3(1, 1, 1)
+
+[node name="Scatter" type="MultiMeshInstance3D" parent="."]
+multimesh = SubResource("Pebbles")
 
 [node name="Mist" type="FogVolume" parent="."]
 size = Vector3(2, 2, 2)
@@ -195,6 +206,29 @@ columns = 3
 bbcode_enabled = true
 text = "[b]Level[/b] one"
 
+[node name="Meter" type="TextureProgressBar" parent="Hud"]
+value = 40.0
+texture_progress = ExtResource("5_icon")
+
+[node name="Knob" type="TextureButton" parent="Hud"]
+texture_normal = ExtResource("5_icon")
+
+[node name="Plate" type="NinePatchRect" parent="Hud"]
+texture = ExtResource("5_icon")
+patch_margin_left = 4
+
+[node name="Scroller" type="ScrollContainer" parent="Hud"]
+
+[node name="Pages" type="TabContainer" parent="Hud"]
+
+[node name="First" type="Control" parent="Hud/Pages"]
+
+[node name="Badge" type="Sprite2D" parent="Hud"]
+texture = ExtResource("5_icon")
+
+[node name="Clock" type="Timer" parent="."]
+wait_time = 0.5
+
 [node name="Mark" type="Marker3D" parent="."]
 gizmo_extents = 0.5
 
@@ -207,7 +241,7 @@ text = "Level one"
 "#;
 
 /// The node in `LEVEL` that shows each table type (for `Parent` targets, the shape node).
-const FIXTURES: [(&str, &str); 46] = [
+const FIXTURES: [(&str, &str); 54] = [
     ("Node", "Holder"),
     ("Node3D", "Pivot"),
     ("MeshInstance3D", "Pivot/Crate/mesh"),
@@ -216,6 +250,7 @@ const FIXTURES: [(&str, &str); 46] = [
     ("SpotLight3D", "Spot"),
     ("Camera3D", "Eye"),
     ("Decal", "Splash"),
+    ("MultiMeshInstance3D", "Scatter"),
     ("FogVolume", "Mist"),
     ("StaticBody3D", "Ground"),
     ("AnimatableBody3D", "Lift"),
@@ -251,6 +286,13 @@ const FIXTURES: [(&str, &str); 46] = [
     ("PanelContainer", "Hud/Card"),
     ("CenterContainer", "Hud/Middle"),
     ("RichTextLabel", "Hud/Prose"),
+    ("TextureProgressBar", "Hud/Meter"),
+    ("TextureButton", "Hud/Knob"),
+    ("NinePatchRect", "Hud/Plate"),
+    ("ScrollContainer", "Hud/Scroller"),
+    ("TabContainer", "Hud/Pages"),
+    ("Sprite2D", "Hud/Badge"),
+    ("Timer", "Clock"),
     ("Marker3D", "Mark"),
     ("Sprite3D", "Icon"),
     ("Label3D", "Tag"),

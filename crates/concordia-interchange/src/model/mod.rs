@@ -21,6 +21,7 @@ pub mod scene;
 pub mod script;
 pub mod terrain;
 pub mod ui;
+pub mod wiring;
 
 pub use anim::{
     ANIMATION_REF_KIND, IxAnimCondition, IxAnimController, IxAnimGraph, IxAnimLayer,
@@ -68,7 +69,8 @@ pub use script::{
 };
 pub use terrain::{IxTerrain, IxTerrainGrid, IxTerrainLayer};
 pub use ui::{
-    IxUiElement, IxUiGrow, IxUiImageMode, IxUiLayout, IxUiNinePatch, IxUiPlacement, IxUiPointer,
-    IxUiStyle, IxUiText, IxUiTextAlign, IxUiTextRun, IxUiTextVAlign, IxUiTheme, IxUiThemeClass,
-    IxUiWidget,
+    IxUiElement, IxUiFill, IxUiGrow, IxUiImageMode, IxUiLayout, IxUiNinePatch, IxUiPlacement,
+    IxUiPointer, IxUiScrollBar, IxUiStyle, IxUiText, IxUiTextAlign, IxUiTextRun, IxUiTextVAlign,
+    IxUiTextureProgress, IxUiTheme, IxUiThemeClass, IxUiWidget,
 };
+pub use wiring::{IxSignalLink, IxTimer};

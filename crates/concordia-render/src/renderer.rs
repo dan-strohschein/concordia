@@ -244,6 +244,8 @@ pub struct Renderer {
     refused_decals: std::collections::BTreeSet<EntityId>,
     /// `MaterialParams` problems already logged (entity, material, message; M21 21.10).
     invalid_params: std::collections::BTreeSet<(EntityId, AssetRef, String)>,
+    /// This frame's instance expansion (M21 21.11).
+    instances: crate::instanced::Expanded,
     /// Entities warned about a `Static` mobility hint that doesn't hold (VSM, 4.7b).
     hint_warned: std::collections::BTreeSet<EntityId>,
     /// Shadow losses logged once (the CSM fallback's and the local-light limit's; M10 S2).
@@ -517,6 +519,8 @@ pub struct RenderStats {
     pub decals: usize,
     /// Decals beyond the frame budget (not drawn).
     pub dropped_decals: usize,
+    /// Instanced meshes' instances and clusters (M21 21.11).
+    pub instances: crate::InstanceCounts,
     /// Cluster assignments dropped because a cluster was full (lights missing there).
     pub cluster_overflow: u32,
     /// Meshes in view (drawn).
@@ -633,6 +637,7 @@ impl Renderer {
             invalid_representations: std::collections::BTreeSet::new(),
             refused_decals: std::collections::BTreeSet::new(),
             invalid_params: std::collections::BTreeSet::new(),
+            instances: Default::default(),
             hint_warned: std::collections::BTreeSet::new(),
             shadow_notices: Default::default(),
             sprites: Default::default(),
@@ -1498,7 +1503,9 @@ impl Renderer {
         gpu: &crate::cull_stats::CullTally,
     ) {
         self.stats.draws = (cpu.draws + gpu.instances) as usize;
-        self.stats.culled = (cpu.culled + gpu.instances_culled) as usize;
+        // Instances of clusters no view needed are culled too (M21 21.11).
+        let skipped = self.instances.instances - self.instances.drawn;
+        self.stats.culled = (cpu.culled + gpu.instances_culled + skipped) as usize;
         self.stats.triangles = cpu.triangles + gpu.triangles;
         let m = &mut self.stats.meshlets;
         m.instances = gpu.instances;
@@ -1672,6 +1679,17 @@ impl Renderer {
                 .fit_materials(&mut materials, &world.effects, resolved.effects())?;
         }
         self.programs.fit(&materials)?;
+        let expanded;
+        let world = match world.instanced.is_empty() {
+            true => {
+                self.instances = crate::instanced::Expanded::default();
+                world
+            }
+            false => {
+                expanded = self.expand_instances(world, view_proj);
+                &expanded
+            }
+        };
         crate::instance_params::report_problems(
             &self.programs,
             world.draws.iter(),
@@ -1945,6 +1963,12 @@ impl Renderer {
             order,
             rows: material_rows,
         } = blocks?;
+        self.stats.instances = crate::InstanceCounts {
+            instances: self.instances.instances,
+            clusters: self.instances.clusters,
+            clusters_culled: self.instances.clusters_culled,
+            expanded: self.instances.drawn,
+        };
         let decals = crate::decals::pack(
             world,
             &crate::decals::DecalInputs {
@@ -2700,7 +2724,7 @@ impl Renderer {
                 .draws
                 .iter()
                 .zip(&skinning.placements)
-                .map(|(d, placed)| (d.entity, placed.world)),
+                .map(|(d, placed)| (motion_key(d), placed.world)),
             world.skins.iter().map(|s| (s.entity, s.palette.clone())),
             view_proj,
         );
@@ -3418,6 +3442,32 @@ impl Renderer {
             .collect())
     }
 
+    /// `world` with a draw for each instance of each instanced-mesh cluster the camera at
+    /// `view_proj` sees or whose shadows may fall into its view (M21 21.11); clusters no view
+    /// needs cost nothing per instance.
+    fn expand_instances(&mut self, world: &RenderWorld, view_proj: Mat4) -> RenderWorld {
+        let camera = crate::cull::Frustum::new(view_proj);
+        let sun = world.lights.first().and_then(|l| {
+            let reach = l.light.shadows.as_ref()?.max_distance * 2.0;
+            Some((l.direction, reach))
+        });
+        let lamps = world
+            .punctual
+            .iter()
+            .filter(|p| p.shadows.is_some())
+            .map(|p| (p.position, p.range))
+            .filter(|(c, r)| camera.sees_sphere(*c, *r, true))
+            .collect();
+        let views = crate::instanced::InstanceViews { camera, sun, lamps };
+        let mut out = world.clone();
+        let meshes = &self.assets.meshes;
+        self.instances =
+            crate::instanced::expand(&mut out, &views, &|r| meshes.get(r).map(|m| m.aabb), &|r| {
+                self.programs.displacement(r).unwrap_or(0.0).max(0.0)
+            });
+        out
+    }
+
     /// Logs, once per mesh, skinned meshes drawn at their bind pose.
     /// Logs each entity whose `Representation` is invalid once (it is drawn full).
     fn report_invalid_representations(&mut self, world: &RenderWorld) {
@@ -3480,6 +3530,7 @@ impl Renderer {
     ) -> Result<FrameBlocks, RenderError> {
         let texture = |r: &AssetRef| self.assets.textures.get(r).map(|(_, i)| *i);
         let (mut material_bytes, indices) = self.programs.buffer(materials.keys(), &texture)?;
+        let mut clusters = crate::instanced::ClusterTest::new(frustum, &world.instance_clusters);
         let mut order: Vec<DrawOrder> = world
             .draws
             .iter()
@@ -3489,10 +3540,7 @@ impl Renderer {
                 material: indices[&d.material],
                 state: SurfaceState::of(&materials[&d.material]),
                 caster: CasterKind::of_material(&materials[&d.material]),
-                visible: {
-                    let (lo, hi) = placements[item].bounds;
-                    frustum.sees(&placements[item].world, lo, hi)
-                },
+                visible: clusters.sees(d, &placements[item].world, placements[item].bounds),
                 meshlet_row: None,
             })
             .collect();
@@ -3546,17 +3594,17 @@ impl Renderer {
                 skin[3] = d.meshlet_row.map_or(0, |row| row + 1);
                 crate::frame::InstanceRow {
                     model: placed.world,
-                    previous: self.motion.previous_world(draw.entity, &placed.world),
+                    previous: self.motion.previous_world(motion_key(draw), &placed.world),
                     skin,
                     motion: [
                         placed.prev_first,
                         *base,
                         u32::from(dynamic[d.item]) | block,
-                        concordia_material_graph::noise::object_random(
-                            draw.entity.as_uuid().as_u128(),
-                        )
-                        .to_bits(),
+                        concordia_material_graph::noise::object_random(draw_seed(draw)).to_bits(),
                     ],
+                    color: draw
+                        .instance
+                        .map_or(concordia_core::math::Vec4::ONE, |i| i.color.into()),
                 }
                 .write(&mut instances);
             });
@@ -5581,12 +5629,28 @@ fn local_candidates(
 
 /// Each draw's occurrence: which of its entity's draws of that mesh it is (the third part of a
 /// [`crate::visibility::VisKey`]).
+/// A draw's key in the motion history: its entity and instance (M21 21.11).
+fn motion_key(draw: &crate::DrawItem) -> crate::motion::DrawKey {
+    (draw.entity, draw.instance.map(|i| i.index))
+}
+
+/// The seed of a draw's `object_random`: its entity's, or its instance's (M21 21.11).
+fn draw_seed(draw: &crate::DrawItem) -> u128 {
+    let entity = draw.entity.as_uuid().as_u128();
+    draw.instance
+        .map_or(entity, |i| concordia_assets::instance_seed(entity, i.index))
+}
+
 fn occurrences(world: &RenderWorld) -> Vec<u32> {
     let mut seen: BTreeMap<(EntityId, &AssetRef), u32> = BTreeMap::new();
     world
         .draws
         .iter()
         .map(|d| {
+            // An instance is its own occurrence, whichever of its entity's clusters are drawn.
+            if let Some(i) = d.instance {
+                return i.index | 1 << 31;
+            }
             let n = seen.entry((d.entity, &d.mesh)).or_insert(0);
             *n += 1;
             *n - 1

@@ -253,10 +253,11 @@ fn wit_world_gameplay_validates_with_wasm_tools() {
         .lines()
         .filter(|l| l.trim().starts_with("import "))
         .collect();
-    // `assets` (M21 21.9): run-time meshes, material instances and textures.
+    // `assets` (M21 21.9): run-time meshes, material instances and textures; it uses
+    // `types.entity-id` since 21.11's `edit-instances`, so `types` is imported first.
     assert_eq!(
         imports,
-        ["  import host;", "  import assets;", "  import types;"],
+        ["  import host;", "  import types;", "  import assets;"],
         "{world}"
     );
     let types = &text[text.find("interface types").expect("interface types")..];

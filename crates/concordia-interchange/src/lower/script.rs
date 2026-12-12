@@ -301,7 +301,11 @@ fn field_value(value: &Value, scope: &ScriptScope<'_>) -> Result<Value, String> 
 
 /// The entity `path` names: an autoload (`/root/<name>`), or a path of node names from `from`
 /// (`.` itself, `..` its parent).
-fn resolve(path: &str, from: Option<&FlatNode>, scope: &ScriptScope<'_>) -> Option<EntityId> {
+pub(crate) fn resolve(
+    path: &str,
+    from: Option<&FlatNode>,
+    scope: &ScriptScope<'_>,
+) -> Option<EntityId> {
     if let Some(name) = path.strip_prefix(AUTOLOAD) {
         return scope.autoloads.get(name).copied();
     }

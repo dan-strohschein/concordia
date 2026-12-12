@@ -233,3 +233,64 @@ proptest! {
         let _ = decode_reply(&reply);
     }
 }
+
+/// Instance edits (M21 21.11) cross the native envelope unchanged, and checks refuse bad ones.
+#[test]
+fn instance_edits_roundtrip_and_check() {
+    use crate::asset::{InstanceData, InstanceEdit};
+    let entity = DeterministicIdGen::new(4).next_id().unwrap();
+    let item = InstanceData {
+        translation: [1.0, 2.0, 3.0],
+        rotation: [0.0, 0.6, 0.0, 0.8],
+        scale: [2.0, 2.0, 2.0],
+        color: [0.5, 0.25, 1.0, 1.0],
+        custom: [9.0, 8.0, 7.0, 6.0],
+    };
+    let edits = [
+        InstanceEdit::Add(vec![item, InstanceData::default()]),
+        InstanceEdit::Set {
+            first: 7,
+            instances: vec![item],
+        },
+        InstanceEdit::Remove { first: 1, count: 3 },
+        InstanceEdit::Clear,
+        InstanceEdit::Visible(Some(12)),
+        InstanceEdit::Visible(None),
+    ];
+    let commands: Vec<Command> = edits
+        .iter()
+        .map(|edit| {
+            Command::Asset(AssetCommand {
+                op: crate::AssetOp::Instances {
+                    entity,
+                    edit: edit.clone(),
+                },
+                record: true,
+            })
+        })
+        .collect();
+    let reply = Reply {
+        logs: Vec::new(),
+        outcome: Ok(RunOutput {
+            writes: Vec::new(),
+            commands,
+        }),
+    };
+    assert_eq!(decode_reply(&encode_reply(&reply)).unwrap(), reply);
+    assert!(edits.iter().all(|e| e.check().is_ok()));
+    let mut nan = item;
+    nan.scale[1] = f32::INFINITY;
+    assert!(InstanceEdit::Add(vec![nan]).check().is_err());
+    let zero = InstanceData {
+        rotation: [0.0; 4],
+        ..item
+    };
+    assert!(InstanceEdit::Add(vec![zero]).check().is_err());
+    assert!(InstanceEdit::Add(Vec::new()).check().is_err());
+    assert!(InstanceEdit::Remove { first: 0, count: 0 }.check().is_err());
+    assert_eq!(
+        InstanceData::from_flat(&InstanceData::flatten(&[item])),
+        Ok(vec![item])
+    );
+    assert!(InstanceData::from_flat(&[0.0; 17]).is_err());
+}

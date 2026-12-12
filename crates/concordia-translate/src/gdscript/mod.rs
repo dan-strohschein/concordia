@@ -4,6 +4,9 @@
 
 mod calls;
 mod decls;
+mod infer;
+mod resolve;
+mod scope;
 mod suite;
 mod syntax;
 
@@ -13,10 +16,12 @@ use serde::{Deserialize, Serialize};
 use crate::error::TranslateError;
 use crate::maps::ApiMap;
 pub use crate::maps::ApiStatus;
+pub use scope::{ProjectScope, ScriptMembers, resolve_res};
 pub use suite::{LabelGroup, SuiteGroups, suite_groups};
 
-/// The structure output's format version (bumped on any breaking change).
-pub const STRUCTURE_VERSION: u32 = 1;
+/// The structure output's format version (bumped on any breaking change; 2: `Project` calls,
+/// inferred receivers and each call's `script`).
+pub const STRUCTURE_VERSION: u32 = 2;
 
 /// A source range: 1-based lines and columns (columns count bytes).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
@@ -222,13 +227,17 @@ pub struct Site {
 pub enum Resolution {
     /// The receiver is declared with a type.
     Typed,
+    /// The receiver's type is inferred from its `:=` initializer (a constructor, a literal, a
+    /// cast or a typed return).
+    Inferred,
     /// A call on the script's own (Godot) base class.
     SelfClass,
     /// A call on a class or singleton by name (`Input.get_vector`).
     Static,
     /// A global function (`@GlobalScope`, `@GDScript`).
     Global,
-    /// The receiver's type is unknown; the member name is unique in the map.
+    /// The receiver's type is unknown; the member is the only engine method by that name in the
+    /// map (no Variant type or property shares it).
     ByName,
     /// Unknown.
     Unknown,
@@ -239,10 +248,14 @@ pub enum Resolution {
 pub struct ApiCall {
     /// `Class.member` (the map's key; `?.member` when unresolved).
     pub godot: String,
-    /// The map's status for it (`Unresolved`: no entry could be found).
+    /// The map's status for it (`Unresolved`: no entry could be found; `Project`: the project's
+    /// own script).
     pub status: ApiStatus,
     /// How the class was found.
     pub resolution: Resolution,
+    /// The project script (`res://`) a `Project` call goes into.
+    #[serde(default)]
+    pub script: Option<String>,
     /// Where it is.
     pub span: Span,
     /// The function it is in.
@@ -273,6 +286,17 @@ pub struct Reference {
 
 /// The structure of GDScript `source`, with API calls looked up in `api`.
 pub fn structure(source: &str, api: &ApiMap) -> Result<Structure, TranslateError> {
+    structure_in(source, api, &ProjectScope::default(), "")
+}
+
+/// The structure of the script at `here` (`res://`) in a project: calls into the project's own
+/// scripts (`class_name`s, autoloads, preloaded scripts, inherited functions) are `Project`.
+pub fn structure_in(
+    source: &str,
+    api: &ApiMap,
+    scope: &ProjectScope,
+    here: &str,
+) -> Result<Structure, TranslateError> {
     let tree = syntax::parse(source)?;
     let root = tree.root_node();
     let (tool, class_name, classes, regions) = decls::declarations(root, source);
@@ -288,6 +312,6 @@ pub fn structure(source: &str, api: &ApiMap) -> Result<Structure, TranslateError
         identifiers: Vec::new(),
         errors: syntax::errors(root),
     };
-    calls::uses(root, source, api, &mut s);
+    calls::uses(root, source, api, scope, here, &mut s);
     Ok(s)
 }

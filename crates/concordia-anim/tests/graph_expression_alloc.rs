@@ -169,6 +169,7 @@ fn a_machine_taking_expression_transitions_allocates_nothing_per_tick() {
             AnimNode::Clip {
                 clip: clip_ref(state),
                 looping: true,
+                start_position: 0.0,
             },
         );
     }

@@ -151,6 +151,7 @@ fn anim() -> AnimLibrary {
             AnimNode::Clip {
                 clip: WALK.parse().unwrap(),
                 looping: true,
+                start_position: 0.0,
             },
         )]),
         root: "walk".into(),

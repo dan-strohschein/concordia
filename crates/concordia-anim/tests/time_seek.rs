@@ -91,6 +91,7 @@ fn clip_node(clip: &str, looping: bool) -> AnimNode {
     AnimNode::Clip {
         clip: clip_ref(clip),
         looping,
+        start_position: 0.0,
     }
 }
 
@@ -637,4 +638,32 @@ fn time_seek_is_inspected() {
         "the graph's default when the player has none"
     );
     assert_eq!(root.explicit_elapse, Some(true));
+}
+
+/// M21 21.25: a clip's `start_position` (Unreal's sequence player `StartPosition`, Godot's custom
+/// timeline `start_offset`) is where it starts; a looping clip wraps it, a one-shot clamps it.
+#[test]
+fn clip_start_position_is_where_playback_starts() {
+    let start_at = |start_position: f32, looping: bool| {
+        let node = AnimNode::Clip {
+            clip: clip_ref("ramp"),
+            looping,
+            start_position,
+        };
+        Run::new(&graph(&[], vec![("root", node)], "root"))
+    };
+    let mut run = start_at(0.5, true);
+    close(run.x(), 0.625, "tick 1 plays on from 0.5 s");
+    close(run.x(), 0.75, "tick 2");
+    close(
+        start_at(2.5, true).x(),
+        0.625,
+        "a looping clip wraps its start (2.5 s → 0.5 s)",
+    );
+    close(
+        start_at(5.0, false).x(),
+        2.0,
+        "a one-shot's start clamps to its end",
+    );
+    close(start_at(0.0, true).x(), 0.125, "the default starts at 0");
 }

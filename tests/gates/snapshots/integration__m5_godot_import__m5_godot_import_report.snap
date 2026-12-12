@@ -1,5 +1,6 @@
 ---
 source: tests/integration/../gates/m5_godot_import.rs
+assertion_line: 26
 expression: "gate.read_written(\"import-report.ron\")"
 ---
 ImportReport(
@@ -21,15 +22,15 @@ ImportReport(
         (
             agent_hint: None,
             category: Document,
-            fallback_applied: Some("no input map"),
-            feature: "input_map",
-            key: "66897c06518c4d54",
-            message: "5 input actions are in imported/sample/project.input.ron; set `[input] map = \"imported/sample/project.input.ron\"` in concordia.toml to use them",
-            severity: NeedsAgent,
+            fallback_applied: None,
+            feature: "manifest:input.map",
+            key: "c30015dd7b2582b6",
+            message: "concordia.toml gets `[input] map = \"imported/sample/project.input.ron\"`; it applies when the project next opens",
+            severity: Info,
             source_ref: (
                 file: "",
                 object: "input",
-                property_path: "",
+                property_path: "map",
             ),
         ),
         (
@@ -64,10 +65,10 @@ ImportReport(
             agent_hint: None,
             category: Physics,
             fallback_applied: None,
-            feature: "layer_pairs",
-            key: "9d63aa4604eeffdc",
-            message: "Godot's collision masks become engine layer pairs; set `[physics] layer_pairs = [[0, 1], [0, 2], [1, 2], [1, 3], [2, 2]]` in concordia.toml",
-            severity: NeedsAgent,
+            feature: "manifest:physics.layer_pairs",
+            key: "897c21e2fedfe46a",
+            message: "concordia.toml gets `[physics] layer_pairs = [[0, 1], [0, 2], [1, 2], [1, 3], [2, 2]]`; it applies when the project next opens",
+            severity: Info,
             source_ref: (
                 file: "",
                 object: "physics",
@@ -99,6 +100,20 @@ ImportReport(
             source_ref: (
                 file: "",
                 object: "scripts/game_state.gd",
+                property_path: "",
+            ),
+        ),
+        (
+            agent_hint: None,
+            category: Script,
+            fallback_applied: None,
+            feature: "script",
+            key: "c0f147c351e2269d",
+            message: "script scripts/loot_table.gd is carried by the interchange but lowered by translate (M5 5.7)",
+            severity: NeedsAgent,
+            source_ref: (
+                file: "",
+                object: "scripts/loot_table.gd",
                 property_path: "",
             ),
         ),
@@ -642,13 +657,13 @@ ImportReport(
         ),
     ],
     importer: "godot",
-    schema_version: "1.27",
+    schema_version: "1.29",
     source: "Godot 4.7",
     summary: (
         approximated: 24,
         blocked: 0,
         dropped: 5,
-        info: 2,
-        needs_agent: 13,
+        info: 4,
+        needs_agent: 12,
     ),
 )

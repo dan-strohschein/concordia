@@ -333,7 +333,19 @@
             status: Partial,
             notes: "M21 21.19: shaped and rasterized by the UI's text path into its glyph atlas, drawn as depth-tested glyph quads (ADR-0444). outline_modulate, line_spacing, width and render priorities go to provenance.",
         ),
-        (godot_type: "MultiMeshInstance3D", inherits: Some("Node3D"), components: [], property_map: {}, status: Unmapped, notes: "Not in the sample; interchange v1 does not lower instanced meshes yet."),
+        (
+            godot_type: "MultiMeshInstance3D",
+            inherits: Some("Node3D"),
+            mapper: Some("multimesh_instance"),
+            components: ["InstancedMesh"],
+            property_map: {
+                "multimesh": "InstancedMesh: the MultiMesh's mesh (as MeshInstance3D's; further surfaces draw on child entities with the same instances) and its saved buffer: each instance's transform (sheared ones reported Approximated), colour (use_colors) and custom data (use_custom_data, read by the material as input.instance_custom); instance_count; visible_instance_count → InstancedMesh.visible (M21 21.11)",
+                "material_override": "InstancedMesh.material (every surface)",
+                "cast_shadow": "InstancedMesh.cast_shadows (SHADOW_CASTING_SETTING_OFF is off)",
+            },
+            status: Partial,
+            notes: "M21 21.11: drawn as an instanced mesh, culled per instance and per cluster of 64. 2D-transform MultiMeshes and Godot 3's transform_array/color_array are reported; per-instance colours multiply the vertex colour as in Godot.",
+        ),
         (
             godot_type: "Skeleton3D",
             inherits: Some("Node3D"),
@@ -644,5 +656,12 @@
         (godot_type: "MarginContainer", inherits: Some("Container"), components: ["Ui"], property_map: {}, status: Mapped, notes: "margin_* constants are the padding; children stack."),
         (godot_type: "PanelContainer", inherits: Some("Container"), components: ["Ui"], property_map: {}, status: Mapped, notes: "Children stack over the panel style."),
         (godot_type: "CenterContainer", inherits: Some("Container"), components: ["Ui"], property_map: {}, status: Partial, notes: "use_top_left goes to provenance."),
+        (godot_type: "TextureProgressBar", inherits: Some("Control"), mapper: Some("texture_progress_bar"), components: ["Ui"], property_map: {"value": "UiProgress.value", "min_value": "UiProgress.min", "max_value": "UiProgress.max", "fill_mode": "UiProgress.fill (same order)", "texture_under": "UiProgress.under", "texture_progress": "UiProgress.progress", "texture_over": "UiProgress.over", "tint_progress": "UiProgress.tint", "tint_under": "reported Approximated", "tint_over": "reported Approximated", "radial_initial_angle": "UiProgress.radial.start_deg", "radial_fill_degrees": "UiProgress.radial.sweep_deg", "radial_center_offset": "reported Approximated", "nine_patch_stretch": "reported Approximated"}, status: Partial, notes: "M21 21.25; UMG UProgressBar with fill images. step, rounding and stretch margins go to provenance."),
+        (godot_type: "TextureButton", inherits: Some("Control"), mapper: Some("texture_button"), components: ["Ui"], property_map: {"texture_normal": "UiImage.image beside UiButton", "stretch_mode": "UiImage.mode (default KEEP)", "texture_pressed": "reported Approximated", "texture_hover": "reported Approximated", "texture_disabled": "reported Approximated", "texture_focused": "reported Approximated", "texture_click_mask": "reported Approximated"}, status: Partial, notes: "M21 21.25; UMG UButton with brush images. Toggle mode and flips go to provenance."),
+        (godot_type: "NinePatchRect", inherits: Some("Control"), mapper: Some("nine_patch_rect"), components: ["Ui"], property_map: {"texture": "UiNinePatch.image", "region_rect": "UiNinePatch.region", "patch_margin_*": "UiNinePatch.margins", "axis_stretch_*": "UiNinePatch axis (tile fit reported Approximated)", "draw_center": "UiNinePatch.draw_center", "self_modulate": "UiNinePatch.tint"}, status: Mapped, notes: "M21 21.25; a box brush drawn as nine parts."),
+        (godot_type: "ScrollContainer", inherits: Some("Container"), mapper: Some("scroll_container"), components: ["Ui"], property_map: {"horizontal_scroll_mode": "UiScroll.horizontal", "vertical_scroll_mode": "UiScroll.vertical", "scroll_horizontal": "UiScroll.offset[0]", "scroll_vertical": "UiScroll.offset[1]"}, status: Partial, notes: "M21 21.25; UMG UScrollBox. The box clips its children; follow_focus and deadzones go to provenance."),
+        (godot_type: "TabContainer", inherits: Some("Container"), mapper: Some("tab_container"), components: ["Ui"], property_map: {"current_tab": "UiTabs.selected", "tabs_visible": "reported Approximated when off"}, status: Partial, notes: "M21 21.25; UMG UWidgetSwitcher under tabs. The Control children are the pages, titled by their names; tab styles go to provenance."),
+        (godot_type: "Sprite2D", inherits: Some("Node"), mapper: Some("sprite2d"), components: ["Ui"], property_map: {"texture": "UiImage.image", "position": "Anchored offsets from the parent's top-left", "offset": "Anchored offsets", "centered": "Anchored offsets", "scale": "the box's size", "visible": "Ui.visible", "z_index": "Ui.z", "region_enabled": "reported when it cuts", "region_rect": "reported when it cuts", "hframes": "reported when it cuts", "vframes": "reported when it cuts", "frame": "reported when it cuts", "rotation": "reported Approximated", "flip_h": "reported Approximated", "flip_v": "reported Approximated", "modulate": "reported Approximated", "self_modulate": "reported Approximated"}, status: Partial, notes: "M21 21.25: only inside a UI tree (a Control parent), as a picture box (UMG UImage); elsewhere reported Dropped."),
+        (godot_type: "Timer", inherits: Some("Node"), mapper: Some("timer"), components: ["Timer"], property_map: {"wait_time": "Timer period or remaining", "one_shot": "Timer.period none", "autostart": "Timer.done until started", "process_callback": "reported Info: fixed steps", "ignore_time_scale": "reported Approximated", "paused": "reported Approximated"}, status: Partial, notes: "M21 21.25; the engine's Timer (Unreal's FTimerManager timers)."),
     ],
 )

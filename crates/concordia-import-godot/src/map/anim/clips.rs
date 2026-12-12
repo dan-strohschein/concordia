@@ -9,7 +9,7 @@ use concordia_interchange::{
 };
 
 use super::property::TrackRoot;
-use super::track::{bone_track_nodes, sampled};
+use super::track::{bone_track_nodes, sampled, written_loop};
 use crate::instance::FlatProperty;
 use crate::map::model_scene::MODEL_CLIP;
 use crate::map::value::file_id;
@@ -172,6 +172,9 @@ fn clip(
             generate_lods: None,
             generate_uv1: None,
         });
+        let clip = sub.trim_start_matches("clip/");
+        let looping =
+            written_loop(anim, name, "libraries", out).unwrap_or_else(|| looping_by_name(clip));
         return Some(IxAnimation {
             id: anim.id(),
             name: name.to_owned(),
@@ -180,7 +183,7 @@ fn clip(
                 sub_path: sub.to_owned(),
             }),
             duration_s: 0.0,
-            looping: looping_by_name(sub.trim_start_matches("clip/")),
+            looping,
             sampled: None,
         });
     }

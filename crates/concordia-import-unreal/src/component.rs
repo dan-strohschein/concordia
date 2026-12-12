@@ -250,16 +250,13 @@ fn static_mesh(c: &Component<'_>, instanced: bool, cx: &mut Cx<'_>, out: &mut Ou
     let ids = mesh_materials(c, &materials, baked, cx);
     let correction = cx.glb_node;
     let component = match instances {
-        Some(list) => IxComponent::InstancedMesh {
-            mesh: mesh_ref,
-            materials: ids,
-            instances: list.iter().map(|t| conjugate(t, &correction)).collect(),
-        },
-        None if instanced => IxComponent::InstancedMesh {
-            mesh: mesh_ref,
-            materials: ids,
-            instances: Vec::new(),
-        },
+        Some(list) => IxComponent::instanced_mesh(
+            mesh_ref,
+            ids,
+            list.iter().map(|t| conjugate(t, &correction)).collect(),
+            cast_shadows,
+        ),
+        None if instanced => IxComponent::instanced_mesh(mesh_ref, ids, Vec::new(), cast_shadows),
         None => IxComponent::MeshRenderer {
             mesh: mesh_ref,
             materials: ids,
@@ -342,11 +339,7 @@ fn engine_mesh(
     };
     let ids = mesh_materials(c, materials, None, cx);
     out.components.push(match instances {
-        Some(instances) => IxComponent::InstancedMesh {
-            mesh,
-            materials: ids,
-            instances,
-        },
+        Some(instances) => IxComponent::instanced_mesh(mesh, ids, instances, cast_shadows),
         None => IxComponent::MeshRenderer {
             mesh,
             materials: ids,

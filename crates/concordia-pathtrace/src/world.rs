@@ -3,9 +3,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use concordia_assets::{AssetRef, AssetSource, MeshRenderer};
+use concordia_assets::{AssetRef, AssetSource, InstancedMesh, MeshRenderer};
 use concordia_core::id::EntityId;
-use concordia_core::math::{Mat4, Vec3};
+use concordia_core::math::{Mat4, Vec3, Vec4};
 use concordia_material::MaterialProgram;
 use concordia_render_types::generated::GeneratedSource;
 use concordia_render_types::sprite::{SpriteItem, SpriteView, Sprites, TextLayout};
@@ -145,6 +145,9 @@ impl Reader {
                 self.builder.without_decals();
             }
         }
+        if let Some(instanced) = w.get::<InstancedMesh>(id) {
+            self.instances(w, assets, id, world, instanced)?;
+        }
         if let Some(decal) = w.get::<Decal>(id) {
             let material = self.material(assets, id, &decal.material)?;
             self.builder.decal(world, decal, material)?;
@@ -162,6 +165,53 @@ impl Reader {
         }
         if let Some(camera) = w.get::<Camera>(id) {
             self.cameras.push((id, world, camera.clone()));
+        }
+        Ok(())
+    }
+
+    /// An `InstancedMesh`'s drawn instances (M21 21.11), each placed, seeded, given its custom
+    /// data and tinted as the renderer draws it; nothing for an invalid one (the renderer skips
+    /// it too).
+    fn instances(
+        &mut self,
+        w: &World,
+        assets: &mut dyn AssetSource,
+        id: EntityId,
+        world: Mat4,
+        instanced: &InstancedMesh,
+    ) -> Result<(), PathTraceError> {
+        if instanced.validate().is_err() {
+            return Ok(());
+        }
+        let mesh = self.mesh(assets, id, &instanced.mesh)?;
+        let material = self.material(assets, id, &instanced.material)?;
+        let entity = id.as_uuid().as_u128();
+        let own = w.get::<concordia_assets::MaterialParams>(id);
+        let no_decals = w.get::<NoDecals>(id).is_some();
+        for (k, inst) in instanced.drawn().iter().enumerate() {
+            let seed = concordia_assets::instance_seed(entity, k as u32);
+            let random = concordia_material_graph::noise::object_random(seed);
+            let params = match own {
+                Some(p) => concordia_assets::MaterialParams {
+                    custom: inst.custom,
+                    ..p.clone()
+                },
+                None => concordia_assets::MaterialParams {
+                    custom: inst.custom,
+                    ..Default::default()
+                },
+            };
+            self.builder.instance_with_params(
+                mesh,
+                world * inst.matrix(),
+                material,
+                random,
+                Some(&params),
+            );
+            self.builder.tint_last(Vec4::from_array(inst.color));
+            if no_decals {
+                self.builder.without_decals();
+            }
         }
         Ok(())
     }

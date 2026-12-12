@@ -137,6 +137,8 @@ interface types {
 /// alike. `record: false` keeps the change out of the play session's log (content the module
 /// makes again on replay). Lights are entities: spawn one with a `PointLight` or `SpotLight`.
 interface assets {
+    use types.{entity-id};
+
     /// A mesh's streams, flattened: 3 floats per position and normal, 4 per tangent (xyz, sign)
     /// and linear colour, 2 per UV. Empty normals are computed; other empty streams are absent.
     record mesh-arrays {
@@ -226,6 +228,26 @@ interface assets {
     patch-texture: func(id: string, patch: texture-patch, %record: bool) -> result<_, string>;
     /// Releases an asset.
     release: func(id: string, %record: bool) -> result<_, string>;
+
+    /// An edit of an entity's `InstancedMesh` instances (M21 21.11). Instances are flattened, 18
+    /// floats each: translation (3), rotation quaternion x, y, z, w (4), scale (3), linear colour
+    /// (4) and custom data (4).
+    variant instance-edit {
+        /// Appends instances.
+        add(list<f32>),
+        /// Replaces instances from the first index.
+        set(tuple<u32, list<f32>>),
+        /// Removes a count of instances from the first index.
+        remove(tuple<u32, u32>),
+        /// Removes every instance.
+        clear,
+        /// Draws only the first n (none: all).
+        visible(option<u32>),
+    }
+
+    /// Edits the instances of `entity`'s `InstancedMesh` (an entity that exists before the run);
+    /// only the changed range reaches the renderer.
+    edit-instances: func(entity: entity-id, edit: instance-edit, %record: bool) -> result<_, string>;
 }
 
 /// A gameplay module.

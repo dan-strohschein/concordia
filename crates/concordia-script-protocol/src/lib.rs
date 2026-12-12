@@ -11,7 +11,7 @@ pub mod codec;
 mod ids;
 mod validate;
 
-pub use asset::{AssetCommand, AssetOp, AssetQueue, QueuedAsset};
+pub use asset::{AssetCommand, AssetOp, AssetQueue, InstanceData, InstanceEdit, QueuedAsset};
 pub use ids::{ID_BYTES, ids_from_bytes, ids_to_bytes};
 
 /// The protocol's version; a module built against another major is refused.

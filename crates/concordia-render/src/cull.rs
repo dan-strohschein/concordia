@@ -62,22 +62,39 @@ impl Frustum {
 
     /// The box test, with or without the near plane.
     fn sees_box(&self, world: &Mat4, lo: Vec3, hi: Vec3, near: bool) -> bool {
-        let corners: Vec<Vec3> = (0..8)
-            .map(|i| {
-                let pick = |bit: usize, a: f32, b: f32| if i & bit == 0 { a } else { b };
-                world.transform_point3(Vec3::new(
-                    pick(1, lo.x, hi.x),
-                    pick(2, lo.y, hi.y),
-                    pick(4, lo.z, hi.z),
-                ))
-            })
-            .collect();
+        let corners: [Vec3; 8] = std::array::from_fn(|i| {
+            let pick = |bit: usize, a: f32, b: f32| if i & bit == 0 { a } else { b };
+            world.transform_point3(Vec3::new(
+                pick(1, lo.x, hi.x),
+                pick(2, lo.y, hi.y),
+                pick(4, lo.z, hi.z),
+            ))
+        });
         self.planes(near)
             .all(|plane| corners.iter().any(|c| plane.dot(c.extend(1.0)) >= 0.0))
     }
 
+    /// How the world-space box `lo..hi` lies against the planes (near included): the same answer
+    /// [`Frustum::sees`] gives every box inside it when it is outside or inside (M21 21.11).
+    pub(crate) fn classify(&self, lo: Vec3, hi: Vec3) -> Coverage {
+        let mut inside = true;
+        for p in &self.0 {
+            let n = p.truncate();
+            let far = Vec3::select(n.cmpge(Vec3::ZERO), hi, lo);
+            if p.dot(far.extend(1.0)) < 0.0 {
+                return Coverage::Outside;
+            }
+            let near = Vec3::select(n.cmpge(Vec3::ZERO), lo, hi);
+            inside &= p.dot(near.extend(1.0)) >= 0.0;
+        }
+        match inside {
+            true => Coverage::Inside,
+            false => Coverage::Partial,
+        }
+    }
+
     /// Whether the sphere (`center`, `radius`) may be inside (conservative).
-    fn sees_sphere(&self, center: Vec3, radius: f32, near: bool) -> bool {
+    pub(crate) fn sees_sphere(&self, center: Vec3, radius: f32, near: bool) -> bool {
         self.planes(near)
             .all(|p| p.dot(center.extend(1.0)) >= -radius * p.truncate().length())
     }
@@ -89,6 +106,17 @@ impl Frustum {
             .filter(move |(i, _)| near || *i != NEAR)
             .map(|(_, p)| p)
     }
+}
+
+/// Where a box lies against a frustum.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Coverage {
+    /// Wholly outside one plane.
+    Outside,
+    /// Wholly inside every plane.
+    Inside,
+    /// Neither: test what it holds.
+    Partial,
 }
 
 /// What GPU culling decided for one candidate meshlet (mirrors `meshlet.slang`'s `CULL_*`).

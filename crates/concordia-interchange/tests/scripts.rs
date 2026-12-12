@@ -336,8 +336,8 @@ fn unbound_scripts_stay_translation_work() {
     );
 }
 
-/// Collision layer pairs the engine can't take from the scene are reported with the exact
-/// `[physics] layer_pairs` value to set (M5 5.8), so the agent copies it rather than derives it.
+/// Collision layer pairs are reported with the exact `[physics] layer_pairs` value (M5 5.8); since
+/// M21 21.25 the import writes it into `concordia.toml` itself, so the entry is `Info`.
 #[test]
 fn layer_pairs_are_reported_with_the_value_to_set() {
     let mut d = level();
@@ -347,9 +347,9 @@ fn layer_pairs_are_reported_with_the_value_to_set() {
         .report
         .entries
         .iter()
-        .find(|e| e.feature == "layer_pairs")
+        .find(|e| e.feature == "manifest:physics.layer_pairs")
         .expect("layer pairs are reported");
-    assert_eq!(entry.severity, Severity::NeedsAgent);
+    assert_eq!(entry.severity, Severity::Info);
     assert!(
         entry
             .message

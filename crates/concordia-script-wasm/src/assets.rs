@@ -2,11 +2,12 @@
 //! asset command, checked like the guest SDK checks it, named (creates) and kept with the run's
 //! output; `concordia-script` stages it with the rest. Nothing touches the world here.
 
+use concordia_core::id::EntityId;
 use concordia_core::transient::TransientId;
 use concordia_script::protocol::Command;
 use concordia_script::protocol::asset::{
-    AssetCommand, AssetOp, MeshArrays, MeshPatch, Param, ParamValue, PixelFormat, TextureImage,
-    TexturePatch,
+    AssetCommand, AssetOp, InstanceData, InstanceEdit, MeshArrays, MeshPatch, Param, ParamValue,
+    PixelFormat, TextureImage, TexturePatch,
 };
 
 use crate::bindings::concordia::game::assets as w;
@@ -138,6 +139,40 @@ impl w::Host for crate::backend::RunState {
         self.assets
             .change(transient(&id).map(AssetOp::Release), record)
     }
+
+    fn edit_instances(
+        &mut self,
+        entity: w::EntityId,
+        edit: w::InstanceEdit,
+        record: bool,
+    ) -> Result<(), String> {
+        self.count_out();
+        let op = entity_id(entity).and_then(|entity| {
+            Ok(AssetOp::Instances {
+                entity,
+                edit: instance_edit(edit)?,
+            })
+        });
+        self.assets.change(op, record)
+    }
+}
+
+fn entity_id(id: w::EntityId) -> Result<EntityId, String> {
+    let uuid = uuid::Uuid::from_u128((u128::from(id.hi) << 64) | u128::from(id.lo));
+    EntityId::try_from(uuid).map_err(|e| format!("entity {uuid}: {e}"))
+}
+
+fn instance_edit(e: w::InstanceEdit) -> Result<InstanceEdit, String> {
+    Ok(match e {
+        w::InstanceEdit::Add(v) => InstanceEdit::Add(InstanceData::from_flat(&v)?),
+        w::InstanceEdit::Set((first, v)) => InstanceEdit::Set {
+            first,
+            instances: InstanceData::from_flat(&v)?,
+        },
+        w::InstanceEdit::Remove((first, count)) => InstanceEdit::Remove { first, count },
+        w::InstanceEdit::Clear => InstanceEdit::Clear,
+        w::InstanceEdit::Visible(n) => InstanceEdit::Visible(n),
+    })
 }
 
 fn transient(text: &str) -> Result<TransientId, String> {

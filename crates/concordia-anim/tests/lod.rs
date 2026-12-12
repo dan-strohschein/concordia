@@ -78,6 +78,7 @@ fn library() -> AnimLibrary {
             AnimNode::Clip {
                 clip: steps(),
                 looping: true,
+                start_position: 0.0,
             },
         )]
         .into_iter()

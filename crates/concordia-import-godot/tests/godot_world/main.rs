@@ -10,6 +10,7 @@ mod nav;
 mod nova;
 mod particles;
 mod post;
+mod quick_wins;
 #[path = "../godot_map/support.rs"]
 mod support;
 mod ui;

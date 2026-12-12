@@ -25,8 +25,8 @@ static const uint OP_COVERAGE = 3;
 static const uint FLAG_BLEND = 4;
 static const uint FLAG_PREMUL = 8;
 static const uint CLOSURE_ROWS = 10;
-// Rows per instance in `shading`: the normal matrix (3), [mesh, material], object → world (3).
-static const uint SHADING_ROWS = 7;
+// Rows per instance in `shading`: the normal matrix (3), [mesh, material], object → world (3), colour.
+static const uint SHADING_ROWS = 8;
 static const uint MAX_STACK = 8;
 static const uint MAX_PASSES = 64;
 static const float TABLE = 32.0;
@@ -252,6 +252,7 @@ UvPoint uv_point(Ctx c, uint inst, uint prim, float u, float w) {
     p.uv0 = uv.xy;
     p.uv1 = uv.zw;
     p.color = c.has_colors == 0 ? float4(1.0) : c.colors[base] * b0 + c.colors[base + 1] * u + c.colors[base + 2] * w;
+    p.color *= c.shading[inst * SHADING_ROWS + 7];
     p.object = c.tris[base].xyz * b0 + c.tris[base + 1].xyz * u + c.tris[base + 2].xyz * w;
     p.object_normal = c.normals[base].xyz * b0 + c.normals[base + 1].xyz * u + c.normals[base + 2].xyz * w;
     float4 h = float4(p.object, 1.0);

@@ -72,6 +72,7 @@ fn graph(max: u32, links: Vec<StateTransition>) -> AnimGraph {
             AnimNode::Clip {
                 clip: clip_ref(s),
                 looping: true,
+                start_position: 0.0,
             },
         );
     }

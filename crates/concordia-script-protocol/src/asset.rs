@@ -4,6 +4,7 @@
 //! world's transient assets. [`AssetOp::check`] is the structural check both the guest SDK (so
 //! errors reach the guest's code) and the host (which trusts no guest) run.
 
+use concordia_core::id::EntityId;
 use concordia_core::transient::{TransientId, TransientKind};
 use serde::{Deserialize, Serialize};
 
@@ -156,6 +157,148 @@ pub enum AssetOp {
     PatchTexture(TransientId, TexturePatch),
     /// Release an asset.
     Release(TransientId),
+    /// Edit an entity's `InstancedMesh` instances (M21 21.11).
+    Instances {
+        /// The entity (one that exists before the run).
+        entity: EntityId,
+        /// The edit.
+        edit: InstanceEdit,
+    },
+}
+
+/// One instance of an `InstancedMesh`: translation, rotation (x, y, z, w), scale, linear
+/// colour and custom data.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct InstanceData {
+    /// Translation.
+    pub translation: [f32; 3],
+    /// Rotation quaternion (x, y, z, w; normalized when drawn).
+    pub rotation: [f32; 4],
+    /// Scale.
+    pub scale: [f32; 3],
+    /// Linear colour multiplying the vertex colour.
+    pub color: [f32; 4],
+    /// Custom data the material reads (`input.instance_custom`).
+    pub custom: [f32; 4],
+}
+
+impl Default for InstanceData {
+    fn default() -> Self {
+        Self {
+            translation: [0.0; 3],
+            rotation: [0.0, 0.0, 0.0, 1.0],
+            scale: [1.0; 3],
+            color: [1.0; 4],
+            custom: [0.0; 4],
+        }
+    }
+}
+
+/// An edit of an entity's instances (Unreal's add / update / remove instance; Godot's
+/// `MultiMesh` setters). Updates ship only their range to the renderer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum InstanceEdit {
+    /// Append instances.
+    Add(Vec<InstanceData>),
+    /// Replace instances from `first`.
+    Set {
+        /// The first replaced.
+        first: u32,
+        /// New values.
+        instances: Vec<InstanceData>,
+    },
+    /// Remove `count` instances from `first`.
+    Remove {
+        /// The first removed.
+        first: u32,
+        /// How many.
+        count: u32,
+    },
+    /// Remove every instance.
+    Clear,
+    /// Draw only the first `n` (none: all; Godot's `visible_instance_count`).
+    Visible(Option<u32>),
+}
+
+impl InstanceEdit {
+    /// Checks every number is finite, rotations aren't zero and something changes.
+    pub fn check(&self) -> Result<(), String> {
+        let items = match self {
+            Self::Add(items)
+            | Self::Set {
+                instances: items, ..
+            } => items,
+            Self::Remove { count: 0, .. } => return Err("instances: removes nothing".to_owned()),
+            _ => return Ok(()),
+        };
+        if items.is_empty() {
+            return Err("instances: changes nothing".to_owned());
+        }
+        match items.iter().position(|i| !i.is_finite()) {
+            None => Ok(()),
+            Some(at) => Err(format!(
+                "instances[{at}]: a NaN, infinite or zero-rotation value"
+            )),
+        }
+    }
+}
+
+/// Floats per flattened instance: translation, rotation, scale, colour, custom data.
+pub const INSTANCE_FLOATS: usize = 18;
+
+impl InstanceData {
+    /// Its flattened floats.
+    pub fn to_floats(&self) -> [f32; INSTANCE_FLOATS] {
+        let mut out = [0.0; INSTANCE_FLOATS];
+        out[0..3].copy_from_slice(&self.translation);
+        out[3..7].copy_from_slice(&self.rotation);
+        out[7..10].copy_from_slice(&self.scale);
+        out[10..14].copy_from_slice(&self.color);
+        out[14..18].copy_from_slice(&self.custom);
+        out
+    }
+
+    /// The instance flattened floats hold.
+    pub fn from_floats(f: &[f32; INSTANCE_FLOATS]) -> Self {
+        let take = |at: usize| -> [f32; 4] { [f[at], f[at + 1], f[at + 2], f[at + 3]] };
+        Self {
+            translation: [f[0], f[1], f[2]],
+            rotation: take(3),
+            scale: [f[7], f[8], f[9]],
+            color: take(10),
+            custom: take(14),
+        }
+    }
+
+    /// Instances from flattened floats (a whole number of [`INSTANCE_FLOATS`]).
+    pub fn from_flat(values: &[f32]) -> Result<Vec<Self>, String> {
+        let (items, rest) = values.as_chunks::<INSTANCE_FLOATS>();
+        match rest.is_empty() {
+            true => Ok(items.iter().map(Self::from_floats).collect()),
+            false => Err(format!(
+                "instances: {} floats, not a whole number of {INSTANCE_FLOATS}-float instances",
+                values.len()
+            )),
+        }
+    }
+
+    /// Instances flattened.
+    pub fn flatten(items: &[Self]) -> Vec<f32> {
+        items.iter().flat_map(Self::to_floats).collect()
+    }
+
+    /// Whether every number is finite and the rotation isn't zero.
+    pub fn is_finite(&self) -> bool {
+        let finite = self
+            .translation
+            .iter()
+            .chain(&self.rotation)
+            .chain(&self.scale)
+            .chain(&self.color)
+            .chain(&self.custom)
+            .all(|x| x.is_finite());
+        finite && self.rotation.iter().any(|x| *x != 0.0)
+    }
 }
 
 /// An asset op and whether the play session records it (off for content the script makes again
@@ -224,6 +367,7 @@ impl AssetOp {
             Self::CreateTexture(image) => image.check(),
             Self::PatchTexture(id, patch) => kind(*id, TransientKind::Texture).and(patch.check()),
             Self::Release(_) => Ok(()),
+            Self::Instances { edit, .. } => edit.check(),
         }
     }
 }

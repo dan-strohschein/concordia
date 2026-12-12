@@ -253,6 +253,11 @@ export type AnimNode =
          * Wraps at the end; otherwise holds the last pose.
          */
         looping?: boolean;
+        /**
+         * Seconds into the clip where it starts and restarts (Unreal's `StartPosition`); always
+         * written, as postcard artifacts can't skip a field.
+         */
+        start_position?: number;
       };
     }
   | {
@@ -545,6 +550,11 @@ export type AnimNode1 =
          * Wraps at the end; otherwise holds the last pose.
          */
         looping?: boolean;
+        /**
+         * Seconds into the clip where it starts and restarts (Unreal's `StartPosition`); always
+         * written, as postcard artifacts can't skip a field.
+         */
+        start_position?: number;
       };
     }
   | {

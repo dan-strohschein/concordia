@@ -1,8 +1,9 @@
 //! A model's `.import` `[params]` as model settings: `nodes/root_scale` is baked under the
 //! model's root, `meshes/generate_lods` becomes the asset's LOD setting, Static Lightmaps
-//! (`meshes/light_baking = 2`) becomes `uv1: generate`, and other changes from Godot's defaults
-//! are reported.
+//! (`meshes/light_baking = 2`) becomes `uv1: generate`, each animation's loop mode loops its
+//! clip (M21 21.25), and other changes from Godot's defaults are reported.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use concordia_interchange::{ReportCategory, ReportEntry, Severity, SourceRef};
@@ -52,7 +53,7 @@ const STATIC: f64 = 1.0;
 const DISABLED: f64 = 0.0;
 
 /// What a model's import settings change.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct ModelSettings {
     /// `nodes/root_scale`.
     pub root_scale: f64,
@@ -60,6 +61,8 @@ pub(crate) struct ModelSettings {
     pub generate_lods: Option<bool>,
     /// `meshes/light_baking` is Static Lightmaps: generate `uv1`.
     pub generate_uv1: bool,
+    /// Each animation's written `settings/loop_mode` other than none, by clip name (M21 21.25).
+    pub loop_modes: BTreeMap<String, i64>,
 }
 
 impl Default for ModelSettings {
@@ -68,6 +71,7 @@ impl Default for ModelSettings {
             root_scale: 1.0,
             generate_lods: None,
             generate_uv1: false,
+            loop_modes: BTreeMap::new(),
         }
     }
 }
@@ -122,7 +126,9 @@ pub(crate) fn model_settings(
             ("meshes/generate_lods", GodotVariant::Bool(b)) => out.generate_lods = Some(*b),
             ("meshes/light_baking", v) => out.generate_uv1 = light_baking(v, &mut report),
             (key @ "meshes/lightmap_texel_size", v) => texel_size_set = !is_default(key, v),
-            ("_subresources", GodotVariant::Dictionary(d)) => subresources(d, &mut report),
+            ("_subresources", GodotVariant::Dictionary(d)) => {
+                subresources(d, &mut out.loop_modes, &mut report)
+            }
             ("_subresources", _) => report(
                 Severity::NeedsAgent,
                 &p.key,
@@ -145,11 +151,12 @@ pub(crate) fn model_settings(
     out
 }
 
-/// `_subresources` (the import dock's per-item overrides): each overridden animation is reported
-/// by name, slices with theirs (the engine imports the file's clips whole); other kinds are one
-/// entry to review.
+/// `_subresources` (the import dock's per-item overrides): each animation's loop mode goes to
+/// `loops`, its other overrides are reported by name, slices with theirs (the engine imports the
+/// file's clips whole); other kinds are one entry to review.
 fn subresources(
     kinds: &[(GodotVariant, GodotVariant)],
+    loops: &mut BTreeMap<String, i64>,
     report: &mut impl FnMut(Severity, &str, String),
 ) {
     let mut others = false;
@@ -157,7 +164,11 @@ fn subresources(
         match (kind.as_str(), items.as_dictionary()) {
             (Some("animations"), Some(anims)) => {
                 for (name, settings) in anims {
-                    animation_overrides(name.as_str().unwrap_or_default(), settings, report);
+                    let name = name.as_str().unwrap_or_default();
+                    if let Some(mode) = loop_mode(settings) {
+                        loops.insert(name.to_owned(), mode);
+                    }
+                    animation_overrides(name, settings, report);
                 }
             }
             _ => others = true,
@@ -174,10 +185,17 @@ fn subresources(
     }
 }
 
-/// One animation's import overrides that change what plays (Godot writes every key, so defaults
-/// are quiet): slices (`slices/amount`, `slice_<i>/name`) make clips the engine doesn't have, a
-/// `settings/loop_mode` loops it where the engine loops model clips by name, and custom tracks
-/// kept in its saved copy (`save_to_file/keep_custom_tracks`) aren't in the model.
+/// An animation's `settings/loop_mode` other than none (Godot writes the key for every
+/// overridden animation, so none leaves the clip's own loop by name).
+fn loop_mode(settings: &GodotVariant) -> Option<i64> {
+    let mode = settings.get("settings/loop_mode")?.as_int()?;
+    (mode != 0).then_some(mode)
+}
+
+/// One animation's import overrides that change what plays and the engine can't follow (Godot
+/// writes every key, so defaults are quiet): slices (`slices/amount`, `slice_<i>/name`) make clips
+/// the engine doesn't have, and custom tracks kept in its saved copy
+/// (`save_to_file/keep_custom_tracks`) aren't in the model. Loop modes map (`loop_mode`).
 fn animation_overrides(
     name: &str,
     settings: &GodotVariant,
@@ -194,13 +212,6 @@ fn animation_overrides(
             "animation {name:?} is split into {n} clips on import ({}); the engine imports it \
              whole under {name:?}, so nothing that names a slice finds it",
             names.join(", ")
-        );
-        report(Severity::NeedsAgent, &property, message);
-    }
-    if let Some(mode) = int("settings/loop_mode").filter(|m| *m != 0) {
-        let message = format!(
-            "animation {name:?} has loop mode {mode} on import; the engine loops a model's clip \
-             only when its name starts or ends with loop or cycle"
         );
         report(Severity::NeedsAgent, &property, message);
     }

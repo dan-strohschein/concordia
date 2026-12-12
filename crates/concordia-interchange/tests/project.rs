@@ -115,8 +115,9 @@ fn input_actions_lower_to_an_engine_input_map() {
         entry("Zoom In", "action_name").severity,
         Severity::Approximated
     );
-    let wire = entry("input", "input_map");
-    assert_eq!(wire.severity, Severity::NeedsAgent);
+    // M21 21.25: the import sets `[input] map` in concordia.toml itself.
+    let wire = entry("input", "manifest:input.map");
+    assert_eq!(wire.severity, Severity::Info);
     assert!(wire.message.contains(MAP), "{}", wire.message);
 }
 

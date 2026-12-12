@@ -164,6 +164,112 @@ pub enum IxUiWidget {
         /// The full end.
         max: f64,
     },
+    /// A bar drawn from pictures (since 1.29).
+    TextureProgress(IxUiTextureProgress),
+    /// A clickable picture (since 1.29).
+    ImageButton {
+        /// The resting picture (none: an invisible button).
+        #[serde(default)]
+        image: Option<IxId>,
+        /// How it fills the box.
+        #[serde(default)]
+        mode: IxUiImageMode,
+    },
+    /// Clips its children and scrolls them (since 1.29).
+    Scroll {
+        /// The horizontal bar.
+        #[serde(default)]
+        horizontal: IxUiScrollBar,
+        /// The vertical bar.
+        #[serde(default)]
+        vertical: IxUiScrollBar,
+        /// How far the content starts scrolled, in pixels.
+        #[serde(default)]
+        offset: [f64; 2],
+    },
+    /// Pages under a row of titles; only the selected child shows (since 1.29).
+    Tabs {
+        /// The shown page.
+        #[serde(default)]
+        selected: u32,
+        /// One title per page.
+        #[serde(default)]
+        titles: Vec<String>,
+    },
+}
+
+/// When a scroll bar shows (since 1.29).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+pub enum IxUiScrollBar {
+    /// When the content overflows that axis.
+    #[default]
+    Auto,
+    /// Always.
+    Always,
+    /// Never; the axis doesn't scroll.
+    Never,
+}
+
+/// How a picture bar fills (since 1.29), in Godot's and the engine's order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+pub enum IxUiFill {
+    /// From the left.
+    #[default]
+    LeftToRight,
+    /// From the right.
+    RightToLeft,
+    /// From the top.
+    TopToBottom,
+    /// From the bottom.
+    BottomToTop,
+    /// Clockwise around the centre.
+    Clockwise,
+    /// Counter-clockwise around the centre.
+    CounterClockwise,
+    /// Outward from the vertical centre line.
+    BilinearH,
+    /// Outward from the horizontal centre line.
+    BilinearV,
+    /// Both ways around the centre.
+    ClockwiseAndCounter,
+}
+
+/// A bar drawn from pictures: `progress` revealed by the value over `under`, `over` on top
+/// (since 1.29).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxUiTextureProgress {
+    /// The value.
+    pub value: f64,
+    /// The empty end.
+    pub min: f64,
+    /// The full end.
+    pub max: f64,
+    /// How it fills.
+    #[serde(default)]
+    pub fill: IxUiFill,
+    /// Drawn under the fill.
+    #[serde(default)]
+    pub under: Option<IxId>,
+    /// Revealed by the fill.
+    #[serde(default)]
+    pub progress: Option<IxId>,
+    /// Drawn over the fill.
+    #[serde(default)]
+    pub over: Option<IxId>,
+    /// Multiplies the progress picture.
+    #[serde(default = "white")]
+    pub tint: [f64; 4],
+    /// Radial fills start here, degrees clockwise from up.
+    #[serde(default)]
+    pub radial_start_deg: f64,
+    /// Radial fills sweep this far, in degrees (0..=360).
+    #[serde(default = "full_turn")]
+    pub radial_sweep_deg: f64,
+}
+
+fn full_turn() -> f64 {
+    360.0
 }
 
 /// A nine-part picture (since 1.21).

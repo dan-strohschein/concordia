@@ -23,10 +23,10 @@ const WALK: &str = "examples/godot-sample/input/walk.inputs";
 const START: &str = "scenes/start.scene.ron";
 /// The port's example folder.
 const EXAMPLE: &str = "godot-sample-port";
-/// What the import report asks the project to set (`[input] map`, `[audio] buses`).
+/// The input map the import sets in the manifest, and the bus layout the report asks for.
 const INPUT_MAP: &str = "imported/sample/project.input.ron";
 const BUSES: &str = "imported/sample/audio/default_bus_layout.buses.ron";
-/// The import report, under [`DEST`], and its ask for collision layer pairs.
+/// The import report, under [`DEST`], and the collision layer pairs it says it set.
 const REPORT: &str = "import-report.ron";
 const LAYER_PAIRS: &str = "[physics] layer_pairs = ";
 
@@ -43,8 +43,9 @@ pub async fn project() -> tempfile::TempDir {
         concordia_tests::native_fixture_path("grove_port").unwrap_or_else(|e| panic!("{e}"));
     let file = format!("build/grove_port.{}", std::env::consts::DLL_EXTENSION);
     std::fs::copy(module, root.join(file)).unwrap();
-    // The first import writes the input map and bus layout; the engine loads them (and with them
-    // `InputActions`, which the mover's binding needs) only on restart, so it imports again.
+    // The first import writes the input map and bus layout (and sets the map in the manifest);
+    // the engine loads them (and with them `InputActions`, which the mover's binding needs) only
+    // on restart, so it imports again.
     import(root).await;
     wire(root);
     let report = import(root).await;
@@ -79,31 +80,40 @@ pub async fn import(root: &Path) -> Value {
     result
 }
 
-/// Sets what the import report asks for: `[input] map`, `[audio] buses` and the
-/// `[physics] layer_pairs` value the report gives.
+/// Checks the import wired `[input] map` and the reported `[physics] layer_pairs` into the
+/// manifest itself (M21 21.25), then sets what the report still asks for: `[audio] buses`.
 fn wire(root: &Path) {
     let path = root.join("concordia.toml");
     let text = std::fs::read_to_string(&path).unwrap();
-    assert!(
-        !text.lines().any(|l| l.trim() == "[input]"),
-        "the port's manifest starts unwired"
+    let manifest: toml::Table = text.parse().unwrap();
+    assert_eq!(
+        manifest["input"]["map"].as_str(),
+        Some(INPUT_MAP),
+        "the import sets the input map: {text}"
     );
-    let pairs = reported_layer_pairs(root);
-    let text = text
-        .replace("[audio]\n", &format!("[audio]\nbuses = \"{BUSES}\"\n"))
-        .replace(
-            "[physics]\n",
-            &format!("[physics]\nlayer_pairs = {pairs}\n\n[input]\nmap = \"{INPUT_MAP}\"\n"),
-        );
+    let pairs: toml::Value = format!("v = {}", reported_layer_pairs(root))
+        .parse::<toml::Table>()
+        .unwrap()["v"]
+        .clone();
+    assert_eq!(
+        manifest["physics"].get("layer_pairs"),
+        Some(&pairs),
+        "the import sets the reported layer pairs: {text}"
+    );
+    assert!(
+        manifest["audio"].get("buses").is_none(),
+        "the audio buses start unwired: {text}"
+    );
+    let text = text.replace("[audio]\n", &format!("[audio]\nbuses = \"{BUSES}\"\n"));
     std::fs::write(path, text).unwrap();
 }
 
-/// The `[physics] layer_pairs = …` value the import report asks for.
+/// The `[physics] layer_pairs = …` value the import report says it set.
 fn reported_layer_pairs(root: &Path) -> String {
     let report = std::fs::read_to_string(root.join(DEST).join(REPORT)).unwrap();
     let start = report
         .find(LAYER_PAIRS)
-        .unwrap_or_else(|| panic!("the report asks for {LAYER_PAIRS}"))
+        .unwrap_or_else(|| panic!("the report names {LAYER_PAIRS}"))
         + LAYER_PAIRS.len();
     let rest = &report[start..];
     rest[..rest.find('`').expect("the value ends at its backtick")].to_owned()

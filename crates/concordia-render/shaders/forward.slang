@@ -234,6 +234,12 @@ float4 read_color(uint colors, uint v) {
     return colors == NO_STREAM ? float4(1.0) : ((float4*)g_buffers.ptr[colors])[v];
 }
 
+// Vertex `v`'s colour as `inst` draws it: times the instance colour (an instanced mesh's, white
+// for other draws; kept in the normal matrix's unused last column, M21 21.11).
+float4 instance_color(Instance* inst, uint colors, uint v) {
+    return read_color(colors, v) * inst.normal[3];
+}
+
 #ifdef SHAPE_WPO
 // The material's World Position Offset (M21 21.13) at this vertex this frame and last frame
 // (`vs` sets them before `surface_vertex`, which adds them).
@@ -268,7 +274,7 @@ UvPoint vertex_point(Instance* inst, float3 p, float3 n, float4 uv, float4 color
 float3 streamed_wpo(Frame* frame, Instance* inst, uint materials, uint material, uint4 streams, uint v, float3 p) {
     float3 n = read3(streams.x, v);
     float4 uv = float4(((float2*)g_buffers.ptr[streams.y])[v], ((float2*)g_buffers.ptr[streams.z])[v]);
-    return wpo_offset(frame, materials, material, vertex_point(inst, p, n, uv, read_color(streams.w, v)), inst, frame.temporal.w);
+    return wpo_offset(frame, materials, material, vertex_point(inst, p, n, uv, instance_color(inst, streams.w, v)), inst, frame.temporal.w);
 }
 #endif
 
@@ -321,7 +327,7 @@ VsOut vs(uint vid : SV_VertexID, uint iid : SV_InstanceID, uniform DrawPush push
         t.xyz = s.tangent;
     }
     float4 uv = float4(((float2*)g_buffers.ptr[push.uvs])[v], ((float2*)g_buffers.ptr[push.uv1s])[v]);
-    float4 color = read_color(push.colors, v);
+    float4 color = instance_color(inst, push.colors, v);
 #ifdef SHAPE_WPO
     // Offset after skinning and instancing, last frame's at last frame's time (motion vectors).
     g_wpo = wpo_offset(frame, push.materials, push.material, vertex_point(inst, p, n, uv, color), inst, frame.temporal.w);
@@ -404,7 +410,7 @@ ShadowMaterialOut shadow_material_vs(uint vid : SV_VertexID, uint iid : SV_Insta
 #endif
     o.position = cascade_xform(frame, push.cascade, world);
     o.uv = float4(((float2*)g_buffers.ptr[push.uvs])[v], ((float2*)g_buffers.ptr[push.uv1s])[v]);
-    o.color = read_color(push.colors, v);
+    o.color = instance_color(inst, push.colors, v);
     o.world = world.xyz;
     o.object = p;
 #ifdef SHAPE_SHADER
@@ -591,8 +597,8 @@ PageMaterialVertex vsm_page_material_vs(uint vid : SV_VertexID, uint iid : SV_In
     o.page = p.page;
     uint v = ((uint*)g_buffers.ptr[push.indices])[vid];
     o.uv = float4(((float2*)g_buffers.ptr[push.uvs])[v], ((float2*)g_buffers.ptr[push.uv1s])[v]);
-    o.color = read_color(push.colors, v);
     Instance* inst = page_instance(push, iid);
+    o.color = instance_color(inst, push.colors, v);
     Frame* frame = (Frame*)g_buffers.ptr[push.frame];
     o.object = page_object(frame, inst, push, v);
     o.world = xform(inst.model, float4(o.object, 1.0)).xyz;

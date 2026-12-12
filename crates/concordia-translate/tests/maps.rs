@@ -26,7 +26,7 @@ fn engine() -> (tempfile::TempDir, Engine) {
     (dir, engine)
 }
 
-/// The render components (lights) without a renderer.
+/// The render components (lights, environment, fog) without a renderer, and the audio types.
 #[derive(Debug)]
 struct RenderTypes;
 
@@ -39,7 +39,8 @@ impl EngineModule for RenderTypes {
         &self,
         registry: &mut concordia_reflect::TypeRegistry,
     ) -> Result<(), concordia_reflect::RegistryError> {
-        concordia_render_types::register_components(registry)
+        concordia_render_types::register_components(registry)?;
+        concordia_audio::register_types(registry)
     }
 }
 
@@ -64,8 +65,11 @@ fn mapping_tables_validate_against_reflect_schema() {
         maps.idioms.idioms.len()
     );
     for e in &maps.api.entries {
-        // Global functions map to Rust's own (`clampi` → `i64::clamp`).
-        if e.status == ApiStatus::Mapped && !e.godot.starts_with('@') {
+        // Global functions and Variant types' members map to Rust's own (`clampi` →
+        // `i64::clamp`, `Array.append` → `Vec::push`; M21 21.24).
+        let class = concordia_translate::maps::class_of(&e.godot);
+        if e.status == ApiStatus::Mapped && !e.godot.starts_with('@') && !maps.api.is_variant(class)
+        {
             assert!(
                 e.engine.iter().any(|t| !matches!(t, EngineTarget::Rust(_))),
                 "{}: a mapped entry names a checked engine target",
@@ -379,4 +383,115 @@ fn k2_map_validation_checks_variable_entries_and_unmapped_targets() {
         assert!(text.contains(want), "{want} in {text}");
     }
     assert_eq!(text.matches("{ key:").count(), 5, "{text}");
+}
+
+/// M21 21.24: a map may not use `Project` (a call-site status), a Rust target's root must be
+/// std, glam, libm or an engine crate, and every Variant type must be a known class.
+#[test]
+fn validation_refuses_project_status_unknown_rust_roots_and_stray_variants() {
+    let (_dir, engine) = engine();
+    let mut maps = Maps::builtin().unwrap();
+    let mut project = maps.api.entries[0].clone();
+    project.godot = "Node.project_member".into();
+    project.status = ApiStatus::Project;
+    maps.api.entries.push(project);
+    let mut foreign = maps.api.entries[0].clone();
+    foreign.godot = "Node.foreign_rust".into();
+    foreign.engine = vec![EngineTarget::Rust("some_crate::Thing".into())];
+    maps.api.entries.push(foreign);
+    maps.api.variants.push("NoSuchVariant".into());
+    let problems = validate(&maps, engine.registry(), &wit());
+    let has = |f: &dyn Fn(&MapProblem) -> bool| problems.iter().any(f);
+    assert!(
+        has(&|p| matches!(p, MapProblem::InvalidStatus { key } if key == "Node.project_member")),
+        "{problems:#?}"
+    );
+    assert!(
+        has(&|p| matches!(p, MapProblem::UnknownTarget { key, .. } if key == "Node.foreign_rust")),
+        "{problems:#?}"
+    );
+    assert!(
+        has(&|p| matches!(p, MapProblem::UnknownClass { key } if key == "NoSuchVariant")),
+        "{problems:#?}"
+    );
+}
+
+/// M21 21.24: the map covers the features the engine already has (globals, Variant types, the
+/// scene tree, RNG, material parameters, scenes, time, audio, environment and UI), and its
+/// engine-crate Rust targets name crates that exist.
+#[test]
+fn the_map_covers_existing_engine_features() {
+    let maps = Maps::builtin().unwrap();
+    for (key, status) in [
+        ("@GlobalScope.maxf", ApiStatus::Mapped),
+        ("@GlobalScope.maxi", ApiStatus::Mapped),
+        ("@GlobalScope.lerpf", ApiStatus::Mapped),
+        ("@GlobalScope.smoothstep", ApiStatus::Mapped),
+        ("@GlobalScope.push_warning", ApiStatus::Mapped),
+        ("@GlobalScope.is_instance_valid", ApiStatus::Partial),
+        ("Array.append", ApiStatus::Mapped),
+        ("PackedVector3Array.append", ApiStatus::Mapped),
+        ("Dictionary.get", ApiStatus::Mapped),
+        ("String.strip_edges", ApiStatus::Mapped),
+        ("Vector3.normalized", ApiStatus::Mapped),
+        ("Basis.get_euler", ApiStatus::Mapped),
+        ("Transform3D.looking_at", ApiStatus::Mapped),
+        ("Color.lerp", ApiStatus::Mapped),
+        ("Node.get_parent", ApiStatus::Mapped),
+        ("Node.get_children", ApiStatus::Partial),
+        ("Node.remove_child", ApiStatus::Mapped),
+        ("Node3D.visible", ApiStatus::Mapped),
+        ("MeshInstance3D.hide", ApiStatus::Mapped),
+        ("RandomNumberGenerator.new", ApiStatus::Mapped),
+        ("Material.set_shader_parameter", ApiStatus::Mapped),
+        (
+            "MeshInstance3D.set_instance_shader_parameter",
+            ApiStatus::Mapped,
+        ),
+        ("PackedScene.instantiate", ApiStatus::Mapped),
+        ("Time.get_ticks_msec", ApiStatus::Partial),
+        ("AudioStreamPlayer.play", ApiStatus::Mapped),
+        ("AudioServer.set_bus_volume_db", ApiStatus::Mapped),
+        ("Environment.fog_density", ApiStatus::Mapped),
+        ("VBoxContainer.new", ApiStatus::Mapped),
+        ("Label.text", ApiStatus::Mapped),
+        ("Label.add_theme_color_override", ApiStatus::Mapped),
+        ("Control.set_anchors_preset", ApiStatus::Mapped),
+        ("OptionButton.add_item", ApiStatus::Mapped),
+        ("ProgressBar.value", ApiStatus::Mapped),
+        ("SceneTree.paused", ApiStatus::Unmapped),
+        ("PopupMenu.new", ApiStatus::Unmapped),
+    ] {
+        let (class, member) = key.rsplit_once('.').unwrap();
+        let e = maps
+            .api
+            .resolve_member(class, member)
+            .unwrap_or_else(|| panic!("no entry for {key}"));
+        assert_eq!(e.status, status, "{key}");
+    }
+    assert!(
+        maps.api
+            .entry("Node3D.hide")
+            .unwrap()
+            .engine
+            .contains(&EngineTarget::Component("Hidden".into())),
+        "visibility maps onto Hidden"
+    );
+    let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    for e in &maps.api.entries {
+        for t in &e.engine {
+            if let EngineTarget::Rust(path) = t
+                && let Some(krate) = path
+                    .split("::")
+                    .next()
+                    .filter(|r| r.starts_with("concordia_"))
+            {
+                assert!(
+                    crates.join(krate.replace('_', "-")).is_dir(),
+                    "{}: {path} names no crate",
+                    e.godot
+                );
+            }
+        }
+    }
 }

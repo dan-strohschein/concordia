@@ -74,6 +74,7 @@ fn clip_node(clip: &str) -> AnimNode {
     AnimNode::Clip {
         clip: clip_ref(clip),
         looping: true,
+        start_position: 0.0,
     }
 }
 

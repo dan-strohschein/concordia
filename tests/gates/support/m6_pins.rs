@@ -100,6 +100,12 @@ pub(super) const DELIBERATE: &[Deliberate] = &[
         pr: "#526 (M21 21.21)",
         apply: scene_fields_added,
     },
+    Deliberate {
+        what: "timers and scene connections: core components `Timer` (Godot's Timer) and \
+               `SignalLinks` (Godot's `[connection]`s), with the `SignalLink` type",
+        pr: "M21 21.25",
+        apply: timers_and_signal_links,
+    },
 ];
 
 /// Field lines a deliberate change adds to every canonical scene, at their default; a scene's pin
@@ -149,6 +155,34 @@ fn inactive_state(pins: &mut Pins, _: &Pins) {
             if let Some(items) = schema[list].as_array_mut() {
                 let at = items.partition_point(|i| i["name"].as_str() < Some(name));
                 items.insert(at, entry);
+            }
+        }
+    }
+}
+
+/// M21 21.25: `Timer` and `SignalLinks` join the core components, and with `SignalLink` the
+/// types, as they are now.
+fn timers_and_signal_links(pins: &mut Pins, now: &Pins) {
+    add_schema_entries(pins, now, &["SignalLink", "SignalLinks", "Timer"]);
+}
+
+/// Adds the schema index's components and types a change named, as they are now, in name order
+/// (every other entry stays pinned).
+fn add_schema_entries(pins: &mut Pins, now: &Pins, names: &[&str]) {
+    for list in ["components", "types"] {
+        let Some(current) = now.schema_index["schema"][list].as_array() else {
+            continue;
+        };
+        let Some(items) = pins.schema_index["schema"][list].as_array_mut() else {
+            continue;
+        };
+        for entry in current {
+            let name = entry["name"].as_str();
+            if name.is_some_and(|n| names.contains(&n))
+                && !items.iter().any(|i| i["name"].as_str() == name)
+            {
+                let at = items.partition_point(|i| i["name"].as_str() < name);
+                items.insert(at, entry.clone());
             }
         }
     }

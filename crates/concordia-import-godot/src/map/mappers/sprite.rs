@@ -206,7 +206,7 @@ fn sprite_alpha(node: &NodeView<'_>, out: &mut MappedNode) -> IxAlphaMode {
 
 /// The image `texture` names and its size in pixels; `None` (reported) for an embedded texture
 /// or one whose size can't be read.
-fn texture(node: &NodeView<'_>, out: &mut MappedNode) -> Option<(IxId, [f64; 2])> {
+pub(crate) fn texture(node: &NodeView<'_>, out: &mut MappedNode) -> Option<(IxId, [f64; 2])> {
     let path = match node.resource("texture")? {
         Resolved::External { path, .. } => path,
         Resolved::Internal { resource, .. } => {
@@ -239,7 +239,11 @@ fn texture(node: &NodeView<'_>, out: &mut MappedNode) -> Option<(IxId, [f64; 2])
 
 /// The shown part of an `image`-pixel texture as a UV region, and its size in pixels:
 /// `region_rect` (when `region_enabled`), then the `frame` of `hframes` × `vframes`.
-fn frame(node: &NodeView<'_>, out: &mut MappedNode, image: [f64; 2]) -> ([f32; 4], [f64; 2]) {
+pub(crate) fn frame(
+    node: &NodeView<'_>,
+    out: &mut MappedNode,
+    image: [f64; 2],
+) -> ([f32; 4], [f64; 2]) {
     let mut rect = [0.0, 0.0, image[0], image[1]];
     if boolean(node, out, C, "region_enabled", false) {
         match node.get("region_rect") {

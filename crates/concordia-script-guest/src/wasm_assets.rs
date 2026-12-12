@@ -3,7 +3,8 @@
 
 use concordia_core::transient::TransientId;
 use concordia_script_protocol::asset::{
-    AssetCommand, AssetOp, MeshArrays, MeshPatch, Param, ParamValue, PixelFormat,
+    AssetCommand, AssetOp, InstanceData, InstanceEdit, MeshArrays, MeshPatch, Param, ParamValue,
+    PixelFormat,
 };
 
 use crate::wasm::bindings::concordia::game::assets as w;
@@ -46,12 +47,37 @@ pub(crate) fn send(asset: AssetCommand, seed: u64, made: &mut u32) -> Result<(),
             none(w::patch_texture(&id.to_string(), &patch, record))?
         }
         AssetOp::Release(id) => none(w::release(&id.to_string(), record))?,
+        AssetOp::Instances { entity, edit } => none(w::edit_instances(
+            entity_id(entity),
+            &instance_edit(edit),
+            record,
+        ))?,
     };
     match (created, expected) {
         (Some(got), Some(want)) if got != want.to_string() => Err(format!(
             "the host named a created asset {got}, but the SDK named it {want}"
         )),
         _ => Ok(()),
+    }
+}
+
+fn entity_id(id: concordia_core::id::EntityId) -> w::EntityId {
+    let n = id.as_uuid().as_u128();
+    w::EntityId {
+        hi: (n >> 64) as u64,
+        lo: n as u64,
+    }
+}
+
+fn instance_edit(e: InstanceEdit) -> w::InstanceEdit {
+    match e {
+        InstanceEdit::Add(v) => w::InstanceEdit::Add(InstanceData::flatten(&v)),
+        InstanceEdit::Set { first, instances } => {
+            w::InstanceEdit::Set((first, InstanceData::flatten(&instances)))
+        }
+        InstanceEdit::Remove { first, count } => w::InstanceEdit::Remove((first, count)),
+        InstanceEdit::Clear => w::InstanceEdit::Clear,
+        InstanceEdit::Visible(n) => w::InstanceEdit::Visible(n),
     }
 }
 

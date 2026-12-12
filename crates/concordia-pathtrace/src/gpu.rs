@@ -760,8 +760,8 @@ fn fog_rows(scene: &Scene) -> [Row; 2] {
     }
 }
 
-/// Seven rows per instance: the normal matrix (3), `[mesh, material, random, block]` and object →
-/// world (3). `block` is the instance's per-instance block's first row in `mrows` + 1 (0: none;
+/// Eight rows per instance: the normal matrix (3), `[mesh, material, random, block]`, object →
+/// world (3) and the instance colour (M21 21.11). `block` is the instance's per-instance block's first row in `mrows` + 1 (0: none;
 /// M21 21.10), appended to `mrows` here.
 fn shading_rows(scene: &Scene, mrows: &mut Vec<Row>) -> Vec<Row> {
     let mut rows = Vec::new();
@@ -781,6 +781,7 @@ fn shading_rows(scene: &Scene, mrows: &mut Vec<Row>) -> Vec<Row> {
         ]);
         let world = placed.world.transpose();
         rows.extend([world.x_axis, world.y_axis, world.z_axis].map(|r| f4(r.to_array())));
+        rows.push(f4(shading.color.to_array()));
     }
     rows
 }

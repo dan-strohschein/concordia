@@ -7,10 +7,13 @@ use std::collections::HashMap;
 use concordia_core::id::EntityId;
 use concordia_core::math::Mat4;
 
+/// A drawn thing: its entity and, for an instanced mesh's draw, its instance (M21 21.11).
+pub(crate) type DrawKey = (EntityId, Option<u32>);
+
 /// What the previous frame drew, by entity, and how it saw it.
 #[derive(Debug, Default)]
 pub(crate) struct MotionHistory {
-    worlds: HashMap<EntityId, Mat4>,
+    worlds: HashMap<DrawKey, Mat4>,
     /// Joint palettes by pose owner.
     palettes: HashMap<EntityId, Vec<Mat4>>,
     view_proj: Option<Mat4>,
@@ -20,8 +23,8 @@ pub(crate) struct MotionHistory {
 
 impl MotionHistory {
     /// `entity`'s world matrix last frame, or `current` if it wasn't drawn then.
-    pub(crate) fn previous_world(&self, entity: EntityId, current: &Mat4) -> Mat4 {
-        self.worlds.get(&entity).copied().unwrap_or(*current)
+    pub(crate) fn previous_world(&self, key: DrawKey, current: &Mat4) -> Mat4 {
+        self.worlds.get(&key).copied().unwrap_or(*current)
     }
 
     /// The joint palette pose owner `entity` had last frame, if it was drawn then.
@@ -51,7 +54,7 @@ impl MotionHistory {
     /// without one).
     pub(crate) fn advance(
         &mut self,
-        worlds: impl IntoIterator<Item = (EntityId, Mat4)>,
+        worlds: impl IntoIterator<Item = (DrawKey, Mat4)>,
         palettes: impl IntoIterator<Item = (EntityId, Vec<Mat4>)>,
         view_proj: Mat4,
     ) -> bool {
@@ -114,41 +117,62 @@ mod tests {
         all[n]
     }
 
+    fn key(n: usize) -> DrawKey {
+        (id(n), None)
+    }
+
     fn at(x: f32) -> Mat4 {
         Mat4::from_translation(Vec3::new(x, 0.0, 0.0))
     }
 
     #[test]
+    fn instances_of_one_entity_keep_their_own_previous_worlds() {
+        let mut h = MotionHistory::default();
+        h.advance(
+            [((id(1), Some(0)), at(1.0)), ((id(1), Some(1)), at(2.0))],
+            [],
+            at(0.0),
+        );
+        assert_eq!(h.previous_world((id(1), Some(0)), &at(9.0)), at(1.0));
+        assert_eq!(h.previous_world((id(1), Some(1)), &at(9.0)), at(2.0));
+        assert_eq!(
+            h.previous_world((id(1), None), &at(9.0)),
+            at(9.0),
+            "not the entity's"
+        );
+    }
+
+    #[test]
     fn motion_history_keeps_previous_worlds_by_entity() {
         let mut h = MotionHistory::default();
-        assert_eq!(h.previous_world(id(1), &at(5.0)), at(5.0), "first frame");
-        h.advance([(id(1), at(1.0)), (id(2), at(2.0))], [], at(9.0));
-        assert_eq!(h.previous_world(id(1), &at(5.0)), at(1.0));
-        assert_eq!(h.previous_world(id(2), &at(5.0)), at(2.0));
-        assert_eq!(h.previous_world(id(3), &at(5.0)), at(5.0), "new entity");
+        assert_eq!(h.previous_world(key(1), &at(5.0)), at(5.0), "first frame");
+        h.advance([(key(1), at(1.0)), (key(2), at(2.0))], [], at(9.0));
+        assert_eq!(h.previous_world(key(1), &at(5.0)), at(1.0));
+        assert_eq!(h.previous_world(key(2), &at(5.0)), at(2.0));
+        assert_eq!(h.previous_world(key(3), &at(5.0)), at(5.0), "new entity");
         assert_eq!(h.previous_view_proj(&at(7.0)), at(9.0));
     }
 
     #[test]
     fn entities_missing_a_frame_start_without_history() {
         let mut h = MotionHistory::default();
-        h.advance([(id(1), at(1.0)), (id(2), at(2.0))], [], at(0.0));
-        h.advance([(id(2), at(3.0))], [], at(0.0));
+        h.advance([(key(1), at(1.0)), (key(2), at(2.0))], [], at(0.0));
+        h.advance([(key(2), at(3.0))], [], at(0.0));
         assert_eq!(
-            h.previous_world(id(1), &at(5.0)),
+            h.previous_world(key(1), &at(5.0)),
             at(5.0),
             "not drawn last frame"
         );
-        assert_eq!(h.previous_world(id(2), &at(5.0)), at(3.0));
+        assert_eq!(h.previous_world(key(2), &at(5.0)), at(3.0));
     }
 
     #[test]
     fn first_frame_and_reset_have_no_history() {
         let mut h = MotionHistory::default();
         assert_eq!(h.previous_view_proj(&at(7.0)), at(7.0), "first frame");
-        h.advance([(id(1), at(1.0))], [(id(1), vec![at(2.0)])], at(9.0));
+        h.advance([(key(1), at(1.0))], [(id(1), vec![at(2.0)])], at(9.0));
         h.reset();
-        assert_eq!(h.previous_world(id(1), &at(5.0)), at(5.0));
+        assert_eq!(h.previous_world(key(1), &at(5.0)), at(5.0));
         assert_eq!(h.previous_palette(id(1)), None);
         assert_eq!(h.previous_view_proj(&at(7.0)), at(7.0));
     }
@@ -169,32 +193,32 @@ mod tests {
         let mut h = MotionHistory::default();
         let posed = || [(id(3), vec![at(1.0)])];
         assert!(
-            !h.advance([(id(1), at(1.0))], posed(), at(9.0)),
+            !h.advance([(key(1), at(1.0))], posed(), at(9.0)),
             "first frame"
         );
-        assert!(!h.advance([(id(1), at(1.0))], posed(), at(9.0)), "still");
-        assert!(h.advance([(id(1), at(2.0))], posed(), at(9.0)), "a world");
+        assert!(!h.advance([(key(1), at(1.0))], posed(), at(9.0)), "still");
+        assert!(h.advance([(key(1), at(2.0))], posed(), at(9.0)), "a world");
         assert!(
-            h.advance([(id(1), at(2.0))], [(id(3), vec![at(2.0)])], at(9.0)),
+            h.advance([(key(1), at(2.0))], [(id(3), vec![at(2.0)])], at(9.0)),
             "a palette"
         );
-        h.advance([(id(1), at(2.0))], posed(), at(9.0));
+        h.advance([(key(1), at(2.0))], posed(), at(9.0));
         assert!(
-            !h.advance([(id(1), at(2.0))], posed(), at(9.0)),
+            !h.advance([(key(1), at(2.0))], posed(), at(9.0)),
             "still again"
         );
         assert!(
-            h.advance([(id(1), at(2.0))], posed(), at(8.0)),
+            h.advance([(key(1), at(2.0))], posed(), at(8.0)),
             "only the camera"
         );
         assert!(
-            h.advance([(id(1), at(2.0)), (id(2), at(0.0))], posed(), at(8.0)),
+            h.advance([(key(1), at(2.0)), (key(2), at(0.0))], posed(), at(8.0)),
             "an entity appeared"
         );
-        assert!(h.advance([(id(1), at(2.0))], posed(), at(8.0)), "one left");
+        assert!(h.advance([(key(1), at(2.0))], posed(), at(8.0)), "one left");
         h.reset();
         assert!(
-            !h.advance([(id(1), at(5.0))], posed(), at(1.0)),
+            !h.advance([(key(1), at(5.0))], posed(), at(1.0)),
             "after reset"
         );
     }

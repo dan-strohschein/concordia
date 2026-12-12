@@ -516,6 +516,10 @@ fn position_of(world: &RenderWorld, entity: EntityId) -> Option<Vec3> {
         .find(|d| d.entity == entity)
         .map(|d| d.world.transform_point3(Vec3::ZERO))
         .or_else(|| {
+            let set = world.instanced.iter().find(|i| i.draw.entity == entity)?;
+            Some(set.draw.world.transform_point3(Vec3::ZERO))
+        })
+        .or_else(|| {
             world
                 .cameras
                 .iter()

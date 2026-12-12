@@ -68,6 +68,7 @@ fn clip_graph(index: usize) -> AnimGraph {
                 name: index.to_string(),
             },
             looping: true,
+            start_position: 0.0,
         },
     );
     g.root = "play".into();

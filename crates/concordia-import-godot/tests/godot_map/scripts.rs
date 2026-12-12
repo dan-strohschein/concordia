@@ -48,8 +48,8 @@ fn script_references_become_translation_units() {
     assert_eq!(door.transform.translation, [2.0, 0.0, 0.0]);
     assert_eq!(
         kinds(door),
-        ["Script"],
-        "exported values are the script's, not unknowns"
+        ["Script", "SignalLinks"],
+        "exported values are the script's, not unknowns; the connection is a link (M21 21.25)"
     );
     let IxComponent::Script(s) = component(door, "Script") else {
         unreachable!()
@@ -66,11 +66,11 @@ fn script_references_become_translation_units() {
     assert_eq!(doc.scripts.len(), 1);
     assert_eq!(doc.scripts[0].unit_id, "scripts/door.gd");
     assert!(doc.scripts[0].field_values.is_empty());
-    // Signal connections are left for translation.
+    // Signal connections are wired as SignalLinks; binding the handler is translation's.
     assert!(
         entries(&doc.report.entries, "Door")
             .iter()
-            .any(|e| e.feature == "connection" && e.severity == Severity::NeedsAgent)
+            .any(|e| e.feature == "connection" && e.severity == Severity::Approximated)
     );
     // Lowered: the reference is in provenance with a translate hint, and a unit stub is planned.
     let mut plan = p.lower(&doc);

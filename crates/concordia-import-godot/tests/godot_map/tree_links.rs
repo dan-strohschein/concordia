@@ -423,8 +423,8 @@ fn per_library_properties_hold_the_players_clips() {
     );
 }
 
-/// A model's `.import` that slices an animation or changes its loop mode is reported by
-/// animation, naming the slices; the keys Godot writes at their defaults are quiet.
+/// A model's `.import` that slices an animation is reported by animation, naming the slices; a
+/// loop mode maps onto the clip (M21 21.25) and the keys Godot writes at their defaults are quiet.
 #[test]
 fn animation_import_overrides_are_reported_by_name() {
     let p = project(&subs("&\""), "../model/AnimationPlayer");
@@ -456,7 +456,10 @@ fn animation_import_overrides_are_reported_by_name() {
         at_wave("split into 2 clips on import (wave_in, wave_out)"),
         "{found:#?}"
     );
-    assert!(at_wave("has loop mode 1 on import"), "{found:#?}");
+    assert!(
+        found.iter().all(|e| !e.message.contains("loop mode")),
+        "loop mode 1 loops the clip (M21 21.25), so it needs no entry: {found:#?}"
+    );
     assert!(
         found
             .iter()
