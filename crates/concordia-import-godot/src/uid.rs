@@ -206,7 +206,7 @@ impl UidIndex {
 
 /// A project's files, and the folders left out as Godot leaves them out.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct ProjectFiles {
+pub struct ProjectFiles {
     /// Every file kept, sorted.
     pub files: Vec<PathBuf>,
     /// Folders skipped with their contents, sorted.
@@ -215,7 +215,7 @@ pub(crate) struct ProjectFiles {
 
 /// Why a folder under the project root is not part of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum SkippedFolder {
+pub enum SkippedFolder {
     /// It holds a `.gdignore`, which Godot's editor skips.
     GdIgnore,
     /// It holds its own `project.godot`: another project (a vendored checkout's test project).
@@ -237,7 +237,8 @@ impl SkippedFolder {
 
 /// Every visible file under `root`, sorted. Hidden folders such as `.godot` are skipped, and
 /// so are folders with a `.gdignore` or their own `project.godot` (listed in `skipped`).
-pub(crate) fn project_files(root: &Path) -> ProjectFiles {
+#[must_use]
+pub fn project_files(root: &Path) -> ProjectFiles {
     let skipped = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
     let record = std::sync::Arc::clone(&skipped);
     let files = ignore::WalkBuilder::new(root)

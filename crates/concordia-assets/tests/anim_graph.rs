@@ -527,8 +527,9 @@ fn v1_files_migrate_with_break_loop_at_end_true() {
     assert_eq!(ANIMGRAPH_VERSION, 2);
     assert_eq!(
         AnimGraphImporter.version(),
-        4,
-        "v2, the one-shot reference (M5 5.5), then the layout (M20 20.10) re-import cached graphs"
+        5,
+        "v2, the one-shot reference (M5 5.5), the layout (M20 20.10) and clips' start position \
+         (M21 21.25) re-import cached graphs"
     );
 
     let graph = read_animgraph(&v1_text()).unwrap();

@@ -239,10 +239,6 @@ fn yes() -> bool {
     true
 }
 
-fn is_zero(v: &f32) -> bool {
-    *v == 0.0
-}
-
 fn one() -> u32 {
     1
 }
@@ -267,8 +263,9 @@ pub enum AnimNode {
         /// Wraps at the end; otherwise holds the last pose.
         #[serde(default = "yes")]
         looping: bool,
-        /// Seconds into the clip where it starts and restarts (Unreal's `StartPosition`).
-        #[serde(default, skip_serializing_if = "is_zero")]
+        /// Seconds into the clip where it starts and restarts (Unreal's `StartPosition`); always
+        /// written, as postcard artifacts can't skip a field.
+        #[serde(default)]
         #[reflect(range(min = 0.0, max = 3600.0))]
         start_position: f32,
     },

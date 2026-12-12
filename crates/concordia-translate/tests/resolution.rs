@@ -6,7 +6,7 @@ mod common;
 
 use std::path::{Path, PathBuf};
 
-use concordia_interchange::{IxScriptLanguage, IxScriptRef, UnitWriter};
+use concordia_interchange::{ImportReport, IxScriptLanguage, IxScriptRef, Severity, UnitWriter};
 use concordia_translate::gdscript::{
     ApiCall, ApiStatus, ProjectScope, Resolution, ScriptMembers, Structure, structure, structure_in,
 };
@@ -354,7 +354,11 @@ fn the_slice_gives_every_reached_script_a_unit() {
         field_values: Default::default(),
         singleton: None,
     };
-    let slice = TranslateUnits.slice(&reach(), vec![attached]).unwrap();
+    let mut report = ImportReport::default();
+    let slice = TranslateUnits
+        .slice(&reach(), vec![attached], &mut report)
+        .unwrap();
+    assert!(report.entries.is_empty(), "{report:?}");
     let ids: Vec<&str> = slice.iter().map(|s| s.unit_id.as_str()).collect();
     assert_eq!(
         ids,
@@ -374,12 +378,68 @@ fn the_slice_gives_every_reached_script_a_unit() {
     }
     let elsewhere = tempfile::tempdir().unwrap();
     let kept = TranslateUnits
-        .slice(elsewhere.path(), slice.clone())
+        .slice(elsewhere.path(), slice.clone(), &mut report)
         .unwrap();
     assert_eq!(
         kept, slice,
         "a source that isn't a Godot project keeps its scripts"
     );
+}
+
+/// Copies the `reach` fixture into a temporary folder.
+fn reach_copy() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    for file in [
+        "project.godot",
+        "scripts/spawner.gd",
+        "scripts/unused.gd",
+        "scripts/lib.gd",
+        "scripts/base.gd",
+        "scripts/main.gd",
+        "scenes/main.tscn",
+        "autoload/bus.gd",
+        "scripts/helpers/util.gd",
+    ] {
+        let to = dir.path().join(file);
+        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+        std::fs::copy(reach().join(file), to).unwrap();
+    }
+    dir
+}
+
+/// A file the slice can't parse is an `Approximated` entry, not a failed import; a folder Godot
+/// skips (`.gdignore`) is skipped without one.
+#[test]
+fn the_slice_reports_unreadable_files_and_skips_ignored_folders() {
+    let project = reach_copy();
+    std::fs::write(
+        project.path().join("scenes/broken.tscn"),
+        "this is not a Godot scene\n",
+    )
+    .unwrap();
+    let ignored = project.path().join("art/source");
+    std::fs::create_dir_all(&ignored).unwrap();
+    std::fs::write(ignored.join(".gdignore"), "").unwrap();
+    std::fs::write(ignored.join("sketch.tscn"), "this is not a Godot scene\n").unwrap();
+    let attached = IxScriptRef {
+        unit_id: "scripts/main.gd".into(),
+        language: IxScriptLanguage::GdScript,
+        source_path: "scripts/main.gd".into(),
+        field_values: Default::default(),
+        singleton: None,
+    };
+    let mut report = ImportReport::default();
+    let slice = TranslateUnits
+        .slice(project.path(), vec![attached], &mut report)
+        .unwrap();
+    assert_eq!(slice.len(), 6, "the rest of the slice is kept: {slice:?}");
+    let files: Vec<&str> = report
+        .entries
+        .iter()
+        .map(|e| e.source_ref.file.as_str())
+        .collect();
+    assert_eq!(files, ["godot:res://scenes/broken.tscn"], "{report:?}");
+    assert_eq!(report.entries[0].severity, Severity::Approximated);
 }
 
 /// On the corpus, the report no longer calls a global function its base class's API, and no

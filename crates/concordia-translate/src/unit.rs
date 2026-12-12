@@ -2,7 +2,8 @@
 //! status, linked oracle suites and every change's actor.
 
 use concordia_interchange::{
-    IxError, IxScriptLanguage, IxScriptRef, ScriptBinding, UnitFile, UnitStatus, UnitWriter,
+    ImportReport, IxError, IxScriptLanguage, IxScriptRef, ReportCategory, ReportEntry,
+    ScriptBinding, Severity, SourceRef, UnitFile, UnitStatus, UnitWriter,
 };
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
@@ -159,10 +160,12 @@ impl UnitWriter for TranslateUnits {
 
     /// A Godot project's slice: the GDScripts reached from `scripts` (and the autoloads among
     /// them) through the dependency graph, each a unit; other sources keep `scripts` as they are.
+    /// A file the scan can't read is left out of the graph, `Approximated` in `report`.
     fn slice(
         &self,
         source: &std::path::Path,
         scripts: Vec<IxScriptRef>,
+        report: &mut ImportReport,
     ) -> Result<Vec<IxScriptRef>, IxError> {
         if !source.join("project.godot").is_file() {
             return Ok(scripts);
@@ -172,9 +175,32 @@ impl UnitWriter for TranslateUnits {
             problem: e.to_string(),
         };
         let maps = crate::maps::Maps::builtin().map_err(invalid)?;
-        let project = crate::project::GodotProject::scan(source, &maps.api).map_err(invalid)?;
+        let (project, unreadable) =
+            crate::project::GodotProject::scan_tolerant(source, &maps.api).map_err(invalid)?;
+        for file in unreadable {
+            report.push(unreadable_entry(&file));
+        }
         Ok(slice_of(&project, scripts))
     }
+}
+
+/// The report entry for a file the slice couldn't read: nothing it references is followed.
+fn unreadable_entry(file: &crate::project::Unreadable) -> ReportEntry {
+    let source_ref = SourceRef {
+        file: format!("godot:{}", file.path),
+        ..SourceRef::default()
+    };
+    ReportEntry::new(
+        Severity::Approximated,
+        ReportCategory::Script,
+        source_ref,
+        "translation_slice",
+        format!(
+            "the translation slice can't read the file, so the scripts only it reaches get no \
+             unit: {}",
+            file.problem
+        ),
+    )
 }
 
 /// `scripts` plus every `.gd` script the project graph reaches from them, sorted by unit id.

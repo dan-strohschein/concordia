@@ -499,6 +499,7 @@ impl UnitWriter for SlicingUnits {
         &self,
         _source: &std::path::Path,
         mut scripts: Vec<IxScriptRef>,
+        _report: &mut concordia_interchange::ImportReport,
     ) -> Result<Vec<IxScriptRef>, IxError> {
         scripts.push(IxScriptRef {
             unit_id: "scripts/lib.gd".into(),

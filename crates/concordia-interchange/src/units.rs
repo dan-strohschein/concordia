@@ -34,11 +34,12 @@ pub trait UnitWriter: Send + Sync + std::fmt::Debug {
 
     /// The scripts that need units: `scripts` and every script they reach in the source folder
     /// (M21 21.24: a translator follows `preload`, `class_name`, `extends` and autoloads); by
-    /// default `scripts` alone.
+    /// default `scripts` alone. Files the slice can't read are entries in `report`, not errors.
     fn slice(
         &self,
         _source: &std::path::Path,
         scripts: Vec<IxScriptRef>,
+        _report: &mut crate::report::ImportReport,
     ) -> Result<Vec<IxScriptRef>, IxError> {
         Ok(scripts)
     }

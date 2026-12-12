@@ -376,7 +376,7 @@ fn plan_with_licenses(
         .ok_or_else(|| invalid("the import module is not loaded"))?;
     doc.scripts = formats
         .units
-        .slice(&source, std::mem::take(&mut doc.scripts))
+        .slice(&source, std::mem::take(&mut doc.scripts), &mut doc.report)
         .map_err(invalid)?;
     let mut opts = LowerOptions::new(dest, &source, reader.name()).map_err(invalid)?;
     opts.scripts = attachments(engine, &doc.scripts, formats.units.as_ref())?;

@@ -1,5 +1,6 @@
 ---
 source: tests/integration/../gates/m5_unreal_import.rs
+assertion_line: 47
 expression: "gate.read_written(\"import-report.ron\")"
 ---
 ImportReport(
@@ -349,20 +350,6 @@ ImportReport(
             agent_hint: None,
             category: Component,
             fallback_applied: None,
-            feature: "instanced_mesh",
-            key: "561e97903f4ff388",
-            message: "4 instances became 4 child entities drawing the mesh (the engine batches equal meshes; it has no instanced-mesh component)",
-            severity: Approximated,
-            source_ref: (
-                file: "unreal:/Game/Courtyard.Courtyard",
-                object: "unreal:/Game/Courtyard.Courtyard:PersistentLevel.CrateRow_1#glb",
-                property_path: "components[0]",
-            ),
-        ),
-        (
-            agent_hint: None,
-            category: Component,
-            fallback_applied: None,
             feature: "Unknown:DirectionalLightComponent:properties",
             key: "7ac55d7bdd0d08a0",
             message: "DirectionalLightComponent:properties has no engine equivalent in interchange v1; kept in provenance",
@@ -515,10 +502,10 @@ ImportReport(
         ),
     ],
     importer: "unreal",
-    schema_version: "1.27",
+    schema_version: "1.29",
     source: "Unreal 5.4",
     summary: (
-        approximated: 16,
+        approximated: 15,
         blocked: 0,
         dropped: 11,
         info: 5,
