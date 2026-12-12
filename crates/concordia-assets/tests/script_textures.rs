@@ -57,6 +57,7 @@ fn every_play_world_gets_the_texture_service() {
     let host = HostWorld {
         services,
         paused: false,
+        ..HostWorld::default()
     };
     assert_eq!(host.texture(&reference).unwrap().width, 8);
     assert_eq!(

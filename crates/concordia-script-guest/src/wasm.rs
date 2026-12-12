@@ -30,7 +30,12 @@ pub fn describe<M: Module>() -> w::ModuleDesc {
         types: d.types.iter().map(json).collect(),
         components: d.components.iter().map(json).collect(),
         signals: d.signals.iter().map(json).collect(),
-        traits: d.traits.into_iter().map(trait_desc).collect(),
+        traits: d
+            .traits
+            .into_iter()
+            .chain(p::subsystem::subsystems_as_traits(&d.subsystems))
+            .map(trait_desc)
+            .collect(),
         processors: d.processors.into_iter().map(processor_desc).collect(),
     }
 }
@@ -70,6 +75,11 @@ pub fn run_gameplay<M: Module>(
             crate::wasm_queries::set_paused(paused);
             Ok(())
         }
+        p::Command::SetTimeDilation(dilation) => {
+            crate::wasm_queries::set_time_dilation(dilation);
+            Ok(())
+        }
+        p::Command::ApplySettings(settings) => crate::wasm_save::apply_settings(&settings),
         _ => Ok(()),
     })
 }
@@ -95,7 +105,11 @@ fn run_with<M: Module>(
     let mut commands = Vec::with_capacity(out.commands.len());
     for c in out.commands {
         match c {
-            p::Command::Asset(_) | p::Command::Save(_) | p::Command::SetPaused(_) => aside(c)?,
+            p::Command::Asset(_)
+            | p::Command::Save(_)
+            | p::Command::SetPaused(_)
+            | p::Command::SetTimeDilation(_)
+            | p::Command::ApplySettings(_) => aside(c)?,
             other => commands.extend(command(other)),
         }
     }
@@ -200,6 +214,10 @@ fn command(c: p::Command) -> Option<w::Command> {
         p::Command::Remove(t, name) => w::Command::Remove((target(t), name)),
         p::Command::Despawn(t) => w::Command::Despawn(target(t)),
         p::Command::Signal(t, v) => w::Command::Signal((target(t), value(v))),
-        p::Command::Asset(_) | p::Command::Save(_) | p::Command::SetPaused(_) => return None,
+        p::Command::Asset(_)
+        | p::Command::Save(_)
+        | p::Command::SetPaused(_)
+        | p::Command::SetTimeDilation(_)
+        | p::Command::ApplySettings(_) => return None,
     })
 }

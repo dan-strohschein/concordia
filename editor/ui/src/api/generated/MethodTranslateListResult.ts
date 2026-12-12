@@ -27,6 +27,10 @@ export interface UnitSummary {
    */
   id: string;
   /**
+   * Why it stops short of its next status, if marked so.
+   */
+  note?: null | string;
+  /**
    * Linked oracle suites.
    */
   oracle_suites: string[];

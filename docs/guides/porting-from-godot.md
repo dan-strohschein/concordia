@@ -79,7 +79,7 @@ The import is checked against Godot 4.7.2 itself: the sample's tree is played in
 - **Audio:** the bus layout → `audio/default_bus_layout.buses.ron`. Each `AudioStreamPlayer(3D)` → an `AudioEmitter` and a generated `audio/<clip>.cue.ron`. `autoplay` becomes the emitter's `playing`.
 - **Particles:** `GPUParticles3D` and `CPUParticles3D` → a `VfxEffect` and a generated `vfx/<node>.vfx.ron`. Parameters with no module (turbulence, collision, sub-emitters) are reported.
 - **Environment:** `WorldEnvironment` fog, sky and ambient → `Fog` and `Environment`. Glow, tonemap, adjustments and screen-space effects are `NeedsAgent` until M16.
-- **Data:** a `.tres` resource with a `script_class` (the sample's `data/loot.tres`, a `LootTable`) → `data/<name>.data.ron`.
+- **Data:** a `.tres` resource with a `script_class` (the sample's `data/loot.tres`, a `LootTable`) → `data/<name>.data.ron`, recording its `source` (`godot:res://data/loot.tres`). Scripts read it at run time with `ctx.load_data_as::<T>("res://data/loot.tres")?` (or by the `.data.ron` path), answered by the assets module: translate `load`/`preload` of a data resource that way (idiom `data_resource`), never as a build-time embed.
 
 After the import, the report asks you to wire settings it can't write itself: `[input] map` (the written `project.input.ron`) and `[audio] buses` (the bus layout). An import never edits `concordia.toml`.
 
@@ -99,7 +99,7 @@ Scripts don't import as code. Each one is a unit of translation work, done with 
 | Map calls | `translate_map` | The engine equivalent of `Class.member`, or an idiom's rule |
 | Scaffold | `translate_scaffold` | A typed module skeleton and one failing `todo!` test per `test("label")` |
 | Record the oracle | `translate_oracle` | `baseline.ron` from the runner's output (captured, or by running your Godot); traces → replay + assertions |
-| Mark | `translate_mark` | Status, linked suites and the binding, with your actor in the history |
+| Mark | `translate_mark` | Status, linked suites, the binding and a `note` on why a unit stops short of its next status (shown by `translate_list`), with your actor in the history |
 | Verify | `translate_verify` | Per-suite parity, or per-assertion expected/actual diffs for a trace |
 
 Port leaves first: base classes, resources and autoloads, then what uses them. `translate.list` with `ready` shows the next frontier, and `translate.inspect` shows what a script depends on and what depends on it.

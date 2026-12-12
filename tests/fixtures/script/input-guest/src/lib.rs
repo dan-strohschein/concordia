@@ -94,6 +94,7 @@ impl Module for InputGuest {
                     .after("input.actions")
                     .build(),
             ],
+            ..Default::default()
         }
     }
 

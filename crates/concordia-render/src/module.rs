@@ -195,6 +195,10 @@ pub(crate) struct RenderState {
     culling: crate::Culling,
     /// The temporal resolve, as set by the project or `render.set_temporal`.
     temporal: crate::temporal::Temporal,
+    /// The player's resolution scale, as applied (M21 21.33).
+    resolution_scale: crate::temporal::ResolutionScale,
+    /// Paces play-viewport redraws to the applied frame-rate limit (M21 21.33).
+    pacer: crate::pacing::FramePacer,
     /// The sun's shadows, as set by the project or `render.set_shadows`.
     shadows: crate::vsm::Shadows,
     /// Diffuse GI, as set by the project.
@@ -281,15 +285,19 @@ impl EngineModule for RenderModule {
         ]
     }
 
-    /// A native viewport showing the play world redraws on every simulation tick.
+    /// A native viewport showing the play world redraws on every simulation tick, unless the
+    /// frame-rate limit says the last redraw was too recent.
     fn after_sim(&self, engine: &mut Engine) {
-        let Some(state) = engine.state::<RenderState>() else {
+        let Some(state) = engine.state_mut::<RenderState>() else {
             return;
         };
         let Some((width, height, Some(WorldSel::play))) = state.viewport.filter(|_| state.surface)
         else {
             return;
         };
+        if !state.pacer.admit(std::time::Instant::now()) {
+            return;
+        }
         let look = look_for(&state.source, state.camera.view());
         let scale = state.viewport_scale;
         let target = PresentTarget {
@@ -329,6 +337,8 @@ impl EngineModule for RenderModule {
             meshlets: self.meshlets,
             culling: self.culling,
             temporal: self.temporal,
+            resolution_scale: Default::default(),
+            pacer: Default::default(),
             shadows: self.shadows,
             gi: self.gi,
             fog: self.fog,
@@ -624,6 +634,40 @@ pub(crate) fn set_temporal(
     }
 }
 
+/// Sets the player's resolution scale (0.25 to 2; above 1 renders natively) for the rest of the
+/// session (M21 21.33; Unreal's `SetResolutionScaleNormalized`, applied by the app from the play
+/// world's applied settings).
+pub fn set_resolution_scale(engine: &mut Engine, scale: f32) -> Result<(), ApiError> {
+    let scale = crate::temporal::ResolutionScale::new(scale)
+        .map_err(|e| ApiError::new(ApiErrorKind::InvalidParams, e.to_string()))?;
+    let state = engine
+        .state_mut::<RenderState>()
+        .ok_or_else(|| ApiError::new(ApiErrorKind::Internal, "the render module has no state"))?;
+    state.resolution_scale = scale;
+    match &state.thread {
+        Some(thread) => thread.set_resolution_scale(scale).map_err(api_error),
+        None => Ok(()),
+    }
+}
+
+/// Limits the play viewport's redraws to `fps` per second (0: no limit) for the rest of the
+/// session (M21 21.33; Unreal's `SetFrameRateLimit`).
+pub fn set_frame_rate_limit(engine: &mut Engine, fps: f32) -> Result<(), ApiError> {
+    let state = engine
+        .state_mut::<RenderState>()
+        .ok_or_else(|| ApiError::new(ApiErrorKind::Internal, "the render module has no state"))?;
+    state
+        .pacer
+        .set_limit(fps)
+        .map_err(|e| ApiError::new(ApiErrorKind::InvalidParams, e.to_string()))
+}
+
+/// The resolution scale and frame-rate limit in effect.
+pub fn display_settings(engine: &Engine) -> Option<(f32, f32)> {
+    let state = engine.state::<RenderState>()?;
+    Some((state.resolution_scale.get(), state.pacer.limit()))
+}
+
 /// The fog volume as the session runs it.
 pub(crate) fn fog(engine: &mut Engine) -> Result<crate::fog::FogSettings, ApiError> {
     engine
@@ -724,12 +768,14 @@ pub(crate) fn render_thread(engine: &mut Engine) -> Result<&RenderThread, ApiErr
         let last = state.last.clone();
         let telemetry = state.vfx_telemetry.clone();
         let draw_replay = state.draw_replay;
+        let resolution_scale = state.resolution_scale;
         let text_layout = state.text_layout.clone();
         state.thread = Some(
             RenderThread::spawn(
                 move || {
                     let mut renderer = make_renderer(&factory, ddc, budget, switches)?;
                     renderer.set_draw_replay(draw_replay);
+                    renderer.set_resolution_scale(resolution_scale);
                     if let Some(t) = telemetry {
                         renderer.set_vfx_telemetry(t);
                     }

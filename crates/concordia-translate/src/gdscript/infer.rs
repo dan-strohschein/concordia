@@ -4,7 +4,7 @@
 
 use tree_sitter::Node;
 
-use super::syntax::{declared_type, field_text, loaded_path, named, text};
+use super::syntax::{declared_type, field_text, loaded_path, named, root_child, text};
 
 /// The calls that load a file.
 const LOADS: [&str; 2] = ["preload", "load"];
@@ -20,6 +20,8 @@ pub(super) enum Init {
     Member(String, String),
     /// `preload`/`load` of a script: the name stands for that script.
     Script(String),
+    /// `get_node("/root/X")` / `$"/root/X"`: the name stands for top-level node `X` (an autoload).
+    Root(String),
 }
 
 /// One declaration: its name, declared type and initializer.
@@ -63,7 +65,9 @@ fn declared(node: Node, source: &str) -> Option<Declared> {
     let value = node.child_by_field_name("value");
     let init = match (&ty, value) {
         (None, Some(v)) if inferred(node) => init_of(v, source),
-        (_, Some(v)) => script_of(v, source).map(Init::Script),
+        (_, Some(v)) => script_of(v, source)
+            .map(Init::Script)
+            .or_else(|| root_child(v, source, false).map(Init::Root)),
         _ => None,
     };
     Some(Declared { name, ty, init })
@@ -97,6 +101,9 @@ fn init_of(value: Node, source: &str) -> Option<Init> {
     };
     if let Some(t) = literal {
         return Some(Init::Type(t.to_owned()));
+    }
+    if let Some(name) = root_child(value, source, false) {
+        return Some(Init::Root(name));
     }
     match value.kind() {
         "parenthesized_expression" => named(value)

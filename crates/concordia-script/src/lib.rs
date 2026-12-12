@@ -26,6 +26,7 @@ mod register;
 mod reload;
 mod saves;
 mod seed;
+mod subsystems;
 mod test_backend;
 
 #[cfg(feature = "conformance")]
@@ -42,6 +43,10 @@ pub use register::register_module;
 pub use reload::changed_types;
 pub use saves::{PlaySaveCache, SaveHandler, SaveService};
 pub use seed::processor_seed;
+pub use subsystems::{
+    declare_subsystem, spawn_subsystems, subsystem_entity, subsystem_id, subsystem_scope,
+    subsystems,
+};
 pub use test_backend::{LinkedModule, TestBackend};
 
 /// Where a module comes from; each backend accepts the kinds it can load.

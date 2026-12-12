@@ -9,9 +9,9 @@ use serde::{Deserialize, Serialize};
 
 use super::files::{invalid, read_unit, unit_path};
 use super::verify::parity_problems;
-use crate::unit::{TranslationUnit, UnitEvent, check_transition};
+use crate::unit::{TranslationUnit, UnitEvent, check_note, check_transition};
 
-/// Change a translation unit's status (untranslated → scaffolded → translated → verified; going back needs a reason), its linked oracle suites or its linked playtests. Verified needs every linked suite green with at least the Godot baseline's assertions and every linked playtest passing (assert.eval). Logged with the actor; undoable.
+/// Change a translation unit's status (untranslated → scaffolded → translated → verified; going back needs a reason), its note (why it stops short of the next status; a status change clears it unless a new one is given; "" clears it), its linked oracle suites or its linked playtests. Verified needs every linked suite green with at least the Godot baseline's assertions and every linked playtest passing (assert.eval). Logged with the actor; undoable.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 pub struct TranslateMark;
 
@@ -31,6 +31,8 @@ pub struct TranslateMarkParams {
     pub binding: Option<ScriptBinding>,
     /// The playtests that verify the unit (project-relative `.playtest.ron`; replaces the list).
     pub playtests: Option<Vec<String>>,
+    /// Why the unit stops short of its next status (e.g. an engine gap); "" clears it.
+    pub note: Option<String>,
     /// Who is changing it.
     pub actor: Option<Actor>,
 }
@@ -50,6 +52,8 @@ pub struct TranslateMarkResult {
     pub playtests: Vec<String>,
     /// Status changes recorded.
     pub history: u32,
+    /// Its note now.
+    pub note: Option<String>,
 }
 
 impl Method for TranslateMark {
@@ -68,9 +72,11 @@ impl Method for TranslateMark {
             && p.oracle_suites.is_none()
             && p.binding.is_none()
             && p.playtests.is_none()
+            && p.note.is_none()
         {
             return Err(
-                invalid("give a status, oracle_suites, playtests or a binding").at("/status"),
+                invalid("give a status, a note, oracle_suites, playtests or a binding")
+                    .at("/status"),
             );
         }
         let mut unit = read_unit(engine, &p.unit)?;
@@ -85,6 +91,11 @@ impl Method for TranslateMark {
         }
         if let Some(to) = p.status {
             transition(engine, ctx, &mut unit, to, p.reason, actor)?;
+            unit.note = None;
+        }
+        if let Some(note) = p.note {
+            check_note(unit.status, &note).map_err(|e| invalid(e).at("/note"))?;
+            unit.note = Some(note.trim().to_owned()).filter(|n| !n.is_empty());
         }
         let text = unit.to_ron().map_err(invalid)?;
         engine.write_text(ctx, Self::NAME, &unit_path(&unit.id)?, ".unit.ron", &text)?;
@@ -95,6 +106,7 @@ impl Method for TranslateMark {
             binding: unit.binding.clone(),
             playtests: unit.playtests.clone(),
             history: u32::try_from(unit.history.len()).unwrap_or(u32::MAX),
+            note: unit.note.clone(),
         })
     }
 }

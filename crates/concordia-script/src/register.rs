@@ -29,6 +29,9 @@ pub fn register_module(registry: &mut TypeRegistry, desc: &ModuleDesc) -> Result
             r.insert_data(concordia_reflect::SignalMarker);
         }
     }
+    for s in &desc.subsystems {
+        crate::declare_subsystem(registry, &s.component, s.scope)?;
+    }
     crate::reload::register_traits(registry, desc)
 }
 

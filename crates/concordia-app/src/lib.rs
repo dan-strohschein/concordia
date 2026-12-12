@@ -9,6 +9,7 @@ mod first_party;
 mod manifest;
 mod player;
 mod project;
+mod settings;
 mod shared;
 
 pub use clipboard::{Clipboard, OsClipboard};
@@ -25,4 +26,5 @@ pub use manifest::{
 };
 pub use player::{ApiCall, Player};
 pub use project::{Playback, Project, asset_importers, import_formats, model_importers};
+pub use settings::AppliedSettingsModule;
 pub use shared::{HostedEngine, SharedEngine};

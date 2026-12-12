@@ -488,7 +488,8 @@ fn suite_statements_after_a_label_stay_in_its_group() {
         "extends Node\nfunc run() -> void:\n\tvar x := 1\n\ttest('first')\n\tcheck(x == 1, \"a\")\n\ttest(\"second\")\n\tcheck(true, \"b\")\n",
     )
     .unwrap();
-    assert_eq!(groups.setup, ["var x := 1"]);
+    assert_eq!(groups.groups[0].setup, ["var x := 1"]);
+    assert_eq!(groups.groups[1].setup, ["var x := 1"]);
     let labels: Vec<(&str, usize)> = groups
         .groups
         .iter()

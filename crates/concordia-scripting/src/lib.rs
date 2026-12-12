@@ -16,6 +16,7 @@ mod fingerprint;
 mod graph_api;
 mod module;
 mod reload;
+mod signal_api;
 mod state;
 
 pub use build::{BuildDiagnostic, BuildOutcome, CargoLine, cargo_args, pick_artifact, read_line};
@@ -34,3 +35,4 @@ pub use module::ScriptsModule;
 pub use reload::{
     MigratedType, ReloadedModule, ScriptReload, ScriptReloadParams, ScriptReloadResult,
 };
+pub use signal_api::{ScriptSignal, ScriptSignalParams, ScriptSignalResult};

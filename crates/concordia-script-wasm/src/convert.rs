@@ -12,14 +12,18 @@ pub(crate) fn module_desc(d: w::ModuleDesc) -> Result<p::ModuleDesc, String> {
             .map(|json| serde_json::from_str(json).map_err(|e| format!("type description: {e}")))
             .collect()
     };
+    let traits = d.traits.into_iter().map(trait_desc).collect();
+    let (traits, subsystems) =
+        p::subsystem::split_subsystem_traits(traits).map_err(|e| e.to_string())?;
     Ok(p::ModuleDesc {
         name: d.name,
         version: d.version,
         types: types(d.types)?,
         components: types(d.components)?,
         signals: types(d.signals)?,
-        traits: d.traits.into_iter().map(trait_desc).collect(),
+        traits,
         processors: d.processors.into_iter().map(processor_desc).collect(),
+        subsystems,
     })
 }
 

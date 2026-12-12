@@ -22,11 +22,15 @@ impl Writer {
             }
             SaveOp::WriteSettings(settings) => {
                 self.u8(2);
-                // Settings always serialize (string keys; a non-finite float becomes null and
-                // fails the host's check).
-                self.str(&serde_json::to_string(settings).unwrap_or_default());
+                self.settings(settings);
             }
         }
+    }
+
+    /// Settings as JSON (they always serialize: string keys; a non-finite float becomes null and
+    /// fails the host's check). Also `ApplySettings` (M21 21.33).
+    pub(super) fn settings(&mut self, settings: &UserSettings) {
+        self.str(&serde_json::to_string(settings).unwrap_or_default());
     }
 }
 
@@ -54,14 +58,15 @@ impl Reader<'_> {
                 slot: self.string()?,
                 user: self.u32()?,
             },
-            2 => {
-                let json = self.string()?;
-                let settings: UserSettings =
-                    serde_json::from_str(&json).map_err(|e| invalid(format!("settings: {e}")))?;
-                SaveOp::WriteSettings(Box::new(settings))
-            }
+            2 => SaveOp::WriteSettings(self.settings()?),
             tag => return Err(invalid(format!("unknown save op tag {tag}"))),
         })
+    }
+
+    /// Settings written by [`Writer::settings`].
+    pub(super) fn settings(&mut self) -> Result<Box<UserSettings>, ProtocolError> {
+        let json = self.string()?;
+        serde_json::from_str(&json).map_err(|e| invalid(format!("settings: {e}")))
     }
 
     fn save_format(&mut self) -> Result<SaveFormat, ProtocolError> {

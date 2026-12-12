@@ -122,9 +122,17 @@ impl<'a> Resolver<'a> {
 
     /// Records one declaration's type (declared, else inferred) or the script it names.
     fn declare(&mut self, d: Declared) {
-        if let Some(Init::Script(path)) = &d.init {
-            self.scripts
-                .insert(d.name.clone(), resolve_res(&self.here, path));
+        match &d.init {
+            Some(Init::Script(path)) => {
+                self.scripts
+                    .insert(d.name.clone(), resolve_res(&self.here, path));
+            }
+            Some(Init::Root(node)) if self.is_autoload(node) => {
+                let path = self.scope.autoloads[node].clone();
+                self.scripts.insert(d.name.clone(), path);
+                return;
+            }
+            _ => {}
         }
         let typed = match (d.ty, d.init) {
             (Some(ty), _) => Some((ty, Resolution::Typed)),
@@ -148,7 +156,7 @@ impl<'a> Resolver<'a> {
             Init::Member(class, m) => self
                 .project_script(&class)
                 .and_then(|p| self.scope.return_type(&p, &m)),
-            Init::Script(_) => None,
+            Init::Script(_) | Init::Root(_) => None,
         };
         ty.map(|t| base_type(&t))
     }
@@ -160,6 +168,11 @@ impl<'a> Resolver<'a> {
             .get(name)
             .cloned()
             .or_else(|| self.scope.script_named(name).map(str::to_owned))
+    }
+
+    /// Whether `name` is one of the project's autoloads.
+    pub(super) fn is_autoload(&self, name: &str) -> bool {
+        self.scope.autoloads.contains_key(name)
     }
 
     /// The receiver `name` (an identifier) of a call at chain position `i`.

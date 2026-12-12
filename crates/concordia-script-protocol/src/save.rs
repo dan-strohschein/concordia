@@ -259,6 +259,10 @@ pub struct UserSettings {
     pub master_volume: f32,
     /// The game's own settings: section → key → value.
     pub custom: BTreeMap<String, BTreeMap<String, serde_json::Value>>,
+    /// The player's own bindings by action, as `Binding` JSON (M21 21.33; Unreal's
+    /// `UEnhancedInputUserSettings` key profile): applied above every mapping context whenever
+    /// these settings are applied.
+    pub input_mappings: BTreeMap<String, Vec<serde_json::Value>>,
 }
 
 impl Default for UserSettings {
@@ -273,6 +277,7 @@ impl Default for UserSettings {
             quality: 3,
             master_volume: 1.0,
             custom: BTreeMap::new(),
+            input_mappings: BTreeMap::new(),
         }
     }
 }
@@ -321,12 +326,37 @@ impl UserSettings {
         if self.quality > MAX_QUALITY {
             return Err(format!("quality {} is above {MAX_QUALITY}", self.quality));
         }
+        if let Some(action) = self.input_mappings.keys().find(|a| a.is_empty()) {
+            return Err(format!("input_mappings has an action named {action:?}"));
+        }
         if (self.resolution[0] == 0) != (self.resolution[1] == 0) {
             return Err(format!(
                 "resolution {:?}: both or neither must be 0",
                 self.resolution
             ));
         }
+        Ok(())
+    }
+}
+
+/// The settings in effect in a play world (a world resource; M21 21.33): Unreal's
+/// `ApplySettings` puts a `UGameUserSettings` into effect. The saves module applies the loaded
+/// settings when it seeds the cache, scripts apply others with `ApplySettings` commands, and the
+/// engine's renderer and input follow whenever `generation` changes.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct AppliedSettings {
+    /// The settings in effect.
+    pub settings: UserSettings,
+    /// Counts applications, so followers notice a change without comparing.
+    pub generation: u64,
+}
+
+impl AppliedSettings {
+    /// Puts `settings` into effect (checked first).
+    pub fn apply(&mut self, settings: UserSettings) -> Result<(), String> {
+        settings.check()?;
+        self.settings = settings;
+        self.generation += 1;
         Ok(())
     }
 }

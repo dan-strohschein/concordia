@@ -40,6 +40,54 @@ let roll = rng.randi_range(-10, 10);
 assert!((-10..=10).contains(&roll));
 ```
 
+## `autoload`
+
+```rust
+use concordia_reflect::Reflect;
+use concordia_script_guest::{ModuleDesc, Phase, RunCtx, SubsystemDesc, describe_type, processor};
+use serde::{Deserialize, Serialize};
+
+// GDScript autoload `GameState` (project.godot [autoload]): var score := 0
+//   func add_score(n): score += n   # called as GameState.add_score(1)
+// Readers: GameState.score, get_node("/root/GameState").score
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(name = "game.GameState", default)]
+#[serde(default)]
+struct GameState {
+    score: i64,
+}
+
+fn describe() -> ModuleDesc {
+    ModuleDesc {
+        name: "game".into(),
+        components: vec![describe_type::<GameState>()],
+        subsystems: vec![SubsystemDesc::game_instance::<GameState>()],
+        processors: vec![
+            processor("game.hud", Phase::PostPhysics).reads_subsystem::<GameState>().build(),
+            processor("game.scoring", Phase::PostPhysics).writes_subsystem::<GameState>().build(),
+        ],
+        ..ModuleDesc::default()
+    }
+}
+
+// In `game.scoring`: GameState.add_score(n), synchronously.
+fn add_score(ctx: &mut RunCtx<'_>, n: i64) -> Result<(), String> {
+    let mut state = ctx.subsystem::<GameState>()?;
+    state.score += n;
+    ctx.set_subsystem(&state)
+}
+
+// In `game.hud`: label.text = str(GameState.score).
+fn score_text(ctx: &RunCtx<'_>) -> Result<String, String> {
+    Ok(ctx.subsystem::<GameState>()?.score.to_string())
+}
+
+let desc = describe();
+desc.validate().unwrap();
+assert_eq!(desc.subsystems[0].component, "game.GameState");
+let _ = (add_score, score_text);
+```
+
 ## `physics_process`
 
 ```rust
@@ -49,6 +97,63 @@ fn seconds(tick: i64, hz: f64) -> f64 {
     tick as f64 / hz
 }
 assert_eq!(seconds(30, 60.0), 0.5);
+```
+
+## `input_event`
+
+```rust
+use concordia_script_guest::{
+    ConsumeRule, InputEvent, InputListener, InputMessage, KeyCode, ListenerStage,
+};
+
+// GDScript: func _unhandled_input(event):
+//     if event.is_action_pressed("jump"):
+//         jump(); get_viewport().set_input_as_handled()
+// The entity's listener (spawned with it; a module reads it with ctx.read::<InputListener>()):
+let mut listener = InputListener {
+    stage: ListenerStage::Gameplay,
+    actions: vec!["jump".into()],
+    consume: vec![ConsumeRule::Action("jump".into())],
+    ..Default::default()
+};
+// input.actions fills `events` each tick; a processor after("input.actions") handles them:
+listener.events.push(InputMessage::Device {
+    event: InputEvent::Key { key: KeyCode::Space, pressed: true },
+    actions: vec!["jump".into()],
+});
+let jumps = listener.events.iter().filter(|e| e.is_action_pressed("jump")).count();
+assert_eq!(jumps, 1);
+assert!(listener.consumes(&listener.events[0])); // later listeners won't hear it
+```
+
+## `data_resource`
+
+```rust
+use concordia_script_guest::{DataDoc, DataValue};
+use serde::Deserialize;
+
+// GDScript: const SWORD: ItemData = preload("res://items/sword.tres")
+//           var item: ItemData = load("res://items/sword.tres"); damage = item.damage
+// The import wrote the .tres as a `.data.ron` recording its source; a module loads it by the
+// Godot path (or the `.data.ron` path) into a struct of the fields it uses:
+#[derive(Deserialize)]
+struct ItemData {
+    damage: i64,
+    name: String,
+}
+// In a module: let item: ItemData = ctx.load_data_as("res://items/sword.tres")?;
+let doc = DataDoc {
+    version: 1,
+    r#type: "ItemData".into(),
+    source: Some("godot:res://items/sword.tres".into()),
+    fields: [
+        ("damage".to_owned(), DataValue::Int(12)),
+        ("name".to_owned(), DataValue::Text("Sword".into())),
+    ]
+    .into(),
+};
+let item: ItemData = doc.decode().unwrap();
+assert_eq!((item.damage, item.name.as_str()), (12, "Sword"));
 ```
 
 ## `tween`

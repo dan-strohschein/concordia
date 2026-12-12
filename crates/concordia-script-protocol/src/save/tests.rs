@@ -133,3 +133,52 @@ fn json_payloads_read_back_into_the_scripts_struct() {
     );
     assert_eq!(bytes.as_text(), None);
 }
+
+#[test]
+fn applied_settings_count_applications_and_refuse_bad_ones() {
+    let mut applied = AppliedSettings::default();
+    assert_eq!(applied.generation, 0);
+    let fast = UserSettings {
+        frame_rate_limit: 144.0,
+        ..UserSettings::default()
+    };
+    applied.apply(fast.clone()).unwrap();
+    assert_eq!((applied.generation, &applied.settings), (1, &fast));
+    let bad = UserSettings {
+        resolution_scale: 9.0,
+        ..UserSettings::default()
+    };
+    assert!(applied.apply(bad).unwrap_err().contains("resolution_scale"));
+    assert_eq!(
+        (applied.generation, &applied.settings),
+        (1, &fast),
+        "unchanged"
+    );
+    let unnamed = UserSettings {
+        input_mappings: [(String::new(), Vec::new())].into(),
+        ..UserSettings::default()
+    };
+    assert!(unnamed.check().unwrap_err().contains("input_mappings"));
+}
+
+#[test]
+fn settings_without_input_mappings_still_read() {
+    let old = r#"{"version": 1, "frame_rate_limit": 60.0}"#;
+    let settings: UserSettings = serde_json::from_str(old).unwrap();
+    assert!(settings.input_mappings.is_empty());
+    assert_eq!(settings.frame_rate_limit, 60.0);
+}
+
+#[test]
+fn the_clock_gives_godot_ticks_in_real_time() {
+    let clock = crate::GameClock {
+        real_time: 1.2345678,
+        ..crate::GameClock::default()
+    };
+    assert_eq!((clock.ticks_msec(), clock.ticks_usec()), (1235, 1_234_568));
+    let bad = crate::GameClock {
+        real_time: f64::NAN,
+        ..crate::GameClock::default()
+    };
+    assert_eq!((bad.ticks_msec(), bad.ticks_usec()), (0, 0));
+}

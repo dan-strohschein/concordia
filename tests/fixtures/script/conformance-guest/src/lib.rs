@@ -12,7 +12,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use concordia_reflect::Reflect;
 use concordia_script_guest::{
-    Module, ModuleDesc, Phase, RunCtx, TraitDesc, describe_type, export_module, processor,
+    EntityId, Module, ModuleDesc, Phase, RunCtx, SubsystemDesc, TraitDesc, describe_type,
+    export_module, processor,
 };
 use serde::{Deserialize, Serialize};
 
@@ -132,6 +133,28 @@ pub struct Dial {
     pub values: BTreeMap<String, f32>,
 }
 
+/// A game-instance subsystem (M21 21.32): ticks counted by `conf.tally`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(name = "conf.Score", default)]
+pub struct Score {
+    /// Ticks tallied.
+    pub ticks: u32,
+}
+
+/// Watches another entity's `conf.Counter` by id, and the score (M21 21.32).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(name = "conf.Watch", default)]
+pub struct Watch {
+    /// The watched entity.
+    pub target: Option<EntityId>,
+    /// Its counter, as of the run.
+    pub counter: u32,
+    /// Whether it had one.
+    pub found: bool,
+    /// The score, as of the run.
+    pub score: u32,
+}
+
 /// The conformance module.
 pub struct Conformance;
 
@@ -155,6 +178,8 @@ impl Module for Conformance {
                 describe_type::<StaticProbe>(),
                 describe_type::<SpawnRequest>(),
                 describe_type::<Dial>(),
+                describe_type::<Score>(),
+                describe_type::<Watch>(),
             ],
             signals: vec![describe_type::<Ping>(), describe_type::<Pong>()],
             traits: vec![TraitDesc {
@@ -199,7 +224,17 @@ impl Module for Conformance {
                 processor("conf.tune", Phase::PostPhysics)
                     .writes::<Dial>()
                     .build(),
+                processor("conf.tally", Phase::PostPhysics)
+                    .writes_subsystem::<Score>()
+                    .build(),
+                processor("conf.watch", Phase::PostPhysics)
+                    .writes::<Watch>()
+                    .looks_up::<Counter>()
+                    .reads_subsystem::<Score>()
+                    .after("conf.tally")
+                    .build(),
             ],
+            subsystems: vec![SubsystemDesc::game_instance::<Score>()],
         }
     }
 
@@ -216,6 +251,8 @@ impl Module for Conformance {
             "conf.wasi" => wasi(ctx),
             "conf.statics" => statics(ctx),
             "conf.tune" => tune(ctx),
+            "conf.tally" => tally(ctx),
+            "conf.watch" => watch(ctx),
             other => Err(format!("unknown processor {other}")),
         }
     }
@@ -335,6 +372,30 @@ fn tune(ctx: &mut RunCtx<'_>) -> Result<(), String> {
         *d.values.entry("gain".to_owned()).or_insert(0.0) += 1.0;
     }
     ctx.write(&dials)
+}
+
+/// Counts the tick in the score subsystem.
+fn tally(ctx: &mut RunCtx<'_>) -> Result<(), String> {
+    let mut score: Score = ctx.subsystem()?;
+    score.ticks += 1;
+    ctx.set_subsystem(&score)
+}
+
+/// Copies each watched entity's counter and the score into the watcher.
+fn watch(ctx: &mut RunCtx<'_>) -> Result<(), String> {
+    let counters = ctx.lookup::<Counter>()?;
+    let score: Score = ctx.subsystem()?;
+    let mut watches: Vec<Watch> = ctx.read()?;
+    for w in &mut watches {
+        let seen = match w.target {
+            Some(id) => counters.get(id)?,
+            None => None,
+        };
+        w.found = seen.is_some();
+        w.counter = seen.map_or(0, |c| c.n);
+        w.score = score.ticks;
+    }
+    ctx.write(&watches)
 }
 
 export_module!(Conformance);

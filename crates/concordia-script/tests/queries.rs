@@ -119,6 +119,7 @@ fn a_script_queries_the_world_and_pauses_the_game() {
         traces: Some(Arc::new(FakePhysics)),
         bones: Some(Arc::new(FakeBones)),
         textures: None,
+        data: None,
     });
     rig.step(5);
     assert!(rig.host.faults().is_empty(), "{:?}", rig.host.faults());
@@ -207,6 +208,91 @@ fn a_script_reads_an_imported_texture_as_an_image() {
     assert_eq!(messages(&rig), ["red Ok(0.2)"]);
 
     let mut bare = Rig::with_host(reader(), 1, &[], |_| {});
+    bare.step(1);
+    let logs = messages(&bare);
+    assert!(logs[0].contains("the assets module"), "{logs:?}");
+}
+
+/// Loads an item's data document by the Godot path it was imported from and logs its fields
+/// (M21 21.34).
+struct DataReader;
+
+#[derive(serde::Deserialize)]
+struct Item {
+    damage: i64,
+    name: String,
+}
+
+impl Module for DataReader {
+    fn describe() -> ModuleDesc {
+        ModuleDesc {
+            name: "d".into(),
+            version: 1,
+            processors: vec![processor("d.read", Phase::PostPhysics).build()],
+            ..ModuleDesc::default()
+        }
+    }
+
+    fn run(_: &str, ctx: &mut RunCtx<'_>) -> Result<(), String> {
+        let line = match ctx.load_data_as::<Item>("res://items/sword.tres") {
+            Ok(item) => format!("{} {}", item.name, item.damage),
+            Err(e) => format!("error {e}"),
+        };
+        ctx.log(&line);
+        let doc = ctx.load_data("tables/sword.data.ron");
+        ctx.log(&format!("type {:?}", doc.map(|d| d.r#type)));
+        Ok(())
+    }
+}
+
+fn data_reader() -> Arc<dyn ScriptModule> {
+    TestBackend::new()
+        .link::<DataReader>()
+        .load(&ModuleSource::Linked("d".into()))
+        .unwrap()
+}
+
+#[test]
+fn a_script_loads_a_data_document_synchronously() {
+    let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("script_data_queries");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("tables")).unwrap();
+    let doc = concordia_assets::DataDoc {
+        version: concordia_assets::DATA_DOC_VERSION,
+        r#type: "ItemData".into(),
+        source: Some("godot:res://items/sword.tres".into()),
+        fields: [
+            ("damage".to_owned(), concordia_assets::DataValue::Int(12)),
+            (
+                "name".to_owned(),
+                concordia_assets::DataValue::Text("Sword".into()),
+            ),
+        ]
+        .into(),
+    };
+    std::fs::write(
+        root.join("tables/sword.data.ron"),
+        concordia_assets::write_data_doc(&doc).unwrap(),
+    )
+    .unwrap();
+    let mut rig = Rig::with_host(data_reader(), 1, &[], |_| {});
+    rig.world.insert_resource(QueryServices {
+        data: Some(Arc::new(concordia_assets::ScriptData::new(&root))),
+        ..QueryServices::default()
+    });
+    rig.step(2);
+    assert!(rig.host.faults().is_empty(), "{:?}", rig.host.faults());
+    assert_eq!(
+        messages(&rig),
+        [
+            "Sword 12",
+            "type Ok(\"ItemData\")",
+            "Sword 12",
+            "type Ok(\"ItemData\")"
+        ]
+    );
+
+    let mut bare = Rig::with_host(data_reader(), 1, &[], |_| {});
     bare.step(1);
     let logs = messages(&bare);
     assert!(logs[0].contains("the assets module"), "{logs:?}");

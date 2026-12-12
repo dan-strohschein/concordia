@@ -2,12 +2,13 @@
 //! with every save and the settings, read once from the folder and logged as one external input
 //! (`save:snapshot`); a replay seeds it from that record and never reads the folder. Script reads
 //! answer from the cache; writes and deletes change it (in `concordia-script`) and then reach the
-//! folder here, except in a replay, which writes nothing.
+//! folder here, except in a replay, which writes nothing. The loaded settings are put into effect
+//! ([`AppliedSettings`], M21 21.33).
 
 use concordia_core::external::ExternalInputs;
 use concordia_script::{PlaySaveCache, SaveHandler};
 use concordia_script_protocol::QueuedSave;
-use concordia_script_protocol::save::{SaveCache, SaveOp};
+use concordia_script_protocol::save::{AppliedSettings, SaveCache, SaveOp, UserSettings};
 use concordia_terra::World;
 
 use crate::{SaveError, SaveStore};
@@ -52,12 +53,14 @@ impl PlaySaves {
         if world.resource::<PlaySaveCache>().is_none() {
             world.insert_resource(PlaySaveCache::new());
         }
+        let settings = cache.settings.clone();
         if let Some(play) = world.resource_mut::<PlaySaveCache>()
             && let Err(error) = play.seed(cache)
         {
             tracing::warn!(target: "concordia::saves", error, "saves not loaded");
             let _ = play.seed(SaveCache::default());
         }
+        apply_loaded(world, settings);
     }
 
     /// Reads the folder and logs what it read.
@@ -82,6 +85,20 @@ impl PlaySaves {
             SaveOp::WriteSettings(settings) => self.store.write_settings(settings),
         }
     }
+}
+
+/// Puts the loaded settings into effect, as Unreal applies `UGameUserSettings` at start (M21
+/// 21.33); unreadable ones leave the defaults in effect.
+fn apply_loaded(world: &mut World, settings: UserSettings) {
+    let mut applied = world
+        .resource::<AppliedSettings>()
+        .cloned()
+        .unwrap_or_default();
+    if let Err(error) = applied.apply(settings) {
+        tracing::warn!(target: "concordia::saves", error, "saved settings not applied");
+        return;
+    }
+    world.insert_resource(applied);
 }
 
 /// The recorded snapshot (an empty cache, with a warning, when the recording has none).

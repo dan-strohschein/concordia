@@ -122,6 +122,7 @@ impl Module for Wanderers {
                     .after("wanderers.walk")
                     .build(),
             ],
+            ..Default::default()
         }
     }
 

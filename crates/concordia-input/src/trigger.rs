@@ -8,7 +8,9 @@ use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
 use crate::map::InputMap;
-use crate::value::{ActionState, ActionStates, ActionValue};
+use crate::value::{ActionState, ActionStates};
+
+pub use concordia_script_protocol::input::{ActionEvent, TriggerEvent};
 
 /// When an action triggers (Enhanced Input's `UInputTrigger*`); durations are in ticks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
@@ -90,23 +92,6 @@ enum TriggerState {
     Triggered,
 }
 
-/// What happened to an action this tick (Enhanced Input's `ETriggerEvent`).
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Reflect,
-)]
-pub enum TriggerEvent {
-    /// Evaluation began (the first tick off `None`).
-    Started,
-    /// Still being evaluated (e.g. a hold below its threshold).
-    Ongoing,
-    /// The trigger fired.
-    Triggered,
-    /// It stopped after firing.
-    Completed,
-    /// It stopped without firing.
-    Canceled,
-}
-
 /// The events for a change of trigger state, in order (Enhanced Input's transition table).
 fn transition(from: TriggerState, to: TriggerState) -> &'static [TriggerEvent] {
     use TriggerEvent::{Canceled, Completed, Ongoing, Started, Triggered};
@@ -120,17 +105,6 @@ fn transition(from: TriggerState, to: TriggerState) -> &'static [TriggerEvent] {
         (S::Ongoing, S::Triggered) | (S::Triggered, S::Triggered) => &[Triggered],
         (S::Triggered, S::None) => &[Completed],
     }
-}
-
-/// One action's trigger event this tick, with the action's value.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
-pub struct ActionEvent {
-    /// The action.
-    pub action: String,
-    /// What happened.
-    pub trigger: TriggerEvent,
-    /// The action's value this tick.
-    pub value: ActionValue,
 }
 
 /// Per-action trigger progress.

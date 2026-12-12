@@ -41,9 +41,10 @@
         ),
         (
             key: "autoload",
-            godot: "an autoload (a singleton node)",
-            rule: "An ECS resource or a singleton entity with its state as components; units are marked `singleton`.",
-            engine: [Wit("module-desc.components")],
+            godot: "an autoload (a singleton node): GameState.x / GameState.f() / get_node(\"/root/GameState\") / Engine.register_singleton",
+            rule: "A subsystem (Unreal's `UGameInstanceSubsystem`; `SubsystemDesc::world` is `UWorldSubsystem`). The autoload's state is a component with `#[reflect(default)]`, declared in its module's `subsystems` (`SubsystemDesc::game_instance::<T>()`); the engine keeps exactly one entity with it from play start. Readers anywhere declare `.reads_subsystem::<T>()` and read `ctx.subsystem::<T>()?` synchronously, as of the run (`GameState.score`, `get_node(\"/root/GameState\").score`). An autoload method that changes state becomes code in the calling processor, which declares `.writes_subsystem::<T>()` and calls `ctx.set_subsystem(&state)?` (writers run one at a time in plan order; later processors in the phase see the write); when it must run in the autoload's own processor, send a signal to `ctx.subsystem_id::<T>()?` (delivered next tick). Its `_process` is a processor that writes the subsystem; its signals (`GameState.changed.connect`) are signal types as usual. Another node's state by id: `.looks_up::<T>()` and `ctx.find_component::<T>(id)?`. Units are marked `singleton`; the translator resolves bare autoload names and `/root/<Name>` lookups to the autoload's script (`Project` calls). Check from the Engine API with `script.signal` and `entity.get` on the play world.",
+            engine: [Wit("module-desc.components"), Wit("command.signal"), Wit("processor-desc.receives")],
+            example: Some("use concordia_reflect::Reflect;\nuse concordia_script_guest::{ModuleDesc, Phase, RunCtx, SubsystemDesc, describe_type, processor};\nuse serde::{Deserialize, Serialize};\n\n// GDScript autoload `GameState` (project.godot [autoload]): var score := 0\n//   func add_score(n): score += n   # called as GameState.add_score(1)\n// Readers: GameState.score, get_node(\"/root/GameState\").score\n#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect)]\n#[reflect(name = \"game.GameState\", default)]\n#[serde(default)]\nstruct GameState {\n    score: i64,\n}\n\nfn describe() -> ModuleDesc {\n    ModuleDesc {\n        name: \"game\".into(),\n        components: vec![describe_type::<GameState>()],\n        subsystems: vec![SubsystemDesc::game_instance::<GameState>()],\n        processors: vec![\n            processor(\"game.hud\", Phase::PostPhysics).reads_subsystem::<GameState>().build(),\n            processor(\"game.scoring\", Phase::PostPhysics).writes_subsystem::<GameState>().build(),\n        ],\n        ..ModuleDesc::default()\n    }\n}\n\n// In `game.scoring`: GameState.add_score(n), synchronously.\nfn add_score(ctx: &mut RunCtx<'_>, n: i64) -> Result<(), String> {\n    let mut state = ctx.subsystem::<GameState>()?;\n    state.score += n;\n    ctx.set_subsystem(&state)\n}\n\n// In `game.hud`: label.text = str(GameState.score).\nfn score_text(ctx: &RunCtx<'_>) -> Result<String, String> {\n    Ok(ctx.subsystem::<GameState>()?.score.to_string())\n}\n\nlet desc = describe();\ndesc.validate().unwrap();\nassert_eq!(desc.subsystems[0].component, \"game.GameState\");\nlet _ = (add_score, score_text);"),
         ),
         (
             key: "queue_free",
@@ -73,8 +74,9 @@
         (
             key: "input_event",
             godot: "func _input(event) / _unhandled_input(event) + get_viewport().set_input_as_handled()",
-            rule: "An `InputListener` on the entity (stage, priority, the actions and devices it hears, `consume` rules); `input.actions` fills its `events` each tick in order: listeners before the UI, the UI, then gameplay by priority. A processor `after(\"input.actions\")` handles them; consumption is declared in `consume` (Enhanced Input's `bConsumeInput`).",
+            rule: "An `InputListener` on the entity (stage, priority, the actions and devices it hears, `consume` rules); `input.actions` fills its `events` each tick in order: listeners before the UI, the UI, then gameplay by priority. A processor `after(\"input.actions\")` handles them; consumption is declared in `consume` (Enhanced Input's `bConsumeInput`). The guest SDK exports the types (`concordia_script_guest::{InputListener, InputMessage, InputEvent, KeyCode, ...}`): never mirror them in the module.",
             engine: [Component("InputListener"), Wit("processor-desc.after")],
+            example: Some("use concordia_script_guest::{\n    ConsumeRule, InputEvent, InputListener, InputMessage, KeyCode, ListenerStage,\n};\n\n// GDScript: func _unhandled_input(event):\n//     if event.is_action_pressed(\"jump\"):\n//         jump(); get_viewport().set_input_as_handled()\n// The entity's listener (spawned with it; a module reads it with ctx.read::<InputListener>()):\nlet mut listener = InputListener {\n    stage: ListenerStage::Gameplay,\n    actions: vec![\"jump\".into()],\n    consume: vec![ConsumeRule::Action(\"jump\".into())],\n    ..Default::default()\n};\n// input.actions fills `events` each tick; a processor after(\"input.actions\") handles them:\nlistener.events.push(InputMessage::Device {\n    event: InputEvent::Key { key: KeyCode::Space, pressed: true },\n    actions: vec![\"jump\".into()],\n});\nlet jumps = listener.events.iter().filter(|e| e.is_action_pressed(\"jump\")).count();\nassert_eq!(jumps, 1);\nassert!(listener.consumes(&listener.events[0])); // later listeners won't hear it"),
         ),
         (
             key: "custom_paint",
@@ -83,10 +85,17 @@
             engine: [Component("UiCanvas"), Wit("command.insert")],
         ),
         (
+            key: "data_resource",
+            godot: "load(\"res://x.tres\") / preload(..) / ResourceLoader.load(..) of a custom Resource (class_name script)",
+            rule: "The import writes each script-class `.tres` as a `.data.ron` data document (Unreal's data asset) that records its source path. A module reads it synchronously with `ctx.load_data_as::<T>(\"res://x.tres\")?` (`T` a `Deserialize` struct of the fields used; nested resources are maps, files their paths) or `ctx.load_data(..)` for the `DataDoc`, answered by the assets module from content fixed in play. Load in the run that needs it; keep derived values in components. Never embed the table at build time.",
+            engine: [Wit("queries.data")],
+            example: Some("use concordia_script_guest::{DataDoc, DataValue};\nuse serde::Deserialize;\n\n// GDScript: const SWORD: ItemData = preload(\"res://items/sword.tres\")\n//           var item: ItemData = load(\"res://items/sword.tres\"); damage = item.damage\n// The import wrote the .tres as a `.data.ron` recording its source; a module loads it by the\n// Godot path (or the `.data.ron` path) into a struct of the fields it uses:\n#[derive(Deserialize)]\nstruct ItemData {\n    damage: i64,\n    name: String,\n}\n// In a module: let item: ItemData = ctx.load_data_as(\"res://items/sword.tres\")?;\nlet doc = DataDoc {\n    version: 1,\n    r#type: \"ItemData\".into(),\n    source: Some(\"godot:res://items/sword.tres\".into()),\n    fields: [\n        (\"damage\".to_owned(), DataValue::Int(12)),\n        (\"name\".to_owned(), DataValue::Text(\"Sword\".into())),\n    ]\n    .into(),\n};\nlet item: ItemData = doc.decode().unwrap();\nassert_eq!((item.damage, item.name.as_str()), (12, \"Sword\"));"),
+        ),
+        (
             key: "time_scale",
             godot: "Engine.time_scale = s",
-            rule: "The sim clock's time scale (`SimClock::time_scale`).",
-            engine: [Wit("tick-context.dt")],
+            rule: "`ctx.set_time_dilation(s)?` (Unreal's `SetGlobalTimeDilation`): the sim clock's time scale from the next tick, clamped to 0..=20. Deadlines meant in real time (hit-stop) use `ctx.ticks_msec()` / `ctx.real_time_seconds()`, which the scale doesn't touch.",
+            engine: [Wit("queries.set-time-dilation"), Wit("queries.clock"), Wit("tick-context.dt")],
         ),
         (
             key: "tween",

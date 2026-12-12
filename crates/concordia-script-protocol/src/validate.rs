@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::{ModuleDesc, ProcessorDesc, ProtocolError, TraitDesc};
+use crate::{Access, ModuleDesc, ProcessorDesc, ProtocolError, TraitDesc};
 
 fn invalid(message: String) -> ProtocolError {
     ProtocolError::InvalidDesc(message)
@@ -24,7 +24,27 @@ impl ModuleDesc {
         unique("processor", self.processors.iter().map(|p| p.name.as_str()))?;
         unique("trait", self.traits.iter().map(|t| t.name.as_str()))?;
         self.processors.iter().try_for_each(check_processor)?;
-        self.traits.iter().try_for_each(check_trait)
+        self.traits.iter().try_for_each(check_trait)?;
+        self.check_subsystems()
+    }
+
+    /// Subsystems name the module's own components, once each.
+    fn check_subsystems(&self) -> Result<(), ProtocolError> {
+        unique(
+            "subsystem",
+            self.subsystems.iter().map(|s| s.component.as_str()),
+        )?;
+        match self
+            .subsystems
+            .iter()
+            .find(|s| !self.components.iter().any(|c| c.name == s.component))
+        {
+            Some(s) => Err(invalid(format!(
+                "subsystem {} is not one of the module's components",
+                s.component
+            ))),
+            None => Ok(()),
+        }
     }
 }
 
@@ -52,8 +72,40 @@ fn check_processor(p: &ProcessorDesc) -> Result<(), ProtocolError> {
             )));
         }
     }
+    check_side_access(p)?;
     unique("signal", p.receives.iter().map(String::as_str))
         .map_err(|e| invalid(format!("processor {}: {e}", p.name)))
+}
+
+/// Side columns: named components, lookups only read, none in `with` or `without`.
+fn check_side_access(p: &ProcessorDesc) -> Result<(), ProtocolError> {
+    let refuse =
+        |name: &str, why: &str| Err(invalid(format!("processor {}: {name}: {why}", p.name)));
+    for (list, writes) in [(&p.reads, false), (&p.writes, true)] {
+        for name in list {
+            match Access::parse(name) {
+                Access::Subsystem("") | Access::Lookup("") => {
+                    return refuse(name, "names no component");
+                }
+                Access::Lookup(_) if writes => {
+                    return refuse(
+                        name,
+                        "a lookup is read only; write through commands or signals",
+                    );
+                }
+                _ => {}
+            }
+        }
+    }
+    match p
+        .with
+        .iter()
+        .chain(&p.without)
+        .find(|n| Access::parse(n).is_side())
+    {
+        Some(name) => refuse(name, "filters name components only"),
+        None => Ok(()),
+    }
 }
 
 fn check_trait(t: &TraitDesc) -> Result<(), ProtocolError> {
@@ -96,12 +148,30 @@ mod tests {
 
     #[test]
     fn malformed_descriptions_are_refused_with_the_reason() {
-        let cases: [Case; 5] = [
+        let cases: [Case; 10] = [
             ("module name", |d| d.name.clear()),
             ("m.p", |d| d.processors.push(d.processors[0].clone())),
             ("twice", |d| d.processors[0].writes.push("A".into())),
             ("processor name", |d| d.processors[0].name.clear()),
             ("no components", |d| d.traits[0].components.clear()),
+            ("read only", |d| {
+                d.processors[0].writes.push("lookup:A".into())
+            }),
+            ("names no component", |d| {
+                d.processors[0].reads.push("subsystem:".into())
+            }),
+            ("filters", |d| d.processors[0].with.push("lookup:A".into())),
+            ("not one of the module's components", |d| {
+                d.subsystems.push(crate::SubsystemDesc::default());
+                d.subsystems[0].component = "Nope".into();
+            }),
+            ("two subsystems", |d| {
+                let s = crate::SubsystemDesc {
+                    component: "B".into(),
+                    ..crate::SubsystemDesc::default()
+                };
+                d.subsystems.extend([s.clone(), s]);
+            }),
         ];
         for (needle, break_it) in cases {
             let mut d = desc();

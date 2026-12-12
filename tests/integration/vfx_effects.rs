@@ -128,6 +128,7 @@ impl Module for VfxGuest {
                     .writes::<VfxEffect>()
                     .build(),
             ],
+            ..Default::default()
         }
     }
 

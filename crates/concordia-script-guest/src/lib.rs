@@ -38,17 +38,27 @@ pub use concordia_script_protocol::asset::{
     InstanceData, InstanceEdit, MeshArrays, MeshPatch, Param, ParamValue, PixelFormat,
     TextureImage, TexturePatch,
 };
+pub use concordia_script_protocol::data::{DataDoc, DataDocError, DataObject, DataValue};
+pub use concordia_script_protocol::input::{
+    ActionEvent, ActionKind, ActionState, ActionValue, ConsumeRule, DeviceFilter, EditKey,
+    GamepadAxis, GamepadButton, GamepadState, InputActions, InputButton, InputDevices, InputEvent,
+    InputListener, InputMessage, KeyCode, ListenerStage, Modifier, MouseButton, ScreenView,
+    TextInput, TriggerEvent,
+};
+pub use concordia_script_protocol::input_map::{InputMapEdit, InputMapOp};
+pub use concordia_script_protocol::log::LogLevel;
 pub use concordia_script_protocol::query::{
-    BonePose, BoneSpace, OverlapQuery, QueryFilter, QueryShape, TraceHit, TraceQuery,
+    BonePose, BoneSpace, GameClock, OverlapQuery, QueryFilter, QueryShape, TraceHit, TraceQuery,
 };
 pub use concordia_script_protocol::save::{
     SaveCache, SaveData, SaveFormat, UserSettings, UserSlots, WindowMode,
 };
+pub use concordia_script_protocol::subsystem::{SubsystemDesc, SubsystemScope};
 pub use concordia_script_protocol::tween::{
     Ease, PropertyTween, Timeline, TimelinePause, Timelines, Transition, TweenBuilder,
     TweenCallback, TweenControl, TweenFinished, TweenOp, TweenStep,
 };
-pub use ctx::{RunCtx, run_module, run_module_in, value};
+pub use ctx::{Lookup, RunCtx, run_module, run_module_in, value};
 pub use describe::{ProcessorBuilder, describe_type, processor};
 pub use mesh::MeshBuilder;
 pub use surfaces::{Surface, SurfaceMesh};

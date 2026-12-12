@@ -121,6 +121,24 @@ impl InputSampler {
         &self.map
     }
 
+    /// Swaps in an edited, validated map (M21 21.33): actions it adds start idle, actions it
+    /// drops (and their forced values) are gone, an action whose kind changed starts idle, and
+    /// the others keep their state.
+    pub fn set_map(&mut self, map: InputMap) {
+        let mut actions = BTreeMap::new();
+        for (name, def) in &map.actions {
+            let kept = self
+                .map
+                .action(name)
+                .filter(|old| old.kind == def.kind)
+                .and_then(|_| self.states.actions.get(name).cloned());
+            actions.insert(name.clone(), kept.unwrap_or_else(|| idle(def.kind)));
+        }
+        self.forced.retain(|name, _| map.actions.contains_key(name));
+        self.states = ActionStates { actions };
+        self.map = map;
+    }
+
     /// The first tick that can still take input.
     pub fn next_tick(&self) -> u64 {
         self.next_tick
@@ -164,8 +182,10 @@ impl InputSampler {
                 normalized_ray(*origin, *direction).map(|_| ())
             }
             InputEvent::Viewport { width, height } => check_viewport(*width, *height),
-            InputEvent::GamepadAxis { axis, value, .. } => axis.check(*value),
-            InputEvent::Text(text) => text.check(),
+            InputEvent::GamepadAxis { axis, value, .. } => {
+                axis.check(*value).map_err(InputError::Gamepad)
+            }
+            InputEvent::Text(text) => text.check().map_err(InputError::Pointer),
             _ => Ok(()),
         }
     }

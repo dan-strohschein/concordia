@@ -7,7 +7,7 @@ use concordia_api::{
 };
 use concordia_command::DocumentChange;
 use concordia_reflect::{RegistryError, TypeRegistry};
-use concordia_script::{HostConfig, ScriptHost, TestBackend, schedule_hosts};
+use concordia_script::{HostConfig, ScriptHost, TestBackend, schedule_hosts, spawn_subsystems};
 use concordia_script_guest::Module;
 use concordia_terra::World;
 
@@ -111,6 +111,7 @@ impl EngineModule for ScriptsModule {
         };
         vec![
             MethodInfo::of::<crate::reload::ScriptReload>(),
+            MethodInfo::of::<crate::signal_api::ScriptSignal>(),
             MethodInfo::of::<crate::build_api::ScriptBuild>(),
             MethodInfo::of::<crate::build_api::ScriptModules>(),
             MethodInfo::of::<GraphListNodes>(),
@@ -141,12 +142,11 @@ impl EngineModule for ScriptsModule {
         Some(Box::new(ScriptsState(self.handle.clone())))
     }
 
-    /// Every module's processors, in load order; faulted processors get a fresh start.
-    fn start_play_in(
-        &self,
-        engine: &mut Engine,
-        _world: &mut World,
-    ) -> Result<PlaySetup, ApiError> {
+    /// Every subsystem's entity (M21 21.32), then every module's processors, in load order;
+    /// faulted processors get a fresh start.
+    fn start_play_in(&self, engine: &mut Engine, world: &mut World) -> Result<PlaySetup, ApiError> {
+        spawn_subsystems(world, engine.registry())
+            .map_err(|e| ApiError::new(ApiErrorKind::ScriptFailed, e.to_string()))?;
         let scripts = self.handle.lock();
         let mut setup = PlaySetup::default();
         if scripts.loaded.is_empty() {

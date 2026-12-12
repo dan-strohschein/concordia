@@ -241,3 +241,73 @@ fn scaffold_module_receivers_statics_and_float_constants() {
         "a static var is not a field\n{text}"
     );
 }
+
+/// A suite split into `_test_*` helpers (M21 21.34 regression): every helper's labels are
+/// scaffolded, in `_run` call order, each with the set-up its callers ran before calling it;
+/// a helper called twice counts once, and labels outside the call graph still count.
+#[test]
+fn suites_split_into_helpers_scaffold_every_label_in_call_order() {
+    let source = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/suites/split_suite.gd"),
+    )
+    .unwrap();
+    let groups = concordia_translate::gdscript::suite_groups(&source).unwrap();
+    let labels: Vec<&str> = groups.groups.iter().map(|g| g.label.as_str()).collect();
+    assert_eq!(
+        labels,
+        [
+            "lantern starts unlit",
+            "fuel burns down",
+            "empty fuel puts it out",
+            "wick trims shorter",
+            "a burnt wick stays burnt",
+            "lantern can be dropped",
+            "labels outside the call graph still count",
+        ]
+    );
+    let setup = |label: &str| {
+        groups
+            .groups
+            .iter()
+            .find(|g| g.label == label)
+            .unwrap()
+            .setup
+            .iter()
+            .map(|l| l.trim().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(setup("fuel burns down"), ["var lantern := Lantern.new()"]);
+    assert_eq!(
+        setup("a burnt wick stays burnt"),
+        ["var lantern := Lantern.new()", "var wick := 3"]
+    );
+    assert!(setup("labels outside the call graph still count").is_empty());
+    let fuel = groups
+        .groups
+        .iter()
+        .find(|g| g.label == "fuel burns down")
+        .unwrap();
+    assert_eq!(fuel.lines.len(), 3, "{:?}", fuel.lines);
+    assert!(
+        groups
+            .groups
+            .iter()
+            .all(|g| !g.lines.iter().any(|l| l.contains("_test_"))),
+        "helper calls are expanded, not copied"
+    );
+
+    let text = scaffold::suite(&source, "Lantern").unwrap();
+    let fns = functions(&text);
+    assert_eq!(fns.len(), 7, "{text}");
+    assert!(fns.iter().all(|(_, _, last)| last == "todo"), "{text}");
+}
+
+/// Helpers that call each other in a cycle are still walked once each.
+#[test]
+fn suites_with_recursive_helpers_end() {
+    let src = "extends Node\nfunc _a() -> void:\n\ttest(\"a\")\n\t_b()\nfunc _b() -> void:\n\ttest(\"b\")\n\t_a()\n\t_b()\n";
+    let groups = concordia_translate::gdscript::suite_groups(src).unwrap();
+    let labels: Vec<&str> = groups.groups.iter().map(|g| g.label.as_str()).collect();
+    assert_eq!(labels, ["a", "b"]);
+}

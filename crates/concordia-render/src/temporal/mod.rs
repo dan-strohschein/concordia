@@ -22,7 +22,8 @@ pub use api::{RenderSetTemporal, RenderSetTemporalParams, RenderSetTemporalResul
 pub use exposure::FrameExposure;
 pub use jitter::{halton, jitter, ndc_offset};
 pub use settings::{
-    MIP_BIAS_EPSILON, Temporal, TemporalBackend, Upscale, UpscaleError, internal_size, mip_bias,
+    MIP_BIAS_EPSILON, ResolutionScale, ResolutionScaleError, Temporal, TemporalBackend, Upscale,
+    UpscaleError, internal_size, mip_bias,
 };
 
 /// A fixed sub-pixel offset and texture mip bias for the camera, used instead of the temporal

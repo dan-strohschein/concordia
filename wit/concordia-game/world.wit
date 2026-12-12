@@ -7,7 +7,9 @@ package concordia:game@0.1.0;
 
 /// What the host gives a module: logging only. Everything else arrives in a batch.
 interface host {
-    /// Appends a line to the engine log, attributed to `script:<module>`.
+    /// Appends a line to the engine log, attributed to `script:<module>`. A line starting with
+    /// U+0001 and a letter carries a level (M21 21.33): `E` error, `W` warning, `I` info, `V`
+    /// verbose, `T` very verbose; any other line is info.
     log: func(message: string);
 }
 
@@ -32,7 +34,8 @@ interface types {
     record processor-desc {
         name: string,
         phase: phase,
-        /// Components read; each batch row has all of them.
+        /// Components read; each batch row has all of them. `SaveCache`, `subsystem:<name>` and
+        /// `lookup:<name>` name side columns instead (delivered beside the rows).
         reads: list<string>,
         /// Components written; each batch row has all of them.
         writes: list<string>,
@@ -49,6 +52,8 @@ interface types {
     }
 
     /// A trait: components (with their type defaults) and the processors its entities need.
+    /// A trait named `concordia:subsystem` instead declares its components as subsystems
+    /// (singletons, M21 21.32), with the scope (`world` or `game-instance`) in `docs`.
     record trait-desc {
         name: string,
         docs: string,
@@ -278,6 +283,9 @@ interface save {
     delete: func(slot: string, user: u32) -> result<_, string>;
     /// Writes the player's settings, a `UserSettings` as JSON.
     write-settings: func(settings: string) -> result<_, string>;
+    /// Puts settings (a `UserSettings` as JSON) into effect at the end of the phase without
+    /// saving them (M21 21.33; Unreal's `ApplyNonResolutionSettings`/`ApplyResolutionSettings`).
+    apply-settings: func(settings: string) -> result<_, string>;
 }
 
 /// Synchronous reads of the play world during a run (M21 21.27), answered from state fixed
@@ -286,7 +294,8 @@ interface save {
 /// `intersect_ray`/`intersect_shape`), bone transforms from the last published pose (Unreal's
 /// `GetBoneTransform`, Godot's `get_bone_global_pose`), the game's pause state, and (M21 21.29)
 /// an imported texture's texels from its import artifact (Unreal's `FImage` source data, Godot's
-/// `Texture2D.get_image`).
+/// `Texture2D.get_image`), and (M21 21.33) the clocks and the global time dilation (Unreal's
+/// `GetTimeSeconds`/`GetRealTimeSeconds`/`SetGlobalTimeDilation`).
 interface queries {
     use types.{entity-id};
     use assets.{texture-image};
@@ -367,6 +376,19 @@ interface queries {
         scale: vec3,
     }
 
+    /// The play world's clocks as the tick began (M21 21.33): game time is dilated and stops
+    /// while paused, unpaused time is dilated, real time is neither and sums the unscaled fixed
+    /// steps (never the wall clock, so a replay reads the same).
+    record game-clock {
+        game-time: f64,
+        unpaused-time: f64,
+        real-time: f64,
+        /// Unscaled seconds per tick.
+        real-dt: f32,
+        /// The global time dilation (1 normal, 0 frozen).
+        time-dilation: f32,
+    }
+
     /// A trace's hits.
     trace: func(query: trace-query) -> result<list<hit>, string>;
     /// The entities a shape overlaps, in entity order.
@@ -379,6 +401,13 @@ interface queries {
     set-paused: func(paused: bool);
     /// Mip 0 of an imported texture (`asset:…` or `builtin:…`), as imported: rows from the top.
     texture: func(reference: string) -> result<texture-image, string>;
+    /// The clocks as the tick began.
+    clock: func() -> game-clock;
+    /// Sets the global time dilation from the next tick, like a command (clamped to 0..=20).
+    set-time-dilation: func(dilation: f32);
+    /// A data document (`.data.ron`) by its project path or the path it was imported from
+    /// (`res://items/sword.tres`), as JSON.
+    data: func(reference: string) -> result<string, string>;
 }
 
 /// A gameplay module.

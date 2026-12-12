@@ -1,5 +1,5 @@
 //! The `concordia:game/queries` imports (M21 21.27): world queries answered by the run's
-//! `WorldQuery` (texture reads too, M21 21.29), and pauses kept with the run's output like asset commands.
+//! `WorldQuery` (texture reads too, M21 21.29; data documents, as JSON, M21 21.34), and pauses kept with the run's output like asset commands.
 
 use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Vec3};
@@ -79,6 +79,31 @@ impl w::Host for crate::backend::RunState {
     fn texture(&mut self, reference: String) -> Result<w::TextureImage, String> {
         self.count_out();
         Ok(crate::assets::wit_texture(self.world.texture(&reference)?))
+    }
+
+    fn clock(&mut self) -> w::GameClock {
+        self.count_out();
+        let c = self.world.clock().unwrap_or_default();
+        w::GameClock {
+            game_time: c.game_time,
+            unpaused_time: c.unpaused_time,
+            real_time: c.real_time,
+            real_dt: c.real_dt,
+            time_dilation: c.time_dilation,
+        }
+    }
+
+    fn set_time_dilation(&mut self, dilation: f32) {
+        self.count_out();
+        self.assets
+            .commands
+            .push(Command::SetTimeDilation(dilation));
+    }
+
+    fn data(&mut self, reference: String) -> Result<String, String> {
+        self.count_out();
+        let doc = self.world.data(&reference)?;
+        serde_json::to_string(&doc).map_err(|e| format!("{reference}: {e}"))
     }
 }
 

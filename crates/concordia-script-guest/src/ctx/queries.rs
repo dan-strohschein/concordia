@@ -2,12 +2,14 @@
 //! as of its last step, bone transforms from the last published pose, and the pause state.
 //! Unreal's `LineTraceSingleByChannel`/`MultiByChannel`, `SweepSingleByChannel`,
 //! `OverlapMultiByChannel`, `GetBoneTransform` and `SetGamePaused`. M21 21.29: an imported
-//! texture's texels (Unreal's `FImage` source data, Godot's `Texture2D.get_image`).
+//! texture's texels (Unreal's `FImage` source data, Godot's `Texture2D.get_image`). M21 21.34:
+//! data documents (Unreal's data assets, Godot's custom `Resource`s).
 
 use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Vec3};
 use concordia_script_protocol::Command;
 use concordia_script_protocol::asset::TextureImage;
+use concordia_script_protocol::data::DataDoc;
 use concordia_script_protocol::query::{
     BonePose, BoneSpace, OverlapQuery, QueryFilter, QueryShape, TraceHit, TraceQuery,
 };
@@ -106,6 +108,25 @@ impl RunCtx<'_> {
     /// `Texture2D.get_image`).
     pub fn texture_image(&self, reference: &str) -> Result<crate::image::Image, String> {
         crate::image::Image::from_texture(&self.read_texture(reference)?).map_err(|e| e.to_string())
+    }
+
+    /// Data document `reference` (Unreal's data asset loaded through `UAssetManager`; Godot's
+    /// `load("res://….tres")` of a custom `Resource`): its project path
+    /// (`port/data/sword.data.ron`) or the path it was imported from (`res://items/sword.tres`).
+    /// Read it once per run and keep what the run needs: every call crosses to the host.
+    pub fn load_data(&self, reference: &str) -> Result<DataDoc, String> {
+        self.world.data(reference)
+    }
+
+    /// Data document `reference`'s fields as `T` (a `Deserialize` struct naming the fields it
+    /// needs; see [`DataDoc::decode`]).
+    pub fn load_data_as<T: serde::de::DeserializeOwned>(
+        &self,
+        reference: &str,
+    ) -> Result<T, String> {
+        self.load_data(reference)?
+            .decode()
+            .map_err(|e| e.to_string())
     }
 
     /// Pauses or resumes the game at the end of the phase.

@@ -14,6 +14,7 @@ use serde_json::json;
 use crate::actions::{InputActions, InputButton, actions_system};
 use crate::consumed::ConsumedActions;
 use crate::devices::InputDevices;
+use crate::edits::{InputMapLayers, MAP_EDITS_SYSTEM, apply_map_edits};
 use crate::error::InputError;
 use crate::event::{DeviceEvents, InputEvent};
 use crate::listener::InputListener;
@@ -62,7 +63,8 @@ impl EngineModule for InputModule {
         register_component::<InputButton>(registry)?;
         register_component::<InputListener>(registry)?;
         register_component::<InputDevices>(registry)?;
-        register_component::<ScreenView>(registry)
+        register_component::<ScreenView>(registry)?;
+        register_component::<concordia_script_protocol::InputMapEdit>(registry)
     }
 
     fn methods(&self) -> Vec<MethodInfo> {
@@ -88,8 +90,13 @@ impl EngineModule for InputModule {
         world.insert_resource(TypedText::default());
         world.insert_resource(DeviceEvents::default());
         world.insert_resource(ActionTriggers::new(&self.map));
+        world.insert_resource(InputMapLayers::new(self.map.clone()));
         world.insert_resource(sampler);
         let mut schedule = Schedule::new();
+        let edits = system(MAP_EDITS_SYSTEM, apply_map_edits)
+            .after_if_present("saves.seed")
+            .before_if_present("input.sample");
+        schedule.add_in(Phase::PrePhysics, edits);
         schedule.add_in(Phase::PrePhysics, system("input.sample", sample_input));
         schedule.add_in(Phase::PrePhysics, actions_system(self.lens.clone()));
         Ok(PlaySetup {

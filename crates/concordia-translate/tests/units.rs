@@ -6,7 +6,9 @@ mod common;
 
 use common::{ACTOR, Rig};
 use concordia_interchange::{IxScriptLanguage, IxScriptRef, UnitStatus, UnitWriter};
-use concordia_translate::unit::{TranslateUnits, TranslationUnit, UnitError, check_transition};
+use concordia_translate::unit::{
+    NOTE_MAX_CHARS, TranslateUnits, TranslationUnit, UnitError, check_note, check_transition,
+};
 use serde_json::json;
 
 const UNIT: &str = "port/units/scripts/weapon.gd.unit.ron";
@@ -341,4 +343,33 @@ fn the_import_refuses_a_hand_edited_unusable_binding() {
         .binding(&unit.to_ron().unwrap())
         .expect_err("a component that isn't `<module>.<Type>` is refused");
     assert!(err.to_string().contains("binding"), "{err}");
+}
+
+/// A unit's note (M21 21.34): any status short of verified may carry one, within the limit, and
+/// it reads back from the unit file; older unit files without one still read.
+#[test]
+fn unit_notes_are_checked_and_round_trip() {
+    use UnitStatus::*;
+    for status in [Untranslated, Scaffolded, Translated] {
+        check_note(status, "waits on an engine gap").unwrap();
+    }
+    assert_eq!(
+        check_note(Verified, "anything"),
+        Err(UnitError::NoteOnVerified)
+    );
+    check_note(Verified, "  ").unwrap();
+    let long = "é".repeat(NOTE_MAX_CHARS + 1);
+    assert!(matches!(
+        check_note(Scaffolded, &long),
+        Err(UnitError::NoteTooLong { .. })
+    ));
+    check_note(Scaffolded, &"é".repeat(NOTE_MAX_CHARS)).unwrap();
+
+    let file = TranslateUnits.unit(&script()).unwrap();
+    let mut unit = TranslationUnit::read(&file.text).unwrap();
+    assert_eq!(unit.note, None);
+    assert!(!file.text.contains("note"), "{}", file.text);
+    unit.note = Some("stops at Scaffolded: needs popups".into());
+    let text = unit.to_ron().unwrap();
+    assert_eq!(TranslationUnit::read(&text).unwrap(), unit);
 }

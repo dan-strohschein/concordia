@@ -246,6 +246,14 @@ impl Writer {
                 self.u8(8);
                 self.u8(u8::from(*paused));
             }
+            Command::SetTimeDilation(dilation) => {
+                self.u8(9);
+                self.u32(dilation.to_bits());
+            }
+            Command::ApplySettings(settings) => {
+                self.u8(10);
+                self.settings(settings);
+            }
         }
     }
 }
@@ -330,6 +338,8 @@ impl<'a> Reader<'a> {
                 1 => true,
                 b => return Err(invalid(format!("pause flag {b} is not 0 or 1"))),
             }),
+            9 => Command::SetTimeDilation(f32::from_bits(self.u32()?)),
+            10 => Command::ApplySettings(self.settings()?),
             tag => return Err(invalid(format!("unknown command tag {tag}"))),
         })
     }

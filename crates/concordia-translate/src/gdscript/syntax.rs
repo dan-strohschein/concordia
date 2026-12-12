@@ -86,6 +86,35 @@ pub(super) fn loaded_path(node: Node, source: &str, callees: &[&str]) -> Option<
     string_value(named(args).into_iter().next()?, source)
 }
 
+/// The calls that look a node up by path.
+pub(super) const NODE_LOOKUPS: [&str; 3] = ["get_node", "get_node_or_null", "has_node"];
+
+/// The top-level node a lookup names (`get_node("/root/X")`, `$"/root/X"`; after `root.`, a bare
+/// `"X"` too): where autoloads live (M21 21.32).
+pub(super) fn root_child(node: Node, source: &str, after_root: bool) -> Option<String> {
+    let path = match node.kind() {
+        "get_node" => {
+            let t = text(node, source).strip_prefix('$')?;
+            t.trim_matches(|c| c == '"' || c == '\'').to_owned()
+        }
+        "call" | "attribute_call" => {
+            let callee = named(node).into_iter().next()?;
+            if !NODE_LOOKUPS.contains(&text(callee, source)) {
+                return None;
+            }
+            let args = node.child_by_field_name("arguments")?;
+            string_value(named(args).into_iter().next()?, source)?
+        }
+        _ => return None,
+    };
+    let name = match path.strip_prefix("/root/") {
+        Some(rest) => rest,
+        None if after_root => path.as_str(),
+        None => return None,
+    };
+    (!name.is_empty() && !name.contains('/')).then(|| name.to_owned())
+}
+
 /// Spans of every error or missing node, in order.
 pub(super) fn errors(root: Node) -> Vec<Span> {
     let mut out = Vec::new();

@@ -37,6 +37,7 @@ mod module;
 mod motion;
 mod orbit;
 mod overlay;
+pub mod pacing;
 pub mod perf;
 mod perf_frames;
 mod pieces;
@@ -114,7 +115,7 @@ pub use meshlet::{CompactPush, CullPush, MeshletPush, TaskPush};
 pub use module::{
     CaptureScreenshot, CaptureScreenshotParams, CaptureScreenshotResult, DeviceFactory,
     RenderModule, ViewportControl, ViewportNavigateParams, attach_surface, detach_surface,
-    navigate, viewport_control,
+    display_settings, navigate, set_frame_rate_limit, set_resolution_scale, viewport_control,
 };
 pub use orbit::{OrbitCamera, Preset};
 pub use overlay::{

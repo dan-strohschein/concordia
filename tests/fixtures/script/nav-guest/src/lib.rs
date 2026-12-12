@@ -104,6 +104,7 @@ impl Module for NavGuest {
                     .writes::<Heard>()
                     .build(),
             ],
+            ..Default::default()
         }
     }
 
