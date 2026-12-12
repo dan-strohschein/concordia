@@ -1,129 +1,322 @@
 # M19: Ship it (export a game as a standalone build)
-Status: Planned (added by the author's decision, 2026-12-06; ADR-0400 Proposed) · Depends on: M2 (scripting, replay, audio, in-game UI), M4 (the renderer, Vulkan), M6 (plugins, for 19.5's plugin bundling), M8, M11 and M16 (their shader variants) · Detail level: **Outline; refined at 19.0** · Estimated effort: ~6 weeks (range 4–10), author plus agents
+Status: Planned (added by the author's decision, 2026-12-06; decisions D1–D13 settled with the author, 2026-12-11; ADR-0400 Proposed) · Depends on: M2 (scripting, replay, audio, in-game UI), M4 (the renderer, Vulkan), M6 (plugins), M8, M11 and M16 (their shader variants), **M21 (M19 runs after it finishes)**, M18 18.30 (the File → Export… entry) · Detail level: **Outline, tightened against the engine on 2026-12-11; 19.0 finishes the shader survey** · Estimated effort: ~10 weeks (range 8–14), author plus agents
 
-> Added on 2026-12-06 by the author's decision, after noticing the engine can make a game but not export one. Recommended as the next milestone to start once M6 is done; M14 stays the last milestone. It takes over `plans/later-backlog.md` §11's "Cooking and packaging" item.
+> Added on 2026-12-06 by the author's decision, after noticing the engine can make a game but not export one. Tightened on 2026-12-11 against `main` at M21 21.18. M14 stays the last milestone. It takes over `plans/later-backlog.md` §11's "Cooking and packaging" item.
+>
+> **Not test-first.** M19 follows the author's development path of 2026-12-11 (below): code is built in parallel by subagents, then the new tests are written and run suite by suite.
 
 ## Goal & context
-Today a Concordia game runs only on a machine that has the repository. `concordia run` compiles shaders with `slangc` while the game runs, and finds `slangc` under the repository's `target/toolchain/slang`. It reads assets from source files and the project's DDC, loads native gameplay modules as dynamic libraries, and is the whole developer CLI (MCP, importers, translation, Studio, file watching).
+Today a Concordia game runs only on a machine that has the repository.
+- **Shaders:** `concordia run` compiles them with `slangc` while the game runs. Four places find `slangc` on their own, under the repository's `target/toolchain/slang`:
+  - `concordia-render/src/module.rs`
+  - `concordia-render/src/slang_material.rs`
+  - `concordia-cloth/src/play.rs`
+  - `concordia-pathtrace/src/module.rs`
+- **Paths baked in at build time:** the built-in shader folder (`concordia_shaders::builtin_dir`) and the toolchain fallback are both compile-time paths into the repository.
+- **Assets:** they're read through `AssetDb`, which re-imports from the source file when a DDC entry is missing (`AssetDb::load_artifact`).
+- **Native gameplay modules** load as dynamic libraries.
+- **`concordia-app`**, the composition root every process starts from, depends on every importer, `concordia-translate`, `concordia-studio`, `concordia-gen`, the path tracer and the clipboard.
+- **`concordia run`** turns on file watching and the one-engine-per-project attach lock (ADR-0082).
+- **There's nowhere to keep player data:** no per-user folder and no save code.
 
-M19 makes a game you can hand to a player: one command turns a project into a standalone build that plays from a double-click on a machine with no Rust, Node, `slangc` or engine source. The build is a lean **player** binary plus one **cooked pack** of the game's data, wrapped as a macOS app or a Linux folder (ADR-0400).
+M19 makes a game you can hand to a player: one command turns a project into a standalone build that plays from a double-click on a machine with no Rust, Node, `slangc` or engine source.
+- **The build:** a lean **player** binary plus a **cooked pack** of the game's data.
+- **The wrapper:** a macOS app, a Linux folder or a Windows folder (ADR-0400).
 
 It stays agent-first: packaging is an Engine API method and MCP tool, with a report an agent can read, and a Studio skill.
 
+**Already in place, to reuse:**
+- the `ShaderCompiler` trait, `CachedCompiler` and `ShaderCache` (`concordia-shaders`)
+- the `AssetSource` trait (`concordia-assets/src/source.rs`)
+- the static link path in `concordia-script-native` (`ModuleSource::Linked`)
+- WASM components precompiled into the DDC (`concordia-script-wasm`)
+- `concordia_app::Player` (windowed input as Engine API calls)
+- the M5 licence report
+- the "Export…" entry M18 18.30 added to the File menu
+
+## The author's decisions (2026-12-11)
+| # | Question | Decision |
+|---|---|---|
+| D1 | How to keep editor tools out of the player | A new **`concordia-runtime`** crate holds the play-time module set; `concordia-app` builds on it and adds the tools |
+| D2 | Native scripts | **Linked statically into each game's player.** Packaging needs Rust; players don't |
+| D3 | A missing shader variant at run time | **A loud error that names it.** No `slangc` ships; packaging discovers every variant |
+| D4 | Platforms | **macOS (Apple silicon), Linux x86_64 and Windows x86_64** |
+| D5 | The GPU API on Windows | **Vulkan**, through the existing backend. D3D12 stays in the backlog |
+| D6 | Windows testing | **CI only** (a GitHub Windows runner with software Vulkan) until the engine reaches Unreal parity; no real-GPU run in M19 |
+| D7 | Pack layout | **A chunked format from day one:** a base pack plus optional packs listed in `package.ron`. M19 writes one pack by default |
+| D8 | The Engine API in a shipped game | **Off in release builds.** `concordia package --dev` turns it on for localhost only, so agents and tests can drive the real build |
+| D9 | Saves | **Per-user folders plus a small save API** (`save.write/read/list/delete`, RON or bytes) and settings that persist |
+| D10 | Order | **After M21 finishes.** M21 compiles shaders on the dev machine until then, and M19's inventory covers M21's features |
+| D11 | The by-hand gate | **A fresh macOS user account** with no Rust, repository or environment variables |
+| D12 | Building for other platforms | **Host-only packaging.** A CI workflow packages all three platforms on their own runners; cross-compiling goes to the backlog |
+| D13 | The game that proves the gate | **Lamplight** (`examples/m2-lamplight`) |
+
 ## Scope / Non-goals
 **Scope**
-- `concordia-player`: a run-time-only binary (no MCP, importers, translation, Studio or file watching).
-- Cooking: reachability from the manifest's scenes, derived data only, editor-only data stripped, deterministic output.
-- Precompiled shaders for every variant the game can ask for; the player never runs `slangc`.
-- The pack: one read-only, content-addressed archive and a text `package.ron`.
-- Native gameplay modules and enabled native plugins linked statically; WASM modules precompiled.
-- User data (saves, settings, logs) in the platform's user folder; the install folder stays read-only.
-- Bundles: a macOS `.app` (Apple silicon, ad-hoc signed) and a Linux x86_64 folder and tarball (Vulkan).
-- A third-party notices file and the project's asset licence report in every bundle.
-- `concordia package`, `package.build` / `package.report` over the Engine API and MCP, a Studio skill, and an editor menu entry.
+- **`concordia-runtime`:** the play-time module set, split out of `concordia-app`.
+- **`concordia-player`:** a run-time-only binary (no MCP, importers, translation, Studio or file watching; no Engine API unless built with `--dev`).
+- **Cooking:**
+  - reachability from the manifest's scenes
+  - derived data only
+  - editor-only data stripped
+  - deterministic output
+- **Precompiled shaders:** every variant the game can ask for, including generated material shaders, shader-graph Slang and M21's features. The player never runs `slangc`.
+- **The pack:** a chunked, read-only, content-addressed format with a text `package.ron`.
+- **Game code:** native gameplay modules and enabled native plugins linked statically; WASM modules precompiled.
+- **User data:** saves, settings and logs go in the platform's user folder, and the install folder stays read-only. A small save API.
+- **Windows on Vulkan:** the workspace builds and tests on Windows (MSVC).
+- **Bundles:**
+  - a macOS `.app` (Apple silicon, ad-hoc signed)
+  - a Linux x86_64 folder and tarball
+  - a Windows x86_64 folder and zip (unsigned)
+- **Licences:** a third-party notices file and the project's asset licence report in every bundle.
+- **A CI `package` workflow** that builds all three bundles on their own runners.
+- **Entry points:**
+  - `concordia package`
+  - `package.build` / `package.report` over the Engine API and MCP
+  - a Studio skill
+  - the editor's File → Export…
 
 **Non-goals**
-- **Windows:** with the Windows port (mid-2027).
+- **D3D12, and a real-GPU Windows check:** these stay in the later backlog (§3, §11).
+- **Packaging for another platform from one machine (cross-compiling):** later backlog (§11).
 - **Notarization, Windows signing, Steam, crash reporting and mod packaging:** they stay in the later backlog (§11) and build on this milestone.
 - **Consoles, mobile and the web.**
-- **Patching and downloadable content:** one complete build per release.
+- **Patching and downloadable content:** the pack format allows them (D7), but M19 ships one complete build per release.
+- **Save slots, cloud saves and world-state snapshots.**
 - **Stripping engine features a game doesn't use** (smaller players per game): measured here, done later if the size calls for it.
 
 ## Dependencies (what must already exist, from which milestone)
 - **M2:** script hosts (native and WASM), replay with world hashes, audio and in-game UI.
 - **M4:** the renderer on Metal and Vulkan, and its shader library.
 - **M5:** the asset licence report (`import.licenses`).
-- **M6:** native and WASM plugins (19.5 bundles enabled plugins; it can start without them and add them once M6's gate passes).
+- **M6:** native and WASM plugins.
 - **M8, M11, M16:** cloth, Sparx and post-processing kernels, all shader variants the cook must find.
+- **M18 18.27 and 18.30:** generated shader-graph Slang (ADR-0386) and the File → Export… entry.
+- **M21, finished:** decals, vertex colour, material matrices, SceneColor and SceneDepth, Billboard and TextRender, the Modulate blend mode, and script-made assets. All of them add shader variants or run-time paths the cook must cover.
 
 ## Crates, modules & directories (created / touched)
-- `crates/concordia-player` (new): the player binary and its game loop, shared with `concordia run` through `concordia-app`.
-- `crates/concordia-package` (new): cooking, the shader inventory, the pack writer and reader, bundles, notices.
-- `crates/concordia-shaders`: a precompiled-only compiler that reads the pack and never calls `slangc`.
-- `crates/concordia-assets`: an asset source that reads cooked data from a pack.
+**New crates**
+- `crates/concordia-runtime`: the play-time module set and the shared windowed game loop.
+- `crates/concordia-player`: the player binary.
+- `crates/concordia-package`: the cook, the shader inventory, the pack writer and reader, bundles and notices.
+
+**Touched**
+- `crates/concordia-app`: depends on `concordia-runtime` and adds the tools. Every current caller keeps its API.
+- `crates/concordia-shaders`: a `PrecompiledCompiler` (implements `ShaderCompiler` and reads the pack). The player never touches `builtin_dir()` or `SlangToolchain`.
+- `crates/concordia-render`, `crates/concordia-cloth`, `crates/concordia-pathtrace`: take an injected `Arc<dyn ShaderCompiler>` instead of each calling `SlangToolchain::locate`.
+- `crates/concordia-assets`: a pack-backed source that never imports.
 - `crates/concordia-script-native`, `crates/concordia-script-wasm`: static linking and precompiled modules for packaged games.
-- `crates/concordia-cli`: `concordia package`.
+- `crates/concordia-platform`: per-user folders on macOS, Linux and Windows.
+- **The save API** lives in `crates/concordia-runtime` (or the existing module 19.0 finds better), with Engine API methods and commands that take an `Actor`.
+- `crates/concordia-cli`: `concordia package`. `concordia run` moves onto the shared loop.
 - `crates/concordia-mcp`, `crates/concordia-studio`: the `package_build` / `package_report` tools and a Studio skill.
-- `editor/ui`: an "Export game…" entry in the Project menu.
+- **The `-sys` crates** (`jolt-sys`, `recast-sys`, `manifold-sys`, `meshopt-sys`, `ufbx-sys`) and window and surface code: MSVC and Windows fixes.
+
+**Also**
+- `editor/ui`: File → Export… calls `package.build` and shows the report.
+- `.github/workflows/`: a Windows job in CI, and the `package` workflow.
 - `tests/gates/m19_ship_it.rs`.
 
+## How M19 is built and tested (the author's development path, 2026-12-11)
+This replaces test-first. It applies to every step and to the milestone's end.
+1. **Build in parallel.** Subagents write the code at the same time, one stream per phase or area, with no file overlap between streams. The order:
+   - **Wave 1:** 19.1a alone.
+   - **Wave 2, in parallel:** 19.1b, 19.2, 19.3 with 19.4, 19.6 and 19.7.
+   - **Wave 3:** 19.5, 19.8 and 19.9.
+2. **Write the new tests.** Once a wave's code is written, write new tests that cover its new use cases (each phase's test list below).
+3. **Run the new tests one suite at a time.** Collect the failures, fix them, and **re-run only the fixed tests**. Repeat until every new test passes.
+4. **Run the whole new test suite.** If anything fails, fix it and re-run only those tests, then run the whole new suite again. Repeat until it's green.
+5. **Repeat steps 1–4** for each wave until the milestone's code is done.
+6. **Full regression at the milestone's end.** Run the full regression suite. Fix only the failures and re-run only those until they pass. Then **re-run the whole regression suite once more**.
+7. **Close the milestone.**
+   - Do the gate, the Status line and As built.
+   - Then **clean up the disk:** prune `build/<hash>` folders, stale target and artefact folders, and scratch worktrees. Never `cargo clean`.
+
 ## Phases
-### Phase 19.0: Refinement and decisions
-- **Objective:** turn this outline into steps against the engine as it is, and settle the open questions below with the author.
-- **Deliverables:** the refined plan; ADR-0400 Accepted or amended; the shader-variant inventory surveyed (where variants come from: render passes and their defines, quality tiers, materials, Sparx kernels, cloth, post).
-- **Done criteria:** the author approves the plan and the answers.
+### Phase 19.0: Refinement and the shader survey
+- **Objective:** finish the parts of the outline that need the engine as it is after M21.
+- **Deliverables:**
+  - **The shader-variant survey,** covering where variants come from:
+    - render passes and their defines
+    - quality tiers
+    - material and generated material shaders (`material-shaders` in the DDC)
+    - shader-graph Slang (`concordia-material-graph`'s `emit_slang`)
+    - Sparx kernels, cloth and post
+    - M21's decal, billboard, text and scene-colour variants
+  - **ADR-0400 Accepted** (amended with D1–D13).
+  - **The save API's exact home and method list.**
+- **Done criteria:** the author approves the survey and the ADR.
 
-### Phase 19.1: The player runtime
+### Phase 19.1a: `concordia-runtime` (wave 1)
+- **Objective:** a play-time module set with no editor or agent crates.
+- **Deliverables:**
+  - Move the play-time parts of `concordia-app` (the manifest, `Project`, `engine_config`, the play-time modules, `Player`) into `concordia-runtime`.
+  - `concordia-app` re-exports them and adds the importers, translate, Studio, gen, the path tracer and the clipboard.
+  - No caller changes its imports beyond what the re-exports cover.
+- **Tests (end of step):**
+  - `runtime_links_no_editor_or_agent_crates`: a cargo-metadata check over `concordia-runtime`'s dependency tree.
+  - The existing `concordia-app` tests stay green.
+
+### Phase 19.1b: The player runtime (wave 2)
 - **Objective:** a binary that plays a game and nothing else.
-- **Tests first:**
-  - `player_links_no_editor_or_agent_crates`: the player's dependency tree has no `concordia-mcp`, importers, `concordia-translate` or `concordia-studio`.
-  - `player_plays_a_project_like_run_does`: a replay of Lamplight recorded with scripted input in `concordia run` gives the same world hashes in the player (from the project folder) as in `concordia run`.
-  - `player_never_writes_to_its_install_folder`: runs from a read-only copy.
-- **Implementation notes:** move the windowed game loop out of `concordia run` into `concordia-app` so both share it; settings, saves and logs go to the platform's user folder (`~/Library/Application Support/<game id>`, `$XDG_DATA_HOME/<game id>`).
+- **Deliverables:**
+  - Move the windowed game loop out of `concordia-cli/src/cmd/run.rs` into `concordia-runtime`. File watching and the attach lock become options that `concordia run` turns on and the player leaves off.
+  - Per-user folders: `~/Library/Application Support/<game id>`, `$XDG_DATA_HOME/<game id>` and `%APPDATA%\<game id>`.
+  - Logs and settings go there.
+- **Tests (end of step):**
+  - `player_links_no_editor_or_agent_crates`.
+  - `player_plays_a_project_like_run_does`: a Lamplight replay from scripted input gives the same world hashes in the player as in `concordia run`.
+  - `player_never_writes_to_its_install_folder`.
+  - `player_has_no_engine_api_unless_dev` (D8).
 
-### Phase 19.2: Precompiled shaders
+### Phase 19.2: One injected compiler, and precompiled shaders (wave 2)
 - **Objective:** the player renders with no shader compiler.
-- **Tests first:**
-  - `cook_compiles_every_variant_the_game_uses`: rendering the cooked scenes at every quality tier with the precompiled compiler requests no missing variant.
+- **Deliverables:**
+  - The renderer (`module.rs`, `slang_material.rs`), cloth (`play.rs`) and the path tracer (`module.rs`) take an `Arc<dyn ShaderCompiler>` from their builder. `concordia-app` passes the `slangc` one; the player passes `PrecompiledCompiler`.
+  - The cook includes the built-in shader modules.
+  - The discovery pass plays the cooked scenes (and the game's replays) at every quality tier and records every compile request.
+  - Metal libraries and SPIR-V are stored per backend; a pack holds only its target's.
+- **Tests (end of step):**
+  - `cook_compiles_every_variant_the_game_uses`, including generated material and shader-graph shaders.
   - `a_missing_variant_is_an_error_that_names_it`.
-  - `player_renders_with_no_slangc`: with `SLANG_DIR` pointing nowhere and the repository out of reach, a packaged scene's frame matches `concordia run`'s within the golden tolerance.
-- **Implementation notes:** the inventory comes from declared variants where they are static, plus a discovery pass that plays the scenes (and the game's replays, if any) and records every compile request. Metal libraries and SPIR-V are stored per backend; the pack holds only the target's.
+  - `player_renders_with_no_slangc`: with `SLANG_DIR` pointing nowhere and the repository out of reach, a frame matches `concordia run`'s within the golden tolerance.
 
-### Phase 19.3: Cooking assets
+### Phase 19.3: Cooking assets (wave 2, with 19.4)
 - **Objective:** a package holds exactly the derived data the game loads.
-- **Tests first:**
-  - `cook_includes_everything_the_scenes_reach`, and the assets the manifest lists for loading by name.
+- **Deliverables:**
+  - Walk the scene, prefab, material, graph, effect and script references.
+  - Re-import stale DDC entries at cook time.
+  - A pack-backed `AssetSource` and load path that **never imports**: a missing entry is an error that names the asset.
+- **Tests (end of step):**
+  - `cook_includes_everything_the_scenes_reach`, plus assets the manifest lists for loading by name.
   - `cook_leaves_out_unreferenced_assets_and_sources`.
-  - `cook_strips_editor_only_data` (Studio, `.claude`, import provenance, sidecars' editor fields).
+  - `cook_strips_editor_only_data`: Studio, `.claude`, import provenance, and sidecars' editor fields.
   - `two_cooks_are_byte_identical`.
-- **Implementation notes:** walk scene, prefab, material, graph, effect and script references; re-import anything whose DDC entry is missing or stale before cooking.
+  - `pack_source_never_imports`.
 
-### Phase 19.4: The pack
-- **Objective:** one read-only archive per game.
-- **Tests first:** `pack_round_trips`; `a_corrupt_entry_is_detected` (blake3 per entry); `pack_bytes_are_deterministic`; `player_reads_assets_only_through_the_pack`.
-- **Implementation notes:** an index plus content-addressed entries, compressed per entry, memory-mapped; `package.ron` names the game, its version, the engine version, the backend and the entry scene. `--loose` writes a folder instead, for debugging.
+### Phase 19.4: The chunked pack (wave 2, with 19.3)
+- **Objective:** a read-only archive format that grows to many packs without a version change (D7).
+- **Deliverables:**
+  - **Each pack:** an index plus content-addressed entries (blake3), compressed per entry and memory-mapped.
+  - **`package.ron`:** names the game, its version, the engine version, the backend, the entry scene and the ordered list of packs (the base pack first). M19 writes one pack.
+  - **`--loose`** writes a folder instead, for debugging.
+- **Tests (end of step):**
+  - `pack_round_trips`.
+  - `a_corrupt_entry_is_detected`.
+  - `pack_bytes_are_deterministic`.
+  - `a_second_pack_overlays_the_base`: a fixture with two packs.
+  - `player_reads_assets_only_through_the_pack`.
 
-### Phase 19.5: Scripts and plugins
+### Phase 19.5: Scripts and plugins (wave 3)
 - **Objective:** a game's code ships inside its build.
-- **Tests first:** `native_modules_link_into_the_player` (no dynamic library in the bundle, the replay still matches); `wasm_modules_ship_precompiled`; `enabled_plugins_are_bundled_and_disabled_ones_are_not` (once M6's gate passes).
-- **Implementation notes:** packaging a game with native modules builds its own player binary with the modules linked statically (ADR-0061's static path), so the packaging machine needs the Rust toolchain; the player's machine doesn't.
+- **Deliverables:**
+  - Packaging a game with native modules builds its own player binary with the modules linked statically (ADR-0061's static path, D2).
+  - WASM modules ship precompiled for the target engine configuration.
+  - Only enabled plugins ship.
+- **Tests (end of step):**
+  - `native_modules_link_into_the_player`: no dynamic library in the bundle, and the replay still matches.
+  - `wasm_modules_ship_precompiled`.
+  - `enabled_plugins_are_bundled_and_disabled_ones_are_not`.
 
-### Phase 19.6: Bundles and notices
-- **Objective:** something a player double-clicks.
-- **Tests first:** `macos_bundle_has_a_valid_layout_and_signature` (Info.plist, icon, `codesign --verify` with an ad-hoc signature); `linux_bundle_runs_from_any_folder`; `notices_cover_every_linked_crate_and_vendored_library`; `the_asset_licence_report_ships_with_the_game`.
-- **Implementation notes:** notices from `cargo metadata` over the player's dependency tree, plus the vendored C/C++ libraries (Jolt, Recast and Detour, Manifold, meshoptimizer) and bundled fonts.
+### Phase 19.6: Saves and settings (wave 2)
+- **Objective:** a game can keep the player's progress and preferences.
+- **Deliverables:**
+  - `save.write/read/list/delete`, holding RON or bytes, named per slot. Available through the Engine API and scripts, as commands with an `Actor`, writing only inside the game's user folder.
+  - Settings persist between runs.
+  - Names are validated, so a save can't escape the folder.
+- **Tests (end of step):**
+  - `save_round_trips`.
+  - `save_names_cannot_escape_the_user_folder`.
+  - `settings_persist_between_runs`.
+  - `saves_work_from_scripts`.
 
-### Phase 19.7: Packaging for agents and the editor
+### Phase 19.7: Windows on Vulkan (wave 2)
+- **Objective:** the engine builds, tests and runs on Windows x86_64 with the existing Vulkan backend (D5).
+- **Deliverables:**
+  - The workspace builds with MSVC: fix the vendored C/C++ `-sys` crates, path handling, the window and surface code, and `concordia-rhi-select` choosing Vulkan on Windows.
+  - A `windows-latest` CI job runs the workspace tests.
+  - Rendering tests run on Mesa lavapipe for Windows; tests that need a real GPU skip, the way Vulkan tests skip on a Mac.
+- **Tests (end of step):**
+  - The workspace suite is green on the Windows job.
+  - `player_runs_on_windows_lavapipe`: the Lamplight replay's hashes match the Mac's.
+
+### Phase 19.8: Bundles, notices and the package workflow (wave 3)
+- **Objective:** something a player double-clicks, on each platform.
+- **Deliverables:**
+  - **macOS:** a `.app` with Info.plist and icon, ad-hoc signed.
+  - **Linux:** a folder and tarball.
+  - **Windows:** a folder and zip with an `.exe` and icon, unsigned. SmartScreen is documented, like Gatekeeper.
+  - **Notices** from `cargo metadata` over the player's dependency tree, plus the vendored C/C++ libraries (Jolt, Recast and Detour, Manifold, meshoptimizer) and bundled fonts.
+  - **A `package` GitHub Actions workflow** that packages Lamplight on macOS, Linux and Windows runners and uploads the bundles (D12).
+- **Tests (end of step):**
+  - `macos_bundle_has_a_valid_layout_and_signature`: `codesign --verify`.
+  - `linux_bundle_runs_from_any_folder`.
+  - `windows_bundle_runs_from_any_folder`.
+  - `notices_cover_every_linked_crate_and_vendored_library`.
+  - `the_asset_licence_report_ships_with_the_game`.
+
+### Phase 19.9: Packaging for agents and the editor (wave 3)
 - **Objective:** an agent or the author can package a game and read what happened.
-- **Tests first:** `package_build_over_mcp_writes_a_bundle_and_a_report`; `the_report_lists_size_by_kind_missing_variants_and_warnings`; the editor's "Export game…" entry calls `package.build` and shows the report (unit and e2e).
-- **Implementation notes:** `concordia package [--target macos|linux] [--loose]`; a Studio skill for the role that ships builds.
+- **Deliverables:**
+  - `concordia package [--dev] [--loose]`, for the host platform only.
+  - `package.build` / `package.report` over the Engine API and MCP, kept within the per-role tool budget.
+  - A Studio skill for the role that ships builds.
+  - The editor's File → Export… (from 18.30) calls `package.build` and shows the report.
+- **Tests (end of step):**
+  - `package_build_over_mcp_writes_a_bundle_and_a_report`.
+  - `the_report_lists_size_by_kind_missing_variants_and_warnings`.
+  - `dev_builds_answer_the_engine_api_on_localhost_only`.
+  - Editor unit and e2e tests for Export….
 
 ## Milestone gate (the executable acceptance test: exact command and what it asserts)
-`just gate M19` packages `examples/m2-lamplight` for the host, copies only the bundle into a clean environment (a fresh temporary folder with `PATH`, `HOME` and `SLANG_DIR` reset and the repository out of reach; on Linux CI, a container with only the GPU runtime), and asserts (the replay is recorded first in `concordia run` from scripted input; Lamplight has none checked in):
-1. The game starts and plays that replay with no `slangc`, Rust, Node or source assets present.
-2. The replay's world hashes match `concordia run`'s.
-3. A frame matches `concordia run`'s within the golden tolerance.
-4. Two packages of the same project are byte-identical.
-5. The bundle contains no source assets, Studio or agent files, and its notices and licence report are complete.
-6. **By hand:** the author plays the packaged Lamplight from a double-click on a Mac that has never built the engine.
+`just gate M19`:
+1. **The setup.** Record a Lamplight replay in `concordia run` from scripted input (Lamplight has none checked in). Package Lamplight for the host. Copy only the bundle into a clean environment: a fresh temporary folder with `PATH`, `HOME` and `SLANG_DIR` reset and the repository out of reach.
+2. **The checks:**
+   1. The game starts and plays the replay with no `slangc`, Rust, Node or source assets present.
+   2. The replay's world hashes match `concordia run`'s.
+   3. A frame matches `concordia run`'s within the golden tolerance.
+   4. Two packages of the same project are byte-identical.
+   5. The bundle contains no source assets, Studio or agent files, and its notices and licence report are complete.
+   6. A save written in one run is read back in the next.
+3. **Other platforms.** The CI `package` workflow produces the Linux and Windows bundles, and each plays the replay on lavapipe with matching hashes.
+4. **By hand (D11).** The author plays the packaged Lamplight from a double-click while logged into a **fresh macOS user account**.
 
 ## Risks & mitigations
-- **A shader variant the cook missed** shows up only on a player's machine. Mitigation: the discovery pass, a loud error that names the variant, and the gate playing whole replays.
-- **The `slangc` path is baked in at build time** (`SlangToolchain::locate`). Mitigation: the player gets the precompiled-only compiler and no toolchain lookup at all, and a test proves it.
-- **Size:** the player carries every engine feature. Mitigation: the report measures it; stripping unused features is a later item.
-- **Native modules need Rust at packaging time.** Mitigation: said plainly in the report and docs; WASM modules don't.
-- **macOS Gatekeeper** blocks an ad-hoc signed app downloaded from the internet. Mitigation: documented (right-click, Open); notarization is the backlog item that follows.
+| Risk | Mitigation |
+|---|---|
+| A shader variant the cook missed shows up only on a player's machine | The discovery pass, a loud error that names the variant, and the gate playing whole replays |
+| A compiler or shader path is still baked in somewhere | The injected compiler (19.2); `player_renders_with_no_slangc` runs with the repository out of reach |
+| The `concordia-runtime` split touches many callers | `concordia-app` re-exports the moved API; 19.1a runs alone, in wave 1, before anything else |
+| Windows: MSVC builds of the `-sys` crates, path and surface code | 19.7 starts in wave 2, so problems surface early; each fix stays in its own crate |
+| Software Vulkan on Windows CI is slow or flaky | Run the render tests serially there; keep real-GPU checks out of M19 (D6) |
+| **Size:** the player carries every engine feature | The report measures it; stripping unused features is a later item |
+| Native modules need Rust at packaging time | Said plainly in the report and docs; WASM modules don't |
+| macOS Gatekeeper and Windows SmartScreen warn about unsigned builds | Documented (right-click, Open; More info, Run anyway); signing and notarization are the backlog items that follow |
 
-## Open questions (for 19.0)
-1. **Native scripts:** link them into each game's player (recommended), or ship them as dynamic libraries beside a shared player?
-2. **A missing shader variant at run time:** fail with an error (recommended), or ship `slangc` in the bundle as a fallback?
-3. **Platforms:** macOS on Apple silicon and Linux x86_64 in M19 (recommended), with Windows after its port?
-4. **Pack shape:** one archive (recommended, with `--loose` for debugging), or a plain folder?
-5. **Which game proves the gate:** Lamplight (recommended), or also the reference port's first level once M5's private gate allows?
+## Open questions
+None: D1–D13 were settled with the author on 2026-12-11. 19.0 still settles the save API's exact home.
 
 ## ADRs to write
-- ADR-0400: shipping games: the player runtime and cooked packages (Proposed with this plan; decided at 19.0).
-- Further numbers from 0401–0419 if 19.0 splits the decision (for example the pack format).
+- **ADR-0400,** shipping games: the player runtime and cooked packages. Proposed, amended on 2026-12-11 with D1–D13, and Accepted at 19.0.
+- **Further numbers from 0401–0419** if 19.0 splits the decision (for example the pack format or the save API).
 
 ## Effort estimate
-~6 weeks (range 4–10). The shader inventory (19.2) is the largest unknown; the rest reuses what exists (the DDC, the static script path, replays, the licence report).
+| Phase | Estimate |
+|---|---|
+| 19.0 Survey and ADR | 2–3 days |
+| 19.1a `concordia-runtime` | 1 week |
+| 19.1b Player | 1 week |
+| 19.2 Compiler and shaders | 1.5–2 weeks |
+| 19.3 Cooking and 19.4 the pack | 1.5 weeks |
+| 19.5 Scripts and plugins | 3–4 days |
+| 19.6 Saves and settings | 1 week |
+| 19.7 Windows on Vulkan | 2–3 weeks |
+| 19.8 Bundles and workflow | 1 week |
+| 19.9 Agents and editor | 3–4 days |
+| Regression and close | 2–3 days |
+
+The total is ~10 weeks (range 8–14) of agent time, shortened in wall time by the parallel waves. The shader inventory (19.2) and the Windows build (19.7) are the largest unknowns.
+
+## As built
+(Filled in as each step lands.)

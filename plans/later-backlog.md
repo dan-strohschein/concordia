@@ -37,6 +37,7 @@ Found on 2026-12-08 by a whole-project `concordia import godot` of the reference
 - **Network test harness** (after M3). Multiple headless instances in one test with simulated latency/loss, asserted through `replay.run` and `assert.eval`.
 
 ## 3. Platforms: D3D12 and consoles
+- **Windows on Vulkan** ships with M19 (author decision, 2026-12-11): the engine builds on Windows and renders with the existing Vulkan backend; CI only, with software Vulkan, until the engine reaches Unreal parity.
 - **D3D12 RHI backend** (after M1; realistically after M4 when the RHI is stable). `concordia-rhi-d3d12` behind the existing RHI traits; Windows parity tested with golden images.
 - **Vulkan backend maturity and Linux/Windows parity** (after M1). `concordia-rhi-vulkan` is M1 stretch / M2; parity CI on Linux and Windows runners with GPU.
 - **Console support via a private NDA layer** (after M4). Platform code lives in separate private repositories that implement public platform/RHI traits; nothing NDA-covered ever enters the open repo. Needs a stable platform boundary and governance (section 8).
@@ -92,6 +93,8 @@ Found on 2026-12-08 by a whole-project `concordia import godot` of the reference
 - ~~**Cooking and packaging**~~ (moved to M19, "Ship it", by the author's decision, 2026-12-06; ADR-0400). `concordia package`: cook assets from the DDC into platform packs, strip editor-only data, produce a runnable build per platform.
 - **Steam distribution** (after the packaging item). Steamworks (achievements, cloud saves, overlay, depots) as an optional plugin crate, because the SDK is proprietary and must not be a core dependency; SteamPipe upload scripts.
 - **Code signing and notarization** (after the packaging item). macOS notarization, Windows signing, reproducible build manifests.
+- **Cross-compiled packaging** (after M19). Package for macOS, Linux and Windows from one machine; M19 packages on each platform's own CI runner instead.
+- **A real-GPU Windows check** (after M19, once the engine reaches Unreal parity; author decision, 2026-12-11). M19 tests Windows on CI with software Vulkan only.
 - **Crash reporting** (after the packaging item). Minidumps plus symbol upload; backend pluggable and opt-in.
 - **Mod packaging** (after M2). WASM components plus content packs, sandboxed by the M2 scripting host; mod manifests as text.
 
