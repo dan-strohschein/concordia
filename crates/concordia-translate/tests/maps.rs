@@ -74,8 +74,12 @@ fn mapping_tables_validate_against_reflect_schema() {
         let class = concordia_translate::maps::class_of(&e.godot);
         if e.status == ApiStatus::Mapped && !e.godot.starts_with('@') && !maps.api.is_variant(class)
         {
+            // The guest SDK's paths count (M21 21.29; `noise_images.rs` checks they exist).
             assert!(
-                e.engine.iter().any(|t| !matches!(t, EngineTarget::Rust(_))),
+                e.engine.iter().any(|t| match t {
+                    EngineTarget::Rust(path) => path.starts_with("concordia_script_guest::"),
+                    _ => true,
+                }),
                 "{}: a mapped entry names a checked engine target",
                 e.godot
             );

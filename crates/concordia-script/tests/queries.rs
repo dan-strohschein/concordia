@@ -8,8 +8,10 @@ use concordia_core::id::{DeterministicIdGen, EntityId, IdSource};
 use concordia_core::math::{Quat, Vec3};
 use concordia_script::conformance::Rig;
 use concordia_script::protocol::QueryServices;
+use concordia_script::protocol::asset::{PixelFormat, TextureImage};
 use concordia_script::protocol::query::{
-    BonePose, BoneService, BoneSpace, OverlapQuery, TraceHit, TraceQuery, TraceService,
+    BonePose, BoneService, BoneSpace, OverlapQuery, TextureService, TraceHit, TraceQuery,
+    TraceService,
 };
 use concordia_script::{ModuleSource, ScriptBackend, ScriptModule, TestBackend};
 use concordia_script_guest::{Module, ModuleDesc, Phase, QueryFilter, RunCtx, processor};
@@ -116,6 +118,7 @@ fn a_script_queries_the_world_and_pauses_the_game() {
     rig.world.insert_resource(QueryServices {
         traces: Some(Arc::new(FakePhysics)),
         bones: Some(Arc::new(FakeBones)),
+        textures: None,
     });
     rig.step(5);
     assert!(rig.host.faults().is_empty(), "{:?}", rig.host.faults());
@@ -145,4 +148,66 @@ fn without_services_queries_are_errors_the_module_sees() {
         "{logs:?}"
     );
     assert!(logs[0].contains("bone Err("), "{logs:?}");
+}
+
+/// Reads an imported 2×1 mask as an image and logs texel (1, 0)'s red (M21 21.29).
+struct Reader;
+
+impl Module for Reader {
+    fn describe() -> ModuleDesc {
+        ModuleDesc {
+            name: "r".into(),
+            version: 1,
+            processors: vec![processor("r.read", Phase::PostPhysics).build()],
+            ..ModuleDesc::default()
+        }
+    }
+
+    fn run(_: &str, ctx: &mut RunCtx<'_>) -> Result<(), String> {
+        let line = match ctx.texture_image("asset:mask") {
+            Ok(image) => format!("red {:?}", image.pixel(1, 0).map(|c| c[0])),
+            Err(e) => format!("error {e}"),
+        };
+        ctx.log(&line);
+        Ok(())
+    }
+}
+
+/// Serves one 2×1 linear RGBA8 texture.
+struct FakeTextures;
+
+impl TextureService for FakeTextures {
+    fn texture(&self, reference: &str) -> Result<TextureImage, String> {
+        assert_eq!(reference, "asset:mask");
+        Ok(TextureImage {
+            width: 2,
+            height: 1,
+            format: PixelFormat::Rgba8Linear,
+            bytes: vec![0, 0, 0, 255, 51, 0, 0, 255],
+        })
+    }
+}
+
+fn reader() -> Arc<dyn ScriptModule> {
+    TestBackend::new()
+        .link::<Reader>()
+        .load(&ModuleSource::Linked("r".into()))
+        .unwrap()
+}
+
+#[test]
+fn a_script_reads_an_imported_texture_as_an_image() {
+    let mut rig = Rig::with_host(reader(), 1, &[], |_| {});
+    rig.world.insert_resource(QueryServices {
+        textures: Some(Arc::new(FakeTextures)),
+        ..QueryServices::default()
+    });
+    rig.step(1);
+    assert!(rig.host.faults().is_empty(), "{:?}", rig.host.faults());
+    assert_eq!(messages(&rig), ["red Ok(0.2)"]);
+
+    let mut bare = Rig::with_host(reader(), 1, &[], |_| {});
+    bare.step(1);
+    let logs = messages(&bare);
+    assert!(logs[0].contains("the assets module"), "{logs:?}");
 }

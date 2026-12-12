@@ -14,6 +14,12 @@ The probe records seeded `RandomNumberGenerator` draws (`randi`, `randf`, `randi
 `anim_tree` (M5 5.5) plays the sample's `AnimationTree` from the script in `anim_tree.spec.json`
 (Godot parameter paths); `concordia-tests`' `godot_anim` plays the import against it.
 
+`noise_oracle.gd` (M21 21.29, `just godot-noise-oracle`) samples `FastNoiseLite` over a fixed set
+of settings and points (1D, 2D and 3D), makes small `Noise.get_image` images, and records
+`Image.set_pixel`/`get_pixel` per format, writing
+`crates/concordia-script-guest/tests/fixtures/godot_noise.json` for the SDK's bit-exact parity
+tests (`noise`, `image`).
+
 ## Invariants
 - Only the official prebuilt Godot binary runs it (`GODOT_BIN`, default
   `target/toolchain/godot/4.7/godot`). Never build Godot from source; never clone, download or

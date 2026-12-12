@@ -1,5 +1,5 @@
 //! The `concordia:game/queries` imports (M21 21.27): world queries answered by the run's
-//! `WorldQuery`, and pauses kept with the run's output like asset commands.
+//! `WorldQuery` (texture reads too, M21 21.29), and pauses kept with the run's output like asset commands.
 
 use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Vec3};
@@ -74,6 +74,11 @@ impl w::Host for crate::backend::RunState {
     fn set_paused(&mut self, paused: bool) {
         self.count_out();
         self.assets.commands.push(Command::SetPaused(paused));
+    }
+
+    fn texture(&mut self, reference: String) -> Result<w::TextureImage, String> {
+        self.count_out();
+        Ok(crate::assets::wit_texture(self.world.texture(&reference)?))
     }
 }
 

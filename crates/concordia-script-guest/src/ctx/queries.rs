@@ -1,11 +1,13 @@
 //! World queries during a run (M21 21.27): traces, sweeps and overlaps against the physics world
 //! as of its last step, bone transforms from the last published pose, and the pause state.
 //! Unreal's `LineTraceSingleByChannel`/`MultiByChannel`, `SweepSingleByChannel`,
-//! `OverlapMultiByChannel`, `GetBoneTransform` and `SetGamePaused`.
+//! `OverlapMultiByChannel`, `GetBoneTransform` and `SetGamePaused`. M21 21.29: an imported
+//! texture's texels (Unreal's `FImage` source data, Godot's `Texture2D.get_image`).
 
 use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Vec3};
 use concordia_script_protocol::Command;
+use concordia_script_protocol::asset::TextureImage;
 use concordia_script_protocol::query::{
     BonePose, BoneSpace, OverlapQuery, QueryFilter, QueryShape, TraceHit, TraceQuery,
 };
@@ -92,6 +94,18 @@ impl RunCtx<'_> {
     /// Whether the game is paused.
     pub fn is_paused(&self) -> bool {
         self.world.paused()
+    }
+
+    /// Mip 0 of imported texture `reference` (`asset:…` or `builtin:…`), as imported. Read it
+    /// once per run and keep what the run needs: every call crosses to the host.
+    pub fn read_texture(&self, reference: &str) -> Result<TextureImage, String> {
+        self.world.texture(reference)
+    }
+
+    /// Imported texture `reference` as a CPU [`Image`](crate::image::Image) (Godot's
+    /// `Texture2D.get_image`).
+    pub fn texture_image(&self, reference: &str) -> Result<crate::image::Image, String> {
+        crate::image::Image::from_texture(&self.read_texture(reference)?).map_err(|e| e.to_string())
     }
 
     /// Pauses or resumes the game at the end of the phase.

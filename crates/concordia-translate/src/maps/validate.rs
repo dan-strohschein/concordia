@@ -116,7 +116,11 @@ fn entry(
             idiom: idiom.clone(),
         });
     }
-    let checked = e.engine.iter().any(|t| !matches!(t, EngineTarget::Rust(_)));
+    // The guest SDK is the engine's script surface (`tests/noise_images.rs` checks its paths).
+    let checked = e.engine.iter().any(|t| match t {
+        EngineTarget::Rust(path) => path.starts_with(GUEST_SDK),
+        _ => true,
+    });
     // Global functions (`@GlobalScope.clampi`) and Variant types' members (`Array.append`) map
     // to Rust's own (std, glam), not engine types.
     let rust_own = e.godot.starts_with('@') || class.is_some_and(|c| maps.api.is_variant(c));
@@ -150,6 +154,9 @@ fn targets(
         }
     }
 }
+
+/// The guest SDK's path prefix: its `Rust` targets count as engine targets (M21 21.29).
+const GUEST_SDK: &str = "concordia_script_guest::";
 
 /// Roots a `Rust` target may start with: std and its primitives, glam, libm, or an engine crate.
 const RUST_ROOTS: [&str; 17] = [

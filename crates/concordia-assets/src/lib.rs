@@ -36,6 +36,7 @@ mod prefab_method;
 mod primitive;
 mod property_track;
 mod reference;
+mod script_textures;
 pub mod shapes;
 mod sidecar;
 mod source;
@@ -115,6 +116,7 @@ pub use property_track::{
     TrackKind, TrackValue,
 };
 pub use reference::AssetRef;
+pub use script_textures::ScriptTextures;
 pub use sidecar::{Provenance, Sidecar};
 pub use source::AssetSource;
 pub use tangent::generate_tangents;

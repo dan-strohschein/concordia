@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "tests", "tests/fixtures/script/*", "examples/*/scripts/*", "examples/plugins/*"]
-exclude = ["tests/fixtures/wasm/*"]
+exclude = ["tests/fixtures/wasm/*", "third_party/fastnoise-lite"]
 
 [workspace.package]
 version = "0.0.0"
@@ -144,6 +144,9 @@ tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["std", "fmt", "env-filter", "registry"] }
 uuid = { version = "1.29", default-features = false, features = ["std", "v7"] }
 regex = "1.13"
+# Godot's FastNoiseLite (M21 21.29): Auburn's official Rust port (MIT), vendored with the C++
+# 1.1.x rounding Godot ships (third_party/fastnoise-lite/VENDOR.md).
+fastnoise-lite = { path = "third_party/fastnoise-lite" }
 rmcp = { version = "=3.11.0", default-features = false, features = ["server", "client", "transport-io", "transport-child-process"] }
 serde_json = "1.0"
 sha2 = "0.10"

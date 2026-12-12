@@ -4,7 +4,7 @@
 use concordia_core::transient::TransientId;
 use concordia_script_protocol::asset::{
     AssetCommand, AssetOp, InstanceData, InstanceEdit, MeshArrays, MeshPatch, Param, ParamValue,
-    PixelFormat,
+    PixelFormat, TextureImage,
 };
 
 use crate::wasm::bindings::concordia::game::assets as w;
@@ -133,5 +133,20 @@ fn format(f: PixelFormat) -> w::PixelFormat {
         PixelFormat::Rgba8Linear => w::PixelFormat::Rgba8Linear,
         PixelFormat::Rgba16Float => w::PixelFormat::Rgba16Float,
         PixelFormat::R8 => w::PixelFormat::R8,
+    }
+}
+
+/// A texture from the WIT record (M21 21.29's `queries.texture` answer).
+pub(crate) fn texture(t: w::TextureImage) -> TextureImage {
+    TextureImage {
+        width: t.width,
+        height: t.height,
+        format: match t.format {
+            w::PixelFormat::Rgba8Srgb => PixelFormat::Rgba8Srgb,
+            w::PixelFormat::Rgba8Linear => PixelFormat::Rgba8Linear,
+            w::PixelFormat::Rgba16Float => PixelFormat::Rgba16Float,
+            w::PixelFormat::R8 => PixelFormat::R8,
+        },
+        bytes: t.bytes,
     }
 }

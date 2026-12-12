@@ -1,10 +1,13 @@
 //! World queries a run makes while it runs (M21 21.27): physics traces and overlaps (Unreal's
 //! `LineTrace*ByChannel`, `Sweep*ByChannel`, `OverlapMultiByChannel`; Godot's `intersect_ray`
 //! and `intersect_shape`), bone transforms (Unreal's `GetBoneTransform`/`GetSocketTransform`,
-//! Godot's `get_bone_global_pose`) and the pause state. Answers come from state fixed before the
-//! run (the last physics step, the last published pose), so a replay sees the same answers.
+//! Godot's `get_bone_global_pose`), the pause state, and an imported texture's texels (M21 21.29,
+//! Unreal's `FImage` source data, Godot's `Texture2D.get_image`). Answers come from state fixed
+//! before the run (the last physics step, the last published pose, imported content), so a
+//! replay sees the same answers.
 //!
-//! Engine modules provide [`TraceService`] and [`BoneService`] through the play world's
+//! Engine modules provide [`TraceService`], [`BoneService`] and [`TextureService`] through the
+//! play world's
 //! [`QueryServices`] resource; a backend hands its module a [`WorldQuery`].
 
 use std::sync::Arc;
@@ -12,6 +15,8 @@ use std::sync::Arc;
 use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Vec3};
 use serde::{Deserialize, Serialize};
+
+use crate::asset::TextureImage;
 
 /// A query's shape: a line, or a primitive swept or overlapped.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -134,6 +139,12 @@ pub trait BoneService: Send + Sync {
     fn bone(&self, entity: EntityId, bone: &str, space: BoneSpace) -> Result<BonePose, String>;
 }
 
+/// Imported textures' texels (M21 21.29): the baked import artifact, never a GPU readback.
+pub trait TextureService: Send + Sync {
+    /// Mip 0 of texture `reference` (`asset:…` or `builtin:…`).
+    fn texture(&self, reference: &str) -> Result<TextureImage, String>;
+}
+
 /// The play world's query services (a resource each engine module fills at play start).
 #[derive(Clone, Default)]
 pub struct QueryServices {
@@ -141,6 +152,8 @@ pub struct QueryServices {
     pub traces: Option<Arc<dyn TraceService>>,
     /// Bone transforms (the animation module).
     pub bones: Option<Arc<dyn BoneService>>,
+    /// Imported textures' texels (the assets module).
+    pub textures: Option<Arc<dyn TextureService>>,
 }
 
 impl std::fmt::Debug for QueryServices {
@@ -148,6 +161,7 @@ impl std::fmt::Debug for QueryServices {
         f.debug_struct("QueryServices")
             .field("traces", &self.traces.is_some())
             .field("bones", &self.bones.is_some())
+            .field("textures", &self.textures.is_some())
             .finish()
     }
 }
@@ -162,6 +176,8 @@ pub trait WorldQuery: Send + Sync {
     fn bone(&self, entity: EntityId, bone: &str, space: BoneSpace) -> Result<BonePose, String>;
     /// Whether the game is paused.
     fn paused(&self) -> bool;
+    /// Mip 0 of an imported texture.
+    fn texture(&self, reference: &str) -> Result<TextureImage, String>;
 }
 
 /// No world: every query fails (a backend that can't carry queries).
@@ -185,6 +201,10 @@ impl WorldQuery for NoWorld {
 
     fn paused(&self) -> bool {
         false
+    }
+
+    fn texture(&self, _: &str) -> Result<TextureImage, String> {
+        Err(NO_WORLD.into())
     }
 }
 
@@ -215,6 +235,13 @@ impl WorldQuery for HostWorld {
 
     fn paused(&self) -> bool {
         self.paused
+    }
+
+    fn texture(&self, reference: &str) -> Result<TextureImage, String> {
+        match &self.services.textures {
+            Some(textures) => textures.texture(reference),
+            None => Err("texture reads need the assets module ([assets])".into()),
+        }
     }
 }
 

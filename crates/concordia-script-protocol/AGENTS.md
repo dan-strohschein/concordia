@@ -36,12 +36,13 @@ The script protocol's data types (ADR-0062), shared by the engine side and the g
 - WebAssembly Component Model and WIT documentation (component-model.bytecodealliance.org) for the binding's shape; the protocol itself is our own (ADR-0062).
 - Unreal Engine's public Mass documentation on processors, queries and deferred commands, concepts only (clean room, ADR-0067).
 - Instanced meshes (M21 21.11): Epic's public Instanced Static Mesh and Hierarchical Instanced Static Mesh documentation (one mesh, per-instance transforms and PerInstanceCustomData, instances culled one by one and in clusters, AddInstances / BatchUpdateInstancesTransforms / RemoveInstance / ClearInstances) and Godot's `MultiMesh` / `MultiMeshInstance3D` class reference (instance colour and custom data, `visible_instance_count`, the saved buffer layout), behaviour only; no engine code read.
+- M21 21.29: Epic's public `FImage` and Godot's `Texture2D.get_image` (texture reads).
 - M21 21.27: Unreal trace, sweep and overlap queries (https://dev.epicgames.com/documentation/en-us/unreal-engine/traces-in-unreal-engine---overview), `GetBoneTransform`, `SetGamePaused`.
 
 ## Status
 M21 21.26: the save cache and save commands. M21 21.11: instance edits. M2 phase 2.6b complete (2026-11-20); 2.6c added `codec`.
 
-M21 21.27: `query` (`TraceQuery`, `OverlapQuery`, `QueryShape`, `QueryFilter`, `TraceHit`, `BoneSpace`, `BonePose`; the `TraceService`/`BoneService` a host module provides through the `QueryServices` resource; `WorldQuery`, what a run sees: `HostWorld` or `NoWorld`). `Command::SetPaused` (codec tag 8, one byte 0 or 1; tag 7 is 21.26's `Command::Save`).
+M21 21.29: `TextureService` (`QueryServices::textures`) and `WorldQuery::texture`: an imported texture's mip 0 as a `TextureImage`. M21 21.27: `query` (`TraceQuery`, `OverlapQuery`, `QueryShape`, `QueryFilter`, `TraceHit`, `BoneSpace`, `BonePose`; the `TraceService`/`BoneService` a host module provides through the `QueryServices` resource; `WorldQuery`, what a run sees: `HostWorld` or `NoWorld`). `Command::SetPaused` (codec tag 8, one byte 0 or 1; tag 7 is 21.26's `Command::Save`).
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.
