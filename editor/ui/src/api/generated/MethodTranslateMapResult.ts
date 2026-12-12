@@ -14,9 +14,13 @@ export type EngineTarget =
       Rust: string;
     };
 /**
+ * Method (the default), property or signal.
+ */
+export type MemberKind = "Method" | "Property" | "Signal";
+/**
  * How well it maps.
  */
-export type ApiStatus = "Mapped" | "Partial" | "Unmapped" | "Unresolved";
+export type ApiStatus = "Mapped" | "Partial" | "Unmapped" | "Unresolved" | "Project";
 /**
  * How faithful the transliteration is.
  */
@@ -63,6 +67,7 @@ export interface ApiEntry {
    * The idiom it follows (`maps/idioms.ron`), if any.
    */
   idiom?: null | string;
+  member?: MemberKind;
   /**
    * Caveats and differences.
    */
