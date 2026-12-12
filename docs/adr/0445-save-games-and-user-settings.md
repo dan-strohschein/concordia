@@ -1,5 +1,5 @@
 # ADR-0445: Save games and user settings
-- Status: Proposed (M21 21.26, 2026-12-12)
+- Status: Accepted (M21 gate 21.23, 2026-12-12; proposed M21 21.26, 2026-12-12)
 - Date: 2026-12-12
 - Builds on: ADR-0062 (the script protocol), ADR-0072 (replays), ADR-0400 D9 (per-user folders and a small save API), M4 4.12d D8 (external inputs in replays)
 

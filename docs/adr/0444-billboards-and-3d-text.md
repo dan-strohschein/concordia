@@ -1,5 +1,5 @@
 # ADR-0444: Billboards and 3D text
-- Status: Proposed (M21 21.19, 2026-12-11)
+- Status: Accepted (M21 gate 21.23, 2026-12-12; proposed M21 21.19, 2026-12-11)
 - Date: 2026-12-11
 - Builds on: ADR-0060 (the in-game UI and its glyph atlas), ADR-0386 (CPU/GPU material parity), ADR-0441 (render state), ADR-0101 (shared render vocabulary)
 

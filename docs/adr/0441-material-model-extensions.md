@@ -1,5 +1,5 @@
 # ADR-0441: Material model extensions
-- Status: Proposed (M21 21.0, 2026-12-09)
+- Status: Proposed (M21 21.0, 2026-12-09). Kept Proposed at the M21 gate (21.23, 2026-12-12): items 1, 3, 5, 6 and 7 are built, but item 2's meshlet path does not follow the offset yet, and item 4's extraction of constant shader source from scripts is not built.
 - Date: 2026-12-09
 - Builds on: ADR-0386 (the material shader graph), Substrate, ADR-0162 (one pipeline registry), M19 (cooked shaders)
 

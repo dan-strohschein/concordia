@@ -1,5 +1,5 @@
 # ADR-0440: Content made at run time
-- Status: Proposed (M21 21.0, 2026-12-09)
+- Status: Accepted (M21 gate 21.23, 2026-12-12; proposed M21 21.0, 2026-12-09)
 - Date: 2026-12-09
 - Builds on: ADR-0062 (scripts and their commands), ADR-0386 (the material shader graph), the asset database and `AssetSource`
 

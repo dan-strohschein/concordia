@@ -1,5 +1,5 @@
 # ADR-0443: Property tracks
-- Status: Proposed (M21 21.0, 2026-12-09)
+- Status: Accepted (M21 gate 21.23, 2026-12-12; proposed M21 21.0, 2026-12-09)
 - Date: 2026-12-09
 - Builds on: ADR-0421 (clip format additions), the shared Hermite curves, `PropertyTween`, `concordia-reflect`; coordinated with M25a's cinematics (ADR-0520, Proposed)
 

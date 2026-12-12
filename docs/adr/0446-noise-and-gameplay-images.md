@@ -1,5 +1,5 @@
 # ADR-0446: Godot-parity noise and gameplay images
-- Status: Proposed (M21 21.29, 2026-12-12)
+- Status: Accepted (M21 gate 21.23, 2026-12-12; proposed M21 21.29, 2026-12-12)
 - Date: 2026-12-12
 - Builds on: ADR-0062 (the script protocol), ADR-0440 (content made at run time), ADR-0022 (permissive licences only)
 
