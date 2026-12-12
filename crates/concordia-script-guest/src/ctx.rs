@@ -28,6 +28,8 @@ pub struct RunCtx<'a> {
     saves: Option<concordia_script_protocol::save::SaveCache>,
     /// What the run may ask the world (M21 21.27).
     world: &'a dyn WorldQuery,
+    /// Tweens created so far (names the next one, M21 21.30).
+    tweens: u32,
 }
 
 impl std::fmt::Debug for RunCtx<'_> {
@@ -108,6 +110,7 @@ impl<'a> RunCtx<'a> {
             recording: true,
             saves: None,
             world: &NoWorld,
+            tweens: 0,
         }
     }
 
@@ -251,3 +254,4 @@ mod queries;
 mod save;
 #[cfg(test)]
 mod tests;
+mod tween;

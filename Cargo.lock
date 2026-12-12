@@ -1861,9 +1861,13 @@ dependencies = [
  "concordia-reflect",
  "concordia-script-abi",
  "concordia-script-protocol",
+ "fastnoise-lite",
+ "half",
  "libm",
+ "regex",
  "serde",
  "serde_json",
+ "thiserror 2.0.21",
  "wit-bindgen 0.63.0",
 ]
 
@@ -2903,6 +2907,13 @@ dependencies = [
  "bit-set 0.8.0",
  "regex-automata",
  "regex-syntax",
+]
+
+[[package]]
+name = "fastnoise-lite"
+version = "1.1.1"
+dependencies = [
+ "num-traits",
 ]
 
 [[package]]

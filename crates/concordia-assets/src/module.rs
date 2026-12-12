@@ -81,6 +81,22 @@ impl AssetsModule {
         self.setting_defaults.push((key.to_owned(), value));
         self
     }
+
+    /// A database of the project with the module's importers, gates and setting defaults (not
+    /// watched).
+    pub(crate) fn open_db(&self) -> Result<AssetDb, AssetError> {
+        let mut db = AssetDb::new(&self.root, Box::new(SystemIdGen))?;
+        self.importers
+            .iter()
+            .for_each(|i| db.register(Arc::clone(i)));
+        for (extensions, module) in &self.gated {
+            db.gate_extensions(extensions, module);
+        }
+        for (key, value) in &self.setting_defaults {
+            db.set_setting_default(key, value.clone());
+        }
+        Ok(db)
+    }
 }
 
 impl EngineModule for AssetsModule {
@@ -114,12 +130,16 @@ impl EngineModule for AssetsModule {
         methods
     }
 
-    /// Gives each play world an empty transient asset session (M21 21.8).
+    /// Gives each play world an empty transient asset session (M21 21.8) and its scripts the
+    /// imported textures' texels (M21 21.29).
     fn start_play(
         &self,
         world: &mut concordia_terra::World,
     ) -> Result<concordia_api::PlaySetup, ApiError> {
         world.insert_resource(crate::transient::TransientSession::default());
+        let mut reader = self.clone();
+        reader.watch = None;
+        crate::script_textures::serve(world, crate::script_textures::ScriptTextures::new(reader));
         Ok(concordia_api::PlaySetup::default())
     }
 
@@ -183,17 +203,8 @@ impl EngineModule for AssetsModule {
     }
 
     fn engine_state(&self) -> Option<Box<dyn std::any::Any + Send>> {
-        match AssetDb::new(&self.root, Box::new(SystemIdGen)) {
+        match self.open_db() {
             Ok(mut db) => {
-                self.importers
-                    .iter()
-                    .for_each(|i| db.register(Arc::clone(i)));
-                for (extensions, module) in &self.gated {
-                    db.gate_extensions(extensions, module);
-                }
-                for (key, value) in &self.setting_defaults {
-                    db.set_setting_default(key, value.clone());
-                }
                 if let Some(watch) = &self.watch {
                     match watch(&self.root) {
                         Ok(changes) => db.watch(changes),

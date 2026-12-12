@@ -64,10 +64,15 @@ impl UiDrawList {
     pub fn append(&mut self, mut other: UiDrawList) {
         let base = self.textures.len() as u32;
         for quad in &mut other.quads {
-            if let UiPaint::Texture { texture, .. } | UiPaint::Glyph { texture, .. } =
-                &mut quad.paint
-            {
-                *texture += base;
+            match &mut quad.paint {
+                UiPaint::Texture { texture, .. } | UiPaint::Glyph { texture, .. } => {
+                    *texture += base;
+                }
+                UiPaint::Triangle {
+                    texture: Some(texture),
+                    ..
+                } => *texture += base,
+                _ => {}
             }
         }
         self.quads.append(&mut other.quads);
@@ -158,6 +163,31 @@ pub enum UiPaint {
         /// Linear RGBA color.
         color: [f32; 4],
     },
+    /// One triangle of custom vertices (Slate's `MakeCustomVerts`): the quad's `rect` is its
+    /// bounds; vertex colors are interpolated (times the texture at the interpolated `uvs` when
+    /// there is one). Radii, border and mask don't apply.
+    Triangle {
+        /// Its corners in pixels.
+        points: [[f32; 2]; 3],
+        /// Each corner's linear RGBA color.
+        colors: [[f32; 4]; 3],
+        /// Each corner's texture coordinate.
+        uvs: [[f32; 2]; 3],
+        /// Index into [`UiDrawList::textures`] (none: color only).
+        texture: Option<u32>,
+    },
+}
+
+impl UiPaint {
+    /// A triangle of `points` with per-corner `colors`, untextured.
+    pub fn triangle(points: [[f32; 2]; 3], colors: [[f32; 4]; 3]) -> Self {
+        Self::Triangle {
+            points,
+            colors,
+            uvs: [[0.0; 2]; 3],
+            texture: None,
+        }
+    }
 }
 
 /// A gradient stop.

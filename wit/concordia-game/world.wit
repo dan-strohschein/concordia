@@ -284,9 +284,12 @@ interface save {
 /// before the run so a replay sees the same answers: traces and overlaps against the physics
 /// world as of its last step (Unreal's `LineTrace*`/`Sweep*`/`OverlapMultiByChannel`, Godot's
 /// `intersect_ray`/`intersect_shape`), bone transforms from the last published pose (Unreal's
-/// `GetBoneTransform`, Godot's `get_bone_global_pose`), and the game's pause state.
+/// `GetBoneTransform`, Godot's `get_bone_global_pose`), the game's pause state, and (M21 21.29)
+/// an imported texture's texels from its import artifact (Unreal's `FImage` source data, Godot's
+/// `Texture2D.get_image`).
 interface queries {
     use types.{entity-id};
+    use assets.{texture-image};
 
     /// A point or direction.
     record vec3 {
@@ -374,6 +377,8 @@ interface queries {
     paused: func() -> bool;
     /// Pauses or resumes the game at the end of the phase, like a command.
     set-paused: func(paused: bool);
+    /// Mip 0 of an imported texture (`asset:…` or `builtin:…`), as imported: rows from the top.
+    texture: func(reference: string) -> result<texture-image, string>;
 }
 
 /// A gameplay module.

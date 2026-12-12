@@ -135,6 +135,12 @@ rig-build:
 godot-oracle case="":
     tools/godot-oracle/run.sh {{case}}
 
+# Writes crates/concordia-script-guest/tests/fixtures/godot_noise.json (needs Godot 4.7).
+# Regenerates the FastNoiseLite and Image parity fixture (M21 21.29) from Godot itself.
+godot-noise-oracle:
+    "${GODOT_BIN:-target/toolchain/godot/4.7/godot}" --headless -s tools/godot-oracle/noise_oracle.gd \
+        -- --out "$PWD/crates/concordia-script-guest/tests/fixtures/godot_noise.json"
+
 # Regenerates the Godot sample (M5 5.3, examples/godot-sample) with make_sample.py, lets Godot
 # import it, captures its oracle (tests/fixtures/godot/oracle: scene_bounds, probe, trace and
 # anim_tree) and records both in tests/fixtures/fixtures.lock.ron. Needs Godot 4.7 like godot-oracle.

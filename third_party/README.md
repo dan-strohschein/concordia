@@ -1,4 +1,4 @@
-Vendored permissively licensed C/C++ sources, each with its LICENSE file and a VENDOR.md recording the upstream, version and what was copied.
+Vendored permissively licensed C/C++ (and one Rust) sources, each with its LICENSE file and a VENDOR.md recording the upstream, version and what was copied.
 
 | Directory | Upstream | Version | License |
 |---|---|---|---|
@@ -7,6 +7,7 @@ Vendored permissively licensed C/C++ sources, each with its LICENSE file and a V
 | `recastnavigation/` | recastnavigation/recastnavigation | v1.6.0 | zlib |
 | `meshoptimizer/` | zeux/meshoptimizer | v1.3 | MIT |
 | `manifold/` | elalish/manifold | v3.5.5 (core only) | Apache-2.0 |
+| `fastnoise-lite/` (Rust crate, patched to Godot's C++ rounding; M21 21.29) | Auburn/FastNoiseLite | crates.io 1.1.1 | MIT |
 
 Downloaded (not vendored) toolchains, pinned with SHA-256:
 

@@ -237,3 +237,18 @@ fn format(f: w::PixelFormat) -> PixelFormat {
         w::PixelFormat::R8 => PixelFormat::R8,
     }
 }
+
+/// A texture as the WIT record (M21 21.29's `queries.texture` answer).
+pub(crate) fn wit_texture(t: TextureImage) -> w::TextureImage {
+    w::TextureImage {
+        width: t.width,
+        height: t.height,
+        format: match t.format {
+            PixelFormat::Rgba8Srgb => w::PixelFormat::Rgba8Srgb,
+            PixelFormat::Rgba8Linear => w::PixelFormat::Rgba8Linear,
+            PixelFormat::Rgba16Float => w::PixelFormat::Rgba16Float,
+            PixelFormat::R8 => w::PixelFormat::R8,
+        },
+        bytes: t.bytes,
+    }
+}

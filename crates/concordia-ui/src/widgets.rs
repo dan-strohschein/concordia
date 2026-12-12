@@ -221,7 +221,10 @@ impl UiImage {
     }
 }
 
-fn check_region(component: &'static str, region: Option<[u32; 4]>) -> Result<(), UiError> {
+pub(crate) fn check_region(
+    component: &'static str,
+    region: Option<[u32; 4]>,
+) -> Result<(), UiError> {
     match region {
         Some([_, _, w, h]) if w == 0 || h == 0 => Err(UiError::field(
             component,

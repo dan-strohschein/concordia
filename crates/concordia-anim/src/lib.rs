@@ -37,6 +37,7 @@ mod sampling;
 mod skeleton;
 mod skin;
 mod source;
+mod timeline;
 mod tween;
 
 pub use attach::{ATTACH, BoneAttachment};
@@ -48,11 +49,15 @@ pub use clip_text::{
     ClipDiagnosticKind, ClipEdit, ControlField, EditError, FIRST_TRACK, Firing, Key, KeyGroup,
     LayerChannel, Notifies, describe as describe_clip, put_key, read_clip, write_clip,
 };
+pub use concordia_script_protocol::tween::{
+    Timeline, TimelineEvent, TimelinePause, TimelineProperty, TimelineTrack, TimelineValue,
+    Timelines, TweenBuilder, TweenCallback, TweenControl, TweenFinished, TweenOp, TweenStep,
+};
 pub use edits::{
     AnimClipApply, AnimClipCopy, ClipApplyParams, ClipApplyResult, ClipCopyParams, ClipCopyResult,
 };
 pub use error::AnimError;
-pub use events::{AnimEvent, Crossing, crossed_events};
+pub use events::{AnimEvent, Crossing, crossed_events, crossed_times};
 pub use fade::BoundFade;
 pub use graph::{BoundGraph, GraphSeed};
 pub use graph_edits::{
@@ -109,8 +114,8 @@ pub use source::{PoseSource, PoseSources, SourcedPose};
 pub use tween::{Ease, PropertyTween, TWEEN, Transition, Tweens, add_tweens, ease};
 
 /// Registers the animation components (`Pose`, `PresentedPose`, `AnimPlayer`, `AnimGraphPlayer`,
-/// `AnimGraphState`, `BoneAttachment`, `Tweens`), the `AnimEvent` signal and the `Clip` text
-/// model.
+/// `AnimGraphState`, `BoneAttachment`, `Tweens`, `Timelines`), the `AnimEvent` and tween signals
+/// and the `Clip` text model.
 pub fn register_types(
     registry: &mut concordia_reflect::TypeRegistry,
 ) -> Result<(), concordia_reflect::RegistryError> {
@@ -122,5 +127,10 @@ pub fn register_types(
     concordia_terra::register_component::<BoneAttachment>(registry)?;
     concordia_terra::register_component::<Tweens>(registry)?;
     concordia_terra::register_component::<AnimEvent>(registry)?;
+    concordia_terra::register_component::<Timelines>(registry)?;
+    concordia_terra::register_component::<TweenControl>(registry)?;
+    concordia_terra::register_component::<TweenStep>(registry)?;
+    concordia_terra::register_component::<TweenCallback>(registry)?;
+    concordia_terra::register_component::<TweenFinished>(registry)?;
     registry.register::<Clip>().map(|_| ())
 }

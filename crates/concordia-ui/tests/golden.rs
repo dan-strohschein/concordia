@@ -599,6 +599,80 @@ fn ui_clip() {
     golden("ui_clip", &mut t, &mut MemoryAssets::default(), [320, 200]);
 }
 
+/// Custom painting (M21 21.31): a skill-tree-like canvas with feathered polylines and arcs, a
+/// vertex-colored concave polygon, filled and outlined circles, a rotated rect, a rect outline
+/// and a label, clipped to its panel. Not yet blessed (blesses on Metal); the CPU geometry is
+/// asserted in `tests/canvas.rs` and the GPU's triangles in `concordia-render`'s `tests/ui.rs`.
+#[test]
+fn ui_canvas() {
+    let mut t = Tree::new();
+    let r = root(&mut t, 320.0, 200.0);
+    let panel = t.child(r, at(20.0, 20.0, 280.0, 160.0));
+    let mut c = UiCanvas::default();
+    c.rect([0.0, 0.0, 280.0, 160.0], [0.05, 0.05, 0.08, 1.0])
+        .push(DrawElement::Polyline {
+            points: vec![[20.0, 140.0], [80.0, 60.0], [140.0, 100.0], [220.0, 30.0]],
+            colors: vec![RED, ORANGE, GREEN, BLUE],
+            width: 4.0,
+            antialiased: true,
+        })
+        .push(DrawElement::Arc {
+            center: [140.0, 100.0],
+            radius: 30.0,
+            start: 0.0,
+            end: std::f32::consts::TAU,
+            points: 64,
+            color: WHITE,
+            width: 2.0,
+            antialiased: true,
+        })
+        .push(DrawElement::Polygon {
+            points: vec![
+                [200.0, 100.0],
+                [260.0, 100.0],
+                [260.0, 150.0],
+                [240.0, 120.0],
+                [200.0, 150.0],
+            ],
+            colors: vec![RED, GREEN, BLUE, WHITE, ORANGE],
+            uvs: Vec::new(),
+            texture: None,
+        })
+        .push(DrawElement::Circle {
+            center: [80.0, 60.0],
+            radius: 12.0,
+            color: ORANGE,
+            filled: true,
+            width: -1.0,
+            antialiased: true,
+        })
+        .push(DrawElement::Circle {
+            center: [220.0, 30.0],
+            radius: 10.0,
+            color: GREEN,
+            filled: false,
+            width: 3.0,
+            antialiased: true,
+        })
+        .push(DrawElement::Rect {
+            rect: [4.0, 4.0, 272.0, 152.0],
+            color: WHITE,
+            filled: false,
+            width: 1.0,
+        })
+        .string([20.0, 30.0], "Skill tree", 16.0, WHITE)
+        .set_transform([60.0, 120.0], 0.6, [1.0, 1.0])
+        .rect([-15.0, -8.0, 30.0, 16.0], BLUE)
+        .line([-40.0, 0.0], [400.0, 0.0], RED, -1.0);
+    t.world.insert(panel, c).unwrap();
+    golden(
+        "ui_canvas",
+        &mut t,
+        &mut MemoryAssets::default(),
+        [320, 200],
+    );
+}
+
 /// `capture.screenshot` draws the in-game UI by default; `ui: false` leaves it out, the
 /// `ui_bounds` layer adds outlines, and a `ui_scale` outside 0.25..=8 is refused.
 /// One widget fixture (`common::controls`) on its own root, as a golden.

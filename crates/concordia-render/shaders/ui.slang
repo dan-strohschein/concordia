@@ -2,12 +2,17 @@
 // or glyph coverage, masked for radial progress fills and clipped per quad, in display space after
 // tonemapping. Quads are 40 floats and stops 8 (see `ui_pass.rs`); output is premultiplied.
 // Float 39 holds flags: 1 the angular mask, 2 a border that fades into the fill.
+// Paint kind 6 is a triangle of custom vertices (M21 21.31, Slate's custom verts): its six
+// vertices are the three corners (8-13) and a degenerate repeat; colors (14-25) and uvs (26-31)
+// are interpolated, times the texture (36) when float 37 is set.
 import bindless;
 
 struct UiPush { uint quads; uint stops; float width; float height; };
 struct UiOut {
     float4 position : SV_Position;
     float2 px : PIXEL;
+    float4 color : COLOR;
+    float2 uv : UV;
     nointerpolation uint quad : QUAD;
 };
 
@@ -16,6 +21,7 @@ static const uint STOP_FLOATS = 8;
 static const float TAU = 6.28318530718;
 static const uint FLAG_ANGULAR_MASK = 1;
 static const uint FLAG_BORDER_BLEND = 2;
+static const uint KIND_TRIANGLE = 6;
 
 bool has_flag(float* q, uint flag) { return (uint(q[39]) & flag) != 0; }
 
@@ -30,6 +36,14 @@ UiOut ui_vs(uint vid : SV_VertexID, uniform UiPush push) {
     // One pixel of margin so edges get their antialiasing.
     float2 p = float2(q[0], q[1]) - 1.0 + corner * (float2(q[2], q[3]) + 2.0);
     UiOut o;
+    o.color = float4(0.0);
+    o.uv = float2(0.0);
+    if (uint(q[35]) == KIND_TRIANGLE) {
+        uint k = min(c, 2u);
+        p = float2(q[8 + 2 * k], q[9 + 2 * k]);
+        o.color = float4(q[14 + 4 * k], q[15 + 4 * k], q[16 + 4 * k], q[17 + 4 * k]);
+        o.uv = float2(q[26 + 2 * k], q[27 + 2 * k]);
+    }
     o.position = float4(p.x / push.width * 2.0 - 1.0, 1.0 - p.y / push.height * 2.0, 0.0, 1.0);
     o.px = p;
     o.quad = qi;
@@ -105,7 +119,16 @@ bool masked_out(float* q, float2 p) {
 float4 ui_fs(UiOut i, uniform UiPush push) : SV_Target {
     float* q = quad_at(push, i.quad);
     float2 p = i.px;
-    if (p.x < q[4] || p.y < q[5] || p.x >= q[6] || p.y >= q[7] || masked_out(q, p)) { discard; }
+    if (p.x < q[4] || p.y < q[5] || p.x >= q[6] || p.y >= q[7]) { discard; }
+    if (uint(q[35]) == KIND_TRIANGLE) {
+        float4 vc = i.color;
+        if (q[37] != 0.0) {
+            SamplerState linear_clamp = g_textures.samplers[SAMPLER_LINEAR_CLAMP];
+            vc *= g_textures.tex[NonUniformResourceIndex(uint(q[36]))].Sample(linear_clamp, i.uv);
+        }
+        return premultiply(vc) * q[34];
+    }
+    if (masked_out(q, p)) { discard; }
     float2 half_size = float2(q[2], q[3]) * 0.5;
     float2 center = float2(q[0], q[1]) + half_size;
     float dist = rounded_box(p - center, half_size, float4(q[8], q[9], q[10], q[11]));

@@ -41,15 +41,40 @@ pub fn crossed_events(
     time: f32,
     delta: f32,
 ) -> Vec<Crossing> {
+    crossed(
+        events.iter().map(|e| e.time),
+        duration,
+        looping,
+        time,
+        delta,
+    )
+}
+
+/// [`crossed_events`] for keys at `times` (a timeline's event track, M21 21.30): `Crossing::event`
+/// indexes `times`.
+pub fn crossed_times(
+    times: &[f32],
+    duration: f32,
+    looping: bool,
+    time: f32,
+    delta: f32,
+) -> Vec<Crossing> {
+    crossed(times.iter().copied(), duration, looping, time, delta)
+}
+
+fn crossed<I>(times: I, duration: f32, looping: bool, time: f32, delta: f32) -> Vec<Crossing>
+where
+    I: Iterator<Item = f32> + Clone,
+{
     let usable = duration.is_finite() && duration > 0.0 && time.is_finite() && delta.is_finite();
     // A zero step covers nothing: an empty range in both helpers.
-    if events.is_empty() || !usable {
+    if times.clone().next().is_none() || !usable {
         return Vec::new();
     }
     let mut found = if looping {
-        laps(events, duration, time.rem_euclid(duration), delta)
+        laps(times, duration, time.rem_euclid(duration), delta)
     } else {
-        clamped(events, duration, time.clamp(0.0, duration), delta)
+        clamped(times, duration, time.clamp(0.0, duration), delta)
     };
     found.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
     found
@@ -62,18 +87,23 @@ pub fn crossed_events(
 const MAX_LAPS: f32 = 10_000.0;
 
 /// (fraction, lap, event) for a looping step: events repeat every `duration`, unwrapped.
-fn laps(events: &[ClipEvent], duration: f32, from: f32, delta: f32) -> Vec<(f32, u32, usize)> {
+fn laps(
+    times: impl Iterator<Item = f32> + Clone,
+    duration: f32,
+    from: f32,
+    delta: f32,
+) -> Vec<(f32, u32, usize)> {
     let len = delta.abs();
     let laps = (len / duration).ceil().min(MAX_LAPS) as u32 + 1;
     let mut out = Vec::new();
     for lap in 0..=laps {
         let base = lap as f32 * duration;
-        for (i, e) in events.iter().enumerate() {
+        for (i, t) in times.clone().enumerate() {
             // How far along the step the event's copy in this lap lies.
             let d = if delta > 0.0 {
-                e.time + base - from
+                t + base - from
             } else {
-                from - (e.time - base)
+                from - (t - base)
             };
             if (0.0..len).contains(&d) {
                 out.push((d / len, lap, i));
@@ -84,7 +114,12 @@ fn laps(events: &[ClipEvent], duration: f32, from: f32, delta: f32) -> Vec<(f32,
 }
 
 /// (fraction, 0, event) for a clamped step, which also covers the end it reaches.
-fn clamped(events: &[ClipEvent], duration: f32, from: f32, delta: f32) -> Vec<(f32, u32, usize)> {
+fn clamped(
+    times: impl Iterator<Item = f32>,
+    duration: f32,
+    from: f32,
+    delta: f32,
+) -> Vec<(f32, u32, usize)> {
     let len = delta.abs();
     let (end, reached) = if delta > 0.0 {
         ((from + len).min(duration), from + len >= duration)
@@ -95,17 +130,12 @@ fn clamped(events: &[ClipEvent], duration: f32, from: f32, delta: f32) -> Vec<(f
         return Vec::new();
     }
     let limit = if delta > 0.0 { duration } else { 0.0 };
-    events
-        .iter()
+    times
         .enumerate()
-        .filter_map(|(i, e)| {
-            let d = if delta > 0.0 {
-                e.time - from
-            } else {
-                from - e.time
-            };
+        .filter_map(|(i, t)| {
+            let d = if delta > 0.0 { t - from } else { from - t };
             let inside = d >= 0.0 && d < (end - from).abs();
-            (inside || (reached && e.time == limit)).then_some((d / len, 0, i))
+            (inside || (reached && t == limit)).then_some((d / len, 0, i))
         })
         .collect()
 }

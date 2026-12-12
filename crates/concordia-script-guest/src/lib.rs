@@ -16,13 +16,19 @@ pub use concordia_script_protocol::{ModuleDesc, Phase, Target, TraitDesc};
 
 mod ctx;
 mod describe;
+pub mod image;
 pub mod json;
 pub mod material;
 mod mesh;
 #[doc(hidden)]
 pub mod native;
+pub mod noise;
 pub mod scene;
 mod surfaces;
+
+/// Regular expressions for translated `RegEx` (M21 21.29): the `regex` crate, pure Rust, so
+/// matches are the same natively and on WASM.
+pub use regex;
 
 #[doc(hidden)]
 pub use concordia_script_abi as abi;
@@ -37,6 +43,10 @@ pub use concordia_script_protocol::query::{
 };
 pub use concordia_script_protocol::save::{
     SaveCache, SaveData, SaveFormat, UserSettings, UserSlots, WindowMode,
+};
+pub use concordia_script_protocol::tween::{
+    Ease, PropertyTween, Timeline, TimelinePause, Timelines, Transition, TweenBuilder,
+    TweenCallback, TweenControl, TweenFinished, TweenOp, TweenStep,
 };
 pub use ctx::{RunCtx, run_module, run_module_in, value};
 pub use describe::{ProcessorBuilder, describe_type, processor};

@@ -70,6 +70,8 @@ pub struct UiLayout {
     pub nodes: BTreeMap<EntityId, NodeLayout>,
     /// Shaped labels.
     pub texts: BTreeMap<EntityId, TextBlock>,
+    /// Each canvas's shaped text elements, in element order.
+    pub canvas_texts: BTreeMap<EntityId, Vec<TextBlock>>,
     /// Every node, back to front.
     pub order: Vec<EntityId>,
     /// The scene's problems plus layout's.
@@ -590,6 +592,15 @@ impl Pass<'_> {
                 Some(content.h),
             );
             self.out.texts.insert(el.entity, block);
+        }
+        if let Some(canvas) = &el.canvas {
+            let blocks = canvas
+                .elements
+                .iter()
+                .filter_map(|e| e.text_run())
+                .map(|(text, width)| shape(self.fonts, self.assets, &text, &style, width, None))
+                .collect();
+            self.out.canvas_texts.insert(el.entity, blocks);
         }
         self.parts(el, rect, plain, &style);
         if let Some(b) = &el.text_box {

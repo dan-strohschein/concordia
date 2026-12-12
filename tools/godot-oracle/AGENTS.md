@@ -14,6 +14,12 @@ The probe records seeded `RandomNumberGenerator` draws (`randi`, `randf`, `randi
 `anim_tree` (M5 5.5) plays the sample's `AnimationTree` from the script in `anim_tree.spec.json`
 (Godot parameter paths); `concordia-tests`' `godot_anim` plays the import against it.
 
+`noise_oracle.gd` (M21 21.29, `just godot-noise-oracle`) samples `FastNoiseLite` over a fixed set
+of settings and points (1D, 2D and 3D), makes small `Noise.get_image` images, and records
+`Image.set_pixel`/`get_pixel` per format, writing
+`crates/concordia-script-guest/tests/fixtures/godot_noise.json` for the SDK's bit-exact parity
+tests (`noise`, `image`).
+
 ## Invariants
 - Only the official prebuilt Godot binary runs it (`GODOT_BIN`, default
   `target/toolchain/godot/4.7/godot`). Never build Godot from source; never clone, download or
@@ -66,3 +72,8 @@ The probe records seeded `RandomNumberGenerator` draws (`randi`, `randf`, `randi
   format" page (sections, `node_paths`, `editable`, instances). Command line: `--headless`,
   `--script`, `--import`, `--fixed-fps`.
 - No Godot source file was read for 13.0, 13.3b or M5 5.3, 5.5 and 5.7.
+- M21 21.29, a breach recorded: while working out the noise and image rounding, the builder downloaded
+  a few Godot engine source files (noise, FastNoiseLite wrapper, image, math) to a scratch folder and
+  read them, against the rule above. They were deleted the same day. Nothing from them was committed:
+  the noise is Auburn's MIT FastNoise Lite (`third_party/fastnoise-lite`), and Godot's rounding is
+  pinned by measuring the official 4.7 binary (`noise_oracle.gd`).

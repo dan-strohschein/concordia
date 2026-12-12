@@ -1,0 +1,144 @@
+{
+  "$defs": {
+    "Ease": {
+      "description": "Which end of the curve the shape applies to (Godot's `Tween.EaseType`).",
+      "oneOf": [
+        {
+          "const": "In",
+          "description": "Slow start."
+        },
+        {
+          "const": "Out",
+          "description": "Slow end."
+        },
+        {
+          "const": "InOut",
+          "description": "Slow at both ends."
+        },
+        {
+          "const": "OutIn",
+          "description": "Fast at both ends."
+        }
+      ],
+      "title": "Ease",
+      "x-concordia-type": "Ease"
+    },
+    "Transition": {
+      "description": "A tween curve's shape (Godot's `Tween.TransitionType`).",
+      "oneOf": [
+        {
+          "const": "Linear",
+          "description": "Constant speed."
+        },
+        {
+          "const": "Sine",
+          "description": "A quarter sine wave."
+        },
+        {
+          "const": "Quint",
+          "description": "t⁵."
+        },
+        {
+          "const": "Quart",
+          "description": "t⁴."
+        },
+        {
+          "const": "Quad",
+          "description": "t²."
+        },
+        {
+          "const": "Expo",
+          "description": "2^(10(t − 1))."
+        },
+        {
+          "const": "Elastic",
+          "description": "A spring that overshoots and settles."
+        },
+        {
+          "const": "Cubic",
+          "description": "t³."
+        },
+        {
+          "const": "Circ",
+          "description": "A quarter circle."
+        },
+        {
+          "const": "Bounce",
+          "description": "Bounces at the end."
+        },
+        {
+          "const": "Back",
+          "description": "Pulls back before going."
+        },
+        {
+          "const": "Spring",
+          "description": "Godot's damped spring."
+        }
+      ],
+      "title": "Transition",
+      "x-concordia-type": "Transition"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A value track: `from` eased to `to`, sent as [`TweenStep`] each tick it is active.",
+  "properties": {
+    "duration": {
+      "description": "Seconds it lasts (0 jumps).",
+      "type": "number"
+    },
+    "ease": {
+      "$ref": "#/$defs/Ease",
+      "description": "Which end the shape applies to."
+    },
+    "entity": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "description": "Stable entity id (UUID string).",
+          "format": "uuid",
+          "type": "string"
+        }
+      ],
+      "description": "The entity the signal is raised on (none: the timeline's own)."
+    },
+    "from": {
+      "description": "Start value (1 number for a float track, 3 a vector, 4 a colour).",
+      "items": {
+        "type": "number"
+      },
+      "type": "array"
+    },
+    "method": {
+      "description": "The script method it calls (the signal's `method`).",
+      "type": "string"
+    },
+    "start": {
+      "description": "Seconds into the lap it starts.",
+      "type": "number"
+    },
+    "to": {
+      "description": "End value, as long as `from`.",
+      "items": {
+        "type": "number"
+      },
+      "type": "array"
+    },
+    "transition": {
+      "$ref": "#/$defs/Transition",
+      "description": "The curve's shape."
+    }
+  },
+  "required": [
+    "method",
+    "start",
+    "duration",
+    "from",
+    "to"
+  ],
+  "title": "TimelineValue",
+  "type": "object",
+  "x-concordia-type": "TimelineValue"
+}

@@ -3,6 +3,7 @@
 use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Vec3};
 use concordia_script_protocol::WorldQuery;
+use concordia_script_protocol::asset::TextureImage;
 use concordia_script_protocol::query::{
     BonePose, BoneSpace, OverlapQuery, QueryFilter, QueryShape, TraceHit, TraceQuery,
 };
@@ -51,6 +52,10 @@ impl WorldQuery for WasmWorld {
 
     fn paused(&self) -> bool {
         w::paused()
+    }
+
+    fn texture(&self, reference: &str) -> Result<TextureImage, String> {
+        Ok(crate::wasm_assets::texture(w::texture(reference)?))
     }
 }
 

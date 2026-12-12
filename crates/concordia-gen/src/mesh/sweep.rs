@@ -4,6 +4,7 @@
 use std::f32::consts::{PI, TAU};
 
 use concordia_assets::MeshData;
+use concordia_core::math::polygon::{ear_clip, signed_area2};
 
 use super::build::Builder;
 use crate::error::GenError;
@@ -182,10 +183,10 @@ pub(crate) fn extrude(profile: &[[f32; 2]], depth: f32) -> Result<MeshData, GenE
         ));
     }
     let mut poly = profile.to_vec();
-    if area(&poly) < 0.0 {
+    if signed_area2(&poly) < 0.0 {
         poly.reverse();
     }
-    if area(&poly).abs() < 1e-12 {
+    if signed_area2(&poly).abs() < 1e-12 {
         return Err(GenError::invalid("profile", "encloses no area"));
     }
     let triangles =
@@ -218,43 +219,4 @@ pub(crate) fn extrude(profile: &[[f32; 2]], depth: f32) -> Result<MeshData, GenE
         b.quad(ids[0], ids[1], ids[2], ids[3]);
     }
     Ok(b.finish())
-}
-
-/// Twice the signed area (positive: counter-clockwise).
-fn area(poly: &[[f32; 2]]) -> f32 {
-    (0..poly.len())
-        .map(|i| {
-            let (p, q) = (poly[i], poly[(i + 1) % poly.len()]);
-            p[0] * q[1] - q[0] * p[1]
-        })
-        .sum()
-}
-
-/// Ear clipping of a counter-clockwise simple polygon into triangles (indices into it).
-fn ear_clip(poly: &[[f32; 2]]) -> Option<Vec<[usize; 3]>> {
-    let mut left: Vec<usize> = (0..poly.len()).collect();
-    let mut out = Vec::new();
-    let turn = |a: [f32; 2], b: [f32; 2], c: [f32; 2]| {
-        (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
-    };
-    while left.len() > 3 {
-        let n = left.len();
-        let ear = (0..n).find(|&i| {
-            let (a, b, c) = (left[(i + n - 1) % n], left[i], left[(i + 1) % n]);
-            let (pa, pb, pc) = (poly[a], poly[b], poly[c]);
-            turn(pa, pb, pc) > 0.0
-                && left.iter().all(|&o| {
-                    o == a || o == b || o == c || {
-                        let p = poly[o];
-                        !(turn(pa, pb, p) >= 0.0
-                            && turn(pb, pc, p) >= 0.0
-                            && turn(pc, pa, p) >= 0.0)
-                    }
-                })
-        })?;
-        out.push([left[(ear + n - 1) % n], left[ear], left[(ear + 1) % n]]);
-        left.remove(ear);
-    }
-    out.push([left[0], left[1], left[2]]);
-    Some(out)
 }

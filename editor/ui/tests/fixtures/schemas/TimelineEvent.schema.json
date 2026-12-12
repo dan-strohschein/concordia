@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "An event track key: [`TweenCallback`] when the timeline crosses `time`.",
+  "properties": {
+    "args": {
+      "description": "Bound arguments, as the script wrote them (Godot's `Callable.bind`; JSON by convention).",
+      "type": "string"
+    },
+    "entity": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "description": "Stable entity id (UUID string).",
+          "format": "uuid",
+          "type": "string"
+        }
+      ],
+      "description": "The entity the signal is raised on (none: the timeline's own)."
+    },
+    "method": {
+      "description": "The script method it calls (the signal's `method`).",
+      "type": "string"
+    },
+    "time": {
+      "description": "Seconds into the lap.",
+      "type": "number"
+    }
+  },
+  "required": [
+    "method",
+    "time"
+  ],
+  "title": "TimelineEvent",
+  "type": "object",
+  "x-concordia-type": "TimelineEvent"
+}
