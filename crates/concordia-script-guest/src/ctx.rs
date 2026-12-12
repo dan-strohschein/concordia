@@ -251,6 +251,7 @@ impl<'a> RunCtx<'a> {
 
 mod assets;
 mod engine;
+mod level;
 mod queries;
 mod save;
 mod subsystem;

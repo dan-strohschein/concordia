@@ -590,3 +590,28 @@ fn time_log_settings_and_input_map_entries_validate() {
         );
     }
 }
+
+/// M21 21.35: Godot's scene changes map onto level travel (`queries.open-level`,
+/// `RunCtx::open_level` and `reload_level`) and validate.
+#[test]
+fn scene_change_entries_map_onto_level_travel() {
+    let maps = Maps::builtin().unwrap();
+    let (_dir, engine) = engine();
+    let problems = validate(&maps, engine.registry(), &wit());
+    let ours: Vec<_> = problems
+        .iter()
+        .filter(|p| format!("{p:?}").contains("SceneTree."))
+        .collect();
+    assert!(ours.is_empty(), "{ours:#?}");
+    for (key, call) in [
+        ("SceneTree.change_scene_to_file", "RunCtx::open_level"),
+        ("SceneTree.change_scene_to_packed", "RunCtx::open_level"),
+        ("SceneTree.reload_current_scene", "RunCtx::reload_level"),
+    ] {
+        let e = maps.api.entry(key).unwrap_or_else(|| panic!("{key}"));
+        assert_eq!(e.status, ApiStatus::Mapped, "{key}");
+        let targets = format!("{:?}", e.engine);
+        assert!(targets.contains("queries.open-level"), "{key}: {targets}");
+        assert!(targets.contains(call), "{key}: {targets}");
+    }
+}

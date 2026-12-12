@@ -105,6 +105,33 @@ impl w::Host for crate::backend::RunState {
         let doc = self.world.data(&reference)?;
         serde_json::to_string(&doc).map_err(|e| format!("{reference}: {e}"))
     }
+
+    fn level(&mut self) -> w::LevelInfo {
+        self.count_out();
+        let l = self.world.level().unwrap_or_default();
+        w::LevelInfo {
+            scene: l.scene,
+            options: l.options,
+            travels: l.travels,
+            entered_tick: l.entered_tick,
+            loading: l.loading,
+            streamed: l.streamed,
+        }
+    }
+
+    fn open_level(&mut self, scene: String, options: String) {
+        self.count_out();
+        self.assets
+            .commands
+            .push(Command::OpenLevel { scene, options });
+    }
+
+    fn stream_level(&mut self, scene: String, load: bool) {
+        self.count_out();
+        self.assets
+            .commands
+            .push(Command::StreamLevel { scene, load });
+    }
 }
 
 fn shape(s: w::QueryShape) -> QueryShape {

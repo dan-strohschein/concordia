@@ -10,6 +10,7 @@ Save games and user settings (M21 21.26, ADR-0445), after Unreal's `USaveGame` /
 - `PlaySaves` (`seed`; implements `concordia_script::SaveHandler`), `SNAPSHOT_SOURCE` (`save:snapshot`), `SavesModule` (`[saves]`; `register_types`: `SaveCache`, `UserSettings`), `SEED_SYSTEM` (`saves.seed`)
 - Re-exported from `concordia-script-protocol::save`: `SaveCache`, `UserSlots`, `SaveData`, `SaveFormat`, `UserSettings`, `WindowMode`, `check_slot`
 - `SaveError` (`Invalid`, `Io`, `Corrupt`, `NoUserFolder`)
+- M21 21.35: `carry_level` keeps the seeded `PlaySaveCache` across a level travel, so the folder isn't read again.
 
 ## Invariants
 - Every write (slot or settings) goes through `concordia_core::fs::write_atomically`: a crash keeps the old file whole. `list` skips temp files and anything that isn't `<valid slot>.sav.ron`.
@@ -34,6 +35,7 @@ Save games and user settings (M21 21.26, ADR-0445), after Unreal's `USaveGame` /
 - Epic's public documentation: `USaveGame`; `UGameplayStatics::SaveGameToSlot`, `LoadGameFromSlot`, `AsyncSaveGameToSlot`, `AsyncLoadGameFromSlot`, `DoesSaveGameExist`, `DeleteGameInSlot` (slots and user index); `UGameUserSettings` (`SaveSettings`, `LoadSettings`, `ValidateSettings`, window mode, resolution, vsync, frame-rate limit, resolution scale, overall scalability). Concepts only; no engine source.
 - Godot's class reference: `FileAccess`, `DirAccess`, `ConfigFile`, `JSON`, `ResourceSaver`, `ResourceLoader`, and "Data paths" (`user://`). No Godot source.
 - The XDG Base Directory Specification (`XDG_DATA_HOME`); Apple's and Microsoft's public notes on Application Support and `%APPDATA%`.
+- M21 21.35 (ADR-0450): Epic's public docs on `UGameplayStatics::OpenLevel` and travel URLs (`ParseOption`, `HasOption`, `GetIntOption`), `UGameInstance` and `UGameInstanceSubsystem` lifetime, Level Streaming (`LoadStreamLevel`, `UnloadStreamLevel`) and the `PreLoadMap`/`PostLoadMapWithWorld` delegates; Godot's `SceneTree` class reference. No engine source was read.
 
 ## Status
 M21 21.26 (2026-12-12): built. M19 19.6 adds Engine API methods and settings applied to the window, renderer and mixer.

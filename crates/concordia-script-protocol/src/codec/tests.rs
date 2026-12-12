@@ -63,6 +63,22 @@ fn every_command() -> Vec<Command> {
             input_mappings: [("jump".to_owned(), vec![serde_json::json!({"Key": "Space"})])].into(),
             ..crate::save::UserSettings::default()
         })),
+        Command::OpenLevel {
+            scene: "scenes/b.scene.ron".into(),
+            options: "?difficulty=hard".into(),
+        },
+        Command::OpenLevel {
+            scene: String::new(),
+            options: String::new(),
+        },
+        Command::StreamLevel {
+            scene: "scenes/c.scene.ron".into(),
+            load: true,
+        },
+        Command::StreamLevel {
+            scene: "scenes/c.scene.ron".into(),
+            load: false,
+        },
     ]
     .into_iter()
     .chain(asset_commands().into_iter().map(Command::Asset))

@@ -7,7 +7,7 @@ use concordia_script_protocol::data::DataDoc;
 use concordia_script_protocol::query::{
     BonePose, BoneSpace, OverlapQuery, QueryFilter, QueryShape, TraceHit, TraceQuery,
 };
-use concordia_script_protocol::{GameClock, WorldQuery};
+use concordia_script_protocol::{GameClock, LevelInfo, WorldQuery};
 
 use crate::wasm::bindings::concordia::game::queries as w;
 use crate::wasm::bindings::concordia::game::types::EntityId as WitId;
@@ -73,6 +73,28 @@ impl WorldQuery for WasmWorld {
     fn data(&self, reference: &str) -> Result<DataDoc, String> {
         serde_json::from_str(&w::data(reference)?).map_err(|e| format!("{reference}: {e}"))
     }
+
+    fn level(&self) -> Option<LevelInfo> {
+        let l = w::level();
+        Some(LevelInfo {
+            scene: l.scene,
+            options: l.options,
+            travels: l.travels,
+            entered_tick: l.entered_tick,
+            loading: l.loading,
+            streamed: l.streamed,
+        })
+    }
+}
+
+/// Sends a travel.
+pub(crate) fn open_level(scene: &str, options: &str) {
+    w::open_level(scene, options);
+}
+
+/// Sends a streaming change.
+pub(crate) fn stream_level(scene: &str, load: bool) {
+    w::stream_level(scene, load);
 }
 
 /// Sends a pause change.

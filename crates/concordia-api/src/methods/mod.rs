@@ -10,7 +10,7 @@ mod opaque;
 mod project;
 mod query;
 mod resource;
-mod scene;
+pub(crate) mod scene;
 pub(crate) mod schema;
 mod session;
 pub(crate) mod sim;

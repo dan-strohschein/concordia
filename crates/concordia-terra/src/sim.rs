@@ -209,9 +209,15 @@ impl SimLoop {
 
     /// Adds real elapsed time and runs the steps now due.
     pub fn advance(&mut self, world: &mut World, jobs: &JobSystem, real: Duration) -> Steps {
-        let steps = self.acc.push(real);
+        let steps = self.take_due(real);
         self.step(world, jobs, steps.steps);
         steps
+    }
+
+    /// Adds real elapsed time and returns the steps now due without running them (the caller
+    /// steps them one at a time, e.g. to change levels between ticks; M21 21.35).
+    pub fn take_due(&mut self, real: Duration) -> Steps {
+        self.acc.push(real)
     }
 
     fn clock<'w>(&self, world: &'w mut World) -> &'w mut SimClock {

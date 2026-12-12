@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use concordia_api::{ApiError, EngineModule, PlaySetup};
+use concordia_api::{ApiError, EngineModule, LevelChange, PlaySetup};
 use concordia_core::external::ExternalInputs;
 use concordia_reflect::{RegistryError, TypeRegistry};
 use concordia_script::{PlaySaveCache, SaveService};
@@ -48,6 +48,17 @@ impl EngineModule for SavesModule {
 
     fn register_types(&self, registry: &mut TypeRegistry) -> Result<(), RegistryError> {
         register_types(registry)
+    }
+
+    /// The seeded save cache outlives a level (M21 21.35; Unreal's game instance holds the
+    /// loaded save), so a travel never reads the folder again.
+    fn carry_level(
+        &self,
+        _: &mut concordia_api::Engine,
+        change: &mut LevelChange<'_>,
+    ) -> Result<(), ApiError> {
+        change.carry::<PlaySaveCache>();
+        Ok(())
     }
 
     fn start_play(&self, world: &mut World) -> Result<PlaySetup, ApiError> {

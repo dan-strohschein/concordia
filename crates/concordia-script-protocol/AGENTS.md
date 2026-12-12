@@ -16,6 +16,7 @@ The script protocol's data types (ADR-0062), shared by the engine side and the g
 
 - Data documents (M21 21.34, `data`): `DataDoc` (`validate`, `to_json`, `decode::<T>`), `DataValue`, `DataObject`, `DataDocError`, `DATA_DOC_VERSION` (moved from `concordia-assets`, which re-exports them and reads and writes the text); `DataService` (`QueryServices::data`) and `WorldQuery::data`.
 - Input (M21 21.34, `input`): the device vocabulary, `InputEvent`, `TextInput`, action values and trigger events, `InputListener` and `InputMessage` with its rules, and the mirrors `InputActions`, `InputButton`, `InputDevices`, `GamepadState`, `ScreenView` (moved from `concordia-input`, which re-exports them and keeps sampling and delivery).
+- `level` (M21 21.35, ADR-0450): `LevelInfo` (`option`, `has_option`, `int_option`, `is_first_tick`), `options`, `check_scene`, `check_stream_scene`, `check_options` (`OPTIONS_MAX` 4 KiB); `Command::OpenLevel {scene, options}` and `Command::StreamLevel {scene, load}` (codec tags 11, 12); `WorldQuery::level` (`HostWorld::level`, `NoWorld` none).
 
 ## Invariants
 - Component data is always wire-encoded (`concordia_reflect::wire`): a `Column` is `rows × stride` bytes then the arena; a `Value` is a one-row column.
@@ -49,6 +50,7 @@ The script protocol's data types (ADR-0062), shared by the engine side and the g
 - Time, logs, settings and input-map edits (21.33, ADR-0448): Epic's public docs for `SetGlobalTimeDilation`, `GetTimeSeconds` / `GetUnpausedTimeSeconds` / `GetRealTimeSeconds`, `UE_LOG` verbosities, `UGameUserSettings::ApplySettings` and Enhanced Input mapping contexts; Godot's `Engine.time_scale`, `Time`, `push_error` and `InputMap` class reference for the mapping only. No engine source read.
 
 - M21 21.34: Epic's public `UPrimaryDataAsset`, `UDataTable`, `UAssetManager` and `FSoftObjectPath` docs; Godot's `load`, `preload`, `ResourceLoader` and `Resource` class reference, behaviour only. No engine code read.
+- M21 21.35 (ADR-0450): Epic's public docs on `UGameplayStatics::OpenLevel` and travel URLs (`ParseOption`, `HasOption`, `GetIntOption`), `UGameInstance` and `UGameInstanceSubsystem` lifetime, Level Streaming (`LoadStreamLevel`, `UnloadStreamLevel`) and the `PreLoadMap`/`PostLoadMapWithWorld` delegates; Godot's `SceneTree` class reference. No engine source was read.
 
 ## Status
 M21 21.26: the save cache and save commands. M21 21.11: instance edits. M2 phase 2.6b complete (2026-11-20); 2.6c added `codec`.

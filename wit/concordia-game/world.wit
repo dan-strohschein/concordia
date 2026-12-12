@@ -295,7 +295,8 @@ interface save {
 /// `GetBoneTransform`, Godot's `get_bone_global_pose`), the game's pause state, and (M21 21.29)
 /// an imported texture's texels from its import artifact (Unreal's `FImage` source data, Godot's
 /// `Texture2D.get_image`), and (M21 21.33) the clocks and the global time dilation (Unreal's
-/// `GetTimeSeconds`/`GetRealTimeSeconds`/`SetGlobalTimeDilation`).
+/// `GetTimeSeconds`/`GetRealTimeSeconds`/`SetGlobalTimeDilation`), and (M21 21.35) the level and
+/// level travel and streaming (`OpenLevel`, `LoadStreamLevel`).
 interface queries {
     use types.{entity-id};
     use assets.{texture-image};
@@ -389,6 +390,18 @@ interface queries {
         time-dilation: f32,
     }
 
+    /// The play world's level as the tick began (M21 21.35): its scene, travel URL options
+    /// (`?key=value`), travels made, the tick it was entered on, a travel asked for and not yet
+    /// made (a loading screen's cue), and the streamed scenes.
+    record level-info {
+        scene: string,
+        options: string,
+        travels: u32,
+        entered-tick: u64,
+        loading: option<string>,
+        streamed: list<string>,
+    }
+
     /// A trace's hits.
     trace: func(query: trace-query) -> result<list<hit>, string>;
     /// The entities a shape overlaps, in entity order.
@@ -408,6 +421,14 @@ interface queries {
     /// A data document (`.data.ron`) by its project path or the path it was imported from
     /// (`res://items/sword.tres`), as JSON.
     data: func(reference: string) -> result<string, string>;
+    /// The level as the tick began (M21 21.35).
+    level: func() -> level-info;
+    /// Travels to `scene` (a project-relative `.scene.ron`, empty for the current level) with
+    /// travel URL `options` before the next tick, like a command (Unreal's `OpenLevel`).
+    open-level: func(scene: string, options: string);
+    /// Streams `scene`'s entities into the play world (`load`) or out of it before the next
+    /// tick, like a command (Unreal's `LoadStreamLevel`/`UnloadStreamLevel`).
+    stream-level: func(scene: string, load: bool);
 }
 
 /// A gameplay module.

@@ -4822,18 +4822,22 @@
         ),
         (
             godot: "SceneTree.change_scene_to_file",
-            status: Unmapped,
-            rule: "Gameplay can't switch worlds yet; levels load through the game's startup world (gap).",
+            status: Mapped,
+            engine: [Wit("queries.open-level"), Rust("concordia_script_guest::RunCtx::open_level")],
+            rule: "`ctx.open_level(\"<dest>/scenes/<name>.scene.ron\", \"\")?` with the imported scene's path (the import writes `res://levels/x.tscn` as `scenes/x.scene.ron` under its destination): Unreal's `OpenLevel`. The play world is replaced before the next tick; autoloads (game-instance subsystems) keep their values, everything else starts from the new scene. Pass Unreal-style travel options (`\"?spawn=north\"`) where Godot code hands data over through an autoload; the new level reads them with `ctx.level()?.option(\"spawn\")`.",
+            notes: "Godot changes the scene at the end of the frame and returns `OK`; the request is checked when it is made (a bad path is an error then) and a missing file is logged as an ERROR when the travel runs.",
         ),
         (
             godot: "SceneTree.change_scene_to_packed",
-            status: Unmapped,
-            rule: "As `change_scene_to_file`.",
+            status: Mapped,
+            engine: [Wit("queries.open-level"), Rust("concordia_script_guest::RunCtx::open_level")],
+            rule: "As `change_scene_to_file`, with the path the `PackedScene` was loaded from (its `preload`/`load` path, imported as `scenes/<name>.scene.ron`).",
         ),
         (
             godot: "SceneTree.reload_current_scene",
-            status: Unmapped,
-            rule: "As `change_scene_to_file`.",
+            status: Mapped,
+            engine: [Wit("queries.open-level"), Rust("concordia_script_guest::RunCtx::reload_level")],
+            rule: "`ctx.reload_level(\"\")?`: travels to the current level again (Unreal's `OpenLevel` of the current map); autoloads keep their values.",
         ),
         (
             godot: "SceneTree.quit",

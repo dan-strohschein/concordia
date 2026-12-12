@@ -3,11 +3,13 @@
 use std::any::Any;
 
 use concordia_api::{
-    ApiError, ApiErrorKind, Engine, EngineModule, Fingerprint, MethodInfo, PlaySetup,
+    ApiError, ApiErrorKind, Engine, EngineModule, Fingerprint, LevelChange, MethodInfo, PlaySetup,
 };
 use concordia_command::DocumentChange;
 use concordia_reflect::{RegistryError, TypeRegistry};
-use concordia_script::{HostConfig, ScriptHost, TestBackend, schedule_hosts, spawn_subsystems};
+use concordia_script::{
+    HostConfig, ScriptHost, TestBackend, carry_subsystems, schedule_hosts, spawn_subsystems,
+};
 use concordia_script_guest::Module;
 use concordia_terra::World;
 
@@ -112,6 +114,7 @@ impl EngineModule for ScriptsModule {
         vec![
             MethodInfo::of::<crate::reload::ScriptReload>(),
             MethodInfo::of::<crate::signal_api::ScriptSignal>(),
+            MethodInfo::of::<crate::level_api::LevelOpen>(),
             MethodInfo::of::<crate::build_api::ScriptBuild>(),
             MethodInfo::of::<crate::build_api::ScriptModules>(),
             MethodInfo::of::<GraphListNodes>(),
@@ -140,6 +143,19 @@ impl EngineModule for ScriptsModule {
 
     fn engine_state(&self) -> Option<Box<dyn Any + Send>> {
         Some(Box::new(ScriptsState(self.handle.clone())))
+    }
+
+    /// Game-instance subsystems and applied user settings outlive a level (M21 21.35): world
+    /// subsystems keep the new level's value.
+    fn carry_level(
+        &self,
+        engine: &mut Engine,
+        change: &mut LevelChange<'_>,
+    ) -> Result<(), ApiError> {
+        change.carry::<concordia_script::protocol::AppliedSettings>();
+        carry_subsystems(change.from, change.to, engine.registry())
+            .map(|_| ())
+            .map_err(|e| ApiError::new(ApiErrorKind::ScriptFailed, e.to_string()))
     }
 
     /// Every subsystem's entity (M21 21.32), then every module's processors, in load order;

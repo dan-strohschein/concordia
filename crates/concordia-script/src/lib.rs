@@ -44,8 +44,8 @@ pub use reload::changed_types;
 pub use saves::{PlaySaveCache, SaveHandler, SaveService};
 pub use seed::processor_seed;
 pub use subsystems::{
-    declare_subsystem, spawn_subsystems, subsystem_entity, subsystem_id, subsystem_scope,
-    subsystems,
+    carry_subsystems, declare_subsystem, spawn_subsystems, subsystem_entity, subsystem_id,
+    subsystem_scope, subsystems,
 };
 pub use test_backend::{LinkedModule, TestBackend};
 

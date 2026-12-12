@@ -12,6 +12,7 @@ pub mod data;
 mod ids;
 pub mod input;
 pub mod input_map;
+pub mod level;
 pub mod log;
 pub mod query;
 pub mod save;
@@ -22,6 +23,7 @@ mod validate;
 pub use asset::{AssetCommand, AssetOp, AssetQueue, InstanceData, InstanceEdit, QueuedAsset};
 pub use ids::{ID_BYTES, ids_from_bytes, ids_to_bytes};
 pub use input_map::{InputMapEdit, InputMapOp};
+pub use level::LevelInfo;
 pub use log::LogLevel;
 pub use query::{DataService, GameClock, HostWorld, NoWorld, QueryServices, WorldQuery};
 pub use save::{AppliedSettings, QueuedSave, SAVE_CACHE, SaveCache, SaveOp, UserSettings};
@@ -238,6 +240,25 @@ pub enum Command {
     /// `Engine.max_fps` and `Viewport.scaling_3d_scale` writes). On WASM it crosses through
     /// `save.apply-settings`.
     ApplySettings(Box<save::UserSettings>),
+    /// Travels to another level before the next tick (M21 21.35; Unreal's `OpenLevel`, Godot's
+    /// `change_scene_to_file`): `scene` is a project-relative `.scene.ron` path, empty for the
+    /// current level (a reload); `options` is the travel URL's (`?key=value`). On WASM it crosses
+    /// through `queries.open-level`.
+    OpenLevel {
+        /// The scene, or empty for the current level.
+        scene: String,
+        /// The travel URL options.
+        options: String,
+    },
+    /// Streams a scene's entities into the play world (`load`) or out of it before the next tick
+    /// (M21 21.35; Unreal's `LoadStreamLevel`/`UnloadStreamLevel`). On WASM it crosses through
+    /// `queries.stream-level`.
+    StreamLevel {
+        /// The project-relative `.scene.ron` path.
+        scene: String,
+        /// Load (or unload).
+        load: bool,
+    },
 }
 
 /// A run's effects: full columns written back to the batch rows, then commands.

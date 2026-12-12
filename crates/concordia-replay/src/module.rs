@@ -3,7 +3,7 @@
 use std::any::Any;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use concordia_api::{ApiError, Engine, EngineModule, MethodInfo, PlaySetup};
+use concordia_api::{ApiError, Engine, EngineModule, LevelChange, MethodInfo, PlaySetup};
 use concordia_terra::{Schedule, World, tick_end};
 
 use crate::record::{Recording, RecordingHandle};
@@ -78,16 +78,31 @@ impl EngineModule for ReplayModule {
             return Ok(PlaySetup::default());
         };
         let handle = RecordingHandle::new(recording);
-        let hook = handle.clone();
-        let mut schedule = Schedule::new();
-        schedule.add_tick_end(tick_end("replay.record", move |world: &World| {
-            if let Some(recording) = hook.lock().as_mut() {
-                recording.after_tick(world);
-            }
-        }));
         Ok(PlaySetup {
-            schedule,
+            schedule: hooked(&handle),
             state: Some(Box::new(handle)),
         })
     }
+
+    /// A recording goes on across a level change (M21 21.35): the new world gets its hook.
+    fn carry_level(&self, _: &mut Engine, change: &mut LevelChange<'_>) -> Result<(), ApiError> {
+        let Some(handle) = change.old_state::<RecordingHandle>().cloned() else {
+            return Ok(());
+        };
+        change.schedule.append(hooked(&handle));
+        change.keep_state(Box::new(handle));
+        Ok(())
+    }
+}
+
+/// A schedule holding only the end-of-tick hook that fills `handle`'s recording.
+fn hooked(handle: &RecordingHandle) -> Schedule {
+    let hook = handle.clone();
+    let mut schedule = Schedule::new();
+    schedule.add_tick_end(tick_end("replay.record", move |world: &World| {
+        if let Some(recording) = hook.lock().as_mut() {
+            recording.after_tick(world);
+        }
+    }));
+    schedule
 }

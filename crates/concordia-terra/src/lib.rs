@@ -29,6 +29,7 @@ mod dynamic;
 mod entity;
 mod error;
 mod hash;
+mod level;
 mod lod;
 mod migrate;
 mod named;
@@ -53,6 +54,9 @@ pub use dynamic::{DynamicQuery, JsonComponent, component_from_json};
 pub use entity::Entity;
 pub use error::{EcsError, QueryError, ScheduleError};
 pub use hash::{ParseHashError, StateDigest, WorldHash};
+pub use level::{
+    Level, StreamRequest, StreamedScene, TravelRequest, request_stream, request_travel,
+};
 pub use lod::{
     Due, LOD, LOD_LEVELS, LodPosition, LodProfile, LodStats, LodViewer, SimLod, is_due, lod_phase,
     lod_stats, lod_system, register_lod, splitmix64,

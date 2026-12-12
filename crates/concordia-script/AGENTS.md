@@ -12,6 +12,7 @@ The engine side of gameplay scripting (ADR-0062), written once against a backend
 - `ScriptError`, `ScriptFault` (`Trap`, `OutOfFuel`, `Returned`, `Protocol`)
 - Feature `conformance`: `conformance_suite!(loader)`, `conformance::{Rig, run_all, PROCESSORS, SESSION_SEED, mover_template}` (`Rig::with_loaded` takes a host loaded elsewhere, e.g. by the plugin host)
 - Protocol types re-exported from `concordia-script-protocol` (`protocol`, `Batch`, `RunOutput`, ...)
+- M21 21.35: `OpenLevel`/`StreamLevel` commands are checked and set the play world's `Level` request at the end of the phase; runs see the level through `HostWorld::level`; `carry_subsystems(from, to, registry)` copies game-instance subsystems' values into the new level's holders (ADR-0450).
 
 ## Invariants
 - **One crossing per processor per tick:** `ScriptProcessor::run` builds one batch (reads then writes, every match; received signals by entity then raise order) and makes one `ScriptModule::run` call, whatever the entity count.
@@ -46,6 +47,7 @@ The engine side of gameplay scripting (ADR-0062), written once against a backend
 - blake3 specification (seed derivation).
 - M21 21.27: as `concordia-script-protocol` (Epic trace, bone and pause docs).
 - M21 21.32: Epic's public "Programming Subsystems" page (`UGameInstanceSubsystem`, `UWorldSubsystem`, `GetSubsystem<T>()`) and `AGameStateBase` docs; Godot's "Singletons (Autoload)" page and `Engine.get_singleton` reference. No engine source.
+- M21 21.35 (ADR-0450): Epic's public docs on `UGameplayStatics::OpenLevel` and travel URLs (`ParseOption`, `HasOption`, `GetIntOption`), `UGameInstance` and `UGameInstanceSubsystem` lifetime, Level Streaming (`LoadStreamLevel`, `UnloadStreamLevel`) and the `PreLoadMap`/`PostLoadMapWithWorld` delegates; Godot's `SceneTree` class reference. No engine source was read.
 
 ## Status
 M2 phase 2.6b complete (2026-11-20); 2.6c added reload migration (ADR-0061); 2.6d added `emit_logs`, `enable_all` and `changed_types`.

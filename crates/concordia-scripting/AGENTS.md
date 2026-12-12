@@ -9,6 +9,7 @@ The engine module that connects gameplay scripts (`concordia-script` and its WAS
 - `script.reload`: `ScriptReload`, `ScriptReloadParams` (`module`, `actor`), `ScriptReloadResult` (`ReloadedModule`: name, backend, version, `MigratedType`s, `edit_txn`)
 - `script.signal` (M21 21.32): `ScriptSignal`, `ScriptSignalParams` (`signal`, `value?`, `target?` or `subsystem?`, `actor?`), `ScriptSignalResult` (`target`, `deliver_tick`); raises a script signal into the play world (Unreal's `CallFunctionByNameWithArguments`), delivered next tick; missing value fields take the type's defaults (`src/signal_api.rs`)
 - `script.build` / `script.modules` (editor only, ADR-0384): `ScriptBuild`, `ScriptModules`, `BuildOutcome`, `BuildDiagnostic`; `cargo_args`, `read_line`, `pick_artifact` (`src/build.rs`, `src/build_api.rs`)
+- M21 21.35 (ADR-0450): `level.open` (`LevelOpen`, `src/level_api.rs`) travels the play world through `Engine::open_level`; `carry_level` carries game-instance subsystems and `AppliedSettings`; `ScriptsConfig::fuel` (`[scripts] fuel_per_run`/`fuel_per_row`) sets the WASM and graph backends' fuel.
 
 ## Invariants
 - **Fingerprints (2.8, ADR-0072):** `fingerprints()` reports each loaded module as `scripts/<name>` with its backend and a BLAKE3 hash of the build it loaded: a WASM file's bytes; a native module's description JSON plus its declared source folder's `.rs` files (not the library's bytes, which differ between builds; `fingerprint.rs`, M4's end); or the JSON of a linked module's description. A reload updates the hash; replays use it to refuse a recording made with other code.
@@ -43,6 +44,7 @@ The engine module that connects gameplay scripts (`concordia-script` and its WAS
 ## References
 - ADR-0061 (native tier, migration), ADR-0062 (protocol, WASM), ADR-0032 (edit world vs play world), ADR-0046 (engine modules).
 - Unreal Engine's public documentation on Live Coding and hot reload (the developer builds, the editor swaps code), concepts only; no Unreal source.
+- M21 21.35 (ADR-0450): Epic's public docs on `UGameplayStatics::OpenLevel` and travel URLs (`ParseOption`, `HasOption`, `GetIntOption`), `UGameInstance` and `UGameInstanceSubsystem` lifetime, Level Streaming (`LoadStreamLevel`, `UnloadStreamLevel`) and the `PreLoadMap`/`PostLoadMapWithWorld` delegates; Godot's `SceneTree` class reference. No engine source was read.
 
 ## Status
 M2 phase 2.6d complete (2026-11-20); 2.8 added fingerprints.

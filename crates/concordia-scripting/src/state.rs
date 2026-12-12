@@ -185,7 +185,8 @@ impl Scripts {
     /// The graph backend, created on first use.
     fn graph(&mut self) -> Result<&GraphBackend, String> {
         if self.graph.is_none() {
-            self.graph = Some(GraphBackend::new(Mode::default()).map_err(|e| e.to_string())?);
+            let mode = Mode::Wasm(WasmConfig::with_fuel(self.config.fuel));
+            self.graph = Some(GraphBackend::new(mode).map_err(|e| e.to_string())?);
         }
         self.graph
             .as_ref()
@@ -195,7 +196,8 @@ impl Scripts {
     /// The WASM backend, created on first use.
     fn wasm(&mut self) -> Result<&WasmBackend, String> {
         if self.wasm.is_none() {
-            let mut backend = WasmBackend::new(WasmConfig::default()).map_err(|e| e.to_string())?;
+            let mut backend = WasmBackend::new(WasmConfig::with_fuel(self.config.fuel))
+                .map_err(|e| e.to_string())?;
             if let Some(dir) = &self.config.cache {
                 backend = backend.with_cache(concordia_core::ddc::Ddc::new(dir.clone()));
             }

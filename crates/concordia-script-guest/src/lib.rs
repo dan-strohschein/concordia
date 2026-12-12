@@ -46,6 +46,7 @@ pub use concordia_script_protocol::input::{
     TextInput, TriggerEvent,
 };
 pub use concordia_script_protocol::input_map::{InputMapEdit, InputMapOp};
+pub use concordia_script_protocol::level::LevelInfo;
 pub use concordia_script_protocol::log::LogLevel;
 pub use concordia_script_protocol::query::{
     BonePose, BoneSpace, GameClock, OverlapQuery, QueryFilter, QueryShape, TraceHit, TraceQuery,

@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::asset::TextureImage;
 use crate::data::DataDoc;
+use crate::level::LevelInfo;
 
 /// A query's shape: a line, or a primitive swept or overlapped.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -195,6 +196,9 @@ pub trait WorldQuery: Send + Sync {
     fn clock(&self) -> Option<GameClock>;
     /// A data document.
     fn data(&self, reference: &str) -> Result<DataDoc, String>;
+    /// The play world's level as the tick began (M21 21.35); `None` where the backend can't
+    /// carry it.
+    fn level(&self) -> Option<LevelInfo>;
 }
 
 /// The play world's clocks as a tick began (M21 21.33), Unreal's split: game time is dilated and
@@ -269,6 +273,10 @@ impl WorldQuery for NoWorld {
     fn data(&self, _: &str) -> Result<DataDoc, String> {
         Err(NO_WORLD.into())
     }
+
+    fn level(&self) -> Option<LevelInfo> {
+        None
+    }
 }
 
 /// The host's answers for one run: the play world's services, its pause state and clocks.
@@ -280,6 +288,8 @@ pub struct HostWorld {
     pub paused: bool,
     /// The clocks as the tick began.
     pub clock: GameClock,
+    /// The level as the tick began.
+    pub level: LevelInfo,
 }
 
 impl WorldQuery for HostWorld {
@@ -318,6 +328,9 @@ impl WorldQuery for HostWorld {
             Some(data) => data.data(reference),
             None => Err("data reads need the assets module ([assets])".into()),
         }
+    }
+    fn level(&self) -> Option<LevelInfo> {
+        Some(self.level.clone())
     }
 }
 

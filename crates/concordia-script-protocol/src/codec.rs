@@ -254,6 +254,16 @@ impl Writer {
                 self.u8(10);
                 self.settings(settings);
             }
+            Command::OpenLevel { scene, options } => {
+                self.u8(11);
+                self.str(scene);
+                self.str(options);
+            }
+            Command::StreamLevel { scene, load } => {
+                self.u8(12);
+                self.str(scene);
+                self.u8(u8::from(*load));
+            }
         }
     }
 }
@@ -289,6 +299,13 @@ impl<'a> Reader<'a> {
     fn bytes(&mut self) -> Result<Vec<u8>, ProtocolError> {
         let n = self.u32()? as usize;
         Ok(self.take(n)?.to_vec())
+    }
+    fn flag(&mut self, what: &str) -> Result<bool, ProtocolError> {
+        match self.u8()? {
+            0 => Ok(false),
+            1 => Ok(true),
+            b => Err(invalid(format!("{what} flag {b} is not 0 or 1"))),
+        }
     }
     fn string(&mut self) -> Result<String, ProtocolError> {
         String::from_utf8(self.bytes()?).map_err(|e| invalid(e.to_string()))
@@ -333,13 +350,17 @@ impl<'a> Reader<'a> {
             5 => Command::Signal(self.target()?, self.value()?),
             6 => Command::Asset(self.asset()?),
             7 => Command::Save(self.save()?),
-            8 => Command::SetPaused(match self.u8()? {
-                0 => false,
-                1 => true,
-                b => return Err(invalid(format!("pause flag {b} is not 0 or 1"))),
-            }),
+            8 => Command::SetPaused(self.flag("pause")?),
             9 => Command::SetTimeDilation(f32::from_bits(self.u32()?)),
             10 => Command::ApplySettings(self.settings()?),
+            11 => Command::OpenLevel {
+                scene: self.string()?,
+                options: self.string()?,
+            },
+            12 => Command::StreamLevel {
+                scene: self.string()?,
+                load: self.flag("stream load")?,
+            },
             tag => return Err(invalid(format!("unknown command tag {tag}"))),
         })
     }

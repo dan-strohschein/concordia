@@ -27,6 +27,7 @@ mod error;
 mod events;
 mod handle;
 mod image;
+mod level;
 mod link;
 mod map;
 mod method;
@@ -47,12 +48,13 @@ pub use error::{ApiError, ApiErrorKind, ErrorData};
 pub use events::{EventSink, Topic};
 pub use handle::{EngineHandle, join_engine};
 pub use image::{EncodedImage, image_fields};
+pub use level::TRAVEL_SOURCE;
 pub use link::EngineLink;
 pub use method::{
     Audience, CallCtx, Method, MethodInfo, MethodRegistry, methods, params_schema, result_schema,
 };
 pub use methods::{EntityRef, WorldSel};
-pub use module::{EngineModule, Fingerprint, PlaySetup};
+pub use module::{EngineModule, Fingerprint, LevelChange, PlaySetup};
 pub use patch::merge_patch;
 pub use resource::{ModuleResource, RESOURCE_SCHEME, ResourceReader, module_resources};
 pub use rpc::refuse_plugin_actor;

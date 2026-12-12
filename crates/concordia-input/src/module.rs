@@ -2,8 +2,8 @@
 //! and serves `input.inject` (ADR-0046).
 
 use concordia_api::{
-    ApiError, ApiErrorKind, CallCtx, Engine, EngineModule, Fingerprint, Method, MethodInfo,
-    PlaySetup,
+    ApiError, ApiErrorKind, CallCtx, Engine, EngineModule, Fingerprint, LevelChange, Method,
+    MethodInfo, PlaySetup,
 };
 use concordia_command::Actor;
 use concordia_reflect::{Reflect, RegistryError, TypeRegistry};
@@ -81,6 +81,19 @@ impl EngineModule for InputModule {
             kind: "input_map".into(),
             hash: blake3::hash(text.as_bytes()).to_hex().to_string(),
         }]
+    }
+
+    /// The player's input outlives a level (M21 21.35; Unreal's local player and its Enhanced
+    /// Input subsystem): queued and replayed input, action states, triggers and map edits.
+    fn carry_level(&self, _: &mut Engine, change: &mut LevelChange<'_>) -> Result<(), ApiError> {
+        change.carry::<InputSampler>();
+        change.carry::<crate::ActionStates>();
+        change.carry::<ConsumedActions>();
+        change.carry::<TypedText>();
+        change.carry::<DeviceEvents>();
+        change.carry::<ActionTriggers>();
+        change.carry::<InputMapLayers>();
+        Ok(())
     }
 
     fn start_play(&self, world: &mut World) -> Result<PlaySetup, ApiError> {

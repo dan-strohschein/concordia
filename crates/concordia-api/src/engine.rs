@@ -513,12 +513,25 @@ impl Engine {
     /// [`EngineModule::after_sim`] hook, and returns the hash the ticks ended on.
     pub fn step_play(&mut self, ticks: u32) -> Result<concordia_terra::WorldHash, ApiError> {
         crate::methods::sim::ensure_play(self, None)?;
+        for _ in 0..ticks {
+            self.step_one(None)?;
+        }
+        self.finish_steps(ticks)
+    }
+
+    /// One tick: the level changes due first (M21 21.35), then the schedule, observed when
+    /// `observe` is given.
+    fn step_one(&mut self, observe: Option<concordia_terra::Observer<'_>>) -> Result<(), ApiError> {
+        self.apply_level_changes();
         let Engine { play, jobs, .. } = self;
         let play = play
             .as_mut()
             .ok_or_else(|| ApiError::from_kind(ApiErrorKind::NotPlaying))?;
-        play.sim.step(&mut play.world, jobs, ticks);
-        self.finish_steps(ticks)
+        match observe {
+            Some(observe) => play.sim.step_observed(&mut play.world, jobs, observe),
+            None => play.sim.step(&mut play.world, jobs, 1),
+        }
+        Ok(())
     }
 
     /// The play world's hash after `ticks` stepped ticks, then the modules' `after_sim` hooks
@@ -542,11 +555,7 @@ impl Engine {
         observe: &mut dyn FnMut(&str, &World),
     ) -> Result<concordia_terra::WorldHash, ApiError> {
         crate::methods::sim::ensure_play(self, None)?;
-        let Engine { play, jobs, .. } = self;
-        let play = play
-            .as_mut()
-            .ok_or_else(|| ApiError::from_kind(ApiErrorKind::NotPlaying))?;
-        play.sim.step_observed(&mut play.world, jobs, observe);
+        self.step_one(Some(observe))?;
         self.finish_steps(1)
     }
 
@@ -652,7 +661,14 @@ impl Engine {
         if let Some(play) = self.play.as_mut().filter(|p| p.playing) {
             let real = now.saturating_duration_since(play.last);
             play.last = now;
-            advanced = play.sim.advance(&mut play.world, &self.jobs, real).steps > 0;
+            let due = play.sim.take_due(real).steps;
+            for _ in 0..due {
+                if let Err(e) = self.step_one(None) {
+                    tracing::error!(error = %e.message, "the play world stopped mid-advance");
+                    break;
+                }
+            }
+            advanced = due > 0;
         }
         if advanced {
             self.after_sim();

@@ -13,9 +13,10 @@ use concordia_script_protocol::{
     AppliedSettings, AssetCommand, GameClock, HostWorld, QueryServices, QueuedAsset, QueuedSave,
     SAVE_CACHE, SaveOp, UserSettings, lookup_access, subsystem_access,
 };
+use concordia_script_protocol::{LevelInfo, level};
 use concordia_terra::{
-    CommandBuffer, GamePause, NamedQuery, Pending, Phase, Processor, ProcessorDecl,
-    ReflectComponent, SimClock, SystemCtx, TimeScale, View,
+    CommandBuffer, GamePause, Level, NamedQuery, Pending, Phase, Processor, ProcessorDecl,
+    ReflectComponent, SimClock, StreamRequest, SystemCtx, TimeScale, View,
 };
 
 use crate::host::{Shared, Templates};
@@ -202,6 +203,7 @@ impl ScriptProcessor {
                 .unwrap_or_default(),
             paused: view.resource::<GamePause>().is_ok_and(|p| p.paused),
             clock: clock.map(game_clock).unwrap_or_default(),
+            level: view.resource::<Level>().map(level_info).unwrap_or_default(),
         });
         let report = self.shared.module().run_in(name, &tick_ctx, &batch, world);
         self.shared.log(name, tick, report.logs);
@@ -431,6 +433,23 @@ impl ScriptProcessor {
                     let settings: UserSettings = (**settings).clone();
                     buffer.world(move |world| apply_settings(world, settings));
                 }
+                Command::OpenLevel { scene, options } => {
+                    level::check_scene(scene).map_err(|e| format!("open-level: {e}"))?;
+                    level::check_options(options).map_err(|e| format!("open-level: {e}"))?;
+                    let request = concordia_terra::TravelRequest {
+                        scene: scene.clone(),
+                        options: options.clone(),
+                    };
+                    buffer.world(move |world| concordia_terra::request_travel(world, request));
+                }
+                Command::StreamLevel { scene, load } => {
+                    level::check_stream_scene(scene).map_err(|e| format!("stream-level: {e}"))?;
+                    let request = match load {
+                        true => StreamRequest::Load(scene.clone()),
+                        false => StreamRequest::Unload(scene.clone()),
+                    };
+                    buffer.world(move |world| concordia_terra::request_stream(world, request));
+                }
             }
         }
         Ok(buffer)
@@ -517,6 +536,21 @@ fn game_clock(clock: SimClock) -> GameClock {
         real_time: clock.real_time,
         real_dt: clock.step_seconds() as f32,
         time_dilation: clock.time_scale.get(),
+    }
+}
+
+/// The level a run sees (M21 21.35).
+fn level_info(level: &Level) -> LevelInfo {
+    LevelInfo {
+        scene: level.scene.clone(),
+        options: level.options.clone(),
+        travels: level.travels,
+        entered_tick: level.entered_tick,
+        loading: level.travel.as_ref().map(|t| match t.scene.is_empty() {
+            true => level.scene.clone(),
+            false => t.scene.clone(),
+        }),
+        streamed: level.streamed_scenes(),
     }
 }
 

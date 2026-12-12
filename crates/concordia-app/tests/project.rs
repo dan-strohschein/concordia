@@ -1365,3 +1365,30 @@ fn manifest_with_plugins_serialises_the_section_and_round_trips() {
     assert_eq!(again, manifest);
     assert_eq!(again.plugins.as_ref().map(|p| p.len()), Some(2));
 }
+
+/// `[scripts] fuel_per_run` and `fuel_per_row` (M21 21.35) default to today's budget, may be
+/// raised, and are refused at 0 when the project loads.
+#[test]
+fn scripts_fuel_is_configurable_and_checked() {
+    let (_dir, project) = project_with("[scripts]\n");
+    let fuel = project.unwrap().manifest.scripts.unwrap().fuel().unwrap();
+    assert_eq!(
+        (fuel.per_run, fuel.per_row),
+        (10_000_000, 50_000),
+        "today's defaults"
+    );
+    let (_dir, project) = project_with("[scripts]\nfuel_per_run = 80000000\nfuel_per_row = 7\n");
+    let fuel = project.unwrap().manifest.scripts.unwrap().fuel().unwrap();
+    assert_eq!((fuel.per_run, fuel.per_row), (80_000_000, 7));
+    for (bad, key) in [
+        ("fuel_per_run = 0", "fuel_per_run"),
+        ("fuel_per_row = 0", "fuel_per_row"),
+    ] {
+        let (_dir, project) = project_with(&format!("[scripts]\n{bad}\n"));
+        let err = project.unwrap_err();
+        assert!(matches!(err, AppError::Manifest { .. }), "{err}");
+        assert!(err.to_string().contains(key), "{err}");
+    }
+    let (_dir, project) = project_with("[scripts]\nfuel_per_run = -1\n");
+    assert!(project.is_err(), "negative fuel doesn't parse");
+}

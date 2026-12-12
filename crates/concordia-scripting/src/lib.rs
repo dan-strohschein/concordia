@@ -14,6 +14,7 @@ mod build_api;
 mod config;
 mod fingerprint;
 mod graph_api;
+mod level_api;
 mod module;
 mod reload;
 mod signal_api;
@@ -31,6 +32,7 @@ pub use graph_api::{
     GraphListNodes, GraphListNodesParams, GraphListNodesResult, GraphRead, GraphReadParams,
     GraphReadResult, GraphTrace, GraphTraceParams, GraphTraceResult,
 };
+pub use level_api::{LevelOpen, LevelOpenParams, LevelOpenResult};
 pub use module::ScriptsModule;
 pub use reload::{
     MigratedType, ReloadedModule, ScriptReload, ScriptReloadParams, ScriptReloadResult,
