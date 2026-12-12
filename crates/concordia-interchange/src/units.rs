@@ -31,6 +31,17 @@ pub trait UnitWriter: Send + Sync + std::fmt::Debug {
     fn binding(&self, _text: &str) -> Result<Option<ScriptBinding>, IxError> {
         Ok(None)
     }
+
+    /// The scripts that need units: `scripts` and every script they reach in the source folder
+    /// (M21 21.24: a translator follows `preload`, `class_name`, `extends` and autoloads); by
+    /// default `scripts` alone.
+    fn slice(
+        &self,
+        _source: &std::path::Path,
+        scripts: Vec<IxScriptRef>,
+    ) -> Result<Vec<IxScriptRef>, IxError> {
+        Ok(scripts)
+    }
 }
 
 /// How a translated script attaches to the entities that carried it (M5 5.8): the component it

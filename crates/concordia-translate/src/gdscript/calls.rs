@@ -1,28 +1,35 @@
 //! Uses: sites (await, emits, tweens, timers, time scale), API calls with their map status,
 //! file references and identifiers.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use tree_sitter::Node;
 
-use super::syntax::{declared_type, field_text, named, span, string_value, text};
-use super::{
-    ApiCall, ApiStatus, Reference, ReferenceKind, Resolution, Site, SiteKind, Span, Structure,
-};
+use super::infer;
+use super::resolve::{Receiver, Resolved, Resolver};
+use super::scope::ProjectScope;
+use super::syntax::{field_text, named, span, string_value, text};
+use super::{ApiCall, Reference, ReferenceKind, Site, SiteKind, Span, Structure};
 use crate::maps::ApiMap;
 
-/// Global pseudo-classes searched for bare calls, in order.
-const GLOBALS: [&str; 2] = ["@GlobalScope", "@GDScript"];
-
-/// Methods called on a signal (`hit.connect(..)`).
-const SIGNAL_METHODS: [&str; 4] = ["connect", "disconnect", "emit", "is_connected"];
-
-/// Lower-case built-in types whose calls are conversions, not API calls.
-const CONVERSIONS: [&str; 3] = ["bool", "int", "float"];
-
 /// Fills the sites, API calls, references and identifiers of `s` from the tree.
-pub(super) fn uses(root: Node, source: &str, api: &ApiMap, s: &mut Structure) {
-    let mut ctx = Ctx::new(root, source, api, s);
+pub(super) fn uses(
+    root: Node,
+    source: &str,
+    api: &ApiMap,
+    scope: &ProjectScope,
+    here: &str,
+    s: &mut Structure,
+) {
+    let declared = infer::declarations(root, source);
+    let mut ctx = Ctx {
+        source,
+        resolver: Resolver::new(api, scope, here, s, declared),
+        sites: Vec::new(),
+        calls: Vec::new(),
+        references: Vec::new(),
+        identifiers: BTreeSet::new(),
+    };
     ctx.visit(root, None);
     let Ctx {
         sites,
@@ -45,83 +52,16 @@ fn sorted<T>(mut v: Vec<T>, key: impl Fn(&T) -> Span) -> Vec<T> {
     v
 }
 
-/// What a call's receiver is.
-enum Receiver {
-    /// A class, found as said.
-    Class(String, Resolution),
-    /// A signal.
-    Signal,
-    /// Unknown.
-    Unknown,
-}
-
 struct Ctx<'a> {
     source: &'a str,
-    api: &'a ApiMap,
-    /// The script's Godot base class, when it extends one directly.
-    self_class: Option<String>,
-    own_functions: BTreeSet<String>,
-    signals: BTreeSet<String>,
-    types: BTreeMap<String, String>,
+    resolver: Resolver<'a>,
     sites: Vec<Site>,
     calls: Vec<ApiCall>,
     references: Vec<Reference>,
     identifiers: BTreeSet<String>,
 }
 
-impl<'a> Ctx<'a> {
-    fn new(root: Node, source: &'a str, api: &'a ApiMap, s: &Structure) -> Self {
-        let script = s.classes.first();
-        let self_class = script
-            .and_then(|c| c.extends.clone())
-            .filter(|e| api.is_class(e));
-        let mut ctx = Self {
-            source,
-            api,
-            self_class,
-            own_functions: s
-                .classes
-                .iter()
-                .flat_map(|c| c.functions.iter().map(|f| f.name.clone()))
-                .collect(),
-            signals: s
-                .classes
-                .iter()
-                .flat_map(|c| c.signals.iter().map(|x| x.name.clone()))
-                .collect(),
-            types: BTreeMap::new(),
-            sites: Vec::new(),
-            calls: Vec::new(),
-            references: Vec::new(),
-            identifiers: BTreeSet::new(),
-        };
-        ctx.collect_types(root);
-        ctx
-    }
-
-    /// Declared types of variables and parameters anywhere in the script (by name).
-    fn collect_types(&mut self, node: Node) {
-        if matches!(
-            node.kind(),
-            "variable_statement" | "typed_parameter" | "typed_default_parameter"
-        ) {
-            let name = match node.kind() {
-                "variable_statement" => field_text(node, "name", self.source),
-                _ => named(node)
-                    .into_iter()
-                    .find(|c| c.kind() == "identifier")
-                    .map(|c| text(c, self.source).to_owned()),
-            };
-            if let (Some(name), Some(ty)) = (name, declared_type(node, self.source)) {
-                let base = ty.split('[').next().unwrap_or_default().trim().to_owned();
-                self.types.insert(name, base);
-            }
-        }
-        for child in named(node) {
-            self.collect_types(child);
-        }
-    }
-
+impl Ctx<'_> {
     fn visit(&mut self, node: Node, function: Option<&str>) {
         let function = match node.kind() {
             "function_definition" => field_text(node, "name", self.source),
@@ -212,8 +152,8 @@ impl<'a> Ctx<'a> {
             "create_timer" => self.site_of(SiteKind::Timer, node, node, function),
             _ => {}
         }
-        if let Some((godot, status, resolution)) = self.resolve_bare(&name) {
-            self.push_call(godot, status, resolution, node, function);
+        if let Some(resolved) = self.resolver.bare(&name) {
+            self.push_call(resolved, node, function);
         }
     }
 
@@ -252,8 +192,9 @@ impl<'a> Ctx<'a> {
                 _ => {}
             }
             let receiver = self.receiver(&parts, i, &method);
-            let (godot, status, resolution) = self.resolve_member(receiver, &method);
-            self.push_call(godot, status, resolution, *part, function);
+            if let Some(resolved) = self.resolver.member(receiver, &method) {
+                self.push_call(resolved, *part, function);
+            }
         }
     }
 
@@ -275,18 +216,12 @@ impl<'a> Ctx<'a> {
         }
     }
 
-    fn push_call(
-        &mut self,
-        godot: String,
-        status: ApiStatus,
-        resolution: Resolution,
-        at: Node,
-        function: Option<&str>,
-    ) {
+    fn push_call(&mut self, r: Resolved, at: Node, function: Option<&str>) {
         self.calls.push(ApiCall {
-            godot,
-            status,
-            resolution,
+            godot: r.godot,
+            status: r.status,
+            resolution: r.resolution,
+            script: r.script,
             span: span(at),
             function: function.map(str::to_owned),
         });
@@ -294,110 +229,11 @@ impl<'a> Ctx<'a> {
 
     /// The receiver of the attribute call at `i` in `parts`.
     fn receiver(&self, parts: &[Node], i: usize, method: &str) -> Receiver {
-        let Some(prev) = i.checked_sub(1).and_then(|p| parts.get(p)) else {
-            return Receiver::Unknown;
-        };
-        if prev.kind() != "identifier" {
-            return Receiver::Unknown;
-        }
-        let name = text(*prev, self.source);
-        if SIGNAL_METHODS.contains(&method) && self.is_signal(name, i) {
-            return Receiver::Signal;
-        }
-        if i > 1 {
-            return Receiver::Unknown;
-        }
-        if name == "self" {
-            return self.self_class.clone().map_or(Receiver::Unknown, |c| {
-                Receiver::Class(c, Resolution::SelfClass)
-            });
-        }
-        if let Some(ty) = self.types.get(name) {
-            return Receiver::Class(ty.clone(), Resolution::Typed);
-        }
-        if self.api.is_class(name) {
-            return Receiver::Class(name.to_owned(), Resolution::Static);
-        }
-        Receiver::Unknown
-    }
-
-    /// Whether `name` (before `.connect(..)` and the like, at chain position `i`) is a signal: a
-    /// property in a chain, a declared signal, or an inherited one (no variable or class by that
-    /// name).
-    fn is_signal(&self, name: &str, i: usize) -> bool {
-        i > 1
-            || self.signals.contains(name)
-            || !(self.types.contains_key(name) || self.api.is_class(name) || name == "self")
-    }
-
-    /// A bare call's API key, or none for the script's own functions and constructors.
-    fn resolve_bare(&self, name: &str) -> Option<(String, ApiStatus, Resolution)> {
-        if self.own_functions.contains(name)
-            || CONVERSIONS.contains(&name)
-            || name.starts_with(|c: char| c.is_ascii_uppercase())
-        {
-            return None;
-        }
-        if let Some(class) = &self.self_class
-            && let Some(e) = self.api.resolve_member(class, name)
-        {
-            return Some((e.godot.clone(), e.status, Resolution::SelfClass));
-        }
-        for global in GLOBALS {
-            if let Some(e) = self.api.entry(&format!("{global}.{name}")) {
-                return Some((e.godot.clone(), e.status, Resolution::Global));
+        match i.checked_sub(1).and_then(|p| parts.get(p)) {
+            Some(prev) if prev.kind() == "identifier" => {
+                self.resolver.receiver(text(*prev, self.source), i, method)
             }
-        }
-        if let Some(found) = self.by_name(name) {
-            return Some(found);
-        }
-        Some(match &self.self_class {
-            Some(class) => (
-                format!("{class}.{name}"),
-                ApiStatus::Unmapped,
-                Resolution::SelfClass,
-            ),
-            None => (
-                format!("?.{name}"),
-                ApiStatus::Unresolved,
-                Resolution::Unknown,
-            ),
-        })
-    }
-
-    fn resolve_member(&self, receiver: Receiver, name: &str) -> (String, ApiStatus, Resolution) {
-        match receiver {
-            Receiver::Class(class, how) => match self.api.resolve_member(&class, name) {
-                Some(e) => (e.godot.clone(), e.status, how),
-                None if self.api.is_class(&class) => {
-                    (format!("{class}.{name}"), ApiStatus::Unmapped, how)
-                }
-                None => (format!("{class}.{name}"), ApiStatus::Unresolved, how),
-            },
-            Receiver::Signal => match self.api.entry(&format!("Signal.{name}")) {
-                Some(e) => (e.godot.clone(), e.status, Resolution::Typed),
-                None => (
-                    format!("Signal.{name}"),
-                    ApiStatus::Unmapped,
-                    Resolution::Typed,
-                ),
-            },
-            Receiver::Unknown => self.by_name(name).unwrap_or_else(|| {
-                (
-                    format!("?.{name}"),
-                    ApiStatus::Unresolved,
-                    Resolution::Unknown,
-                )
-            }),
-        }
-    }
-
-    /// The one map entry with this member name (outside the globals), if exactly one.
-    fn by_name(&self, name: &str) -> Option<(String, ApiStatus, Resolution)> {
-        let found = self.api.by_member(name);
-        match found.as_slice() {
-            [e] => Some((e.godot.clone(), e.status, Resolution::ByName)),
-            _ => None,
+            _ => Receiver::Unknown,
         }
     }
 }

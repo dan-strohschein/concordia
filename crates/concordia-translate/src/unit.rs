@@ -156,4 +156,56 @@ impl UnitWriter for TranslateUnits {
         }
         Ok(unit.binding)
     }
+
+    /// A Godot project's slice: the GDScripts reached from `scripts` (and the autoloads among
+    /// them) through the dependency graph, each a unit; other sources keep `scripts` as they are.
+    fn slice(
+        &self,
+        source: &std::path::Path,
+        scripts: Vec<IxScriptRef>,
+    ) -> Result<Vec<IxScriptRef>, IxError> {
+        if !source.join("project.godot").is_file() {
+            return Ok(scripts);
+        }
+        let invalid = |e: TranslateError| IxError::Invalid {
+            at: "translation slice".into(),
+            problem: e.to_string(),
+        };
+        let maps = crate::maps::Maps::builtin().map_err(invalid)?;
+        let project = crate::project::GodotProject::scan(source, &maps.api).map_err(invalid)?;
+        Ok(slice_of(&project, scripts))
+    }
+}
+
+/// `scripts` plus every `.gd` script the project graph reaches from them, sorted by unit id.
+pub fn slice_of(
+    project: &crate::project::GodotProject,
+    scripts: Vec<IxScriptRef>,
+) -> Vec<IxScriptRef> {
+    let known: std::collections::BTreeSet<&str> =
+        project.scripts().map(|(path, _)| path.as_str()).collect();
+    let entries: Vec<String> = scripts
+        .iter()
+        .map(|s| format!("res://{}", s.source_path))
+        .filter(|p| known.contains(p.as_str()))
+        .collect();
+    let manifest = crate::project::SliceManifest { entries };
+    let reached = project
+        .graph()
+        .closure_scripts(&manifest)
+        .unwrap_or_default();
+    let mut out = scripts;
+    for id in reached {
+        if !out.iter().any(|s| s.unit_id == id) {
+            out.push(IxScriptRef {
+                unit_id: id.clone(),
+                language: IxScriptLanguage::GdScript,
+                source_path: id,
+                field_values: std::collections::BTreeMap::new(),
+                singleton: None,
+            });
+        }
+    }
+    out.sort_by(|a, b| a.unit_id.cmp(&b.unit_id));
+    out
 }

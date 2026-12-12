@@ -9,7 +9,7 @@ use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
 use crate::error::TranslateError;
-use crate::gdscript::{ReferenceKind, Structure};
+use crate::gdscript::{ProjectScope, ReferenceKind, ScriptMembers, Structure, resolve_res};
 use crate::maps::ApiMap;
 
 /// Why one file depends on another.
@@ -170,6 +170,7 @@ impl GodotProject {
             graph: DependencyGraph::default(),
         };
         let mut documents = Vec::new();
+        let mut sources = Vec::new();
         for (res, file) in files(root) {
             let text = std::fs::read_to_string(&file).map_err(|e| TranslateError::io(&res, &e))?;
             p.lines.insert(
@@ -182,17 +183,46 @@ impl GodotProject {
                 if let Some(name) = &s.class_name {
                     p.classes.entry(name.clone()).or_insert_with(|| res.clone());
                 }
-                p.scripts.insert(res, s);
+                p.scripts.insert(res.clone(), s);
+                sources.push((res, text));
             } else {
                 documents.push((res, text));
             }
         }
+        p.resolve_in_project(sources, api)?;
         p.script_edges();
         for (res, text) in documents {
             p.document_edges(&res, &text, &uids)?;
         }
         p.graph.edges.sort();
         Ok(p)
+    }
+
+    /// What the scripts see of the project: class names, autoloads and their members.
+    pub fn scope(&self) -> ProjectScope {
+        ProjectScope {
+            classes: self.classes.clone(),
+            autoloads: self.autoloads.clone(),
+            scripts: self
+                .scripts
+                .iter()
+                .map(|(path, s)| (path.clone(), ScriptMembers::of(s)))
+                .collect(),
+        }
+    }
+
+    /// Structures again, with calls into the project's own scripts resolved (`Project`).
+    fn resolve_in_project(
+        &mut self,
+        sources: Vec<(String, String)>,
+        api: &ApiMap,
+    ) -> Result<(), TranslateError> {
+        let scope = self.scope();
+        for (res, text) in sources {
+            let s = crate::gdscript::structure_in(&text, api, &scope, &res)?;
+            self.scripts.insert(res, s);
+        }
+        Ok(())
     }
 
     /// Edges from each script: extends, preloads, loads, class names and autoloads.
@@ -205,7 +235,7 @@ impl GodotProject {
                     ReferenceKind::Preload => EdgeKind::Preload,
                     ReferenceKind::Load => EdgeKind::Load,
                 };
-                graph.add(path, &r.target, kind);
+                graph.add(path, &resolve_res(path, &r.target), kind);
             }
             let base = s.classes.first().and_then(|c| c.extends.as_deref());
             if let Some(target) = base.and_then(|b| self.classes.get(b)) {

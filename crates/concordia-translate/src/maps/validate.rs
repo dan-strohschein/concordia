@@ -15,7 +15,7 @@ pub enum MapProblem {
         /// The key.
         key: String,
     },
-    /// An entry's status isn't one a map may use (`Unresolved`).
+    /// An entry's status isn't one a map may use (`Unresolved`, `Project`).
     InvalidStatus {
         /// The entry.
         key: String,
@@ -39,7 +39,8 @@ pub enum MapProblem {
         /// The idiom.
         idiom: String,
     },
-    /// A `Mapped` entry (other than a global function) names no checked target.
+    /// A `Mapped` entry (other than a global function or a Variant type's) names no checked
+    /// target.
     MappedWithoutTarget {
         /// The entry.
         key: String,
@@ -83,6 +84,13 @@ fn classes(maps: &Maps, out: &mut Vec<MapProblem>) {
             out.push(MapProblem::UnknownClass { key: class.clone() });
         }
     }
+    for variant in &maps.api.variants {
+        if !maps.api.is_class(variant) {
+            out.push(MapProblem::UnknownClass {
+                key: variant.clone(),
+            });
+        }
+    }
 }
 
 fn entry(
@@ -97,7 +105,7 @@ fn entry(
     if !class.is_some_and(|c| maps.api.is_class(c)) {
         out.push(MapProblem::UnknownClass { key: key() });
     }
-    if e.status == ApiStatus::Unresolved {
+    if matches!(e.status, ApiStatus::Unresolved | ApiStatus::Project) {
         out.push(MapProblem::InvalidStatus { key: key() });
     }
     if let Some(idiom) = &e.idiom
@@ -109,8 +117,10 @@ fn entry(
         });
     }
     let checked = e.engine.iter().any(|t| !matches!(t, EngineTarget::Rust(_)));
-    // Global functions (`@GlobalScope.clampi`) map to Rust's own functions, not engine types.
-    if e.status == ApiStatus::Mapped && !checked && !e.godot.starts_with('@') {
+    // Global functions (`@GlobalScope.clampi`) and Variant types' members (`Array.append`) map
+    // to Rust's own (std, glam), not engine types.
+    let rust_own = e.godot.starts_with('@') || class.is_some_and(|c| maps.api.is_variant(c));
+    if e.status == ApiStatus::Mapped && !checked && !rust_own {
         out.push(MapProblem::MappedWithoutTarget { key: key() });
     }
     targets(&e.godot, &e.engine, registry, wit, out);
@@ -130,7 +140,7 @@ fn targets(
                 registry.get_by_name(type_name).is_some()
             }
             EngineTarget::Wit(name) => wit.contains(name),
-            EngineTarget::Rust(path) => !path.trim().is_empty(),
+            EngineTarget::Rust(path) => rust_root_known(path),
         };
         if !ok {
             out.push(MapProblem::UnknownTarget {
@@ -139,4 +149,16 @@ fn targets(
             });
         }
     }
+}
+
+/// Roots a `Rust` target may start with: std and its primitives, glam, libm, or an engine crate.
+const RUST_ROOTS: [&str; 17] = [
+    "std", "core", "alloc", "glam", "libm", "f32", "f64", "i32", "i64", "u8", "u32", "u64", "bool",
+    "char", "str", "String", "Vec",
+];
+
+/// Whether a `Rust` target's first path segment is a crate or type the engine builds on.
+fn rust_root_known(path: &str) -> bool {
+    let root = path.trim().split("::").next().unwrap_or_default();
+    RUST_ROOTS.contains(&root) || root.starts_with("concordia_")
 }

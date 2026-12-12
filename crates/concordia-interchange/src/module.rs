@@ -370,10 +370,14 @@ fn plan_with_licenses(
     dest: &str,
     opt_in: &CacheOptIn,
 ) -> Result<(ImportPlan, LicenseReport), ApiError> {
-    let (reader, source, doc) = read_source(engine, format, source)?;
+    let (reader, source, mut doc) = read_source(engine, format, source)?;
     let formats = engine
         .state::<Formats>()
         .ok_or_else(|| invalid("the import module is not loaded"))?;
+    doc.scripts = formats
+        .units
+        .slice(&source, std::mem::take(&mut doc.scripts))
+        .map_err(invalid)?;
     let mut opts = LowerOptions::new(dest, &source, reader.name()).map_err(invalid)?;
     opts.scripts = attachments(engine, &doc.scripts, formats.units.as_ref())?;
     let mut plan = lower(&doc, &opts).map_err(invalid)?;

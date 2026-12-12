@@ -3,7 +3,9 @@
 
 use tree_sitter::Node;
 
-use super::syntax::{child_of_kind, declared_type, field_text, named, span, string_value, text};
+use super::syntax::{
+    child_of_kind, declared_type, field_text, loaded_path, named, span, string_value, text,
+};
 use super::{Class, Constant, EnumDef, EnumValue, Function, Param, Region, Signal, Span, Variable};
 
 /// `@tool`, `class_name`, the classes (the script's first) and the regions of a script.
@@ -139,7 +141,7 @@ impl Decls<'_> {
             value: value
                 .map(|v| text(v, self.source).to_owned())
                 .unwrap_or_default(),
-            preload: value.and_then(|v| preload_path(v, self.source)),
+            preload: value.and_then(|v| loaded_path(v, self.source, &["preload"])),
             span: span(node),
         }
     }
@@ -241,19 +243,6 @@ fn annotation_name(text: &str) -> String {
         .next()
         .unwrap_or_default()
         .to_owned()
-}
-
-/// The path of a `preload("...")` call.
-pub(super) fn preload_path(node: Node, source: &str) -> Option<String> {
-    if node.kind() != "call" {
-        return None;
-    }
-    let callee = named(node).into_iter().next()?;
-    if text(callee, source) != "preload" {
-        return None;
-    }
-    let args = node.child_by_field_name("arguments")?;
-    string_value(named(args).into_iter().next()?, source)
 }
 
 /// Parameters of a function or signal.

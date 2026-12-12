@@ -12,7 +12,7 @@ The engine-neutral import model (interchange v1, ADR-0120): every source format 
 - `IxFormat` (`format.rs`): the trait source formats implement; `ImportModule` (`module.rs`): `import.scan`, `import.run`, `import.report`.
 - `testing::assert_no_silent_drop`: for every importer's test suite.
 - `license` (M5 5.13, ADR-0125): `LicenseReport` and its types, `build_report`, `to_markdown`, `LicenseDeclarations` (`<project>/import/licenses.toml`), the implications table (`data/license-implications.ron`, `Implications::standard`); `IxFormat::license_evidence` is how formats add evidence; `import.licenses` returns the report and `import.run` writes `license-report.ron`/`.md`.
-- `UnitWriter` (`units.rs`): writes a script's translation unit (`port/units/<id>.unit.ron`); `StubUnits` until `concordia-translate` (5.7) registers its own with `ImportModule::with_units`. `ImportPlan::add_units` plans them.
+- `UnitWriter` (`units.rs`): writes a script's translation unit (`port/units/<id>.unit.ron`); `StubUnits` until `concordia-translate` (5.7) registers its own with `ImportModule::with_units`. `ImportPlan::add_units` plans them. `UnitWriter::slice` (M21 21.24) picks the scripts that get units before lowering, so a translator can add the scripts the document's scripts reach (default: the document's own).
 - `ImportPlan::add_companions(source_root, names)` (`companions.rs`, M21 21.1): plans each copied asset's companions (`AssetDb::companions_with`, nested ones included, read from the source) as plain copies at the same relative place beside it; `import.run` and `import.scan` call it after lowering. `ImportPlan::add_report_entries` adds entries found after lowering and rewrites `import-report.ron`.
 
 ## Invariants

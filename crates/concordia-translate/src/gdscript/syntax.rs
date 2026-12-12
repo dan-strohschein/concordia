@@ -73,6 +73,19 @@ pub(super) fn string_value(node: Node, source: &str) -> Option<String> {
     Some(inner.to_owned())
 }
 
+/// The path literal of a call to one of `callees` (`preload("res://x.gd")`).
+pub(super) fn loaded_path(node: Node, source: &str, callees: &[&str]) -> Option<String> {
+    if node.kind() != "call" {
+        return None;
+    }
+    let callee = named(node).into_iter().next()?;
+    if !callees.contains(&text(callee, source)) {
+        return None;
+    }
+    let args = node.child_by_field_name("arguments")?;
+    string_value(named(args).into_iter().next()?, source)
+}
+
 /// Spans of every error or missing node, in order.
 pub(super) fn errors(root: Node) -> Vec<Span> {
     let mut out = Vec::new();
