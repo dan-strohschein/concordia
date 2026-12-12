@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "When a timeline advances while the game is paused (Godot's `Tween.TweenPauseMode`).",
+  "oneOf": [
+    {
+      "const": "Bound",
+      "description": "As its entity ticks (its pause tags)."
+    },
+    {
+      "const": "Stop",
+      "description": "Not while the game is paused."
+    },
+    {
+      "const": "Process",
+      "description": "Always, paused or not (Unreal's `bTickEvenWhenPaused`)."
+    }
+  ],
+  "title": "TimelinePause",
+  "x-concordia-type": "TimelinePause"
+}

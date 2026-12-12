@@ -84,9 +84,10 @@
         ),
         (
             key: "tween",
-            godot: "create_tween().tween_property(node, prop, to, t)",
-            rule: "A `PropertyTween` on the entity's `Tweens` (concordia-anim's tween).",
-            engine: [Component("Tweens"), Component("PropertyTween")],
+            godot: "create_tween().tween_property(node, prop, to, t).set_trans(..); tween.tween_callback(f)",
+            rule: "A single fire-and-forget property tween: a `PropertyTween` on the entity's `Tweens`. Anything more (sequences, `parallel`/`chain`, callbacks, methods, loops, `kill`): `ctx.create_tween()` gives a `TweenBuilder` with Godot's calls; `ctx.play_tween(entity, &tween)` starts its `Timeline` on the entity next tick. Receive `TweenStep` (method tweeners), `TweenCallback` (callbacks) and `TweenFinished`, dispatching on `method`; keep the handle in a component.",
+            engine: [Component("Tweens"), Component("PropertyTween"), Component("Timelines"), Component("TweenControl")],
+            example: Some("use concordia_anim::{Ease, Transition, TweenBuilder};\n\n// GDScript: var t := create_tween(); t.tween_property(self, \"scale\", Vector3.ONE * 2, 0.3)\n//   .set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT); t.tween_callback(queue_free)\nlet mut tween = TweenBuilder::new(7); // ctx.create_tween() in a module\ntween\n    .tween_property(None, \"Transform\", \"/scale\", &[2.0, 2.0, 2.0], 0.3)\n    .trans(Transition::Back)\n    .ease(Ease::Out);\ntween.tween_callback(None, \"queue_free\", \"\");\nlet timeline = tween.build().unwrap(); // ctx.play_tween(entity, &tween)? in a module\nassert_eq!(timeline.length, 0.3);\nassert_eq!(timeline.tracks.len(), 2);"),
         ),
         (
             key: "timer",

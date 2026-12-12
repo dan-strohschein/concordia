@@ -50,3 +50,21 @@ fn seconds(tick: i64, hz: f64) -> f64 {
 }
 assert_eq!(seconds(30, 60.0), 0.5);
 ```
+
+## `tween`
+
+```rust
+use concordia_anim::{Ease, Transition, TweenBuilder};
+
+// GDScript: var t := create_tween(); t.tween_property(self, "scale", Vector3.ONE * 2, 0.3)
+//   .set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT); t.tween_callback(queue_free)
+let mut tween = TweenBuilder::new(7); // ctx.create_tween() in a module
+tween
+    .tween_property(None, "Transform", "/scale", &[2.0, 2.0, 2.0], 0.3)
+    .trans(Transition::Back)
+    .ease(Ease::Out);
+tween.tween_callback(None, "queue_free", "");
+let timeline = tween.build().unwrap(); // ctx.play_tween(entity, &tween)? in a module
+assert_eq!(timeline.length, 0.3);
+assert_eq!(timeline.tracks.len(), 2);
+```

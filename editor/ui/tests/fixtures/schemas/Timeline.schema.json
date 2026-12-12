@@ -1,0 +1,434 @@
+{
+  "$defs": {
+    "Ease": {
+      "description": "Which end of the curve the shape applies to (Godot's `Tween.EaseType`).",
+      "oneOf": [
+        {
+          "const": "In",
+          "description": "Slow start."
+        },
+        {
+          "const": "Out",
+          "description": "Slow end."
+        },
+        {
+          "const": "InOut",
+          "description": "Slow at both ends."
+        },
+        {
+          "const": "OutIn",
+          "description": "Fast at both ends."
+        }
+      ],
+      "title": "Ease",
+      "x-concordia-type": "Ease"
+    },
+    "PropertyTween": {
+      "additionalProperties": false,
+      "description": "One field eased from its value toward `to`.",
+      "properties": {
+        "component": {
+          "description": "The component's name, e.g. \"Transform\".",
+          "type": "string"
+        },
+        "delay": {
+          "description": "Seconds to wait before starting.",
+          "maximum": 1000000.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "duration": {
+          "description": "Seconds from start to target (0 jumps).",
+          "maximum": 1000000.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "ease": {
+          "$ref": "#/$defs/Ease",
+          "description": "Which end the shape applies to (default in-out)."
+        },
+        "elapsed": {
+          "description": "Seconds since the tween was added (delay included).",
+          "type": "number"
+        },
+        "field": {
+          "description": "JSON pointer to a number or an array of numbers in it, e.g. \"/translation\".",
+          "type": "string"
+        },
+        "from": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            }
+          ],
+          "description": "Start value; captured from the field when the delay ends, unless given."
+        },
+        "to": {
+          "description": "Target value (one number per element).",
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "transition": {
+          "$ref": "#/$defs/Transition",
+          "description": "The curve's shape (default linear)."
+        }
+      },
+      "required": [
+        "component",
+        "field",
+        "to",
+        "duration"
+      ],
+      "title": "PropertyTween",
+      "type": "object",
+      "x-concordia-type": "PropertyTween"
+    },
+    "TimelineEvent": {
+      "additionalProperties": false,
+      "description": "An event track key: [`TweenCallback`] when the timeline crosses `time`.",
+      "properties": {
+        "args": {
+          "description": "Bound arguments, as the script wrote them (Godot's `Callable.bind`; JSON by convention).",
+          "type": "string"
+        },
+        "entity": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "description": "Stable entity id (UUID string).",
+              "format": "uuid",
+              "type": "string"
+            }
+          ],
+          "description": "The entity the signal is raised on (none: the timeline's own)."
+        },
+        "method": {
+          "description": "The script method it calls (the signal's `method`).",
+          "type": "string"
+        },
+        "time": {
+          "description": "Seconds into the lap.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "method",
+        "time"
+      ],
+      "title": "TimelineEvent",
+      "type": "object",
+      "x-concordia-type": "TimelineEvent"
+    },
+    "TimelinePause": {
+      "description": "When a timeline advances while the game is paused (Godot's `Tween.TweenPauseMode`).",
+      "oneOf": [
+        {
+          "const": "Bound",
+          "description": "As its entity ticks (its pause tags)."
+        },
+        {
+          "const": "Stop",
+          "description": "Not while the game is paused."
+        },
+        {
+          "const": "Process",
+          "description": "Always, paused or not (Unreal's `bTickEvenWhenPaused`)."
+        }
+      ],
+      "title": "TimelinePause",
+      "x-concordia-type": "TimelinePause"
+    },
+    "TimelineProperty": {
+      "additionalProperties": false,
+      "description": "A property track: the tween's `delay` is its start on the timeline.",
+      "properties": {
+        "entity": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "description": "Stable entity id (UUID string).",
+              "format": "uuid",
+              "type": "string"
+            }
+          ],
+          "description": "The entity whose field it writes (none: the timeline's own)."
+        },
+        "keep_from": {
+          "description": "Keep the start value across laps (Godot's `from`); otherwise each lap captures it anew.",
+          "type": "boolean"
+        },
+        "relative": {
+          "description": "`to` is an offset from the start value (Godot's `as_relative`).",
+          "type": "boolean"
+        },
+        "tween": {
+          "$ref": "#/$defs/PropertyTween",
+          "description": "The field, its target and curve; `delay` is the start, `elapsed` is unused."
+        }
+      },
+      "required": [
+        "tween"
+      ],
+      "title": "TimelineProperty",
+      "type": "object",
+      "x-concordia-type": "TimelineProperty"
+    },
+    "TimelineTrack": {
+      "description": "One track of a [`Timeline`].",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A component field eased over a span (Godot's `PropertyTweener`).",
+          "properties": {
+            "Property": {
+              "$ref": "#/$defs/TimelineProperty"
+            }
+          },
+          "required": [
+            "Property"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A value eased over a span and sent to a script each tick (Unreal's float, vector and\ncolour tracks; Godot's `MethodTweener`).",
+          "properties": {
+            "Value": {
+              "$ref": "#/$defs/TimelineValue"
+            }
+          },
+          "required": [
+            "Value"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A script call at one time (Unreal's event track; Godot's `CallbackTweener`).",
+          "properties": {
+            "Event": {
+              "$ref": "#/$defs/TimelineEvent"
+            }
+          },
+          "required": [
+            "Event"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "TimelineTrack",
+      "x-concordia-type": "TimelineTrack"
+    },
+    "TimelineValue": {
+      "additionalProperties": false,
+      "description": "A value track: `from` eased to `to`, sent as [`TweenStep`] each tick it is active.",
+      "properties": {
+        "duration": {
+          "description": "Seconds it lasts (0 jumps).",
+          "type": "number"
+        },
+        "ease": {
+          "$ref": "#/$defs/Ease",
+          "description": "Which end the shape applies to."
+        },
+        "entity": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "description": "Stable entity id (UUID string).",
+              "format": "uuid",
+              "type": "string"
+            }
+          ],
+          "description": "The entity the signal is raised on (none: the timeline's own)."
+        },
+        "from": {
+          "description": "Start value (1 number for a float track, 3 a vector, 4 a colour).",
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "method": {
+          "description": "The script method it calls (the signal's `method`).",
+          "type": "string"
+        },
+        "start": {
+          "description": "Seconds into the lap it starts.",
+          "type": "number"
+        },
+        "to": {
+          "description": "End value, as long as `from`.",
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "transition": {
+          "$ref": "#/$defs/Transition",
+          "description": "The curve's shape."
+        }
+      },
+      "required": [
+        "method",
+        "start",
+        "duration",
+        "from",
+        "to"
+      ],
+      "title": "TimelineValue",
+      "type": "object",
+      "x-concordia-type": "TimelineValue"
+    },
+    "Transition": {
+      "description": "A tween curve's shape (Godot's `Tween.TransitionType`).",
+      "oneOf": [
+        {
+          "const": "Linear",
+          "description": "Constant speed."
+        },
+        {
+          "const": "Sine",
+          "description": "A quarter sine wave."
+        },
+        {
+          "const": "Quint",
+          "description": "t⁵."
+        },
+        {
+          "const": "Quart",
+          "description": "t⁴."
+        },
+        {
+          "const": "Quad",
+          "description": "t²."
+        },
+        {
+          "const": "Expo",
+          "description": "2^(10(t − 1))."
+        },
+        {
+          "const": "Elastic",
+          "description": "A spring that overshoots and settles."
+        },
+        {
+          "const": "Cubic",
+          "description": "t³."
+        },
+        {
+          "const": "Circ",
+          "description": "A quarter circle."
+        },
+        {
+          "const": "Bounce",
+          "description": "Bounces at the end."
+        },
+        {
+          "const": "Back",
+          "description": "Pulls back before going."
+        },
+        {
+          "const": "Spring",
+          "description": "Godot's damped spring."
+        }
+      ],
+      "title": "Transition",
+      "x-concordia-type": "Transition"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "id": 0,
+    "ignore_time_dilation": false,
+    "keep_when_finished": false,
+    "laps": 0,
+    "length": 0.0,
+    "loops": 1,
+    "pause": "Bound",
+    "play_rate": 1.0,
+    "playing": true,
+    "position": 0.0,
+    "reverse": false,
+    "tracks": []
+  },
+  "description": "Tracks on one time axis, played forward or back (Unreal's `FTimeline`).",
+  "properties": {
+    "id": {
+      "description": "The handle scripts control it by (unique on its entity; never 0).",
+      "maximum": 18446744073709551615,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "ignore_time_dilation": {
+      "description": "Advance in unscaled time (Unreal's `SetIgnoreTimeDilation`, Godot's `set_ignore_time_scale`).",
+      "type": "boolean"
+    },
+    "keep_when_finished": {
+      "description": "Kept, stopped at its end, when it finishes (Unreal's way); otherwise removed (Godot's).",
+      "type": "boolean"
+    },
+    "laps": {
+      "description": "Laps completed.",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "length": {
+      "description": "Seconds in one lap (Unreal's `TimelineLength`).",
+      "maximum": 1000000.0,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "loops": {
+      "description": "Laps to play; 0 loops forever (Godot's `set_loops`).",
+      "maximum": 4294967295,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "pause": {
+      "$ref": "#/$defs/TimelinePause",
+      "description": "When it advances while the game is paused."
+    },
+    "play_rate": {
+      "description": "Speed multiplier (Unreal's `SetPlayRate`, Godot's `set_speed_scale`); above 0.",
+      "type": "number"
+    },
+    "playing": {
+      "description": "Whether it advances.",
+      "type": "boolean"
+    },
+    "position": {
+      "description": "Seconds into the current lap.",
+      "type": "number"
+    },
+    "reverse": {
+      "description": "Whether it plays backward (Unreal's `Reverse`).",
+      "type": "boolean"
+    },
+    "tracks": {
+      "description": "The tracks, written in order each tick.",
+      "items": {
+        "$ref": "#/$defs/TimelineTrack"
+      },
+      "type": "array"
+    }
+  },
+  "title": "Timeline",
+  "type": "object",
+  "x-concordia-type": "Timeline"
+}

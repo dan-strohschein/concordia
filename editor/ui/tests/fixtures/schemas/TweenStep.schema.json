@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Raised on a value track's entity each tick it is active, with the eased value.",
+  "properties": {
+    "method": {
+      "description": "The track's method.",
+      "type": "string"
+    },
+    "timeline": {
+      "description": "The timeline's handle.",
+      "maximum": 18446744073709551615,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "value": {
+      "description": "The eased value.",
+      "items": {
+        "type": "number"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "timeline",
+    "method",
+    "value"
+  ],
+  "title": "TweenStep",
+  "type": "object",
+  "x-concordia-category": "Animation",
+  "x-concordia-type": "TweenStep"
+}

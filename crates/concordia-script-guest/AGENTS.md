@@ -28,6 +28,7 @@ The SDK gameplay modules are written with (ADR-0062). One crate for every backen
 - The native backend copies and loads the library; `check_module_source` (in `concordia-script-native`) rejects statics that keep state.
 - Saves (M21 21.26, `ctx/save.rs`, ADR-0445), named after Unreal's `UGameplayStatics`. Reads are synchronous: declare `SaveCache` (`.reads::<SaveCache>()`, or `.writes::<SaveCache>()` so later processors in the phase see this one's writes) and `RunCtx::{load_game_from_slot, load_json_from_slot, does_save_game_exist, list_save_games, load_user_settings}` answer from the batch's one-row `SaveCache` column (decoded on first use; a missing declaration is an error naming it). `RunCtx::{save_game_to_slot, save_json_to_slot, delete_game_in_slot, save_user_settings}` are checked here, change the run's copy at once, and record `Command::Save` (on WASM, sent through the `save` imports after the run). `json` (`stringify` with sorted keys and an indent, `parse`) is Godot's `JSON`.
 - Instance edits (M21 21.11): `RunCtx::add_instances`, `set_instances`, `remove_instances`, `clear_instances` and `set_visible_instances` send `AssetOp::Instances` for an entity's `InstancedMesh` (native: the run's commands; WASM: `assets.edit-instances`); an entity spawned in the same run has no instances to edit until a later run.
+- Tweens (M21 21.30, `ctx/tween.rs`): `RunCtx::create_tween` (a `TweenBuilder` whose handle comes from the run's seed and a counter, non-zero), `play_tween(owner, &builder)` (builds, then raises `TweenControl::Start` on `owner`: it starts next tick and dies with `owner`), `control_tween(owner, id, TweenOp)`, `kill_tween`. Receive `TweenStep`, `TweenCallback` and `TweenFinished`; read `Timelines` for `is_valid`/`is_running`. Re-exports the tween types.
 
 ## How to test
 `cargo nextest run -p concordia-script-guest` (run-context unit tests). The conformance module (`tests/fixtures/script/conformance-guest`) is written with this SDK and checked on every backend; `just wasm` builds it for `wasm32-wasip2`, and `just lint` runs clippy for that target.
@@ -49,10 +50,14 @@ The SDK gameplay modules are written with (ADR-0062). One crate for every backen
 - M21 21.27: Unreal `LineTraceSingleByChannel`/`MultiByChannel`, `SweepSingleByChannel`, `OverlapMultiByChannel`, `GetBoneTransform`, `SetGamePaused` (Epic public docs).
 - M21 21.29: Godot's `FastNoiseLite`, `Noise`, `Image`, `ImageTexture`, `Texture2D` and `RegEx` class reference (behaviour), measured against the official Godot 4.7 binary (`tools/godot-oracle/noise_oracle.gd`); Auburn's FastNoise Lite (MIT; C++ 1.1.1 and the official Rust port 1.1.1); Epic's public `FImage` and `UpdateTextureRegions` docs. No Unreal code.
 
+- M21 21.30: Epic's public `UTimelineComponent` docs and Godot's `Tween` class reference (`create_tween`, `bind_node`, `kill`).
+
 ## Status
 M21 21.29: `noise`, `image`, texture reads, `regex`. M21 21.26: saves and `json`. M21 21.11: instance edits. M2 phase 2.6b complete (2026-11-20); 2.6c added the native export (ADR-0061).
 
 M21 21.27: `RunCtx::line_trace`, `line_trace_multi`, `sweep`, `sweep_multi`, `trace`, `overlap`, `bone_transform`, `is_paused` and `set_paused`, answered by the run's `WorldQuery` (`run_module_in`; `run_module` has `NoWorld`). On WASM the gameplay world's `queries` imports answer (`WasmWorld`); the native tier has none yet, so its queries are errors.
+
+M21 21.30: `create_tween`, `play_tween`, `control_tween`, `kill_tween`.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

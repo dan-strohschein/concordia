@@ -11,12 +11,14 @@ pub mod codec;
 mod ids;
 pub mod query;
 pub mod save;
+pub mod tween;
 mod validate;
 
 pub use asset::{AssetCommand, AssetOp, AssetQueue, InstanceData, InstanceEdit, QueuedAsset};
 pub use ids::{ID_BYTES, ids_from_bytes, ids_to_bytes};
 pub use query::{HostWorld, NoWorld, QueryServices, WorldQuery};
 pub use save::{QueuedSave, SAVE_CACHE, SaveCache, SaveOp};
+pub use tween::{Timeline, TimelineTrack, Timelines, TweenBuilder, TweenControl, TweenOp};
 
 /// The protocol's version; a module built against another major is refused.
 pub const PROTOCOL_VERSION: u32 = 1;
