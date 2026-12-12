@@ -237,6 +237,7 @@ impl Stage {
                 map: environment,
                 intensity: light.sky,
                 skybox,
+                material: None,
             },
         )?;
         Ok(stage)

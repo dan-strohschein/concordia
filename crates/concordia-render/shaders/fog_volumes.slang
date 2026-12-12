@@ -1,0 +1,117 @@
+// Fog volumes (M21 21.17, `src/fog/media.rs`): per froxel inside a volume's box, its fog-domain
+// material's medium (graph or Slang run with `sg_fog_in`), added to the froxel volume's media and
+// emission, which `fog_integrate` folds into the world's fog. The placement mirrors
+// `FogVolumePlacement` and the medium `concordia-material`'s `fog_point`.
+import bindless;
+import material;
+import fog_volume;
+import forward;
+import shader_lib;
+#ifdef SHAPE_SHADER
+import shader_graph;
+#endif
+
+// params: the fog block; frame: the frame block; volume: this volume's rows; materials: the
+// material buffer.
+struct VolumePush { uint params; uint frame; uint volume; uint materials; };
+
+// A volume's rows (`media::volume_rows`): world → object (3), (size, shape), (density, edge fade),
+// the model's columns (4), the undriven albedo, emission and strength, (material row, froxel
+// base), (froxel counts).
+struct VolumeRows {
+    float4 to_local[3];
+    float4 size_shape;
+    float4 density_fade;
+    float4 model[4];
+    float4 albedo;
+    float4 emissive;
+    uint4 base;
+    uint4 count;
+};
+
+// The material's literal slots and textures, sampled at level 0 (no derivatives in compute).
+struct FogData : IShaderData {
+    uint buffer;
+    uint offset;
+    uint textures;
+    uint slots;
+    uint4 row(uint n) { return ((uint4*)g_buffers.ptr[buffer])[offset + n]; }
+    float4 slot(uint n) { return asfloat(row(slots + n)); }
+    float4 sample(uint k, float2 uv) {
+        uint tex = row(textures + k / 4)[k % 4];
+        if (tex == NO_TEXTURE) { return float4(1.0); }
+        return g_textures.tex[NonUniformResourceIndex(in_table(tex))].SampleLevel(g_textures.samplers[SAMPLER_LINEAR_REPEAT], uv, 0.0);
+    }
+    float4 instance(uint k) { return float4(0.0); }
+    float3 scene_color(float2 uv) { return float3(0.0); }
+    float scene_depth(float2 uv) { return 0.0; }
+};
+
+// Signed distance from object point `p` to the surface (`FogVolumePlacement::sdf`).
+float fog_volume_sdf(float3 p, float3 size, float shape) {
+    float3 half = size * 0.5;
+    if (shape < 0.5) {
+        float3 q = abs(p) - half;
+        return length(max(q, float3(0.0))) + min(max(q.x, max(q.y, q.z)), 0.0);
+    }
+    float k0 = length(p / half);
+    float k1 = length(p / (half * half));
+    return k1 > 0.0 ? k0 * (k0 - 1.0) / k1 : -min(half.x, min(half.y, half.z));
+}
+
+[shader("compute")]
+[numthreads(4, 4, 4)]
+void fog_volume_media(uint3 tid : SV_DispatchThreadID, uniform VolumePush push) {
+    FogVolume* f = fog_volume(push.params);
+    VolumeRows* v = (VolumeRows*)g_buffers.ptr[push.volume];
+    if (any(tid >= v.count.xyz)) return;
+    uint3 id = tid + v.base.xyz;
+    if (any(id >= f.grid.xyz)) return;
+    Frame* frame = (Frame*)g_buffers.ptr[push.frame];
+    float2 uv = (float2(id.xy) + 0.5) / float2(f.grid.xy);
+    float2 ndc = float2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+    float3 world = fog_point(f, ndc, fog_depth_at(f, (float(id.z) + 0.5) / float(f.grid.z)));
+    float3 object = float3(dot(v.to_local[0], float4(world, 1.0)), dot(v.to_local[1], float4(world, 1.0)), dot(v.to_local[2], float4(world, 1.0)));
+    float3 size = v.size_shape.xyz;
+    float sdf = fog_volume_sdf(object, size, v.size_shape.w);
+    if (sdf > 0.0) return;
+    float width = v.density_fade.y * min(size.x, min(size.y, size.z)) * 0.5;
+    float fade = width > 0.0 ? saturate(-sdf / width) : 1.0;
+    float3 albedo = v.albedo.rgb;
+    float3 e = v.emissive.rgb;
+    float strength = v.emissive.w;
+    float density = 1.0;
+#ifdef SHAPE_SHADER
+    uint4* rows = ((uint4*)g_buffers.ptr[push.materials]) + v.base.w;
+    ShaderCx<FogData> cx;
+    cx.d.buffer = push.materials;
+    cx.d.offset = v.base.w;
+    cx.d.textures = shader_base(rows) + rows[0].x;
+    cx.d.slots = cx.d.textures + (SHADER_TEXTURES + 3) / 4;
+    float4x4 model = float4x4(v.model[0], v.model[1], v.model[2], v.model[3]);
+    cx.i = sg_fog_in(world, object, model, object / size + 0.5, size, sdf, frame.eye.xyz, frame.temporal.w);
+    float4 d[SHADER_DRIVE_SLOTS];
+    shader_run(cx, d);
+    [ForceUnroll]
+    for (uint u = 0; u < SHAPE_DRIVE_USES; u++) {
+        if (DRIVE_DST[u] != 0) { continue; }
+        float4 x = d[DRIVE_SRC[u]];
+        if (DRIVE_FIELD[u] == DRIVE_BASE) {
+            albedo = float3(drive_unit(x.x), drive_unit(x.y), drive_unit(x.z));
+        } else if (DRIVE_FIELD[u] == DRIVE_EMISSIVE) {
+            e = float3(drive_positive(x.x), drive_positive(x.y), drive_positive(x.z));
+        } else if (DRIVE_FIELD[u] == DRIVE_STRENGTH) {
+            strength = drive_positive(x.x);
+        }
+    }
+#ifdef FOG_DENSITY_DRIVE
+    density = drive_positive(d[FOG_DENSITY_DRIVE].x);
+#endif
+#endif
+    float sigma = density * v.density_fade.x * fade;
+    float4 media = g_storage.tex3d[f.tex.z - 1][id];
+    g_storage.tex3d[f.tex.z - 1][id] = media + float4(albedo * sigma, sigma);
+    float4 emission = g_storage.tex3d[f.tex.w][id];
+    // Exposed, as the scattered light it joins.
+    g_storage.tex3d[f.tex.w][id] = emission + float4(e * strength * fade * asfloat(frame.debug.y), 0.0);
+}

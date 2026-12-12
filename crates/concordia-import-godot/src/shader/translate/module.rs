@@ -18,6 +18,7 @@ use concordia_material_graph::{SlangHeader, WORLD_POSITION_OFFSET};
 
 use super::builtins::{self, LIGHT_OUTPUTS, Stage};
 use super::consts::ConstEnv;
+use super::domains::{self, ShaderKind};
 use super::functions;
 use super::lower::{Env, Lower, Sig, Used, array_reader};
 use super::names::slang_name;
@@ -91,18 +92,19 @@ struct Lowered {
 /// Builds the module (before verification).
 pub fn build(
     shader: &Shader,
+    kind: ShaderKind,
     nearest: &Nearest,
     notes: &mut Vec<Note>,
 ) -> Result<Outcome, Unsupported> {
     let env = environment(shader, notes)?;
-    let lowered = lower_all(shader, &env, notes)?;
+    let lowered = lower_all(shader, kind, &env, notes)?;
     let world = shader
         .render_modes
         .iter()
         .any(|(m, _)| m == "world_vertex_coords");
     let wpo = offset(shader, &lowered, notes);
     let alpha = alpha_use(&lowered);
-    let drives = drives(&lowered, wpo, alpha);
+    let drives = drives(kind, &lowered, wpo, alpha);
     if drives.is_empty() {
         return Ok(Outcome::Plain);
     }
@@ -112,8 +114,8 @@ pub fn build(
         per_frame: lowered.all.time,
         max_world_position_offset: None,
     };
-    let code = module_text(shader, &env, &lowered, &header, &drives, world, alpha)?;
-    let (graph, stand_in) = stand_in::build(shader, &env, &header.drives, nearest);
+    let code = module_text(shader, kind, &env, &lowered, &header, &drives, world, alpha)?;
+    let (graph, stand_in) = stand_in::build(shader, kind, &env, &header.drives, nearest);
     let instance = lowered
         .all
         .instance
@@ -133,6 +135,7 @@ pub fn build(
         graph,
         instance,
         instance_custom: lowered.all.instance_custom,
+        domain: kind.domain(),
     })))
 }
 
@@ -237,7 +240,12 @@ fn decl_type(d: &VarDecl, values: &ConstEnv) -> Result<Ty, Unsupported> {
 }
 
 /// Lowers constants, structs, the shader's functions and its stages.
-fn lower_all(shader: &Shader, env: &Env, notes: &mut Vec<Note>) -> Result<Lowered, Unsupported> {
+fn lower_all(
+    shader: &Shader,
+    kind: ShaderKind,
+    env: &Env,
+    notes: &mut Vec<Note>,
+) -> Result<Lowered, Unsupported> {
     let mut text = String::new();
     let mut all = Used::default();
     for c in &shader.consts {
@@ -265,9 +273,15 @@ fn lower_all(shader: &Shader, env: &Env, notes: &mut Vec<Note>) -> Result<Lowere
         merge(&mut all, &used);
         Ok(Some((body, used)))
     };
-    let vertex = stage("vertex", Stage::Vertex)?;
-    let fragment = stage("fragment", Stage::Fragment)?;
-    let light = light_stage(shader, env, &functions, notes);
+    let vertex = match kind.surface() {
+        true => stage("vertex", Stage::Vertex)?,
+        false => None,
+    };
+    let fragment = stage(kind.entry(), kind.stage())?;
+    let light = match kind.surface() {
+        true => light_stage(shader, env, &functions, notes),
+        false => None,
+    };
     if let Some((_, used)) = &light {
         merge(&mut all, used);
     }
@@ -354,7 +368,7 @@ fn function(
         Stage::Vertex => {
             params.extend(["inout GdVertex gd_v".into(), "inout GdVarying gd_vy".into()])
         }
-        Stage::Fragment => params.extend([
+        Stage::Fragment | Stage::Sky | Stage::Fog => params.extend([
             "GdVertex gd_v".into(),
             "inout GdVarying gd_vy".into(),
             "inout GdFragment gd_f".into(),
@@ -377,7 +391,7 @@ fn function(
     }
     let name = match stage {
         Stage::Vertex => "gd_vertex".to_owned(),
-        Stage::Fragment => "gd_fragment".to_owned(),
+        Stage::Fragment | Stage::Sky | Stage::Fog => "gd_fragment".to_owned(),
         Stage::Light => "gd_light".to_owned(),
         Stage::Function => slang_name(&f.name),
     };
@@ -497,17 +511,19 @@ fn alpha_use(lowered: &Lowered) -> AlphaUse {
 }
 
 /// The drives, each with the Slang expression writing it.
-fn drives(lowered: &Lowered, wpo: bool, alpha: AlphaUse) -> Vec<(String, String)> {
+fn drives(
+    kind: ShaderKind,
+    lowered: &Lowered,
+    wpo: bool,
+    alpha: AlphaUse,
+) -> Vec<(String, String)> {
     let mut out = Vec::new();
     if let Some((_, used)) = &lowered.fragment {
-        for d in DRIVES {
+        for d in kind.drives() {
             let written = used.written.contains(d.output)
                 || (d.output == "ALBEDO" && alpha != AlphaUse::Opaque);
             if written {
-                out.push((
-                    format!("{SLAB}.{}", d.field),
-                    drive_value(d.output, used, alpha),
-                ));
+                out.push((domains::target(d.field), drive_value(d.output, used, alpha)));
             }
         }
     }
@@ -558,13 +574,17 @@ fn drive_value(output: &str, used: &Used, alpha: AlphaUse) -> String {
             format!("float4(gd_f.ALBEDO, {a})")
         }
         "NORMAL_MAP" => "gd_normal_map(gd_f.NORMAL_MAP, gd_f.NORMAL_MAP_DEPTH)".to_owned(),
+        // A fog's negative density (fog removed) is clamped (M21 21.17).
+        "DENSITY" => "max(gd_f.DENSITY, 0.0)".to_owned(),
         other => format!("gd_f.{other}"),
     }
 }
 
 /// The whole `.slang` text.
+#[allow(clippy::too_many_arguments)]
 fn module_text(
     shader: &Shader,
+    kind: ShaderKind,
     env: &Env,
     lowered: &Lowered,
     header: &SlangHeader,
@@ -606,7 +626,7 @@ fn module_text(
     for name in &lowered.all.arrays {
         array_text(name, &env.params, &mut out);
     }
-    state_structs(env, &vertex_fields, &fragment_fields, alpha, &mut out);
+    state_structs(env, kind, &vertex_fields, &fragment_fields, &mut out);
     state_init(&vertex_fields, &fragment_fields, world, &mut out);
     out.push_str(&lowered.vertex.as_ref().map_or_else(
         || {
@@ -741,9 +761,9 @@ fn array_text(name: &str, params: &Params, out: &mut String) {
 /// `GdVarying`, `GdVertex` and `GdFragment`.
 fn state_structs(
     env: &Env,
+    kind: ShaderKind,
     vertex: &BTreeSet<String>,
     fragment: &BTreeSet<String>,
-    alpha: AlphaUse,
     out: &mut String,
 ) {
     out.push_str("struct GdVarying\n{\n    float gd_unused;\n");
@@ -757,10 +777,9 @@ fn state_structs(
     }
     out.push_str("};\n\nstruct GdFragment\n{\n    bool discarded;\n");
     for f in fragment {
-        let ty = builtins::lookup(Stage::Fragment, f).map_or(Ty::FLOAT, |b| b.ty());
+        let ty = builtins::lookup(kind.stage(), f).map_or(Ty::FLOAT, |b| b.ty());
         let _ = writeln!(out, "    {} {f};", ty.slang());
     }
-    let _ = alpha;
     out.push_str("};\n\n");
 }
 

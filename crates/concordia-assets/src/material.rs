@@ -13,7 +13,8 @@ use crate::material_slang::SlangMaterial;
 use crate::reference::AssetRef;
 use concordia_material_graph::slang::SlangBindError;
 use concordia_material_graph::{
-    ParamValue, ShaderError, ShaderGraph, ShaderProgram, SlangProblem, WORLD_POSITION_OFFSET,
+    FOG_DENSITY, ParamValue, ShaderDomain, ShaderError, ShaderGraph, ShaderProgram, SlangProblem,
+    WORLD_POSITION_OFFSET, domain_code_problem,
 };
 
 /// A layered material: named nodes, the root node, and how the surface is drawn.
@@ -55,6 +56,24 @@ pub enum MaterialDomain {
     /// A decal (M21 21.18): one slab whose base colour and alpha, normal map, metallic-roughness
     /// and occlusion maps and emission are projected onto the surfaces a `Decal` overlaps.
     Decal,
+    /// The sky (M21 21.17; Unreal's IsSky): one slab whose emission (driven by the view
+    /// direction, the sun and the time) is the sky's radiance toward the camera.
+    Sky,
+    /// A fog volume's medium (M21 21.17; Unreal's Volume domain): one slab whose base colour is the
+    /// albedo and emission the emitted light per metre, with `fog.density` the extinction per
+    /// metre at each point of the volume.
+    Fog,
+}
+
+impl MaterialDomain {
+    /// The domain its shader graph runs in (decals run none: surface rules apply).
+    pub fn shader_domain(self) -> ShaderDomain {
+        match self {
+            Self::Surface | Self::Decal => ShaderDomain::Surface,
+            Self::Sky => ShaderDomain::Sky,
+            Self::Fog => ShaderDomain::Fog,
+        }
+    }
 }
 
 /// One node of a material: a slab or an operator over other nodes (by name).
@@ -573,6 +592,13 @@ pub const SLAB_TARGETS: [(&str, u8); 9] = [
     ("transmittance", 3),
 ];
 
+/// What a sky material's root slab drives: its radiance is emissive × emissive_strength.
+pub const SKY_TARGETS: [(&str, u8); 2] = [("emissive", 3), ("emissive_strength", 1)];
+
+/// What a fog material's root slab drives: base colour (albedo) and emission (per metre).
+pub const FOG_TARGETS: [(&str, u8); 3] =
+    [("base_color", 4), ("emissive", 3), ("emissive_strength", 1)];
+
 /// The node name a migrated or default material uses for its one slab.
 pub const SURFACE: &str = "surface";
 
@@ -644,11 +670,33 @@ impl Material {
     /// A decal material is one slab drawn by factors and textures, with no graph, Slang code or
     /// World Position Offset (M21 21.18): the forward pass reads its rows per decal.
     fn check_domain(&self) -> Result<(), MaterialError> {
-        if self.domain != MaterialDomain::Decal {
-            return Ok(());
-        }
         let fail = |m: &str| Err(MaterialError::Domain(m.to_owned()));
-        if !matches!(self.node(&self.root), Some(MaterialNode::Slab(_))) || self.nodes.len() != 1 {
+        let single =
+            matches!(self.node(&self.root), Some(MaterialNode::Slab(_))) && self.nodes.len() == 1;
+        let lit = self
+            .nodes
+            .values()
+            .any(|n| matches!(n, MaterialNode::Slab(s) if s.light.is_some()));
+        if self.domain != MaterialDomain::Surface && lit {
+            return fail(&format!(
+                "a {} material isn't lit by the scene's lights; a light model is for surfaces",
+                format!("{:?}", self.domain).to_lowercase()
+            ));
+        }
+        match self.domain {
+            MaterialDomain::Surface => return Ok(()),
+            MaterialDomain::Sky | MaterialDomain::Fog => {
+                return match single {
+                    true => self.check_domain_code(),
+                    false => fail(&format!(
+                        "a {} material is a single slab (its root)",
+                        self.domain.shader_domain().name()
+                    )),
+                };
+            }
+            MaterialDomain::Decal => {}
+        }
+        if !single {
             return fail("a decal material is a single slab (its root)");
         }
         if self.shader.is_some() || self.slang.is_some() {
@@ -718,6 +766,25 @@ impl Material {
         Ok(())
     }
 
+    /// A sky or fog material's Slang reads only its domain's inputs (M21 21.17; its graph is
+    /// checked when compiled).
+    fn check_domain_code(&self) -> Result<(), MaterialError> {
+        let module = self.slang.as_ref().and_then(|s| s.module.as_ref());
+        let Some(module) = module else {
+            return Ok(());
+        };
+        match domain_code_problem(&module.code, self.domain.shader_domain()) {
+            Some((at, why)) => {
+                let line = module.code[..at].matches('\n').count() + 1;
+                Err(MaterialError::Slang(format!(
+                    "{}:{line}: {why}",
+                    module.file
+                )))
+            }
+            None => Ok(()),
+        }
+    }
+
     /// Whether it is a decal material (M21 21.18).
     pub fn is_decal(&self) -> bool {
         self.domain == MaterialDomain::Decal
@@ -777,8 +844,25 @@ impl Material {
         }
     }
 
-    /// The inputs a shader graph may drive, as `<node>.<field>`, with their widths.
+    /// The inputs a shader graph may drive, as `<node>.<field>`, with their widths: a surface's
+    /// node fields and its World Position Offset; a sky's root emission; a fog volume's root
+    /// albedo and emission and `fog.density` (M21 21.17).
     pub fn shader_targets(&self) -> BTreeMap<String, u8> {
+        let root = |fields: &[(&str, u8)]| -> BTreeMap<String, u8> {
+            fields
+                .iter()
+                .map(|(f, w)| (format!("{}.{f}", self.root), *w))
+                .collect()
+        };
+        match self.domain {
+            MaterialDomain::Sky => return root(&SKY_TARGETS),
+            MaterialDomain::Fog => {
+                let mut out = root(&FOG_TARGETS);
+                out.insert(FOG_DENSITY.to_owned(), 1);
+                return out;
+            }
+            MaterialDomain::Surface | MaterialDomain::Decal => {}
+        }
         let mut out = BTreeMap::new();
         for (name, node) in &self.nodes {
             let fields: &[(&str, u8)] = match node {
@@ -828,13 +912,14 @@ impl Material {
         if let Some(first) = bad_texture(&graph) {
             return Err(MaterialError::Shader { first, more: 0 });
         }
-        let program =
-            ShaderProgram::compile(&graph, &self.shader_targets()).map_err(|mut errors| {
-                MaterialError::Shader {
-                    more: errors.len() - 1,
-                    first: errors.swap_remove(0),
-                }
-            })?;
+        let first = |mut errors: Vec<ShaderError>| MaterialError::Shader {
+            more: errors.len() - 1,
+            first: errors.swap_remove(0),
+        };
+        let program = ShaderProgram::compile(&graph, &self.shader_targets()).map_err(first)?;
+        program
+            .check_domain(self.domain.shader_domain())
+            .map_err(first)?;
         match self
             .slang
             .as_ref()

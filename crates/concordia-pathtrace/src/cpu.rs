@@ -550,7 +550,8 @@ fn walk(
                 radiance += beta * scene.camera.clear / exposure;
             } else if let Some(env) = &scene.environment {
                 let w = last_pdf.map_or(1.0, |p| power(p, env.pdf(ray.dir)));
-                radiance += FireflyCap::limit(cap, beta * env.radiance(ray.dir) * w, bounce);
+                let sky = scene.sky_radiance(env, ray.dir);
+                radiance += FireflyCap::limit(cap, beta * sky * w, bounce);
             }
             break;
         };
@@ -764,7 +765,7 @@ fn direct(
         if through.max_element() > 0.0 {
             let f = sh.program.eval(surf.n, v, e.dir).color;
             let w = power(e.pdf, bsdf_pdf(sh, surf.n, v, e.dir));
-            sum += f * e.radiance / e.pdf * w * through;
+            sum += f * scene.sky_radiance(env, e.dir) / e.pdf * w * through;
         }
     }
     let (u0, u1, u2) = (rng.next_f32(), rng.next_f32(), rng.next_f32());

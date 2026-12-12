@@ -51,6 +51,8 @@ pub struct ShaderIn {
     pub viewport: [f32; 2],
     /// The pixel's position in the viewport, from its top left (pixel centres at .5; M21 21.15).
     pub pixel: [f32; 2],
+    /// The sky's or fog volume's own inputs (M21 21.17; [`crate::SkyIn`], [`crate::FogIn`]).
+    pub domain: [[f32; 4]; crate::DOMAIN_ROWS],
     /// The light being applied, in the light stage only (M21 21.16; zero elsewhere).
     pub light: ShaderLight,
 }
@@ -116,6 +118,7 @@ impl Default for ShaderIn {
             viewport: [1.0; 2],
             pixel: [0.5; 2],
             light: ShaderLight::default(),
+            domain: [[0.0; 4]; crate::DOMAIN_ROWS],
         }
     }
 }

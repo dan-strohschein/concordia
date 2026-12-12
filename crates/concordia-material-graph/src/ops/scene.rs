@@ -6,6 +6,9 @@ use crate::eval::{ShaderIn, screen_uv, v2};
 use crate::spec::{Cx, Fallback, OpSpec, PinTy, Res, float, out, pin, reads};
 use crate::value::Value;
 
+/// The scene-read family (M21 21.15): pixel-only, translucent surfaces only.
+pub(crate) const FAMILY: &str = "scene";
+
 fn scene(
     op: &'static str,
     docs: &'static str,
@@ -16,7 +19,7 @@ fn scene(
 ) -> OpSpec {
     OpSpec {
         op,
-        family: "scene",
+        family: FAMILY,
         docs,
         inputs,
         result: Res::Fixed(width),

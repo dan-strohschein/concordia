@@ -108,6 +108,7 @@ fn check(shader: &SlangShader) -> Result<(), String> {
     let module = read_slang_module(Path::new(FILE), &shader.code).map_err(|p| p.to_string())?;
     let mut material = slab_material(Some(shader.graph.clone()));
     material.alpha_mode = alpha_mode(shader.alpha);
+    material.domain = shader.domain;
     let problems = module.check(&material.shader_targets());
     if !problems.is_empty() {
         let text: Vec<String> = problems.iter().map(ToString::to_string).collect();

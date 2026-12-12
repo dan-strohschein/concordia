@@ -86,6 +86,7 @@ impl RenderWorld {
             pieces: self.pieces.clone(),
             effects: self.effects.clone(),
             decals: self.decals.clone(),
+            fog_volumes: self.fog_volumes.clone(),
             time: self.time,
             sprites: self.sprites.clone(),
         };

@@ -9,6 +9,7 @@ mod billboard;
 mod ctx;
 mod decal;
 mod document;
+mod domains;
 mod entity;
 mod flatten;
 mod hoist;

@@ -90,6 +90,8 @@ struct Ctx {
     FogMedium fog; float3 fog_albedo; uint has_fog;
     // Decals, lowest order first (`decal.slang` rows; M21 21.18; decal_count 0: none).
     uint decals_index; uint decal_count;
+    // The sky material (M21 21.17): its index + 1 (0: none), intensity and the sun it reads.
+    uint sky_mat; float sky_intensity; float3 sun_dir; float3 sun_color;
     property float4* decals { get { return (float4*)g_buffers.ptr[decals_index]; } }
 };
 
@@ -154,6 +156,10 @@ Ctx context(uint header) {
     c.has_colors = h[16].y;
     c.decals_index = h[34].x;
     c.decal_count = h[34].y;
+    c.sky_mat = h[35].x;
+    c.sky_intensity = asfloat(h[35].y);
+    c.sun_dir = asfloat(h[36].xyz);
+    c.sun_color = asfloat(h[37].xyz);
     c.header_index = header;
     return c;
 }
@@ -653,7 +659,43 @@ float env_texel_pdf(Ctx c, uint x, uint y) {
     return solid <= 0.0 ? 0.0 : p_row * p_col / solid;
 }
 
-float3 env_radiance(Ctx c, float3 d) { uint2 t = env_texel(c, dir_to_uv(d)); return c.env[t.y * c.env_w + t.x].xyz; }
+#ifdef PT_SKY_MATERIAL
+// The sky material's root slab toward unit `d` (`Scene::sky_radiance`): its graph run with
+// `sg_sky_in`, its drives applied as on a surface.
+float3 sky_material(Ctx c, float3 d) {
+    uint mat = c.sky_mat - 1;
+    uint first = c.mtab[mat * MTAB_ROWS].x;
+    Point p;
+    p.uv = flat_point(float2(0.0), float3(0.0), float3(0.0, 1.0, 0.0));
+    p.decaled = 0;
+#ifdef PT_GRAPHS
+    for (uint k = 0; k < GRAPH_DRIVES; k++) { p.drives[k] = float4(0.0); }
+    uint4 g = c.mtab[mat * MTAB_ROWS + 6];
+    if (g.x != NO_GRAPH) {
+        ShaderCx<GraphData> cx;
+        cx.d.c = c;
+        cx.d.rows = first;
+        cx.d.textures = shader_base(c.mrows + first) + c.mrows[first].x;
+        cx.d.slots = g.y;
+        cx.d.params = 0;
+        cx.i = sg_sky_in(d, c.sun_dir, c.sun_color, float3(c.cam0.w, c.cam1.w, c.cam2.w), c.time);
+        run_graph(g.x, cx, p.drives);
+    }
+#endif
+    return load_slab(c, mat, c.mrows + first, 0, p).emissive * c.sky_intensity;
+}
+#endif
+
+// What the sky sends from unit `d` whose table texel is `texel`: the sky material's radiance when
+// there is one (M21 21.17), else the texel.
+float3 sky_or_texel(Ctx c, float3 d, float3 texel) {
+#ifdef PT_SKY_MATERIAL
+    if (c.sky_mat != 0) { return sky_material(c, d); }
+#endif
+    return texel;
+}
+
+float3 env_radiance(Ctx c, float3 d) { uint2 t = env_texel(c, dir_to_uv(d)); return sky_or_texel(c, d, c.env[t.y * c.env_w + t.x].xyz); }
 float env_pdf(Ctx c, float3 d) { uint2 t = env_texel(c, dir_to_uv(d)); return env_texel_pdf(c, t.x, t.y); }
 
 // The bin of `u` in cumulative weights `cdf[0..n]`, skipping empty bins (`env.rs` `pick`).
@@ -678,7 +720,7 @@ void env_sample(Ctx c, float u, float v, out float3 dir, out float3 radiance, ou
     float c0 = band_cos(c, y), c1 = band_cos(c, y + 1);
     float theta = acos(clamp(c0 - fv * (c0 - c1), -1.0, 1.0));
     dir = uv_to_dir(float2((float(x) + fu) / float(c.env_w), theta / PI));
-    radiance = c.env[y * c.env_w + x].xyz;
+    radiance = sky_or_texel(c, dir, c.env[y * c.env_w + x].xyz);
     pdf = env_texel_pdf(c, x, y);
 }
 

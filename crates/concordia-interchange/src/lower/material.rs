@@ -48,6 +48,7 @@ pub(crate) fn lower_materials(
     };
     let mut shaders = SlangFiles::new(doc, ctx);
     let decals = super::decal::decal_materials(doc);
+    let domains = super::domains::domain_materials(doc);
     for (m, name) in doc.materials.iter().zip(names) {
         if let Some(model) = &m.from_model {
             if let Some(r) = model_material(m, model, assets, ctx) {
@@ -67,6 +68,8 @@ pub(crate) fn lower_materials(
         if decals.contains(m.id.as_str()) {
             super::decal::as_decal(m.id.as_str(), &mut material, ctx);
             declared.clear();
+        } else if let Some(&domain) = domains.get(m.id.as_str()) {
+            super::domains::as_domain(m.id.as_str(), &mut material, domain, ctx);
         }
         if !declared.is_empty() {
             out.declared.insert(m.id.as_str().to_owned(), declared);

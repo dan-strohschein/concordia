@@ -36,7 +36,7 @@ export type DepthWrite = "Auto" | "On" | "Off";
 /**
  * What the material shades: a surface (the default) or a decal projected onto surfaces.
  */
-export type MaterialDomain = "Surface" | "Decal";
+export type MaterialDomain = "Surface" | "Decal" | "Sky" | "Fog";
 /**
  * One node of a material: a slab or an operator over other nodes (by name).
  */

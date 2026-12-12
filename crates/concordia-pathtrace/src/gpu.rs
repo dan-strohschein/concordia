@@ -25,7 +25,7 @@ use crate::scene::{InstanceShading, Light, Scene};
 /// Samples per dispatch.
 const BATCH: u32 = 16;
 /// Header rows.
-const HEADER_ROWS: usize = 35;
+const HEADER_ROWS: usize = 38;
 /// Table rows per material (`pathtrace.slang`'s `MTAB_ROWS`).
 const MTAB_ROWS: usize = 7;
 /// A material without a shader graph.
@@ -257,6 +257,8 @@ struct Features {
     decals: bool,
     /// A material is custom-lit (M21 21.16).
     lights: bool,
+    /// The sky is a material (M21 21.17).
+    sky: bool,
 }
 
 impl Features {
@@ -264,13 +266,14 @@ impl Features {
         Self {
             decals: !scene.decals.is_empty(),
             lights: scene.materials.iter().any(|m| m.program.custom_lit()),
+            sky: scene.sky.is_some(),
         }
     }
 }
 
 /// The kernel's compile request: `PT_RAY_QUERY` for hardware traversal, `PT_GRAPHS` and the
 /// graphs' folder (`pt_graphs.slang`) with shader graphs, `PT_DECALS` with decals,
-/// `PT_CUSTOM_LIGHT` with custom-lit materials.
+/// `PT_CUSTOM_LIGHT` with custom-lit materials, `PT_SKY_MATERIAL` with a sky material.
 fn kernel_request(
     target: Target,
     traversal: Traversal,
@@ -283,6 +286,9 @@ fn kernel_request(
     }
     if features.lights {
         defines.insert("PT_CUSTOM_LIGHT".to_owned(), "1".to_owned());
+    }
+    if features.sky {
+        defines.insert("PT_SKY_MATERIAL".to_owned(), "1".to_owned());
     }
     if traversal == Traversal::Hardware {
         defines.insert("PT_RAY_QUERY".to_owned(), "1".to_owned());
@@ -624,6 +630,7 @@ impl Packed {
         let (env_w, env_h) = scene.environment.as_ref().map_or((1, 1), |e| e.size());
         let flags = u32::from(scene.environment.is_some()) | (u32::from(scene.sky_visible) << 1);
         let fog = fog_rows(scene);
+        let sky = sky_rows(scene);
         let area: f32 = scene
             .emitters
             .iter()
@@ -691,6 +698,10 @@ impl Packed {
             f4([v.viewport[0], v.viewport[1], 0.0, 0.0]),
             // Decals (M21 21.18): their rows and count.
             [ids[20], scene.decals.len() as u32, 0, 0],
+            // The sky material (M21 21.17): index + 1, intensity, and the sun it reads.
+            sky[0],
+            sky[1],
+            sky[2],
         ]
     }
 }
@@ -709,6 +720,28 @@ fn decal_rows(scene: &Scene, mtab: &[Row]) -> Vec<Row> {
             d.projector.rows(&d.decal, eye, first).map(f4)
         })
         .collect()
+}
+
+/// The sky material's three header rows: [index + 1, intensity], sun direction, sun colour.
+fn sky_rows(scene: &Scene) -> [Row; 3] {
+    match &scene.sky {
+        Some(s) => [
+            [s.material.0 + 1, s.intensity.to_bits(), 0, 0],
+            f4([
+                s.input.sun_direction[0],
+                s.input.sun_direction[1],
+                s.input.sun_direction[2],
+                0.0,
+            ]),
+            f4([
+                s.input.sun_color[0],
+                s.input.sun_color[1],
+                s.input.sun_color[2],
+                0.0,
+            ]),
+        ],
+        None => [[0; 4]; 3],
+    }
 }
 
 /// The fog's two header rows: [density, falloff, base height, anisotropy], [albedo, active].
@@ -968,10 +1001,14 @@ mod tests {
                 let all = Features {
                     decals: true,
                     lights: true,
+                    sky: true,
                 };
-                let request = kernel_request(target, traversal, Some(&dir), all);
-                if let Err(e) = compiler.compile(&request) {
-                    panic!("{target:?} {traversal:?}: {e}");
+                // Every feature with and without graphs (a sky material needs no graph).
+                for graphs in [Some(dir.as_path()), None] {
+                    let request = kernel_request(target, traversal, graphs, all);
+                    if let Err(e) = compiler.compile(&request) {
+                        panic!("{target:?} {traversal:?} graphs {}: {e}", graphs.is_some());
+                    }
                 }
             }
         }

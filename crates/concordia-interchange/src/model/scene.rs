@@ -192,6 +192,8 @@ pub enum IxComponent {
     Text3d(IxText3d),
     /// A decal (since 1.24).
     Decal(super::decal::IxDecal),
+    /// A fog volume (since 1.26).
+    FogVolume(super::fog_volume::IxFogVolume),
     /// A component no variant expresses, kept for the report and provenance.
     Unknown {
         /// The source type name, e.g. "GPUParticles3D".
@@ -231,6 +233,7 @@ impl IxComponent {
             Self::Billboard(_) => "Billboard",
             Self::Text3d(_) => "Text3d",
             Self::Decal(_) => "Decal",
+            Self::FogVolume(_) => "FogVolume",
             Self::Unknown { .. } => "Unknown",
         }
     }

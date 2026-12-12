@@ -429,9 +429,11 @@ impl<'g> Compiler<'g> {
                     Stage::Pixel => None,
                     Stage::Vertex | Stage::Light => s.op.pixel_only(),
                 };
-                let why = why.or_else(|| {
-                    (stage != Stage::Light && s.op.family == crate::ops::LIGHT_FAMILY)
-                        .then_some(crate::stage::READS_LIGHT)
+                let why = why.or_else(|| match crate::stage::home(s.op.family) {
+                    Some(crate::stage::Home::Stage(home)) if home != stage => {
+                        Some(crate::stage::READS_LIGHT)
+                    }
+                    _ => None,
                 })?;
                 Some(ShaderError::at(
                     &s.node,

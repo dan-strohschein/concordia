@@ -9,7 +9,8 @@ import fog_medium;
 
 // The parameter block (`froxel::param_rows`): grid (x, y, z, reach as float bits); camera → world
 // rows; projection (x and y per unit NDC, ortho?, 0); medium (density, falloff, base, g); albedo;
-// textures (scattering, integrated; 3D bindless indices); light (the lighting volume's texture,
+// textures (scattering, integrated, and with fog volumes (M21 21.17) their media + 1 and emission;
+// 3D bindless indices); light (the lighting volume's texture,
 // the radiance cache table + 1 (0: no lighting volume), 0, 0; M9 9.8b1).
 public struct FogVolume {
     public uint4 grid;
@@ -75,9 +76,18 @@ public float fog_transmittance_to(uint params, float2 uv, float3 world) {
 // through the fog: attenuated by the transmittance along its ray, plus the volume's scattered light
 // in front of it (scaled by `coverage` for premultiplied blending).
 public float3 fog_apply(uint params, float2 uv, float3 world, float depth, float3 color, float coverage) {
-    float3 light = fog_at(params, uv, depth).rgb;
-    return color * fog_transmittance_to(params, uv, world) + light * coverage;
+    float4 v = fog_at(params, uv, depth);
+    // With fog volumes (M21 21.17) the medium varies inside them: the integrated transmittance.
+    float through = fog_volume(params).tex.z != 0 ? v.a : fog_transmittance_to(params, uv, world);
+    return color * through + v.rgb * coverage;
 }
+
+// Whether the block holds fog volumes' media (M21 21.17).
+public bool media_on(FogVolume* f) { return f.tex.z != 0; }
+
+// The fog volumes' media at froxel `id`: (σs rgb, σt) per metre, and the emission per metre.
+public float4 media_at(FogVolume* f, uint3 id) { return g_textures.tex3d[f.tex.z - 1].Load(int4(int3(id), 0)); }
+public float3 emission_at(FogVolume* f, uint3 id) { return g_textures.tex3d[f.tex.w].Load(int4(int3(id), 0)).rgb; }
 
 // `color` past the volume's reach (the sky): the volume's last slice.
 public float3 fog_apply_far(uint params, float2 uv, float3 color) {

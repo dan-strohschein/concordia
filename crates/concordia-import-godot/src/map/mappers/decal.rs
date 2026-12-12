@@ -94,8 +94,8 @@ fn texture(node: &NodeView<'_>, out: &mut MappedNode, key: &str) -> Option<ResPa
     }
 }
 
-/// `size` (default 2 × 2 × 2).
-fn size(node: &NodeView<'_>, out: &mut MappedNode) -> [f64; 3] {
+/// `size` (default 2 × 2 × 2; fog volumes share it).
+pub(super) fn size(node: &NodeView<'_>, out: &mut MappedNode) -> [f64; 3] {
     match node.get("size") {
         None => [2.0; 3],
         Some(GodotVariant::Vector3(s)) if s.iter().all(|v| v.is_finite()) => *s,

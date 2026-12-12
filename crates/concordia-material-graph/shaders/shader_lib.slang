@@ -46,6 +46,9 @@ public struct ShaderIn
     public float2 viewport;
     // The pixel's position from the viewport's top left, centres at .5 (M21 21.15).
     public float2 pixel;
+    // The sky's or fog volume's own inputs (M21 21.17; `SkyIn`, `FogIn`): sky: eye direction, sun
+    // direction, sun colour × lux; fog: UVW, size, signed distance (x).
+    public float4 domain[3];
 }
 
 // One light at the surface point, for a light function (M21 21.16; `ShaderLight`): Godot's
@@ -114,6 +117,14 @@ public float sg_vdot<let N : int>(vector<float, N> a, vector<float, N> b) { retu
 // ---- scene reads (M21 21.15; `ops/scene.rs`) ----
 
 // The pixel's screen UV, 0..1 from the top left.
+// The panorama UV of direction `d` (`domain::equirect_uv`; M21 21.17): u 0.5 toward -Z,
+// increasing toward +X; v 0 straight up.
+public float2 sg_equirect_uv(float3 d)
+{
+    float3 n = sg_snorm(d);
+    if (all(n == float3(0.0))) { n = float3(0.0, 0.0, -1.0); }
+    return float2(0.5 + atan2(n.x, -n.z) / 6.28318530718, acos(clamp(n.y, -1.0, 1.0)) / 3.14159265359);
+}
 public float2 sg_screen_uv(ShaderIn i) { return sg_sdiv(i.pixel, i.viewport); }
 // Metres ahead of the camera of device depth `z`, through the inverse projection.
 public float sg_linear_depth(ShaderIn i, float z)
@@ -323,4 +334,55 @@ public float3 sg_normal_from_height<D : IShaderData>(ShaderCx<D> cx, uint k, flo
     float hu = cx.d.sample(k, uv + float2(step_, 0.0)).x;
     float hv = cx.d.sample(k, uv + float2(0.0, step_)).x;
     return sg_snorm(float3((h0 - hu) * strength, (h0 - hv) * strength, 1.0));
+}
+
+// ---- Domain inputs (M21 21.17; `domain.rs`) ----
+
+// `ShaderIn::default()`: the origin of a mesh without vertex colours, identity matrices and a 1×1
+// viewport whose centre is the pixel.
+public ShaderIn sg_default_in()
+{
+    ShaderIn i;
+    i.uv0 = float2(0.0); i.uv1 = float2(0.0);
+    i.world = float3(0.0); i.object = float3(0.0);
+    i.normal = float3(0.0); i.object_normal = float3(0.0);
+    i.view = float3(0.0); i.camera = float3(0.0);
+    i.time = 0.0; i.random = 0.0;
+    i.color = float4(1.0);
+    float4x4 id = float4x4(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
+    i.model = id; i.view_matrix = id; i.inv_view_matrix = id; i.projection = id; i.inv_projection = id;
+    i.model_normal = float3x3(1, 0, 0, 0, 1, 0, 0, 0, 1);
+    i.viewport = float2(1.0); i.pixel = float2(0.5);
+    i.domain[0] = float4(0.0); i.domain[1] = float4(0.0); i.domain[2] = float4(0.0);
+    return i;
+}
+
+// `SkyIn::shader_in`: the sky toward unit `eye`, the sun toward `sun_dir` with colour × lux
+// `sun_color`, seen from `camera` at `time`.
+public ShaderIn sg_sky_in(float3 eye, float3 sun_dir, float3 sun_color, float3 camera, float time)
+{
+    ShaderIn i = sg_default_in();
+    i.camera = camera;
+    i.time = time;
+    i.domain[0] = float4(eye, 0.0);
+    i.domain[1] = float4(sun_dir, 0.0);
+    i.domain[2] = float4(sun_color, 0.0);
+    return i;
+}
+
+// `FogIn::shader_in`: point `world` (`object` in the volume's metres, `uvw` in its box, `sdf` from
+// its surface) of a volume of `size` placed by `model`, seen from `camera` at `time`.
+public ShaderIn sg_fog_in(float3 world, float3 object, float4x4 model, float3 uvw, float3 size, float sdf, float3 camera, float time)
+{
+    ShaderIn i = sg_default_in();
+    i.world = world;
+    i.object = object;
+    i.model = model;
+    i.camera = camera;
+    i.view = sg_snorm(camera - world);
+    i.time = time;
+    i.domain[0] = float4(uvw, 0.0);
+    i.domain[1] = float4(size, 0.0);
+    i.domain[2] = float4(sdf, 0.0, 0.0, 0.0);
+    return i;
 }

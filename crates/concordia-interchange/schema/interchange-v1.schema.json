@@ -2596,6 +2596,19 @@
         },
         {
           "additionalProperties": false,
+          "description": "A fog volume (since 1.26).",
+          "properties": {
+            "FogVolume": {
+              "$ref": "#/$defs/IxFogVolume"
+            }
+          },
+          "required": [
+            "FogVolume"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "A component no variant expresses, kept for the report and provenance.",
           "properties": {
             "Unknown": {
@@ -3462,6 +3475,65 @@
       "title": "IxFog",
       "type": "object",
       "x-concordia-type": "IxFog"
+    },
+    "IxFogShape": {
+      "description": "The volume's shape, centred on the node.",
+      "oneOf": [
+        {
+          "const": "Box",
+          "description": "An axis-aligned box of `size`."
+        },
+        {
+          "const": "Ellipsoid",
+          "description": "The ellipsoid inscribed in that box."
+        }
+      ],
+      "title": "IxFogShape",
+      "x-concordia-type": "IxFogShape"
+    },
+    "IxFogVolume": {
+      "additionalProperties": false,
+      "description": "A fog volume: `material` (lowered in the Fog domain) gives the density, albedo and emission at\neach point inside the shape (`size` in document units along the node's axes).",
+      "properties": {
+        "density": {
+          "description": "Extinction per metre multiplying the material's density (≥ 0).",
+          "type": "number"
+        },
+        "edge_fade": {
+          "description": "Share of the smallest half-extent over which the density fades in from the surface (0..=1).",
+          "type": "number"
+        },
+        "material": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxId"
+            }
+          ],
+          "description": "The fog material; none: the engine's built-in white fog."
+        },
+        "shape": {
+          "$ref": "#/$defs/IxFogShape",
+          "description": "The shape."
+        },
+        "size": {
+          "description": "The shape's extent along the node's axes.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "size"
+      ],
+      "title": "IxFogVolume",
+      "type": "object",
+      "x-concordia-type": "IxFogVolume"
     },
     "IxGradientStop": {
       "additionalProperties": false,
@@ -6316,6 +6388,17 @@
         "energy": {
           "description": "Brightness, unitless (the source pipeline's scale, like `Unitless` lights).",
           "type": "number"
+        },
+        "material": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxId"
+            }
+          ],
+          "description": "A material (lowered in the Sky domain) giving the sky's radiance per direction (since\n1.26); with no panorama it lights the scene too."
         },
         "panorama": {
           "anyOf": [
@@ -10915,6 +10998,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.24",
+  "x-concordia-schema-version": "1.26",
   "x-concordia-type": "IxDocument"
 }

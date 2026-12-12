@@ -269,6 +269,7 @@ fn sky_lit(lights: bool) -> Scene {
         // A daylight sky under the default exposure (EV 15).
         intensity: 10_000.0,
         skybox: lights,
+        material: None,
     };
     s.world.insert(id, environment).unwrap();
     let lit = |base: [f32; 3], emissive: [f32; 3]| M1 {

@@ -649,6 +649,7 @@ fn sky(s: &mut Scene, intensity: f32) {
                 map,
                 intensity,
                 skybox: true,
+                material: None,
             },
         )
         .unwrap();

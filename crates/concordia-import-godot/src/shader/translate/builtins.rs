@@ -23,6 +23,10 @@ pub enum Stage {
     Light,
     /// A function of the shader's own (only global built-ins).
     Function,
+    /// `sky()` (M21 21.17).
+    Sky,
+    /// `fog()` (M21 21.17).
+    Fog,
 }
 
 /// How a built-in is read and written.
@@ -121,11 +125,16 @@ const VIEW_VERTEX: &str = "mul(float4(gd_cx.i.world, 1.0), gd_cx.i.view_matrix).
 
 /// The built-in `name` as code in `stage` sees it (`None`: not a built-in there).
 pub fn lookup(stage: Stage, name: &str) -> Option<Builtin> {
+    match stage {
+        Stage::Sky => return super::domains::sky(name),
+        Stage::Fog => return super::domains::fog(name),
+        _ => {}
+    }
     global(name).or_else(|| match stage {
         Stage::Vertex => vertex(name),
         Stage::Fragment => fragment(name),
         Stage::Light => light(name),
-        Stage::Function => None,
+        Stage::Function | Stage::Sky | Stage::Fog => None,
     })
 }
 
@@ -412,6 +421,9 @@ pub fn fragment_init(name: &str) -> &'static str {
         }
         "NORMAL_MAP" | "BENT_NORMAL_MAP" => "float3(0.5, 0.5, 1.0)",
         "EMISSION" | "BACKLIGHT" => "float3(0.0)",
+        // The sky's radiance and the fog's density (M21 21.17).
+        "COLOR" => "float3(0.0)",
+        "DENSITY" => "1.0",
         "LIGHT_VERTEX" => VIEW_VERTEX,
         "ANISOTROPY_FLOW" => "float2(1.0, 0.0)",
         "ALPHA_TEXTURE_COORDINATE" => "float2(0.0)",

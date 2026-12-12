@@ -1,5 +1,7 @@
 //! A world's environment (D6) → `Fog` and `Environment` (sky light).
 
+use std::collections::BTreeMap;
+
 use concordia_assets::AssetRef;
 use concordia_render_types::{Environment, Fog};
 
@@ -19,7 +21,7 @@ const NITS_PER_ENERGY: f64 = UNITLESS_LUX / std::f64::consts::PI;
 /// Fog and the sky light, whichever the environment has.
 pub(crate) fn environment(
     e: &IxEnvironment,
-    assets: &Assets<'_>,
+    (assets, materials): (&Assets<'_>, &BTreeMap<String, AssetRef>),
     at: &SourceRef,
     ctx: &mut Ctx<'_>,
 ) -> Lowered {
@@ -28,7 +30,7 @@ pub(crate) fn environment(
         out.push(named(fog(f, at, ctx)));
     }
     if let Some(s) = &e.sky {
-        out.push(named(sky(s, assets, at, ctx)));
+        out.push(named(sky(s, (assets, materials), at, ctx)));
     }
     Lowered::Mapped(out)
 }
@@ -48,15 +50,23 @@ fn fog(f: &IxFog, at: &SourceRef, ctx: &mut Ctx<'_>) -> Fog {
     }
 }
 
-/// A panorama, or a white sky as bright as the ambient colour.
-fn sky(s: &IxSky, assets: &Assets<'_>, at: &SourceRef, ctx: &mut Ctx<'_>) -> Environment {
+/// A panorama, a sky material (since 1.26), or a white sky as bright as the ambient colour.
+fn sky(
+    s: &IxSky,
+    (assets, materials): (&Assets<'_>, &BTreeMap<String, AssetRef>),
+    at: &SourceRef,
+    ctx: &mut Ctx<'_>,
+) -> Environment {
     let panorama = s
         .panorama
         .as_ref()
         .and_then(|p| assets.plain(ctx, p.as_str()));
-    let (map, scale) = match panorama {
-        Some(id) => (AssetRef::Asset { id, sub: None }, 1.0),
-        None => {
+    let material = super::super::domains::sky_material(s, materials, at, ctx);
+    let (map, scale) = match (panorama, &material) {
+        (Some(id), _) => (AssetRef::Asset { id, sub: None }, 1.0),
+        // The sky material lights the scene: no stand-in map.
+        (None, Some(m)) => (Environment::of_sky(m.clone(), 1.0, true).map, 1.0),
+        (None, None) => {
             ctx.report(entry(
                 Severity::Approximated,
                 C,
@@ -95,6 +105,7 @@ fn sky(s: &IxSky, assets: &Assets<'_>, at: &SourceRef, ctx: &mut Ctx<'_>) -> Env
             (0.0, 1e6),
         ),
         skybox: s.background,
+        material,
     }
 }
 

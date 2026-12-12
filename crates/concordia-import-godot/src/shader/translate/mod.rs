@@ -6,6 +6,7 @@
 
 mod builtins;
 mod consts;
+mod domains;
 mod functions;
 mod lower;
 mod module;
@@ -19,6 +20,7 @@ mod verify;
 
 use concordia_material_graph::{ShaderGraph, SlangHeader, StandIn};
 
+pub use domains::ShaderKind;
 pub use notes::{Note, NoteKind, Unsupported, step};
 pub use params::{
     InstanceParam, Params, SceneTex, TexUsage, UniformInfo, UniformKind, material_values,
@@ -59,6 +61,8 @@ pub struct SlangShader {
     pub instance: Vec<(String, InstanceParam)>,
     /// Whether the code reads `INSTANCE_CUSTOM`.
     pub instance_custom: bool,
+    /// The material domain it drives (M21 21.17: sky and fog shaders).
+    pub domain: concordia_assets::MaterialDomain,
 }
 
 /// What became of a shader.
@@ -116,7 +120,7 @@ pub fn translate(
     let mut notes = Vec::new();
     let outcome = match scaffold(&shader, &mut notes) {
         Err(u) => Outcome::Untranslated(u),
-        Ok(()) => module::build(&shader, nearest, &mut notes)
+        Ok(kind) => module::build(&shader, kind, nearest, &mut notes)
             .and_then(verify::verify)
             .unwrap_or_else(Outcome::Untranslated),
     };
@@ -130,8 +134,8 @@ pub fn translate(
     }
 }
 
-/// The scaffold: the shader type decides whether it can be a surface material.
-fn scaffold(shader: &Shader, notes: &mut Vec<Note>) -> Result<(), Unsupported> {
+/// The scaffold: the shader type decides the material it can be.
+fn scaffold(shader: &Shader, notes: &mut Vec<Note>) -> Result<ShaderKind, Unsupported> {
     let (kind, at) = shader
         .shader_type
         .clone()
@@ -147,19 +151,9 @@ fn scaffold(shader: &Shader, notes: &mut Vec<Note>) -> Result<(), Unsupported> {
                     format!("{what} isn't kept"),
                 ));
             }
-            Ok(())
+            Ok(ShaderKind::Spatial)
         }
-        "sky" | "fog" => {
-            let mut note = Note::new(
-                at,
-                NoteKind::NeedsAgent,
-                format!("shader_type {kind}"),
-                format!("{kind} shaders need the {kind} material domain"),
-            );
-            note = note.planned(step::SKY_FOG);
-            notes.push(note);
-            Err(refuse("sky and fog shaders aren't surface materials yet"))
-        }
+        "sky" | "fog" => domains::scaffold(shader, &kind, notes).map_err(|why| refuse(&why)),
         "canvas_item" => Err(refuse(
             "a 2D canvas shader: UI and 2D drawing don't take custom materials",
         )),

@@ -199,6 +199,7 @@ fn an_environment_needs_no_transform() {
             .unwrap(),
         intensity: 2.0,
         skybox: true,
+        material: None,
     };
     world.insert(sky, environment.clone()).unwrap();
     assert_eq!(

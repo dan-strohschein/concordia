@@ -5,7 +5,9 @@ use concordia_assets::{
     AssetRef, Material, MaterialError, MaterialNode, Slab, TextureUv, Triplanar,
 };
 use concordia_core::math::Vec3;
-use concordia_material_graph::{NoScene, SceneSource, ShaderIn, ShaderProgram, Stage};
+use concordia_material_graph::{
+    Driven, FOG_DENSITY, NoScene, SceneSource, ShaderIn, ShaderProgram, Stage,
+};
 
 use crate::bsdf::{eval_slab, slab_transmittance};
 use crate::light::{LightInputs, LightSample, custom_light};
@@ -175,16 +177,22 @@ impl MaterialProgram {
         sample: &dyn Fn(usize, [f32; 2]) -> [f32; 4],
         scene: &dyn SceneSource,
     ) -> DrivenPoint {
+        match &self.shader {
+            Some(shader) => self.with_drives(&shader.eval_in(input, sample, scene)),
+            None => self.with_drives(&[]),
+        }
+    }
+
+    /// This program with `drives` (its graph's values at a point) applied; drives naming no node
+    /// (the vertex stage, `fog.density`) are left to the caller.
+    pub fn with_drives(&self, drives: &[Driven]) -> DrivenPoint {
         let mut out = DrivenPoint {
             program: self.clone(),
             normals: vec![None; self.slabs.len()],
             occlusion: vec![None; self.slabs.len()],
         };
-        let Some(shader) = &self.shader else {
-            return out;
-        };
-        for d in shader.eval_in(input, sample, scene) {
-            if Stage::of(&d.target) != Stage::Pixel {
+        for d in drives {
+            if Stage::of(&d.target) != Stage::Pixel || d.target == FOG_DENSITY {
                 continue;
             }
             let Some((node, field)) = d.target.rsplit_once('.') else {

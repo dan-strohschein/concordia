@@ -97,6 +97,19 @@
             notes: "M21 21.18: equal texture sets share one decal-domain material; embedded textures are reported.",
         ),
         (
+            godot_type: "FogVolume",
+            inherits: Some("Node3D"),
+            mapper: Some("fog_volume"),
+            components: ["FogVolume"],
+            property_map: {
+                "size": "FogVolume.size (along the node's axes)",
+                "shape": "FogVolume.shape: box and ellipsoid; cone and cylinder fill the ellipsoid (Approximated); world is rejected",
+                "material": "FogVolume.material (Fog domain): a FogMaterial's albedo and emission on its slab, its density and edge_fade on the volume; a fog ShaderMaterial translated",
+            },
+            status: Mapped,
+            notes: "M21 21.17: a FogMaterial's height_falloff and density_texture are NeedsAgent.",
+        ),
+        (
             godot_type: "DirectionalLight3D",
             inherits: Some("Light3D"),
             mapper: Some("light"),
@@ -567,7 +580,7 @@
             mapper: Some("world_environment"),
             components: ["Environment"],
             property_map: {
-                "environment": "Environment.fog (volumetric or depth fog) and Environment.sky (panorama or ambient colour); post-processing is NeedsAgent (M16)",
+                "environment": "Environment.fog (volumetric or depth fog) and Environment.sky (a sky ShaderMaterial as the Sky-domain material (M21 21.17), a panorama, or the ambient colour); post-processing is NeedsAgent (M16)",
                 "camera_attributes": "reported NeedsAgent (exposure, M16)",
             },
             status: Partial,

@@ -1665,6 +1665,7 @@ version = "0.0.0"
 dependencies = [
  "concordia-assets",
  "concordia-core",
+ "concordia-material-graph",
  "concordia-reflect",
  "concordia-terra",
  "serde",

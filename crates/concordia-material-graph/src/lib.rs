@@ -2,6 +2,7 @@
 //! A [`ShaderGraph`] is checked and compiled into a [`ShaderProgram`]; the CPU runs it with
 //! [`ShaderProgram::eval`] and the GPU runs the Slang the emitter writes from the same ops.
 
+mod domain;
 mod emit;
 mod error;
 mod eval;
@@ -16,6 +17,10 @@ mod spec;
 mod stage;
 mod value;
 
+pub use domain::{
+    DOMAIN_ROWS, FOG_DENSITY, FOG_FAMILY, FogIn, SKY_FAMILY, ShaderDomain, SkyIn,
+    domain_code_problem, equirect_dir, equirect_uv,
+};
 pub use emit::{EMIT_VERSION, emit_slang, emit_stand_in_slang, slang_type};
 pub use error::ShaderError;
 pub use eval::{Driven, IDENTITY3, IDENTITY4, NoScene, SceneSource, ShaderIn, ShaderLight};

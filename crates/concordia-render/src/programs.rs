@@ -100,6 +100,11 @@ impl Programs {
             .is_some_and(|s| s.per_frame())
     }
 
+    /// `reference`'s fitted program (M21 21.17: fog volumes read their slab's undriven values).
+    pub(crate) fn program(&self, reference: &AssetRef) -> Option<&MaterialProgram> {
+        self.fitted.get(reference).map(|f| &f.program)
+    }
+
     /// `reference`'s compiled shader graph, if it has one.
     pub(crate) fn shader(
         &self,

@@ -230,8 +230,10 @@ pub struct Scene {
     pub emitters: Vec<Emitter>,
     /// Cumulative selection weights of `emitters`.
     pub emitter_cdf: Vec<f32>,
-    /// The sky, if any.
+    /// The sky, if any (with a sky material, the table baked from it: sampling only).
     pub environment: Option<EnvMap>,
+    /// The sky material escaped rays see (M21 21.17), if any.
+    pub sky: Option<crate::sky::SceneSky>,
     /// Whether camera rays that miss see the sky (`Environment::skybox`) or the clear color.
     pub sky_visible: bool,
     /// The camera.
@@ -262,6 +264,8 @@ pub struct SceneBuilder {
     instances: Vec<PendingInstance>,
     lights: Vec<Light>,
     environment: Option<(EnvMap, bool)>,
+    /// The sky material, its intensity and whether it is seen behind everything (M21 21.17).
+    sky: Option<(MaterialId, f32, bool)>,
     camera: Option<CameraSetup>,
     fog: Option<Fog>,
     time: f32,
@@ -423,6 +427,30 @@ impl SceneBuilder {
         self.environment = Some((environment, visible));
     }
 
+    /// A Sky-domain material as the sky (M21 21.17), scaled by `intensity`; `visible` as for
+    /// [`Self::environment_with_background`]. It replaces any environment map: build bakes its
+    /// sampling table.
+    pub fn sky_material(
+        &mut self,
+        material: MaterialId,
+        intensity: f32,
+        visible: bool,
+    ) -> Result<(), PathTraceError> {
+        if !(intensity.is_finite() && intensity >= 0.0) {
+            return Err(PathTraceError::Environment(format!(
+                "sky intensity {intensity}"
+            )));
+        }
+        if self.materials.get(material.0 as usize).is_none() {
+            return Err(PathTraceError::Material(format!(
+                "sky material {} is not in the scene",
+                material.0
+            )));
+        }
+        self.sky = Some((material, intensity, visible));
+        Ok(())
+    }
+
     /// Fog between the camera and what it sees (refused when out of range).
     pub fn fog(&mut self, fog: &Fog) -> Result<(), PathTraceError> {
         fog.validate().map_err(PathTraceError::Fog)?;
@@ -447,6 +475,7 @@ impl SceneBuilder {
         let camera = self.camera.ok_or(PathTraceError::NoCamera)?;
         let view = ViewInputs::of(&camera, self.viewport.unwrap_or([1, 1]));
         self.displace(camera.world.w_axis.truncate(), view)?;
+        let sky = self.bake_sky(camera.world.w_axis.truncate())?;
         let (mut bvhs, mut normals, mut uvs, mut uv1s, mut colors) =
             (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for (bvh, n, [uv0, uv1], color) in self.meshes {
@@ -485,6 +514,7 @@ impl SceneBuilder {
             emitter_cdf,
             sky_visible: self.environment.as_ref().is_some_and(|(_, v)| *v),
             environment: self.environment.map(|(e, _)| e),
+            sky,
             camera,
             fog: self.fog,
             time: self.time,
@@ -495,6 +525,24 @@ impl SceneBuilder {
 }
 
 impl SceneBuilder {
+    /// The sky material seen from `eye` and the environment table baked from it.
+    fn bake_sky(&mut self, eye: Vec3) -> Result<Option<crate::sky::SceneSky>, PathTraceError> {
+        let Some((material, intensity, visible)) = self.sky else {
+            return Ok(None);
+        };
+        let sky = crate::sky::SceneSky {
+            material,
+            input: crate::sky::sky_input(&self.lights, eye, self.time),
+            intensity,
+        };
+        let (textures, ids) = (&self.textures, &self.texture_ids);
+        let table = crate::sky::sky_table(&self.materials[material.0 as usize], &sky, &|r| {
+            ids.get(r).map(|&i| textures[i as usize].clone())
+        })?;
+        self.environment = Some((table, visible));
+        Ok(Some(sky))
+    }
+
     /// Gives each instance whose material offsets its vertices its own displaced mesh, at the
     /// scene's time (M21 21.13).
     fn displace(&mut self, eye: Vec3, view: ViewInputs) -> Result<(), PathTraceError> {

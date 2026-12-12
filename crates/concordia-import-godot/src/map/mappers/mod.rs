@@ -2,6 +2,7 @@
 
 mod camera;
 mod decal;
+mod fog_volume;
 mod light;
 mod mesh;
 mod mesh_data;
@@ -34,6 +35,7 @@ pub(crate) fn standard() -> Vec<Arc<dyn NodeMapper>> {
         Arc::new(light::Light),
         Arc::new(camera::Camera),
         Arc::new(decal::Decal),
+        Arc::new(fog_volume::FogVolume),
         Arc::new(physics::CollisionObject),
         Arc::new(physics::Body),
         Arc::new(physics::Area),

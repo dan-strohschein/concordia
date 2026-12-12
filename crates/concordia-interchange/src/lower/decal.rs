@@ -50,9 +50,7 @@ pub(crate) fn as_decal(id: &str, material: &mut Material, ctx: &mut Ctx<'_>) {
     if material.slang.take().is_some() {
         dropped.push("its Slang code");
     }
-    if material.nodes.len() > 1 && material.nodes.contains_key(BASE_SLAB) {
-        material.nodes.retain(|k, _| k == BASE_SLAB);
-        material.root = BASE_SLAB.to_owned();
+    if base_slab_only(material) {
         dropped.push("its layers past the base slab");
     }
     material.domain = MaterialDomain::Decal;
@@ -69,6 +67,16 @@ pub(crate) fn as_decal(id: &str, material: &mut Material, ctx: &mut Ctx<'_>) {
             ),
         ));
     }
+}
+
+/// Keeps `material`'s base slab alone when it has more nodes; returns whether it dropped any.
+pub(crate) fn base_slab_only(material: &mut Material) -> bool {
+    let trimmed = material.nodes.len() > 1 && material.nodes.contains_key(BASE_SLAB);
+    if trimmed {
+        material.nodes.retain(|k, _| k == BASE_SLAB);
+        material.root = BASE_SLAB.to_owned();
+    }
+    trimmed
 }
 
 /// `d` as the engine's `Decal`.

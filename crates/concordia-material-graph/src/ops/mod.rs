@@ -2,6 +2,7 @@
 //! and the GPU (`slang`); sources are listed in the crate's `AGENTS.md`.
 
 mod color;
+mod domains;
 mod input;
 mod light;
 mod math;
@@ -33,6 +34,7 @@ pub fn all() -> &'static [OpSpec] {
             transform::ops(),
             scene::ops(),
             light::ops(),
+            domains::ops(),
         ]
         .concat()
     })

@@ -477,7 +477,10 @@ fn component(
         IxComponent::NavAgent(a) => nav::agent(a, at, ctx),
         IxComponent::Ui(u) => ui::element(u, scope.ui, refs, at, ctx),
         IxComponent::Particles(p) => vfx::particles(p, &n.node.name, refs.materials, at, ctx),
-        IxComponent::Environment(e) => environment::environment(e, refs.assets, at, ctx),
+        IxComponent::Environment(e) => {
+            environment::environment(e, (refs.assets, refs.materials), at, ctx)
+        }
+        IxComponent::FogVolume(v) => super::domains::fog_volume(v, refs.materials, at, ctx),
         IxComponent::Decal(d) => super::decal::decal(d, refs.materials, at, ctx),
         IxComponent::MaterialParams(p) => super::instance_params::material_params(
             p,

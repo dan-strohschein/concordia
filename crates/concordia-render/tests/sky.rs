@@ -98,6 +98,7 @@ fn room() -> Scene {
                 map,
                 intensity: SKY,
                 skybox: false,
+                material: None,
             },
         )
         .unwrap();

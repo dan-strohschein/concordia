@@ -1165,20 +1165,28 @@ SkyOut sky_vs(uint vid : SV_VertexID) {
     return o;
 }
 
-// The view ray through each pixel, from unprojecting it at two depths (perspective or ortho).
+// The view ray through NDC `ndc`, from unprojecting it at two depths (perspective or ortho).
+float3 sky_direction(Frame* frame, float2 ndc) {
+    float4 near = xform(frame.inv_view_proj, float4(ndc, 1.0, 1.0));
+    float4 far = xform(frame.inv_view_proj, float4(ndc, 0.5, 1.0));
+    return normalize(far.xyz / far.w - near.xyz / near.w);
+}
+
+// The sky is infinitely far: only the camera's rotation moves it.
+float2 sky_motion(Frame* frame, float3 dir) {
+    return clip_uv(xform(frame.view_proj, float4(dir, 0.0))) - clip_uv(xform(frame.prev_view_proj, float4(dir, 0.0)));
+}
+
 [shader("fragment")]
 ForwardOut sky_fs(SkyOut i, uniform SkyPush push) {
     Frame* frame = (Frame*)g_buffers.ptr[push.frame];
-    float4 near = xform(frame.inv_view_proj, float4(i.ndc, 1.0, 1.0));
-    float4 far = xform(frame.inv_view_proj, float4(i.ndc, 0.5, 1.0));
-    float3 dir = normalize(far.xyz / far.w - near.xyz / near.w);
+    float3 dir = sky_direction(frame, i.ndc);
     ForwardOut o;
     float3 sky = env_sample(frame, 0, dir) * frame.ibl.x;
     // The sky lies past the fog volume's reach: all of it applies.
     if (frame.fog.x != 0 && frame.debug.x == 0) { sky = fog_apply_far(frame.fog.x - 1, i.position.xy / frame.screen.xy, sky); }
     o.color = float4(sky, 0.0); // alpha: not reactive
-    // The sky is infinitely far: only the camera's rotation moves it.
-    o.motion = clip_uv(xform(frame.view_proj, float4(dir, 0.0))) - clip_uv(xform(frame.prev_view_proj, float4(dir, 0.0)));
+    o.motion = sky_motion(frame, dir);
     return o;
 }
 

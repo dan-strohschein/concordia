@@ -111,10 +111,32 @@ void fog_integrate(uint3 id : SV_DispatchThreadID, uniform FogPush push) {
         float len = distance(near, far);
         float tau = len > 0.0 ? fog_optical_depth(m, near, (far - near) / len, len) : 0.0;
         float3 light = g_textures.tex3d[f.tex.x].Load(int4(int3(id.xy, s), 0)).rgb;
-        float through = exp(-tau);
-        scattered += transmittance * f.albedo.rgb * light * (1.0 - through);
-        transmittance *= through;
+        float4 media = media_on(f) ? media_at(f, uint3(id.xy, s)) : float4(0.0);
+        float3 emission = media_on(f) ? emission_at(f, uint3(id.xy, s)) : float3(0.0);
+        if (media.a > 0.0 || any(emission > 0.0)) {
+            // Fog volumes (M21 21.17): their extinction joins the slice's, and each scattering
+            // or emitting share of the slice integrates in closed form, (1 − e^−τ) / τ per unit.
+            float total = tau + media.a * len;
+            float through = exp(-total);
+            float3 source = (f.albedo.rgb * tau + media.rgb * len) * light + emission * len;
+            scattered += transmittance * source * (total > 1e-6 ? (1.0 - through) / total : 1.0);
+            transmittance *= through;
+        } else {
+            float through = exp(-tau);
+            scattered += transmittance * f.albedo.rgb * light * (1.0 - through);
+            transmittance *= through;
+        }
         g_storage.tex3d[f.tex.y][uint3(id.xy, s)] = float4(scattered, transmittance);
         near = far;
     }
+}
+
+// Clears the fog volumes' media and emission (M21 21.17) before each volume adds its own.
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void fog_media_clear(uint3 id : SV_DispatchThreadID, uniform FogPush push) {
+    FogVolume* f = fog_volume(push.params);
+    if (any(id >= f.grid.xyz) || !media_on(f)) return;
+    g_storage.tex3d[f.tex.z - 1][id] = float4(0.0);
+    g_storage.tex3d[f.tex.w][id] = float4(0.0);
 }

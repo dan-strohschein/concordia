@@ -1,0 +1,23 @@
+(
+    nodes: {
+        "medium": Slab((
+            base_color: (1.0, 1.0, 1.0, 1.0),
+        )),
+    },
+    root: "medium",
+    domain: Fog,
+    shader: (
+        nodes: {
+            "uvw": (op: "fog.uvw"),
+            "split": (op: "vector.split", inputs: {"v": Link("uvw", "out")}),
+            "ramp": (op: "math.lerp", inputs: {
+                "a": Value(Float(0.2)),
+                "b": Value(Float(1.0)),
+                "t": Link("split", "x"),
+            }),
+        },
+        drives: {
+            "fog.density": Link("ramp", "out"),
+        },
+    ),
+)

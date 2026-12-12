@@ -374,6 +374,7 @@ fn component(b: &Basis, c: &mut IxComponent) {
         }
         IxComponent::Particles(p) => particles(b, p),
         IxComponent::Environment(e) => environment(b, e),
+        IxComponent::FogVolume(v) => v.size = b.sizes(v.size).map(|l| b.length(l)),
         IxComponent::Decal(d) => {
             d.size = b.sizes(d.size).map(|l| b.length(l));
             for l in d.distance_fade.iter_mut().flatten() {
