@@ -195,7 +195,11 @@ fn reregistering_a_dynamic_type_replaces_its_schema() {
     let info = reg.get_by_name("Brain").unwrap().info();
     assert_eq!(info.to_desc(), v2.to_info(&reg).unwrap().to_desc());
     assert_eq!(reg.names().filter(|n| *n == "Brain").count(), 1);
-    assert!(reg.from_json("Brain", json!({"mood": 1.0})).is_err());
+    // v2's `courage` is checked: absent, it takes its declared default (M21 21.32); `mood`
+    // has none, so leaving it out is still an error.
+    let filled = reg.from_json("Brain", json!({"mood": 1.0})).unwrap();
+    assert_eq!(filled.to_json().unwrap()["courage"], json!(0.5));
+    assert!(reg.from_json("Brain", json!({"courage": 2.0})).is_err());
     assert!(
         reg.from_json("Brain", json!({"mood": 1.0, "courage": 2.0}))
             .is_ok()
@@ -274,6 +278,30 @@ fn struct_desc(name: &str, fields: &[(&str, &str)]) -> TypeDesc {
         "shape": {"Struct": {"fields": fields, "deny_unknown": true}},
     }))
     .unwrap()
+}
+
+#[test]
+fn missing_fields_take_the_declared_defaults() {
+    let mut reg = TypeRegistry::default();
+    let mut desc = brain_desc(json!([
+        field("mood", named("f32"), json!({"default": 0.5})),
+        field("rage", named("f32"), json!({})),
+        field("calm", named("bool"), json!({})),
+    ]));
+    desc.default = Some(json!({"mood": 0.0, "rage": 2.0, "calm": true}));
+    let info = reg.register_dynamic(&desc).unwrap().info();
+    let filled = DynamicValue::from_json(info, json!({"calm": false})).unwrap();
+    assert_eq!(
+        (&filled as &dyn DynReflect).to_json().unwrap(),
+        json!({"mood": 0.5, "rage": 2.0, "calm": false}),
+        "the field's default first, then the whole value's; given fields are kept"
+    );
+    let bare = struct_desc("s.Bare", &[("rage", "f32")]);
+    let bare = reg.register_dynamic(&bare).unwrap().info();
+    assert!(matches!(
+        DynamicValue::from_json(bare, json!({})),
+        Err(ReflectError::MissingField { field, .. }) if field == "rage"
+    ));
 }
 
 #[test]

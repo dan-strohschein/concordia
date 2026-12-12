@@ -214,6 +214,7 @@ impl concordia_script_guest::Module for RigDriver {
                     .writes::<RigInstance>()
                     .build(),
             ],
+            ..Default::default()
         }
     }
 

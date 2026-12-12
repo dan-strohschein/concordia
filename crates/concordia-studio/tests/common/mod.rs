@@ -106,6 +106,7 @@ pub const PROJECT_TOOLS: &[&str] = &[
     "scene_save",
     "schema_get",
     "script_reload",
+    "script_signal",
     "sim_pause",
     "sim_play",
     "sim_step",

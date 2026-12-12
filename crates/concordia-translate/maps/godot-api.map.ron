@@ -401,7 +401,7 @@
             status: Partial,
             engine: [Component("Parent"), Component("Name")],
             idiom: Some("onready"),
-            rule: "Resolve the child once (by `Name` under the entity's children) and keep its id in a component.",
+            rule: "Resolve the child once (by `Name` under the entity's children) and keep its id in a component. To read the node's state later, declare `.looks_up::<T>()` and call `ctx.find_component::<T>(id)?` (read only, as of the run). `get_node(\"/root/<Autoload>\")` is the autoload itself (idiom `autoload`): the translator resolves it to the autoload's script, not to this entry.",
             notes: "Paths through instanced scenes resolve to the flattened entity ids the import writes.",
         ),
         (
@@ -413,8 +413,8 @@
         (
             godot: "Object.get",
             status: Partial,
-            engine: [Component("AnimGraphPlayer")],
-            rule: "Read the component field the property names (animation tree parameters live on `AnimGraphPlayer`).",
+            engine: [Component("AnimGraphPlayer"), Rust("concordia_script_guest::ProcessorBuilder::looks_up"), Rust("concordia_script_guest::RunCtx::find_component")],
+            rule: "Read the component field the property names (animation tree parameters live on `AnimGraphPlayer`). On another entity: declare `.looks_up::<T>()` and read `ctx.find_component::<T>(id)?` (Unreal reading another actor's public state; read only, as of the run).",
         ),
         (
             godot: "Object.set",
@@ -5167,6 +5167,43 @@
             member: Property,
             engine: [Wit("tick-context.dt")],
             rule: "`1 / ctx.dt` at time scale 1 (the project's sim rate).",
+        ),
+        (
+            godot: "Engine.get_singleton",
+            status: Partial,
+            engine: [Rust("concordia_script_guest::ProcessorBuilder::reads_subsystem"), Rust("concordia_script_guest::RunCtx::subsystem")],
+            idiom: Some("autoload"),
+            rule: "A singleton the game registered (`Engine.register_singleton`) is a subsystem: declare `.reads_subsystem::<T>()` and read `ctx.subsystem::<T>()?` (Unreal's `GetSubsystem<T>()`). Engine singletons (servers such as `PhysicsServer3D`) translate through their own entries.",
+            notes: "Godot autoloads are not Engine singletons: they are reached by name or `/root/<Name>` (idiom `autoload`). Engine servers have no single subsystem (M21 21.32).",
+        ),
+        (
+            godot: "Engine.has_singleton",
+            status: Partial,
+            engine: [Rust("concordia_script_guest::RunCtx::subsystem_id")],
+            idiom: Some("autoload"),
+            rule: "Subsystems are declared, so this is known when translating: `true` for a declared subsystem (its entity exists from play start; `ctx.subsystem_id::<T>()` is `Ok`).",
+        ),
+        (
+            godot: "Engine.register_singleton",
+            status: Mapped,
+            engine: [Wit("module-desc.components"), Rust("concordia_script_guest::ProcessorBuilder::writes_subsystem")],
+            idiom: Some("autoload"),
+            rule: "Declare the state type as a subsystem in the owning module: `subsystems: vec![SubsystemDesc::game_instance::<T>()]` with `T` among its `components` (`#[reflect(default)]`; the engine spawns its one entity with the default when play starts). Writers declare `.writes_subsystem::<T>()`.",
+            notes: "Registration is declarative, not a call at run time (M21 21.32).",
+        ),
+        (
+            godot: "Engine.unregister_singleton",
+            status: Partial,
+            engine: [Wit("module-desc.components")],
+            idiom: Some("autoload"),
+            rule: "Drop the call: a subsystem lives for its scope (the play session or the world). Reset its fields with `ctx.set_subsystem` instead.",
+        ),
+        (
+            godot: "Engine.get_singleton_list",
+            status: Partial,
+            engine: [Wit("module-desc.components")],
+            idiom: Some("autoload"),
+            rule: "The declared subsystems are known when translating; list them as constants.",
         ),
         (
             godot: "AudioStreamPlayer.play",

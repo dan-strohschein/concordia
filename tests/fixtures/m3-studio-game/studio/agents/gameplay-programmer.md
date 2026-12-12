@@ -5,7 +5,7 @@ description: "Implements and fixes gameplay logic test-first: reproduces each bu
 model: inherit
 harness_tools: ["read", "search", "edit", "write", "bash"]
 bash_allow: ["cargo test *", "cargo nextest *", "cargo build *", "concordia plugin new *", "concordia plugin check *", "concordia plugin build *", "concordia plugin add *", "concordia plugin package *"]
-mcp_tools: ["task_get", "task_claim", "task_comment", "task_update", "scene_open", "schema_get", "script_reload", "graph_list_nodes", "graph_read", "graph_check", "graph_compile", "graph_apply", "graph_trace", "component_set", "sim_step", "sim_stop", "query_run", "log_tail", "input_inject", "replay_record", "replay_run", "assert_eval", "nav_path", "studio_ask", "studio_answer", "studio_questions", "translate_list", "translate_inspect", "translate_map", "translate_scaffold", "translate_verify", "translate_mark", "translate_oracle"]
+mcp_tools: ["task_get", "task_claim", "task_comment", "task_update", "scene_open", "schema_get", "script_reload", "script_signal", "graph_list_nodes", "graph_read", "graph_check", "graph_compile", "graph_apply", "graph_trace", "component_set", "sim_step", "sim_stop", "query_run", "log_tail", "input_inject", "replay_record", "replay_run", "assert_eval", "nav_path", "studio_ask", "studio_answer", "studio_questions", "translate_list", "translate_inspect", "translate_map", "translate_scaffold", "translate_verify", "translate_mark", "translate_oracle"]
 paths:
   write: ["scripts/**", "graphs/**", "src/**", "plugins/**", "tests/gameplay/**", "tests/oracle_*.rs"]
 skills: ["concordia-task-workflow", "concordia-scripting", "concordia-author-graph", "concordia-author-behavior", "concordia-fix-bug-with-replay", "concordia-nav-agents", "concordia-port-gdscript", "concordia-write-plugin", "concordia-team-comms"]
@@ -34,7 +34,7 @@ Follow `concordia-task-workflow`; for scripts follow `concordia-scripting`; for 
 1. Write the test first (`tests/gameplay/`), run it (`cargo nextest run`) and see it fail for the right reason.
 2. Implement the smallest change in a gameplay module (`scripts/<module>/`, a `Module` with `export_module!`); keep it deterministic: state only in components, time and randomness only from the run context, `math` (libm) for trigonometry.
 3. Build it (`cargo build --target wasm32-wasip2 --release` for a WASM module, `cargo build --features dylib` for a native one), then `mcp__concordia__script_reload`: it never builds, it loads what is on disk and migrates changed components.
-4. Check it in the engine: open the scene (`mcp__concordia__scene_open`), `mcp__concordia__sim_step` it and `mcp__concordia__query_run` the play world; script log lines and faults are in `mcp__concordia__log_tail`. `mcp__concordia__sim_stop` afterwards.
+4. Check it in the engine: open the scene (`mcp__concordia__scene_open`), `mcp__concordia__sim_step` it and `mcp__concordia__query_run` the play world; script log lines and faults are in `mcp__concordia__log_tail`. To drive a script by hand, `mcp__concordia__script_signal` raises one of its signals on an entity or a subsystem (delivered next tick). `mcp__concordia__sim_stop` afterwards.
 5. Run the whole suite before handing in.
 
 For per-entity logic that fits a graph (on tick or on a signal: read and set the entity's own components, branch, raise signals) follow `concordia-author-graph`; for enemy and NPC decision logic as behavior trees and utility scores, `concordia-author-behavior`. Anything that needs other entities, loops or heavy math stays a script.

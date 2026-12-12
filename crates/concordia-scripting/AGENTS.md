@@ -7,12 +7,15 @@ The engine module that connects gameplay scripts (`concordia-script` and its WAS
 - `ScriptsModule` (`new(ScriptsConfig)`, `link::<M>()` for statically linked modules); an `EngineModule` named `scripts`
 - `ScriptsConfig` (`modules`, `cache`, `copies`, `session_seed`; `for_project`), `ScriptEntry` (`kind`, `path`, `source`; `file`), `ScriptKind` (`Wasm`, `Native`)
 - `script.reload`: `ScriptReload`, `ScriptReloadParams` (`module`, `actor`), `ScriptReloadResult` (`ReloadedModule`: name, backend, version, `MigratedType`s, `edit_txn`)
+- `script.signal` (M21 21.32): `ScriptSignal`, `ScriptSignalParams` (`signal`, `value?`, `target?` or `subsystem?`, `actor?`), `ScriptSignalResult` (`target`, `deliver_tick`); raises a script signal into the play world (Unreal's `CallFunctionByNameWithArguments`), delivered next tick; missing value fields take the type's defaults (`src/signal_api.rs`)
 - `script.build` / `script.modules` (editor only, ADR-0384): `ScriptBuild`, `ScriptModules`, `BuildOutcome`, `BuildDiagnostic`; `cargo_args`, `read_line`, `pick_artifact` (`src/build.rs`, `src/build_api.rs`)
 
 ## Invariants
 - **Fingerprints (2.8, ADR-0072):** `fingerprints()` reports each loaded module as `scripts/<name>` with its backend and a BLAKE3 hash of the build it loaded: a WASM file's bytes; a native module's description JSON plus its declared source folder's `.rs` files (not the library's bytes, which differ between builds; `fingerprint.rs`, M4's end); or the JSON of a linked module's description. A reload updates the hash; replays use it to refuse a recording made with other code.
 - **Load at engine start:** every configured module (files, then linked modules) is loaded in `register_types`, so script components work in scenes and the API before play. A module that fails to load (missing file, bad ABI, hidden state in a native module's `source`) is logged at error level and skipped; the engine still starts, and `script.reload` reports it (`ScriptFailed`) or loads it once fixed.
 - The app adds this module last, so script types may refer to every other module's types.
+- **Subsystems (M21 21.32):** `start_play_in` calls `concordia_script::spawn_subsystems` on the play world first (even with no module loaded), so every declared subsystem has its one entity before tick 1.
+- **`script.signal` is a verification tool:** the signal is raised directly in the play world; replays don't record it (drive recorded sessions with `input.inject`).
 - **Play:** each session gets every module's processors (after `enable_all`, so faulted processors get a fresh start) and one exclusive `Presentation` system, `scripts.emit_logs`, that sends script log lines and faults to the log on the engine thread in tick, then processor declaration order (the same at any thread count).
 - **`script.reload` never builds:** it loads what is on disk. Per module:
   1. the changed component and signal types the edit world has stored are migrated as one transaction by `script:<module>` (`EditOp::MigrateType`, undoable to the exact previous version and values);

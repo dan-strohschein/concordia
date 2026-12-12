@@ -53,11 +53,12 @@ pub use concordia_script_protocol::query::{
 pub use concordia_script_protocol::save::{
     SaveCache, SaveData, SaveFormat, UserSettings, UserSlots, WindowMode,
 };
+pub use concordia_script_protocol::subsystem::{SubsystemDesc, SubsystemScope};
 pub use concordia_script_protocol::tween::{
     Ease, PropertyTween, Timeline, TimelinePause, Timelines, Transition, TweenBuilder,
     TweenCallback, TweenControl, TweenFinished, TweenOp, TweenStep,
 };
-pub use ctx::{RunCtx, run_module, run_module_in, value};
+pub use ctx::{Lookup, RunCtx, run_module, run_module_in, value};
 pub use describe::{ProcessorBuilder, describe_type, processor};
 pub use mesh::MeshBuilder;
 pub use surfaces::{Surface, SurfaceMesh};

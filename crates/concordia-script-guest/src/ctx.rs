@@ -253,6 +253,9 @@ mod assets;
 mod engine;
 mod queries;
 mod save;
+mod subsystem;
 #[cfg(test)]
 mod tests;
 mod tween;
+
+pub use subsystem::Lookup;

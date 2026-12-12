@@ -122,11 +122,11 @@ fn binary_serves_script_reload_when_scripts_are_configured() {
     let mut child = spawn(&dir, false);
     let (frames, _) = session(&mut child);
     let tools = frames[1]["result"]["tools"].as_array().unwrap();
-    // 37 core tools, script_reload and the six graph tools (M4 4.10c, 4.11).
+    // 37 core tools, script_reload, script_signal (M21 21.32) and the six graph tools (M4 4.10c, 4.11).
     assert_eq!(
         tools.len(),
-        44,
-        "37 core tools plus the scripts module's seven"
+        45,
+        "37 core tools plus the scripts module's eight"
     );
     for name in [
         "graph_list_nodes",

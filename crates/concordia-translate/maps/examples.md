@@ -40,6 +40,54 @@ let roll = rng.randi_range(-10, 10);
 assert!((-10..=10).contains(&roll));
 ```
 
+## `autoload`
+
+```rust
+use concordia_reflect::Reflect;
+use concordia_script_guest::{ModuleDesc, Phase, RunCtx, SubsystemDesc, describe_type, processor};
+use serde::{Deserialize, Serialize};
+
+// GDScript autoload `GameState` (project.godot [autoload]): var score := 0
+//   func add_score(n): score += n   # called as GameState.add_score(1)
+// Readers: GameState.score, get_node("/root/GameState").score
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(name = "game.GameState", default)]
+#[serde(default)]
+struct GameState {
+    score: i64,
+}
+
+fn describe() -> ModuleDesc {
+    ModuleDesc {
+        name: "game".into(),
+        components: vec![describe_type::<GameState>()],
+        subsystems: vec![SubsystemDesc::game_instance::<GameState>()],
+        processors: vec![
+            processor("game.hud", Phase::PostPhysics).reads_subsystem::<GameState>().build(),
+            processor("game.scoring", Phase::PostPhysics).writes_subsystem::<GameState>().build(),
+        ],
+        ..ModuleDesc::default()
+    }
+}
+
+// In `game.scoring`: GameState.add_score(n), synchronously.
+fn add_score(ctx: &mut RunCtx<'_>, n: i64) -> Result<(), String> {
+    let mut state = ctx.subsystem::<GameState>()?;
+    state.score += n;
+    ctx.set_subsystem(&state)
+}
+
+// In `game.hud`: label.text = str(GameState.score).
+fn score_text(ctx: &RunCtx<'_>) -> Result<String, String> {
+    Ok(ctx.subsystem::<GameState>()?.score.to_string())
+}
+
+let desc = describe();
+desc.validate().unwrap();
+assert_eq!(desc.subsystems[0].component, "game.GameState");
+let _ = (add_score, score_text);
+```
+
 ## `physics_process`
 
 ```rust

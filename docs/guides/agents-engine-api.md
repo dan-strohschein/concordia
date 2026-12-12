@@ -257,6 +257,7 @@ Meshes, material instances and textures made in the play world (Unreal's Dynamic
 | `script.build` | ✓ | `{path, actor?}` → `{module}`: builds the script module whose `source` crate holds `path` with the user's cargo, then reloads it; results on the `build` topic (**editor only, not an MCP tool**) |
 | `script.modules` | | `{}` → `{modules: [{path, kind, source, crate_dir, loaded, error}], building}` (**editor only, not an MCP tool**) |
 | `script.reload` | | `{module?, actor?}` → `{modules: [{name, backend, version, migrated, edit_txn}]}` (projects with `[scripts]`; loads what is on disk, never builds) |
+| `script.signal` | | `{signal, value?, target? \| subsystem?, actor?}` → `{target, deliver_tick}` (play world; raises a script signal on an entity or a subsystem, delivered next tick; missing value fields take the type's defaults) |
 | `physics.raycast` | | `{origin, direction, max_distance, layers?, world?}` → `{hit: {entity, point, normal, distance} \| null}` |
 | `plugin.list` | | `{}` → `{plugins: [{id, version?, kinds, enabled, loaded, approval, reason?, grants, error?, methods, components, systems, importers, gen_providers}]}` (`[plugins]` only) |
 | `plugin.enable` | yes | `{id}` → `{id, enabled, loaded, changed, methods}` (live; one undo step in `concordia.toml`) |

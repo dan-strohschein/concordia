@@ -30,7 +30,12 @@ pub fn describe<M: Module>() -> w::ModuleDesc {
         types: d.types.iter().map(json).collect(),
         components: d.components.iter().map(json).collect(),
         signals: d.signals.iter().map(json).collect(),
-        traits: d.traits.into_iter().map(trait_desc).collect(),
+        traits: d
+            .traits
+            .into_iter()
+            .chain(p::subsystem::subsystems_as_traits(&d.subsystems))
+            .map(trait_desc)
+            .collect(),
         processors: d.processors.into_iter().map(processor_desc).collect(),
     }
 }

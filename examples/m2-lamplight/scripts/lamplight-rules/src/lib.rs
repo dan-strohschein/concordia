@@ -507,6 +507,7 @@ impl Module for Lamplight {
                     .receives::<Where>()
                     .build(),
             ],
+            ..Default::default()
         }
     }
 

@@ -8,9 +8,10 @@ use concordia_core::id::EntityId;
 use concordia_core::transient::TransientId;
 use concordia_reflect::wire::WireColumn;
 use concordia_reflect::{DynReflect, TypeInfo};
+use concordia_script_protocol::subsystem::pack_rows;
 use concordia_script_protocol::{
     AppliedSettings, AssetCommand, GameClock, HostWorld, QueryServices, QueuedAsset, QueuedSave,
-    SAVE_CACHE, SaveOp, UserSettings,
+    SAVE_CACHE, SaveOp, UserSettings, lookup_access, subsystem_access,
 };
 use concordia_terra::{
     CommandBuffer, GamePause, NamedQuery, Pending, Phase, Processor, ProcessorDecl,
@@ -32,6 +33,8 @@ pub struct ScriptProcessor {
     pub(crate) writes: Vec<&'static str>,
     /// How it declared the play world's save cache.
     pub(crate) saves: SaveAccess,
+    /// Its subsystem and lookup columns (M21 21.32).
+    pub(crate) sides: Vec<Side>,
     /// Received signal types by name (their versions come from `types`).
     pub(crate) receive_names: Vec<&'static str>,
     /// This run's snapshots of the host's types and templates (refreshed every run, so a
@@ -62,9 +65,73 @@ pub(crate) enum SaveAccess {
     Write,
 }
 
+/// A side column (M21 21.32): a subsystem's one row or every entity's value of a component,
+/// fetched when the processor runs.
+#[derive(Debug, Clone)]
+pub(crate) struct Side {
+    /// The component.
+    pub(crate) info: &'static TypeInfo,
+    /// Its access name in the batch (`subsystem:<name>`, `lookup:<name>`).
+    pub(crate) column: String,
+    /// A subsystem (exactly one row), not a lookup.
+    pub(crate) single: bool,
+    /// Writable (subsystems only).
+    pub(crate) write: bool,
+}
+
+impl Side {
+    pub(crate) fn subsystem(info: &'static TypeInfo, write: bool) -> Self {
+        Self {
+            info,
+            column: subsystem_access(info.name),
+            single: true,
+            write,
+        }
+    }
+
+    pub(crate) fn lookup(info: &'static TypeInfo) -> Self {
+        Self {
+            info,
+            column: lookup_access(info.name),
+            single: false,
+            write: false,
+        }
+    }
+
+    /// Its rows' ids and packed column, as of now.
+    fn fetch(&self, view: &mut View<'_>) -> Result<(Vec<EntityId>, Vec<u8>), String> {
+        let found = view
+            .batch(&NamedQuery::fetch([self.info.name]))
+            .map_err(|e| e.to_string())?;
+        if self.single && found.ids.len() != 1 {
+            return Err(format!(
+                "subsystem {}: {} entities hold it, not one (it exists from play start; \
+                 don't despawn it or add it elsewhere)",
+                self.info.name,
+                found.ids.len()
+            ));
+        }
+        let data = match found.columns.into_iter().next() {
+            Some(column) => column.into_bytes(),
+            None => Vec::new(),
+        };
+        let packed = pack_rows(&found.ids, &data);
+        Ok((found.ids, packed))
+    }
+}
+
+/// The batch's rows and each subsystem's entity (for its writes).
+struct Collected {
+    ids: Vec<EntityId>,
+    batch: Batch,
+    singles: BTreeMap<String, EntityId>,
+}
+
 /// A run's effects, checked and ready to apply.
 struct Staged {
     writes: Vec<WireColumn>,
+    /// Subsystem writes, each with its entity.
+    singles: Vec<(EntityId, WireColumn)>,
     commands: CommandBuffer,
     /// Save ops to apply to the cache now (a [`SaveAccess::Write`] processor's).
     saves: Vec<SaveOp>,
@@ -115,7 +182,11 @@ impl ScriptProcessor {
         name: &str,
     ) -> Result<(), ScriptFault> {
         let tick = ctx.tick.0;
-        let (ids, batch) = self.collect(view).map_err(ScriptFault::Protocol)?;
+        let Collected {
+            ids,
+            batch,
+            singles,
+        } = self.collect(view).map_err(ScriptFault::Protocol)?;
         let clock = view.resource::<SimClock>().ok().copied();
         let time = clock.map_or(0.0, |c| c.time);
         let tick_ctx = TickContext {
@@ -136,15 +207,21 @@ impl ScriptProcessor {
         self.shared.log(name, tick, report.logs);
         let output = report.result?;
         let staged = self
-            .stage(&output, ids.len(), &tick_ctx)
+            .stage(&output, ids.len(), &singles, &tick_ctx)
             .map_err(ScriptFault::Protocol)?;
         self.apply(view, &ids, staged)
             .map_err(ScriptFault::Protocol)
     }
 
-    /// The declared columns of every match, and the delivered signals.
-    fn collect(&self, view: &mut View<'_>) -> Result<(Vec<EntityId>, Batch), String> {
-        let found = view.batch(&self.query).map_err(|e| e.to_string())?;
+    /// The declared columns of every match, the side columns and the delivered signals.
+    fn collect(&self, view: &mut View<'_>) -> Result<Collected, String> {
+        let found = match self.only_sides() {
+            true => concordia_terra::Batch {
+                ids: Vec::new(),
+                columns: Vec::new(),
+            },
+            false => view.batch(&self.query).map_err(|e| e.to_string())?,
+        };
         let mut columns: Vec<Column> = found
             .columns
             .into_iter()
@@ -177,18 +254,53 @@ impl ScriptProcessor {
                 data: save_column(view)?,
             });
         }
+        let mut singles = BTreeMap::new();
+        for side in &self.sides {
+            let (ids, data) = side.fetch(view)?;
+            if side.single {
+                singles.insert(side.column.clone(), ids[0]);
+            }
+            columns.push(Column {
+                name: side.column.clone(),
+                data,
+            });
+        }
         let batch = Batch {
             ids: found.ids.clone(),
             columns,
             signals,
         };
-        Ok((found.ids, batch))
+        Ok(Collected {
+            ids: found.ids,
+            batch,
+            singles,
+        })
+    }
+
+    /// True when it declared side columns and no query of its own: its batch has no rows.
+    fn only_sides(&self) -> bool {
+        let q = &self.query;
+        q.fetch.is_empty()
+            && q.with.is_empty()
+            && q.without.is_empty()
+            && (!self.sides.is_empty() || self.saves != SaveAccess::None)
     }
 
     /// Decodes and checks every write and command; nothing touches the world yet.
-    fn stage(&self, output: &RunOutput, rows: usize, tick: &TickContext) -> Result<Staged, String> {
+    fn stage(
+        &self,
+        output: &RunOutput,
+        rows: usize,
+        singles: &BTreeMap<String, EntityId>,
+        tick: &TickContext,
+    ) -> Result<Staged, String> {
         let mut writes: Vec<WireColumn> = Vec::with_capacity(output.writes.len());
+        let mut single_writes = Vec::new();
         for column in &output.writes {
+            if let Some(side) = self.sides.iter().find(|s| s.column == column.name) {
+                single_writes.push(self.stage_single(side, column, singles)?);
+                continue;
+            }
             let Some(&name) = self.writes.iter().find(|w| **w == column.name) else {
                 return Err(format!(
                     "wrote {}, which it did not declare as a write",
@@ -220,9 +332,32 @@ impl ScriptProcessor {
         };
         Ok(Staged {
             writes,
+            singles: single_writes,
             commands,
             saves,
         })
+    }
+
+    /// Checks a subsystem write: declared as one, one row of the current type.
+    fn stage_single(
+        &self,
+        side: &Side,
+        column: &Column,
+        singles: &BTreeMap<String, EntityId>,
+    ) -> Result<(EntityId, WireColumn), String> {
+        let name = &side.column;
+        if !side.write {
+            return Err(format!(
+                "wrote {name}, which it did not declare as a write (use writes_subsystem)"
+            ));
+        }
+        let id = *singles
+            .get(name)
+            .ok_or_else(|| format!("{name} was not in the batch"))?;
+        let (info, _) = self.type_of(side.info.name)?;
+        let decoded = WireColumn::from_bytes(info, 1, column.data.clone())
+            .map_err(|e| format!("{name}: {e}"))?;
+        Ok((id, decoded))
     }
 
     fn stage_commands(
@@ -354,6 +489,10 @@ impl ScriptProcessor {
     fn apply(&self, view: &mut View<'_>, ids: &[EntityId], staged: Staged) -> Result<(), String> {
         for column in &staged.writes {
             view.write_batch(ids, column).map_err(|e| e.to_string())?;
+        }
+        for (id, column) in &staged.singles {
+            view.write_batch(std::slice::from_ref(id), column)
+                .map_err(|e| e.to_string())?;
         }
         // Without a cache (no `[saves]`) the end-of-phase op warns that nothing is written.
         if let Ok(cache) = view.resource_mut::<PlaySaveCache>() {

@@ -1,7 +1,7 @@
 //! Building a module description from Rust types.
 
 use concordia_reflect::{Reflect, TypeDesc};
-use concordia_script_protocol::{Phase, ProcessorDesc};
+use concordia_script_protocol::{Phase, ProcessorDesc, lookup_access, subsystem_access};
 
 /// The description of reflected type `T`, for [`ModuleDesc`](crate::ModuleDesc) lists.
 pub fn describe_type<T: Reflect>() -> TypeDesc {
@@ -58,6 +58,30 @@ impl ProcessorBuilder {
     #[must_use]
     pub fn receives<T: Reflect>(mut self) -> Self {
         self.0.receives.push(name_of::<T>());
+        self
+    }
+
+    /// Reads subsystem `T` (Unreal's `GetSubsystem<T>()`, a Godot autoload): its one row is in
+    /// the batch beside the query's rows, as of this run ([`RunCtx::subsystem`](crate::RunCtx::subsystem)).
+    #[must_use]
+    pub fn reads_subsystem<T: Reflect>(mut self) -> Self {
+        self.0.reads.push(subsystem_access(T::type_info().name));
+        self
+    }
+
+    /// Reads and writes subsystem `T` ([`RunCtx::set_subsystem`](crate::RunCtx::set_subsystem));
+    /// the scheduler runs its writers one at a time, in plan order.
+    #[must_use]
+    pub fn writes_subsystem<T: Reflect>(mut self) -> Self {
+        self.0.writes.push(subsystem_access(T::type_info().name));
+        self
+    }
+
+    /// Reads every entity's component `T` by id, read only
+    /// ([`RunCtx::find_component`](crate::RunCtx::find_component)).
+    #[must_use]
+    pub fn looks_up<T: Reflect>(mut self) -> Self {
+        self.0.reads.push(lookup_access(T::type_info().name));
         self
     }
 

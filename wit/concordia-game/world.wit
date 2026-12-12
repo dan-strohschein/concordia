@@ -34,7 +34,8 @@ interface types {
     record processor-desc {
         name: string,
         phase: phase,
-        /// Components read; each batch row has all of them.
+        /// Components read; each batch row has all of them. `SaveCache`, `subsystem:<name>` and
+        /// `lookup:<name>` name side columns instead (delivered beside the rows).
         reads: list<string>,
         /// Components written; each batch row has all of them.
         writes: list<string>,
@@ -51,6 +52,8 @@ interface types {
     }
 
     /// A trait: components (with their type defaults) and the processors its entities need.
+    /// A trait named `concordia:subsystem` instead declares its components as subsystems
+    /// (singletons, M21 21.32), with the scope (`world` or `game-instance`) in `docs`.
     record trait-desc {
         name: string,
         docs: string,

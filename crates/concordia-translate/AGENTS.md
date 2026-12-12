@@ -27,13 +27,14 @@ Serves agents porting game logic with structure, not translations (ADR-0123, M5 
 - **Map shape** (21.24): `variants` lists Godot's built-in Variant types; their entries, like globals', map to Rust std and glam and need no checked target. Every `Rust` target's root must be std, a primitive, glam, libm or a `concordia_*` crate. `Project` is never a map status.
 - **Decals** (M21 21.18): `Decal.new` spawns `Transform` + `Decal`; its textures map to the decal's Decal-domain material and `cull_mask` is Partial (no decal layers; `NoDecals` keeps a mesh out).
 - **Files and saves** (M21 21.26): `FileAccess`, `DirAccess`, `ConfigFile` and `JSON` on `user://` map onto the `save` interface (`user://<path>` is a slot, `/` → `.`; reads are synchronous, from the `SaveCache` the processor declares, so code that reads in `_ready` translates one for one), `ConfigFile` onto `UserSettings.custom`, `JSON` onto `concordia_script_guest::json`; `ResourceSaver`/`ResourceLoader` on `user://` are Partial (a serde struct in a slot). `tests/saves.rs` checks a save-manager fixture is all Mapped.
+- **Autoloads and subsystems** (M21 21.32): an autoload is a subsystem (idiom `autoload`: a `#[reflect(default)]` component in the owner's `SubsystemDesc::game_instance`, read with `reads_subsystem` / `ctx.subsystem`, written with `writes_subsystem` / `ctx.set_subsystem`). The resolver treats `get_node("/root/<Autoload>")`, `$"/root/<Autoload>"`, `root.get_node("<Autoload>")` and variables holding them as the autoload's name (`Project` calls into its script, no `Node.get_node` call; `syntax::root_child`, `infer::Init::Root`). `Engine.*singleton*` entries point at the subsystem API; another node's state by id is `looks_up` / `ctx.find_component` (`Object.get`, `Node.get_node`). The K2 map lists `GetGameInstanceSubsystem`, `GetWorldSubsystem`, `GetGameState` and `GetGameInstance` as Unmapped (no graph node reaches subsystems yet).
 - **Input events and projection** (M21 21.28): `_input` / `_unhandled_input` / `_unhandled_key_input` map onto `InputListener` (idiom `input_event`), `set_input_as_handled` onto its declared `consume` rules, `InputEvent*` queries onto `InputMessage`, joypad and key polling onto `InputDevices`, and `get_viewport()` / `Camera3D` projection onto `ScreenView`.
 - `MultiMesh` and `MultiMeshInstance3D` (M21 21.11) map onto `InstancedMesh` and `assets.edit-instances` (`RunCtx::add_instances`, `set_instances` and the rest).
 
 - **Data resources and suites** (M21 21.34): `load` / `preload` / `ResourceLoader.load` of a data resource map onto `RunCtx::load_data_as` (idiom `data_resource`); the guest SDK's input types are the engine's (`tests/runtime_data.rs`). `suite_groups` walks every function in call order from the uncalled ones (`_run`), expanding helper calls, each function once; each group has its own set-up. A unit's `note` says why it stops short of its next status (`unit::check_note`; `translate.mark` sets it, a status change clears it, `translate.list` shows it).
 
 ## How to test
-`cargo nextest run -p concordia-translate` (binaries `gdscript`, `resolution` (fixture `tests/fixtures/reach`: one attached script reaching the rest), `graph`, `maps`, `scaffold`, `oracle`, `units`, `trace`, `methods`, `blueprint`, `blueprint_shapes`, `blueprint_pins`, `saves`; fixtures: our own `tests/fixtures/mini` Godot project and the MIT sample). Corpus tests are `#[ignore]`: `CONCORDIA_PORT_SRC=… cargo nextest run -p concordia-translate --run-ignored only` (they fail when the env is unset). Doc tests: `cargo test --doc -p concordia-translate`.
+`cargo nextest run -p concordia-translate` (binaries `gdscript`, `resolution` (fixture `tests/fixtures/reach`: one attached script reaching the rest), `graph`, `maps`, `scaffold`, `oracle`, `units`, `trace`, `methods`, `blueprint`, `blueprint_shapes`, `blueprint_pins`, `saves`, `autoloads`; fixtures: our own `tests/fixtures/mini` Godot project and the MIT sample). Corpus tests are `#[ignore]`: `CONCORDIA_PORT_SRC=… cargo nextest run -p concordia-translate --run-ignored only` (they fail when the env is unset). Doc tests: `cargo test --doc -p concordia-translate`.
 
 ## Common tasks
 - **Map a Godot API:** add the entry to `maps/godot-api.map.ron` with a target the validator can check; run the `maps` binary.
@@ -58,6 +59,7 @@ Serves agents porting game logic with structure, not translations (ADR-0123, M5 
 - M21 21.27: Godot https://docs.godotengine.org/en/stable/classes/class_physicsdirectspacestate3d.html, class_raycast3d, class_shapecast3d, class_characterbody3d, class_skeleton3d, class_scenetree; Epic trace, character and pause docs.
 
 - Tweens (M21 21.30): Godot's class reference for `Tween`, `Tweener`, `PropertyTweener`, `MethodTweener`, `CallbackTweener`, `IntervalTweener`, `Node.create_tween`, `SceneTree.create_tween`; Epic's public `UTimelineComponent` docs.
+- Autoloads (M21 21.32): Godot's "Singletons (Autoload)" page and `Engine` class reference (`get_singleton`, `register_singleton`); Epic's public Programming Subsystems page and `AGameStateBase` / `UGameplayStatics` docs.
 
 - M21 21.34: Epic's public `UPrimaryDataAsset`, `UDataTable`, `UAssetManager` and `FSoftObjectPath` docs; Godot's `load`, `preload`, `ResourceLoader` and `Resource` class reference, behaviour only. No engine code read.
 
@@ -69,6 +71,8 @@ M21 21.29: map entries for `FastNoiseLite` (constructor and all 21 properties on
 M21 21.27: map entries for space-state queries (`intersect_ray`, `intersect_shape`, `cast_motion`), ray query parameters, `RayCast3D`, `ShapeCast3D`, area overlaps, `CharacterBody3D` floor/wall/ceiling state, `Skeleton3D` bone poses, `BoneAttachment3D`, `process_mode` and `SceneTree.paused`, onto the WIT `queries` interface and `CharacterState`/`PauseMode`. Tests: `tests/queries.rs` (fixture `tests/fixtures/queries/runner.gd`).
 
 M21 21.30: tween entries onto `Timelines`, the tween signals and the SDK's `TweenBuilder` (`tests/tweens.rs`); the tweener classes inherit `Tweener` (so `set_delay` has one entry), and `set_ease`/`set_trans` keep one entry each (on `Tween`) so chained calls resolve by name; the `tween` idiom covers both plain tweens and sequences.
+
+M21 21.32: autoloads onto subsystems (`tests/autoloads.rs`): the `autoload` idiom with a compiled example, `Engine` singleton entries, `/root/<Autoload>` lookups resolved to the autoload's script, K2 subsystem nodes listed.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

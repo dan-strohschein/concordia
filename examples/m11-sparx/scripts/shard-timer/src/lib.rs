@@ -64,6 +64,7 @@ impl Module for ShardTimer {
                     .writes::<Timer>()
                     .build(),
             ],
+            ..Default::default()
         }
     }
 

@@ -15,6 +15,7 @@ pub mod input_map;
 pub mod log;
 pub mod query;
 pub mod save;
+pub mod subsystem;
 pub mod tween;
 mod validate;
 
@@ -24,6 +25,7 @@ pub use input_map::{InputMapEdit, InputMapOp};
 pub use log::LogLevel;
 pub use query::{DataService, GameClock, HostWorld, NoWorld, QueryServices, WorldQuery};
 pub use save::{AppliedSettings, QueuedSave, SAVE_CACHE, SaveCache, SaveOp, UserSettings};
+pub use subsystem::{Access, SubsystemDesc, SubsystemScope, lookup_access, subsystem_access};
 pub use tween::{Timeline, TimelineTrack, Timelines, TweenBuilder, TweenControl, TweenOp};
 
 /// The protocol's version; a module built against another major is refused.
@@ -68,9 +70,11 @@ pub struct ProcessorDesc {
     pub name: String,
     /// The phase it runs in.
     pub phase: Phase,
-    /// Components read; every batch row has them.
+    /// Components read; every batch row has them. Side columns ([`Access`]) are named here too:
+    /// `SaveCache`, `subsystem:<component>` and `lookup:<component>`.
     pub reads: Vec<String>,
-    /// Components written; every batch row has them.
+    /// Components written; every batch row has them. `SaveCache` and `subsystem:<component>`
+    /// may be written too.
     pub writes: Vec<String>,
     /// Components a row must also have (not delivered).
     pub with: Vec<String>,
@@ -114,6 +118,10 @@ pub struct ModuleDesc {
     pub traits: Vec<TraitDesc>,
     /// Processors.
     pub processors: Vec<ProcessorDesc>,
+    /// Components kept as singletons in the play world (M21 21.32). Left out of JSON when empty,
+    /// so older modules' descriptions (and their fingerprints) are unchanged.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub subsystems: Vec<SubsystemDesc>,
 }
 
 /// Simulation time and the processor's seed for one run.

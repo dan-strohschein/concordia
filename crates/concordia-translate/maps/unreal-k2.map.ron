@@ -106,6 +106,30 @@
             confidence: Unmapped,
         ),
         (
+            source: "SubsystemBlueprintLibrary::GetGameInstanceSubsystem",
+            kind: Function,
+            semantics: "Get Game Instance Subsystem: the one instance of a subsystem class that lives as long as the game instance. The engine's subsystems (M21 21.32): the class's state is a component declared with `SubsystemDesc::game_instance::<T>()`; script processors read it with `reads_subsystem::<T>()` and `ctx.subsystem::<T>()`, and write it with `writes_subsystem::<T>()` and `ctx.set_subsystem`. No graph node yet: compiled graphs reach only their own entity, so port the logic that uses it to a script processor.",
+            confidence: Unmapped,
+        ),
+        (
+            source: "SubsystemBlueprintLibrary::GetWorldSubsystem",
+            kind: Function,
+            semantics: "Get World Subsystem: the one instance of a subsystem class per world. As GetGameInstanceSubsystem, declared with `SubsystemDesc::world::<T>()` (one entity per play world; a scene may author its first value). No graph node yet: port the logic that uses it to a script processor.",
+            confidence: Unmapped,
+        ),
+        (
+            source: "GameplayStatics::GetGameState",
+            kind: Function,
+            semantics: "Get Game State: the world's `AGameStateBase`, replicated game-wide state. Port its fields to a world subsystem (`SubsystemDesc::world::<T>()`) read with `ctx.subsystem::<T>()`. No graph node yet: port the logic that uses it to a script processor.",
+            confidence: Unmapped,
+        ),
+        (
+            source: "GameplayStatics::GetGameInstance",
+            kind: Function,
+            semantics: "Get Game Instance: the object that lives for the whole game session. Port its fields to a game-instance subsystem (`SubsystemDesc::game_instance::<T>()`). No graph node yet: port the logic that uses it to a script processor.",
+            confidence: Unmapped,
+        ),
+        (
             source: "Actor::K2_DestroyActor",
             kind: Function,
             semantics: "DestroyActor: removes the actor. Graphs can't despawn yet; raise a signal that a script handles with a despawn command.",

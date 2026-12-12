@@ -59,6 +59,14 @@ pub enum ScriptError {
         /// Why.
         reason: String,
     },
+    /// A subsystem (M21 21.32) can't be declared, reached or kept single.
+    #[error("subsystem {name}: {reason}")]
+    Subsystem {
+        /// The subsystem's component.
+        name: String,
+        /// Why.
+        reason: String,
+    },
     /// The DDC failed.
     #[error("derived-data cache: {0}")]
     Cache(String),

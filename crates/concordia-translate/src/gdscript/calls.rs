@@ -8,7 +8,7 @@ use tree_sitter::Node;
 use super::infer;
 use super::resolve::{Receiver, Resolved, Resolver};
 use super::scope::ProjectScope;
-use super::syntax::{field_text, named, span, string_value, text};
+use super::syntax::{field_text, named, root_child, span, string_value, text};
 use super::{ApiCall, Reference, ReferenceKind, Site, SiteKind, Span, Structure};
 use crate::maps::ApiMap;
 
@@ -152,9 +152,18 @@ impl Ctx<'_> {
             "create_timer" => self.site_of(SiteKind::Timer, node, node, function),
             _ => {}
         }
+        if self.autoload_lookup(node, false).is_some() {
+            return;
+        }
         if let Some(resolved) = self.resolver.bare(&name) {
             self.push_call(resolved, node, function);
         }
+    }
+
+    /// The autoload a node lookup names (`get_node("/root/X")`, `$"/root/X"`, `root.get_node("X")`):
+    /// a name, not an API call (M21 21.32).
+    fn autoload_lookup(&self, node: Node, after_root: bool) -> Option<String> {
+        root_child(node, self.source, after_root).filter(|n| self.resolver.is_autoload(n))
     }
 
     /// `a.b(..).c(..)`: each attribute call in the chain.
@@ -190,6 +199,13 @@ impl Ctx<'_> {
                     self.reference(ReferenceKind::Load, args, *part);
                 }
                 _ => {}
+            }
+            let after_root = i
+                .checked_sub(1)
+                .and_then(|p| parts.get(p))
+                .is_some_and(|p| text(*p, self.source) == "root");
+            if self.autoload_lookup(*part, after_root).is_some() {
+                continue;
             }
             let receiver = self.receiver(&parts, i, &method);
             if let Some(resolved) = self.resolver.member(receiver, &method) {
@@ -229,10 +245,18 @@ impl Ctx<'_> {
 
     /// The receiver of the attribute call at `i` in `parts`.
     fn receiver(&self, parts: &[Node], i: usize, method: &str) -> Receiver {
-        match i.checked_sub(1).and_then(|p| parts.get(p)) {
-            Some(prev) if prev.kind() == "identifier" => {
-                self.resolver.receiver(text(*prev, self.source), i, method)
-            }
+        let Some(prev) = i.checked_sub(1).and_then(|p| parts.get(p)) else {
+            return Receiver::Unknown;
+        };
+        let after_root = i
+            .checked_sub(2)
+            .and_then(|p| parts.get(p))
+            .is_some_and(|p| text(*p, self.source) == "root");
+        if let Some(autoload) = self.autoload_lookup(*prev, after_root) {
+            return self.resolver.receiver(&autoload, 1, method);
+        }
+        match prev.kind() {
+            "identifier" => self.resolver.receiver(text(*prev, self.source), i, method),
             _ => Receiver::Unknown,
         }
     }
