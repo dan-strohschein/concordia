@@ -184,6 +184,7 @@ examples/             # small sample projects used by tests and docs
 | `concordia-testkit` | dev-dependency helpers: FLIP golden compare, `gpu_test!`, bless support | M1 |
 | `concordia-script-native` | native script backend: dylib modules with copy-on-load hot reload, static path, mutable-statics source check (ADR-0061) | M2 (2.6c) |
 | `concordia-script-guest` | guest SDK for `wasm32-wasip2` gameplay components | M2 |
+| `concordia-save` | save games and user settings (ADR-0445): per-user folders, atomic slot files as versioned RON, settings with defaults, the play world's save cache seeding and its handler for script save commands, `[saves]` | M21 (21.26) |
 | `concordia-import-fbx` (+ `ufbx-sys`) | FBX import via ufbx (MIT, vendored v0.23.1), into the glTF importer's asset types | M2 (2.3d) |
 | `concordia-import-obj` | Wavefront OBJ/MTL import via `tobj` (MIT): objects and groups as meshes, `usemtl` materials as parts, into the glTF importer's asset types | M15 (15.2a) |
 | `concordia-translate` | logic-translation tooling (GDScript and Blueprint front ends in M5; C# in M17) | M5 |
@@ -289,7 +290,7 @@ To avoid collisions, each milestone draws ADR numbers from its own block. Use th
 | 0380–0399 | M18 | 0380 the editor's visual identity, Nightfall · 0381 the tabbed viewport workspace (both Accepted, 18.0, 2026-12-05) · 0382 project management in the editor (Accepted, 2026-12-07) · 0383 editor settings and viewport navigation (Accepted, 2026-12-07) · 0384 code tabs in the editor (Accepted, 2026-12-07) · 0385 the material editor (Accepted, 2026-12-07) · 0386 material shader graphs (Accepted, 18.27a/b, 2026-12-07) |
 | 0400–0419 | M19 | 0400 shipping games: the player runtime and cooked packages (Proposed, 2026-12-06) |
 | 0420–0439 | M20 | 0420 the animation editors · 0421 clip format additions · 0422 editing animgraphs (0420 and 0421 Accepted at 20.9; 0422 Proposed, 20.0, 2026-12-08) |
-| 0440–0459 | M21 | 0440 content made at run time · 0441 material model extensions · 0442 entity active state and gamepad input · 0443 property tracks (Proposed, 21.0, 2026-12-09) · 0444 billboards and 3D text (Proposed, 21.19, 2026-12-11) |
+| 0440–0459 | M21 | 0440 content made at run time · 0441 material model extensions · 0442 entity active state and gamepad input · 0443 property tracks (Proposed, 21.0, 2026-12-09) · 0444 billboards and 3D text (Proposed, 21.19, 2026-12-11) · 0445 save games and user settings (Proposed, 21.26, 2026-12-12) |
 
 ## M5 refinement additions (2026-12-03)
 - **Engine API / MCP:** `import.scan`, `import.run`, `import.report`, `import.licenses` (MCP `import_*`); `translate.list`, `translate.inspect`, `translate.map`, `translate.scaffold`, `translate.verify`, `translate.mark`, `translate.oracle` (MCP `translate_*`). M2's planned `port.*` names are retired. `asset.import` stays for single assets.

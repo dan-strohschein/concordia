@@ -24,6 +24,7 @@ mod play;
 mod processor;
 mod register;
 mod reload;
+mod saves;
 mod seed;
 mod test_backend;
 
@@ -39,6 +40,7 @@ pub use play::schedule_hosts;
 pub use processor::ScriptProcessor;
 pub use register::register_module;
 pub use reload::changed_types;
+pub use saves::{PlaySaveCache, SaveHandler, SaveService};
 pub use seed::processor_seed;
 pub use test_backend::{LinkedModule, TestBackend};
 

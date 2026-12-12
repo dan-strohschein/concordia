@@ -1,0 +1,485 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-save
+@lang rust
+@version 0.0.0
+@purpose Save games and user settings (M21 21.26, ADR-0445), after Unreal's `USaveGame` / `UGameplayStatics::SaveGameToSlot`...
+@depends [concordia-api, concordia-core, concordia-scene, concordia-script, concordia-script-protocol, concordia-terra]
+@aid_version 0.2
+
+---
+
+@const SAVE_VERSION
+@purpose The slot file format version this engine writes and reads
+@type u32
+@value 1
+@source_file crates/concordia-save/src/document.rs
+@source_line 11
+
+---
+
+@const SEED_SYSTEM
+@purpose The name of the system that seeds the cache
+@type str
+@value "saves.seed"
+@source_file crates/concordia-save/src/module.rs
+@source_line 16
+
+---
+
+@const SNAPSHOT_SOURCE
+@purpose The external input a play world's first save snapshot is logged as
+@type str
+@value "save:snapshot"
+@source_file crates/concordia-save/src/play.rs
+@source_line 16
+
+---
+
+@const SLOT_EXTENSION
+@purpose A slot file's extension (`<slot>.sav.ron`).
+@type str
+@value ".sav.ron"
+@source_file crates/concordia-save/src/store.rs
+@source_line 13
+
+---
+
+@const SETTINGS_FILE
+@purpose The settings file in the user folder
+@type str
+@value "settings.ron"
+@source_file crates/concordia-save/src/store.rs
+@source_line 15
+
+---
+
+@type SaveDocument
+@kind struct
+@purpose A slot file's contents
+@fields
+  version: u32 — Format version ([`SAVE_VERSION`])
+  format: SaveFormat — How `data` holds the payload
+  data: str — The payload: text as is, bytes as base64
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-save/src/document.rs
+@source_line 16
+
+---
+
+@type SaveError
+@kind enum
+@purpose A save store error; every one names what failed
+@variants
+  | Invalid(str) — A bad slot name, game id, payload or setting
+  | Io(path: PathBuf, source: io.Error) — The file system refused
+  | Corrupt(path: PathBuf, message: str) — A save or settings file that doesn't read
+  | NoUserFolder(str) — The platform's per-user folder can't be found (its environment variable is unset)
+@methods io
+@implements [Debug, Error]
+@source_file crates/concordia-save/src/error.rs
+@source_line 7
+
+---
+
+@fn SaveError.io
+@purpose An I/O error on `path`
+@sig (path: impl Into[PathBuf], source: io.Error) -> SaveError
+@source_file crates/concordia-save/src/error.rs
+@source_line 34
+
+---
+
+@type Os
+@kind enum
+@purpose The platforms with a per-user data folder convention
+@variants
+  | MacOs — `~/Library/Application Support/<game id>`
+  | Linux — `$XDG_DATA_HOME/<game id>`, or `~/.local/share/<game id>`
+  | Windows — `%APPDATA%\<game id>`
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-save/src/folder.rs
+@source_line 12
+
+---
+
+@type PlatformEnv
+@kind struct
+@purpose What resolving a per-user folder reads from the environment (testable without changing it)
+@fields
+  os: Os — The platform
+  home: PathBuf? — `HOME`
+  xdg_data_home: PathBuf? — `XDG_DATA_HOME`
+  appdata: PathBuf? — `APPDATA`
+@methods current, data_dir
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-save/src/folder.rs
+@source_line 23
+
+---
+
+@fn PlatformEnv.current
+@purpose This process's platform and environment
+@sig () -> PlatformEnv
+@source_file crates/concordia-save/src/folder.rs
+@source_line 36
+
+---
+
+@fn PlatformEnv.data_dir
+@purpose The folder every game's per-user folder sits in
+@sig (self) -> PathBuf ! SaveError
+@source_file crates/concordia-save/src/folder.rs
+@source_line 58
+
+---
+
+@type UserFolder
+@kind struct
+@purpose A game's per-user folder: saves under `saves/<user>/`, settings in `settings.ron`. Godot's `user://` is this folder
+@fields
+  root: PathBuf
+@methods at, dev, for_game, root, saves
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-save/src/folder.rs
+@source_line 79
+
+---
+
+@fn UserFolder.at
+@purpose The folder at `root` (tests, overrides)
+@sig (root: impl Into[PathBuf]) -> UserFolder
+@source_file crates/concordia-save/src/folder.rs
+@source_line 85
+
+---
+
+@fn UserFolder.dev
+@purpose The development folder of the project at `project`: `.concordia/user`, beside the DDC
+@sig (project: Path) -> UserFolder
+@calls [UserFolder.at]
+@source_file crates/concordia-save/src/folder.rs
+@source_line 90
+
+---
+
+@fn UserFolder.for_game
+@purpose The platform's per-user folder for `game_id` (a safe folder name)
+@sig (game_id: str, env: PlatformEnv) -> UserFolder ! SaveError
+@calls [concordia-script-protocol.check_name, UserFolder.at, PlatformEnv.data_dir]
+@source_file crates/concordia-save/src/folder.rs
+@source_line 95
+
+---
+
+@fn UserFolder.root
+@purpose The folder
+@sig (self) -> Path
+@source_file crates/concordia-save/src/folder.rs
+@source_line 101
+
+---
+
+@fn UserFolder.saves
+@purpose The folder holding `user`'s slots
+@sig (self, user: u32) -> PathBuf
+@source_file crates/concordia-save/src/folder.rs
+@source_line 106
+
+---
+
+@type SavesModule
+@kind struct
+@purpose The saves engine module: registers the save types and gives each play world a [`PlaySaveCache`] over its store and a...
+@fields
+  store: SaveStore
+@methods new, store, name, register_types, start_play
+@implements [Debug, Clone, EngineModule]
+@source_file crates/concordia-save/src/module.rs
+@source_line 21
+
+---
+
+@fn SavesModule.new
+@purpose Saves into `store`
+@sig (store: SaveStore) -> SavesModule
+@source_file crates/concordia-save/src/module.rs
+@source_line 27
+
+---
+
+@fn SavesModule.store
+@purpose The store
+@sig (self) -> SaveStore
+@source_file crates/concordia-save/src/module.rs
+@source_line 32
+
+---
+
+@fn SavesModule.name
+@sig (self) -> str
+@trait_impl EngineModule
+@source_file crates/concordia-save/src/module.rs
+@source_line 45
+
+---
+
+@fn SavesModule.register_types
+@sig (self, registry: TypeRegistry) -> None ! RegistryError
+@calls [register_types]
+@trait_impl EngineModule
+@source_file crates/concordia-save/src/module.rs
+@source_line 49
+
+---
+
+@fn SavesModule.start_play
+@sig (self, world: World) -> PlaySetup ! ApiError
+@calls [PlaySaves.new, concordia-terra.World.insert_resource, concordia-script.PlaySaveCache.new, concordia-terra.World.resource, concordia-terra.Schedule.new, concordia-terra.system, PlaySaves.seed, concordia-terra.Schedule.add_in]
+@trait_impl EngineModule
+@source_file crates/concordia-save/src/module.rs
+@source_line 53
+
+---
+
+@type PlaySaves
+@kind struct
+@purpose Writes script save commands to a [`SaveStore`] and seeds the play world's cache from it
+@fields
+  store: SaveStore
+@methods new, store, seed, load, write, apply
+@implements [Debug, Clone, SaveHandler]
+@source_file crates/concordia-save/src/play.rs
+@source_line 20
+
+---
+
+@fn PlaySaves.new
+@purpose Saves into `store`
+@sig (store: SaveStore) -> PlaySaves
+@source_file crates/concordia-save/src/play.rs
+@source_line 26
+
+---
+
+@fn PlaySaves.store
+@purpose The store
+@sig (self) -> SaveStore
+@source_file crates/concordia-save/src/play.rs
+@source_line 31
+
+---
+
+@fn PlaySaves.seed
+@purpose Seeds `world`'s cache on `tick` unless it is already seeded: from the recording in a replay, otherwise from the...
+@sig (self, world: World, tick: u64) -> None
+@calls [concordia-terra.World.resource, concordia-terra.World.insert_resource, concordia-terra.World.resource_mut, recorded, PlaySaves.load, concordia-script.PlaySaveCache.new]
+@source_file crates/concordia-save/src/play.rs
+@source_line 37
+
+---
+
+@fn PlaySaves.load
+@purpose Reads the folder and logs what it read
+@sig (self, log: ExternalInputs, tick: u64) -> SaveCache
+@calls [SaveStore.snapshot, concordia-core.ExternalInputs.apply]
+@source_file crates/concordia-save/src/play.rs
+@source_line 64
+
+---
+
+@fn PlaySaves.write
+@sig (self, op: SaveOp) -> None ! SaveError
+@calls [SaveStore.write, SaveStore.delete, SaveStore.write_settings]
+@source_file crates/concordia-save/src/play.rs
+@source_line 78
+
+---
+
+@fn PlaySaves.apply
+@sig (self, world: World, save: QueuedSave) -> None
+@calls [concordia-terra.World.resource, PlaySaves.write]
+@trait_impl SaveHandler
+@source_file crates/concordia-save/src/play.rs
+@source_line 100
+
+---
+
+@type SaveStore
+@kind struct
+@purpose The save slots and settings of one user folder
+@fields
+  folder: UserFolder
+@methods new, folder, slot_path, write, read, exists, delete, list, users, snapshot, settings_path, read_settings, write_settings
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-save/src/store.rs
+@source_line 19
+
+---
+
+@fn SaveStore.new
+@purpose The store in `folder` (created on the first write)
+@sig (folder: UserFolder) -> SaveStore
+@source_file crates/concordia-save/src/store.rs
+@source_line 25
+
+---
+
+@fn SaveStore.folder
+@purpose Its folder
+@sig (self) -> UserFolder
+@source_file crates/concordia-save/src/store.rs
+@source_line 30
+
+---
+
+@fn SaveStore.slot_path
+@purpose The file `slot` of `user` lives in (the name is checked)
+@sig (self, user: u32, slot: str) -> PathBuf ! SaveError
+@calls [concordia-script-protocol.check_slot, UserFolder.saves]
+@source_file crates/concordia-save/src/store.rs
+@source_line 35
+
+---
+
+@fn SaveStore.write
+@purpose Writes `data` to `slot` of `user`, atomically (Unreal's `SaveGameToSlot`)
+@sig (self, user: u32, slot: str, data: SaveData) -> None ! SaveError
+@calls [SaveStore.slot_path, encode_save, concordia-core.write_atomically, SaveError.io]
+@source_file crates/concordia-save/src/store.rs
+@source_line 44
+
+---
+
+@fn SaveStore.read
+@purpose `slot` of `user`, or `None` when it doesn't exist (`LoadGameFromSlot`)
+@sig (self, user: u32, slot: str) -> SaveData? ! SaveError
+@calls [SaveStore.slot_path, read_if_exists, decode_save]
+@source_file crates/concordia-save/src/store.rs
+@source_line 53
+
+---
+
+@fn SaveStore.exists
+@purpose Whether `slot` of `user` exists (`DoesSaveGameExist`)
+@sig (self, user: u32, slot: str) -> bool ! SaveError
+@calls [SaveStore.slot_path]
+@source_file crates/concordia-save/src/store.rs
+@source_line 64
+
+---
+
+@fn SaveStore.delete
+@purpose Deletes `slot` of `user`; returns whether it existed (`DeleteGameInSlot`)
+@sig (self, user: u32, slot: str) -> bool ! SaveError
+@calls [SaveStore.slot_path, SaveError.io]
+@source_file crates/concordia-save/src/store.rs
+@source_line 69
+
+---
+
+@fn SaveStore.list
+@purpose `user`'s slots, sorted (temp files and foreign files are skipped)
+@sig (self, user: u32) -> [str] ! SaveError
+@calls [UserFolder.saves, SaveError.io, slot_of]
+@source_file crates/concordia-save/src/store.rs
+@source_line 79
+
+---
+
+@fn SaveStore.users
+@purpose The users with a save folder, sorted (folders not named by a number are skipped)
+@sig (self) -> [u32] ! SaveError
+@calls [UserFolder.root, SaveError.io]
+@source_file crates/concordia-save/src/store.rs
+@source_line 98
+
+---
+
+@fn SaveStore.snapshot
+@purpose Every user's slots and the settings, for a play world's cache
+@sig (self) -> (SaveCache, [SaveError])
+@calls [SaveStore.users, SaveStore.list, SaveStore.read, SaveStore.read_settings]
+@source_file crates/concordia-save/src/store.rs
+@source_line 119
+
+---
+
+@fn SaveStore.settings_path
+@purpose The settings file
+@sig (self) -> PathBuf
+@calls [UserFolder.root]
+@source_file crates/concordia-save/src/store.rs
+@source_line 147
+
+---
+
+@fn SaveStore.read_settings
+@purpose The player's settings: defaults when there is no file (fields the file leaves out take their defaults too); a file...
+@sig (self) -> UserSettings ! SaveError
+@calls [SaveStore.settings_path, read_if_exists, concordia-script-protocol.UserSettings.default, concordia-scene.read_document, concordia-script-protocol.UserSettings.check]
+@source_file crates/concordia-save/src/store.rs
+@source_line 153
+
+---
+
+@fn SaveStore.write_settings
+@purpose Writes the player's settings, atomically, as canonical RON (checked first)
+@sig (self, settings: UserSettings) -> None ! SaveError
+@calls [concordia-script-protocol.UserSettings.check, concordia-scene.write_document, SaveStore.settings_path, concordia-core.write_atomically, SaveError.io]
+@source_file crates/concordia-save/src/store.rs
+@source_line 169
+
+---
+
+@fn encode_save
+@purpose `data` as a slot file's text (its payload is checked first)
+@sig (data: SaveData) -> str ! str
+@calls [concordia-script-protocol.SaveData.check, concordia-script-protocol.SaveData.as_text, concordia-scene.write_document]
+@source_file crates/concordia-save/src/document.rs
+@source_line 26
+
+---
+
+@fn decode_save
+@purpose A slot file's text as its payload
+@sig (text: str) -> SaveData ! str
+@calls [concordia-scene.read_document, concordia-script-protocol.SaveData.check]
+@source_file crates/concordia-save/src/document.rs
+@source_line 41
+
+---
+
+@fn register_types
+@purpose Registers `SaveCache` (what a processor declares to read saves; it is never stored on an entity) and `UserSettings`,...
+@sig (registry: TypeRegistry) -> None ! RegistryError
+@calls [concordia-terra.register_component]
+@source_file crates/concordia-save/src/module.rs
+@source_line 39
+
+---
+
+@fn recorded
+@purpose The recorded snapshot (an empty cache, with a warning, when the recording has none)
+@sig (log: ExternalInputs, tick: u64) -> SaveCache
+@calls [concordia-core.ExternalInputs.recorded]
+@source_file crates/concordia-save/src/play.rs
+@source_line 88
+
+---
+
+@fn read_if_exists
+@purpose A file's text, or `None` when it doesn't exist
+@sig (path: Path) -> str? ! SaveError
+@calls [SaveError.io]
+@source_file crates/concordia-save/src/store.rs
+@source_line 182
+
+---
+
+@fn slot_of
+@purpose The slot a file holds, if it is a slot file with a valid name
+@sig (path: Path) -> str?
+@calls [concordia-script-protocol.check_slot]
+@source_file crates/concordia-save/src/store.rs
+@source_line 191

@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose A run's context: the tick, the batch, a seeded RNG, the log and the output being built
-@depends [concordia-core, concordia-script-protocol]
+@depends [concordia-core, concordia-script-guest, concordia-script-protocol]
 @aid_version 0.2
 
 ---
@@ -13,7 +13,7 @@
 @purpose Whether this run's later asset commands are recorded in the play session's log (the default)
 @sig (mut self, on: bool) -> None
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 17
+@source_line 19
 
 ---
 
@@ -22,7 +22,7 @@
 @sig (mut self, mesh: MeshArrays) -> TransientId ! str
 @calls [RunCtx.create]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 22
+@source_line 24
 
 ---
 
@@ -31,7 +31,7 @@
 @sig (mut self, id: TransientId, mesh: MeshArrays) -> None ! str
 @calls [RunCtx.change]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 27
+@source_line 29
 
 ---
 
@@ -40,7 +40,7 @@
 @sig (mut self, id: TransientId, patch: MeshPatch) -> None ! str
 @calls [RunCtx.change]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 32
+@source_line 34
 
 ---
 
@@ -49,7 +49,7 @@
 @sig (mut self, parent: str, params: [Param]) -> TransientId ! str
 @calls [RunCtx.create]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 38
+@source_line 40
 
 ---
 
@@ -58,7 +58,7 @@
 @sig (mut self, id: TransientId, params: [Param]) -> None ! str
 @calls [RunCtx.change]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 50
+@source_line 52
 
 ---
 
@@ -67,7 +67,7 @@
 @sig (mut self, image: TextureImage) -> TransientId ! str
 @calls [RunCtx.create]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 55
+@source_line 57
 
 ---
 
@@ -76,7 +76,7 @@
 @sig (mut self, id: TransientId, patch: TexturePatch) -> None ! str
 @calls [RunCtx.change]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 60
+@source_line 62
 
 ---
 
@@ -85,7 +85,60 @@
 @sig (mut self, id: TransientId) -> None ! str
 @calls [RunCtx.change]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 65
+@source_line 67
+
+---
+
+@fn RunCtx.add_instances
+@purpose Appends instances to `entity`'s `InstancedMesh` (M21 21.11; Unreal's AddInstances)
+@sig (mut self, entity: EntityId, instances: [InstanceData]) -> None ! str
+@calls [RunCtx.edit_instances]
+@source_file crates/concordia-script-guest/src/ctx/assets.rs
+@source_line 72
+
+---
+
+@fn RunCtx.set_instances
+@purpose Replaces `entity`'s instances from `first` (Unreal's BatchUpdateInstancesTransforms, Godot's...
+@sig (mut self, entity: EntityId, first: u32, instances: [InstanceData]) -> None ! str
+@calls [RunCtx.edit_instances]
+@source_file crates/concordia-script-guest/src/ctx/assets.rs
+@source_line 82
+
+---
+
+@fn RunCtx.remove_instances
+@purpose Removes `count` of `entity`'s instances from `first`
+@sig (mut self, entity: EntityId, first: u32, count: u32) -> None ! str
+@calls [RunCtx.edit_instances]
+@source_file crates/concordia-script-guest/src/ctx/assets.rs
+@source_line 92
+
+---
+
+@fn RunCtx.clear_instances
+@purpose Removes every instance of `entity` (Unreal's ClearInstances)
+@sig (mut self, entity: EntityId) -> None ! str
+@calls [RunCtx.edit_instances]
+@source_file crates/concordia-script-guest/src/ctx/assets.rs
+@source_line 102
+
+---
+
+@fn RunCtx.set_visible_instances
+@purpose Draws only `entity`'s first `n` instances (none: all; Godot's `visible_instance_count`)
+@sig (mut self, entity: EntityId, n: u32?) -> None ! str
+@calls [RunCtx.edit_instances]
+@source_file crates/concordia-script-guest/src/ctx/assets.rs
+@source_line 107
+
+---
+
+@fn RunCtx.edit_instances
+@sig (mut self, entity: EntityId, edit: InstanceEdit) -> None ! str
+@calls [RunCtx.change]
+@source_file crates/concordia-script-guest/src/ctx/assets.rs
+@source_line 115
 
 ---
 
@@ -93,7 +146,7 @@
 @sig (mut self, op: AssetOp) -> TransientId ! str
 @calls [concordia-script-protocol.AssetOp.creates, concordia-script-protocol.AssetOp.check, concordia-core.TransientId.scripted, RunCtx.push_asset]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 69
+@source_line 119
 
 ---
 
@@ -101,11 +154,109 @@
 @sig (mut self, op: AssetOp) -> None ! str
 @calls [concordia-script-protocol.AssetOp.check, RunCtx.push_asset]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 78
+@source_line 128
 
 ---
 
 @fn RunCtx.push_asset
 @sig (mut self, op: AssetOp) -> None
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 84
+@source_line 134
+
+---
+
+@fn RunCtx.save_game_to_slot
+@purpose Writes `data` to `slot` of `user` (Unreal's `SaveGameToSlot`; atomic: a crash keeps the old save)
+@sig (mut self, slot: str, user: u32, data: SaveData) -> None ! str
+@calls [RunCtx.push_save]
+@source_file crates/concordia-script-guest/src/ctx/save.rs
+@source_line 18
+
+---
+
+@fn RunCtx.save_json_to_slot
+@purpose Writes `value` to `slot` as JSON (the module's own struct, serialized by serde)
+@sig [T: Serialize](mut self, slot: str, user: u32, value: T) -> None ! str
+@calls [RunCtx.save_game_to_slot, concordia-script-protocol.SaveData.json]
+@source_file crates/concordia-script-guest/src/ctx/save.rs
+@source_line 32
+
+---
+
+@fn RunCtx.load_game_from_slot
+@purpose `slot`'s payload, or `None` when it doesn't exist (Unreal's `LoadGameFromSlot`)
+@sig (mut self, slot: str, user: u32) -> SaveData? ! str
+@calls [RunCtx.saves, concordia-script-protocol.SaveCache.read]
+@source_file crates/concordia-script-guest/src/ctx/save.rs
+@source_line 42
+
+---
+
+@fn RunCtx.load_json_from_slot
+@purpose `slot`'s JSON payload read back as `T`, or `None` when it doesn't exist
+@sig [T: DeserializeOwned](mut self, slot: str, user: u32) -> T? ! str
+@calls [RunCtx.saves, concordia-script-protocol.SaveCache.read]
+@source_file crates/concordia-script-guest/src/ctx/save.rs
+@source_line 47
+
+---
+
+@fn RunCtx.does_save_game_exist
+@purpose Whether `slot` exists (Unreal's `DoesSaveGameExist`)
+@sig (mut self, slot: str, user: u32) -> bool ! str
+@calls [RunCtx.saves, concordia-script-protocol.SaveCache.exists]
+@source_file crates/concordia-script-guest/src/ctx/save.rs
+@source_line 57
+
+---
+
+@fn RunCtx.list_save_games
+@purpose `user`'s slot names, sorted
+@sig (mut self, user: u32) -> [str] ! str
+@calls [RunCtx.saves, concordia-script-protocol.SaveCache.list]
+@source_file crates/concordia-script-guest/src/ctx/save.rs
+@source_line 62
+
+---
+
+@fn RunCtx.delete_game_in_slot
+@purpose Deletes `slot` (Unreal's `DeleteGameInSlot`; a missing slot is not an error)
+@sig (mut self, slot: str, user: u32) -> None ! str
+@calls [RunCtx.push_save]
+@source_file crates/concordia-script-guest/src/ctx/save.rs
+@source_line 67
+
+---
+
+@fn RunCtx.load_user_settings
+@purpose The player's settings (defaults when none were saved; `UGameUserSettings::LoadSettings`)
+@sig (mut self) -> UserSettings ! str
+@calls [RunCtx.saves]
+@source_file crates/concordia-script-guest/src/ctx/save.rs
+@source_line 75
+
+---
+
+@fn RunCtx.save_user_settings
+@purpose Writes the player's settings (`UGameUserSettings::SaveSettings`)
+@sig (mut self, settings: UserSettings) -> None ! str
+@calls [RunCtx.push_save]
+@source_file crates/concordia-script-guest/src/ctx/save.rs
+@source_line 80
+
+---
+
+@fn RunCtx.saves
+@purpose This run's copy of the saves: the batch's, with this run's writes applied
+@sig (mut self) -> SaveCache ! str
+@calls [concordia-script-protocol.Batch.column, concordia-script-guest.decode]
+@source_file crates/concordia-script-guest/src/ctx/save.rs
+@source_line 85
+
+---
+
+@fn RunCtx.push_save
+@sig (mut self, op: SaveOp) -> None ! str
+@calls [concordia-script-protocol.SaveOp.check, concordia-script-protocol.Batch.column, RunCtx.saves, concordia-script-protocol.SaveCache.apply]
+@source_file crates/concordia-script-guest/src/ctx/save.rs
+@source_line 97

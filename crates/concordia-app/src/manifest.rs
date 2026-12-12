@@ -67,6 +67,32 @@ pub struct Manifest {
     /// parsed only, nothing loads them yet). Absent, the manifest serialises as before.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plugins: Option<concordia_evolve::PluginsSection>,
+    /// `[saves]` (M21 21.26): save games and user settings exist only if this section exists.
+    /// Absent, the manifest serialises as before.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub saves: Option<SavesSection>,
+}
+
+/// `[saves]`: where the player's saves and settings live.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SavesSection {
+    /// The per-user folder's name (default: the project name, which must then be a safe name).
+    pub game_id: Option<String>,
+    /// `project` (the default: `.concordia/user`, for development) or `user` (the platform's
+    /// per-user folder, as a shipped game).
+    pub location: SaveLocation,
+}
+
+/// Where `[saves]` keeps the player's data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SaveLocation {
+    /// `<project>/.concordia/user`.
+    #[default]
+    Project,
+    /// The platform's per-user folder for the game id.
+    User,
 }
 
 /// `[cloth]` (M8 8.10a): where garments are solved in play, and whether they are at all.

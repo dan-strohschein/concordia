@@ -199,13 +199,15 @@ impl ScriptBackend for WasmBackend {
     }
 }
 
-/// One run's store data: virtual WASI, the log and the asset commands.
+/// One run's store data: virtual WASI, the log, and the asset and save commands.
 pub(crate) struct RunState {
     wasi: RunWasi,
     table: ResourceTable,
     logs: Vec<String>,
     calls_out: Arc<AtomicU64>,
     pub(crate) assets: RunAssets,
+    /// The run's save commands, in call order (M21 21.26).
+    pub(crate) saves: Vec<concordia_script::protocol::Command>,
 }
 
 impl RunState {
@@ -257,6 +259,7 @@ impl WasmModule {
             logs: Vec::new(),
             calls_out: Arc::clone(&self.calls_out),
             assets: RunAssets::new(seed),
+            saves: Vec::new(),
         };
         let mut store = Store::new(&self.engine, state);
         if let Some(fuel) = self.config.fuel {
@@ -311,7 +314,8 @@ impl ScriptModule for WasmModule {
                 &convert::batch(batch),
             )
         });
-        let assets = std::mem::take(&mut store.data_mut().assets.commands);
+        let mut assets = std::mem::take(&mut store.data_mut().assets.commands);
+        assets.append(&mut store.data_mut().saves);
         let result = match called {
             Ok(Ok(output)) => convert::run_output(output, assets).map_err(ScriptFault::Protocol),
             Ok(Err(message)) => Err(ScriptFault::Returned(message)),

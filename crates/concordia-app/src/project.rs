@@ -317,6 +317,27 @@ impl Project {
     }
 
     /// `[rig]`'s module with the project's own units ([`Project::with_rig_units`]).
+    /// Where `[saves]` keeps the player's data (M21 21.26).
+    pub fn user_folder(
+        &self,
+        saves: &crate::SavesSection,
+    ) -> Result<concordia_save::UserFolder, AppError> {
+        match saves.location {
+            crate::SaveLocation::Project => Ok(concordia_save::UserFolder::dev(&self.root)),
+            crate::SaveLocation::User => {
+                let id = saves
+                    .game_id
+                    .as_deref()
+                    .unwrap_or(&self.manifest.project.name);
+                let env = concordia_save::PlatformEnv::current();
+                concordia_save::UserFolder::for_game(id, &env).map_err(|e| AppError::Manifest {
+                    path: self.root.join("concordia.toml"),
+                    message: format!("[saves]: {e}; set [saves] game_id"),
+                })
+            }
+        }
+    }
+
     fn rig_module(&self) -> Result<concordia_rig::engine::RigModule, AppError> {
         concordia_rig::engine::RigModule::new()
             .with_units(self.rig_units.0.iter().cloned())
@@ -616,6 +637,10 @@ impl Project {
                     }),
                 },
             )));
+        }
+        if let Some(saves) = &self.manifest.saves {
+            let store = concordia_save::SaveStore::new(self.user_folder(saves)?);
+            modules.push(Arc::new(concordia_save::SavesModule::new(store)));
         }
         if self.manifest.replay.is_some() {
             modules.push(Arc::new(

@@ -10,6 +10,7 @@ The script protocol's data types (ADR-0062), shared by the engine side and the g
 - `ids_to_bytes` / `ids_from_bytes` (16 big-endian UUID bytes per id), `ProtocolError`, `PROTOCOL_VERSION`
 - `codec` (2.6c, ADR-0061): the native run envelope: `encode_call`/`decode_call` (`Call`), `encode_reply`/`decode_reply` (`Reply`: log lines plus output or `GuestError`)
 - Script assets (M21 21.9, `asset`): `Command::Asset(AssetCommand { op, record })`; `AssetOp` (`CreateMesh(MeshArrays)`, `ReplaceMesh`, `PatchMesh(id, MeshPatch)`, `CreateMaterial { parent, params }`, `SetParams(id, Vec<Param>)`, `CreateTexture(TextureImage)`, `PatchTexture(id, TexturePatch)`, `Release`; `creates()`, `check()`), `Param` / `ParamValue` (`Scalar`, `Vector`, `Texture`, `Json`, `Clear`), `PixelFormat`; `QueuedAsset` / `AssetQueue` (the play world's resource of staged commands). Codec command tag 6.
+- Save games and settings (M21 21.26, `save`, ADR-0445): `SaveCache` (`users`: `UserSlots` by user; `settings`; `read`, `exists`, `list`, `insert`, `apply`) is what a processor declares (`SAVE_CACHE`) to read saves synchronously, carried as a one-row column. `Command::Save(SaveOp)` (`Write`, `Delete`, `WriteSettings`; `check()`, `name()`; codec tag 7, ops 0 to 2, settings as JSON), `SaveData` (`format`: `Json`/`Ron`/`Text`/`Bytes`, `bytes`; `json`, `text`, `bytes`, `as_text`, `read_json`, `check`), `UserSettings` (`get`, `set`, `check`), `WindowMode`, `QueuedSave`, `check_slot`, `check_name`.
 
 ## Invariants
 - Component data is always wire-encoded (`concordia_reflect::wire`): a `Column` is `rows × stride` bytes then the arena; a `Value` is a one-row column.
@@ -37,7 +38,7 @@ The script protocol's data types (ADR-0062), shared by the engine side and the g
 - Instanced meshes (M21 21.11): Epic's public Instanced Static Mesh and Hierarchical Instanced Static Mesh documentation (one mesh, per-instance transforms and PerInstanceCustomData, instances culled one by one and in clusters, AddInstances / BatchUpdateInstancesTransforms / RemoveInstance / ClearInstances) and Godot's `MultiMesh` / `MultiMeshInstance3D` class reference (instance colour and custom data, `visible_instance_count`, the saved buffer layout), behaviour only; no engine code read.
 
 ## Status
-M21 21.11: instance edits. M2 phase 2.6b complete (2026-11-20); 2.6c added `codec`.
+M21 21.26: the save cache and save commands. M21 21.11: instance edits. M2 phase 2.6b complete (2026-11-20); 2.6c added `codec`.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

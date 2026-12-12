@@ -19,6 +19,9 @@ fn engine() -> (tempfile::TempDir, Engine) {
         Arc::new(concordia_anim::AnimModule::new()),
         Arc::new(concordia_ui::UiModule::new()),
         Arc::new(concordia_assets::AssetsModule::new(dir.path())),
+        Arc::new(concordia_save::SavesModule::new(
+            concordia_save::SaveStore::new(concordia_save::UserFolder::at(dir.path())),
+        )),
         Arc::new(RenderTypes),
     ];
     config.modules = modules;

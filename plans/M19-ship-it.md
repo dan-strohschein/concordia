@@ -17,7 +17,7 @@ Today a Concordia game runs only on a machine that has the repository.
 - **Native gameplay modules** load as dynamic libraries.
 - **`concordia-app`**, the composition root every process starts from, depends on every importer, `concordia-translate`, `concordia-studio`, `concordia-gen`, the path tracer and the clipboard.
 - **`concordia run`** turns on file watching and the one-engine-per-project attach lock (ADR-0082).
-- **There's nowhere to keep player data:** no per-user folder and no save code.
+- **There was nowhere to keep player data:** no per-user folder and no save code (M21 21.26 has since added both: `concordia-save`).
 
 M19 makes a game you can hand to a player: one command turns a project into a standalone build that plays from a double-click on a machine with no Rust, Node, `slangc` or engine source.
 - **The build:** a lean **player** binary plus a **cooked pack** of the game's data.
@@ -83,7 +83,7 @@ It stays agent-first: packaging is an Engine API method and MCP tool, with a rep
 - **Notarization, Windows signing, Steam, crash reporting and mod packaging:** they stay in the later backlog (§11) and build on this milestone.
 - **Consoles, mobile and the web.**
 - **Patching and downloadable content:** the pack format allows them (D7), but M19 ships one complete build per release.
-- **Save slots, cloud saves and world-state snapshots.**
+- **Cloud saves and world-state snapshots** (save slots came with M21 21.26).
 - **Stripping engine features a game doesn't use** (smaller players per game): measured here, done later if the size calls for it.
 
 ## Dependencies (what must already exist, from which milestone)
@@ -107,8 +107,7 @@ It stays agent-first: packaging is an Engine API method and MCP tool, with a rep
 - `crates/concordia-render`, `crates/concordia-cloth`, `crates/concordia-pathtrace`: take an injected `Arc<dyn ShaderCompiler>` instead of each calling `SlangToolchain::locate`.
 - `crates/concordia-assets`: a pack-backed source that never imports.
 - `crates/concordia-script-native`, `crates/concordia-script-wasm`: static linking and precompiled modules for packaged games.
-- `crates/concordia-platform`: per-user folders on macOS, Linux and Windows.
-- **The save API** lives in `crates/concordia-runtime` (or the existing module 19.0 finds better), with Engine API methods and commands that take an `Actor`.
+- **Per-user folders and the save API** already exist in `crates/concordia-save` (M21 21.26, ADR-0445): `UserFolder::for_game` resolves the per-user folder on macOS, Linux and Windows, `RunCtx` reads slots and the settings synchronously from a per-play-world save cache, and writes and deletes them through the `save` WIT interface. M19 adds the Engine API methods (with an `Actor`), the player's `[saves] location = "user"`, and logs there. *(Note, 2026-12-12: 21.26 built the save API before M19, so this replaces the earlier plan to put per-user folders in `concordia-platform` and the save API in `concordia-runtime`. `concordia-runtime` links `concordia-save` unchanged.)*
 - `crates/concordia-cli`: `concordia package`. `concordia run` moves onto the shared loop.
 - `crates/concordia-mcp`, `crates/concordia-studio`: the `package_build` / `package_report` tools and a Studio skill.
 - **The `-sys` crates** (`jolt-sys`, `recast-sys`, `manifold-sys`, `meshopt-sys`, `ufbx-sys`) and window and surface code: MSVC and Windows fixes.
@@ -145,7 +144,7 @@ This replaces test-first. It applies to every step and to the milestone's end.
     - Sparx kernels, cloth and post
     - M21's decal, billboard, text and scene-colour variants
   - **ADR-0400 Accepted** (amended with D1–D13).
-  - **The save API's exact home and method list.**
+  - ~~The save API's exact home and method list.~~ Settled by M21 21.26: `concordia-save` (ADR-0445).
 - **Done criteria:** the author approves the survey and the ADR.
 
 ### Phase 19.1a: `concordia-runtime` (wave 1)
@@ -162,8 +161,8 @@ This replaces test-first. It applies to every step and to the milestone's end.
 - **Objective:** a binary that plays a game and nothing else.
 - **Deliverables:**
   - Move the windowed game loop out of `concordia-cli/src/cmd/run.rs` into `concordia-runtime`. File watching and the attach lock become options that `concordia run` turns on and the player leaves off.
-  - Per-user folders: `~/Library/Application Support/<game id>`, `$XDG_DATA_HOME/<game id>` and `%APPDATA%\<game id>`.
-  - Logs and settings go there.
+  - Per-user folders: `~/Library/Application Support/<game id>`, `$XDG_DATA_HOME/<game id>` and `%APPDATA%\<game id>` (built by M21 21.26 as `concordia_save::UserFolder::for_game`; the player uses `[saves] location = "user"`).
+  - Logs and settings go there; the player applies `UserSettings` (window mode, resolution, vsync, frame-rate limit, resolution scale, quality, volume) at start.
 - **Tests (end of step):**
   - `player_links_no_editor_or_agent_crates`.
   - `player_plays_a_project_like_run_does`: a Lamplight replay from scripted input gives the same world hashes in the player as in `concordia run`.
@@ -222,14 +221,11 @@ This replaces test-first. It applies to every step and to the milestone's end.
 ### Phase 19.6: Saves and settings (wave 2)
 - **Objective:** a game can keep the player's progress and preferences.
 - **Deliverables:**
-  - `save.write/read/list/delete`, holding RON or bytes, named per slot. Available through the Engine API and scripts, as commands with an `Actor`, writing only inside the game's user folder.
-  - Settings persist between runs.
-  - Names are validated, so a save can't escape the folder.
+  - **Built by M21 21.26** (`concordia-save`, ADR-0445): `save.write/read/list/delete` per slot and user index, holding JSON, RON, text or bytes, from scripts. Reads are synchronous, from a per-play-world save cache; writes are commands (the WIT `save` interface and `RunCtx`) that the cache sees at once and that are written atomically, only inside the game's user folder. Names are validated. Settings (`UserSettings`) persist with defaults. Replays seed the cache from the recording. Its tests (`concordia-save`'s `save_round_trips_in_every_format`, `save_names_cannot_escape_the_user_folder`, `settings_default_until_written_then_persist`, and `concordia-app`'s `save_guest`) cover this phase's four.
+  - Left for M19: Engine API methods (`save.write/read/list/delete`, `settings.get/set`) over `SaveStore` with an `Actor`, and the packaged player's `[saves] location = "user"`.
 - **Tests (end of step):**
-  - `save_round_trips`.
-  - `save_names_cannot_escape_the_user_folder`.
-  - `settings_persist_between_runs`.
-  - `saves_work_from_scripts`.
+  - `save_methods_take_an_actor_and_stay_in_the_user_folder`.
+  - `packaged_player_saves_in_the_per_user_folder`.
 
 ### Phase 19.7: Windows on Vulkan (wave 2)
 - **Objective:** the engine builds, tests and runs on Windows x86_64 with the existing Vulkan backend (D5).
@@ -295,7 +291,7 @@ This replaces test-first. It applies to every step and to the milestone's end.
 | macOS Gatekeeper and Windows SmartScreen warn about unsigned builds | Documented (right-click, Open; More info, Run anyway); signing and notarization are the backlog items that follow |
 
 ## Open questions
-None: D1–D13 were settled with the author on 2026-12-11. 19.0 still settles the save API's exact home.
+None: D1–D13 were settled with the author on 2026-12-11. The save API's home was settled by M21 21.26 (`concordia-save`, ADR-0445).
 
 ## ADRs to write
 - **ADR-0400,** shipping games: the player runtime and cooked packages. Proposed, amended on 2026-12-11 with D1–D13, and Accepted at 19.0.

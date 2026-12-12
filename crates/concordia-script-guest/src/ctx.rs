@@ -22,6 +22,8 @@ pub struct RunCtx<'a> {
     made: u32,
     /// Whether asset commands are recorded in the play session's log.
     recording: bool,
+    /// The batch's saves with this run's writes applied (decoded on first use).
+    saves: Option<concordia_script_protocol::save::SaveCache>,
 }
 
 impl std::fmt::Debug for RunCtx<'_> {
@@ -89,6 +91,7 @@ impl<'a> RunCtx<'a> {
             spawns: 0,
             made: 0,
             recording: true,
+            saves: None,
         }
     }
 
@@ -223,5 +226,6 @@ impl<'a> RunCtx<'a> {
 }
 
 mod assets;
+mod save;
 #[cfg(test)]
 mod tests;

@@ -238,6 +238,10 @@ impl Writer {
                 self.u8(6);
                 self.asset(a);
             }
+            Command::Save(op) => {
+                self.u8(7);
+                self.save(op);
+            }
         }
     }
 }
@@ -316,6 +320,7 @@ impl<'a> Reader<'a> {
             4 => Command::Despawn(self.target()?),
             5 => Command::Signal(self.target()?, self.value()?),
             6 => Command::Asset(self.asset()?),
+            7 => Command::Save(self.save()?),
             tag => return Err(invalid(format!("unknown command tag {tag}"))),
         })
     }
@@ -328,5 +333,6 @@ impl<'a> Reader<'a> {
 }
 
 mod asset;
+mod save;
 #[cfg(test)]
 mod tests;
