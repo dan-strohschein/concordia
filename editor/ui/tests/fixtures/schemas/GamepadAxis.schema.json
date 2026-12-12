@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A gamepad axis on the standard layout: sticks are -1..1 with up and right positive, triggers\n0..1.",
+  "oneOf": [
+    {
+      "const": "LeftX",
+      "description": "Left stick, right is +1."
+    },
+    {
+      "const": "LeftY",
+      "description": "Left stick, up is +1."
+    },
+    {
+      "const": "RightX",
+      "description": "Right stick, right is +1."
+    },
+    {
+      "const": "RightY",
+      "description": "Right stick, up is +1."
+    },
+    {
+      "const": "LeftTrigger",
+      "description": "Left trigger, released 0 to pulled 1."
+    },
+    {
+      "const": "RightTrigger",
+      "description": "Right trigger, released 0 to pulled 1."
+    }
+  ],
+  "title": "GamepadAxis",
+  "x-concordia-type": "GamepadAxis"
+}

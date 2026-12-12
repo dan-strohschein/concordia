@@ -71,6 +71,12 @@
             example: Some("// GDScript: _tick += 1; var t := float(_tick) / Engine.physics_ticks_per_second\n// The tick context gives the step; keep counters as f64/i64 like GDScript's float/int.\nfn seconds(tick: i64, hz: f64) -> f64 {\n    tick as f64 / hz\n}\nassert_eq!(seconds(30, 60.0), 0.5);"),
         ),
         (
+            key: "input_event",
+            godot: "func _input(event) / _unhandled_input(event) + get_viewport().set_input_as_handled()",
+            rule: "An `InputListener` on the entity (stage, priority, the actions and devices it hears, `consume` rules); `input.actions` fills its `events` each tick in order: listeners before the UI, the UI, then gameplay by priority. A processor `after(\"input.actions\")` handles them; consumption is declared in `consume` (Enhanced Input's `bConsumeInput`).",
+            engine: [Component("InputListener"), Wit("processor-desc.after")],
+        ),
+        (
             key: "time_scale",
             godot: "Engine.time_scale = s",
             rule: "The sim clock's time scale (`SimClock::time_scale`).",

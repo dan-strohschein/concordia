@@ -1,0 +1,427 @@
+{
+  "$defs": {
+    "GamepadButton": {
+      "description": "A gamepad button on the standard layout, named by position (south is Xbox A, PlayStation cross).",
+      "oneOf": [
+        {
+          "const": "South",
+          "description": "Bottom face button."
+        },
+        {
+          "const": "East",
+          "description": "Right face button."
+        },
+        {
+          "const": "West",
+          "description": "Left face button."
+        },
+        {
+          "const": "North",
+          "description": "Top face button."
+        },
+        {
+          "const": "LeftShoulder",
+          "description": "Left bumper."
+        },
+        {
+          "const": "RightShoulder",
+          "description": "Right bumper."
+        },
+        {
+          "const": "LeftStick",
+          "description": "Left stick pressed in."
+        },
+        {
+          "const": "RightStick",
+          "description": "Right stick pressed in."
+        },
+        {
+          "const": "DPadUp",
+          "description": "D-pad up."
+        },
+        {
+          "const": "DPadDown",
+          "description": "D-pad down."
+        },
+        {
+          "const": "DPadLeft",
+          "description": "D-pad left."
+        },
+        {
+          "const": "DPadRight",
+          "description": "D-pad right."
+        },
+        {
+          "const": "Start",
+          "description": "Start / Options / Menu."
+        },
+        {
+          "const": "Select",
+          "description": "Select / Back / Share / View."
+        },
+        {
+          "const": "Guide",
+          "description": "Guide / Home / PS."
+        }
+      ],
+      "title": "GamepadButton",
+      "x-concordia-type": "GamepadButton"
+    },
+    "GamepadState": {
+      "additionalProperties": false,
+      "description": "One gamepad's held buttons and raw axes (before dead zones, in `GamepadAxis` order).",
+      "properties": {
+        "axes": {
+          "description": "Raw axis values, indexed by `GamepadAxis::index`.",
+          "items": {
+            "type": "number"
+          },
+          "type": "array"
+        },
+        "buttons": {
+          "description": "Held buttons, sorted.",
+          "items": {
+            "$ref": "#/$defs/GamepadButton"
+          },
+          "type": "array"
+        },
+        "gamepad": {
+          "description": "The pad's id.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "gamepad",
+        "buttons",
+        "axes"
+      ],
+      "title": "GamepadState",
+      "type": "object",
+      "x-concordia-type": "GamepadState"
+    },
+    "KeyCode": {
+      "description": "A physical key, named by its US-layout position.",
+      "oneOf": [
+        {
+          "const": "A"
+        },
+        {
+          "const": "B"
+        },
+        {
+          "const": "C"
+        },
+        {
+          "const": "D"
+        },
+        {
+          "const": "E"
+        },
+        {
+          "const": "F"
+        },
+        {
+          "const": "G"
+        },
+        {
+          "const": "H"
+        },
+        {
+          "const": "I"
+        },
+        {
+          "const": "J"
+        },
+        {
+          "const": "K"
+        },
+        {
+          "const": "L"
+        },
+        {
+          "const": "M"
+        },
+        {
+          "const": "N"
+        },
+        {
+          "const": "O"
+        },
+        {
+          "const": "P"
+        },
+        {
+          "const": "Q"
+        },
+        {
+          "const": "R"
+        },
+        {
+          "const": "S"
+        },
+        {
+          "const": "T"
+        },
+        {
+          "const": "U"
+        },
+        {
+          "const": "V"
+        },
+        {
+          "const": "W"
+        },
+        {
+          "const": "X"
+        },
+        {
+          "const": "Y"
+        },
+        {
+          "const": "Z"
+        },
+        {
+          "const": "Digit0"
+        },
+        {
+          "const": "Digit1"
+        },
+        {
+          "const": "Digit2"
+        },
+        {
+          "const": "Digit3"
+        },
+        {
+          "const": "Digit4"
+        },
+        {
+          "const": "Digit5"
+        },
+        {
+          "const": "Digit6"
+        },
+        {
+          "const": "Digit7"
+        },
+        {
+          "const": "Digit8"
+        },
+        {
+          "const": "Digit9"
+        },
+        {
+          "const": "F1"
+        },
+        {
+          "const": "F2"
+        },
+        {
+          "const": "F3"
+        },
+        {
+          "const": "F4"
+        },
+        {
+          "const": "F5"
+        },
+        {
+          "const": "F6"
+        },
+        {
+          "const": "F7"
+        },
+        {
+          "const": "F8"
+        },
+        {
+          "const": "F9"
+        },
+        {
+          "const": "F10"
+        },
+        {
+          "const": "F11"
+        },
+        {
+          "const": "F12"
+        },
+        {
+          "const": "Space"
+        },
+        {
+          "const": "Enter"
+        },
+        {
+          "const": "Escape"
+        },
+        {
+          "const": "Tab"
+        },
+        {
+          "const": "Backspace"
+        },
+        {
+          "const": "Delete"
+        },
+        {
+          "const": "Minus"
+        },
+        {
+          "const": "Equal"
+        },
+        {
+          "const": "Comma"
+        },
+        {
+          "const": "Period"
+        },
+        {
+          "const": "Slash"
+        },
+        {
+          "const": "ArrowUp"
+        },
+        {
+          "const": "ArrowDown"
+        },
+        {
+          "const": "ArrowLeft"
+        },
+        {
+          "const": "ArrowRight"
+        },
+        {
+          "const": "PageUp"
+        },
+        {
+          "const": "PageDown"
+        },
+        {
+          "const": "Home"
+        },
+        {
+          "const": "End"
+        },
+        {
+          "const": "ShiftLeft"
+        },
+        {
+          "const": "ShiftRight"
+        },
+        {
+          "const": "ControlLeft"
+        },
+        {
+          "const": "ControlRight"
+        },
+        {
+          "const": "AltLeft"
+        },
+        {
+          "const": "AltRight"
+        },
+        {
+          "const": "SuperLeft"
+        },
+        {
+          "const": "SuperRight"
+        }
+      ],
+      "title": "KeyCode",
+      "x-concordia-type": "KeyCode"
+    },
+    "MouseButton": {
+      "description": "A mouse button.",
+      "oneOf": [
+        {
+          "const": "Left",
+          "description": "Primary button."
+        },
+        {
+          "const": "Right",
+          "description": "Secondary button."
+        },
+        {
+          "const": "Middle",
+          "description": "Wheel button."
+        },
+        {
+          "const": "Back",
+          "description": "Back side button."
+        },
+        {
+          "const": "Forward",
+          "description": "Forward side button."
+        }
+      ],
+      "title": "MouseButton",
+      "x-concordia-type": "MouseButton"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "gamepads": [],
+    "keys": [],
+    "mouse_buttons": [],
+    "pointer": [
+      0.0,
+      0.0
+    ],
+    "viewport": [
+      0.0,
+      0.0
+    ]
+  },
+  "description": "The devices' state at the end of this tick's input, written by `input.actions`.",
+  "properties": {
+    "gamepads": {
+      "description": "Connected gamepads that have sent input, by id.",
+      "items": {
+        "$ref": "#/$defs/GamepadState"
+      },
+      "type": "array"
+    },
+    "keys": {
+      "description": "Held keys, sorted.",
+      "items": {
+        "$ref": "#/$defs/KeyCode"
+      },
+      "type": "array"
+    },
+    "mouse_buttons": {
+      "description": "Held mouse buttons, sorted.",
+      "items": {
+        "$ref": "#/$defs/MouseButton"
+      },
+      "type": "array"
+    },
+    "pointer": {
+      "description": "Pointer position in logical pixels, origin top-left.\n\n2D vector as [x, y].",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 2,
+      "minItems": 2,
+      "type": "array",
+      "x-concordia-widget": "vec2"
+    },
+    "viewport": {
+      "description": "Viewport size in logical pixels (zero until the window reports it).\n\n2D vector as [x, y].",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 2,
+      "minItems": 2,
+      "type": "array",
+      "x-concordia-widget": "vec2"
+    }
+  },
+  "title": "InputDevices",
+  "type": "object",
+  "x-concordia-category": "Input",
+  "x-concordia-type": "InputDevices"
+}

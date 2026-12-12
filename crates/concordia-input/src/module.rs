@@ -13,22 +13,42 @@ use serde_json::json;
 
 use crate::actions::{InputActions, InputButton, actions_system};
 use crate::consumed::ConsumedActions;
+use crate::devices::InputDevices;
 use crate::error::InputError;
-use crate::event::InputEvent;
+use crate::event::{DeviceEvents, InputEvent};
+use crate::listener::InputListener;
 use crate::map::InputMap;
 use crate::sampler::InputSampler;
+use crate::screen::{ScreenView, ViewLens};
 use crate::text::TypedText;
+use crate::trigger::ActionTriggers;
 
 /// Adds input sampling to every play world and the `input.inject` method.
-#[derive(Debug, Clone, Default)]
+#[derive(Clone, Default)]
 pub struct InputModule {
     map: InputMap,
+    lens: Option<ViewLens>,
+}
+
+impl std::fmt::Debug for InputModule {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("InputModule")
+            .field("map", &self.map)
+            .field("lens", &self.lens.is_some())
+            .finish()
+    }
 }
 
 impl InputModule {
     /// A module for a validated input map.
     pub fn new(map: InputMap) -> Self {
-        Self { map }
+        Self { map, lens: None }
+    }
+
+    /// Projects `ScreenView`s through `lens` (the active camera); without one they have no matrix.
+    pub fn with_lens(mut self, lens: ViewLens) -> Self {
+        self.lens = Some(lens);
+        self
     }
 }
 
@@ -39,7 +59,10 @@ impl EngineModule for InputModule {
 
     fn register_types(&self, registry: &mut TypeRegistry) -> Result<(), RegistryError> {
         register_component::<InputActions>(registry)?;
-        register_component::<InputButton>(registry)
+        register_component::<InputButton>(registry)?;
+        register_component::<InputListener>(registry)?;
+        register_component::<InputDevices>(registry)?;
+        register_component::<ScreenView>(registry)
     }
 
     fn methods(&self) -> Vec<MethodInfo> {
@@ -63,10 +86,12 @@ impl EngineModule for InputModule {
         world.insert_resource(sampler.states().clone());
         world.insert_resource(ConsumedActions::new(&self.map));
         world.insert_resource(TypedText::default());
+        world.insert_resource(DeviceEvents::default());
+        world.insert_resource(ActionTriggers::new(&self.map));
         world.insert_resource(sampler);
         let mut schedule = Schedule::new();
         schedule.add_in(Phase::PrePhysics, system("input.sample", sample_input));
-        schedule.add_in(Phase::PrePhysics, actions_system());
+        schedule.add_in(Phase::PrePhysics, actions_system(self.lens.clone()));
         Ok(PlaySetup {
             schedule,
             state: None,
@@ -74,7 +99,8 @@ impl EngineModule for InputModule {
     }
 }
 
-/// Samples queued input for the tick, publishes [`ActionStates`] and clears [`ConsumedActions`].
+/// Samples queued input for the tick, publishes [`ActionStates`], typed text and device events,
+/// steps the triggers and clears [`ConsumedActions`].
 fn sample_input(world: &mut World, ctx: &SystemCtx<'_>) {
     if let Some(consumed) = world.resource_mut::<ConsumedActions>() {
         consumed.clear();
@@ -84,8 +110,13 @@ fn sample_input(world: &mut World, ctx: &SystemCtx<'_>) {
     };
     let states = sampler.sample(ctx.tick.0).clone();
     let typed = TypedText(sampler.typed().to_vec());
+    let events = DeviceEvents(sampler.events().to_vec());
+    if let Some(triggers) = world.resource_mut::<ActionTriggers>() {
+        triggers.step(&states);
+    }
     world.insert_resource(states);
     world.insert_resource(typed);
+    world.insert_resource(events);
 }
 
 /// Queue input for the play world (keys, mouse, pointer, scroll, gamepad buttons and axes, or action values) at a tick; creates a paused play world if none exists. Never changes the scene.

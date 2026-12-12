@@ -9,6 +9,8 @@ pub use glam::{
     Affine3A, EulerRot, IVec2, IVec3, Mat3, Mat4, Quat, UVec2, UVec3, Vec2, Vec3, Vec4,
 };
 
+pub mod screen;
+
 /// View and projection constructors (Metal uses the `rh::proj::directx` convention: Z in [0, 1], Y-up).
 pub use glam::camera;
 
@@ -21,6 +23,9 @@ pub enum MathError {
     /// A value was NaN or infinite.
     #[error("value is NaN or infinite")]
     NonFinite,
+    /// A size had a zero or negative extent.
+    #[error("size must be positive")]
+    NotPositive,
 }
 
 /// A half-line with a unit direction.

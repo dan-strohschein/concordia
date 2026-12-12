@@ -57,10 +57,17 @@ pub(crate) fn prepare(engine: &mut Engine, replay: &Replay) -> Result<Vec<Mismat
         .filter(|i| !i.text.is_empty())
         .map(|i| (i.tick, i.text.clone()))
         .collect();
+    let events: BTreeMap<u64, _> = replay
+        .inputs
+        .iter()
+        .filter(|i| !i.events.is_empty())
+        .map(|i| (i.tick, i.events.clone()))
+        .collect();
     let played = match world.resource_mut::<InputSampler>() {
         Some(sampler) => sampler
             .play_back(changes, replay.ticks)
             .map(|()| sampler.play_back_text(text))
+            .and_then(|()| sampler.play_back_events(events))
             .map_err(|e| e.to_string()),
         None => Err("this project has no [input] map".to_owned()),
     };

@@ -8,9 +8,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::device::{KeyCode, Modifier, MouseButton};
 use crate::error::InputError;
+use crate::event::InputEvent;
 use crate::gamepad::{
     AxisSide, GamepadAxis, GamepadButton, GamepadStick, default_dead_zone, is_valid_dead_zone,
 };
+use crate::trigger::Trigger;
 
 /// What an action produces.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
@@ -101,6 +103,38 @@ impl Binding {
         }
     }
 
+    /// Whether `event` is input this binding reads (Godot's `InputEvent.is_action`).
+    pub fn reads(&self, event: &InputEvent) -> bool {
+        match (self, event) {
+            (Self::Key(k) | Self::Chord { key: k, .. }, InputEvent::Key { key, .. }) => k == key,
+            (Self::KeyAxis { negative, positive }, InputEvent::Key { key, .. }) => {
+                key == negative || key == positive
+            }
+            (
+                Self::KeyAxis2d {
+                    up,
+                    down,
+                    left,
+                    right,
+                },
+                InputEvent::Key { key, .. },
+            ) => [up, down, left, right].contains(&key),
+            (Self::MouseButton(b), InputEvent::MouseButton { button, .. }) => b == button,
+            (Self::GamepadButton(b), InputEvent::GamepadButton { button, .. }) => b == button,
+            (Self::GamepadAxis { axis: a, .. }, InputEvent::GamepadAxis { axis, .. }) => a == axis,
+            (Self::GamepadStick { stick, .. }, InputEvent::GamepadAxis { axis, .. }) => {
+                let (x, y) = stick.axes();
+                *axis == x || *axis == y
+            }
+            (Self::PointerPosition, InputEvent::PointerMove { .. })
+            | (Self::MouseDelta, InputEvent::MouseMotion { .. })
+            | (Self::Scroll, InputEvent::Scroll { .. })
+            | (Self::PointerRay, InputEvent::PointerRay { .. })
+            | (Self::Viewport, InputEvent::Viewport { .. }) => true,
+            _ => false,
+        }
+    }
+
     fn fits(&self, kind: ActionKind) -> bool {
         use ActionKind::{Axis1d, Axis2d, Button};
         match self {
@@ -127,6 +161,20 @@ pub struct ActionDef {
     pub kind: ActionKind,
     /// Inputs that drive it (any of them).
     pub bindings: Vec<Binding>,
+    /// When it triggers (M21 21.28; default `Down`, every tick it is actuated).
+    #[serde(default, skip_serializing_if = "Trigger::is_down")]
+    pub trigger: Trigger,
+}
+
+impl ActionDef {
+    /// An action of `kind` with `bindings` and the implicit `Down` trigger.
+    pub fn new(kind: ActionKind, bindings: Vec<Binding>) -> Self {
+        Self {
+            kind,
+            bindings,
+            trigger: Trigger::Down,
+        }
+    }
 }
 
 /// Actions by name; the contents of an `.input.ron` file.
@@ -152,7 +200,7 @@ impl InputMap {
         bindings: Vec<Binding>,
     ) -> Result<Self, InputError> {
         let map = Self {
-            actions: BTreeMap::from([(name.to_owned(), ActionDef { kind, bindings })]),
+            actions: BTreeMap::from([(name.to_owned(), ActionDef::new(kind, bindings))]),
         };
         map.validate()?;
         Ok(map)
@@ -175,6 +223,12 @@ impl InputMap {
                 });
             }
             validate_dead_zones(name, def)?;
+            if !def.trigger.is_valid() {
+                return Err(InputError::Trigger {
+                    action: name.clone(),
+                    trigger: format!("{:?}", def.trigger),
+                });
+            }
         }
         Ok(())
     }
@@ -240,7 +294,7 @@ impl InputMap {
         Self {
             actions: actions
                 .into_iter()
-                .map(|(name, kind, bindings)| (name.to_owned(), ActionDef { kind, bindings }))
+                .map(|(name, kind, bindings)| (name.to_owned(), ActionDef::new(kind, bindings)))
                 .collect(),
         }
     }
@@ -276,6 +330,15 @@ impl InputMap {
     /// An action by name.
     pub fn action(&self, name: &str) -> Option<&ActionDef> {
         self.actions.get(name)
+    }
+
+    /// The actions with a binding that reads `event`, in name order.
+    pub fn actions_reading(&self, event: &InputEvent) -> Vec<String> {
+        self.actions
+            .iter()
+            .filter(|(_, def)| def.bindings.iter().any(|b| b.reads(event)))
+            .map(|(name, _)| name.clone())
+            .collect()
     }
 }
 

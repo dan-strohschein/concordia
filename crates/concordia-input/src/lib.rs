@@ -6,29 +6,37 @@
 mod actions;
 mod consumed;
 mod device;
+mod devices;
 mod error;
 mod event;
 mod gamepad;
+mod listener;
 mod map;
 mod module;
 mod pads;
 mod pointer;
 mod sampler;
+mod screen;
 mod text;
+mod trigger;
 mod value;
 
 pub use actions::{ACTIONS, InputActions, InputButton, mirror_action};
 pub use consumed::ConsumedActions;
 pub use device::{KeyCode, Modifier, MouseButton};
+pub use devices::{GamepadState, InputDevices};
 pub use error::InputError;
-pub use event::InputEvent;
+pub use event::{DeviceEvents, InputEvent};
 pub use gamepad::{
     AxisSide, DEFAULT_DEAD_ZONE, GamepadAxis, GamepadButton, GamepadStick, apply_dead_zone,
     apply_radial_dead_zone, is_valid_dead_zone,
 };
+pub use listener::{ConsumeRule, DeviceFilter, InputListener, InputMessage, ListenerStage};
 pub use map::{ActionDef, ActionKind, Binding, InputMap};
 pub use module::{InjectedEvent, InputInject, InputInjectParams, InputInjectResult, InputModule};
 pub use pointer::pointer_ray;
 pub use sampler::{InputSampler, tick_for_time};
+pub use screen::{ScreenView, ViewLens};
 pub use text::{EditKey, MAX_INSERT_BYTES, TextInput, TypedText};
+pub use trigger::{ActionEvent, ActionTriggers, Trigger, TriggerEvent};
 pub use value::{ActionState, ActionStates, ActionValue, InputFrame};

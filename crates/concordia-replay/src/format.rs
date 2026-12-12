@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use concordia_api::Fingerprint;
-use concordia_input::{ActionState, TextInput};
+use concordia_input::{ActionState, InputEvent, TextInput};
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
@@ -177,6 +177,10 @@ pub struct InputChange {
     /// Text typed on the tick, in order (omitted when none).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub text: Vec<TextInput>,
+    /// The tick's device events, in order, for gameplay's input events (M21 21.28; omitted
+    /// when none).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub events: Vec<InputEvent>,
 }
 
 /// The world's hashes after a tick.

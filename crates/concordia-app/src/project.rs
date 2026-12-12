@@ -422,7 +422,10 @@ impl Project {
         let vfx_telemetry = (self.manifest.vfx.is_some() && self.manifest.render.is_some())
             .then(concordia_render::sparx::SparxTelemetry::new);
         if self.manifest.input.map.is_some() {
-            modules.push(Arc::new(InputModule::new(self.input_map()?)));
+            // Gameplay's `ScreenView` projects through the camera the renderer would pick.
+            let input = InputModule::new(self.input_map()?)
+                .with_lens(Arc::new(concordia_render::world_ui_lens));
+            modules.push(Arc::new(input));
         }
         if let Some(physics) = &self.manifest.physics {
             modules.push(Arc::new(PhysicsModule::new(physics.settings())));

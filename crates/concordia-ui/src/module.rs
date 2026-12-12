@@ -28,7 +28,8 @@ pub struct UiCore {
 
 /// The clip-from-world matrix world roots are seen through in `world` for a viewport in logical
 /// pixels (`None`: no camera, so world roots are skipped). The app injects the renderer's.
-pub type UiLens = Arc<dyn Fn(&World, [f32; 2]) -> Option<Mat4> + Send + Sync>;
+/// It is the input module's `ViewLens`: one camera choice for the UI and gameplay projection.
+pub type UiLens = concordia_input::ViewLens;
 
 /// The shared UI state (also `Engine::state::<UiShared>()`).
 #[derive(Clone, Default)]

@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "clip_from_world": null,
+    "pointer": [
+      0.0,
+      0.0
+    ],
+    "viewport": [
+      0.0,
+      0.0
+    ]
+  },
+  "description": "The player's view this tick, written by `input.actions` on every entity that has one.",
+  "properties": {
+    "clip_from_world": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "description": "4x4 matrix as 16 floats in column-major order.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 16,
+          "minItems": 16,
+          "type": "array"
+        }
+      ],
+      "description": "The active camera's clip-from-world matrix (reverse-Z, Y-up); `None` without a camera or\na viewport."
+    },
+    "pointer": {
+      "description": "Pointer position in logical pixels, origin top-left.\n\n2D vector as [x, y].",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 2,
+      "minItems": 2,
+      "type": "array",
+      "x-concordia-widget": "vec2"
+    },
+    "viewport": {
+      "description": "Viewport size in logical pixels (zero until the window reports it).\n\n2D vector as [x, y].",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 2,
+      "minItems": 2,
+      "type": "array",
+      "x-concordia-widget": "vec2"
+    }
+  },
+  "title": "ScreenView",
+  "type": "object",
+  "x-concordia-category": "Input",
+  "x-concordia-type": "ScreenView"
+}

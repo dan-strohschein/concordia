@@ -23,15 +23,51 @@ pub fn tick_for_time(since_start: Duration, rate: TickRate) -> u64 {
 
 /// Held keys and buttons, pointer position, gamepads, and this tick's motion and scroll.
 #[derive(Debug, Clone, Default, PartialEq)]
-struct Devices {
-    keys: BTreeSet<KeyCode>,
-    buttons: BTreeSet<MouseButton>,
-    pointer: Vec2,
+pub(crate) struct Devices {
+    pub(crate) keys: BTreeSet<KeyCode>,
+    pub(crate) buttons: BTreeSet<MouseButton>,
+    pub(crate) pointer: Vec2,
     ray: Option<ActionValue>,
-    motion: Vec2,
-    scroll: Vec2,
-    viewport: Vec2,
-    pads: Pads,
+    pub(crate) motion: Vec2,
+    pub(crate) scroll: Vec2,
+    pub(crate) viewport: Vec2,
+    pub(crate) pads: Pads,
+}
+
+/// Whether `event` is a device event gameplay hears and replays record (not text, rays or
+/// forced action values, which reach gameplay through action states).
+fn is_device(event: &InputEvent) -> bool {
+    !matches!(
+        event,
+        InputEvent::Text(_) | InputEvent::Action { .. } | InputEvent::PointerRay { .. }
+    )
+}
+
+/// Appends `event` to a tick's device events, merging pointer moves (the last wins), mouse
+/// motion (summed) and one pad axis's moves (the last wins) with the event before, as Godot's
+/// accumulated input does.
+fn push_coalesced(events: &mut Vec<InputEvent>, event: InputEvent) {
+    use InputEvent::{GamepadAxis, MouseMotion, PointerMove};
+    match (events.last_mut(), event) {
+        (Some(last @ PointerMove { .. }), next @ PointerMove { .. }) => *last = next,
+        (Some(MouseMotion { dx, dy }), MouseMotion { dx: x, dy: y }) => {
+            *dx += x;
+            *dy += y;
+        }
+        (
+            Some(GamepadAxis {
+                gamepad: g,
+                axis: a,
+                value: v,
+            }),
+            GamepadAxis {
+                gamepad,
+                axis,
+                value,
+            },
+        ) if *g == gamepad && *a == axis => *v = value,
+        (_, event) => events.push(event),
+    }
 }
 
 /// Turns queued events into [`ActionStates`] once per tick; a play-world resource.
@@ -43,6 +79,7 @@ pub struct InputSampler {
     queue: BTreeMap<u64, Vec<InputEvent>>,
     states: ActionStates,
     typed: Vec<TextInput>,
+    events: Vec<InputEvent>,
     next_tick: u64,
     playback: Option<Playback>,
 }
@@ -52,6 +89,7 @@ pub struct InputSampler {
 struct Playback {
     changes: BTreeMap<u64, BTreeMap<String, ActionState>>,
     text: BTreeMap<u64, Vec<TextInput>>,
+    events: BTreeMap<u64, Vec<InputEvent>>,
     until: u64,
 }
 
@@ -72,6 +110,7 @@ impl InputSampler {
             queue: BTreeMap::new(),
             states,
             typed: Vec::new(),
+            events: Vec::new(),
             next_tick: 0,
             playback: None,
         }
@@ -95,6 +134,17 @@ impl InputSampler {
     /// The text typed on the last sampled tick, in order.
     pub fn typed(&self) -> &[TextInput] {
         &self.typed
+    }
+
+    /// The device events of the last sampled tick, in order (pointer moves, mouse motion and
+    /// pad axis moves merged with the one before).
+    pub fn events(&self) -> &[InputEvent] {
+        &self.events
+    }
+
+    /// The devices' state after the last sampled tick.
+    pub(crate) fn devices(&self) -> &Devices {
+        &self.devices
     }
 
     /// Checks that `event` could be queued for `tick`, without queuing it.
@@ -141,6 +191,7 @@ impl InputSampler {
         self.playback = Some(Playback {
             changes,
             text: BTreeMap::new(),
+            events: BTreeMap::new(),
             until,
         });
         Ok(())
@@ -154,6 +205,27 @@ impl InputSampler {
         }
     }
 
+    /// Recorded device events by tick, played back with the action changes (call after
+    /// [`play_back`](Self::play_back)); they update the devices but never the action states.
+    /// Every event is checked first.
+    pub fn play_back_events(
+        &mut self,
+        events: BTreeMap<u64, Vec<InputEvent>>,
+    ) -> Result<(), InputError> {
+        if let Some(bad) = events.values().flatten().find(|e| !is_device(e)) {
+            return Err(InputError::Parse(format!(
+                "recorded device events can't hold {bad:?}"
+            )));
+        }
+        for event in events.values().flatten() {
+            self.check(self.next_tick, event)?;
+        }
+        if let Some(p) = self.playback.as_mut() {
+            p.events = events;
+        }
+        Ok(())
+    }
+
     /// The tick's states from the playback, if `tick` is one it covers.
     fn play(&mut self, tick: u64) -> Option<&ActionStates> {
         let playback = self.playback.as_mut().filter(|p| tick < p.until)?;
@@ -162,6 +234,12 @@ impl InputSampler {
             self.states.actions.extend(changes);
         }
         self.typed = playback.text.remove(&tick).unwrap_or_default();
+        self.events = playback.events.remove(&tick).unwrap_or_default();
+        self.devices.motion = Vec2::ZERO;
+        self.devices.scroll = Vec2::ZERO;
+        for event in self.events.clone() {
+            self.apply(event);
+        }
         self.next_tick = self.next_tick.max(tick.saturating_add(1));
         Some(&self.states)
     }
@@ -173,6 +251,7 @@ impl InputSampler {
         }
         let before: BTreeMap<String, bool> = self.active_now();
         self.typed.clear();
+        self.events.clear();
         let mut rose = BTreeSet::new();
         let mut fell = BTreeSet::new();
         self.devices.motion = Vec2::ZERO;
@@ -183,6 +262,9 @@ impl InputSampler {
             .flat_map(|t| self.queue.remove(&t).unwrap_or_default())
             .collect();
         for event in events {
+            if is_device(&event) {
+                push_coalesced(&mut self.events, event.clone());
+            }
             let was = self.active_now();
             self.apply(event);
             for (name, now) in self.active_now() {

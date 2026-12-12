@@ -438,6 +438,7 @@ fn replay(
                 tick,
                 actions,
                 text: Vec::new(),
+                events: Vec::new(),
             })
             .collect(),
         external: Vec::new(),

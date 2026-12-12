@@ -18,6 +18,7 @@ fn engine() -> (tempfile::TempDir, Engine) {
         )),
         Arc::new(concordia_anim::AnimModule::new()),
         Arc::new(concordia_ui::UiModule::new()),
+        Arc::new(concordia_input::InputModule::default()),
         Arc::new(concordia_assets::AssetsModule::new(dir.path())),
         Arc::new(concordia_save::SavesModule::new(
             concordia_save::SaveStore::new(concordia_save::UserFolder::at(dir.path())),
@@ -496,5 +497,39 @@ fn the_map_covers_existing_engine_features() {
                 );
             }
         }
+    }
+}
+
+/// M21 21.28: the input event, joypad and projection entries name targets that exist (the input
+/// module's `InputListener`, `InputDevices` and `ScreenView`, the WIT's processor ordering).
+#[test]
+fn input_event_and_projection_entries_validate() {
+    let maps = Maps::builtin().unwrap();
+    let (_dir, engine) = engine();
+    let problems = validate(&maps, engine.registry(), &wit());
+    let ours: Vec<_> = problems
+        .iter()
+        .filter(|p| {
+            let text = format!("{p:?}");
+            ["Input", "Viewport.", "Camera3D.", "Node._"]
+                .iter()
+                .any(|k| text.contains(k))
+        })
+        .collect();
+    assert!(ours.is_empty(), "{ours:#?}");
+    for key in [
+        "Viewport.set_input_as_handled",
+        "Camera3D.unproject_position",
+        "Input.is_joy_button_pressed",
+        "Node._unhandled_input",
+    ] {
+        let e = maps.api.entry(key).unwrap_or_else(|| panic!("{key}"));
+        assert_eq!(e.status, ApiStatus::Mapped, "{key}");
+        assert!(
+            e.engine
+                .iter()
+                .any(|t| matches!(t, EngineTarget::Component(_))),
+            "{key} names a checked component"
+        );
     }
 }
