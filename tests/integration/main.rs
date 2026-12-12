@@ -14,7 +14,7 @@ mod godot_import;
 mod godot_instance_params;
 mod godot_sample;
 mod graph_library;
-// The M5 gate's imports (5.14), one copy shared by its `m5_*` files.
+// The M5 gate's imports (5.14), one copy shared by its `m5_*` files and `m21_port_gaps`.
 #[path = "../gates/support/import_gate.rs"]
 mod import_gate;
 mod lamplight_content;
@@ -73,6 +73,8 @@ mod m1_mcp_screenshot;
 mod m1_physics_golden;
 #[path = "../gates/m20_sequence.rs"]
 mod m20_sequence;
+#[path = "../gates/m21_port_gaps.rs"]
+mod m21_port_gaps;
 #[path = "../gates/m2_lamplight.rs"]
 mod m2_lamplight;
 #[path = "../gates/m3_live_studio.rs"]

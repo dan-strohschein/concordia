@@ -1,0 +1,280 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://models/tri.gltf" id="1_tri"]
+[ext_resource type="Texture2D" path="res://textures/tri.png" id="2_tex"]
+[ext_resource type="Shader" path="res://shaders/glow_add.gdshader" id="3_glow"]
+[ext_resource type="Shader" path="res://shaders/wind_sway.gdshader" id="4_sway"]
+[ext_resource type="Shader" path="res://shaders/toon.gdshader" id="5_toon"]
+[ext_resource type="Shader" path="res://shaders/instance_tint.gdshader" id="6_tint"]
+[ext_resource type="Shader" path="res://shaders/shore.gdshader" id="7_shore"]
+[ext_resource type="Shader" path="res://shaders/dusk.gdshader" id="8_dusk"]
+[ext_resource type="Shader" path="res://shaders/mist.gdshader" id="9_mist"]
+[ext_resource type="Script" path="res://scripts/builder.gd" id="10_builder"]
+[ext_resource type="Script" path="res://scripts/keeper.gd" id="11_keeper"]
+[ext_resource type="Script" path="res://scripts/prober.gd" id="12_prober"]
+[ext_resource type="Script" path="res://scripts/listener.gd" id="13_listener"]
+[ext_resource type="Script" path="res://scripts/terrain.gd" id="14_terrain"]
+[ext_resource type="Script" path="res://scripts/bouncer.gd" id="15_bouncer"]
+[ext_resource type="Script" path="res://scripts/gauge.gd" id="16_gauge"]
+
+[sub_resource type="StandardMaterial3D" id="Ground"]
+albedo_color = Color(0.35, 0.35, 0.35, 1)
+roughness = 0.9
+
+[sub_resource type="PlaneMesh" id="GroundMesh"]
+material = SubResource("Ground")
+size = Vector2(40, 40)
+
+[sub_resource type="BoxShape3D" id="GroundShape"]
+size = Vector3(40, 0.2, 40)
+
+[sub_resource type="StandardMaterial3D" id="Amber"]
+albedo_color = Color(1, 0.6, 0.1, 1)
+cull_mode = 2
+
+[sub_resource type="ArrayMesh" id="Sign"]
+_surfaces = [{
+"attribute_data": PackedByteArray(255, 160, 32, 255, 0, 0, 0, 0, 0, 0, 128, 63, 255, 160, 32, 255, 0, 0, 128, 63, 0, 0, 128, 63, 255, 160, 32, 255, 0, 0, 128, 63, 0, 0, 0, 0, 255, 160, 32, 255, 0, 0, 0, 0, 0, 0, 0, 0),
+"format": 34359742495,
+"index_count": 6,
+"index_data": PackedByteArray(0, 0, 1, 0, 2, 0, 0, 0, 2, 0, 3, 0),
+"material": SubResource("Amber"),
+"primitive": 3,
+"vertex_count": 4,
+"vertex_data": PackedByteArray(0, 0, 128, 191, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 128, 63, 0, 0, 0, 0, 0, 0, 128, 191, 0, 0, 128, 63, 0, 0, 0, 0, 255, 127, 255, 127, 255, 255, 255, 191, 255, 127, 255, 127, 255, 255, 255, 191, 255, 127, 255, 127, 255, 255, 255, 191, 255, 127, 255, 127, 255, 255, 255, 191)
+}]
+
+[sub_resource type="SphereMesh" id="Ball"]
+radius = 0.6
+height = 1.2
+radial_segments = 24
+rings = 12
+
+[sub_resource type="BoxMesh" id="Block"]
+
+[sub_resource type="QuadMesh" id="Pane"]
+size = Vector2(2, 1.5)
+
+[sub_resource type="ShaderMaterial" id="GlowMat"]
+render_priority = 0
+shader = ExtResource("3_glow")
+shader_parameter/glow = Color(1, 0.5, 0.1, 1)
+shader_parameter/strength = 1.5
+
+[sub_resource type="ShaderMaterial" id="SwayMat"]
+shader = ExtResource("4_sway")
+
+[sub_resource type="ShaderMaterial" id="ToonMat"]
+shader = ExtResource("5_toon")
+
+[sub_resource type="ShaderMaterial" id="TintMat"]
+shader = ExtResource("6_tint")
+
+[sub_resource type="ShaderMaterial" id="ShoreMat"]
+shader = ExtResource("7_shore")
+
+[sub_resource type="ShaderMaterial" id="DuskMat"]
+shader = ExtResource("8_dusk")
+
+[sub_resource type="Sky" id="Dusk"]
+sky_material = SubResource("DuskMat")
+
+[sub_resource type="Environment" id="World"]
+background_mode = 2
+sky = SubResource("Dusk")
+
+[sub_resource type="ShaderMaterial" id="MistMat"]
+shader = ExtResource("9_mist")
+
+[sub_resource type="MultiMesh" id="Rocks"]
+transform_format = 1
+use_colors = true
+instance_count = 3
+mesh = SubResource("Block")
+buffer = PackedFloat32Array(0.5, 0, 0, -3, 0, 0.5, 0, 0.25, 0, 0, 0.5, -4, 0.5, 0.5, 0.5, 1, 0.5, 0, 0, 0, 0, 0.5, 0, 0.25, 0, 0, 0.5, -4, 0.5, 0.5, 0.5, 1, 0.5, 0, 0, 3, 0, 0.5, 0, 0.25, 0, 0, 0.5, -4, 0.5, 0.5, 0.5, 1)
+
+[sub_resource type="Animation" id="Bob"]
+resource_name = "bob"
+length = 2.0
+loop_mode = 1
+tracks/0/type = "value"
+tracks/0/path = NodePath("Crate:position")
+tracks/0/interp = 1
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 1, 2),
+"transitions": PackedFloat32Array(1, 1, 1),
+"update": 0,
+"values": [Vector3(8, 0.5, 0), Vector3(8, 1.5, 0), Vector3(8, 0.5, 0)]
+}
+
+[sub_resource type="AnimationLibrary" id="BobLib"]
+_data = {
+&"bob": SubResource("Bob")
+}
+
+[sub_resource type="Animation" id="Spin"]
+resource_name = "spin"
+length = 1.0
+loop_mode = 1
+tracks/0/type = "rotation_3d"
+tracks/0/path = NodePath("Fan")
+tracks/0/interp = 1
+tracks/0/keys = PackedFloat32Array(0, 1, 0, 0, 0, 1, 0.5, 1, 0, 1, 0, 0, 1, 1, 0, 0, 0, 1)
+
+[sub_resource type="AnimationLibrary" id="SpinLib"]
+_data = {
+&"spin": SubResource("Spin")
+}
+
+[sub_resource type="AnimationNodeAnimation" id="SpinNode"]
+animation = &"spin"
+
+[node name="Main" type="Node3D"]
+
+[node name="World" type="WorldEnvironment" parent="."]
+environment = SubResource("World")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.5, 0.866025, 0, -0.866025, 0.5, 0, 6, 0)
+
+[node name="Lamp" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 2, 1.5)
+omni_range = 5.0
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 10)
+fov = 60.0
+
+[node name="Ground" type="StaticBody3D" parent="."]
+
+[node name="Shape" type="CollisionShape3D" parent="Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.1, 0)
+shape = SubResource("GroundShape")
+
+[node name="Mesh" type="MeshInstance3D" parent="Ground"]
+mesh = SubResource("GroundMesh")
+
+[node name="Glow" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 1, 0)
+mesh = SubResource("Ball")
+material_override = SubResource("GlowMat")
+
+[node name="Sway" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 0.5, 0)
+mesh = SubResource("Block")
+material_override = SubResource("SwayMat")
+
+[node name="Toon" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 1, 0)
+mesh = SubResource("Ball")
+material_override = SubResource("ToonMat")
+
+[node name="Sign" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
+mesh = SubResource("Sign")
+
+[node name="Team" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0.5, 0)
+mesh = SubResource("Block")
+material_override = SubResource("TintMat")
+instance_shader_parameters/team_color = Color(0.1, 0.2, 1, 1)
+
+[node name="Shore" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.5, 0.75, 0.5)
+mesh = SubResource("Pane")
+material_override = SubResource("ShoreMat")
+
+[node name="Tri" parent="." instance=ExtResource("1_tri")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0, 0)
+
+[node name="Rocks" type="MultiMeshInstance3D" parent="."]
+multimesh = SubResource("Rocks")
+
+[node name="Splat" type="Decal" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 3)
+size = Vector3(2, 1, 2)
+texture_albedo = ExtResource("2_tex")
+
+[node name="Title" type="Label3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.5, 0)
+text = "Port gaps"
+font_size = 64
+pixel_size = 0.01
+
+[node name="Marker" type="Sprite3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 2.5, 0)
+texture = ExtResource("2_tex")
+pixel_size = 0.25
+billboard = 1
+
+[node name="Mist" type="FogVolume" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, -8)
+size = Vector3(12, 1, 2)
+material = SubResource("MistMat")
+
+[node name="Ghost" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -2)
+visible = false
+mesh = SubResource("Block")
+
+[node name="Sleeper" type="Node3D" parent="."]
+process_mode = 4
+
+[node name="Watcher" type="Node3D" parent="."]
+process_mode = 3
+
+[node name="Crate" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 0.5, 0)
+mesh = SubResource("Block")
+
+[node name="CratePlayer" type="AnimationPlayer" parent="."]
+libraries = {
+&"": SubResource("BobLib")
+}
+autoplay = "bob"
+
+[node name="Fan" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 1, 0)
+mesh = SubResource("Block")
+
+[node name="FanPlayer" type="AnimationPlayer" parent="."]
+libraries = {
+&"": SubResource("SpinLib")
+}
+
+[node name="FanTree" type="AnimationTree" parent="."]
+tree_root = SubResource("SpinNode")
+anim_player = NodePath("../FanPlayer")
+
+[node name="Builder" type="Node3D" parent="."]
+script = ExtResource("10_builder")
+stone = SubResource("Block")
+
+[node name="Reseed" type="Timer" parent="."]
+wait_time = 0.5
+autostart = true
+
+[node name="Keeper" type="Node" parent="."]
+script = ExtResource("11_keeper")
+
+[node name="Prober" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3, 0)
+script = ExtResource("12_prober")
+
+[node name="Listener" type="Node3D" parent="."]
+script = ExtResource("13_listener")
+
+[node name="Terrain" type="Node3D" parent="."]
+script = ExtResource("14_terrain")
+
+[node name="Bouncer" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 2, 0)
+script = ExtResource("15_bouncer")
+
+[node name="Hud" type="Control" parent="."]
+offset_right = 64.0
+offset_bottom = 64.0
+script = ExtResource("16_gauge")
+
+[connection signal="timeout" from="Reseed" to="Builder" method="_on_timer_timeout"]
+[connection signal="timeout" from="Reseed" to="Bouncer" method="bounce"]

@@ -1,5 +1,5 @@
 # ADR-0442: Entity active state and gamepad input
-- Status: Proposed (M21 21.0, 2026-12-09)
+- Status: Accepted (M21 gate 21.23, 2026-12-12; proposed M21 21.0, 2026-12-09)
 - Date: 2026-12-09
 - Builds on: ADR-0030 (the ECS), `concordia-input`'s input map, M5's interchange
 

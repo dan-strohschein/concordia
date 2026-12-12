@@ -58,9 +58,32 @@ impl SceneBuilder {
         Self::open_on(loaded, actor, client)
     }
 
+    /// [`SceneBuilder::open_project`] with the engine's config changed by `configure` first (its
+    /// threads, linked script modules…; M21's gate).
+    pub fn open_configured(
+        loaded: concordia_app::Project,
+        actor: &str,
+        client: &str,
+        configure: impl FnOnce(&mut concordia_api::EngineConfig),
+    ) -> Result<Self> {
+        let project = loaded.root.clone();
+        let mut config = loaded.engine_config()?;
+        configure(&mut config);
+        Self::start(project, config, actor, client)
+    }
+
     fn open_on(loaded: concordia_app::Project, actor: &str, client: &str) -> Result<Self> {
         let project = loaded.root.clone();
-        let mut engine = Engine::new(loaded.engine_config()?).map_err(|e| format!("{e:?}"))?;
+        Self::start(project, loaded.engine_config()?, actor, client)
+    }
+
+    fn start(
+        project: PathBuf,
+        config: concordia_api::EngineConfig,
+        actor: &str,
+        client: &str,
+    ) -> Result<Self> {
+        let mut engine = Engine::new(config).map_err(|e| format!("{e:?}"))?;
         let session = engine.open_session();
         let mut b = Self {
             engine,
