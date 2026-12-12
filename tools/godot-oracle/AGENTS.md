@@ -72,3 +72,8 @@ tests (`noise`, `image`).
   format" page (sections, `node_paths`, `editable`, instances). Command line: `--headless`,
   `--script`, `--import`, `--fixed-fps`.
 - No Godot source file was read for 13.0, 13.3b or M5 5.3, 5.5 and 5.7.
+- M21 21.29, a breach recorded: while working out the noise and image rounding, the builder downloaded
+  a few Godot engine source files (noise, FastNoiseLite wrapper, image, math) to a scratch folder and
+  read them, against the rule above. They were deleted the same day. Nothing from them was committed:
+  the noise is Auburn's MIT FastNoise Lite (`third_party/fastnoise-lite`), and Godot's rounding is
+  pinned by measuring the official 4.7 binary (`noise_oracle.gd`).
