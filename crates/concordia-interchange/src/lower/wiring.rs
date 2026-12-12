@@ -2,15 +2,25 @@
 //! starts it unless it autostarts), `IxSignalLink`s → `SignalLinks` with each target resolved to
 //! its entity.
 
-use concordia_scene::builtin::{SignalLink, SignalLinks};
+use concordia_scene::builtin::{PauseMode, PauseTick, SignalLink, SignalLinks};
 use concordia_terra::Timer;
 
 use super::ctx::{Ctx, entry};
 use super::entity::{Lowered, named, not_mapped};
 use super::flatten::FlatNode;
 use super::script::{ScriptScope, resolve};
-use crate::model::{IxSignalLink, IxTimer};
+use crate::model::{IxPauseMode, IxSignalLink, IxTimer};
 use crate::report::{ReportCategory, Severity, SourceRef};
+
+/// A pause mode (M21 21.27): the engine's `PauseMode`, inherited by the subtree.
+pub(crate) fn pause_mode(m: IxPauseMode) -> Lowered {
+    let mode = match m {
+        IxPauseMode::Pausable => PauseTick::Pausable,
+        IxPauseMode::Always => PauseTick::Always,
+        IxPauseMode::WhenPaused => PauseTick::WhenPaused,
+    };
+    Lowered::Mapped(vec![named(PauseMode { mode })])
+}
 
 /// A timer: counting from the start when it autostarts, else stopped (`done`) until started.
 pub(crate) fn timer(t: &IxTimer, at: &SourceRef, ctx: &mut Ctx<'_>) -> Lowered {

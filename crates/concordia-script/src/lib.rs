@@ -14,7 +14,7 @@ use std::sync::Arc;
 pub use concordia_script_protocol as protocol;
 pub use concordia_script_protocol::{
     Batch, Column, Command, ModuleDesc, ProcessorDesc, RunOutput, SignalColumn, Target,
-    TickContext, TraitDesc, Value,
+    TickContext, TraitDesc, Value, WorldQuery,
 };
 
 mod assets;
@@ -86,6 +86,18 @@ pub trait ScriptModule: Send + Sync {
     fn describe(&self) -> Result<ModuleDesc, ScriptFault>;
     /// Runs processor `processor` once on `batch`.
     fn run(&self, processor: &str, ctx: &TickContext, batch: &Batch) -> RunReport;
+    /// [`run`](Self::run) with `world` answering the module's world queries (M21 21.27); a
+    /// backend that can't carry them runs without (its queries fail).
+    fn run_in(
+        &self,
+        processor: &str,
+        ctx: &TickContext,
+        batch: &Batch,
+        world: Arc<dyn WorldQuery>,
+    ) -> RunReport {
+        let _ = world;
+        self.run(processor, ctx, batch)
+    }
     /// Boundary crossings so far.
     fn stats(&self) -> ModuleStats;
 }

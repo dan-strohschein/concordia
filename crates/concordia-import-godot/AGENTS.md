@@ -106,9 +106,12 @@ Reads Godot 4 text formats into a typed document model: tscn and tres (`Resource
   - Godot's public class references for `Timer`, `TextureProgressBar`, `TextureButton` (`stretch_mode` defaults to keep), `NinePatchRect`, `ScrollContainer`, `TabContainer`, `Sprite2D`, `AnimationNodeAnimation` (custom timeline) and `Object.connect` (`ConnectFlags`), and the `ResourceImporterScene` animation settings.
   - Epic's public docs for UMG ProgressBar, Button, ScrollBox, WidgetSwitcher and Image, the timer manager, and AnimSequence `bLoop` and the sequence player's `StartPosition`.
   - Behaviour only, nothing translated.
+- M21 21.27: Godot https://docs.godotengine.org/en/stable/classes/class_node.html#enum-node-processmode.
 
 ## Status
 M21 21.11: `MultiMeshInstance3D`. M21 21.19: `Sprite3D` → `Billboard` and `Label3D` → `Text3d` (`map/mappers/sprite.rs`; the image's size read with `image::image_dimensions`; the outline, fonts, autowrap, flips and X/Y axes reported). M5 5.2 (readers), 5.4a (nodes, physics, instancing, scripts), 5.4b (project settings, `.import` params, materials, every shape, the inventory `import.scan` counts), 5.6 (navigation, UI and themes, audio and buses, particles, environment, data resources), 5.5 (animation, skeleton modifiers), 5.13 (licence evidence); M21 21.4 (ArrayMesh surfaces and primitive meshes), M21 21.5 (skinned meshes and players), M21 21.5b (tree connections reported precisely, `libraries/` properties, players inside instanced models, animation import overrides), M21 21.14b (shaders translated to Slang materials; shaders built in scripts are a follow-up on 21.9), M21 21.21 (particle curves and rings, rich text, blended and texture style boxes, label settings, control scale, `Marker3D`). `NavigationLink3D` and bus effects stay unmapped and reported.
+
+M21 21.27: `process_mode` PAUSABLE, WHEN_PAUSED and ALWAYS become `IxComponent::PauseMode` (DISABLED stays inactive); ALWAYS is no longer reported.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

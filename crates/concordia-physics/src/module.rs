@@ -47,6 +47,29 @@ impl PhysicsQueries {
         self.0.0.lock().ok()?.raycast(ray, max_distance, layers)
     }
 
+    /// A trace's hits ([`PhysicsRuntime::trace`]).
+    pub fn trace(&self, trace: &crate::Trace) -> Result<Vec<crate::RayHit>, crate::PhysicsError> {
+        self.runtime()?.trace(trace)
+    }
+
+    /// The entities a shape overlaps ([`PhysicsRuntime::overlap`]).
+    pub fn overlap(
+        &self,
+        shape: crate::QueryShape,
+        at: Vec3,
+        rotation: concordia_core::math::Quat,
+        filter: &crate::QueryFilter,
+    ) -> Result<Vec<EntityId>, crate::PhysicsError> {
+        self.runtime()?.overlap(shape, at, rotation, filter)
+    }
+
+    /// The locked runtime; an error when the lock is poisoned.
+    fn runtime(&self) -> Result<std::sync::MutexGuard<'_, PhysicsRuntime>, crate::PhysicsError> {
+        self.0.0.lock().map_err(|_| {
+            crate::PhysicsError::Invalid("the physics world's lock is poisoned".into())
+        })
+    }
+
     /// The solid bodies on `layers` overlapping the box from `min` to `max`
     /// ([`PhysicsRuntime::bodies_in_box`]).
     pub fn bodies_in_box(
@@ -55,10 +78,7 @@ impl PhysicsQueries {
         max: Vec3,
         layers: LayerMask,
     ) -> Result<Vec<crate::NearbyBody>, crate::PhysicsError> {
-        let runtime = self.0.0.lock().map_err(|_| {
-            crate::PhysicsError::Invalid("the physics world's lock is poisoned".into())
-        })?;
-        runtime.bodies_in_box(min, max, layers)
+        self.runtime()?.bodies_in_box(min, max, layers)
     }
 }
 
@@ -85,6 +105,8 @@ impl EngineModule for PhysicsModule {
         register_component::<Collider>(registry)?;
         register_component::<CharacterController>(registry)?;
         register_component::<CharacterMotion>(registry)?;
+        register_component::<crate::CharacterLaunch>(registry)?;
+        register_component::<crate::CharacterState>(registry)?;
         // Signals, so gameplay modules can receive them by name (2.10c.1).
         register_component::<ContactBegan>(registry)?;
         register_component::<ContactImpact>(registry)?;
@@ -113,6 +135,7 @@ impl PhysicsModule {
             .map_err(|e| ApiError::new(ApiErrorKind::Internal, e.to_string()))?;
         let shared = SharedRuntime(Arc::new(Mutex::new(runtime)));
         world.insert_resource(PhysicsQueries(shared.clone()));
+        crate::script::serve(world, PhysicsQueries(shared.clone()));
         let mut schedule = Schedule::new();
         schedule.add_in(Phase::Physics, step_system(shared.clone()));
         Ok(PlaySetup {
@@ -128,6 +151,10 @@ fn step_system(shared: SharedRuntime) -> impl concordia_terra::System {
     system(
         "physics.step",
         move |world: &mut World, ctx: &SystemCtx<'_>| {
+            // A paused game doesn't step physics (Unreal's paused world; M21 21.27).
+            if concordia_terra::is_paused(world) {
+                return;
+            }
             let Ok(mut runtime) = shared.0.lock() else {
                 return;
             };

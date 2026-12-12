@@ -16,6 +16,7 @@ mod config;
 mod convert;
 mod plugin;
 mod save;
+mod queries;
 mod wasi;
 
 /// Host bindings of the WIT world `concordia:game/gameplay`.

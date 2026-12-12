@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "How an entity ticks while paused.",
+  "oneOf": [
+    {
+      "const": "Pausable",
+      "description": "Stops while paused (Godot's `PROCESS_MODE_PAUSABLE`; the default without a mode)."
+    },
+    {
+      "const": "Always",
+      "description": "Ticks paused or not (Unreal's `bTickEvenWhenPaused`, Godot's `PROCESS_MODE_ALWAYS`)."
+    },
+    {
+      "const": "WhenPaused",
+      "description": "Ticks only while paused (Godot's `PROCESS_MODE_WHEN_PAUSED`)."
+    }
+  ],
+  "title": "PauseTick",
+  "x-concordia-type": "PauseTick"
+}

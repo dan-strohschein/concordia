@@ -43,9 +43,12 @@ The engine side of gameplay scripting (ADR-0062), written once against a backend
 - WebAssembly Component Model documentation (one call per batch to keep boundary crossings flat; ADR-0003).
 - Glenn Fiedler, "Floating Point Determinism" (Gaffer on Games), for per-processor seeds and simulated time only.
 - blake3 specification (seed derivation).
+- M21 21.27: as `concordia-script-protocol` (Epic trace, bone and pause docs).
 
 ## Status
 M2 phase 2.6b complete (2026-11-20); 2.6c added reload migration (ADR-0061); 2.6d added `emit_logs`, `enable_all` and `changed_types`.
+
+M21 21.27: `ScriptModule::run_in` gives a run a `WorldQuery` (the default ignores it); script processors read `QueryServices` and `GamePause` and stage `Command::SetPaused` as a `GamePause` change at the end of the phase. Tests: `tests/queries.rs`.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

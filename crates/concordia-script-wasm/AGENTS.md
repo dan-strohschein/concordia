@@ -53,9 +53,12 @@ The WASM binding of the script protocol (ADR-0062): loads WebAssembly components
 - WASI 0.2 filesystem preopens (`wasi:filesystem/preopens`) and `wasmtime-wasi`'s `WasiCtxBuilder::preopened_dir`, `FsPerms`, `allow_tcp`/`allow_udp`/`allow_ip_name_lookup`.
 - Wasmtime's `component::bindgen!` (`with:` remapping) and `Component::component_type().imports` (reading a component's world version), and fuel (`Store::set_fuel`, `Trap::OutOfFuel`).
 - Instanced meshes (M21 21.11): Epic's public Instanced Static Mesh and Hierarchical Instanced Static Mesh documentation (one mesh, per-instance transforms and PerInstanceCustomData, instances culled one by one and in clusters, AddInstances / BatchUpdateInstancesTransforms / RemoveInstance / ClearInstances) and Godot's `MultiMesh` / `MultiMeshInstance3D` class reference (instance colour and custom data, `visible_instance_count`, the saved buffer layout), behaviour only; no engine code read.
+- M21 21.27: the `queries` interface of `wit/concordia-game/world.wit`.
 
 ## Status
 M21 21.26: the `save` imports. M21 21.11: `assets.edit-instances`. M2 phase 2.6b complete (2026-11-20). M6 6.4 (2026-12-06): the WASM plugin host. M6 6.5b (2026-12-06): `WasmPluginHost`.
+
+M21 21.27: `queries` imports (`trace`, `overlap`, `bone-transform`, `paused`, `set-paused`) answered from the run's `WorldQuery`; `set-paused` joins the run's side commands.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

@@ -280,11 +280,108 @@ interface save {
     write-settings: func(settings: string) -> result<_, string>;
 }
 
+/// Synchronous reads of the play world during a run (M21 21.27), answered from state fixed
+/// before the run so a replay sees the same answers: traces and overlaps against the physics
+/// world as of its last step (Unreal's `LineTrace*`/`Sweep*`/`OverlapMultiByChannel`, Godot's
+/// `intersect_ray`/`intersect_shape`), bone transforms from the last published pose (Unreal's
+/// `GetBoneTransform`, Godot's `get_bone_global_pose`), and the game's pause state.
+interface queries {
+    use types.{entity-id};
+
+    /// A point or direction.
+    record vec3 {
+        x: f32,
+        y: f32,
+        z: f32,
+    }
+
+    /// A unit quaternion.
+    record quat {
+        x: f32,
+        y: f32,
+        z: f32,
+        w: f32,
+    }
+
+    /// A query's shape: a line (traces only), or a primitive swept or overlapped.
+    variant query-shape {
+        line,
+        /// Radius.
+        sphere(f32),
+        /// Half the height of the cylinder part, and the radius (Y-up).
+        capsule(tuple<f32, f32>),
+        /// Half extents.
+        box(vec3),
+    }
+
+    /// Which bodies a query sees: layers (bit n = layer n), body kinds and ignored entities.
+    record query-filter {
+        layers: u16,
+        ignore: list<entity-id>,
+        solids: bool,
+        sensors: bool,
+        characters: bool,
+    }
+
+    /// A trace: the nearest hit, or with `multi` every body's nearest, by distance then entity.
+    record trace-query {
+        shape: query-shape,
+        start: vec3,
+        end: vec3,
+        rotation: quat,
+        filter: query-filter,
+        multi: bool,
+    }
+
+    /// An overlap of a shape at a pose.
+    record overlap-query {
+        shape: query-shape,
+        at: vec3,
+        rotation: quat,
+        filter: query-filter,
+    }
+
+    /// A trace hit; distance 0 started inside the body.
+    record hit {
+        entity: entity-id,
+        position: vec3,
+        normal: vec3,
+        distance: f32,
+    }
+
+    /// The space of a bone transform.
+    enum bone-space {
+        /// Relative to the posed entity.
+        component,
+        /// In the world.
+        %world,
+    }
+
+    /// A bone transform.
+    record bone-pose {
+        translation: vec3,
+        rotation: quat,
+        scale: vec3,
+    }
+
+    /// A trace's hits.
+    trace: func(query: trace-query) -> result<list<hit>, string>;
+    /// The entities a shape overlaps, in entity order.
+    overlap: func(query: overlap-query) -> result<list<entity-id>, string>;
+    /// A bone's transform.
+    bone-transform: func(entity: entity-id, bone: string, space: bone-space) -> result<bone-pose, string>;
+    /// Whether the game is paused.
+    paused: func() -> bool;
+    /// Pauses or resumes the game at the end of the phase, like a command.
+    set-paused: func(paused: bool);
+}
+
 /// A gameplay module.
 world gameplay {
     import host;
     import assets;
     import save;
+    import queries;
     use types.{module-desc, tick-context, batch, run-output};
 
     /// Declares the module's types, traits and processors.

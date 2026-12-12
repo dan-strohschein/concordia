@@ -298,7 +298,10 @@ impl ScriptHost {
         let with = names(&resolve(types, p, &p.with)?);
         let without = names(&resolve(types, p, &p.without)?);
         let receives = resolve(types, p, &p.receives)?;
-        let mut decl = processor(&p.name, phase(p.phase)).reads_resource::<SimClock>();
+        let mut decl = processor(&p.name, phase(p.phase))
+            .reads_resource::<SimClock>()
+            .reads_resource::<concordia_script_protocol::QueryServices>()
+            .reads_resource::<concordia_terra::GamePause>();
         for &name in reads.iter().chain(&with).chain(&without) {
             decl = decl.reads_named(name);
         }

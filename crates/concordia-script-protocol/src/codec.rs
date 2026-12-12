@@ -242,6 +242,10 @@ impl Writer {
                 self.u8(7);
                 self.save(op);
             }
+            Command::SetPaused(paused) => {
+                self.u8(8);
+                self.u8(u8::from(*paused));
+            }
         }
     }
 }
@@ -321,6 +325,11 @@ impl<'a> Reader<'a> {
             5 => Command::Signal(self.target()?, self.value()?),
             6 => Command::Asset(self.asset()?),
             7 => Command::Save(self.save()?),
+            8 => Command::SetPaused(match self.u8()? {
+                0 => false,
+                1 => true,
+                b => return Err(invalid(format!("pause flag {b} is not 0 or 1"))),
+            }),
             tag => return Err(invalid(format!("unknown command tag {tag}"))),
         })
     }

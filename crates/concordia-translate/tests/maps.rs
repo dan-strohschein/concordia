@@ -463,7 +463,7 @@ fn the_map_covers_existing_engine_features() {
         ("Control.set_anchors_preset", ApiStatus::Mapped),
         ("OptionButton.add_item", ApiStatus::Mapped),
         ("ProgressBar.value", ApiStatus::Mapped),
-        ("SceneTree.paused", ApiStatus::Unmapped),
+        ("SceneTree.paused", ApiStatus::Mapped),
         ("PopupMenu.new", ApiStatus::Unmapped),
     ] {
         let (class, member) = key.rsplit_once('.').unwrap();

@@ -8,10 +8,12 @@ use concordia_core::id::EntityId;
 use concordia_core::transient::TransientId;
 use concordia_reflect::wire::WireColumn;
 use concordia_reflect::{DynReflect, TypeInfo};
-use concordia_script_protocol::{AssetCommand, QueuedAsset, QueuedSave, SAVE_CACHE, SaveOp};
+use concordia_script_protocol::{
+    AssetCommand, HostWorld, QueryServices, QueuedAsset, QueuedSave, SAVE_CACHE, SaveOp,
+};
 use concordia_terra::{
-    CommandBuffer, NamedQuery, Pending, Phase, Processor, ProcessorDecl, ReflectComponent,
-    SimClock, SystemCtx, View,
+    CommandBuffer, GamePause, NamedQuery, Pending, Phase, Processor, ProcessorDecl,
+    ReflectComponent, SimClock, SystemCtx, View,
 };
 
 use crate::host::{Shared, Templates};
@@ -120,7 +122,14 @@ impl ScriptProcessor {
             time,
             seed: crate::processor_seed(self.shared.config.session_seed, tick, name),
         };
-        let report = self.shared.module().run(name, &tick_ctx, &batch);
+        let world = Arc::new(HostWorld {
+            services: view
+                .resource::<QueryServices>()
+                .cloned()
+                .unwrap_or_default(),
+            paused: view.resource::<GamePause>().is_ok_and(|p| p.paused),
+        });
+        let report = self.shared.module().run_in(name, &tick_ctx, &batch, world);
         self.shared.log(name, tick, report.logs);
         let output = report.result?;
         let staged = self
@@ -262,6 +271,11 @@ impl ScriptProcessor {
                     let queued = self.stage_save(op, tick)?;
                     let cached = self.saves == SaveAccess::Write;
                     buffer.world(move |world| crate::saves::apply(world, queued, cached));
+                }
+                &Command::SetPaused(paused) => {
+                    buffer.world(move |world| {
+                        world.insert_resource(GamePause { paused });
+                    });
                 }
             }
         }

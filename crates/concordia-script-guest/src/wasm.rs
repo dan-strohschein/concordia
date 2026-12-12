@@ -35,19 +35,26 @@ pub fn describe<M: Module>() -> w::ModuleDesc {
     }
 }
 
-/// `run`, converted from and to WIT types, for worlds without the `assets` and `save` imports
-/// (Evolve's plugin world): a run that made asset or save commands fails.
+/// `run`, converted from and to WIT types, for worlds without the `assets`, `save` and
+/// `queries` imports (Evolve's plugin world): a run that made asset, save or pause commands
+/// fails, and world queries fail.
 pub fn run<M: Module>(
     processor: &str,
     ctx: w::TickContext,
     batch: w::Batch,
 ) -> Result<w::RunOutput, String> {
-    run_with::<M>(processor, ctx, batch, &mut |_| {
-        Err("this world has no assets or save imports (M21 21.9, 21.26); asset and save commands need a gameplay module".into())
-    })
+    let refuse = &mut |_: p::Command| {
+        Err(
+            "this world has no assets, save or queries imports (M21 21.9, 21.26, 21.27); asset, \
+             save and pause commands need a gameplay module"
+                .into(),
+        )
+    };
+    run_with::<M>(processor, ctx, batch, &p::NoWorld, refuse)
 }
 
-/// `run` for the gameplay world: asset and save commands go out through their imports, in order.
+/// `run` for the gameplay world: world queries, asset and save commands and pauses go through
+/// its `queries`, `assets` and `save` imports, in order.
 pub fn run_gameplay<M: Module>(
     processor: &str,
     ctx: w::TickContext,
@@ -55,19 +62,26 @@ pub fn run_gameplay<M: Module>(
 ) -> Result<w::RunOutput, String> {
     let seed = ctx.seed;
     let mut made = 0;
-    run_with::<M>(processor, ctx, batch, &mut |side| match side {
+    let world = crate::wasm_queries::WasmWorld;
+    run_with::<M>(processor, ctx, batch, &world, &mut |c| match c {
         p::Command::Asset(asset) => crate::wasm_assets::send(asset, seed, &mut made),
         p::Command::Save(op) => crate::wasm_save::send(op),
+        p::Command::SetPaused(paused) => {
+            crate::wasm_queries::set_paused(paused);
+            Ok(())
+        }
         _ => Ok(()),
     })
 }
 
-/// Runs `M`, sending each asset and save command through `side` and returning the other commands.
+/// Runs `M` with `world`, sending each asset, save and pause command through `aside` and
+/// returning the other commands.
 fn run_with<M: Module>(
     processor: &str,
     ctx: w::TickContext,
     batch: w::Batch,
-    side: &mut dyn FnMut(p::Command) -> Result<(), String>,
+    world: &dyn p::WorldQuery,
+    aside: &mut dyn FnMut(p::Command) -> Result<(), String>,
 ) -> Result<w::RunOutput, String> {
     let batch = from_batch(batch)?;
     let tick = p::TickContext {
@@ -77,11 +91,11 @@ fn run_with<M: Module>(
         seed: ctx.seed,
     };
     let mut log = |line: &str| host::log(line);
-    let out = crate::run_module::<M>(processor, tick, &batch, &mut log)?;
+    let out = crate::run_module_in::<M>(processor, tick, &batch, &mut log, world)?;
     let mut commands = Vec::with_capacity(out.commands.len());
     for c in out.commands {
         match c {
-            p::Command::Asset(_) | p::Command::Save(_) => side(c)?,
+            p::Command::Asset(_) | p::Command::Save(_) | p::Command::SetPaused(_) => aside(c)?,
             other => commands.extend(command(other)),
         }
     }
@@ -177,7 +191,7 @@ fn target(t: p::Target) -> w::Target {
     }
 }
 
-/// A command as the WIT variant (asset and save commands cross through their imports instead).
+/// A command as the WIT variant (asset, save and pause commands cross through imports instead).
 fn command(c: p::Command) -> Option<w::Command> {
     Some(match c {
         p::Command::Spawn(values) => w::Command::Spawn(values.into_iter().map(value).collect()),
@@ -186,6 +200,6 @@ fn command(c: p::Command) -> Option<w::Command> {
         p::Command::Remove(t, name) => w::Command::Remove((target(t), name)),
         p::Command::Despawn(t) => w::Command::Despawn(target(t)),
         p::Command::Signal(t, v) => w::Command::Signal((target(t), value(v))),
-        p::Command::Asset(_) | p::Command::Save(_) => return None,
+        p::Command::Asset(_) | p::Command::Save(_) | p::Command::SetPaused(_) => return None,
     })
 }

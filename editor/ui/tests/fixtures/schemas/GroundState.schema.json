@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "How a character is supported (Jolt's ground state; Unreal's walking and falling modes).",
+  "oneOf": [
+    {
+      "const": "OnGround",
+      "description": "Standing on walkable ground (Unreal's `IsMovingOnGround`)."
+    },
+    {
+      "const": "OnSteepGround",
+      "description": "Touching ground too steep to walk on: it slides."
+    },
+    {
+      "const": "NotSupported",
+      "description": "Touching something that can't hold it."
+    },
+    {
+      "const": "InAir",
+      "description": "Touching nothing below (Unreal's `IsFalling`)."
+    }
+  ],
+  "title": "GroundState",
+  "x-concordia-category": "Physics",
+  "x-concordia-type": "GroundState"
+}

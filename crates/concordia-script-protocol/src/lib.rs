@@ -10,11 +10,13 @@ pub mod asset;
 pub mod codec;
 mod ids;
 pub mod save;
+pub mod query;
 mod validate;
 
 pub use asset::{AssetCommand, AssetOp, AssetQueue, InstanceData, InstanceEdit, QueuedAsset};
 pub use ids::{ID_BYTES, ids_from_bytes, ids_to_bytes};
 pub use save::{QueuedSave, SAVE_CACHE, SaveCache, SaveOp};
+pub use query::{HostWorld, NoWorld, QueryServices, WorldQuery};
 
 /// The protocol's version; a module built against another major is refused.
 pub const PROTOCOL_VERSION: u32 = 1;
@@ -208,6 +210,9 @@ pub enum Command {
     /// and the files change at the end of the phase in plan order). On WASM it crosses through
     /// the `save` imports.
     Save(save::SaveOp),
+    /// Pauses or resumes the game at the end of the phase (M21 21.27; Unreal's `SetGamePaused`,
+    /// Godot's `SceneTree.paused`). On WASM it crosses through `queries.set-paused`.
+    SetPaused(bool),
 }
 
 /// A run's effects: full columns written back to the batch rows, then commands.

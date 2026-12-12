@@ -73,4 +73,4 @@ pub use ui::{
     IxUiPointer, IxUiScrollBar, IxUiStyle, IxUiText, IxUiTextAlign, IxUiTextRun, IxUiTextVAlign,
     IxUiTextureProgress, IxUiTheme, IxUiThemeClass, IxUiWidget,
 };
-pub use wiring::{IxSignalLink, IxTimer};
+pub use wiring::{IxPauseMode, IxSignalLink, IxTimer};

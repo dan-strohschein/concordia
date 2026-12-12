@@ -59,8 +59,13 @@ fn visible_and_process_mode_map_to_the_node() {
     assert!(!node(s, "Logic").active, "any Node, not only Node3D");
     assert!(node(s, "Plain").active, "PAUSABLE processes normally");
     assert!(node(s, "Always").active);
-    let always = entry(&doc, "Always", "process_mode").expect("reported");
-    assert_eq!(always.severity, Severity::Approximated);
+    // M21 21.27: the pause modes map to `PauseMode` (they were Approximated before).
+    assert!(entry(&doc, "Always", "process_mode").is_none());
+    assert!(
+        node(s, "Always")
+            .components
+            .contains(&IxComponent::PauseMode(IxPauseMode::Always))
+    );
     let odd = entry(&doc, "Odd", "process_mode").expect("a bad mode is refused and reported");
     assert_eq!(odd.severity, Severity::Dropped);
     assert!(node(s, "Odd").active, "INHERIT is used");

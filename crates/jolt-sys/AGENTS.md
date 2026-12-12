@@ -29,6 +29,7 @@ Raw FFI to Jolt Physics through Concordia's C++ shim (`shim/concordia_jolt_ext.{
 
 ## References
 - Jolt Physics (MIT), vendored; Jolt documentation and samples (jrouwe.github.io/JoltPhysics); Jorrit Rouwé, "Architecting Jolt Physics for Horizon Forbidden West" (GDC 2022).
+- M21 21.27: Jolt docs for `NarrowPhaseQuery::CastRay`/`CastShape`/`CollideShape` (`RShapeCast`, `ShapeCastSettings`, collectors) and `CharacterVirtual::GetGroundState`/`GetActiveContacts`.
 
 ## Status
 M1 phase 1.7a (world, bodies, events, raycasts, state, characters exposed for 1.7b). M2 phase 2.10a: `CjCharacterDesc::user`; characters get an inner body for sensors, which the contact listener's `OnContactValidate` keeps away from non-sensors and raycasts and character moves skip (`NotInner`); bindings regenerated. M8 8.0a:
@@ -46,6 +47,8 @@ M8 8.9: `cj_overlap_box` (Jolt's broad-phase `CollideAABox` over a layer mask, w
 M8 8.0b: a started `CjContactEvent` carries `strength` (closing speed along the normal times the reduced mass) and the first contact `point`.
 
 M8 8.11c2: and the unit contact `normal` from `a` towards `b` (Jolt's manifold normal points from body 1 to body 2; flipped when body 1 is `b`); bindings regenerated.
+
+M21 21.27: `cj_raycast` is replaced by `cj_cast_ray` (closest or all hits through a `CjQueryFilter`: layer mask, solids, sensors, characters' inner bodies, a sorted ignore list of user ids); new `cj_cast_shape` (sphere, capsule or box sweeps, `mReturnDeepestPoint` so a start inside a body hits at 0) and `cj_collide_shape` (overlaps, user ids). Hits are one per body, sorted by fraction then user. `cj_character_move` takes a `launch` speed (while launched the character isn't held down and stick-to-floor is off, until it falls again); `cj_character_state` returns the ground state, normal and user, the velocity, and wall/ceiling from active contacts (`mHadCollision && !mWasDiscarded`, the surface normal against the max slope). Bindings regenerated.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

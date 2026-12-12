@@ -12,8 +12,10 @@ use concordia_terra::{
 use serde::{Deserialize, Serialize};
 
 mod activity;
+mod pause;
 
 pub use activity::{ACTIVITY, Activity, is_drawn, is_simulated, propagate_activity};
+pub use pause::{PauseMode, PauseTick, asleep, derive_pause};
 
 /// Human-readable entity name. Not required to be unique.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect)]
@@ -138,6 +140,9 @@ pub fn register(registry: &mut TypeRegistry) -> Result<(), RegistryError> {
     register_component::<Hidden>(registry)?;
     register_component::<Inactive>(registry)?;
     register_component::<InactiveInHierarchy>(registry)?;
+    register_component::<PauseMode>(registry)?;
+    register_component::<concordia_terra::TicksWhenPaused>(registry)?;
+    register_component::<concordia_terra::TicksOnlyWhenPaused>(registry)?;
     register_component::<Velocity>(registry)?;
     register_component::<concordia_terra::Timer>(registry)?;
     register_component::<SignalLinks>(registry)
@@ -163,9 +168,10 @@ impl Driven {
 }
 
 /// Moves and rotates every entity with `Transform` and `Velocity` by one fixed step, except
-/// those a simulation drives ([`Driven`]) and inactive ones.
+/// those a simulation drives ([`Driven`]), inactive ones and paused ones.
 pub fn integrate_velocity(world: &mut World, ctx: &SystemCtx<'_>) {
-    let driven = world.resource::<Driven>().cloned().unwrap_or_default();
+    let mut driven = world.resource::<Driven>().cloned().unwrap_or_default();
+    driven.0.extend(asleep(world));
     let Ok(mut query) =
         world.query_filtered::<(&mut Transform, &Velocity), Without<InactiveInHierarchy>>()
     else {

@@ -212,6 +212,8 @@ pub enum IxComponent {
     Timer(super::wiring::IxTimer),
     /// Where this node's signals go (since 1.29).
     SignalLinks(Vec<super::wiring::IxSignalLink>),
+    /// How the node's subtree ticks while paused (since 1.31).
+    PauseMode(super::wiring::IxPauseMode),
     /// A component no variant expresses, kept for the report and provenance.
     Unknown {
         /// The source type name, e.g. "GPUParticles3D".
@@ -272,6 +274,7 @@ impl IxComponent {
             Self::FogVolume(_) => "FogVolume",
             Self::ParticleSystem(_) => "ParticleSystem",
             Self::Timer(_) => "Timer",
+            Self::PauseMode(_) => "PauseMode",
             Self::SignalLinks(_) => "SignalLinks",
             Self::Unknown { .. } => "Unknown",
         }

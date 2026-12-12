@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "speed": 0.0
+  },
+  "description": "Launches a character upward once at the next step (Unreal's `ACharacter::LaunchCharacter` on\nZ, a jump); the step removes it. It flies, under gravity, until it lands.",
+  "properties": {
+    "speed": {
+      "description": "Upward speed in meters per second (positive).",
+      "maximum": 1000.0,
+      "minimum": 0.0,
+      "type": "number"
+    }
+  },
+  "title": "CharacterLaunch",
+  "type": "object",
+  "x-concordia-category": "Physics",
+  "x-concordia-type": "CharacterLaunch"
+}

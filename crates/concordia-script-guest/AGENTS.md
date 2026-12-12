@@ -43,9 +43,12 @@ The SDK gameplay modules are written with (ADR-0062). One crate for every backen
 - libm (Rust port of musl's libm, MIT/Apache-2.0) for portable float math.
 - Bytecode Alliance `wasip2` crate documentation (clocks and random APIs used by the conformance module).
 - Instanced meshes (M21 21.11): Epic's public Instanced Static Mesh and Hierarchical Instanced Static Mesh documentation (one mesh, per-instance transforms and PerInstanceCustomData, instances culled one by one and in clusters, AddInstances / BatchUpdateInstancesTransforms / RemoveInstance / ClearInstances) and Godot's `MultiMesh` / `MultiMeshInstance3D` class reference (instance colour and custom data, `visible_instance_count`, the saved buffer layout), behaviour only; no engine code read.
+- M21 21.27: Unreal `LineTraceSingleByChannel`/`MultiByChannel`, `SweepSingleByChannel`, `OverlapMultiByChannel`, `GetBoneTransform`, `SetGamePaused` (Epic public docs).
 
 ## Status
 M21 21.26: saves and `json`. M21 21.11: instance edits. M2 phase 2.6b complete (2026-11-20); 2.6c added the native export (ADR-0061).
+
+M21 21.27: `RunCtx::line_trace`, `line_trace_multi`, `sweep`, `sweep_multi`, `trace`, `overlap`, `bone_transform`, `is_paused` and `set_paused`, answered by the run's `WorldQuery` (`run_module_in`; `run_module` has `NoWorld`). On WASM the gameplay world's `queries` imports answer (`WasmWorld`); the native tier has none yet, so its queries are errors.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

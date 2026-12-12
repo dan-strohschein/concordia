@@ -5,9 +5,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use concordia_core::ddc::{Ddc, DdcKey};
+use concordia_script::protocol::NoWorld;
 use concordia_script::{
     Batch, ModuleDesc, ModuleSource, ModuleStats, RunReport, ScriptBackend, ScriptError,
-    ScriptFault, ScriptModule, TickContext,
+    ScriptFault, ScriptModule, TickContext, WorldQuery,
 };
 use wasmtime::component::{Component, HasSelf, Linker, ResourceTable};
 use wasmtime::{
@@ -199,7 +200,8 @@ impl ScriptBackend for WasmBackend {
     }
 }
 
-/// One run's store data: virtual WASI, the log, and the asset and save commands.
+/// One run's store data: virtual WASI, the log, the asset and save commands, and the world it
+/// queries.
 pub(crate) struct RunState {
     wasi: RunWasi,
     table: ResourceTable,
@@ -208,6 +210,7 @@ pub(crate) struct RunState {
     pub(crate) assets: RunAssets,
     /// The run's save commands, in call order (M21 21.26).
     pub(crate) saves: Vec<concordia_script::protocol::Command>,
+    pub(crate) world: Arc<dyn WorldQuery>,
 }
 
 impl RunState {
@@ -252,7 +255,13 @@ impl WasmModule {
     }
 
     /// A fresh store for one call, fueled for `rows` rows.
-    fn store(&self, time: f64, seed: u64, rows: usize) -> Result<Store<RunState>, ScriptFault> {
+    fn store(
+        &self,
+        time: f64,
+        seed: u64,
+        rows: usize,
+        world: Arc<dyn WorldQuery>,
+    ) -> Result<Store<RunState>, ScriptFault> {
         let state = RunState {
             wasi: RunWasi::new(time, seed),
             table: ResourceTable::new(),
@@ -260,6 +269,7 @@ impl WasmModule {
             calls_out: Arc::clone(&self.calls_out),
             assets: RunAssets::new(seed),
             saves: Vec::new(),
+            world,
         };
         let mut store = Store::new(&self.engine, state);
         if let Some(fuel) = self.config.fuel {
@@ -285,7 +295,7 @@ impl WasmModule {
 impl ScriptModule for WasmModule {
     fn describe(&self) -> Result<ModuleDesc, ScriptFault> {
         self.calls_in.fetch_add(1, Ordering::Relaxed);
-        let mut store = self.store(0.0, 0, 0)?;
+        let mut store = self.store(0.0, 0, 0, Arc::new(NoWorld))?;
         let desc = self
             .pre
             .instantiate(&mut store)
@@ -295,9 +305,19 @@ impl ScriptModule for WasmModule {
     }
 
     fn run(&self, processor: &str, ctx: &TickContext, batch: &Batch) -> RunReport {
+        self.run_in(processor, ctx, batch, Arc::new(NoWorld))
+    }
+
+    fn run_in(
+        &self,
+        processor: &str,
+        ctx: &TickContext,
+        batch: &Batch,
+        world: Arc<dyn WorldQuery>,
+    ) -> RunReport {
         self.calls_in.fetch_add(1, Ordering::Relaxed);
         let rows = batch.ids.len() + batch.signals.iter().map(|s| s.targets.len()).sum::<usize>();
-        let mut store = match self.store(ctx.time, ctx.seed, rows) {
+        let mut store = match self.store(ctx.time, ctx.seed, rows, world) {
             Ok(store) => store,
             Err(fault) => {
                 return RunReport {

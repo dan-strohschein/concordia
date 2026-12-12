@@ -4,7 +4,9 @@ use concordia_core::id::EntityId;
 use concordia_core::rng::SimRng;
 use concordia_reflect::wire::{ColumnWriter, WireColumn};
 use concordia_reflect::{Reflect, TypeInfo};
-use concordia_script_protocol::{Batch, Column, Command, RunOutput, Target, TickContext, Value};
+use concordia_script_protocol::{
+    Batch, Column, Command, NoWorld, RunOutput, Target, TickContext, Value, WorldQuery,
+};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -24,6 +26,8 @@ pub struct RunCtx<'a> {
     recording: bool,
     /// The batch's saves with this run's writes applied (decoded on first use).
     saves: Option<concordia_script_protocol::save::SaveCache>,
+    /// What the run may ask the world (M21 21.27).
+    world: &'a dyn WorldQuery,
 }
 
 impl std::fmt::Debug for RunCtx<'_> {
@@ -67,14 +71,25 @@ fn decode<T: DeserializeOwned>(
         .collect()
 }
 
-/// Runs `M`'s processor `processor` on `batch`; log lines go to `log`.
+/// Runs `M`'s processor `processor` on `batch`; log lines go to `log`; no world queries.
 pub fn run_module<M: Module>(
     processor: &str,
     tick: TickContext,
     batch: &Batch,
     log: &mut dyn FnMut(&str),
 ) -> Result<RunOutput, String> {
-    let mut ctx = RunCtx::new(tick, batch, log);
+    run_module_in::<M>(processor, tick, batch, log, &NoWorld)
+}
+
+/// [`run_module`] with `world` answering the run's world queries.
+pub fn run_module_in<M: Module>(
+    processor: &str,
+    tick: TickContext,
+    batch: &Batch,
+    log: &mut dyn FnMut(&str),
+    world: &dyn WorldQuery,
+) -> Result<RunOutput, String> {
+    let mut ctx = RunCtx::new(tick, batch, log).with_world(world);
     M::run(processor, &mut ctx)?;
     Ok(ctx.finish())
 }
@@ -92,7 +107,13 @@ impl<'a> RunCtx<'a> {
             made: 0,
             recording: true,
             saves: None,
+            world: &NoWorld,
         }
+    }
+
+    /// The context with `world` answering its world queries.
+    pub fn with_world(self, world: &'a dyn WorldQuery) -> Self {
+        Self { world, ..self }
     }
 
     /// The tick being simulated.
@@ -227,5 +248,6 @@ impl<'a> RunCtx<'a> {
 
 mod assets;
 mod save;
+mod queries;
 #[cfg(test)]
 mod tests;
