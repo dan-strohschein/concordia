@@ -192,7 +192,7 @@ fn every_play_world_gets_the_data_service() {
     assert!(services.data.is_some() && services.textures.is_some());
     let host = HostWorld {
         services,
-        paused: false,
+        ..HostWorld::default()
     };
     assert_eq!(
         host.data("res://items/sword.tres").unwrap().r#type,
