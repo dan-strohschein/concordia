@@ -9,11 +9,12 @@ use concordia_core::transient::TransientId;
 use concordia_reflect::wire::WireColumn;
 use concordia_reflect::{DynReflect, TypeInfo};
 use concordia_script_protocol::{
-    AssetCommand, HostWorld, QueryServices, QueuedAsset, QueuedSave, SAVE_CACHE, SaveOp,
+    AppliedSettings, AssetCommand, GameClock, HostWorld, QueryServices, QueuedAsset, QueuedSave,
+    SAVE_CACHE, SaveOp, UserSettings,
 };
 use concordia_terra::{
     CommandBuffer, GamePause, NamedQuery, Pending, Phase, Processor, ProcessorDecl,
-    ReflectComponent, SimClock, SystemCtx, View,
+    ReflectComponent, SimClock, SystemCtx, TimeScale, View,
 };
 
 use crate::host::{Shared, Templates};
@@ -115,7 +116,8 @@ impl ScriptProcessor {
     ) -> Result<(), ScriptFault> {
         let tick = ctx.tick.0;
         let (ids, batch) = self.collect(view).map_err(ScriptFault::Protocol)?;
-        let time = view.resource::<SimClock>().map(|c| c.time).unwrap_or(0.0);
+        let clock = view.resource::<SimClock>().ok().copied();
+        let time = clock.map_or(0.0, |c| c.time);
         let tick_ctx = TickContext {
             tick,
             dt: ctx.dt,
@@ -128,6 +130,7 @@ impl ScriptProcessor {
                 .cloned()
                 .unwrap_or_default(),
             paused: view.resource::<GamePause>().is_ok_and(|p| p.paused),
+            clock: clock.map(game_clock).unwrap_or_default(),
         });
         let report = self.shared.module().run_in(name, &tick_ctx, &batch, world);
         self.shared.log(name, tick, report.logs);
@@ -277,6 +280,22 @@ impl ScriptProcessor {
                         world.insert_resource(GamePause { paused });
                     });
                 }
+                &Command::SetTimeDilation(dilation) => {
+                    let scale = TimeScale::clamped(dilation)
+                        .map_err(|e| format!("set-time-dilation: {e}"))?;
+                    buffer.world(move |world| {
+                        if let Some(clock) = world.resource_mut::<SimClock>() {
+                            clock.time_scale = scale;
+                        }
+                    });
+                }
+                Command::ApplySettings(settings) => {
+                    settings
+                        .check()
+                        .map_err(|e| format!("apply-settings: {e}"))?;
+                    let settings: UserSettings = (**settings).clone();
+                    buffer.world(move |world| apply_settings(world, settings));
+                }
             }
         }
         Ok(buffer)
@@ -348,6 +367,29 @@ impl ScriptProcessor {
                 .append(staged.commands);
         }
         Ok(())
+    }
+}
+
+/// The clocks a run sees, from the world's clock as the tick began.
+fn game_clock(clock: SimClock) -> GameClock {
+    GameClock {
+        game_time: clock.game_time,
+        unpaused_time: clock.time,
+        real_time: clock.real_time,
+        real_dt: clock.step_seconds() as f32,
+        time_dilation: clock.time_scale.get(),
+    }
+}
+
+/// Puts checked `settings` into effect in `world` (its [`AppliedSettings`] resource).
+fn apply_settings(world: &mut concordia_terra::World, settings: UserSettings) {
+    if world.resource::<AppliedSettings>().is_none() {
+        world.insert_resource(AppliedSettings::default());
+    }
+    if let Some(applied) = world.resource_mut::<AppliedSettings>()
+        && let Err(error) = applied.apply(settings)
+    {
+        tracing::warn!(target: "concordia::script", error, "settings not applied");
     }
 }
 

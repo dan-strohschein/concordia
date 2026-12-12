@@ -457,7 +457,8 @@ fn the_map_covers_existing_engine_features() {
             ApiStatus::Mapped,
         ),
         ("PackedScene.instantiate", ApiStatus::Mapped),
-        ("Time.get_ticks_msec", ApiStatus::Partial),
+        // Mapped by 21.33 (`queries.clock`'s real time).
+        ("Time.get_ticks_msec", ApiStatus::Mapped),
         ("AudioStreamPlayer.play", ApiStatus::Mapped),
         ("AudioServer.set_bus_volume_db", ApiStatus::Mapped),
         ("Environment.fog_density", ApiStatus::Mapped),
@@ -534,6 +535,58 @@ fn input_event_and_projection_entries_validate() {
                 .iter()
                 .any(|t| matches!(t, EngineTarget::Component(_))),
             "{key} names a checked component"
+        );
+    }
+}
+
+/// M21 21.33: time dilation and the real-time clock, log severity, applied settings and
+/// run-time input-map edits name targets that exist (the WIT's `queries.clock`,
+/// `queries.set-time-dilation` and `save.apply-settings`, the input module's `InputMapEdit`, the
+/// saves module's `UserSettings`), and the calls the port uses most are Mapped.
+#[test]
+fn time_log_settings_and_input_map_entries_validate() {
+    let maps = Maps::builtin().unwrap();
+    let (_dir, engine) = engine();
+    let problems = validate(&maps, engine.registry(), &wit());
+    let ours: Vec<_> = problems
+        .iter()
+        .filter(|p| {
+            let text = format!("{p:?}");
+            [
+                "Engine.",
+                "Time.",
+                "push_",
+                "InputMap.",
+                "Viewport.scaling_3d",
+                "time_scale",
+            ]
+            .iter()
+            .any(|k| text.contains(k))
+        })
+        .collect();
+    assert!(ours.is_empty(), "{ours:#?}");
+    for key in [
+        "Engine.time_scale",
+        "Time.get_ticks_msec",
+        "Time.get_ticks_usec",
+        "@GlobalScope.push_error",
+        "@GlobalScope.push_warning",
+        "Engine.max_fps",
+        "InputMap.add_action",
+        "InputMap.erase_action",
+        "InputMap.action_add_event",
+        "InputMap.action_erase_events",
+        "InputMap.load_from_project_settings",
+    ] {
+        let e = maps.api.entry(key).unwrap_or_else(|| panic!("{key}"));
+        assert_eq!(e.status, ApiStatus::Mapped, "{key}");
+    }
+    for key in ["Viewport.scaling_3d_scale", "Viewport.scaling_3d_mode"] {
+        let e = maps.api.entry(key).unwrap_or_else(|| panic!("{key}"));
+        assert_eq!(
+            e.status,
+            ApiStatus::Partial,
+            "{key}: supersampling isn't built"
         );
     }
 }

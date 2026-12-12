@@ -38,8 +38,10 @@ pub use concordia_script_protocol::asset::{
     InstanceData, InstanceEdit, MeshArrays, MeshPatch, Param, ParamValue, PixelFormat,
     TextureImage, TexturePatch,
 };
+pub use concordia_script_protocol::input_map::{InputMapEdit, InputMapOp};
+pub use concordia_script_protocol::log::LogLevel;
 pub use concordia_script_protocol::query::{
-    BonePose, BoneSpace, OverlapQuery, QueryFilter, QueryShape, TraceHit, TraceQuery,
+    BonePose, BoneSpace, GameClock, OverlapQuery, QueryFilter, QueryShape, TraceHit, TraceQuery,
 };
 pub use concordia_script_protocol::save::{
     SaveCache, SaveData, SaveFormat, UserSettings, UserSlots, WindowMode,

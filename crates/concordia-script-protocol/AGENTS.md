@@ -41,6 +41,7 @@ The script protocol's data types (ADR-0062), shared by the engine side and the g
 - M21 21.27: Unreal trace, sweep and overlap queries (https://dev.epicgames.com/documentation/en-us/unreal-engine/traces-in-unreal-engine---overview), `GetBoneTransform`, `SetGamePaused`.
 
 - M21 21.30: Epic's public `UTimelineComponent`/`FTimeline` docs and Godot's `Tween`/`Tweener` class reference.
+- Time, logs, settings and input-map edits (21.33, ADR-0448): Epic's public docs for `SetGlobalTimeDilation`, `GetTimeSeconds` / `GetUnpausedTimeSeconds` / `GetRealTimeSeconds`, `UE_LOG` verbosities, `UGameUserSettings::ApplySettings` and Enhanced Input mapping contexts; Godot's `Engine.time_scale`, `Time`, `push_error` and `InputMap` class reference for the mapping only. No engine source read.
 
 ## Status
 M21 21.26: the save cache and save commands. M21 21.11: instance edits. M2 phase 2.6b complete (2026-11-20); 2.6c added `codec`.

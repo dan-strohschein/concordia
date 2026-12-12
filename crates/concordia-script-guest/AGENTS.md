@@ -51,6 +51,7 @@ The SDK gameplay modules are written with (ADR-0062). One crate for every backen
 - M21 21.29: Godot's `FastNoiseLite`, `Noise`, `Image`, `ImageTexture`, `Texture2D` and `RegEx` class reference (behaviour), measured against the official Godot 4.7 binary (`tools/godot-oracle/noise_oracle.gd`); Auburn's FastNoise Lite (MIT; C++ 1.1.1 and the official Rust port 1.1.1); Epic's public `FImage` and `UpdateTextureRegions` docs. No Unreal code.
 
 - M21 21.30: Epic's public `UTimelineComponent` docs and Godot's `Tween` class reference (`create_tween`, `bind_node`, `kill`).
+- M21 21.33 (ADR-0448): Epic's public docs for `SetGlobalTimeDilation`, the world time getters, `UE_LOG` verbosities, `UGameUserSettings::ApplySettings` and Enhanced Input mapping contexts; Godot's `Engine.time_scale`, `Time.get_ticks_*`, `push_error` / `push_warning` and `InputMap` class reference, behaviour only. No engine code read.
 
 ## Status
 M21 21.29: `noise`, `image`, texture reads, `regex`. M21 21.26: saves and `json`. M21 21.11: instance edits. M2 phase 2.6b complete (2026-11-20); 2.6c added the native export (ADR-0061).

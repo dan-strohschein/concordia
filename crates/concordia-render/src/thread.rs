@@ -94,6 +94,8 @@ enum Job {
     },
     /// Switch the temporal resolve (`render.set_temporal`).
     Temporal(crate::temporal::Temporal),
+    /// Set the player's resolution scale (M21 21.33).
+    ResolutionScale(crate::temporal::ResolutionScale),
     /// Switch the sun's shadows (`render.set_shadows`).
     Shadows(crate::vsm::Shadows),
     Gi(crate::gi::Gi),
@@ -200,6 +202,14 @@ impl RenderThread {
         temporal: crate::temporal::Temporal,
     ) -> Result<(), RenderError> {
         self.send(Job::Temporal(temporal))
+    }
+
+    /// Sets the resolution scale; returns at once.
+    pub(crate) fn set_resolution_scale(
+        &self,
+        scale: crate::temporal::ResolutionScale,
+    ) -> Result<(), RenderError> {
+        self.send(Job::ResolutionScale(scale))
     }
 
     /// Switches the sun's shadows; returns at once.
@@ -553,6 +563,10 @@ impl Worker {
             }
             Job::Temporal(temporal) => {
                 self.renderer.set_temporal(temporal);
+                latest
+            }
+            Job::ResolutionScale(scale) => {
+                self.renderer.set_resolution_scale(scale);
                 latest
             }
             Job::Fog(fog) => {

@@ -56,6 +56,13 @@ fn every_command() -> Vec<Command> {
         Command::Signal(Target::Pending(0), value("m.Ping", &[0; 4])),
         Command::SetPaused(true),
         Command::SetPaused(false),
+        Command::SetTimeDilation(0.25),
+        Command::ApplySettings(Box::new(crate::save::UserSettings {
+            frame_rate_limit: 30.0,
+            resolution_scale: 0.5,
+            input_mappings: [("jump".to_owned(), vec![serde_json::json!({"Key": "Space"})])].into(),
+            ..crate::save::UserSettings::default()
+        })),
     ]
     .into_iter()
     .chain(asset_commands().into_iter().map(Command::Asset))

@@ -2,11 +2,11 @@
 
 use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Vec3};
-use concordia_script_protocol::WorldQuery;
 use concordia_script_protocol::asset::TextureImage;
 use concordia_script_protocol::query::{
     BonePose, BoneSpace, OverlapQuery, QueryFilter, QueryShape, TraceHit, TraceQuery,
 };
+use concordia_script_protocol::{GameClock, WorldQuery};
 
 use crate::wasm::bindings::concordia::game::queries as w;
 use crate::wasm::bindings::concordia::game::types::EntityId as WitId;
@@ -57,11 +57,27 @@ impl WorldQuery for WasmWorld {
     fn texture(&self, reference: &str) -> Result<TextureImage, String> {
         Ok(crate::wasm_assets::texture(w::texture(reference)?))
     }
+
+    fn clock(&self) -> Option<GameClock> {
+        let c = w::clock();
+        Some(GameClock {
+            game_time: c.game_time,
+            unpaused_time: c.unpaused_time,
+            real_time: c.real_time,
+            real_dt: c.real_dt,
+            time_dilation: c.time_dilation,
+        })
+    }
 }
 
 /// Sends a pause change.
 pub(crate) fn set_paused(paused: bool) {
     w::set_paused(paused);
+}
+
+/// Sends a time-dilation change.
+pub(crate) fn set_time_dilation(dilation: f32) {
+    w::set_time_dilation(dilation);
 }
 
 fn shape(s: QueryShape) -> w::QueryShape {

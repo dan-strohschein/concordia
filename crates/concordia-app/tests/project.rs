@@ -81,6 +81,8 @@ fn m1_example_modules_follow_core_in_manifest_order() {
             "vfx",
             "ui",
             "render",
+            // Applies the play world's user settings to the renderer (M21 21.33).
+            "settings",
             "pathtrace",
             "scripts"
         ]

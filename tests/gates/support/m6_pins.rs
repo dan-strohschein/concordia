@@ -124,6 +124,12 @@ pub(super) const DELIBERATE: &[Deliberate] = &[
         pr: "M21 21.28",
         apply: input_events,
     },
+    Deliberate {
+        what: "run-time input-map edits: the `InputMapEdit` signal, its `InputMapOp` and `Any`; \
+               `UserSettings` gains `input_mappings`",
+        pr: "M21 21.33",
+        apply: input_map_edits,
+    },
 ];
 
 /// Field lines a deliberate change adds to every canonical scene, at their default; a scene's pin
@@ -233,6 +239,12 @@ fn input_events(pins: &mut Pins, now: &Pins) {
             "TriggerEvent",
         ],
     );
+}
+
+/// M21 21.33: the input-map edit signal, its op and the `Any` JSON value its fields use join the
+/// schema index (`UserSettings` is added as it is now, so its new field needs nothing here).
+fn input_map_edits(pins: &mut Pins, now: &Pins) {
+    add_schema_entries(pins, now, &["Any", "InputMapEdit", "InputMapOp"]);
 }
 
 /// Adds the schema index's components and types a change named, as they are now, in name order

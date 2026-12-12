@@ -250,6 +250,7 @@ impl<'a> RunCtx<'a> {
 }
 
 mod assets;
+mod engine;
 mod queries;
 mod save;
 #[cfg(test)]

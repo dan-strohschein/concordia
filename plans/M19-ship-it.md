@@ -162,7 +162,7 @@ This replaces test-first. It applies to every step and to the milestone's end.
 - **Deliverables:**
   - Move the windowed game loop out of `concordia-cli/src/cmd/run.rs` into `concordia-runtime`. File watching and the attach lock become options that `concordia run` turns on and the player leaves off.
   - Per-user folders: `~/Library/Application Support/<game id>`, `$XDG_DATA_HOME/<game id>` and `%APPDATA%\<game id>` (built by M21 21.26 as `concordia_save::UserFolder::for_game`; the player uses `[saves] location = "user"`).
-  - Logs and settings go there; the player applies `UserSettings` (window mode, resolution, vsync, frame-rate limit, resolution scale, quality, volume) at start.
+  - Logs and settings go there; the player applies `UserSettings` at start. **Built by M21 21.33** (ADR-0448): the frame-rate limit and resolution scale, applied at run time from the play world's `AppliedSettings` by `concordia-app`'s `AppliedSettingsModule` (when settings load and on a script's `apply-settings`), so the player only has to include that module. Left for M19: window mode, resolution, vsync, quality levels and volume.
 - **Tests (end of step):**
   - `player_links_no_editor_or_agent_crates`.
   - `player_plays_a_project_like_run_does`: a Lamplight replay from scripted input gives the same world hashes in the player as in `concordia run`.
@@ -223,6 +223,7 @@ This replaces test-first. It applies to every step and to the milestone's end.
 - **Deliverables:**
   - **Built by M21 21.26** (`concordia-save`, ADR-0445): `save.write/read/list/delete` per slot and user index, holding JSON, RON, text or bytes, from scripts. Reads are synchronous, from a per-play-world save cache; writes are commands (the WIT `save` interface and `RunCtx`) that the cache sees at once and that are written atomically, only inside the game's user folder. Names are validated. Settings (`UserSettings`) persist with defaults. Replays seed the cache from the recording. Its tests (`concordia-save`'s `save_round_trips_in_every_format`, `save_names_cannot_escape_the_user_folder`, `settings_default_until_written_then_persist`, and `concordia-app`'s `save_guest`) cover this phase's four.
   - Left for M19: Engine API methods (`save.write/read/list/delete`, `settings.get/set`) over `SaveStore` with an `Actor`, and the packaged player's `[saves] location = "user"`.
+  - **Built by M21 21.33** (ADR-0448): applying settings at run time (`AppliedSettings`, `save.apply-settings`, the frame-rate limit and resolution scale reaching the renderer) and the player's input remapping persisted in `UserSettings.input_mappings`. `settings.set` should apply through `AppliedSettings` rather than add a second path.
 - **Tests (end of step):**
   - `save_methods_take_an_actor_and_stay_in_the_user_folder`.
   - `packaged_player_saves_in_the_per_user_folder`.

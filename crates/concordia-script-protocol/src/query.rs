@@ -1,7 +1,7 @@
 //! World queries a run makes while it runs (M21 21.27): physics traces and overlaps (Unreal's
 //! `LineTrace*ByChannel`, `Sweep*ByChannel`, `OverlapMultiByChannel`; Godot's `intersect_ray`
 //! and `intersect_shape`), bone transforms (Unreal's `GetBoneTransform`/`GetSocketTransform`,
-//! Godot's `get_bone_global_pose`), the pause state, and an imported texture's texels (M21 21.29,
+//! Godot's `get_bone_global_pose`), the pause state and clocks (M21 21.33), and an imported texture's texels (M21 21.29,
 //! Unreal's `FImage` source data, Godot's `Texture2D.get_image`). Answers come from state fixed
 //! before the run (the last physics step, the last published pose, imported content), so a
 //! replay sees the same answers.
@@ -178,6 +178,47 @@ pub trait WorldQuery: Send + Sync {
     fn paused(&self) -> bool;
     /// Mip 0 of an imported texture.
     fn texture(&self, reference: &str) -> Result<TextureImage, String>;
+    /// The play world's clocks as the tick began (M21 21.33); `None` where the backend can't
+    /// carry them.
+    fn clock(&self) -> Option<GameClock>;
+}
+
+/// The play world's clocks as a tick began (M21 21.33), Unreal's split: game time is dilated and
+/// stops while paused (`GetTimeSeconds`), unpaused time is dilated and runs while paused
+/// (`GetUnpausedTimeSeconds`), real time is neither (`GetRealTimeSeconds`). Real time sums the
+/// unscaled fixed steps rather than reading the wall clock, so a replay sees the same values.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+pub struct GameClock {
+    /// Dilated seconds of unpaused ticks.
+    pub game_time: f64,
+    /// Dilated seconds of every tick.
+    pub unpaused_time: f64,
+    /// Unscaled seconds of every tick.
+    pub real_time: f64,
+    /// Unscaled seconds per tick (Unreal's undilated `FApp::GetDeltaTime`).
+    pub real_dt: f32,
+    /// The global time dilation (1 normal, 0 frozen; Godot's `Engine.time_scale`).
+    pub time_dilation: f32,
+}
+
+impl GameClock {
+    /// Real time in whole milliseconds (Godot's `Time.get_ticks_msec`).
+    pub fn ticks_msec(&self) -> u64 {
+        whole(self.real_time * 1e3)
+    }
+
+    /// Real time in whole microseconds (Godot's `Time.get_ticks_usec`).
+    pub fn ticks_usec(&self) -> u64 {
+        whole(self.real_time * 1e6)
+    }
+}
+
+/// `x` rounded to the nearest whole number, 0 when negative or not finite.
+fn whole(x: f64) -> u64 {
+    match x.is_finite() && x > 0.0 {
+        true => x.round() as u64,
+        false => 0,
+    }
 }
 
 /// No world: every query fails (a backend that can't carry queries).
@@ -206,15 +247,21 @@ impl WorldQuery for NoWorld {
     fn texture(&self, _: &str) -> Result<TextureImage, String> {
         Err(NO_WORLD.into())
     }
+
+    fn clock(&self) -> Option<GameClock> {
+        None
+    }
 }
 
-/// The host's answers for one run: the play world's services and its pause state.
+/// The host's answers for one run: the play world's services, its pause state and clocks.
 #[derive(Debug, Clone, Default)]
 pub struct HostWorld {
     /// The services.
     pub services: QueryServices,
     /// Whether the game is paused.
     pub paused: bool,
+    /// The clocks as the tick began.
+    pub clock: GameClock,
 }
 
 impl WorldQuery for HostWorld {
@@ -242,6 +289,10 @@ impl WorldQuery for HostWorld {
             Some(textures) => textures.texture(reference),
             None => Err("texture reads need the assets module ([assets])".into()),
         }
+    }
+
+    fn clock(&self) -> Option<GameClock> {
+        Some(self.clock)
     }
 }
 

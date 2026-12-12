@@ -80,6 +80,25 @@ impl w::Host for crate::backend::RunState {
         self.count_out();
         Ok(crate::assets::wit_texture(self.world.texture(&reference)?))
     }
+
+    fn clock(&mut self) -> w::GameClock {
+        self.count_out();
+        let c = self.world.clock().unwrap_or_default();
+        w::GameClock {
+            game_time: c.game_time,
+            unpaused_time: c.unpaused_time,
+            real_time: c.real_time,
+            real_dt: c.real_dt,
+            time_dilation: c.time_dilation,
+        }
+    }
+
+    fn set_time_dilation(&mut self, dilation: f32) {
+        self.count_out();
+        self.assets
+            .commands
+            .push(Command::SetTimeDilation(dilation));
+    }
 }
 
 fn shape(s: w::QueryShape) -> QueryShape {

@@ -167,6 +167,8 @@ pub struct Renderer {
     subpixel: Option<crate::temporal::SubpixelOverride>,
     /// The temporal resolve and its ratio (`[render] temporal`, `upscale`).
     temporal: crate::temporal::Temporal,
+    /// The player's resolution scale (M21 21.33).
+    resolution_scale: crate::temporal::ResolutionScale,
     /// Parts of the own resolve that are on (both, unless a test switches one off).
     temporal_switches: crate::temporal::TemporalSwitches,
     /// Each view's temporal state and motion history (M4 4.6 plan Q6).
@@ -595,6 +597,7 @@ impl Renderer {
             culling: crate::Culling::default(),
             subpixel: None,
             temporal: Default::default(),
+            resolution_scale: Default::default(),
             temporal_switches: Default::default(),
             histories: Vec::new(),
             current: None,
@@ -726,7 +729,7 @@ impl Renderer {
         (frames, callbacks): (Option<u32>, FrameCallbacks),
     ) -> Result<Image, RenderError> {
         let frames = self.settle_frames(request, frames);
-        if frames == 1 && !self.temporal.is_on() {
+        if frames == 1 && !self.resolves_temporally() {
             return self.render_with(world, assets, request, callbacks);
         }
         let selected = std::mem::replace(&mut self.offscreen, CAPTURE_VIEW);
@@ -758,10 +761,17 @@ impl Renderer {
     /// How many frames [`Renderer::render_settled`] renders for `request` (`frames`, or a jitter
     /// cycle, with temporal on and the lit view; else 1).
     pub fn settle_frames(&self, request: &RenderRequest, frames: Option<u32>) -> u32 {
-        match self.temporal.is_on() && request.view_mode.resolves() {
-            true => frames.unwrap_or(self.temporal.upscale.phases()).max(1),
+        match self.resolves_temporally() && request.view_mode.resolves() {
+            true => frames
+                .unwrap_or(self.resolution_scale.phases(self.temporal.upscale))
+                .max(1),
             false => 1,
         }
+    }
+
+    /// Whether lit frames run the temporal resolve: it is on, or the resolution scale needs it.
+    fn resolves_temporally(&self) -> bool {
+        self.temporal.is_on() || self.resolution_scale.is_scaled()
     }
 
     /// Forgets offscreen view `view`'s temporal history and motion (its next frame starts fresh).
@@ -1353,6 +1363,18 @@ impl Renderer {
     /// Chooses the temporal resolve and its ratio (off by default; M4 4.6).
     pub fn set_temporal(&mut self, temporal: crate::temporal::Temporal) {
         self.temporal = temporal;
+    }
+
+    /// Sets the player's resolution scale (M21 21.33; native by default). A scaled frame renders
+    /// smaller and the temporal resolve brings it to the output, turned on (`own`) for it when
+    /// `temporal` is off, as Unreal upscales a reduced screen percentage with TSR.
+    pub fn set_resolution_scale(&mut self, scale: crate::temporal::ResolutionScale) {
+        self.resolution_scale = scale;
+    }
+
+    /// The resolution scale, as set.
+    pub fn resolution_scale(&self) -> crate::temporal::ResolutionScale {
+        self.resolution_scale
     }
 
     /// Chooses the sun's shadow technique (`csm` by default; `vsm` falls back to `csm` on devices
@@ -4945,16 +4967,21 @@ impl Renderer {
         exposure: f32,
         proj: &concordia_core::math::Mat4,
     ) -> Result<Option<TemporalJob>, RenderError> {
-        use crate::temporal::{FrameExposure, internal_size, jitter, mip_bias};
+        use crate::temporal::{FrameExposure, TemporalBackend, jitter, mip_bias};
         let settings = self.temporal;
+        let scale = self.resolution_scale;
+        let temporally = self.resolves_temporally();
         let Some(view) = self.current.as_mut() else {
             return Ok(None);
         };
-        if !settings.is_on() || !resolves {
+        if !temporally || !resolves {
             view.pause();
             return Ok(None);
         }
         let mut settings = settings;
+        if !settings.is_on() {
+            settings.backend = TemporalBackend::own;
+        }
         let wants_metalfx = settings.backend == crate::temporal::TemporalBackend::metalfx;
         if wants_metalfx && !self.device.caps().metalfx_temporal {
             settings.backend = crate::temporal::TemporalBackend::own;
@@ -4963,7 +4990,7 @@ impl Renderer {
                 tracing::warn!(target: "concordia::render", "this device has no MetalFX temporal scaler: the own temporal resolve runs");
             }
         }
-        let internal = internal_size(output, settings.upscale);
+        let internal = scale.internal_size(output, settings.upscale);
         let size = |(w, h): (NonZeroU32, NonZeroU32)| (w.get(), h.get());
         let freed = view.fit(self.device.as_ref(), settings, size(output), size(internal))?;
         self.retired.textures.extend(freed.textures);
@@ -4974,7 +5001,7 @@ impl Renderer {
             _ => FrameExposure::first(exposure),
         };
         view.exposure = Some(exposure);
-        let phases = settings.upscale.phases();
+        let phases = scale.phases(settings.upscale);
         let (jitter, mip_bias) = match self.subpixel {
             Some(s) => (s.offset, s.mip_bias),
             None => (jitter(view.frames, phases), mip_bias(internal.0, output.0)),

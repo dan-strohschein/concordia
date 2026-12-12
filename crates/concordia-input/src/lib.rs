@@ -7,6 +7,7 @@ mod actions;
 mod consumed;
 mod device;
 mod devices;
+mod edits;
 mod error;
 mod event;
 mod gamepad;
@@ -25,6 +26,7 @@ pub use actions::{ACTIONS, InputActions, InputButton, mirror_action};
 pub use consumed::ConsumedActions;
 pub use device::{KeyCode, Modifier, MouseButton};
 pub use devices::{GamepadState, InputDevices};
+pub use edits::{InputMapLayers, MAP_EDITS_SYSTEM};
 pub use error::InputError;
 pub use event::{DeviceEvents, InputEvent};
 pub use gamepad::{

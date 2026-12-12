@@ -56,6 +56,9 @@ wasm:
     # The save guest (save slots and settings through the save imports, M21 21.26).
     cargo build -p save-guest --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
     wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/save_guest.wasm
+    # The engine guest (clocks, time dilation, log severity, applied settings, input-map edits, M21 21.33).
+    cargo build -p engine-guest --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
+    wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/engine_guest.wasm
     # The sample module (examples/m2-scripting).
     cargo build -p wanderers --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
     wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/wanderers.wasm

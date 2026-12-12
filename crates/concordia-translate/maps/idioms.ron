@@ -85,8 +85,8 @@
         (
             key: "time_scale",
             godot: "Engine.time_scale = s",
-            rule: "The sim clock's time scale (`SimClock::time_scale`).",
-            engine: [Wit("tick-context.dt")],
+            rule: "`ctx.set_time_dilation(s)?` (Unreal's `SetGlobalTimeDilation`): the sim clock's time scale from the next tick, clamped to 0..=20. Deadlines meant in real time (hit-stop) use `ctx.ticks_msec()` / `ctx.real_time_seconds()`, which the scale doesn't touch.",
+            engine: [Wit("queries.set-time-dilation"), Wit("queries.clock"), Wit("tick-context.dt")],
         ),
         (
             key: "tween",

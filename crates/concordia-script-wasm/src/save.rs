@@ -37,6 +37,15 @@ impl w::Host for crate::backend::RunState {
             .map_err(|e| format!("settings: {e}"));
         self.push_save(op)
     }
+
+    fn apply_settings(&mut self, settings: String) -> Result<(), String> {
+        self.count_out();
+        let settings = serde_json::from_str::<UserSettings>(&settings)
+            .map_err(|e| format!("settings: {e}"))?;
+        settings.check()?;
+        self.saves.push(Command::ApplySettings(Box::new(settings)));
+        Ok(())
+    }
 }
 
 fn format(f: w::SaveFormat) -> SaveFormat {

@@ -581,6 +581,8 @@ impl Project {
                             .map_or_else(Default::default, |r| r.fog),
                     ),
             ));
+            // The play world's applied user settings reach the renderer (M21 21.33).
+            modules.push(Arc::new(crate::AppliedSettingsModule));
             // Reference renders with the path tracer (ADR-0090, ADR-0101): GPU by default.
             modules.push(Arc::new(
                 concordia_pathtrace::PathTraceModule::new(Some(device)).with_text_layout(text),

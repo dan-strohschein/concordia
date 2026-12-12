@@ -13,6 +13,7 @@ mod clip_copy;
 mod clip_layers;
 mod clip_read;
 mod curve_sample;
+mod engine_guest;
 mod godot_meshes;
 mod godot_props;
 mod godot_shaders;

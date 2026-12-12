@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 pub mod asset;
 pub mod codec;
 mod ids;
+pub mod input_map;
+pub mod log;
 pub mod query;
 pub mod save;
 pub mod tween;
@@ -16,8 +18,10 @@ mod validate;
 
 pub use asset::{AssetCommand, AssetOp, AssetQueue, InstanceData, InstanceEdit, QueuedAsset};
 pub use ids::{ID_BYTES, ids_from_bytes, ids_to_bytes};
-pub use query::{HostWorld, NoWorld, QueryServices, WorldQuery};
-pub use save::{QueuedSave, SAVE_CACHE, SaveCache, SaveOp};
+pub use input_map::{InputMapEdit, InputMapOp};
+pub use log::LogLevel;
+pub use query::{GameClock, HostWorld, NoWorld, QueryServices, WorldQuery};
+pub use save::{AppliedSettings, QueuedSave, SAVE_CACHE, SaveCache, SaveOp, UserSettings};
 pub use tween::{Timeline, TimelineTrack, Timelines, TweenBuilder, TweenControl, TweenOp};
 
 /// The protocol's version; a module built against another major is refused.
@@ -117,7 +121,7 @@ pub struct TickContext {
     pub tick: u64,
     /// Simulated seconds this tick.
     pub dt: f32,
-    /// Simulated seconds since play started.
+    /// Simulated seconds since play started (paused ticks included; Unreal's unpaused time).
     pub time: f64,
     /// Derived from the session seed, the tick and the processor's name.
     pub seed: u64,
@@ -215,6 +219,15 @@ pub enum Command {
     /// Pauses or resumes the game at the end of the phase (M21 21.27; Unreal's `SetGamePaused`,
     /// Godot's `SceneTree.paused`). On WASM it crosses through `queries.set-paused`.
     SetPaused(bool),
+    /// Sets the global time dilation from the next tick (M21 21.33; Unreal's
+    /// `SetGlobalTimeDilation`, Godot's `Engine.time_scale`), clamped to 0..=20 as Unreal clamps
+    /// it; NaN is refused. On WASM it crosses through `queries.set-time-dilation`.
+    SetTimeDilation(f32),
+    /// Puts settings into effect at the end of the phase without saving them (M21 21.33;
+    /// Unreal's `ApplyNonResolutionSettings` and `ApplyResolutionSettings`, Godot's
+    /// `Engine.max_fps` and `Viewport.scaling_3d_scale` writes). On WASM it crosses through
+    /// `save.apply-settings`.
+    ApplySettings(Box<save::UserSettings>),
 }
 
 /// A run's effects: full columns written back to the batch rows, then commands.

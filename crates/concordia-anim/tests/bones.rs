@@ -144,6 +144,7 @@ fn the_world_queries_reach_bones_through_the_services_resource() {
     let host = HostWorld {
         services,
         paused: false,
+        ..HostWorld::default()
     };
     let via_host = host.bone(character, "hand", BoneSpace::World).unwrap();
     assert_eq!(

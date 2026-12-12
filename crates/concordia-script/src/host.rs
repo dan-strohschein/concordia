@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, RwLock};
 
 use concordia_reflect::{TypeInfo, TypeRegistry};
-use concordia_script_protocol::SAVE_CACHE;
+use concordia_script_protocol::{LogLevel, SAVE_CACHE};
 use concordia_terra::{NamedQuery, ReflectComponent, SimClock, processor};
 use concordia_terra_sim::CompiledTemplate;
 
@@ -45,6 +45,8 @@ pub struct LogLine {
     pub processor: String,
     /// The tick.
     pub tick: u64,
+    /// Its severity (M21 21.33).
+    pub level: LogLevel,
     /// The text.
     pub message: String,
 }
@@ -119,14 +121,33 @@ impl Shared {
             return;
         }
         let mut logs = lock(&self.logs);
-        for message in lines {
+        for line in lines {
+            let (level, message) = concordia_script_protocol::log::decode(&line);
             logs.push(LogLine {
                 actor: self.actor.clone(),
                 processor: processor.to_owned(),
                 tick,
-                message,
+                level,
+                message: message.to_owned(),
             });
         }
+    }
+}
+
+/// Sends a script log line to `tracing` at its level (errors at ERROR, so the oracle harness
+/// and `log.tail` see them as errors).
+fn emit_line(l: &LogLine) {
+    macro_rules! emit {
+        ($macro:ident) => {
+            tracing::$macro!(target: "concordia::script", actor = %l.actor, processor = %l.processor, tick = l.tick, "{}", l.message)
+        };
+    }
+    match l.level {
+        LogLevel::Error => emit!(error),
+        LogLevel::Warning => emit!(warn),
+        LogLevel::Info => emit!(info),
+        LogLevel::Verbose => emit!(debug),
+        LogLevel::VeryVerbose => emit!(trace),
     }
 }
 
@@ -379,10 +400,7 @@ impl ScriptHost {
         events.sort_unstable();
         for (_, _, kind, i) in events {
             match kind {
-                0 => {
-                    let l = &logs[i];
-                    tracing::info!(target: "concordia::script", actor = %l.actor, processor = %l.processor, tick = l.tick, "{}", l.message);
-                }
+                0 => emit_line(&logs[i]),
                 _ => {
                     let f = &faults[i];
                     tracing::warn!(target: "concordia::script", actor = %f.actor, processor = %f.processor, tick = f.tick, fault = %f.fault, "script processor faulted and was disabled");

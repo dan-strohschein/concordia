@@ -783,6 +783,7 @@ dependencies = [
  "concordia-save",
  "concordia-scene",
  "concordia-script-guest",
+ "concordia-script-protocol",
  "concordia-script-wasm",
  "concordia-scripting",
  "concordia-sparx",
@@ -1321,6 +1322,7 @@ dependencies = [
  "concordia-core",
  "concordia-reflect",
  "concordia-scene",
+ "concordia-script-protocol",
  "concordia-terra",
  "insta",
  "serde",
@@ -2846,6 +2848,16 @@ dependencies = [
  "rustversion",
  "scopeguard",
  "simdutf8",
+]
+
+[[package]]
+name = "engine-guest"
+version = "0.0.0"
+dependencies = [
+ "concordia-reflect",
+ "concordia-script-guest",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
