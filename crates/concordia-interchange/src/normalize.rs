@@ -7,8 +7,8 @@ use crate::error::IxError;
 use crate::model::{
     Axis, IxAnimProperty, IxBehaviorTrace, IxCamera, IxCollider, IxComponent, IxCoordSys,
     IxDocument, IxEmission, IxEnvironment, IxLightKind, IxMesh, IxMeshGeometry, IxMeshSurface,
-    IxNavVolume, IxNode, IxOverride, IxParticles, IxProjection, IxPropertyTrack, IxPropertyValue,
-    IxShape, IxShapeAxis, IxTerrain, IxTrs,
+    IxNavVolume, IxNode, IxOverride, IxParticleForce, IxParticles, IxProjection, IxPropertyTrack,
+    IxPropertyValue, IxShape, IxShapeAxis, IxTerrain, IxTrs,
 };
 use crate::report::{ImportReport, ReportCategory, ReportEntry, Severity, SourceRef};
 
@@ -373,7 +373,9 @@ fn component(b: &Basis, c: &mut IxComponent) {
             }
         }
         IxComponent::Particles(p) => particles(b, p),
+        IxComponent::ParticleSystem(s) => s.emitters.iter_mut().for_each(|p| particles(b, p)),
         IxComponent::Environment(e) => environment(b, e),
+        IxComponent::FogVolume(v) => v.size = b.sizes(v.size).map(|l| b.length(l)),
         IxComponent::Decal(d) => {
             d.size = b.sizes(d.size).map(|l| b.length(l));
             for l in d.distance_fade.iter_mut().flatten() {
@@ -468,6 +470,63 @@ fn particles(b: &Basis, p: &mut IxParticles) {
         t.strength = b.length(t.strength);
         t.scale = b.length(t.scale);
         t.speed = b.point(t.speed);
+    }
+    p.radial_speed = p.radial_speed.map(|s| b.length(s));
+    p.velocity_pivot = b.point(p.velocity_pivot);
+    for key in &mut p.speed_limit {
+        key[1] = b.length(key[1]);
+    }
+    nova_lengths(b, p);
+}
+
+/// The 1.27 additions: velocities, forces and the soft-fade distance.
+fn nova_lengths(b: &Basis, p: &mut IxParticles) {
+    if let Some([lo, hi]) = &mut p.velocity_box {
+        let (a, c) = (
+            DVec3::from_array(b.point(*lo)),
+            DVec3::from_array(b.point(*hi)),
+        );
+        (*lo, *hi) = (a.min(c).to_array(), a.max(c).to_array());
+    }
+    if let Some(v) = &mut p.velocity_from {
+        v.origin = b.point(v.origin);
+        v.speed = v.speed.map(|s| b.length(s));
+    }
+    if let Some(axis) = &mut p.facing_axis {
+        *axis = direction(b, *axis);
+    }
+    p.soft_fade = b.length(p.soft_fade);
+    for f in &mut p.forces {
+        force(b, f);
+    }
+}
+
+fn force(b: &Basis, f: &mut IxParticleForce) {
+    match f {
+        IxParticleForce::Vortex {
+            center,
+            axis,
+            strength,
+            pull,
+        } => {
+            *center = b.point(*center);
+            *axis = direction(b, *axis);
+            *strength = b.length(*strength);
+            *pull = b.length(*pull);
+        }
+        IxParticleForce::Attractor {
+            target,
+            strength,
+            radius,
+        } => {
+            *target = b.point(*target);
+            *strength = b.length(*strength);
+            *radius = b.length(*radius);
+        }
+        IxParticleForce::Plane { origin, normal, .. } => {
+            *origin = b.point(*origin);
+            *normal = direction(b, *normal);
+        }
     }
 }
 

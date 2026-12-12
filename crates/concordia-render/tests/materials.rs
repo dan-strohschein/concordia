@@ -649,6 +649,7 @@ fn sky(s: &mut Scene, intensity: f32) {
                 map,
                 intensity,
                 skybox: true,
+                material: None,
             },
         )
         .unwrap();
@@ -986,4 +987,288 @@ fn shader_graph_drives_match_the_cpu() {
         before,
         "a changed value compiles nothing"
     );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Custom lighting (M21 21.16, ADR-0441 6): a custom-lit slab's per-light response on the GPU
+// against the CPU oracle (`MaterialProgram::eval_light`), under the sun and a point light.
+
+mod custom_light {
+    use super::*;
+    use concordia_assets::{
+        AssetRef, LightDiffuse, LightModel, LightSpecular, Rim, SlangMaterial, TextureData,
+        TextureFormat, read_material, read_slang_module,
+    };
+    use concordia_material::LightSample;
+    use concordia_material_graph::{ShaderIn, SlangCompile, StandIn, emit_slang};
+    use concordia_render::PointLight;
+    use concordia_render_types::{candela, distance_window};
+
+    /// The ramp's texels (linear 8-bit RGB), dark to light.
+    const RAMP: [[u8; 3]; 4] = [
+        [20, 10, 40],
+        [90, 60, 120],
+        [180, 150, 200],
+        [255, 240, 230],
+    ];
+
+    fn ramp_data() -> TextureData {
+        TextureData {
+            width: RAMP.len() as u32,
+            height: 1,
+            format: TextureFormat::Rgba8Linear,
+            mips: vec![
+                RAMP.iter()
+                    .flat_map(|[r, g, b]| [*r, *g, *b, 255])
+                    .collect(),
+            ],
+        }
+    }
+
+    /// The ramp read as the GPU's clamped linear sampler reads it at `u`.
+    fn ramp_at(u: f32) -> Vec3 {
+        let texel = |i: usize| Vec3::from_array(RAMP[i].map(|c| f32::from(c) / 255.0));
+        let x = (u * RAMP.len() as f32 - 0.5).clamp(0.0, (RAMP.len() - 1) as f32);
+        let i = (x.floor() as usize).min(RAMP.len() - 2);
+        texel(i).lerp(texel(i + 1), x - i as f32)
+    }
+
+    /// Loads the ramp into `s` (by name, so every scene's reference is the same).
+    fn ramp_ref(s: &mut Scene) -> AssetRef {
+        s.assets.insert_texture("ramp", ramp_data())
+    }
+
+    fn lit(light: LightModel) -> Material {
+        one(Slab {
+            light: Some(light),
+            ..slab([0.8, 0.5, 0.3], 0.5)
+        })
+    }
+
+    /// The toon-ramp material: a ramp's diffuse and a soft toon highlight.
+    fn toon_ramp() -> Material {
+        lit(LightModel {
+            diffuse: LightDiffuse::Ramp {
+                texture: ramp_ref(&mut Scene::new()),
+            },
+            specular: LightSpecular::Toon {
+                size: 0.15,
+                smoothness: 0.3,
+            },
+            rim: None,
+        })
+    }
+
+    fn rim_wrap() -> Material {
+        lit(LightModel {
+            diffuse: LightDiffuse::Wrap { wrap: 0.5 },
+            specular: LightSpecular::Ggx,
+            rim: Some(Rim {
+                strength: 2.0,
+                power: 2.0,
+                tint: 0.5,
+            }),
+        })
+    }
+
+    fn bands() -> Material {
+        lit(LightModel {
+            diffuse: LightDiffuse::Toon {
+                bands: 3,
+                smoothness: 0.4,
+            },
+            specular: LightSpecular::None,
+            rim: None,
+        })
+    }
+
+    /// The light function's graph: half-Lambert diffuse, (N·L / 2 + 1/2)² × colour × atten / π.
+    const HALF_LAMBERT: &str = r#"(
+        nodes: {
+            "n": (op: "light.normal"),
+            "l": (op: "light.direction"),
+            "c": (op: "light.color"),
+            "a": (op: "light.attenuation"),
+            "nl": (op: "vector.dot", inputs: {"a": Link("n", "out"), "b": Link("l", "out")}),
+            "half": (op: "math.mul", inputs: {"a": Link("nl", "out"), "b": Value(Float(0.5))}),
+            "lifted": (op: "math.add", inputs: {"a": Link("half", "out"), "b": Value(Float(0.5))}),
+            "sq": (op: "math.mul", inputs: {"a": Link("lifted", "out"), "b": Link("lifted", "out")}),
+            "lit": (op: "math.mul", inputs: {"a": Link("sq", "out"), "b": Link("a", "out")}),
+            "rad": (op: "math.mul", inputs: {"a": Link("c", "out"), "b": Link("lit", "out")}),
+            "out": (op: "math.mul", inputs: {"a": Link("rad", "out"), "b": Value(Float(0.31830987))}),
+        },
+        drives: { "light.diffuse": Link("out", "out") },
+    )"#;
+
+    fn graph_function() -> Material {
+        read_material(&format!(
+            r#"(nodes: {{ "s": Slab((base_color: (0.8, 0.5, 0.3, 1.0), roughness: 0.5, light: Some((diffuse: Function, specular: None)))) }}, root: "s", shader: {HALF_LAMBERT})"#
+        ))
+        .unwrap()
+    }
+
+    /// The same light function in Slang, the graph as its stand-in.
+    const SLANG: &str = r#"/* concordia:material
+(
+    drives: ["light.diffuse"],
+)
+*/
+void material_light<D : IShaderData>(ShaderCx<D> cx, MaterialParams p, ShaderLight li, inout LightDrives o)
+{
+    float h = dot(li.normal, li.direction) * 0.5 + 0.5;
+    o.light_diffuse = li.color * (h * h * li.attenuation * 0.31830987);
+}
+"#;
+
+    fn slang_function() -> Material {
+        let mut m = graph_function();
+        let module = read_slang_module(std::path::Path::new("half_lambert.slang"), SLANG).unwrap();
+        m.slang = Some(SlangMaterial {
+            file: "half_lambert.slang".into(),
+            parameters: BTreeMap::new(),
+            stand_in: StandIn::Matches { tolerance: 0.02 },
+            module: Some(module),
+        });
+        m.validate().unwrap();
+        m
+    }
+
+    /// The point light: where, how bright, how far it reaches.
+    const LAMP: Vec3 = Vec3::new(0.5, 0.3, 2.5);
+    const LUMENS: f32 = 300.0;
+    const RANGE: f32 = 12.0;
+    const LAMP_COLOR: [f32; 3] = [1.0, 0.9, 0.8];
+
+    /// Which light a case uses.
+    #[derive(Clone, Copy, Debug)]
+    enum Lit {
+        Sun,
+        Lamp,
+    }
+
+    /// The sun's illuminance.
+    const LUX: f32 = 3.0;
+
+    /// The tiles of `material` under `lit`, the ramp loaded.
+    fn scene(material: Material, lit: Lit) -> Scene {
+        let lux = match lit {
+            Lit::Sun => LUX,
+            Lit::Lamp => 0.0,
+        };
+        let mut s = tiles(material, lux);
+        ramp_ref(&mut s);
+        if let Lit::Lamp = lit {
+            let id = s.entity(LAMP, Quat::IDENTITY, Vec3::ONE);
+            let lamp = PointLight {
+                color: LAMP_COLOR,
+                intensity_lumens: LUMENS,
+                range: RANGE,
+                source_radius: 0.0,
+                ..PointLight::default()
+            };
+            s.world.insert(id, lamp).unwrap();
+        }
+        s
+    }
+
+    /// The oracle's light at sample `p`.
+    fn sample(lit: Lit, p: &Sample) -> LightSample {
+        match lit {
+            Lit::Sun => LightSample {
+                direction: -sun_dir(),
+                color: Vec3::splat(LUX),
+                attenuation: 1.0,
+                directional: true,
+            },
+            Lit::Lamp => {
+                let to = LAMP - p.p;
+                LightSample {
+                    direction: to.normalize(),
+                    color: Vec3::from_array(LAMP_COLOR) * candela(LUMENS),
+                    attenuation: distance_window(to.length_squared(), RANGE),
+                    directional: false,
+                }
+            }
+        }
+    }
+
+    /// Renders `material` under `lit` and compares it with the oracle; saves a capture.
+    fn check(r: &mut concordia_render::Renderer, name: &str, material: Material, lit: Lit) {
+        let program = MaterialProgram::compile(&material).unwrap();
+        assert!(program.custom_lit(), "{name}");
+        let exposure = ortho_camera().exposure();
+        let image = scene(material, lit).render(r, W, H);
+        common::slang::screenshot("21.16", &format!("{name}_{lit:?}"), &image);
+        let texel = |_: usize, _: [f32; 2]| [1.0f32; 4];
+        let ramp = |_: &AssetRef, u: f32| ramp_at(u);
+        let worst = compare_lit(
+            &format!("{name} under {lit:?}"),
+            &image,
+            |p| {
+                let input = ShaderIn {
+                    normal: p.n.to_array(),
+                    view: p.v.to_array(),
+                    world: p.p.to_array(),
+                    ..ShaderIn::default()
+                };
+                let inputs = program.light_inputs(&input, &texel, &ramp);
+                let shaded = program.eval_light(p.n, p.v, &sample(lit, p), &inputs);
+                (shaded.color + shaded.emissive) * exposure
+            },
+            MAX_STEPS,
+            6,
+        );
+        eprintln!("{name} under {lit:?}: worst error {worst:.2} steps");
+    }
+
+    #[test]
+    fn a_toon_ramp_matches_the_oracle_under_the_sun_and_a_point_light() {
+        let Some(mut r) = renderer() else { return };
+        check(&mut r, "toon_ramp", toon_ramp(), Lit::Sun);
+        check(&mut r, "toon_ramp", toon_ramp(), Lit::Lamp);
+    }
+
+    #[test]
+    fn rim_wrap_and_bands_match_the_oracle() {
+        let Some(mut r) = renderer() else { return };
+        check(&mut r, "rim_wrap", rim_wrap(), Lit::Sun);
+        check(&mut r, "rim_wrap", rim_wrap(), Lit::Lamp);
+        check(&mut r, "bands", bands(), Lit::Sun);
+    }
+
+    #[test]
+    fn a_graph_light_function_matches_the_oracle() {
+        let Some(mut r) = renderer() else { return };
+        check(&mut r, "graph_function", graph_function(), Lit::Sun);
+        check(&mut r, "graph_function", graph_function(), Lit::Lamp);
+    }
+
+    /// The import compiler compiles the light function too: its type errors name the file.
+    #[test]
+    fn the_import_compile_checks_the_light_function() {
+        let compile = |code: &str| {
+            let mut m = slang_function();
+            let module =
+                read_slang_module(std::path::Path::new("half_lambert.slang"), code).unwrap();
+            m.slang.as_mut().unwrap().module = Some(module);
+            let program = m.shader_program().unwrap().unwrap();
+            common::slang::import_compiler(Box::new(concordia_testkit::shaders::shader_compiler()))
+                .compile(&emit_slang(&program), false)
+                .map_err(|p| p.iter().map(ToString::to_string).collect::<Vec<_>>())
+        };
+        compile(SLANG).expect("the light function compiles");
+        let typed =
+            compile(&SLANG.replace("li.attenuation * 0.31830987", "li.normal.xy")).unwrap_err();
+        assert!(
+            typed.iter().any(|p| p.starts_with("half_lambert.slang:")),
+            "{typed:?}"
+        );
+    }
+
+    #[test]
+    fn a_slang_light_function_matches_its_graph() {
+        let Some(mut r) = renderer() else { return };
+        check(&mut r, "slang_function", slang_function(), Lit::Sun);
+        check(&mut r, "slang_function", slang_function(), Lit::Lamp);
+    }
 }

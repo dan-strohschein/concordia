@@ -1053,6 +1053,7 @@ fn reload_scene(mesh: &str, color: [u8; 4], sky: [u8; 4]) -> Scene {
                 map,
                 intensity: 1.0,
                 skybox: true,
+                material: None,
             },
         )
         .unwrap();

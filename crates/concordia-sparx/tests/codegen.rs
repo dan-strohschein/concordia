@@ -204,6 +204,42 @@ fn interface_kernels_snapshot() {
     }
 }
 
+/// M21 21.22: `limit_speed` and `radial_velocity` in an Update kernel, with `Random` and `Curve`
+/// arguments and the `transform` interface the followed pivot reads; compiled for both targets.
+#[test]
+fn speed_shaping_kernel_snapshot() {
+    let effect =
+        read_effect(include_str!("fixtures/codegen/burst.vfx.ron")).expect("a valid fixture");
+    let inputs = KernelInputs::builtins();
+    let kernels = generate(&effect, "assets/vfx/burst.vfx.ron", "burst", &inputs);
+    assert_eq!(kernels.update.interfaces, ["curve", "transform"]);
+    insta::assert_snapshot!("kernel_burst_update", kernels.update.source);
+    let (compiler, store) = shared();
+    for target in [KernelTarget::Msl, KernelTarget::SpirV] {
+        if let Err(e) = compile_kernels(&kernels, target, &store, &compiler) {
+            panic!("{target:?}: {e:#?}");
+        }
+    }
+}
+
+/// M21 21.22: the base-attribute modules (drawn colour and size scaled over life, added
+/// velocities, a random cell) in Spawn and Update kernels; compiled for both targets.
+#[test]
+fn base_attribute_kernel_snapshot() {
+    let effect =
+        read_effect(include_str!("fixtures/codegen/based.vfx.ron")).expect("a valid fixture");
+    let inputs = KernelInputs::builtins();
+    let kernels = generate(&effect, "assets/vfx/based.vfx.ron", "based", &inputs);
+    insta::assert_snapshot!("kernel_based_spawn", kernels.spawn.source);
+    insta::assert_snapshot!("kernel_based_update", kernels.update.source);
+    let (compiler, store) = shared();
+    for target in [KernelTarget::Msl, KernelTarget::SpirV] {
+        if let Err(e) = compile_kernels(&kernels, target, &store, &compiler) {
+            panic!("{target:?}: {e:#?}");
+        }
+    }
+}
+
 #[test]
 fn module_order_is_preserved_in_the_kernel() {
     let inputs = KernelInputs::builtins();
@@ -372,7 +408,11 @@ fn every_builtin_module_compiles_in_a_generated_kernel() {
         "everything",
         in_stage(Stage::Spawn),
         in_stage(Stage::Update),
-        &[("frame", AttrType::U32)],
+        &[
+            ("frame", AttrType::U32),
+            ("base_color", AttrType::Float4),
+            ("base_size", AttrType::Float2),
+        ],
     );
     let inputs = KernelInputs::builtins();
     let kernels = generate(

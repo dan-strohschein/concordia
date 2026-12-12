@@ -59,7 +59,7 @@ export interface SlangModule {
 export interface SlangHeader {
   /**
    * The drive targets the code writes, as `<node>.<field>` (`vertex.world_position_offset`
-   * for the vertex function).
+   * for the vertex function, `light.diffuse` and `light.specular` for the light function).
    */
   drives?: string[];
   /**

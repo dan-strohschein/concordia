@@ -1,0 +1,26 @@
+---
+source: crates/concordia-sparx/tests/module.rs
+expression: text
+---
+ModuleDescriptor(
+    doc: "Gives each new particle a random flipbook frame it keeps; the emitter declares frame: U32.",
+    interfaces: [],
+    params: {
+        "frames": (
+            default: U32(16),
+            doc: "The number of frames in the flipbook.",
+            range: Some((
+                max: 4096.0,
+                min: 1.0,
+            )),
+            ty: U32,
+        ),
+    },
+    reads: {},
+    stages: [
+        Spawn,
+    ],
+    writes: {
+        "frame": U32,
+    },
+)

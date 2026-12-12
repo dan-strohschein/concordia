@@ -18,8 +18,6 @@ pub enum NoteKind {
 
 /// The step planned to cover a construct (named in hints).
 pub mod step {
-    /// Custom lighting (`light()`).
-    pub const CUSTOM_LIGHTING: &str = "M21 21.16 (the custom-lighting slab)";
     /// Sky and fog material domains.
     pub const SKY_FOG: &str = "M21 21.17 (sky and fog material domains)";
 }

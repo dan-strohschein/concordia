@@ -94,6 +94,7 @@ fn environment(s: &mut Scene) {
                 map,
                 intensity: 0.6,
                 skybox: false,
+                material: None,
             },
         )
         .unwrap();

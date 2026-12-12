@@ -1,0 +1,24 @@
+ModuleDescriptor(
+    doc: "Sets each particle's size to its base size (init_size) times a factor, a curve over its life, say.",
+    interfaces: [],
+    params: {
+        "factor": (
+            default: Float2((1.0, 1.0)),
+            doc: "The width and height multiplier.",
+            range: Some((
+                max: 1000.0,
+                min: 0.0,
+            )),
+            ty: Float2,
+        ),
+    },
+    reads: {
+        "base_size": Float2,
+    },
+    stages: [
+        Update,
+    ],
+    writes: {
+        "size": Float2,
+    },
+)

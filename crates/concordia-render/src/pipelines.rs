@@ -85,6 +85,15 @@ pub(crate) fn compute_pipeline(
     entry: &str,
 ) -> Result<Pipeline, RenderError> {
     let module = compile(device, compiler, file, entry, Stage::Compute)?;
+    kernel_of(device, &module, entry)
+}
+
+/// The compute pipeline of compiled kernel `module` (labelled `entry`).
+fn kernel_of(
+    device: &dyn Device,
+    module: &ShaderModule,
+    entry: &str,
+) -> Result<Pipeline, RenderError> {
     let threads_per_group = module
         .reflection
         .threads_per_group
@@ -105,15 +114,7 @@ pub(crate) fn compute_pipeline_with(
     defines: BTreeMap<String, String>,
 ) -> Result<Pipeline, RenderError> {
     let module = compile_with(device, compiler, file, entry, Stage::Compute, defines)?;
-    let threads_per_group = module
-        .reflection
-        .threads_per_group
-        .ok_or_else(|| RenderError::Shader(format!("{entry}: no thread group size")))?;
-    Ok(device.create_compute_pipeline(&ComputePipelineDesc {
-        shader: module.source(),
-        threads_per_group,
-        label: entry.into(),
-    })?)
+    kernel_of(device, &module, entry)
 }
 
 /// [`compile`] with preprocessor defines.
@@ -464,11 +465,25 @@ pub(crate) struct Pipelines {
     capture_clear: Option<Pipeline>,
     /// Full-screen pipelines by fragment shader and sample count.
     skies: BTreeMap<(Fullscreen, u8), Pipeline>,
+    /// Sky materials' full-screen pipelines (M21 21.17) by sample count and graph.
+    sky_materials: BTreeMap<(u8, Option<ShaderShape>), Pipeline>,
+    /// Material-specialized kernels (M21 21.17: fog volumes) by entry, graph and extra defines.
+    material_kernels: MaterialKernels,
     grid: (ShaderSource, ShaderSource),
     grids: BTreeMap<u8, Pipeline>,
     variants: BTreeMap<(u8, SurfaceState, Option<ProgramShape>, Geometry), Pipeline>,
     debug: BTreeMap<(u8, bool, Geometry), Pipeline>,
 }
+
+/// Material-specialized kernels by (file, entry), graph and extra defines.
+type MaterialKernels = BTreeMap<
+    (
+        (&'static str, &'static str),
+        Option<ShaderShape>,
+        BTreeMap<String, String>,
+    ),
+    Pipeline,
+>;
 
 /// What a full-screen pipeline draws.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -602,6 +617,8 @@ impl Pipelines {
             captures: BTreeMap::new(),
             capture_clear: None,
             skies: BTreeMap::new(),
+            sky_materials: BTreeMap::new(),
+            material_kernels: BTreeMap::new(),
             overlay,
             overlays: BTreeMap::new(),
             ui,
@@ -774,7 +791,21 @@ impl Pipelines {
             Fullscreen::Sky => self.sky.1.clone(),
             Fullscreen::HzbView => self.hzb_view.clone(),
         };
-        let pipeline = device.create_graphics_pipeline(&GraphicsPipelineDesc {
+        let pipeline =
+            self.fullscreen_pipeline(device, samples, fragment, &format!("{which:?}"))?;
+        self.skies.insert((which, samples.get()), pipeline);
+        Ok(pipeline)
+    }
+
+    /// A full-screen pipeline drawing `fragment` into the forward targets, untested against depth.
+    fn fullscreen_pipeline(
+        &self,
+        device: &dyn Device,
+        samples: SampleCount,
+        fragment: ShaderSource,
+        label: &str,
+    ) -> Result<Pipeline, RenderError> {
+        Ok(device.create_graphics_pipeline(&GraphicsPipelineDesc {
             vertex: self.sky.0.clone(),
             fragment: Some(fragment),
             color_formats: vec![HDR, MOTION],
@@ -787,9 +818,51 @@ impl Pipelines {
             cull: CullMode::None,
             blend: BlendMode::Opaque,
             color_writes: concordia_rhi::ColorWrites::ALL,
-            label: format!("{which:?} x{}", samples.get()),
-        })?;
-        self.skies.insert((which, samples.get()), pipeline);
+            label: format!("{label} x{}", samples.get()),
+        })?)
+    }
+
+    /// The sky material's full-screen pipeline (`sky.slang`, M21 21.17) for a sample count and
+    /// the material's graph (`None`: its slab's emission alone).
+    pub(crate) fn sky_material(
+        &mut self,
+        device: &dyn Device,
+        samples: SampleCount,
+        shader: Option<&ShaderShape>,
+    ) -> Result<Pipeline, RenderError> {
+        let key = (samples.get(), shader.cloned());
+        if let Some(p) = self.sky_materials.get(&key) {
+            return Ok(*p);
+        }
+        let fragment = self.material_stage(
+            device,
+            ("sky.slang", "sky_material_fs", Stage::Fragment),
+            shader,
+            BTreeMap::new(),
+        )?;
+        let pipeline =
+            self.fullscreen_pipeline(device, samples, fragment.source(), "sky material")?;
+        self.sky_materials.insert(key, pipeline);
+        Ok(pipeline)
+    }
+
+    /// Compute kernel `entry` of `file` specialized to a material's graph plus `defines`,
+    /// compiled on first use (M21 21.17: fog volumes).
+    pub(crate) fn material_kernel(
+        &mut self,
+        device: &dyn Device,
+        (file, entry): (&'static str, &'static str),
+        shader: Option<&ShaderShape>,
+        defines: BTreeMap<String, String>,
+    ) -> Result<Pipeline, RenderError> {
+        let key = ((file, entry), shader.cloned(), defines);
+        if let Some(p) = self.material_kernels.get(&key) {
+            return Ok(*p);
+        }
+        let module =
+            self.material_stage(device, (file, entry, Stage::Compute), shader, key.2.clone())?;
+        let pipeline = kernel_of(device, &module, entry)?;
+        self.material_kernels.insert(key, pipeline);
         Ok(pipeline)
     }
 
@@ -871,6 +944,32 @@ impl Pipelines {
             dirs,
         )?;
         Ok(module.source())
+    }
+
+    /// `entry` of render shader `file` specialized to a material's graph (its generated module on
+    /// the include path and `SHAPE_SHADER` with its drive table) plus `defines` (M21 21.17: the
+    /// sky and fog-volume materials).
+    fn material_stage(
+        &self,
+        device: &dyn Device,
+        (file, entry, stage): (&str, &str, Stage),
+        shader: Option<&ShaderShape>,
+        mut defines: BTreeMap<String, String>,
+    ) -> Result<ShaderModule, RenderError> {
+        let mut dirs = include_dirs();
+        if let Some(shader) = shader {
+            dirs.push(self.generated_dir(shader)?);
+            defines.extend(shader.defines());
+        }
+        compile_in(
+            device,
+            self.compiler.as_ref(),
+            file,
+            entry,
+            stage,
+            defines,
+            dirs,
+        )
     }
 
     /// The folder holding `shader`'s generated `shader_graph.slang` (written on first use).

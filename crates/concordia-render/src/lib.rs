@@ -59,6 +59,7 @@ mod shadow_pass;
 pub mod shadow_select;
 mod shape;
 mod skinning;
+mod sky;
 mod slang_material;
 pub mod sparx;
 mod sprites;
@@ -84,11 +85,13 @@ pub use bloom::{BloomCompositePush, BloomPush};
 pub use budget::{effective_closure_budget, platform_closure_budget};
 pub use camera::view_matrix;
 pub use cloth::{ClothDraw, ClothStats};
+/// A fog volume (M21 21.17; the froxel volume on the GPU is `fog`'s own).
+pub use components::FogVolume as FogVolumeComponent;
 pub use components::{
     AutoExposure, Billboard, Bloom, Camera, Decal, DecalDistanceFade, DepthOfField,
-    DirectionalLight, DofError, Environment, Exposure, ExposureMode, Facing, Fog, Grading,
-    HorizontalAlign, Lens, Metering, MotionBlur, MotionBlurError, Msaa, NoDecals, PointLight,
-    Projection, Sensor, SpotLight, TextRender, Tonemap,
+    DirectionalLight, DofError, Environment, Exposure, ExposureMode, Facing, Fog, FogShape,
+    Grading, HorizontalAlign, Lens, Metering, MotionBlur, MotionBlurError, Msaa, NoDecals,
+    PointLight, Projection, Sensor, SpotLight, TextRender, Tonemap,
 };
 pub use concordia_material::{ClosureBudget, ClosureReport};
 pub use cull::{CullCode, CullView, Culling};
@@ -96,8 +99,8 @@ pub use cull_stats::CulledMeshlet;
 pub use error::RenderError;
 pub use exposure::ExposurePush;
 pub use extract::{
-    CameraView, DecalView, DrawItem, EntityItems, LightView, PoseView, PunctualKind, PunctualLight,
-    RenderWorld, SkinView,
+    CameraView, DecalView, DrawItem, EntityItems, FogVolumeView, LightView, PoseView, PunctualKind,
+    PunctualLight, RenderWorld, SkinView,
 };
 pub use frame::DrawPush;
 pub use hzb::HzbPush;

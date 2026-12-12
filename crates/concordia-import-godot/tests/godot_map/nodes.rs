@@ -77,6 +77,9 @@ far = 500.0
 [node name="Splash" type="Decal" parent="."]
 size = Vector3(1, 1, 1)
 
+[node name="Mist" type="FogVolume" parent="."]
+size = Vector3(2, 2, 2)
+
 [node name="Map" type="Camera3D" parent="."]
 projection = 1
 size = 20.0
@@ -204,7 +207,7 @@ text = "Level one"
 "#;
 
 /// The node in `LEVEL` that shows each table type (for `Parent` targets, the shape node).
-const FIXTURES: [(&str, &str); 45] = [
+const FIXTURES: [(&str, &str); 46] = [
     ("Node", "Holder"),
     ("Node3D", "Pivot"),
     ("MeshInstance3D", "Pivot/Crate/mesh"),
@@ -213,6 +216,7 @@ const FIXTURES: [(&str, &str); 45] = [
     ("SpotLight3D", "Spot"),
     ("Camera3D", "Eye"),
     ("Decal", "Splash"),
+    ("FogVolume", "Mist"),
     ("StaticBody3D", "Ground"),
     ("AnimatableBody3D", "Lift"),
     ("RigidBody3D", "Rock"),
@@ -287,6 +291,8 @@ fn standard_nodes_map_per_table() {
         .nodes
         .iter()
         .filter(|e| !e.abstract_class && e.status != MapStatus::Unmapped)
+        // Addon nodes keyed by their script (`script:<file>`, M21 21.22) have their own fixtures.
+        .filter(|e| !e.godot_type.starts_with("script:"))
     {
         let paths = fixtures
             .get(e.godot_type.as_str())

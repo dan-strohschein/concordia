@@ -301,6 +301,7 @@ fn skybox(scene: &mut Scene) {
         map,
         intensity: 1.0,
         skybox: true,
+        material: None,
     };
     scene.world.insert(id, environment).unwrap();
 }

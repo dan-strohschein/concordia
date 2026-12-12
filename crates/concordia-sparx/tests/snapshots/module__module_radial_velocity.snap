@@ -1,0 +1,55 @@
+---
+source: crates/concordia-sparx/tests/module.rs
+assertion_line: 88
+expression: text
+---
+ModuleDescriptor(
+    doc: "Moves particles straight away from a pivot (or towards it) without building up velocity.",
+    interfaces: [
+        "transform",
+    ],
+    params: {
+        "follow": (
+            default: U32(0),
+            doc: "1: the pivot is in emitter space and moves with the emitter (World emitters); 0: it is in simulation space.",
+            range: Some((
+                max: 1.0,
+                min: 0.0,
+            )),
+            ty: U32,
+        ),
+        "pivot": (
+            default: Float3((0.0, 0.0, 0.0)),
+            doc: "The point particles move away from.",
+            range: None,
+            ty: Float3,
+        ),
+        "scale": (
+            default: F32(1.0),
+            doc: "A factor on the speed (a curve over the particle's life, say).",
+            range: Some((
+                max: 1000.0,
+                min: -1000.0,
+            )),
+            ty: F32,
+        ),
+        "speed": (
+            default: F32(1.0),
+            doc: "Metres per second away from the pivot (negative: towards it, stopping there).",
+            range: Some((
+                max: 1000.0,
+                min: -1000.0,
+            )),
+            ty: F32,
+        ),
+    },
+    reads: {
+        "position": Float3,
+    },
+    stages: [
+        Update,
+    ],
+    writes: {
+        "position": Float3,
+    },
+)

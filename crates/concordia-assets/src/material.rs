@@ -7,12 +7,14 @@ use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
 use crate::data::{AlphaMode, DepthWrite, FaceCull};
+use crate::material_light::LightModel;
 use crate::material_m1::M1Material;
 use crate::material_slang::SlangMaterial;
 use crate::reference::AssetRef;
 use concordia_material_graph::slang::SlangBindError;
 use concordia_material_graph::{
-    ParamValue, ShaderError, ShaderGraph, ShaderProgram, SlangProblem, WORLD_POSITION_OFFSET,
+    FOG_DENSITY, ParamValue, ShaderDomain, ShaderError, ShaderGraph, ShaderProgram, SlangProblem,
+    WORLD_POSITION_OFFSET, domain_code_problem,
 };
 
 /// A layered material: named nodes, the root node, and how the surface is drawn.
@@ -54,6 +56,24 @@ pub enum MaterialDomain {
     /// A decal (M21 21.18): one slab whose base colour and alpha, normal map, metallic-roughness
     /// and occlusion maps and emission are projected onto the surfaces a `Decal` overlaps.
     Decal,
+    /// The sky (M21 21.17; Unreal's IsSky): one slab whose emission (driven by the view
+    /// direction, the sun and the time) is the sky's radiance toward the camera.
+    Sky,
+    /// A fog volume's medium (M21 21.17; Unreal's Volume domain): one slab whose base colour is the
+    /// albedo and emission the emitted light per metre, with `fog.density` the extinction per
+    /// metre at each point of the volume.
+    Fog,
+}
+
+impl MaterialDomain {
+    /// The domain its shader graph runs in (decals run none: surface rules apply).
+    pub fn shader_domain(self) -> ShaderDomain {
+        match self {
+            Self::Surface | Self::Decal => ShaderDomain::Surface,
+            Self::Sky => ShaderDomain::Sky,
+            Self::Fog => ShaderDomain::Fog,
+        }
+    }
 }
 
 /// One node of a material: a slab or an operator over other nodes (by name).
@@ -158,6 +178,10 @@ pub struct Slab {
     pub emissive_uv: TextureUv,
     /// Project the slab's textures along the three axes instead of reading a UV set.
     pub triplanar: Option<Triplanar>,
+    /// Its own response to each light instead of its BSDF's (M21 21.16; Godot's `light()`):
+    /// toon, wrap and rim presets or the material's light function. No haze, fuzz, subsurface
+    /// or thin film with it.
+    pub light: Option<LightModel>,
 }
 
 /// Which of a mesh's UV sets a texture reads.
@@ -413,6 +437,15 @@ pub enum MaterialError {
     /// The material doesn't fit its domain (M21 21.18).
     #[error("domain: {0}")]
     Domain(String),
+    /// A custom-lit slab doesn't fit its material (M21 21.16): features beside it, or a light
+    /// function it reads that the shader doesn't drive.
+    #[error("{node}.light: {message}")]
+    Light {
+        /// The slab.
+        node: String,
+        /// What's wrong.
+        message: String,
+    },
     /// The Slang file has problems, each at its line.
     #[error("{}", problems.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n"))]
     SlangSource {
@@ -438,6 +471,7 @@ impl MaterialError {
             Self::Shader { first, .. } => first.drive.as_deref(),
             Self::Slang(_) | Self::SlangBind(_) | Self::SlangSource { .. } => Some("slang"),
             Self::Domain(_) => Some("domain"),
+            Self::Light { .. } => Some("light"),
             _ => None,
         }
     }
@@ -451,6 +485,7 @@ impl MaterialError {
             Self::Cycle { path } => path.first().map(String::as_str),
             Self::OutOfRange { field, .. } => field.split('.').next(),
             Self::Shader { first, .. } => first.node.as_deref(),
+            Self::Light { node, .. } => Some(node),
             Self::MissingRoot { .. }
             | Self::Cutoff(_)
             | Self::SceneRead { .. }
@@ -508,6 +543,7 @@ impl Default for Slab {
             occlusion_uv: TextureUv::default(),
             emissive_uv: TextureUv::default(),
             triplanar: None,
+            light: None,
         }
     }
 }
@@ -555,6 +591,13 @@ pub const SLAB_TARGETS: [(&str, u8); 9] = [
     ("emissive_strength", 1),
     ("transmittance", 3),
 ];
+
+/// What a sky material's root slab drives: its radiance is emissive × emissive_strength.
+pub const SKY_TARGETS: [(&str, u8); 2] = [("emissive", 3), ("emissive_strength", 1)];
+
+/// What a fog material's root slab drives: base colour (albedo) and emission (per metre).
+pub const FOG_TARGETS: [(&str, u8); 3] =
+    [("base_color", 4), ("emissive", 3), ("emissive_strength", 1)];
 
 /// The node name a migrated or default material uses for its one slab.
 pub const SURFACE: &str = "surface";
@@ -607,6 +650,7 @@ impl Material {
         )?;
         self.check_slang()?;
         self.check_domain()?;
+        self.check_lights()?;
         let program = self.shader_program()?;
         self.check_scene_reads(program.as_ref())
     }
@@ -626,11 +670,33 @@ impl Material {
     /// A decal material is one slab drawn by factors and textures, with no graph, Slang code or
     /// World Position Offset (M21 21.18): the forward pass reads its rows per decal.
     fn check_domain(&self) -> Result<(), MaterialError> {
-        if self.domain != MaterialDomain::Decal {
-            return Ok(());
-        }
         let fail = |m: &str| Err(MaterialError::Domain(m.to_owned()));
-        if !matches!(self.node(&self.root), Some(MaterialNode::Slab(_))) || self.nodes.len() != 1 {
+        let single =
+            matches!(self.node(&self.root), Some(MaterialNode::Slab(_))) && self.nodes.len() == 1;
+        let lit = self
+            .nodes
+            .values()
+            .any(|n| matches!(n, MaterialNode::Slab(s) if s.light.is_some()));
+        if self.domain != MaterialDomain::Surface && lit {
+            return fail(&format!(
+                "a {} material isn't lit by the scene's lights; a light model is for surfaces",
+                format!("{:?}", self.domain).to_lowercase()
+            ));
+        }
+        match self.domain {
+            MaterialDomain::Surface => return Ok(()),
+            MaterialDomain::Sky | MaterialDomain::Fog => {
+                return match single {
+                    true => self.check_domain_code(),
+                    false => fail(&format!(
+                        "a {} material is a single slab (its root)",
+                        self.domain.shader_domain().name()
+                    )),
+                };
+            }
+            MaterialDomain::Decal => {}
+        }
+        if !single {
             return fail("a decal material is a single slab (its root)");
         }
         if self.shader.is_some() || self.slang.is_some() {
@@ -640,6 +706,83 @@ impl Material {
             );
         }
         Ok(())
+    }
+
+    /// A custom-lit slab has none of the BSDF's optional lobes (its rows hold the light model),
+    /// and every light drive it reads is driven; light drives need a slab reading them (M21 21.16).
+    fn check_lights(&self) -> Result<(), MaterialError> {
+        let drives = |t: &str| {
+            self.shader
+                .as_ref()
+                .is_some_and(|g| g.drives.contains_key(t))
+        };
+        let mut read = BTreeSet::new();
+        for (name, node) in &self.nodes {
+            let MaterialNode::Slab(slab) = node else {
+                continue;
+            };
+            let Some(model) = &slab.light else {
+                continue;
+            };
+            let fail = |message: String| MaterialError::Light {
+                node: name.clone(),
+                message,
+            };
+            if slab.haze.is_some()
+                || slab.fuzz.is_some()
+                || slab.subsurface.is_some()
+                || slab.thin_film.is_some()
+            {
+                return Err(fail(
+                    "a custom-lit slab has no haze, fuzz, subsurface or thin film: its light \
+                     model replaces the BSDF's response to lights"
+                        .into(),
+                ));
+            }
+            for target in model.function_targets() {
+                if !drives(target) {
+                    return Err(fail(format!(
+                        "reads the light function's `{target}`, which the material's shader \
+                         doesn't drive"
+                    )));
+                }
+                read.insert(target);
+            }
+        }
+        for target in [
+            concordia_material_graph::LIGHT_DIFFUSE,
+            concordia_material_graph::LIGHT_SPECULAR,
+        ] {
+            if drives(target) && !read.contains(target) {
+                return Err(MaterialError::Light {
+                    node: self.root.clone(),
+                    message: format!(
+                        "the shader drives `{target}` but no slab's light model reads it (set \
+                         `light: (diffuse: Function)` or `specular: Function` on a slab)"
+                    ),
+                });
+            }
+        }
+        Ok(())
+    }
+
+    /// A sky or fog material's Slang reads only its domain's inputs (M21 21.17; its graph is
+    /// checked when compiled).
+    fn check_domain_code(&self) -> Result<(), MaterialError> {
+        let module = self.slang.as_ref().and_then(|s| s.module.as_ref());
+        let Some(module) = module else {
+            return Ok(());
+        };
+        match domain_code_problem(&module.code, self.domain.shader_domain()) {
+            Some((at, why)) => {
+                let line = module.code[..at].matches('\n').count() + 1;
+                Err(MaterialError::Slang(format!(
+                    "{}:{line}: {why}",
+                    module.file
+                )))
+            }
+            None => Ok(()),
+        }
     }
 
     /// Whether it is a decal material (M21 21.18).
@@ -701,8 +844,25 @@ impl Material {
         }
     }
 
-    /// The inputs a shader graph may drive, as `<node>.<field>`, with their widths.
+    /// The inputs a shader graph may drive, as `<node>.<field>`, with their widths: a surface's
+    /// node fields and its World Position Offset; a sky's root emission; a fog volume's root
+    /// albedo and emission and `fog.density` (M21 21.17).
     pub fn shader_targets(&self) -> BTreeMap<String, u8> {
+        let root = |fields: &[(&str, u8)]| -> BTreeMap<String, u8> {
+            fields
+                .iter()
+                .map(|(f, w)| (format!("{}.{f}", self.root), *w))
+                .collect()
+        };
+        match self.domain {
+            MaterialDomain::Sky => return root(&SKY_TARGETS),
+            MaterialDomain::Fog => {
+                let mut out = root(&FOG_TARGETS);
+                out.insert(FOG_DENSITY.to_owned(), 1);
+                return out;
+            }
+            MaterialDomain::Surface | MaterialDomain::Decal => {}
+        }
         let mut out = BTreeMap::new();
         for (name, node) in &self.nodes {
             let fields: &[(&str, u8)] = match node {
@@ -716,6 +876,12 @@ impl Material {
             }
         }
         out.insert(WORLD_POSITION_OFFSET.to_owned(), 3);
+        for light in [
+            concordia_material_graph::LIGHT_DIFFUSE,
+            concordia_material_graph::LIGHT_SPECULAR,
+        ] {
+            out.insert(light.to_owned(), 3);
+        }
         out
     }
 
@@ -746,13 +912,14 @@ impl Material {
         if let Some(first) = bad_texture(&graph) {
             return Err(MaterialError::Shader { first, more: 0 });
         }
-        let program =
-            ShaderProgram::compile(&graph, &self.shader_targets()).map_err(|mut errors| {
-                MaterialError::Shader {
-                    more: errors.len() - 1,
-                    first: errors.swap_remove(0),
-                }
-            })?;
+        let first = |mut errors: Vec<ShaderError>| MaterialError::Shader {
+            more: errors.len() - 1,
+            first: errors.swap_remove(0),
+        };
+        let program = ShaderProgram::compile(&graph, &self.shader_targets()).map_err(first)?;
+        program
+            .check_domain(self.domain.shader_domain())
+            .map_err(first)?;
         match self
             .slang
             .as_ref()
@@ -938,6 +1105,9 @@ impl Slab {
         if let Some(t) = &self.triplanar {
             t.check_ranges(&field("triplanar"))?;
         }
+        if let Some(l) = &self.light {
+            l.check_ranges(&field("light"))?;
+        }
         Ok(())
     }
 
@@ -988,7 +1158,7 @@ fn check_name(name: &str) -> Result<(), MaterialError> {
     }
 }
 
-fn in_range(field: &str, value: f32, min: f32, max: f32) -> Result<(), MaterialError> {
+pub(crate) fn in_range(field: &str, value: f32, min: f32, max: f32) -> Result<(), MaterialError> {
     if (min..=max).contains(&value) {
         return Ok(());
     }
@@ -1176,7 +1346,9 @@ fn omit_node_defaults(fields: &mut serde_json::Map<String, serde_json::Value>) {
             fields.remove(name);
         }
     }
-    if fields.get("triplanar") == Some(&serde_json::Value::Null) {
-        fields.remove("triplanar");
+    for absent in ["triplanar", "light"] {
+        if fields.get(absent) == Some(&serde_json::Value::Null) {
+            fields.remove(absent);
+        }
     }
 }

@@ -63,7 +63,7 @@ pub(crate) fn param_rows(
     settings: &FogSettings,
     camera: &FroxelCamera,
     fog: &Fog,
-    (textures, light): ([u32; 2], [u32; 4]),
+    (textures, light): ([u32; 4], [u32; 4]),
 ) -> [[u32; 4]; PARAM_ROWS] {
     let f = |v: Vec4| v.to_array().map(f32::to_bits);
     let m = camera.world;
@@ -95,7 +95,7 @@ pub(crate) fn param_rows(
             fog.anisotropy,
         )),
         f(Vec4::new(ar, ag, ab, 0.0)),
-        [textures[0], textures[1], 0, 0],
+        textures,
         light,
     ]
 }

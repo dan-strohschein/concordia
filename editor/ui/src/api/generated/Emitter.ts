@@ -422,6 +422,11 @@ export interface Emitter {
    */
   cull?: null | Cull;
   /**
+   * Seconds after the instance starts before the emitter's rules spawn; times in `spawn` and
+   * `duration` count from then (none: at once).
+   */
+  delay?: null | number;
+  /**
    * Seconds the emitter spawns for (none: until stopped).
    */
   duration?: null | number;

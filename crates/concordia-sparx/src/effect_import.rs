@@ -60,7 +60,7 @@ impl Importer for EffectImporter {
     }
 
     fn version(&self) -> u32 {
-        2
+        3
     }
 
     fn extensions(&self) -> &'static [&'static str] {

@@ -1,7 +1,7 @@
 //! The fixture corpus: every shader reads; each translates, or refuses, as expected; the reader
 //! is layout-independent; translation is deterministic.
 
-use concordia_import_godot::shader::translate::{NoteKind, Outcome, step};
+use concordia_import_godot::shader::translate::{NoteKind, Outcome};
 use concordia_material_graph::StandIn;
 
 use crate::support::{fixtures, run};
@@ -20,7 +20,8 @@ const EXPECTED: [(&str, Option<bool>); 14] = [
     ("instance_tint", Some(true)),
     ("palette_world", Some(false)),
     ("pulse", Some(true)),
-    ("toon", Some(true)),
+    // light() is translated (M21 21.16); its CPU stand-in is Lambert, so approximate.
+    ("toon", Some(false)),
     ("vertex_tint", Some(true)),
     ("wind_sway", Some(false)),
 ];
@@ -57,7 +58,8 @@ fn unsupported_features_are_named_with_their_planned_steps() {
             .filter_map(|n| Some((n.kind, n.step?)))
             .collect()
     };
-    assert!(planned("toon").contains(&(NoteKind::NeedsAgent, step::CUSTOM_LIGHTING)));
+    // The toon fixture's light() is translated (M21 21.16): nothing is planned for it.
+    assert!(planned("toon").is_empty(), "{:?}", planned("toon"));
     for clean in [
         "flat_color",
         "glow_add",

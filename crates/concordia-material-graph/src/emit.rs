@@ -3,12 +3,14 @@
 //! `cx.d.slot(n)`, textures from `cx.d.sample(k, uv)` and per-instance data (M21 21.10) from
 //! `cx.d.instance(row)`, which each caller implements
 //! (`IShaderData` in `shaders/shader_lib.slang`). A vertex-stage drive (M21 21.13) gets its own
-//! function, `shader_wpo`, and `shader_run` leaves it and what only it reaches out.
+//! function, `shader_wpo`, and the light stage (M21 21.16) `shader_light`; `shader_run` leaves
+//! them and what only they reach out.
 
 use std::fmt::Write;
 
 use crate::program::{Arg, ArgKind, ShaderProgram, Step};
 use crate::spec::{Fallback, PinTy, Res};
+use crate::stage::Stage;
 
 /// The emitted code's format version (part of every cache key that holds generated code).
 pub const EMIT_VERSION: u32 = 1;
@@ -41,17 +43,15 @@ pub fn emit_stand_in_slang(program: &ShaderProgram) -> String {
         out,
         "void shader_run<D : IShaderData>(ShaderCx<D> cx, out float4 drives[SHADER_DRIVE_SLOTS])\n{{"
     );
-    let vertex = program.vertex_drive();
     let pixel: Vec<Arg> = program
         .drives()
         .iter()
-        .enumerate()
-        .filter(|(i, _)| Some(*i) != vertex)
-        .map(|(_, d)| d.arg)
+        .filter(|d| Stage::of(&d.target) == Stage::Pixel)
+        .map(|d| d.arg)
         .collect();
-    let reached = match vertex {
-        None => vec![true; program.steps().len()],
-        Some(_) => program.reached(pixel),
+    let reached = match pixel.len() == program.drives().len() {
+        true => vec![true; program.steps().len()],
+        false => program.reached(pixel),
     };
     steps(&mut out, program, &reached);
     if drives == 0 {
@@ -59,15 +59,18 @@ pub fn emit_stand_in_slang(program: &ShaderProgram) -> String {
     }
     for (i, d) in program.drives().iter().enumerate() {
         let _ = writeln!(out, "    // {}", d.target);
-        let value = match Some(i) == vertex {
-            true => "float4(0.0)".to_owned(),
-            false => widen(&arg(&d.arg), d.arg.width, d.width),
+        let value = match Stage::of(&d.target) {
+            Stage::Pixel => widen(&arg(&d.arg), d.arg.width, d.width),
+            Stage::Vertex | Stage::Light => "float4(0.0)".to_owned(),
         };
         let _ = writeln!(out, "    drives[{i}] = {value};");
     }
     out.push_str("}\n");
-    if let Some(v) = vertex {
+    if let Some(v) = program.vertex_drive() {
         vertex_stage(&mut out, program, v);
+    }
+    if program.lights() {
+        light_stage(&mut out, program);
     }
     out
 }
@@ -131,6 +134,23 @@ fn vertex_stage(out: &mut String, program: &ShaderProgram, drive: usize) {
     );
     out.push_str("}\n");
 }
+
+/// `shader_light`: the light function's drives (M21 21.16) for the light `li`, each zero when
+/// undriven; only the steps they reach run.
+fn light_stage(out: &mut String, program: &ShaderProgram) {
+    let drives = program.light_drives();
+    let args = drives.iter().flatten().map(|&d| program.drives()[d].arg);
+    out.push_str(LIGHT_HEAD);
+    steps(out, program, &program.reached(args));
+    for (name, d) in ["diffuse", "specular"].iter().zip(drives) {
+        let value = d.map_or("0.0".to_owned(), |d| arg(&program.drives()[d].arg));
+        let _ = writeln!(out, "    {name} = float3({value});");
+    }
+    out.push_str("}\n");
+}
+
+/// The light function's signature line, shared by graphs and Slang materials (M21 21.16).
+pub(crate) const LIGHT_HEAD: &str = "\nvoid shader_light<D : IShaderData>(ShaderCx<D> cx, ShaderLight li, out float3 diffuse, out float3 specular)\n{\n";
 
 /// The step's template with each input replaced by its argument, cast to the pin's type.
 fn expression(step: &Step) -> String {

@@ -15,9 +15,9 @@ use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
 pub use bind::{ParamSlot, SlangBindError, SlangPart, check_overrides};
-pub use check::{PIXEL_SIGNATURE, VERTEX_SIGNATURE};
+pub use check::{LIGHT_SIGNATURE, PIXEL_SIGNATURE, VERTEX_SIGNATURE};
 pub(crate) use emit::emit_material;
-pub use emit::{PIXEL_FUNCTION, VERTEX_FUNCTION, drive_field};
+pub use emit::{LIGHT_FUNCTION, PIXEL_FUNCTION, VERTEX_FUNCTION, drive_field};
 pub use source::{HEADER_END, HEADER_START, header_block};
 
 /// A parameter's kind with its value (a default in the header, an override in a material).
@@ -107,7 +107,7 @@ pub struct SlangHeader {
     /// Parameters by name (a Slang identifier); their values are material data.
     pub parameters: BTreeMap<String, SlangParam>,
     /// The drive targets the code writes, as `<node>.<field>` (`vertex.world_position_offset`
-    /// for the vertex function).
+    /// for the vertex function, `light.diffuse` and `light.specular` for the light function).
     pub drives: Vec<String>,
     /// The code changes between frames on a still surface (also found from its reads of
     /// `cx.i.time`, `cx.i.camera` and `cx.i.view`).

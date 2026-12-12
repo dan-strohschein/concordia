@@ -7,6 +7,7 @@ mod data;
 mod engine;
 mod environment;
 mod nav;
+mod nova;
 mod particles;
 mod post;
 #[path = "../godot_map/support.rs"]

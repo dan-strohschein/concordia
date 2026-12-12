@@ -558,15 +558,28 @@ fn gpu_matches_cpu_reference_with_interfaces() {
         ),
         module("kill_by_age", ""),
     ));
-    let def = rig.define(&file);
     let inputs = InstanceInputs {
         world: Mat4::from_translation(Vec3::new(0.02, 0.0, -0.01)),
         previous_world: Mat4::IDENTITY,
         tick_dt: DT,
         ..InstanceInputs::default()
     };
+    let worst = worst_with_interfaces(&mut rig, &file, &inputs, 120);
+    eprintln!("gpu_matches_cpu_reference_with_interfaces: worst relative error {worst:.2e}");
+    assert!(worst <= 1e-4, "{worst}");
+}
+
+/// Runs `file` on the GPU (4 steps per frame, the instance at `inputs`, every interface bound)
+/// beside the reference with the same inputs for `ticks`; the worst relative error (floor 1e-2).
+fn worst_with_interfaces(
+    rig: &mut Rig,
+    file: &concordia_sparx::Effect,
+    inputs: &InstanceInputs,
+    ticks: u64,
+) -> f64 {
+    let def = rig.define(file);
     let mut cpu = concordia_sparx::reference::ReferenceSim::new(
-        &file,
+        file,
         &ReferenceRun {
             seed: super::tests::SEED,
             instance: inputs.clone(),
@@ -585,9 +598,9 @@ fn gpu_matches_cpu_reference_with_interfaces() {
     };
     let mut worst = 0.0f64;
     let mut tick = 1;
-    while tick <= 120 {
+    while tick <= ticks {
         let mut sim = instance(1, def, &params);
-        sim.inputs = Some(&inputs);
+        sim.inputs = Some(inputs);
         rig.run(&FrameInput {
             steps: &steps(tick, 4),
             instances: &[sim],
@@ -601,7 +614,102 @@ fn gpu_matches_cpu_reference_with_interfaces() {
         let err = compare(&rig.read(def)[0], &cpu, 1e-2);
         worst = worst.max(err.relative);
     }
-    eprintln!("gpu_matches_cpu_reference_with_interfaces: worst relative error {worst:.2e}");
+    worst
+}
+
+/// M21 21.22: `radial_velocity` (a `Random` speed shaped by a `Curve`, from a pivot following a
+/// moving World emitter through `transform`) and `limit_speed` (a `Curve` limit) on the GPU
+/// match their CPU mirrors.
+#[test]
+fn gpu_matches_cpu_reference_for_radial_velocity_and_speed_limits() {
+    let Some(mut rig) = rig() else {
+        return;
+    };
+    let file = effect(&format!(
+        r#"Effect(version: 1, emitters: {{ "e": (capacity: 1024, sim_space: World,
+           bounds: (min: (-2.0, -2.0, -2.0), max: (2.0, 2.0, 2.0)), spawn: [Rate(per_second: Lit(F32(240.0)))],
+           spawn_stack: [{}, {}, {}],
+           update_stack: [{}, {}, {}, {}]) }})"#,
+        module("spawn_sphere", "\"radius\": Lit(F32(0.4))"),
+        module(
+            "init_lifetime",
+            "\"shortest\": Lit(F32(0.6)), \"longest\": Lit(F32(1.2))"
+        ),
+        module(
+            "init_velocity_cone",
+            "\"slowest\": Lit(F32(2.0)), \"fastest\": Lit(F32(6.0)), \"angle\": Lit(F32(1.0))"
+        ),
+        module("gravity", ""),
+        module(
+            "limit_speed",
+            "\"limit\": Curve(\"0.0: (5.0), 0.5: (2.0), 1.0: (0.5)\")"
+        ),
+        module(
+            "radial_velocity",
+            "\"follow\": Lit(U32(1)), \"pivot\": Lit(Float3((0.0, 0.1, 0.0))), \"speed\": Random(min: F32(-1.0), max: F32(2.0)), \"scale\": Curve(\"0.0: (1.0), 1.0: (0.25)\")"
+        ),
+        module("kill_by_age", ""),
+    ));
+    let inputs = InstanceInputs {
+        world: Mat4::from_translation(Vec3::new(1.0, 0.5, -0.5)),
+        previous_world: Mat4::from_translation(Vec3::new(0.97, 0.5, -0.5)),
+        tick_dt: DT,
+        ..InstanceInputs::default()
+    };
+    let worst = worst_with_interfaces(&mut rig, &file, &inputs, 120);
+    eprintln!("radial velocity and speed limits: worst relative error {worst:.2e}");
+    assert!(worst <= 1e-4, "{worst}");
+}
+
+/// M21 21.22: the base-attribute modules (`init_color` and `init_size` drawn and scaled over
+/// life by `scale_color` and `scale_size` curves), the added velocities, a random flipbook cell
+/// and a delayed start on the GPU match their CPU mirrors.
+#[test]
+fn gpu_matches_cpu_reference_for_base_attributes_and_added_velocities() {
+    let Some(mut rig) = rig() else {
+        return;
+    };
+    let file = effect(&format!(
+        r#"Effect(version: 1, emitters: {{ "e": (capacity: 1024, delay: Some(0.1),
+           bounds: (min: (-2.0, -2.0, -2.0), max: (2.0, 2.0, 2.0)), spawn: [Rate(per_second: Lit(F32(240.0)))],
+           attributes: {{ "base_color": Float4, "base_size": Float2, "frame": U32 }},
+           spawn_stack: [{}, {}, {}, {}, {}, {}, {}],
+           update_stack: [{}, {}, {}, {}]) }})"#,
+        module("spawn_sphere", "\"radius\": Lit(F32(0.4))"),
+        module(
+            "init_lifetime",
+            "\"shortest\": Lit(F32(0.6)), \"longest\": Lit(F32(1.2))"
+        ),
+        module(
+            "init_velocity_box",
+            "\"low\": Lit(Float3((-1.0, 0.5, -1.0))), \"high\": Lit(Float3((1.0, 2.0, 1.0)))"
+        ),
+        module(
+            "init_velocity_from_point",
+            "\"origin\": Lit(Float3((0.0, -0.2, 0.0))), \"slowest\": Lit(F32(0.5)), \"fastest\": Lit(F32(2.0))"
+        ),
+        module(
+            "init_color",
+            "\"low\": Lit(Float4((1.0, 0.2, 0.0, 1.0))), \"high\": Lit(Float4((0.2, 0.6, 1.0, 0.5)))"
+        ),
+        module(
+            "init_size",
+            "\"smallest\": Lit(Float2((0.1, 0.2))), \"largest\": Lit(Float2((0.4, 0.3))), \"per_axis\": Lit(U32(1))"
+        ),
+        module("init_frame", "\"frames\": Lit(U32(6))"),
+        module("drag", "\"coefficient\": Lit(F32(0.5))"),
+        module(
+            "scale_color",
+            "\"factor\": Curve(\"0.0: (1.0, 1.0, 1.0, 1.0), 0.5: (2.0, 1.5, 1.0, 0.5), 1.0: (0.5, 0.5, 0.5, 0.0)\")"
+        ),
+        module(
+            "scale_size",
+            "\"factor\": Curve(\"0.0: (0.5, 1.0), 1.0: (2.0, 0.25)\")"
+        ),
+        module("kill_by_age", ""),
+    ));
+    let worst = worst_with_interfaces(&mut rig, &file, &standing(Mat4::IDENTITY), 120);
+    eprintln!("base attributes and added velocities: worst relative error {worst:.2e}");
     assert!(worst <= 1e-4, "{worst}");
 }
 

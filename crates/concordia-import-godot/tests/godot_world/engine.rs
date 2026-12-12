@@ -144,3 +144,16 @@ pub fn assert_reported(entries: &[ReportEntry], object: &str, feature: &str, sev
 pub fn near(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-5
 }
+
+/// The effect the entity named `name` plays, read and validated against the built-ins.
+pub fn effect_of(
+    plan: &ImportPlan,
+    s: &SceneDoc,
+    name: &str,
+) -> (concordia_sparx::engine::VfxEffect, concordia_sparx::Effect) {
+    let vfx: concordia_sparx::engine::VfxEffect = get(entity(s, name), "VfxEffect");
+    let text = text(plan, &path_of(plan, &vfx.effect));
+    let effect = concordia_sparx::read_effect_with(text, &concordia_sparx::NoAssetModules)
+        .unwrap_or_else(|d| panic!("{name}'s effect is invalid: {d:#?}\n{text}"));
+    (vfx, effect)
+}

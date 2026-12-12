@@ -51,6 +51,7 @@ impl Materials {
         let material = match view.type_name {
             "StandardMaterial3D" | "ORMMaterial3D" => self.standard(&view, ctx),
             "ShaderMaterial" => self.shader(&view, ctx),
+            "FogMaterial" => fog_material(&view),
             _ => return,
         };
         self.materials.insert(id.to_owned(), material);
@@ -303,6 +304,34 @@ fn nearest_of(pbr: &IxPbr) -> Nearest {
         metallic: pbr.metallic,
         roughness: pbr.roughness,
         emissive: pbr.emissive,
+    }
+}
+
+/// A `FogMaterial` (M21 21.17): its albedo and emission on the slab (interchange lowers it in
+/// the Fog domain); its density and edge fade go to the volume (`fog_volume` mapper).
+fn fog_material(view: &ResourceView<'_>) -> IxMaterial {
+    let color = |key: &str, default: [f64; 4]| -> [f64; 4] {
+        match view.get(key) {
+            Some(crate::text::GodotVariant::Color(c)) if c.iter().all(|x| x.is_finite()) => *c,
+            _ => default,
+        }
+    };
+    let lin = |c: [f64; 4]| [0, 1, 2].map(|i| super::value::srgb_to_linear(c[i]) as f32);
+    let [r, g, b] = lin(color("albedo", [1.0; 4]));
+    let pbr = IxPbr {
+        base_color: [r, g, b, 1.0],
+        emissive: lin(color("emission", [0.0, 0.0, 0.0, 1.0])),
+        ..IxPbr::default()
+    };
+    IxMaterial {
+        id: view.id(),
+        name: name(view),
+        model: Some(pbr),
+        fallback: None,
+        source_shader: "FogMaterial".to_owned(),
+        from_model: None,
+        slang: None,
+        instance_parameters: Vec::new(),
     }
 }
 

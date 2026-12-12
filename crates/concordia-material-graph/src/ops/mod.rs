@@ -2,7 +2,9 @@
 //! and the GPU (`slang`); sources are listed in the crate's `AGENTS.md`.
 
 mod color;
+mod domains;
 mod input;
+mod light;
 mod math;
 mod noise;
 pub(crate) mod scene;
@@ -12,6 +14,8 @@ mod uv;
 mod view;
 
 use std::sync::OnceLock;
+
+pub(crate) use light::LIGHT_FAMILY;
 
 use crate::spec::OpSpec;
 
@@ -29,6 +33,8 @@ pub fn all() -> &'static [OpSpec] {
             view::ops(),
             transform::ops(),
             scene::ops(),
+            light::ops(),
+            domains::ops(),
         ]
         .concat()
     })

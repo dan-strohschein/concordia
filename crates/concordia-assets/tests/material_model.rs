@@ -148,6 +148,7 @@ fn m1_text_keeps_every_m1_field() {
         occlusion_uv: Default::default(),
         emissive_uv: Default::default(),
         triplanar: None,
+        light: None,
     };
     assert_eq!(s, expected);
 }

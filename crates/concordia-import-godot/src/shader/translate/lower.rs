@@ -87,6 +87,8 @@ pub struct Used {
     pub pixel_only: Option<(At, &'static str)>,
     /// Reads the scene colour or depth (M21 21.15; Godot then draws the surface transparent).
     pub scene: bool,
+    /// The first varying read or written (`light()` can't see them; M21 21.16).
+    pub varying: Option<(At, String)>,
 }
 
 /// Lowers one function's code.
@@ -146,6 +148,12 @@ impl<'e> Lower<'e> {
         }
     }
 
+    fn varying(&mut self, at: At, name: &str) {
+        if self.used.varying.is_none() {
+            self.used.varying = Some((at, name.to_owned()));
+        }
+    }
+
     fn pixel_only(&mut self, at: At, what: &'static str) {
         if self.used.pixel_only.is_none() {
             self.used.pixel_only = Some((at, what));
@@ -187,6 +195,7 @@ impl<'e> Lower<'e> {
             return Ok(Code::new(slang.clone(), ty.clone()));
         }
         if let Some((slang, ty)) = self.env.varyings.get(name) {
+            self.varying(at, name);
             return Ok(Code::new(format!("gd_vy.{slang}"), ty.clone()));
         }
         if let Some((slang, ty)) = self.env.consts.get(name) {
@@ -226,6 +235,12 @@ impl<'e> Lower<'e> {
             Access::Fragment => {
                 self.used.fragment.insert(name.to_owned());
                 format!("gd_f.{name}")
+            }
+            Access::Light => {
+                if !write {
+                    self.light_read(name, at);
+                }
+                format!("gd_l.{name}")
             }
             Access::Value(v) => {
                 if name == "UV" || name == "UV2" || name == "COLOR" {
@@ -314,6 +329,9 @@ impl<'e> Lower<'e> {
     }
 
     fn assign(&mut self, op: &'static str, a: &Expr, b: &Expr) -> Result<Code, Unsupported> {
+        if op == "=" {
+            self.light_overwrite(a);
+        }
         let target = self.lvalue(a)?;
         let value = self.expr(b)?;
         let matrix = matches!(value.ty, Ty::Matrix(_))
@@ -338,10 +356,16 @@ impl<'e> Lower<'e> {
         match &e.kind {
             ExprKind::Ident(name) if self.local(name).is_none() => {
                 if let Some((slang, ty)) = self.env.varyings.get(name) {
+                    self.varying(e.at, name);
                     return Ok(Code::new(format!("gd_vy.{slang}"), ty.clone()));
                 }
                 match builtins::lookup(self.stage, name) {
-                    Some(b) if matches!(b.access, Access::Vertex | Access::Fragment) => {
+                    Some(b)
+                        if matches!(
+                            b.access,
+                            Access::Vertex | Access::Fragment | Access::Light
+                        ) =>
+                    {
                         Ok(self.builtin(name, b, e.at, true))
                     }
                     Some(_) => Err(Unsupported::new(
@@ -796,4 +820,42 @@ fn resize(text: &str, m: u8, n: u8) -> String {
 /// fixes the rows).
 pub fn instance_row(name: &str) -> String {
     format!("gd_row_{name}")
+}
+
+/// `light()`'s outputs (M21 21.16): it runs once per light from zero and the lights are summed,
+/// so code that reads or overwrites the sum so far is approximated.
+impl Lower<'_> {
+    /// A read of a light output: this light's part only.
+    fn light_read(&mut self, name: &str, at: At) {
+        if builtins::LIGHT_OUTPUTS.iter().any(|(o, _)| *o == name) {
+            self.note(Note::new(
+                at,
+                NoteKind::Approximated,
+                name,
+                format!(
+                    "{name} is read: each light's light() starts it at zero and the lights are \
+                     summed, so it holds this light's part, not the lights' sum so far"
+                ),
+            ));
+        }
+    }
+
+    /// `OUTPUT = ...` (not `+=`): Godot keeps only the last light's; every light's is summed.
+    fn light_overwrite(&mut self, target: &Expr) {
+        let Some(name) = target.ident() else {
+            return;
+        };
+        let output = builtins::LIGHT_OUTPUTS.iter().any(|(o, _)| *o == name);
+        if self.stage == Stage::Light && output && self.local(name).is_none() {
+            self.note(Note::new(
+                target.at,
+                NoteKind::Approximated,
+                name,
+                format!(
+                    "{name} is assigned, not added to: Godot keeps the last light's value; \
+                     here every light's is summed (as `+=`)"
+                ),
+            ));
+        }
+    }
 }

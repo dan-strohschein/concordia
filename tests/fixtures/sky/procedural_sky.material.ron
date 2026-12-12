@@ -1,0 +1,34 @@
+(
+    nodes: {
+        "sky": Slab((
+            emissive: (0.0, 0.0, 0.0),
+        )),
+    },
+    root: "sky",
+    domain: Sky,
+    shader: (
+        nodes: {
+            "eye": (op: "sky.eye_direction"),
+            "sun": (op: "sky.sun_direction"),
+            "sun_color": (op: "sky.sun_color"),
+            "split": (op: "vector.split", inputs: {"v": Link("eye", "out")}),
+            "up": (op: "math.saturate", inputs: {"x": Link("split", "y")}),
+            "gradient": (op: "math.lerp", inputs: {
+                "a": Value(Vec3((0.8, 0.7, 0.6))),
+                "b": Value(Vec3((0.15, 0.3, 0.7))),
+                "t": Link("up", "out"),
+            }),
+            "toward": (op: "vector.dot", inputs: {"a": Link("eye", "out"), "b": Link("sun", "out")}),
+            "disc": (op: "math.smoothstep", inputs: {
+                "lo": Value(Float(0.995)),
+                "hi": Value(Float(0.999)),
+                "x": Link("toward", "out"),
+            }),
+            "glow": (op: "math.mul", inputs: {"a": Link("sun_color", "out"), "b": Link("disc", "out")}),
+            "sky_radiance": (op: "math.add", inputs: {"a": Link("gradient", "out"), "b": Link("glow", "out")}),
+        },
+        drives: {
+            "sky.emissive": Link("sky_radiance", "out"),
+        },
+    ),
+)

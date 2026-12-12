@@ -66,6 +66,7 @@ Theme(
             base: (
                 background: Some(Solid((0.1, 0.09, 0.07, 1.0))),
                 border: Some((
+                    blend: false,
                     color: (0.55, 0.42, 0.18, 1.0),
                     width: 1.0,
                 )),
@@ -93,6 +94,7 @@ Theme(
             focused: (
                 background: None,
                 border: Some((
+                    blend: false,
                     color: (1.0, 0.78, 0.38, 1.0),
                     width: 2.0,
                 )),
@@ -134,6 +136,7 @@ Theme(
             base: (
                 background: Some(Solid((0.0, 0.0, 0.0, 0.6))),
                 border: Some((
+                    blend: false,
                     color: (0.35, 0.3, 0.22, 1.0),
                     width: 1.0,
                 )),
@@ -161,6 +164,7 @@ Theme(
             focused: (
                 background: None,
                 border: Some((
+                    blend: false,
                     color: (1.0, 0.78, 0.38, 1.0),
                     width: 2.0,
                 )),
@@ -400,6 +404,7 @@ Theme(
             base: (
                 background: Some(Solid((0.02, 0.025, 0.04, 0.85))),
                 border: Some((
+                    blend: false,
                     color: (0.55, 0.42, 0.18, 1.0),
                     width: 1.0,
                 )),

@@ -24,7 +24,9 @@ pub fn every_op(wide: bool) -> (ShaderGraph, BTreeMap<String, u8>) {
     );
     let mut targets = BTreeMap::new();
     for (i, op) in ops().iter().enumerate() {
-        if op.result == Res::Texture {
+        // The light family runs only in the light stage and sky and fog only in their domains
+        // (M21 21.16 `tests/light.rs`, 21.17 `tests/domains.rs`, and the renderer's GPU tests).
+        if op.result == Res::Texture || ["light", "sky", "fog"].contains(&op.family) {
             continue;
         }
         let mut inputs = BTreeMap::new();
@@ -164,6 +166,8 @@ fn points(count: usize) -> Vec<concordia_material_graph::ShaderIn> {
                 inv_projection: std::array::from_fn(|_| [next(), next(), next(), next()]),
                 viewport: [next().abs() * 1000.0, next().abs() * 1000.0],
                 pixel: [next().abs() * 1000.0, next().abs() * 1000.0],
+                light: Default::default(),
+                domain: std::array::from_fn(|_| [next(), next(), next(), next()]),
             }
         })
         .map(|mut p| {
@@ -239,6 +243,7 @@ fn run_gpu(
             .chain(p.inv_projection)
             .chain(p.model_normal.map(|c| [c[0], c[1], c[2], 0.0]))
             .chain([[p.viewport[0], p.viewport[1], p.pixel[0], p.pixel[1]]])
+            .chain(p.domain)
         })
         .collect();
     let (_, slots) = put(&floats(program.slots()), BufferUsage::empty());

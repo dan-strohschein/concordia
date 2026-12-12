@@ -239,6 +239,17 @@ impl ShaderProgram {
             .position(|d| Stage::of(&d.target) == Stage::Vertex)
     }
 
+    /// The light function's drives (M21 21.16): `light.diffuse`'s and `light.specular`'s indices.
+    pub fn light_drives(&self) -> [Option<usize>; 2] {
+        [crate::stage::LIGHT_DIFFUSE, crate::stage::LIGHT_SPECULAR]
+            .map(|t| self.drives.iter().position(|d| d.target == t))
+    }
+
+    /// Whether it has a light function (either light drive).
+    pub fn lights(&self) -> bool {
+        self.light_drives().iter().any(Option::is_some)
+    }
+
     /// What the program reads of the scene behind the pixel (M21 21.15): its steps' scene ops,
     /// and for a Slang material its code's `scene_color(` / `scene_depth(` calls too.
     pub fn scene_reads(&self) -> SceneReads {
@@ -394,9 +405,7 @@ impl<'g> Compiler<'g> {
             ));
             return;
         }
-        if Stage::of(target) == Stage::Vertex {
-            self.check_vertex_stage(target, arg);
-        }
+        self.check_stage(target, arg);
         self.program.drives.push(Drive {
             target: target.to_owned(),
             arg,
@@ -404,8 +413,10 @@ impl<'g> Compiler<'g> {
         });
     }
 
-    /// Refuses ops a vertex-stage drive reaches that need the pixel stage (M21 21.13).
-    fn check_vertex_stage(&mut self, target: &str, arg: Arg) {
+    /// Refuses ops a drive reaches that its stage lacks: pixel-only ops in the vertex and light
+    /// stages (M21 21.13, 21.16), light inputs outside the light stage.
+    fn check_stage(&mut self, target: &str, arg: Arg) {
+        let stage = Stage::of(target);
         let reached = reach(&self.program.steps, [arg]);
         let refused: Vec<ShaderError> = self
             .program
@@ -414,16 +425,25 @@ impl<'g> Compiler<'g> {
             .zip(reached)
             .filter(|(_, r)| *r)
             .filter_map(|(s, _)| {
-                s.op.pixel_only().map(|why| {
-                    ShaderError::at(
-                        &s.node,
-                        None,
-                        format!(
-                            "`{}` {why}; `{target}` runs per vertex, so it can't use it",
-                            s.op.op
-                        ),
-                    )
-                })
+                let why = match stage {
+                    Stage::Pixel => None,
+                    Stage::Vertex | Stage::Light => s.op.pixel_only(),
+                };
+                let why = why.or_else(|| match crate::stage::home(s.op.family) {
+                    Some(crate::stage::Home::Stage(home)) if home != stage => {
+                        Some(crate::stage::READS_LIGHT)
+                    }
+                    _ => None,
+                })?;
+                Some(ShaderError::at(
+                    &s.node,
+                    None,
+                    format!(
+                        "`{}` {why}; `{target}` runs {}, so it can't use it",
+                        s.op.op,
+                        stage.name()
+                    ),
+                ))
             })
             .collect();
         self.errors.extend(refused);

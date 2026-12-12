@@ -115,7 +115,8 @@ fn rgb(c: [f64; 4]) -> [f64; 3] {
     [l[0], l[1], l[2]]
 }
 
-/// The sky's light: a panorama when the background is a panorama sky, else the ambient colour.
+/// The sky's light: a sky shader's material (M21 21.17), a panorama when the background is a
+/// panorama sky, else the ambient colour.
 fn sky(env: &Res<'_>, out: &mut MappedNode) -> Option<IxSky> {
     let background = env.int("background_mode", 0) == 2;
     if env.get("background_color").is_some() {
@@ -127,16 +128,24 @@ fn sky(env: &Res<'_>, out: &mut MappedNode) -> Option<IxSky> {
             "the engine draws no flat background colour; the sky's light stands in",
         );
     }
-    let panorama = env
-        .sub("sky")
-        .and_then(|s| s.sub("sky_material"))
-        .and_then(|m| panorama(&m, out));
+    let sky_material = env.sub("sky").and_then(|s| s.sub("sky_material"));
+    if let Some(m) = sky_material.filter(|m| m.type_name == "ShaderMaterial") {
+        return Some(IxSky {
+            panorama: None,
+            color: [1.0; 3],
+            energy: env.float("background_energy_multiplier", 1.0).max(0.0),
+            background,
+            material: Some(m.id()),
+        });
+    }
+    let panorama = sky_material.and_then(|m| panorama(&m, out));
     match (panorama, env.int("ambient_light_source", 0)) {
         (Some((id, energy)), _) => Some(IxSky {
             panorama: Some(id),
             color: [1.0; 3],
             energy,
             background,
+            material: None,
         }),
         (None, 1) => None,
         (None, _) => Some(IxSky {
@@ -144,6 +153,7 @@ fn sky(env: &Res<'_>, out: &mut MappedNode) -> Option<IxSky> {
             color: rgb(env.color("ambient_light_color", [0.0, 0.0, 0.0, 1.0])),
             energy: env.float("ambient_light_energy", 1.0).max(0.0),
             background,
+            material: None,
         }),
     }
 }

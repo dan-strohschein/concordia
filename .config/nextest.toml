@@ -93,6 +93,12 @@ slow-timeout = { period = "60s", terminate-after = 10 }
 filter = "binary_id(concordia-pathtrace::decals)"
 slow-timeout = { period = "60s", terminate-after = 6 }
 
+# The path tracer's custom-lighting tests (M21 21.16) compile the GPU tracer's custom-light kernels,
+# as the decal tests do.
+[[profile.default.overrides]]
+filter = "binary_id(concordia-pathtrace::custom_light)"
+slow-timeout = { period = "60s", terminate-after = 8 }
+
 # The VSM TAA trailing test (M4 4.7b) runs CSM and VSM through four renderers each (about 90 s
 # alone, longer under a full workspace run).
 [[profile.default.overrides]]

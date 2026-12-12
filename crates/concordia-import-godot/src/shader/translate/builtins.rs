@@ -19,8 +19,14 @@ pub enum Stage {
     Vertex,
     /// `fragment()`.
     Fragment,
+    /// `light()`, once per light (M21 21.16).
+    Light,
     /// A function of the shader's own (only global built-ins).
     Function,
+    /// `sky()` (M21 21.17).
+    Sky,
+    /// `fog()` (M21 21.17).
+    Fog,
 }
 
 /// How a built-in is read and written.
@@ -30,6 +36,8 @@ pub enum Access {
     Vertex,
     /// A field of the fragment state (`gd_f.<name>`), readable and writable.
     Fragment,
+    /// A field of the light state (`gd_l.<name>`), readable and writable (M21 21.16).
+    Light,
     /// A read-only value.
     Value(&'static str),
 }
@@ -117,11 +125,71 @@ const VIEW_VERTEX: &str = "mul(float4(gd_cx.i.world, 1.0), gd_cx.i.view_matrix).
 
 /// The built-in `name` as code in `stage` sees it (`None`: not a built-in there).
 pub fn lookup(stage: Stage, name: &str) -> Option<Builtin> {
+    match stage {
+        Stage::Sky => return super::domains::sky(name),
+        Stage::Fog => return super::domains::fog(name),
+        _ => {}
+    }
     global(name).or_else(|| match stage {
         Stage::Vertex => vertex(name),
         Stage::Fragment => fragment(name),
-        Stage::Function => None,
+        Stage::Light => light(name),
+        Stage::Function | Stage::Sky | Stage::Fog => None,
     })
+}
+
+/// The light outputs `light()` adds to, each the drive it becomes (M21 21.16).
+pub const LIGHT_OUTPUTS: [(&str, &str); 2] = [
+    ("DIFFUSE_LIGHT", concordia_material_graph::LIGHT_DIFFUSE),
+    ("SPECULAR_LIGHT", concordia_material_graph::LIGHT_SPECULAR),
+];
+
+/// A view-space direction from a world one (`light()` sees Godot's view space).
+macro_rules! in_view {
+    ($world:literal) => {
+        concat!(
+            "normalize(mul(float4(",
+            $world,
+            ", 0.0), gd_cx.i.view_matrix).xyz)"
+        )
+    };
+}
+
+/// `light()`'s built-ins: the light (`gd_li`, a `ShaderLight`) and the surface as lit.
+fn light(name: &str) -> Option<Builtin> {
+    let b = match name {
+        "DIFFUSE_LIGHT" | "SPECULAR_LIGHT" => field("vec3", Access::Light),
+        "ALPHA" => Builtin {
+            on_write: report(
+                NoteKind::Dropped,
+                "light() can't change the surface's alpha; fragment()'s is used",
+            ),
+            ..field("float", Access::Light)
+        },
+        "LIGHT" => value("vec3", in_view!("gd_li.direction")),
+        "NORMAL" => value("vec3", in_view!("gd_li.normal")),
+        "VIEW" => value("vec3", in_view!("gd_cx.i.view")),
+        "LIGHT_COLOR" => value("vec3", "gd_li.color"),
+        "ATTENUATION" => value("float", "gd_li.attenuation"),
+        "LIGHT_IS_DIRECTIONAL" => value("bool", "(gd_li.directional > 0.5)"),
+        "ALBEDO" => value("vec3", "gd_li.albedo"),
+        "ROUGHNESS" => value("float", "gd_li.roughness"),
+        "METALLIC" => value("float", "gd_li.metallic"),
+        "SPECULAR_AMOUNT" => value("float", "gd_li.specular"),
+        "UV" => value("vec2", "gd_cx.i.uv0"),
+        "UV2" => value("vec2", "gd_cx.i.uv1"),
+        "FRAGCOORD" => value("vec4", "gd_fragcoord(gd_cx.i)"),
+        "SCREEN_UV" => value("vec2", "sg_screen_uv(gd_cx.i)"),
+        "BACKLIGHT" => Builtin {
+            on_use: report(
+                NoteKind::Approximated,
+                "the surface's backlight isn't passed to the light function; zero stands in",
+            ),
+            ..value("vec3", "float3(0.0)")
+        },
+        _ => return None,
+    };
+    Some(b)
 }
 
 /// Built-ins every function may read.
@@ -353,6 +421,9 @@ pub fn fragment_init(name: &str) -> &'static str {
         }
         "NORMAL_MAP" | "BENT_NORMAL_MAP" => "float3(0.5, 0.5, 1.0)",
         "EMISSION" | "BACKLIGHT" => "float3(0.0)",
+        // The sky's radiance and the fog's density (M21 21.17).
+        "COLOR" => "float3(0.0)",
+        "DENSITY" => "1.0",
         "LIGHT_VERTEX" => VIEW_VERTEX,
         "ANISOTROPY_FLOW" => "float2(1.0, 0.0)",
         "ALPHA_TEXTURE_COORDINATE" => "float2(0.0)",

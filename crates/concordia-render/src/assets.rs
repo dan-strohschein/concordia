@@ -193,7 +193,7 @@ pub(crate) enum AssetKind {
 
 /// The CPU asset data a frame of `world` needs that `held` does not report as already loaded:
 /// meshes, materials (with their textures; decals' too), what billboards name, the cameras' LUTs and
-/// lens dirt masks, and the environment map.
+/// lens dirt masks, the environment map and the sky's and fog volumes' materials (M21 21.17).
 pub fn resolve(
     world: &crate::RenderWorld,
     source: &mut dyn AssetSource,
@@ -224,6 +224,16 @@ pub fn resolve(
             add_material(&mut out, source, &decal.decal.material, held)?;
         }
     }
+    for volume in &world.fog_volumes {
+        if wanted(&out, &volume.volume.material) {
+            add_material(&mut out, source, &volume.volume.material, held)?;
+        }
+    }
+    if let Some(sky) = world.environment.as_ref().and_then(|e| e.sky_material())
+        && wanted(&out, sky)
+    {
+        add_material(&mut out, source, sky, held)?;
+    }
     for instance in &world.effects {
         add_effect(&mut out, source, &instance.effect, held)?;
     }
@@ -247,13 +257,11 @@ pub fn resolve(
                 .insert(dirt.clone(), source.texture(dirt).map_err(fail(dirt))?);
         }
     }
-    if let Some(env) = &world.environment
-        && wanted(&out, &env.map)
+    if let Some(map) = world.environment.as_ref().and_then(|e| e.lighting_map())
+        && wanted(&out, map)
     {
-        out.textures.insert(
-            env.map.clone(),
-            source.texture(&env.map).map_err(fail(&env.map))?,
-        );
+        out.textures
+            .insert(map.clone(), source.texture(map).map_err(fail(map))?);
     }
     Ok(out)
 }

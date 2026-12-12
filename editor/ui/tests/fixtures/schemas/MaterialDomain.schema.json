@@ -9,6 +9,14 @@
     {
       "const": "Decal",
       "description": "A decal (M21 21.18): one slab whose base colour and alpha, normal map, metallic-roughness\nand occlusion maps and emission are projected onto the surfaces a `Decal` overlaps."
+    },
+    {
+      "const": "Sky",
+      "description": "The sky (M21 21.17; Unreal's IsSky): one slab whose emission (driven by the view\ndirection, the sun and the time) is the sky's radiance toward the camera."
+    },
+    {
+      "const": "Fog",
+      "description": "A fog volume's medium (M21 21.17; Unreal's Volume domain): one slab whose base colour is the\nalbedo and emission the emitted light per metre, with `fog.density` the extinction per\nmetre at each point of the volume."
     }
   ],
   "title": "MaterialDomain",

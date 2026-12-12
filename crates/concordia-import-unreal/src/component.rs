@@ -122,6 +122,7 @@ fn sky_light(c: &Component<'_>, cx: &mut Cx<'_>, out: &mut Out) {
             color: color.map(f64::from),
             energy: c.props.f64("intensity").unwrap_or(1.0),
             background: false,
+            material: None,
         }),
         post: None,
         post_priority: 0.0,

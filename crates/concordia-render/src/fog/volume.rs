@@ -5,7 +5,8 @@
 //! The lighting volume (M9 9.8b1) shares the grid: `volume.light` writes, per froxel, the
 //! irradiance GI's radiance cache holds facing each axis direction, which `fog.inject` scatters and
 //! translucent surfaces read; it runs with a cache to read and fog or a translucent surface to
-//! light, with or without fog.
+//! light, with or without fog. Fog volumes (M21 21.17, `media.rs`) add their media to two more
+//! textures (`fog.media`) that `fog.integrate` reads; they integrate with or without a `Fog`.
 
 use std::num::NonZeroU32;
 
@@ -18,6 +19,7 @@ use concordia_shaders::ShaderCompiler;
 
 use super::FogSettings;
 use super::froxel::{FroxelCamera, param_rows};
+use super::media::{MediaVolume, media_groups};
 use crate::RenderError;
 use crate::gpu::Uploads;
 use crate::graph::{GraphTexture, PassContext, RenderGraph, Use};
@@ -36,7 +38,9 @@ pub(crate) struct FogVolume {
     textures: Option<Textures>,
     /// The lighting volume's texture (M9 9.8b1), made when first needed.
     light: Option<Textures>,
-    kernels: Option<[Pipeline; 3]>,
+    /// Fog volumes' media and emission (M21 21.17), made when first needed.
+    media: Option<Textures>,
+    kernels: Option<[Pipeline; 4]>,
 }
 
 struct Textures {
@@ -53,6 +57,8 @@ pub(crate) struct VolumeJob<'a> {
     pub(crate) fog: Option<&'a Fog>,
     /// The radiance cache table the lighting volume reads (None: no lighting volume).
     pub(crate) cache: Option<u32>,
+    /// Fog volumes to inject (M21 21.17).
+    pub(crate) media: Vec<MediaVolume>,
 }
 
 /// One frame's volume: its parameter block, textures and kernels.
@@ -66,8 +72,10 @@ pub(crate) struct FogFrame {
     textures: Option<[Texture; 2]>,
     /// The lighting volume's texture (None: none).
     light: Option<Texture>,
+    /// The fog volumes' media and emission textures, and the volumes (M21 21.17).
+    media: Option<([Texture; 2], Vec<MediaVolume>)>,
     grid: [u32; 3],
-    kernels: [Pipeline; 3],
+    kernels: [Pipeline; 4],
 }
 
 impl FogVolume {
@@ -82,7 +90,8 @@ impl FogVolume {
         camera: &FroxelCamera,
     ) -> Result<Option<FogFrame>, RenderError> {
         // The volume is 3D textures: a device without them renders no fog (M9 9.10a2).
-        if (job.fog.is_none() && job.cache.is_none()) || device.caps().max_texture_3d == 0 {
+        let empty = job.fog.is_none() && job.cache.is_none() && job.media.is_empty();
+        if empty || device.caps().max_texture_3d == 0 {
             return Ok(None);
         }
         settings.validate()?;
@@ -95,12 +104,22 @@ impl FogVolume {
             .map_err(|e| RenderError::InvalidSettings(e.to_string()))?;
         let kernels = self.kernels(device, compiler)?;
         let grid = settings.grid;
-        let fogged = match job.fog {
-            Some(_) => {
+        let fogged = match job.fog.is_some() || !job.media.is_empty() {
+            true => {
                 let t = self.textures(device, grid)?;
                 Some(([t.textures[0], t.textures[1]], [t.indices[0], t.indices[1]]))
             }
-            None => None,
+            false => None,
+        };
+        let media = match job.media.is_empty() {
+            false => {
+                let t = self.media(device, grid)?;
+                Some((
+                    [t.textures[0], t.textures[1]],
+                    [t.indices[0] + 1, t.indices[1]],
+                ))
+            }
+            true => None,
         };
         let light = match job.cache {
             Some(table) => {
@@ -114,7 +133,11 @@ impl FogVolume {
             camera,
             fog,
             (
-                fogged.map_or([0; 2], |(_, i)| i),
+                {
+                    let [a, b] = fogged.map_or([0; 2], |(_, i)| i);
+                    let [c, d] = media.map_or([0; 2], |(_, i)| i);
+                    [a, b, c, d]
+                },
                 light.map_or([0; 4], |(_, row)| row),
             ),
         );
@@ -129,6 +152,7 @@ impl FogVolume {
             buffer,
             textures: fogged.map(|(t, _)| t),
             light: light.map(|(t, _)| t),
+            media: media.map(|(t, _)| (t, job.media)),
             grid,
             kernels,
         }))
@@ -138,7 +162,7 @@ impl FogVolume {
         &mut self,
         device: &dyn Device,
         compiler: &dyn ShaderCompiler,
-    ) -> Result<[Pipeline; 3], RenderError> {
+    ) -> Result<[Pipeline; 4], RenderError> {
         if let Some(k) = self.kernels {
             return Ok(k);
         }
@@ -148,6 +172,7 @@ impl FogVolume {
             compile("fog_inject")?,
             compile("fog_integrate")?,
             compile("fog_light")?,
+            compile("fog_media_clear")?,
         ];
         self.kernels = Some(k);
         Ok(k)
@@ -178,10 +203,21 @@ impl FogVolume {
             .ok_or_else(|| RenderError::Shader("volume light texture".into()))
     }
 
+    fn media(&mut self, device: &dyn Device, grid: [u32; 3]) -> Result<&Textures, RenderError> {
+        self.regrid(device, grid)?;
+        if self.media.is_none() {
+            let labels = ["fog media", "fog emission"];
+            self.media = Some(Textures::new(device, grid, labels.map(|l| desc(grid, l)))?);
+        }
+        self.media
+            .as_ref()
+            .ok_or_else(|| RenderError::Shader("fog media textures".into()))
+    }
+
     /// Frees textures made for another grid.
     fn regrid(&mut self, device: &dyn Device, grid: [u32; 3]) -> Result<(), RenderError> {
         let stale = |t: &Option<Textures>| t.as_ref().is_some_and(|t| t.grid != grid);
-        if stale(&self.textures) || stale(&self.light) {
+        if stale(&self.textures) || stale(&self.light) || stale(&self.media) {
             // Frames in flight may still read the old ones.
             device.wait_idle()?;
             self.release(device);
@@ -191,7 +227,7 @@ impl FogVolume {
 
     /// Frees the textures (the next frame with fog or lighting makes new ones).
     pub(crate) fn release(&mut self, device: &dyn Device) {
-        for t in [self.textures.take(), self.light.take()]
+        for t in [self.textures.take(), self.light.take(), self.media.take()]
             .into_iter()
             .flatten()
         {
@@ -254,11 +290,12 @@ impl FogFrame {
 
     /// Adds `volume.light` (reading GI's radiance cache), then `fog.inject` (reading the shadow
     /// maps in `sampled` and the lighting volume) and `fog.integrate` to `graph`, with `frame` the
-    /// frame block's bindless index; returns what the forward pass samples.
+    /// frame block's bindless index and `materials` the material buffer's (fog volumes read their
+    /// materials' rows); returns what the forward pass samples.
     pub(crate) fn add_passes(
         self,
         graph: &mut RenderGraph,
-        frame: u32,
+        (frame, materials): (u32, u32),
         sampled: &[GraphTexture],
     ) -> Vec<GraphTexture> {
         let [x, y, z] = self.grid;
@@ -292,7 +329,7 @@ impl FogFrame {
                 graph,
                 "volume.light",
                 &[],
-                light,
+                &[light],
                 dispatch(self.kernels[2], z),
             );
             reads.push(light);
@@ -314,14 +351,19 @@ impl FogFrame {
                 graph,
                 "fog.inject",
                 &reads,
-                scatter,
+                &[scatter],
                 dispatch(self.kernels[0], z),
             );
+            let mut integrate_reads = vec![scatter];
+            if let Some((media, volumes)) = &self.media {
+                let written = self.add_media(graph, (frame, materials), *media, volumes);
+                integrate_reads.extend(written);
+            }
             add_compute(
                 graph,
                 "fog.integrate",
-                &[scatter],
-                integrated,
+                &integrate_reads,
+                &[integrated],
                 dispatch(self.kernels[1], 1),
             );
             out.push(integrated);
@@ -330,22 +372,67 @@ impl FogFrame {
     }
 }
 
-/// A compute pass of `commands` sampling `reads` and writing `write` as storage.
+impl FogFrame {
+    /// Adds `fog.media`: clears the media textures, then each volume adds its medium; returns the
+    /// textures written.
+    fn add_media(
+        &self,
+        graph: &mut RenderGraph,
+        (frame, materials): (u32, u32),
+        media: [Texture; 2],
+        volumes: &[MediaVolume],
+    ) -> [GraphTexture; 2] {
+        let [x, y, z] = self.grid;
+        let written = [("fog media", media[0]), ("fog emission", media[1])].map(|(label, t)| {
+            graph.import_texture(
+                label,
+                t,
+                desc(self.grid, ""),
+                Layout::Undefined,
+                Some(Layout::ShaderRead),
+            )
+        });
+        let words = |w: [u32; 4]| -> Vec<u8> { w.iter().flat_map(|w| w.to_le_bytes()).collect() };
+        let mut commands = vec![
+            Command::SetPipeline(self.kernels[3]),
+            Command::PushConstants(words([self.params, frame, 0, 0])),
+            Command::Dispatch {
+                groups: [x.div_ceil(GROUP), y.div_ceil(GROUP), z],
+            },
+        ];
+        for v in volumes {
+            commands.extend([
+                Command::SetPipeline(v.kernel),
+                Command::PushConstants(words([self.params, frame, v.rows, materials])),
+                Command::Dispatch {
+                    groups: media_groups(self.grid),
+                },
+            ]);
+        }
+        add_compute(graph, "fog.media", &[], &written, commands);
+        written
+    }
+}
+
+/// A compute pass of `commands` sampling `reads` and writing `writes` as storage.
 fn add_compute(
     graph: &mut RenderGraph,
     name: &'static str,
     reads: &[GraphTexture],
-    write: GraphTexture,
+    writes: &[GraphTexture],
     commands: Vec<Command>,
 ) {
     let reads = reads.to_vec();
+    let writes = writes.to_vec();
     graph.add_pass_recorded(
         name,
         move |p| {
             for t in &reads {
                 p.uses(*t, Use::SampledRead);
             }
-            p.uses(write, Use::StorageWrite);
+            for t in &writes {
+                p.uses(*t, Use::StorageWrite);
+            }
             p.side_effect();
         },
         Some(Box::new(move |ctx: &mut PassContext<'_>| {

@@ -3,4 +3,4 @@
 /**
  * What a material shades (ADR-0441 7; Unreal's Material Domain).
  */
-export type MaterialDomain = "Surface" | "Decal";
+export type MaterialDomain = "Surface" | "Decal" | "Sky" | "Fog";

@@ -72,7 +72,8 @@ pub fn effect_duration(
             ));
         }
         let life = max_lifetime(effect, emitter, overrides).map_err(fail)?;
-        longest = longest.max(spawn_end + life);
+        let delay = emitter.delay.map_or(0.0, f64::from);
+        longest = longest.max(delay + spawn_end + life);
     }
     Ok(EffectDuration::Finite(longest))
 }

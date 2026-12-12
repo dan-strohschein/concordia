@@ -7,6 +7,7 @@ mod curve;
 mod data;
 mod environment;
 mod nav;
+mod nova;
 mod particles;
 mod post;
 pub(crate) mod res;
@@ -35,6 +36,7 @@ pub(crate) fn node_mappers() -> Vec<Arc<dyn NodeMapper>> {
         Arc::new(ui::Container),
         Arc::new(audio::StreamPlayer),
         Arc::new(particles::Particles),
+        Arc::new(nova::NovaSystem),
         Arc::new(environment::WorldEnvironment),
     ]
 }

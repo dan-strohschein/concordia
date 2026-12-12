@@ -188,6 +188,8 @@ pub struct Renderer {
     /// A surface image acquired ahead of its frame (`acquire_ahead`), with its size.
     ahead: Option<(Surface, Texture, (u32, u32))>,
     environments: EnvironmentCache,
+    /// The sky material's captures (M21 21.17).
+    sky: crate::sky::SkyCaptures,
     shadow_maps: ShadowMaps,
     /// The cascades' transmittance layers, while a blended caster casts (M10 10.3).
     cascade_layers: crate::shadow_layer::CascadeLayers,
@@ -367,7 +369,7 @@ struct FramePlan<'a> {
     /// The GI probes' update (M4 4.8).
     gi: Option<crate::gi::GiPasses>,
     /// The fog volume's passes and the frame block's index (M9 9.8a2).
-    fog: Option<(crate::fog::FogFrame, u32)>,
+    fog: Option<(crate::fog::FogFrame, (u32, u32))>,
     /// The surface cache's card captures (M9 9.3b).
     capture: Option<crate::gi::photon::capture::CapturePass>,
     /// Skybox pipeline and push constants, drawn first in the forward pass.
@@ -536,6 +538,8 @@ pub struct RenderStats {
     pub shadows_cached: bool,
     /// The environment is still being prefiltered (this viewport frame was drawn without it).
     pub environment_pending: bool,
+    /// A capture of the sky material finished this frame and now lights it (M21 21.17).
+    pub sky_captured: bool,
     /// Whether this frame's passes were timed (perf mode).
     pub pass_timing: crate::perf::PassTiming,
     /// The timed passes, in timer-scope order (scope `i` is `timed_passes[i]`).
@@ -598,6 +602,7 @@ impl Renderer {
             visibility_buffer: Default::default(),
             ahead: None,
             environments: EnvironmentCache::default(),
+            sky: crate::sky::SkyCaptures::default(),
             shadow_maps: ShadowMaps::default(),
             cascade_layers: Default::default(),
             clusters: ClusterSettings::default(),
@@ -1900,23 +1905,18 @@ impl Renderer {
         let palette_buf = frame.keep(up.buffer(device, &skinning.palette, "joint palettes")?);
         // Captures wait for a new environment's prefiltering; viewport frames draw without it.
         let wait = matches!(output, Output::Readback);
-        let gpu = match &world.environment {
-            Some(env) => {
-                self.environments
-                    .ensure(device, &mut up, &mut resolved, &env.map, wait)?
-            }
-            None => None,
-        };
-        self.stats.environment_pending = world.environment.is_some() && gpu.is_none();
-        let environment = match (gpu, &world.environment) {
-            (Some(gpu), Some(env)) => {
-                let mut levels = [0u32; 6];
-                gpu.levels
-                    .iter()
-                    .take(6)
-                    .enumerate()
-                    .for_each(|(i, (_, index))| levels[i] = *index);
-                Some((gpu.sh, levels, env.skybox))
+        self.stats.sky_captured = false;
+        let lighting = self.environment_lighting(
+            world,
+            (device, &mut up, &mut resolved),
+            (&materials, eye(&view.world)),
+            wait,
+        )?;
+        let sky_drawn = self.sky_material_drawn(world, &materials);
+        self.stats.environment_pending = world.environment.is_some() && lighting.is_none();
+        let environment = match (lighting, &world.environment) {
+            (Some((sh, levels)), Some(env)) => {
+                Some((sh, levels, env.skybox && sky_drawn.is_none()))
             }
             _ => None,
         };
@@ -2031,11 +2031,17 @@ impl Renderer {
                     &world.effects,
                     resolved.effects(),
                 ));
+        let media = self.fog_media(
+            world,
+            device,
+            (&materials, &material_rows),
+            (&mut up, frame),
+        )?;
         let fog = self.prepare_fog(
             world,
             (device, &view_m),
             (view, aspect),
-            (cache_table, translucent),
+            (cache_table, translucent, media),
             &mut up,
         )?;
         if let Some(f) = &fog {
@@ -2641,7 +2647,18 @@ impl Renderer {
                 self.pipelines.sky(device, samples)?,
                 frame_i.to_le_bytes().to_vec(),
             )),
-            false => None,
+            false => match sky_drawn
+                .filter(|_| sky_shown && world.environment.as_ref().is_some_and(|e| e.skybox))
+            {
+                Some((reference, _)) => Some(self.sky_material_draw(
+                    device,
+                    samples,
+                    (reference, &material_rows),
+                    (frame_i, mat_i, world),
+                    view.camera.exposure(),
+                )?),
+                None => None,
+            },
         };
         let normals = match normals_target {
             Some(texture) => Some(self.prepass_normals(
@@ -2726,7 +2743,7 @@ impl Renderer {
             vsm_draws,
             vsm_drawn,
             gi: gi_update.take(),
-            fog: fog.map(|f| (f, frame_i)),
+            fog: fog.map(|f| (f, (frame_i, mat_i))),
             capture,
             sky,
             output,
@@ -3045,6 +3062,136 @@ impl Renderer {
             m1,
             meshlet_push,
         })
+    }
+
+    /// The environment's SH9 irradiance and specular levels' indices: its map's, or a capture of
+    /// its sky material (M21 21.17); `None` with no environment or while the first is made
+    /// (`wait` blocks until it is).
+    fn environment_lighting(
+        &mut self,
+        world: &RenderWorld,
+        (device, up, assets): (&dyn Device, &mut Uploads, &mut dyn AssetSource),
+        (materials, camera): (&BTreeMap<AssetRef, Material>, Vec3),
+        wait: bool,
+    ) -> Result<Option<crate::environment::EnvLighting>, RenderError> {
+        let Some(env) = &world.environment else {
+            return Ok(None);
+        };
+        if let Some(map) = env.lighting_map() {
+            let gpu = self.environments.ensure(device, up, assets, map, wait)?;
+            return Ok(gpu.map(crate::environment::GpuEnvironment::lighting));
+        }
+        let Some((reference, material)) = self.sky_material_drawn(world, materials) else {
+            return Ok(None);
+        };
+        let Some(program) = self.programs.program(reference) else {
+            return Ok(None);
+        };
+        let input = crate::sky::sky_input(world, camera);
+        let capture = crate::sky::SkyCapture::new(reference, material, program, input);
+        let key = capture.key().clone();
+        // Finish the capture in flight first: one runs at a time.
+        if let Some(making) = self.sky.making.clone() {
+            let fail: &mut dyn FnMut() -> Result<crate::environment::EnvSource, RenderError> =
+                &mut || Err(RenderError::Shader("sky capture lost".into()));
+            let done = self
+                .environments
+                .ensure_with(device, up, &making, wait || making == key, fail)?
+                .is_some();
+            if done {
+                self.adopt_sky(making);
+            }
+        }
+        if self.environments.get(&key).is_none() && self.sky.making.is_none() {
+            let mut capture = Some(capture);
+            let start: &mut dyn FnMut() -> Result<crate::environment::EnvSource, RenderError> =
+                &mut || match capture.take() {
+                    Some(c) => c.source(assets),
+                    None => Err(RenderError::Shader("sky capture started twice".into())),
+                };
+            self.sky.making = Some(key.clone());
+            if self
+                .environments
+                .ensure_with(device, up, &key, wait, start)?
+                .is_some()
+            {
+                self.adopt_sky(key);
+            }
+        }
+        Ok(self
+            .sky
+            .shown
+            .as_ref()
+            .and_then(|k| self.environments.get(k))
+            .map(crate::environment::GpuEnvironment::lighting))
+    }
+
+    /// The sky material's full-screen draw (`sky_material_fs`): its pipeline and push.
+    fn sky_material_draw(
+        &mut self,
+        device: &dyn Device,
+        samples: SampleCount,
+        (reference, rows): (&AssetRef, &BTreeMap<AssetRef, u32>),
+        (frame_i, mat_i, world): (u32, u32, &RenderWorld),
+        exposure: f32,
+    ) -> Result<(Pipeline, Vec<u8>), RenderError> {
+        let shader = self
+            .programs
+            .shape(reference)
+            .and_then(|s| s.shader())
+            .cloned();
+        let pipeline = self
+            .pipelines
+            .sky_material(device, samples, shader.as_ref())?;
+        let intensity = world.environment.as_ref().map_or(1.0, |e| e.intensity);
+        let (emissive, strength) = self
+            .programs
+            .program(reference)
+            .and_then(|p| p.slabs().first())
+            .map_or(([0.0; 3], 0.0), |(_, s)| (s.emissive, s.emissive_strength));
+        let words = [
+            frame_i,
+            mat_i,
+            rows.get(reference).copied().unwrap_or(0),
+            (intensity * exposure).to_bits(),
+            emissive[0].to_bits(),
+            emissive[1].to_bits(),
+            emissive[2].to_bits(),
+            strength.to_bits(),
+        ];
+        Ok((
+            pipeline,
+            words.iter().flat_map(|w| w.to_le_bytes()).collect(),
+        ))
+    }
+
+    /// Makes capture `key` the one lighting frames, retiring the one before it.
+    fn adopt_sky(&mut self, key: crate::environment::EnvKey) {
+        self.sky.making = None;
+        self.stats.sky_captured = true;
+        if let Some(old) = self.sky.shown.replace(key.clone())
+            && old != key
+        {
+            self.retired
+                .textures
+                .extend(self.environments.forget_key(&old));
+        }
+    }
+
+    /// The environment's sky material when the frame draws it: named, loaded and in the Sky
+    /// domain (another domain's is skipped with a warning).
+    fn sky_material_drawn<'m>(
+        &self,
+        world: &'m RenderWorld,
+        materials: &'m BTreeMap<AssetRef, Material>,
+    ) -> Option<(&'m AssetRef, &'m Material)> {
+        let reference = world.environment.as_ref()?.sky_material()?;
+        let material = materials.get(reference)?;
+        if material.domain != concordia_assets::MaterialDomain::Sky {
+            tracing::warn!(target: "concordia::render", material = %reference, "the environment's sky material is not in the Sky domain; the sky is not drawn with it");
+            return None;
+        }
+        Some((reference, material))
     }
 
     /// Plans the frame's virtual shadow maps for the sun travelling along `dir`, seen by `view`
@@ -3683,15 +3830,15 @@ impl Renderer {
         world: &RenderWorld,
         (device, view_m): (&dyn Device, &Mat4),
         (view, aspect): (&CameraView, f32),
-        (radiance, translucent): (Option<u32>, bool),
+        (radiance, translucent, media): (Option<u32>, bool, Vec<crate::fog::MediaVolume>),
         up: &mut Uploads,
     ) -> Result<Option<crate::fog::FogFrame>, RenderError> {
         let fog = world
             .fog
             .as_ref()
             .filter(|f| f.density > 0.0 && self.fog_settings.enabled);
-        let cache = radiance.filter(|_| fog.is_some() || translucent);
-        if fog.is_none() && cache.is_none() {
+        let cache = radiance.filter(|_| fog.is_some() || !media.is_empty() || translucent);
+        if fog.is_none() && cache.is_none() && media.is_empty() {
             return Ok(None);
         }
         let proj = view.camera.projection.matrix(aspect)?;
@@ -3705,9 +3852,50 @@ impl Renderer {
             (device, self.pipelines.compiler()),
             up,
             &settings,
-            crate::fog::VolumeJob { fog, cache },
+            crate::fog::VolumeJob { fog, cache, media },
             &camera,
         )
+    }
+
+    /// The frame's fog volumes (M21 21.17): per placed volume of a fog-domain material, its
+    /// kernel and block (kept by `frame`). None with fog off; a volume of another domain's
+    /// material, or an invalid one, is skipped with a warning.
+    fn fog_media(
+        &mut self,
+        world: &RenderWorld,
+        device: &dyn Device,
+        (materials, rows): (&BTreeMap<AssetRef, Material>, &BTreeMap<AssetRef, u32>),
+        (up, frame): (&mut Uploads, &mut FrameResources),
+    ) -> Result<Vec<crate::fog::MediaVolume>, RenderError> {
+        if !self.fog_settings.enabled || device.caps().max_texture_3d == 0 {
+            return Ok(Vec::new());
+        }
+        let mut out = Vec::new();
+        for v in &world.fog_volumes {
+            let reference = &v.volume.material;
+            let fog_domain = materials
+                .get(reference)
+                .is_some_and(|m| m.domain == concordia_assets::MaterialDomain::Fog);
+            let placement = concordia_render_types::FogVolumePlacement::new(v.world, &v.volume);
+            let (Some(placement), Some(program), Some(&row), true) = (
+                placement,
+                self.programs.program(reference),
+                rows.get(reference),
+                fog_domain,
+            ) else {
+                tracing::warn!(target: "concordia::render", entity = ?v.entity, material = %reference, "fog volume skipped: invalid, or its material is not in the Fog domain");
+                continue;
+            };
+            let shader = self.programs.shape(reference).and_then(|s| s.shader());
+            let kernel = crate::fog::media_kernel(device, &mut self.pipelines, program, shader)?;
+            let bytes = crate::fog::volume_rows(&placement, program, row, self.fog_settings.grid);
+            let buffer = frame.keep(up.buffer(device, &bytes, "fog volume")?);
+            out.push(crate::fog::MediaVolume {
+                kernel,
+                rows: device.buffer_index(buffer)?.0,
+            });
+        }
+        Ok(out)
     }
 
     fn vsm_runs(&self, world: &RenderWorld) -> bool {

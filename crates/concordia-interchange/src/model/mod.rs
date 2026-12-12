@@ -9,6 +9,7 @@ pub mod decal;
 pub mod document;
 pub mod effects;
 pub mod environment;
+pub mod fog_volume;
 pub mod light;
 pub mod material;
 pub mod mesh;
@@ -34,8 +35,12 @@ pub use coords::{Axis, Handedness, IxCoordSys, IxTrs};
 pub use data::{IxDataDoc, IxDataValue};
 pub use decal::IxDecal;
 pub use document::{IxAsset, IxAssetKind, IxDocument, IxMeshRef, IxSource};
-pub use effects::{IxEmission, IxGradientStop, IxParticles, IxTurbulence};
+pub use effects::{
+    IxEmission, IxFlipbook, IxFrames, IxGradientStop, IxParticleForce, IxParticleSystem,
+    IxParticles, IxPointVelocity, IxSpawn, IxTurbulence,
+};
 pub use environment::{IxEnvironment, IxFog, IxSky};
+pub use fog_volume::{IxFogShape, IxFogVolume};
 pub use light::{IxCamera, IxLight, IxLightIntensity, IxLightKind, IxLightUnit, IxProjection};
 pub use material::{
     IxAlphaMode, IxClearcoat, IxFallback, IxInstanceParameter, IxMaterial, IxParamTexture, IxPbr,

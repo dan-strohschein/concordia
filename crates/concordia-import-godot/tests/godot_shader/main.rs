@@ -5,6 +5,8 @@ mod support;
 
 mod builtins;
 mod corpus;
+mod domains;
+mod light;
 mod perf;
 mod port;
 mod refusals;

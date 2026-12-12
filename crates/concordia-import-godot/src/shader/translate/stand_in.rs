@@ -8,10 +8,13 @@
 use std::collections::BTreeMap;
 
 use concordia_graph::{Input, Literal, Node};
-use concordia_material_graph::{INSTANCE_CUSTOM_OP, ShaderGraph, StandIn, WORLD_POSITION_OFFSET};
+use concordia_material_graph::{
+    INSTANCE_CUSTOM_OP, LIGHT_DIFFUSE, LIGHT_SPECULAR, ShaderGraph, StandIn, WORLD_POSITION_OFFSET,
+};
 
+use super::domains::{self, ShaderKind};
 use super::lower::Env;
-use super::module::{DRIVES, SLAB};
+
 use super::params::{InstanceParam, Read, SceneTex, UniformKind};
 use super::types::swizzle_xyzw;
 use crate::shader::ast::{Expr, ExprKind, Function, Lit, ParamDir, Shader, Stmt, StmtKind};
@@ -54,6 +57,7 @@ struct Val {
 /// The stand-in graph driving exactly `drives`, and how it compares with the Slang.
 pub fn build(
     shader: &Shader,
+    kind: ShaderKind,
     env: &Env,
     drives: &[String],
     nearest: &Nearest,
@@ -61,13 +65,14 @@ pub fn build(
     let mut b = Builder {
         env,
         shader,
+        kind,
         depth: 0,
         graph: ShaderGraph::default(),
         next: 0,
         vars: BTreeMap::new(),
         why: Vec::new(),
     };
-    if let Some(f) = shader.function("fragment") {
+    if let Some(f) = shader.function(kind.entry()) {
         b.body(&f.body);
     }
     for target in drives {
@@ -112,6 +117,7 @@ fn fallback(target: &str, nearest: &Nearest) -> Input {
         "occlusion" => Literal::Float(1.0),
         "normal" => Literal::Vec3([0.0, 0.0, 1.0]),
         "emissive" => Literal::Vec3(nearest.emissive),
+        "density" => Literal::Float(1.0),
         _ => Literal::Vec3([0.0; 3]),
     };
     Input::Value(lit)
@@ -123,6 +129,8 @@ const MAX_INLINE: usize = 8;
 struct Builder<'e> {
     env: &'e Env,
     shader: &'e Shader,
+    /// The kind of material (its stage function, outputs and built-ins).
+    kind: ShaderKind,
     /// Calls being followed.
     depth: usize,
     graph: ShaderGraph,
@@ -259,6 +267,10 @@ impl Builder<'_> {
             self.why
                 .push("vertex() writes COLOR, which isn't followed on the CPU".into());
             return None;
+        }
+        if let Some((op, width)) = domains::stand_in_op(self.kind, name) {
+            let n = self.node(op, Vec::new());
+            return Some(link(n, "out", width));
         }
         let op = match name {
             "UV" => Some("input.uv0"),
@@ -550,8 +562,17 @@ impl Builder<'_> {
                 .push("the vertex offset isn't followed on the CPU".into());
             return fallback(target, nearest);
         }
-        let field = target.strip_prefix(&format!("{SLAB}.")).unwrap_or(target);
-        let Some(d) = DRIVES.iter().find(|d| d.field == field) else {
+        if target == LIGHT_DIFFUSE || target == LIGHT_SPECULAR {
+            self.why.push(
+                "light() isn't followed on the CPU: Lambert diffuse and no specular stand in"
+                    .into(),
+            );
+            return match target == LIGHT_DIFFUSE {
+                true => self.lambert(),
+                false => fallback(target, nearest),
+            };
+        }
+        let Some(d) = domains::drive_of(self.kind, target) else {
             return fallback(target, nearest);
         };
         let followed = match d.output {
@@ -566,6 +587,41 @@ impl Builder<'_> {
                 fallback(target, nearest)
             }
         }
+    }
+
+    /// Lambert's diffuse light: max(N·L, 0) × attenuation × colour / π (M21 21.16).
+    fn lambert(&mut self) -> Input {
+        let light = |b: &mut Self, op: &str| Input::Link(b.node(op, Vec::new()), "out".into());
+        let (n, l) = (light(self, "light.normal"), light(self, "light.direction"));
+        let nl = self.node("vector.dot", vec![("a", n), ("b", l)]);
+        let lit = self.node(
+            "math.max",
+            vec![
+                ("a", Input::Link(nl, "out".into())),
+                ("b", Input::Value(Literal::Float(0.0))),
+            ],
+        );
+        let atten = light(self, "light.attenuation");
+        let scaled = self.node(
+            "math.mul",
+            vec![("a", Input::Link(lit, "out".into())), ("b", atten)],
+        );
+        let color = light(self, "light.color");
+        let radiance = self.node(
+            "math.mul",
+            vec![("a", color), ("b", Input::Link(scaled, "out".into()))],
+        );
+        let out = self.node(
+            "math.mul",
+            vec![
+                ("a", Input::Link(radiance, "out".into())),
+                (
+                    "b",
+                    Input::Value(Literal::Float(std::f64::consts::FRAC_1_PI)),
+                ),
+            ],
+        );
+        Input::Link(out, "out".into())
     }
 
     /// `ALBEDO` with `ALPHA` (when written) as the base colour.

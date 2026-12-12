@@ -631,6 +631,12 @@ fn check_emitter(effect: &Effect, emitter: &Emitter, at: &str, out: &mut Vec<Vfx
     if let Some(duration) = emitter.duration {
         check_positive(duration, &format!("{at}/duration"), "a duration", out);
     }
+    if let Some(delay) = emitter.delay.filter(|d| !(d.is_finite() && *d >= 0.0)) {
+        out.push(VfxDiagnostic::schema(
+            format!("{at}/delay"),
+            format!("a delay must be finite and at least 0, found {delay}"),
+        ));
+    }
     if let Some(cull) = emitter.cull {
         check_positive(
             cull.distance,

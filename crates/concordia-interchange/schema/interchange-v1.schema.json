@@ -2596,6 +2596,32 @@
         },
         {
           "additionalProperties": false,
+          "description": "A fog volume (since 1.26).",
+          "properties": {
+            "FogVolume": {
+              "$ref": "#/$defs/IxFogVolume"
+            }
+          },
+          "required": [
+            "FogVolume"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Several emitters playing as one effect (since 1.27).",
+          "properties": {
+            "ParticleSystem": {
+              "$ref": "#/$defs/IxParticleSystem"
+            }
+          },
+          "required": [
+            "ParticleSystem"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "A component no variant expresses, kept for the report and provenance.",
           "properties": {
             "Unknown": {
@@ -3425,6 +3451,36 @@
       "type": "object",
       "x-concordia-type": "IxFallback"
     },
+    "IxFlipbook": {
+      "additionalProperties": false,
+      "description": "A flipbook (since 1.27).",
+      "properties": {
+        "columns": {
+          "description": "Cells across.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "frames": {
+          "$ref": "#/$defs/IxFrames",
+          "description": "How particles pick their cell."
+        },
+        "rows": {
+          "description": "Cells down.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "columns",
+        "rows",
+        "frames"
+      ],
+      "title": "IxFlipbook",
+      "type": "object",
+      "x-concordia-type": "IxFlipbook"
+    },
     "IxFog": {
       "additionalProperties": false,
       "description": "Participating-media fog (lengths in document units).",
@@ -3462,6 +3518,106 @@
       "title": "IxFog",
       "type": "object",
       "x-concordia-type": "IxFog"
+    },
+    "IxFogShape": {
+      "description": "The volume's shape, centred on the node.",
+      "oneOf": [
+        {
+          "const": "Box",
+          "description": "An axis-aligned box of `size`."
+        },
+        {
+          "const": "Ellipsoid",
+          "description": "The ellipsoid inscribed in that box."
+        }
+      ],
+      "title": "IxFogShape",
+      "x-concordia-type": "IxFogShape"
+    },
+    "IxFogVolume": {
+      "additionalProperties": false,
+      "description": "A fog volume: `material` (lowered in the Fog domain) gives the density, albedo and emission at\neach point inside the shape (`size` in document units along the node's axes).",
+      "properties": {
+        "density": {
+          "description": "Extinction per metre multiplying the material's density (≥ 0).",
+          "type": "number"
+        },
+        "edge_fade": {
+          "description": "Share of the smallest half-extent over which the density fades in from the surface (0..=1).",
+          "type": "number"
+        },
+        "material": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxId"
+            }
+          ],
+          "description": "The fog material; none: the engine's built-in white fog."
+        },
+        "shape": {
+          "$ref": "#/$defs/IxFogShape",
+          "description": "The shape."
+        },
+        "size": {
+          "description": "The shape's extent along the node's axes.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "size"
+      ],
+      "title": "IxFogVolume",
+      "type": "object",
+      "x-concordia-type": "IxFogVolume"
+    },
+    "IxFrames": {
+      "description": "How a particle picks its flipbook cell (since 1.27).",
+      "oneOf": [
+        {
+          "const": "First",
+          "description": "The first cell only."
+        },
+        {
+          "additionalProperties": false,
+          "description": "Through every cell over its life, this many times.",
+          "properties": {
+            "OverLife": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "OverLife"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "At this many cells a second, looping.",
+          "properties": {
+            "PerSecond": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "PerSecond"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "Random",
+          "description": "One random cell, kept."
+        }
+      ],
+      "title": "IxFrames",
+      "x-concordia-type": "IxFrames"
     },
     "IxGradientStop": {
       "additionalProperties": false,
@@ -4931,6 +5087,168 @@
       "type": "object",
       "x-concordia-type": "IxParamTexture"
     },
+    "IxParticleForce": {
+      "description": "Something acting on particles every tick (since 1.27); positions are relative to the node.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Spin around an axis line, pulled towards it.",
+          "properties": {
+            "Vortex": {
+              "additionalProperties": false,
+              "properties": {
+                "axis": {
+                  "description": "The axis direction (right-hand spin).",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                "center": {
+                  "description": "A point on the axis line.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                "pull": {
+                  "description": "Acceleration towards the axis (negative pushes out).",
+                  "type": "number"
+                },
+                "strength": {
+                  "description": "Acceleration around the axis.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "center",
+                "axis",
+                "strength"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Vortex"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Pull towards a point, fading out to a radius.",
+          "properties": {
+            "Attractor": {
+              "additionalProperties": false,
+              "properties": {
+                "radius": {
+                  "description": "Where the pull fades to nothing (0: everywhere).",
+                  "type": "number"
+                },
+                "strength": {
+                  "description": "Acceleration at the point (negative repels).",
+                  "type": "number"
+                },
+                "target": {
+                  "description": "The point.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "target",
+                "strength"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Attractor"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Bounce off a plane.",
+          "properties": {
+            "Plane": {
+              "additionalProperties": false,
+              "properties": {
+                "friction": {
+                  "description": "Tangential speed lost on a bounce (0..1).",
+                  "type": "number"
+                },
+                "normal": {
+                  "description": "The side particles stay on.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                "origin": {
+                  "description": "A point on the plane.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                "restitution": {
+                  "description": "Normal speed kept on a bounce (0..1).",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "origin",
+                "normal",
+                "restitution",
+                "friction"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Plane"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "IxParticleForce",
+      "x-concordia-type": "IxParticleForce"
+    },
+    "IxParticleSystem": {
+      "additionalProperties": false,
+      "description": "A named group of emitters playing as one effect (since 1.27).",
+      "properties": {
+        "emitters": {
+          "description": "The emitters, each named uniquely.",
+          "items": {
+            "$ref": "#/$defs/IxParticles"
+          },
+          "type": "array"
+        },
+        "playing": {
+          "description": "Playing when the scene starts.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "emitters"
+      ],
+      "title": "IxParticleSystem",
+      "type": "object",
+      "x-concordia-type": "IxParticleSystem"
+    },
     "IxParticles": {
       "additionalProperties": false,
       "description": "A particle emitter on a node.",
@@ -4953,6 +5271,17 @@
           "maxItems": 2,
           "minItems": 2,
           "type": "array"
+        },
+        "blend": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxAlphaMode"
+            }
+          ],
+          "description": "How sprites blend, in place of the material's alpha mode (since 1.27)."
         },
         "bounds": {
           "anyOf": [
@@ -4983,6 +5312,22 @@
           "minItems": 4,
           "type": "array"
         },
+        "color_alt": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          ],
+          "description": "A second spawn colour: each particle's is drawn between `color` and this (since 1.27)."
+        },
         "color_ramp": {
           "description": "Colour multiplier over normalized age (empty: constant).",
           "items": {
@@ -4998,6 +5343,10 @@
           "maxItems": 2,
           "minItems": 2,
           "type": "array"
+        },
+        "delay": {
+          "description": "Seconds after the system starts before it spawns (since 1.27).",
+          "type": "number"
         },
         "direction": {
           "description": "The direction particles start in.",
@@ -5019,6 +5368,40 @@
         "explosiveness": {
           "description": "Fraction (0..1) of a cycle's particles that spawn at its start.",
           "type": "number"
+        },
+        "facing_axis": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            }
+          ],
+          "description": "Sprites stand along this axis, facing the view around it (since 1.27)."
+        },
+        "flipbook": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxFlipbook"
+            }
+          ],
+          "description": "A flipbook texture's cells and how particles pick one (since 1.27)."
+        },
+        "forces": {
+          "description": "Forces and colliders acting on the particles, in order (since 1.27).",
+          "items": {
+            "$ref": "#/$defs/IxParticleForce"
+          },
+          "type": "array"
         },
         "gravity": {
           "description": "Constant acceleration.",
@@ -5052,9 +5435,45 @@
           ],
           "description": "The particles' material (none: the engine default)."
         },
+        "mesh": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxMeshRef"
+            }
+          ],
+          "description": "Each particle draws this mesh rather than a sprite, scaled by its width (since 1.27)."
+        },
+        "name": {
+          "description": "Its name within a particle system (empty: `main`; since 1.27).",
+          "type": "string"
+        },
         "one_shot": {
           "description": "Emits one cycle, then stops.",
           "type": "boolean"
+        },
+        "radial_curve": {
+          "description": "`radial_speed`'s factor over normalized age, `(age, factor)` keys (empty: 1; since 1.27).",
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "radial_speed": {
+          "description": "Speed straight away from `velocity_pivot` `[min, max]`, never slowed by damping (since 1.27).",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
         },
         "scale": {
           "description": "Scale `[min, max]`.",
@@ -5064,6 +5483,27 @@
           "maxItems": 2,
           "minItems": 2,
           "type": "array"
+        },
+        "scale_axes": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "items": {
+                  "type": "number"
+                },
+                "maxItems": 3,
+                "minItems": 3,
+                "type": "array"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            }
+          ],
+          "description": "Per-axis scale factors `[min, max]` (width, height, depth), drawn per particle on top of\n`scale` (since 1.27)."
         },
         "scale_curve": {
           "description": "Scale over normalized age, `(age, factor)` keys (empty: constant).",
@@ -5077,6 +5517,18 @@
           },
           "type": "array"
         },
+        "scale_curve_axes": {
+          "description": "Per-axis scale over normalized age, `(age, x, y, z)` keys, in place of `scale_curve`\n(empty: none; since 1.27).",
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          },
+          "type": "array"
+        },
         "size": {
           "description": "Size `[width, height]` at scale 1.",
           "items": {
@@ -5086,8 +5538,44 @@
           "minItems": 2,
           "type": "array"
         },
+        "soft_fade": {
+          "description": "Sprites fade out over this distance in front of opaque surfaces (0: none; since 1.27).",
+          "type": "number"
+        },
+        "spawn": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxSpawn"
+            }
+          ],
+          "description": "How it spawns, in place of the cycle `amount`, `lifetime`, `one_shot` and `explosiveness`\nimply (`amount` stays the most alive at once; since 1.27)."
+        },
         "speed": {
           "description": "Start speed `[min, max]`.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "speed_limit": {
+          "description": "Highest speed over normalized age, `(age, speed)` keys (empty: no limit; since 1.27).",
+          "items": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "type": "array"
+        },
+        "spin_deg": {
+          "description": "Sprite spin `[min, max]` drawn per particle, degrees per second (since 1.27).",
           "items": {
             "type": "number"
           },
@@ -5109,6 +5597,58 @@
             }
           ],
           "description": "A swirling noise flow pushing particles (since 1.21)."
+        },
+        "unlit": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "boolean"
+            }
+          ],
+          "description": "Sprites are unshaded, in place of the material's shading (since 1.27)."
+        },
+        "velocity_box": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "items": {
+                  "type": "number"
+                },
+                "maxItems": 3,
+                "minItems": 3,
+                "type": "array"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            }
+          ],
+          "description": "Velocity added at spawn, drawn per axis between two corners (since 1.27)."
+        },
+        "velocity_from": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxPointVelocity"
+            }
+          ],
+          "description": "Speed added at spawn straight away from a point (since 1.27)."
+        },
+        "velocity_pivot": {
+          "description": "The point radial speed moves away from, relative to the node (since 1.27).",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
         }
       },
       "required": [
@@ -5435,6 +5975,37 @@
       "title": "IxPhysicsSettings",
       "type": "object",
       "x-concordia-type": "IxPhysicsSettings"
+    },
+    "IxPointVelocity": {
+      "additionalProperties": false,
+      "description": "Speed away from a point (since 1.27).",
+      "properties": {
+        "origin": {
+          "description": "The point, relative to the node.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "speed": {
+          "description": "Speed `[min, max]` (negative moves towards the point).",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      },
+      "required": [
+        "origin",
+        "speed"
+      ],
+      "title": "IxPointVelocity",
+      "type": "object",
+      "x-concordia-type": "IxPointVelocity"
     },
     "IxPost": {
       "additionalProperties": false,
@@ -6317,6 +6888,17 @@
           "description": "Brightness, unitless (the source pipeline's scale, like `Unitless` lights).",
           "type": "number"
         },
+        "material": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxId"
+            }
+          ],
+          "description": "A material (lowered in the Sky domain) giving the sky's radiance per direction (since\n1.26); with no panorama it lights the scene too."
+        },
         "panorama": {
           "anyOf": [
             {
@@ -6489,6 +7071,83 @@
       ],
       "title": "IxSource",
       "x-concordia-type": "IxSource"
+    },
+    "IxSpawn": {
+      "description": "How an emitter spawns (since 1.27).",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`count` particles at once, again every `every` seconds when set.",
+          "properties": {
+            "Burst": {
+              "additionalProperties": false,
+              "properties": {
+                "count": {
+                  "description": "Particles per burst.",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "every": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "Seconds between bursts (none: one burst)."
+                }
+              },
+              "required": [
+                "count"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Burst"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A steady rate.",
+          "properties": {
+            "Rate": {
+              "additionalProperties": false,
+              "properties": {
+                "duration": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "Seconds it spawns for (none: until stopped)."
+                },
+                "per_second": {
+                  "description": "Particles per second.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "per_second"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Rate"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "IxSpawn",
+      "x-concordia-type": "IxSpawn"
     },
     "IxSpriteDraw": {
       "additionalProperties": false,
@@ -10915,6 +11574,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.24",
+  "x-concordia-schema-version": "1.27",
   "x-concordia-type": "IxDocument"
 }

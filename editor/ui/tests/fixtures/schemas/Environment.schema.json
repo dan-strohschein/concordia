@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "Sky light and background from an HDR equirectangular texture (the first one in the world is used).",
+  "description": "Sky light and background (the first one in the world is used): an HDR equirectangular\ntexture, a Sky-domain material (M21 21.17), or both (the material is drawn, the map lights).",
   "properties": {
     "intensity": {
       "description": "Radiance multiplier (nits per texel unit; exposure applies as for lights).",
@@ -10,18 +10,28 @@
       "type": "number"
     },
     "map": {
-      "description": "HDR equirectangular texture (an imported `.hdr`).\n\nAsset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+      "description": "HDR equirectangular texture (an imported `.hdr`); left out (`builtin:texture/black`) with a\nsky material, which then lights the scene too.\n\nAsset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
       "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
       "type": "string"
     },
+    "material": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "description": "Asset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+          "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+          "type": "string"
+        }
+      ],
+      "description": "A Sky-domain material: the sky's radiance toward each view direction, drawn behind\neverything and captured into the sky light when `map` is left out."
+    },
     "skybox": {
-      "description": "Draw the map behind everything.",
+      "description": "Draw the sky behind everything.",
       "type": "boolean"
     }
   },
-  "required": [
-    "map"
-  ],
   "title": "Environment",
   "type": "object",
   "x-concordia-category": "Lighting",

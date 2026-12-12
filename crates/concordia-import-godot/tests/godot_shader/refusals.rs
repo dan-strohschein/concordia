@@ -1,7 +1,7 @@
 //! Refusals and hints: what can't be translated keeps a stand-in, or is substituted, with a
 //! precise note (its line, and the step that will cover it); never a broken shader.
 
-use concordia_import_godot::shader::translate::{NoteKind, Outcome, step};
+use concordia_import_godot::shader::translate::{NoteKind, Outcome};
 
 use crate::support::{fragment, notes_of, run, slang};
 
@@ -21,15 +21,14 @@ fn other_shader_types_are_refused_with_their_reason() {
     let (f, _, why) = refused("shader_type particles;\nvoid process() {}\n");
     assert_eq!(f, "shader_type particles");
     assert!(why.contains("Sparx"), "{why}");
+    // Sky and fog shaders translate since 21.17 (`domains.rs` covers them).
     for kind in ["sky", "fog"] {
         let t = run(&format!("shader_type {kind};\nvoid {kind}() {{}}\n"));
-        assert!(matches!(t.outcome, Outcome::Untranslated(_)));
-        let planned = notes_of(
-            &t.notes,
-            NoteKind::NeedsAgent,
-            &format!("shader_type {kind}"),
+        assert!(
+            !matches!(t.outcome, Outcome::Untranslated(_)),
+            "shader_type {kind}: {:#?}",
+            t.notes
         );
-        assert_eq!(planned[0].step, Some(step::SKY_FOG), "{:#?}", t.notes);
     }
     assert!(matches!(
         run("void fragment() {}").outcome,
@@ -51,19 +50,6 @@ fn normal_roughness_reads_are_substituted() {
             .iter()
             .any(|n| n.kind == NoteKind::NeedsAgent && n.feature == "hint_normal_roughness_texture"),
         "{notes:#?}"
-    );
-}
-
-#[test]
-fn light_names_its_step() {
-    let (_, notes) = slang(
-        "shader_type spatial;\nvoid fragment() { ALBEDO = vec3(1.0); }\n\nvoid light() {\n\
-         DIFFUSE_LIGHT += vec3(1.0);\n}\n",
-    );
-    let light = notes_of(&notes, NoteKind::NeedsAgent, "light");
-    assert_eq!(
-        (light[0].at.line, light[0].step),
-        (4, Some(step::CUSTOM_LIGHTING))
     );
 }
 

@@ -59,6 +59,10 @@ pub struct IxSky {
     /// Drawn behind everything.
     #[serde(default)]
     pub background: bool,
+    /// A material (lowered in the Sky domain) giving the sky's radiance per direction (since
+    /// 1.26); with no panorama it lights the scene too.
+    #[serde(default)]
+    pub material: Option<IxId>,
 }
 
 fn white() -> [f64; 3] {

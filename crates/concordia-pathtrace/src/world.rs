@@ -92,7 +92,7 @@ pub fn scene_from_world_with(
         if reader.sky.is_none()
             && let Some(env) = world.get::<Environment>(id)
         {
-            reader.sky = Some(env.clone());
+            reader.sky = Some((id, env.clone()));
         }
         let Some(&placed) = transforms.get(id) else {
             continue;
@@ -100,15 +100,8 @@ pub fn scene_from_world_with(
         reader.entity(world, assets, id, placed)?;
         sprites.extend(SpriteItem::of(world, id, placed));
     }
-    if let Some(sky) = reader.sky.take() {
-        let texture = assets
-            .texture(&sky.map)
-            .map_err(|e| PathTraceError::Environment(format!("{}: {e}", sky.map)))?;
-        let pixels = texture
-            .linear_rgb()
-            .map_err(|e| PathTraceError::Environment(format!("{}: {e}", sky.map)))?;
-        let map = EnvMap::new(texture.width, texture.height, &pixels, sky.intensity)?;
-        reader.builder.environment_with_background(map, sky.skybox);
+    if let Some((id, sky)) = reader.sky.take() {
+        reader.environment(assets, id, &sky)?;
     }
     if let Some(fog) = &fog {
         reader.builder.fog(fog)?;
@@ -129,7 +122,7 @@ struct Reader {
     materials: BTreeMap<AssetRef, MaterialId>,
     textures: BTreeSet<AssetRef>,
     cameras: Vec<(EntityId, Mat4, Camera)>,
-    sky: Option<Environment>,
+    sky: Option<(EntityId, Environment)>,
 }
 
 impl Reader {
@@ -212,10 +205,36 @@ impl Reader {
         self.materials.insert(r.clone(), m);
         let program = MaterialProgram::compile(&data)
             .map_err(|e| PathTraceError::Material(format!("entity {id}: {r}: {e}")))?;
-        for t in program.sampled_textures() {
+        for t in program.sampled_textures().chain(program.ramp_textures()) {
             self.texture(assets, id, r, t)?;
         }
         Ok(m)
+    }
+
+    /// The environment: its map lights, or its Sky-domain material is the sky (M21 21.17).
+    /// With both, the material is what escaped rays see and the map is left out (the renderer
+    /// draws the material and lights with the map: the tracer has one sky).
+    fn environment(
+        &mut self,
+        assets: &mut dyn AssetSource,
+        id: EntityId,
+        sky: &Environment,
+    ) -> Result<(), PathTraceError> {
+        if let Some(r) = sky.sky_material() {
+            let material = self.material(assets, id, r)?;
+            return self
+                .builder
+                .sky_material(material, sky.intensity, sky.skybox);
+        }
+        let texture = assets
+            .texture(&sky.map)
+            .map_err(|e| PathTraceError::Environment(format!("{}: {e}", sky.map)))?;
+        let pixels = texture
+            .linear_rgb()
+            .map_err(|e| PathTraceError::Environment(format!("{}: {e}", sky.map)))?;
+        let map = EnvMap::new(texture.width, texture.height, &pixels, sky.intensity)?;
+        self.builder.environment_with_background(map, sky.skybox);
+        Ok(())
     }
 
     /// Adds texture `t` of material `material` (once).
@@ -332,6 +351,9 @@ pub fn asset_refs(world: &World) -> Vec<(AssetKind, AssetRef)> {
         }
         if let Some(env) = world.get::<Environment>(id) {
             refs.insert((AssetKind::Texture, env.map.clone()));
+            if let Some(m) = env.sky_material() {
+                refs.insert((AssetKind::Material, m.clone()));
+            }
         }
         for item in SpriteItem::of(world, id, Mat4::IDENTITY) {
             refs.extend(item.sourced_refs().into_iter().filter_map(|(kind, r)| {
@@ -383,7 +405,12 @@ impl LoadedAssets {
                 AssetKind::Material => {
                     let material = source.material(r);
                     if let Ok(Ok(program)) = material.as_ref().map(MaterialProgram::compile) {
-                        sampled.extend(program.sampled_textures().cloned());
+                        sampled.extend(
+                            program
+                                .sampled_textures()
+                                .chain(program.ramp_textures())
+                                .cloned(),
+                        );
                     }
                     out.materials.insert(r.clone(), material);
                 }

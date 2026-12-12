@@ -2,6 +2,7 @@
 
 mod camera;
 mod decal;
+mod fog_volume;
 mod light;
 mod mesh;
 mod mesh_data;
@@ -15,6 +16,7 @@ mod sprite;
 pub(crate) use decal::DecalTextures;
 pub(crate) use light::GODOT_ENERGY;
 pub(crate) use mesh::{SURFACES, cast_shadows, material, material_ref, node_instance_uniforms};
+pub(crate) use mesh_data::data_mesh;
 
 use std::sync::Arc;
 
@@ -34,6 +36,7 @@ pub(crate) fn standard() -> Vec<Arc<dyn NodeMapper>> {
         Arc::new(light::Light),
         Arc::new(camera::Camera),
         Arc::new(decal::Decal),
+        Arc::new(fog_volume::FogVolume),
         Arc::new(physics::CollisionObject),
         Arc::new(physics::Body),
         Arc::new(physics::Area),

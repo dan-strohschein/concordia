@@ -45,6 +45,13 @@ impl Builtin {
                     ..Slab::default()
                 })
             })),
+            "material" if name == "fog" => Some(BuiltinAsset::Material(Material {
+                domain: MaterialDomain::Fog,
+                ..Material::from_slab(Slab {
+                    base_color: [1.0; 4],
+                    ..Slab::default()
+                })
+            })),
             "lut" => Self::lut(name).map(BuiltinAsset::Lut),
             _ => None,
         }

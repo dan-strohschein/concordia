@@ -12,7 +12,8 @@ use concordia_scene::builtin::{
 use concordia_terra::{SimLod, World};
 
 use crate::{
-    Camera, Decal, DirectionalLight, Environment, Fog, NoDecals, PointLight, RenderError, SpotLight,
+    Camera, Decal, DirectionalLight, Environment, Fog, FogVolumeComponent as FogVolume, NoDecals,
+    PointLight, RenderError, SpotLight,
 };
 
 /// A mesh to draw.
@@ -56,6 +57,17 @@ pub struct DecalView {
     pub world: Mat4,
     /// The component.
     pub decal: Decal,
+}
+
+/// A fog volume in world space (M21 21.17).
+#[derive(Debug, Clone, PartialEq)]
+pub struct FogVolumeView {
+    /// The entity.
+    pub entity: EntityId,
+    /// World matrix (the volume is `volume.size` around it, scaled by it).
+    pub world: Mat4,
+    /// The component.
+    pub volume: FogVolume,
 }
 
 /// A posed character as extracted: its skeleton, pose and world matrix.
@@ -170,6 +182,8 @@ pub struct RenderWorld {
     pub effects: Vec<concordia_sparx::engine::EffectInstance>,
     /// Decals, in entity-id order (M21 21.18).
     pub decals: Vec<DecalView>,
+    /// Fog volumes, in entity-id order (M21 21.17).
+    pub fog_volumes: Vec<FogVolumeView>,
     /// Simulated seconds (the world's `SimClock`; 0 without one): material shader graphs' time.
     pub time: f32,
     /// Billboards and 3D text, before facing a camera (M21 21.19), in entity-id order.
@@ -223,6 +237,7 @@ impl RenderWorld {
             out.effects.extend(item.effect);
             out.sprites.extend(item.sprites);
             out.decals.extend(item.decal);
+            out.fog_volumes.extend(item.fog_volume);
         }
         let (draws, pieces) = crate::pieces::join(parts);
         if !draws.is_empty() {
@@ -278,6 +293,8 @@ pub struct EntityItems {
     pub sprites: Vec<concordia_render_types::sprite::SpriteItem>,
     /// Its decal (M21 21.18).
     pub decal: Option<DecalView>,
+    /// Its fog volume (M21 21.17).
+    pub fog_volume: Option<FogVolumeView>,
     /// Its `Parent`, if any.
     pub parent: Option<EntityId>,
 }
@@ -604,6 +621,11 @@ impl EntityItems {
                 entity,
                 world: matrix,
                 decal: decal.clone(),
+            }),
+            fog_volume: world.get::<FogVolume>(entity).map(|volume| FogVolumeView {
+                entity,
+                world: matrix,
+                volume: volume.clone(),
             }),
             parent: world.get::<Parent>(entity).map(|p| p.0),
         }

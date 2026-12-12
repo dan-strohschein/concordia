@@ -195,7 +195,10 @@ fn map_node(
         .map(|p| (p.key.as_str(), &p.value))
         .collect();
     let mut components = out.components;
-    let script = script(view, extras, at);
+    let script = match plan.scripted {
+        true => None,
+        false => script(view, extras, at),
+    };
     let (fields, raw): (Vec<_>, Vec<_>) = leftovers
         .into_iter()
         .partition(|(k, _)| script.is_some() && !rejected.contains(k) && plan.mapped);
@@ -241,6 +244,8 @@ struct Plan<'r> {
     property_maps: Vec<&'r BTreeMap<String, String>>,
     /// Whether the type maps at all (else every property is reported).
     mapped: bool,
+    /// Whether a table entry maps the node's script, so it is not a translation unit.
+    scripted: bool,
 }
 
 impl<'r> Plan<'r> {
@@ -251,7 +256,15 @@ impl<'r> Plan<'r> {
         at: &dyn Fn(&str) -> SourceRef,
     ) -> Self {
         let table = view.ctx.table;
-        let mut chain = table.chain(view.type_name).unwrap_or_default();
+        let script_entry = script_entry(view);
+        let scripted = script_entry
+            .as_deref()
+            .is_some_and(|e| table.get(e).is_some());
+        let entry_type = match (scripted, &script_entry) {
+            (true, Some(e)) => e.as_str(),
+            _ => view.type_name,
+        };
+        let mut chain = table.chain(entry_type).unwrap_or_default();
         let leaf_mapped = chain
             .last()
             .is_some_and(|e| e.status != MapStatus::Unmapped);
@@ -285,6 +298,7 @@ impl<'r> Plan<'r> {
             mappers: Vec::new(),
             property_maps: used.iter().map(|e| &e.property_map).collect(),
             mapped: leaf_mapped,
+            scripted,
         };
         for e in used {
             let Some(name) = &e.mapper else { continue };
@@ -308,6 +322,15 @@ impl<'r> Plan<'r> {
     fn reads(&self, key: &str) -> bool {
         self.property_maps.iter().any(|m| names_property(m, key))
     }
+}
+
+/// The table entry naming the node's script file (`script:<file name>`), if it has one.
+fn script_entry(view: &NodeView<'_>) -> Option<String> {
+    let Some(Resolved::External { path, .. }) = view.resource("script") else {
+        return None;
+    };
+    let file = path.relative().rsplit('/').next()?;
+    Some(format!("script:{file}"))
 }
 
 /// The node's script as a translation unit reference (field values filled by the caller).

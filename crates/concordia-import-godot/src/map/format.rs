@@ -415,9 +415,23 @@ fn materials(scenes: &[IxScene], ctx: &MapContext<'_>) -> Materials {
             IxComponent::MeshRenderer { materials, .. }
             | IxComponent::SkinnedMesh { materials, .. } => materials.as_slice(),
             IxComponent::Particles(p) => p.material.as_slice(),
+            // Sky and fog materials (M21 21.17).
+            IxComponent::FogVolume(v) => v.material.as_slice(),
+            IxComponent::Environment(e) => {
+                e.sky.as_ref().map_or(&[][..], |s| s.material.as_slice())
+            }
             _ => &[],
         });
-    for id in used {
+    let emitters = scenes
+        .iter()
+        .flat_map(|s| &s.nodes)
+        .flat_map(|n| &n.components)
+        .flat_map(|c| match c {
+            IxComponent::ParticleSystem(s) => s.emitters.as_slice(),
+            _ => &[],
+        })
+        .flat_map(|p| p.material.as_slice());
+    for id in used.chain(emitters) {
         out.add(id.as_str(), ctx);
     }
     for path in ctx.resources.keys() {

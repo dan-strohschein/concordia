@@ -20,20 +20,8 @@ pub const SSS_SCALE: f32 = 0.01;
 
 /// BSDF × N·L of `slab` for view `v` and light `l` around normal `n` (any lengths; zero on bad input).
 pub fn eval_slab(slab: &Slab, n: Vec3, v: Vec3, l: Vec3) -> Vec3 {
-    let (n, v, l) = (
-        n.normalize_or_zero(),
-        v.normalize_or_zero(),
-        l.normalize_or_zero(),
-    );
-    if n == Vec3::ZERO || v == Vec3::ZERO || l == Vec3::ZERO {
+    let Some(g) = Geometry::of(n, v, l) else {
         return Vec3::ZERO;
-    }
-    let h = (v + l).normalize_or_zero();
-    let g = Geometry {
-        nov: n.dot(v).abs() + 1e-5,
-        nol_raw: n.dot(l),
-        noh: n.dot(h).clamp(0.0, 1.0),
-        voh: v.dot(h).clamp(0.0, 1.0),
     };
     let base = interface(slab, &g) + under_interface(slab, &g);
     match &slab.fuzz {
@@ -84,9 +72,33 @@ struct Geometry {
 }
 
 impl Geometry {
+    /// The cosines of unit `n`, `v` and `l` (any lengths; `None` for a zero or non-finite one).
+    fn of(n: Vec3, v: Vec3, l: Vec3) -> Option<Self> {
+        let (n, v, l) = (
+            n.normalize_or_zero(),
+            v.normalize_or_zero(),
+            l.normalize_or_zero(),
+        );
+        if n == Vec3::ZERO || v == Vec3::ZERO || l == Vec3::ZERO {
+            return None;
+        }
+        let h = (v + l).normalize_or_zero();
+        Some(Self {
+            nov: n.dot(v).abs() + 1e-5,
+            nol_raw: n.dot(l),
+            noh: n.dot(h).clamp(0.0, 1.0),
+            voh: v.dot(h).clamp(0.0, 1.0),
+        })
+    }
+
     fn nol(&self) -> f32 {
         self.nol_raw.max(0.0)
     }
+}
+
+/// The specular lobes alone × N·L (M21 21.16: a custom-lit slab's GGX highlight).
+pub(crate) fn specular_lobe(slab: &Slab, n: Vec3, v: Vec3, l: Vec3) -> Vec3 {
+    Geometry::of(n, v, l).map_or(Vec3::ZERO, |g| interface(slab, &g))
 }
 
 /// Specular lobes × N·L (zero below the horizon).
@@ -191,7 +203,7 @@ pub(crate) fn alpha(roughness: f32) -> f32 {
     r * r
 }
 
-fn rgb(slab: &Slab) -> Vec3 {
+pub(crate) fn rgb(slab: &Slab) -> Vec3 {
     let [r, g, b, _] = slab.base_color;
     Vec3::new(r, g, b)
 }

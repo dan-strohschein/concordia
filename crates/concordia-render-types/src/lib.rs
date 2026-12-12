@@ -12,6 +12,7 @@ pub mod dof;
 pub mod equirect;
 pub mod exposure;
 mod fog;
+mod fog_volume;
 pub mod generated;
 pub mod grading;
 pub mod lens;
@@ -33,6 +34,9 @@ pub use exposure::{
     AutoExposure, Exposure, ExposureError, ExposureMode, Metering, ev100_from_camera,
 };
 pub use fog::Fog;
+pub use fog_volume::{
+    FOG_VOLUME_ROWS, FogShape, FogVolume, FogVolumePlacement, FogVolumePoint, MAX_FOG_VOLUME_SIZE,
+};
 pub use grading::{ColorCorrection, Grading, GradingError, WhiteBalance};
 pub use lens::{ChromaticAberration, Grain, Lens, LensDirt, LensError, Vignette};
 pub use motion_blur::{MotionBlur, MotionBlurError};
@@ -50,6 +54,7 @@ pub fn register_components(
     concordia_terra::register_component::<SpotLight>(registry)?;
     concordia_terra::register_component::<Environment>(registry)?;
     concordia_terra::register_component::<Fog>(registry)?;
+    concordia_terra::register_component::<FogVolume>(registry)?;
     concordia_terra::register_component::<Billboard>(registry)?;
     concordia_terra::register_component::<TextRender>(registry)?;
     concordia_terra::register_component::<Decal>(registry)?;

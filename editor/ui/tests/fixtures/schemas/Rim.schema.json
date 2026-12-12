@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A rim light: `strength` × (1 − N·V)^`power` × max(N·L, 0) × attenuation, tinted toward the\nbase colour by `tint`.",
+  "properties": {
+    "power": {
+      "description": "Falloff exponent (higher: thinner), 0.01..64.",
+      "maximum": 64.0,
+      "minimum": 0.01,
+      "type": "number"
+    },
+    "strength": {
+      "description": "Brightness, 0..16.",
+      "maximum": 16.0,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "tint": {
+      "description": "How much the rim takes the base colour, 0 (white) ..1.",
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "type": "number"
+    }
+  },
+  "title": "Rim",
+  "type": "object",
+  "x-concordia-type": "Rim"
+}

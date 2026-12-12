@@ -28,7 +28,7 @@ export type DepthWrite = "Auto" | "On" | "Off";
 /**
  * What the material shades: a surface (the default) or a decal projected onto surfaces.
  */
-export type MaterialDomain = "Surface" | "Decal";
+export type MaterialDomain = "Surface" | "Decal" | "Sky" | "Fog";
 /**
  * One node of a material: a slab or an operator over other nodes (by name).
  */
@@ -85,6 +85,62 @@ export type MaterialNode =
  * The UV set read.
  */
 export type UvSet = "Uv0" | "Uv1";
+/**
+ * How diffuse light follows N·L.
+ */
+export type LightDiffuse =
+  | "Lambert"
+  | {
+      Wrap: {
+        /**
+         * How far past the terminator light reaches, 0..1.
+         */
+        wrap: number;
+      };
+    }
+  | {
+      Toon: {
+        /**
+         * Lit steps above black, 1..=16.
+         */
+        bands: number;
+        /**
+         * Edge softness, 0 (hard) ..1 (a whole band).
+         */
+        smoothness: number;
+      };
+    }
+  | {
+      Ramp: {
+        /**
+         * The ramp (left: unlit, right: fully lit).
+         *
+         * Asset reference: "asset:<uuid>", "asset:<uuid>#<sub-path>" or "builtin:<kind>/<name>" (see asset.list).
+         */
+        texture: string;
+      };
+    }
+  | "Function"
+  | "None";
+/**
+ * The highlight.
+ */
+export type LightSpecular =
+  | "Ggx"
+  | {
+      Toon: {
+        /**
+         * The highlight's size, 0..1.
+         */
+        size: number;
+        /**
+         * Edge softness, 0 (hard) ..1.
+         */
+        smoothness: number;
+      };
+    }
+  | "Function"
+  | "None";
 /**
  * How normal maps are blended.
  */
@@ -336,6 +392,12 @@ export interface Slab {
    */
   haze?: null | Haze;
   /**
+   * Its own response to each light instead of its BSDF's (M21 21.16; Godot's `light()`):
+   * toon, wrap and rim presets or the material's light function. No haze, fuzz, subsurface
+   * or thin film with it.
+   */
+  light?: null | LightModel;
+  /**
    * Metalness 0..1.
    */
   metallic?: number;
@@ -466,6 +528,36 @@ export interface Haze {
    * Weight of the second lobe.
    */
   weight: number;
+}
+/**
+ * A slab's response to each light: per light, `diffuse × base colour × (1 − metallic) +
+ * specular + rim`, all times the light's colour and attenuation as each term says.
+ */
+export interface LightModel {
+  diffuse?: LightDiffuse;
+  /**
+   * A rim term, brightest where the surface turns away from the camera.
+   */
+  rim?: null | Rim;
+  specular?: LightSpecular;
+}
+/**
+ * A rim light: `strength` × (1 − N·V)^`power` × max(N·L, 0) × attenuation, tinted toward the
+ * base colour by `tint`.
+ */
+export interface Rim {
+  /**
+   * Falloff exponent (higher: thinner), 0.01..64.
+   */
+  power?: number;
+  /**
+   * Brightness, 0..16.
+   */
+  strength?: number;
+  /**
+   * How much the rim takes the base colour, 0 (white) ..1.
+   */
+  tint?: number;
 }
 /**
  * The UV set and transform `metallic_roughness_texture` is read with.
@@ -677,7 +769,7 @@ export interface SlangModule {
 export interface SlangHeader {
   /**
    * The drive targets the code writes, as `<node>.<field>` (`vertex.world_position_offset`
-   * for the vertex function).
+   * for the vertex function, `light.diffuse` and `light.specular` for the light function).
    */
   drives?: string[];
   /**

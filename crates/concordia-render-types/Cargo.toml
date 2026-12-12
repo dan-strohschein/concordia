@@ -14,6 +14,7 @@ workspace = true
 [dependencies]
 concordia-assets.workspace = true
 concordia-core.workspace = true
+concordia-material-graph.workspace = true
 concordia-reflect.workspace = true
 serde.workspace = true
 concordia-terra.workspace = true

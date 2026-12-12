@@ -182,6 +182,8 @@ fn capacity_and_rate_bounds_are_enforced() {
         bad("cull: Some((distance: -3.0))"),
         ["/emitters/e/cull/distance"]
     );
+    // M21 21.22: a delay is finite and at least 0.
+    assert_eq!(bad("delay: Some(-0.5)"), ["/emitters/e/delay"]);
 }
 
 // --- 11.1b: module stacks against their descriptors, and the contract ---

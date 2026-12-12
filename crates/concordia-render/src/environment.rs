@@ -21,27 +21,55 @@ pub(crate) struct GpuEnvironment {
     pub(crate) sh: [[f32; 3]; 9],
 }
 
-/// The albedo tables plus environments by map reference (built on first use, reused across frames).
+/// What an environment is made from: an equirect map, or a capture of a sky material (M21 21.17)
+/// named by the hash of its material and inputs.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum EnvKey {
+    /// An imported equirect texture.
+    Map(AssetRef),
+    /// A sky material captured with these inputs (`sky::SkyCapture::key`).
+    Sky([u8; 32]),
+}
+
+/// The CPU work making an environment's radiance (run on a background thread).
+pub(crate) type EnvSource = Box<dyn FnOnce() -> Result<Equirect, String> + Send>;
+
+/// The albedo tables plus environments by source (built on first use, reused across frames).
 #[derive(Default)]
 pub(crate) struct EnvironmentCache {
     lut: Option<(Texture, u32)>,
-    envs: BTreeMap<AssetRef, GpuEnvironment>,
-    /// Environments being prefiltered on background threads.
-    pending: BTreeMap<AssetRef, std::thread::JoinHandle<Prefiltered>>,
+    envs: BTreeMap<EnvKey, GpuEnvironment>,
+    /// Environments being made and prefiltered on background threads.
+    pending: BTreeMap<EnvKey, std::thread::JoinHandle<Prefiltered>>,
 }
 
 /// SH9 irradiance and the prefiltered specular levels, or why the map is unusable.
 type Prefiltered = Result<([[f32; 3]; 9], Vec<concordia_assets::TextureData>), String>;
 
 /// The CPU half of an environment: SH9 and GGX-prefiltered levels.
-fn prefiltered(texture: &concordia_assets::TextureData) -> Prefiltered {
-    let source = Equirect::from_texture(texture)?;
-    let sh = sh9_irradiance(&source);
-    let levels = prefilter(&source, SPECULAR_LEVELS, PREFILTER_SAMPLES)
+fn prefiltered(source: &Equirect) -> Prefiltered {
+    let sh = sh9_irradiance(source);
+    let levels = prefilter(source, SPECULAR_LEVELS, PREFILTER_SAMPLES)
         .iter()
         .map(to_texture)
         .collect();
     Ok((sh, levels))
+}
+
+/// An environment's SH9 irradiance and its first six specular levels' bindless indices.
+pub(crate) type EnvLighting = ([[f32; 3]; 9], [u32; 6]);
+
+impl GpuEnvironment {
+    /// Its SH9 irradiance and the first six specular levels' bindless indices (the frame block's).
+    pub(crate) fn lighting(&self) -> EnvLighting {
+        let mut levels = [0u32; 6];
+        self.levels
+            .iter()
+            .take(6)
+            .enumerate()
+            .for_each(|(i, (_, index))| levels[i] = *index);
+        (self.sh, levels)
+    }
 }
 
 impl EnvironmentCache {
@@ -61,8 +89,7 @@ impl EnvironmentCache {
         Ok(index)
     }
 
-    /// The environment for `map`. On first use it is prefiltered on a background thread: with
-    /// `wait` this blocks until done; otherwise it returns `None` until a later call finds it ready.
+    /// The environment for `map` (an equirect texture `assets` holds); see [`Self::ensure_with`].
     pub(crate) fn ensure(
         &mut self,
         device: &dyn Device,
@@ -71,23 +98,45 @@ impl EnvironmentCache {
         map: &AssetRef,
         wait: bool,
     ) -> Result<Option<&GpuEnvironment>, RenderError> {
-        if !self.envs.contains_key(map) {
-            let fail = |message: String| RenderError::Asset {
+        let key = EnvKey::Map(map.clone());
+        self.ensure_with(device, up, &key, wait, &mut || {
+            let texture = assets.texture(map).map_err(|message| RenderError::Asset {
                 reference: map.to_string(),
                 message,
+            })?;
+            let source: EnvSource = Box::new(move || Equirect::from_texture(&texture));
+            Ok(source)
+        })
+    }
+
+    /// The environment for `key`. On first use `start` gives the work making its radiance, which
+    /// runs with prefiltering on a background thread: with `wait` this blocks until done;
+    /// otherwise it returns `None` until a later call finds it ready.
+    pub(crate) fn ensure_with(
+        &mut self,
+        device: &dyn Device,
+        up: &mut Uploads,
+        key: &EnvKey,
+        wait: bool,
+        start: &mut dyn FnMut() -> Result<EnvSource, RenderError>,
+    ) -> Result<Option<&GpuEnvironment>, RenderError> {
+        if !self.envs.contains_key(key) {
+            let fail = |message: String| RenderError::Asset {
+                reference: format!("{key:?}"),
+                message,
             };
-            if !self.pending.contains_key(map) {
-                let texture = assets.texture(map).map_err(fail)?;
+            if !self.pending.contains_key(key) {
+                let source = start()?;
                 let job = std::thread::Builder::new()
                     .name("concordia-ibl".into())
-                    .spawn(move || prefiltered(&texture))
+                    .spawn(move || prefiltered(&source()?))
                     .map_err(|e| fail(e.to_string()))?;
-                self.pending.insert(map.clone(), job);
+                self.pending.insert(key.clone(), job);
             }
-            if !wait && !self.pending[map].is_finished() {
+            if !wait && !self.pending[key].is_finished() {
                 return Ok(None);
             }
-            let Some(job) = self.pending.remove(map) else {
+            let Some(job) = self.pending.remove(key) else {
                 return Ok(None);
             };
             let (sh, textures) = job
@@ -96,12 +145,17 @@ impl EnvironmentCache {
                 .map_err(fail)?;
             let mut levels = Vec::with_capacity(textures.len());
             for (i, level) in textures.iter().enumerate() {
-                let t = up.texture(device, level, &format!("{map} specular {i}"))?;
+                let t = up.texture(device, level, &format!("{key:?} specular {i}"))?;
                 levels.push((t, device.texture_index(t)?.0));
             }
-            self.envs.insert(map.clone(), GpuEnvironment { levels, sh });
+            self.envs.insert(key.clone(), GpuEnvironment { levels, sh });
         }
-        Ok(self.envs.get(map))
+        Ok(self.envs.get(key))
+    }
+
+    /// The environment for `key`, if made (no work started).
+    pub(crate) fn get(&self, key: &EnvKey) -> Option<&GpuEnvironment> {
+        self.envs.get(key)
     }
 
     /// Whether an environment is still being prefiltered.
@@ -111,15 +165,20 @@ impl EnvironmentCache {
 
     /// Whether the environment for `map` is already prefiltered and on the GPU.
     pub(crate) fn holds(&self, map: &AssetRef) -> bool {
-        self.envs.contains_key(map)
+        self.envs.contains_key(&EnvKey::Map(map.clone()))
     }
 
     /// Drops the environment for `map` (and any prefiltering of it); returns its textures, which
     /// the caller destroys once no frame in flight uses them.
     pub(crate) fn forget(&mut self, map: &AssetRef) -> Vec<Texture> {
-        self.pending.remove(map);
+        self.forget_key(&EnvKey::Map(map.clone()))
+    }
+
+    /// [`Self::forget`] for any source.
+    pub(crate) fn forget_key(&mut self, key: &EnvKey) -> Vec<Texture> {
+        self.pending.remove(key);
         self.envs
-            .remove(map)
+            .remove(key)
             .map(|e| e.levels.into_iter().map(|(t, _)| t).collect())
             .unwrap_or_default()
     }

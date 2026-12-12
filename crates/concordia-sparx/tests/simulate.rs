@@ -385,6 +385,54 @@ fn bursts_fire_once_on_the_step_holding_their_time() {
     assert_eq!(count(0.5, 0.6, &emitter), 0, "after the emitter's duration");
 }
 
+/// M21 21.22: a delay shifts every rule; times and the duration count from it.
+#[test]
+fn a_delay_holds_every_rule_back_and_shifts_their_times() {
+    let mut emitter = effect(
+        64,
+        "Burst(at: 0.0, count: 3), Rate(per_second: Lit(F32(10.0)))",
+        "",
+        "",
+    )
+    .emitters["e"]
+        .clone();
+    emitter.delay = Some(0.5);
+    emitter.duration = Some(1.0);
+    let count = |start: f64, end: f64| {
+        spawn_count(
+            &emitter,
+            &SpawnInputs {
+                window: StepWindow { start, end },
+                ..SpawnInputs::default()
+            },
+        )
+        .unwrap()
+    };
+    assert_eq!(count(0.0, 0.5), 0, "nothing before the delay");
+    assert_eq!(count(0.5, 0.55), 3, "the burst at its shifted time");
+    assert_eq!(
+        count(0.55, 1.0),
+        5,
+        "the rate counts from the delay: floor(10 × 0.5)"
+    );
+    assert_eq!(count(0.5, 1.5), 3 + 10, "a duration of 1 s from the delay");
+    assert_eq!(count(1.5, 3.0), 0, "after the shifted duration");
+    let mut distance = emitter.clone();
+    distance.spawn = vec![SpawnRule::PerDistance {
+        per_metre: ParamValue::Lit(Value::F32(4.0)),
+    }];
+    let moved = |start: f64, end: f64| SpawnInputs {
+        window: StepWindow { start, end },
+        travelled: StepWindow {
+            start: 0.0,
+            end: 1.0,
+        },
+        ..SpawnInputs::default()
+    };
+    assert_eq!(spawn_count(&distance, &moved(0.0, 0.1)), Ok(0), "held back");
+    assert_eq!(spawn_count(&distance, &moved(0.5, 0.6)), Ok(4), "started");
+}
+
 #[test]
 fn per_distance_spawns_by_metres_travelled() {
     let mut emitter = effect(64, "", "", "").emitters["e"].clone();

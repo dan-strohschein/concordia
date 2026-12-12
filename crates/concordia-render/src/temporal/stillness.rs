@@ -228,6 +228,7 @@ mod tests {
                     .unwrap(),
                 intensity,
                 skybox: false,
+                material: None,
             }),
             ..fogged(0.1)
         };

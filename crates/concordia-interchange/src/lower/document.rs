@@ -64,6 +64,7 @@ pub(crate) fn lower_document(
             .iter()
             .map(|m| (m.id.as_str(), m))
             .collect(),
+        source_materials: doc.materials.iter().map(|m| (m.id.as_str(), m)).collect(),
         themes: &themes,
         autoloads: super::script::bound_autoloads(&doc.scripts, &ctx),
     };

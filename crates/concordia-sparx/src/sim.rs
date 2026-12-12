@@ -94,10 +94,12 @@ pub const RATE_DRAW: u32 = u32::MAX;
 /// `Rate`: `floor(rate * t)` particles by emitter time `t` (capped at the emitter's `duration`),
 /// so a step spawns the difference between its end and start. `Burst { at, count }`: `count` on
 /// the step whose window holds `at` (`start <= at < end`), if `at` is inside the duration.
-/// `PerDistance`: as `Rate`, over metres travelled. Sums saturate at `u32::MAX`.
+/// `PerDistance`: as `Rate`, over metres travelled. Sums saturate at `u32::MAX`. Times count from
+/// the emitter's `delay`; nothing spawns before it.
 pub fn spawn_count(emitter: &Emitter, inputs: &SpawnInputs) -> Result<u32, SimError> {
     let window = emitter.duration.map(f64::from);
     let cap = |t: f64| window.map_or(t, |w| t.min(w));
+    let inputs = &delayed(emitter, inputs);
     let mut total = 0u32;
     for (rule, spawn) in emitter.spawn.iter().enumerate() {
         let count = match spawn {
@@ -106,7 +108,7 @@ pub fn spawn_count(emitter: &Emitter, inputs: &SpawnInputs) -> Result<u32, SimEr
                 between(rate, cap(inputs.window.start), cap(inputs.window.end))
             }
             SpawnRule::PerDistance { per_metre } => {
-                let open = window.is_none_or(|w| inputs.window.start < w);
+                let open = is_open(window, inputs.window);
                 let rate = rate(per_metre, rule, inputs)?;
                 match open {
                     true => between(rate, inputs.travelled.start, inputs.travelled.end),
@@ -125,6 +127,23 @@ pub fn spawn_count(emitter: &Emitter, inputs: &SpawnInputs) -> Result<u32, SimEr
         total = total.saturating_add(count);
     }
     Ok(total)
+}
+
+/// `inputs` with its time window counted from the emitter's `delay`.
+fn delayed<'a>(emitter: &Emitter, inputs: &SpawnInputs<'a>) -> SpawnInputs<'a> {
+    let delay = emitter.delay.map_or(0.0, f64::from);
+    SpawnInputs {
+        window: StepWindow {
+            start: inputs.window.start - delay,
+            end: inputs.window.end - delay,
+        },
+        ..*inputs
+    }
+}
+
+/// Whether a distance rule spawns in `step` (emitter time): started, and before `duration` ends.
+fn is_open(duration: Option<f64>, step: StepWindow) -> bool {
+    step.end > 0.0 && duration.is_none_or(|w| step.start < w)
 }
 
 /// `floor(rate * to) - floor(rate * from)`, at least 0, saturating.
@@ -235,7 +254,7 @@ pub fn spawn_placement(
             SpawnRule::PerDistance { per_metre } => Some((rule, per_metre)),
             _ => None,
         });
-    let open = window.is_none_or(|w| inputs.window.start < w);
+    let open = is_open(window, delayed(emitter, inputs).window);
     if let (Some((rule, per_metre)), true) = (trail, open) {
         let rate = rate(per_metre, rule, inputs)?;
         let (a, b) = (inputs.travelled.start, inputs.travelled.end);

@@ -2,6 +2,11 @@
 //! structs and functions, `vertex()` and `fragment()` over Godot's built-in state, and the
 //! `material_pixel` / `material_vertex` entry points that turn that state into drives.
 //!
+//! `light()` (M21 21.16) becomes `material_light`, run once per light with the light as a
+//! `ShaderLight`: its `DIFFUSE_LIGHT` and `SPECULAR_LIGHT` drive the custom-lit slab's light
+//! function. A `light()` that can't run per light (it samples textures, reads varyings, or doesn't
+//! translate) is left out with a NeedsAgent note, and the surface keeps the standard lighting.
+//!
 //! `vertex()` runs in both stages: per vertex for the World Position Offset (Godot's model-space
 //! `VERTEX` change, turned and scaled into the world by the node's transform), and per pixel for the varyings and the UVs and colour it writes (exact where they
 //! are affine in the vertex attributes, smoother otherwise).
@@ -11,8 +16,9 @@ use std::fmt::Write;
 
 use concordia_material_graph::{SlangHeader, WORLD_POSITION_OFFSET};
 
-use super::builtins::{self, Stage};
+use super::builtins::{self, LIGHT_OUTPUTS, Stage};
 use super::consts::ConstEnv;
+use super::domains::{self, ShaderKind};
 use super::functions;
 use super::lower::{Env, Lower, Sig, Used, array_reader};
 use super::names::slang_name;
@@ -78,6 +84,7 @@ struct Lowered {
     text: String,
     vertex: Option<(String, Used)>,
     fragment: Option<(String, Used)>,
+    light: Option<(String, Used)>,
     functions: BTreeMap<String, Used>,
     all: Used,
 }
@@ -85,18 +92,19 @@ struct Lowered {
 /// Builds the module (before verification).
 pub fn build(
     shader: &Shader,
+    kind: ShaderKind,
     nearest: &Nearest,
     notes: &mut Vec<Note>,
 ) -> Result<Outcome, Unsupported> {
     let env = environment(shader, notes)?;
-    let lowered = lower_all(shader, &env, notes)?;
+    let lowered = lower_all(shader, kind, &env, notes)?;
     let world = shader
         .render_modes
         .iter()
         .any(|(m, _)| m == "world_vertex_coords");
     let wpo = offset(shader, &lowered, notes);
     let alpha = alpha_use(&lowered);
-    let drives = drives(&lowered, wpo, alpha);
+    let drives = drives(kind, &lowered, wpo, alpha);
     if drives.is_empty() {
         return Ok(Outcome::Plain);
     }
@@ -106,8 +114,8 @@ pub fn build(
         per_frame: lowered.all.time,
         max_world_position_offset: None,
     };
-    let code = module_text(shader, &env, &lowered, &header, &drives, world, alpha)?;
-    let (graph, stand_in) = stand_in::build(shader, &env, &header.drives, nearest);
+    let code = module_text(shader, kind, &env, &lowered, &header, &drives, world, alpha)?;
+    let (graph, stand_in) = stand_in::build(shader, kind, &env, &header.drives, nearest);
     let instance = lowered
         .all
         .instance
@@ -127,6 +135,7 @@ pub fn build(
         graph,
         instance,
         instance_custom: lowered.all.instance_custom,
+        domain: kind.domain(),
     })))
 }
 
@@ -231,7 +240,12 @@ fn decl_type(d: &VarDecl, values: &ConstEnv) -> Result<Ty, Unsupported> {
 }
 
 /// Lowers constants, structs, the shader's functions and its stages.
-fn lower_all(shader: &Shader, env: &Env, notes: &mut Vec<Note>) -> Result<Lowered, Unsupported> {
+fn lower_all(
+    shader: &Shader,
+    kind: ShaderKind,
+    env: &Env,
+    notes: &mut Vec<Note>,
+) -> Result<Lowered, Unsupported> {
     let mut text = String::new();
     let mut all = Used::default();
     for c in &shader.consts {
@@ -259,15 +273,64 @@ fn lower_all(shader: &Shader, env: &Env, notes: &mut Vec<Note>) -> Result<Lowere
         merge(&mut all, &used);
         Ok(Some((body, used)))
     };
-    let vertex = stage("vertex", Stage::Vertex)?;
-    let fragment = stage("fragment", Stage::Fragment)?;
+    let vertex = match kind.surface() {
+        true => stage("vertex", Stage::Vertex)?,
+        false => None,
+    };
+    let fragment = stage(kind.entry(), kind.stage())?;
+    let light = match kind.surface() {
+        true => light_stage(shader, env, &functions, notes),
+        false => None,
+    };
+    if let Some((_, used)) = &light {
+        merge(&mut all, used);
+    }
     Ok(Lowered {
         text,
         vertex,
         fragment,
+        light,
         functions,
         all,
     })
+}
+
+/// `light()` lowered to run per light, or `None` with a NeedsAgent note saying why it can't.
+fn light_stage(
+    shader: &Shader,
+    env: &Env,
+    functions: &BTreeMap<String, Used>,
+    notes: &mut Vec<Note>,
+) -> Option<(String, Used)> {
+    let f = shader.function("light")?;
+    let mut own = Vec::new();
+    let why = match function(f, env, Stage::Light, &mut own) {
+        Err(u) => format!("{} (`{}`)", u.message, u.feature),
+        Ok((body, used)) => {
+            let varying = reach(&used, functions, |u| u.varying.clone());
+            match (reach(&used, functions, |u| u.pixel_only), varying) {
+                (Some((_, what)), _) => format!("it {what}, which can't run per light"),
+                (None, Some((_, name))) => {
+                    format!("it reads varying `{name}`, which the light function isn't passed")
+                }
+                (None, None) => {
+                    notes.append(&mut own);
+                    return Some((body, used));
+                }
+            }
+        }
+    };
+    notes.push(Note::new(
+        f.at,
+        NoteKind::NeedsAgent,
+        "light",
+        format!(
+            "light() isn't translated: {why}; the surface is lit by the engine's standard \
+             lighting (rewrite it as the material's `{}`)",
+            concordia_material_graph::slang::LIGHT_FUNCTION
+        ),
+    ));
+    None
 }
 
 fn merge(all: &mut Used, used: &Used) {
@@ -305,11 +368,12 @@ fn function(
         Stage::Vertex => {
             params.extend(["inout GdVertex gd_v".into(), "inout GdVarying gd_vy".into()])
         }
-        Stage::Fragment => params.extend([
+        Stage::Fragment | Stage::Sky | Stage::Fog => params.extend([
             "GdVertex gd_v".into(),
             "inout GdVarying gd_vy".into(),
             "inout GdFragment gd_f".into(),
         ]),
+        Stage::Light => params.extend(["ShaderLight gd_li".into(), "inout GdLight gd_l".into()]),
         Stage::Function => {
             // Godot lets functions read and write varyings; they get the caller's.
             params.push("inout GdVarying gd_vy".into());
@@ -327,10 +391,15 @@ fn function(
     }
     let name = match stage {
         Stage::Vertex => "gd_vertex".to_owned(),
-        Stage::Fragment => "gd_fragment".to_owned(),
+        Stage::Fragment | Stage::Sky | Stage::Fog => "gd_fragment".to_owned(),
+        Stage::Light => "gd_light".to_owned(),
         Stage::Function => slang_name(&f.name),
     };
     let mut body = String::new();
+    if stage == Stage::Light {
+        // The shader's functions take the varyings; `light()` has none to give them.
+        body.push_str("    GdVarying gd_vy = {};\n");
+    }
     l.block(&f.body, 1, &mut body)?;
     let mut out = String::new();
     let _ = writeln!(
@@ -397,10 +466,19 @@ fn pixel_only(
     used: &Used,
     functions: &BTreeMap<String, Used>,
 ) -> Option<(crate::shader::error::At, &'static str)> {
+    reach(used, functions, |u| u.pixel_only)
+}
+
+/// The first `found` in `used` or any function it calls.
+fn reach<T>(
+    used: &Used,
+    functions: &BTreeMap<String, Used>,
+    found: impl Fn(&Used) -> Option<T>,
+) -> Option<T> {
     let mut seen = BTreeSet::new();
     let mut stack: Vec<&Used> = vec![used];
     while let Some(u) = stack.pop() {
-        if let Some(found) = u.pixel_only {
+        if let Some(found) = found(u) {
             return Some(found);
         }
         for call in &u.calls {
@@ -433,24 +511,45 @@ fn alpha_use(lowered: &Lowered) -> AlphaUse {
 }
 
 /// The drives, each with the Slang expression writing it.
-fn drives(lowered: &Lowered, wpo: bool, alpha: AlphaUse) -> Vec<(String, String)> {
+fn drives(
+    kind: ShaderKind,
+    lowered: &Lowered,
+    wpo: bool,
+    alpha: AlphaUse,
+) -> Vec<(String, String)> {
     let mut out = Vec::new();
     if let Some((_, used)) = &lowered.fragment {
-        for d in DRIVES {
+        for d in kind.drives() {
             let written = used.written.contains(d.output)
                 || (d.output == "ALBEDO" && alpha != AlphaUse::Opaque);
             if written {
-                out.push((
-                    format!("{SLAB}.{}", d.field),
-                    drive_value(d.output, used, alpha),
-                ));
+                out.push((domains::target(d.field), drive_value(d.output, used, alpha)));
             }
+        }
+    }
+    if let Some((_, used)) = &lowered.light {
+        let written: Vec<_> = LIGHT_OUTPUTS
+            .iter()
+            .filter(|(o, _)| used.written.contains(*o))
+            .collect();
+        // A light() writing neither still replaces the lighting: its diffuse is dark.
+        let written = match written.is_empty() {
+            true => vec![&LIGHT_OUTPUTS[0]],
+            false => written,
+        };
+        for (output, target) in written {
+            out.push(((*target).to_owned(), format!("gd_l.{output}")));
         }
     }
     if wpo {
         out.push((WORLD_POSITION_OFFSET.to_owned(), String::new()));
     }
     out
+}
+
+/// Whether `target` is a light drive (run per light, by `material_light`).
+fn is_light(target: &str) -> bool {
+    LIGHT_OUTPUTS.iter().any(|(_, t)| *t == target)
 }
 
 /// The Slang value of a drive read from the fragment state `gd_f`.
@@ -475,13 +574,17 @@ fn drive_value(output: &str, used: &Used, alpha: AlphaUse) -> String {
             format!("float4(gd_f.ALBEDO, {a})")
         }
         "NORMAL_MAP" => "gd_normal_map(gd_f.NORMAL_MAP, gd_f.NORMAL_MAP_DEPTH)".to_owned(),
+        // A fog's negative density (fog removed) is clamped (M21 21.17).
+        "DENSITY" => "max(gd_f.DENSITY, 0.0)".to_owned(),
         other => format!("gd_f.{other}"),
     }
 }
 
 /// The whole `.slang` text.
+#[allow(clippy::too_many_arguments)]
 fn module_text(
     shader: &Shader,
+    kind: ShaderKind,
     env: &Env,
     lowered: &Lowered,
     header: &SlangHeader,
@@ -523,7 +626,7 @@ fn module_text(
     for name in &lowered.all.arrays {
         array_text(name, &env.params, &mut out);
     }
-    state_structs(env, &vertex_fields, &fragment_fields, alpha, &mut out);
+    state_structs(env, kind, &vertex_fields, &fragment_fields, &mut out);
     state_init(&vertex_fields, &fragment_fields, world, &mut out);
     out.push_str(&lowered.vertex.as_ref().map_or_else(
         || {
@@ -532,6 +635,13 @@ fn module_text(
         |(t, _)| t.clone(),
     ));
     if let Some((t, _)) = &lowered.fragment {
+        out.push_str(t);
+    }
+    if let Some((t, _)) = &lowered.light {
+        // `light()`'s outputs (M21 21.16), zero at each light.
+        out.push_str(
+            "struct GdLight\n{\n    float3 DIFFUSE_LIGHT;\n    float3 SPECULAR_LIGHT;\n    float ALPHA;\n};\n\n",
+        );
         out.push_str(t);
     }
     entries(shader, lowered, drives, world, &mut out);
@@ -651,9 +761,9 @@ fn array_text(name: &str, params: &Params, out: &mut String) {
 /// `GdVarying`, `GdVertex` and `GdFragment`.
 fn state_structs(
     env: &Env,
+    kind: ShaderKind,
     vertex: &BTreeSet<String>,
     fragment: &BTreeSet<String>,
-    alpha: AlphaUse,
     out: &mut String,
 ) {
     out.push_str("struct GdVarying\n{\n    float gd_unused;\n");
@@ -667,10 +777,9 @@ fn state_structs(
     }
     out.push_str("};\n\nstruct GdFragment\n{\n    bool discarded;\n");
     for f in fragment {
-        let ty = builtins::lookup(Stage::Fragment, f).map_or(Ty::FLOAT, |b| b.ty());
+        let ty = builtins::lookup(kind.stage(), f).map_or(Ty::FLOAT, |b| b.ty());
         let _ = writeln!(out, "    {} {f};", ty.slang());
     }
-    let _ = alpha;
     out.push_str("};\n\n");
 }
 
@@ -707,7 +816,7 @@ fn entries(
 ) {
     let pixel: Vec<_> = drives
         .iter()
-        .filter(|(d, _)| d != WORLD_POSITION_OFFSET)
+        .filter(|(d, _)| d != WORLD_POSITION_OFFSET && !is_light(d))
         .collect();
     if !pixel.is_empty() {
         out.push_str(&format!(
@@ -723,6 +832,22 @@ fn entries(
             out.push_str("    gd_fragment(cx, p, gd_v, gd_vy, gd_f);\n");
         }
         for (target, value) in pixel {
+            let _ = writeln!(
+                out,
+                "    o.{} = {value};",
+                concordia_material_graph::slang::drive_field(target)
+            );
+        }
+        out.push_str("}\n\n");
+    }
+    let light: Vec<_> = drives.iter().filter(|(d, _)| is_light(d)).collect();
+    if !light.is_empty() {
+        let _ = writeln!(
+            out,
+            "{}\n{{\n    GdLight gd_l = {{}};\n    gd_light(cx, p, li, gd_l);",
+            concordia_material_graph::slang::LIGHT_SIGNATURE
+        );
+        for (target, value) in light {
             let _ = writeln!(
                 out,
                 "    o.{} = {value};",

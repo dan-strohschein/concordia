@@ -8,6 +8,7 @@ Effect(
             ),
             capacity: 512,
             cull: None,
+            delay: None,
             duration: None,
             renderers: [
                 Mesh(

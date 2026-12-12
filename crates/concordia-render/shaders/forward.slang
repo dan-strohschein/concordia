@@ -1165,20 +1165,28 @@ SkyOut sky_vs(uint vid : SV_VertexID) {
     return o;
 }
 
-// The view ray through each pixel, from unprojecting it at two depths (perspective or ortho).
+// The view ray through NDC `ndc`, from unprojecting it at two depths (perspective or ortho).
+float3 sky_direction(Frame* frame, float2 ndc) {
+    float4 near = xform(frame.inv_view_proj, float4(ndc, 1.0, 1.0));
+    float4 far = xform(frame.inv_view_proj, float4(ndc, 0.5, 1.0));
+    return normalize(far.xyz / far.w - near.xyz / near.w);
+}
+
+// The sky is infinitely far: only the camera's rotation moves it.
+float2 sky_motion(Frame* frame, float3 dir) {
+    return clip_uv(xform(frame.view_proj, float4(dir, 0.0))) - clip_uv(xform(frame.prev_view_proj, float4(dir, 0.0)));
+}
+
 [shader("fragment")]
 ForwardOut sky_fs(SkyOut i, uniform SkyPush push) {
     Frame* frame = (Frame*)g_buffers.ptr[push.frame];
-    float4 near = xform(frame.inv_view_proj, float4(i.ndc, 1.0, 1.0));
-    float4 far = xform(frame.inv_view_proj, float4(i.ndc, 0.5, 1.0));
-    float3 dir = normalize(far.xyz / far.w - near.xyz / near.w);
+    float3 dir = sky_direction(frame, i.ndc);
     ForwardOut o;
     float3 sky = env_sample(frame, 0, dir) * frame.ibl.x;
     // The sky lies past the fog volume's reach: all of it applies.
     if (frame.fog.x != 0 && frame.debug.x == 0) { sky = fog_apply_far(frame.fog.x - 1, i.position.xy / frame.screen.xy, sky); }
     o.color = float4(sky, 0.0); // alpha: not reactive
-    // The sky is infinitely far: only the camera's rotation moves it.
-    o.motion = clip_uv(xform(frame.view_proj, float4(dir, 0.0))) - clip_uv(xform(frame.prev_view_proj, float4(dir, 0.0)));
+    o.motion = sky_motion(frame, dir);
     return o;
 }
 
@@ -1372,6 +1380,9 @@ Closure load_closure(Frame* frame, uint4* rows, uint4* r, VsOut i, bool front, f
     if (g_decaled) { apply_decals(frame, c, n, i); }
     n *= front ? 1.0 : -1.0;
     finish_closure(c, tables_of(frame), n, v, layered);
+#ifdef SHAPE_LIGHT
+    g_models[k] = light_model_of(r);
+#endif
     return c;
 }
 
@@ -1470,7 +1481,13 @@ void run_shader(Frame* frame, DrawPush push, out float4 d[SHADER_DRIVE_SLOTS]) {
     run_shader_at(frame, push.materials, push.material, g_at, inst, d);
 }
 
-void begin_shader(Frame* frame, DrawPush push, uint4* rows) { run_shader(frame, push, g_drives); }
+void begin_shader(Frame* frame, DrawPush push, uint4* rows) {
+    run_shader(frame, push, g_drives);
+#ifdef SHAPE_LIGHT_FN
+    Instance* inst = ((Instance*)g_buffers.ptr[g_instances]) + g_instance;
+    g_light_cx = shader_cx(frame, push.materials, push.material, g_at, inst);
+#endif
+}
 
 // Closure `k`'s driven factors replace its own (after textures); returns its shading normal `n`,
 // or the driven tangent-space normal through the vertex frame.
@@ -1681,6 +1698,74 @@ float3 ambient(Frame* frame, Closure c, float3 v, uint k) {
     return result;
 }
 
+// ---- Custom lighting (M21 21.16, ADR-0441 6): with a custom-lit closure in the shape
+// (`SHAPE_LIGHT`), each light's colour and attenuation are applied per closure, so a light model
+// sees them (Godot's `light()`); without one the program is evaluated per unit light and scaled,
+// exactly as before.
+#ifdef SHAPE_LIGHT
+// The light being applied (`begin_light`), and the closures' light models (`load_closure`).
+static LightIn g_light;
+static bool g_light_directional = false;
+static LightModel g_models[SHAPE_CLOSURES];
+
+// Ramp textures, read at mip 0 and clamped to their edges.
+struct ClampedRamp : IRamp {
+    float3 ramp(uint tex, float u) {
+        if (tex == NO_TEXTURE) { return float3(1.0); }
+        return g_textures.tex[NonUniformResourceIndex(in_table(tex))].SampleLevel(g_textures.samplers[SAMPLER_LINEAR_CLAMP], float2(u, 0.5), 0).rgb;
+    }
+};
+
+#ifdef SHAPE_LIGHT_FN
+// The material's graph context at the fragment (`begin_shader`), for its light function.
+static ShaderCx<MaterialData> g_light_cx;
+
+// The light function's diffuse and specular for closure `c` under `li` (`ShaderLight`).
+void run_light_function(Closure c, inout LightIn li) {
+    ShaderLight s;
+    s.direction = li.l;
+    s.color = li.color;
+    s.attenuation = li.atten;
+    s.directional = g_light_directional ? 1.0 : 0.0;
+    s.normal = c.n;
+    s.albedo = c.base;
+    s.roughness = c.roughness;
+    s.metallic = c.metallic;
+    s.specular = c.specular;
+    shader_light(g_light_cx, s, li.fn_diffuse, li.fn_specular);
+}
+#endif
+
+// Closure `k` lit by the light `begin_light` set, from direction `l`: its light model's
+// response, or its BSDF × the light's colour and attenuation.
+float3 closure_light(Closure c, uint k, float3 v, float3 l) {
+    if (!has(c, FEATURE_LIGHT)) { return eval_slab(c, v, l) * c.occlusion * g_light.color * g_light.atten; }
+    LightIn li = g_light;
+    li.l = l;
+#ifdef SHAPE_LIGHT_FN
+    run_light_function(c, li);
+#endif
+    ClampedRamp ramps;
+    return custom_light(ramps, c, g_models[k], v, li) * c.occlusion;
+}
+#endif
+
+// Starts a light of `radiance` and attenuation `atten` (distance, cone and shadow): returns what
+// the program's result for it is multiplied by: radiance × attenuation, or 1 when the shape's
+// closures apply them (`SHAPE_LIGHT`).
+float3 begin_light(float3 radiance, float atten, bool directional) {
+#ifdef SHAPE_LIGHT
+    g_light.color = radiance;
+    g_light.atten = max(atten, 0.0);
+    g_light.fn_diffuse = float3(0.0);
+    g_light.fn_specular = float3(0.0);
+    g_light_directional = directional;
+    return float3(1.0);
+#else
+    return radiance * atten;
+#endif
+}
+
 // What each slab contributes: lit by one light, by the environment, its albedo, or a debug value.
 static const uint EVAL_LIGHT = 0;
 static const uint EVAL_AMBIENT = 1;
@@ -1703,7 +1788,11 @@ Entry slab_entry(Frame* frame, Closure c, uint k, uint eval, float3 v, float3 l,
     e.tv = c.tv;
     e.tl = c.tv;
     if (eval == EVAL_LIGHT) {
+#ifdef SHAPE_LIGHT
+        e.color = closure_light(c, k, v, l);
+#else
         e.color = eval_slab(c, v, l) * c.occlusion;
+#endif
         if (layered) { e.tl = transmittance(tables_of(frame), c, dot(c.n, l)); }
     } else if (eval == EVAL_AMBIENT) {
         // The mirror direction has the view's cosine, so light leaves the layer as it arrived.
@@ -1848,10 +1937,11 @@ float3 punctual(Frame* frame, float4 frag, float3 world, float3 n, uint4* rows, 
         float atten = distance_attenuation(d2, light.position_range.w) * spot_attenuation(dot(-l, light.direction.xyz), light.spot.x, light.spot.y);
         uint shadow_slot = asuint(light.spot.z);
         if (shadow_slot != 0 && atten > 0.0) { atten *= vsm_local_shadow(frame, shadow_slot - 1, world, n, l, frag.xy); }
+        float3 scale = begin_light(light.radiance.rgb, atten, false);
         if (shadow_slot != 0 && atten > 0.0 && local_layered(frame, shadow_slot - 1)) {
-            sum += run(frame, rows, EVAL_LIGHT, v, l, at, 0, blend).color * light.radiance.rgb * atten * vsm_local_through(frame, shadow_slot - 1, world, n, l);
+            sum += run(frame, rows, EVAL_LIGHT, v, l, at, 0, blend).color * scale * vsm_local_through(frame, shadow_slot - 1, world, n, l);
         } else {
-            sum += run(frame, rows, EVAL_LIGHT, v, l, at, 0, blend).color * light.radiance.rgb * atten;
+            sum += run(frame, rows, EVAL_LIGHT, v, l, at, 0, blend).color * scale;
         }
     }
     return sum;
@@ -1923,7 +2013,11 @@ float program_alpha(uint4* rows, UvPoint at) {
 
 // One closure lit by one light, as a one-op program returns it (premultiplied when blending).
 float3 lit_single(Frame* frame, Closure c, float3 v, float3 l, bool blend) {
+#ifdef SHAPE_LIGHT
+    float3 color = closure_light(c, 0, v, l);
+#else
     float3 color = eval_slab(c, v, l) * c.occlusion;
+#endif
     return blend ? color * c.alpha : color;
 }
 
@@ -1943,10 +2037,11 @@ float3 punctual_single(Frame* frame, float4 frag, float3 world, float3 n, Closur
         float atten = distance_attenuation(d2, light.position_range.w) * spot_attenuation(dot(-l, light.direction.xyz), light.spot.x, light.spot.y);
         uint shadow_slot = asuint(light.spot.z);
         if (shadow_slot != 0 && atten > 0.0) { atten *= vsm_local_shadow(frame, shadow_slot - 1, world, n, l, frag.xy); }
+        float3 scale = begin_light(light.radiance.rgb, atten, false);
         if (shadow_slot != 0 && atten > 0.0 && local_layered(frame, shadow_slot - 1)) {
-            sum += lit_single(frame, c, v, l, blend) * light.radiance.rgb * atten * vsm_local_through(frame, shadow_slot - 1, world, n, l);
+            sum += lit_single(frame, c, v, l, blend) * scale * vsm_local_through(frame, shadow_slot - 1, world, n, l);
         } else {
-            sum += lit_single(frame, c, v, l, blend) * light.radiance.rgb * atten;
+            sum += lit_single(frame, c, v, l, blend) * scale;
         }
     }
     return sum;
@@ -2168,10 +2263,11 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     // What the sun's transmittance layers let through (1 without them).
     float3 sun_layers = float3(1.0);
     if (any(frame.light_radiance.rgb > 0.0)) {
-        float3 sun = single ? lit_single(frame, c0, v, to_sun, cover) : run(frame, rows, EVAL_LIGHT, v, to_sun, g_at, 0, cover).color;
         float shadow = frame.vsm.x != 0 ? vsm_sun_shadow(frame, i.world, geometric, to_sun, i.position.xy) : sun_shadow(frame, i.world, geometric, to_sun);
         if (mode == MODE_SHADOW_MASK) { return float4(float3(shadow), 1.0); }
-        lit = sun * frame.light_radiance.rgb * shadow;
+        float3 scale = begin_light(frame.light_radiance.rgb, shadow, true);
+        float3 sun = single ? lit_single(frame, c0, v, to_sun, cover) : run(frame, rows, EVAL_LIGHT, v, to_sun, g_at, 0, cover).color;
+        lit = sun * scale;
         if (frame.layer.x != 0) { sun_layers = sun_through(frame, i.world, geometric, to_sun); }
         lit *= sun_layers;
     } else if (mode == MODE_SHADOW_MASK) {

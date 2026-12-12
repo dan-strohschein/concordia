@@ -1,11 +1,19 @@
 //! Shader stages (M21 21.13, ADR-0441): drives under `vertex.` run per vertex, before
-//! rasterization; every other drive runs per pixel. The vertex stage refuses ops that need the
-//! pixel stage.
+//! rasterization; `light.diffuse` and `light.specular` run per light (M21 21.16); every other
+//! drive runs per pixel. The vertex and light stages refuse ops that need the pixel stage.
 
 use crate::spec::{OpSpec, PinTy, Res};
 
 /// The drive target offsetting each vertex's world position (World Position Offset), 3 wide.
 pub const WORLD_POSITION_OFFSET: &str = "vertex.world_position_offset";
+
+/// The light function's diffuse response (M21 21.16), 3 wide: multiplied by the slab's diffuse
+/// albedo (Godot's DIFFUSE_LIGHT).
+pub const LIGHT_DIFFUSE: &str = "light.diffuse";
+
+/// The light function's specular response (M21 21.16), 3 wide: added as it is (Godot's
+/// SPECULAR_LIGHT).
+pub const LIGHT_SPECULAR: &str = "light.specular";
 
 /// Where a drive runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -14,14 +22,28 @@ pub enum Stage {
     Vertex,
     /// Per pixel (surface inputs).
     Pixel,
+    /// Per light, in the lighting loop (a custom-lit slab's response; M21 21.16).
+    Light,
 }
 
 impl Stage {
     /// The stage drive `target` (`<node>.<field>`) runs in.
     pub fn of(target: &str) -> Self {
+        if target == LIGHT_DIFFUSE || target == LIGHT_SPECULAR {
+            return Self::Light;
+        }
         match target.starts_with("vertex.") {
             true => Self::Vertex,
             false => Self::Pixel,
+        }
+    }
+
+    /// The stage's name in messages.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Vertex => "per vertex",
+            Self::Pixel => "per pixel",
+            Self::Light => "per light",
         }
     }
 }
@@ -41,37 +63,102 @@ const SCENE_SLANG: [&str; 4] = [".scene_color(", ".scene_depth(", "i.pixel", "sg
 /// Why scene reads are pixel-only.
 const READS_SCENE: &str = "reads the scene or the pixel's place, which only the pixel stage has";
 
+/// Why light inputs are light-stage only (M21 21.16).
+pub(crate) const READS_LIGHT: &str = "reads the light being applied, which only light.diffuse and light.specular (the light stage) have";
+
 /// Why texture reads are pixel-only.
 const READS_TEXTURE: &str = "reads a texture, which needs the pixel stage's derivatives";
 
 /// Why derivatives are pixel-only.
 const TAKES_DERIVATIVES: &str = "takes screen-space derivatives, which only the pixel stage has";
 
+/// What only the pixel stage has (M21 21.13, 21.15): the vertex and light stages lack all of it;
+/// sky captures and fog froxels (M21 21.17) sample textures at a level but lack the rest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PixelNeed {
+    /// A texture sample (derivatives pick its mip).
+    Texture,
+    /// Screen-space derivatives.
+    Derivatives,
+    /// The scene behind the pixel, or the pixel's place.
+    Scene,
+}
+
+impl PixelNeed {
+    /// Every need.
+    pub(crate) const ALL: [Self; 3] = [Self::Texture, Self::Derivatives, Self::Scene];
+
+    /// Why it needs the pixel stage.
+    pub(crate) fn why(self) -> &'static str {
+        match self {
+            Self::Texture => READS_TEXTURE,
+            Self::Derivatives => TAKES_DERIVATIVES,
+            Self::Scene => READS_SCENE,
+        }
+    }
+
+    /// The Slang that has it.
+    fn slang(self) -> &'static [&'static str] {
+        match self {
+            Self::Texture => &TEXTURE_SLANG,
+            Self::Derivatives => &PIXEL_SLANG,
+            Self::Scene => &SCENE_SLANG,
+        }
+    }
+}
+
 impl OpSpec {
-    /// Why the op can't run in the vertex stage (`None`: it can).
-    pub fn pixel_only(&self) -> Option<&'static str> {
+    /// What the op needs of the pixel stage (`None`: nothing).
+    pub(crate) fn pixel_need(&self) -> Option<PixelNeed> {
         if self.family == "scene" {
-            return Some(READS_SCENE);
+            return Some(PixelNeed::Scene);
         }
         if PIXEL_FAMILIES.contains(&self.family)
             || (self.result != Res::Texture && self.inputs.iter().any(|i| i.ty == PinTy::Texture))
         {
-            return Some(READS_TEXTURE);
+            return Some(PixelNeed::Texture);
         }
-        first_of(self.slang, &PIXEL_SLANG).map(|_| TAKES_DERIVATIVES)
+        first_of(self.slang, &PIXEL_SLANG).map(|_| PixelNeed::Derivatives)
     }
+
+    /// Why the op can't run in the vertex stage (`None`: it can).
+    pub fn pixel_only(&self) -> Option<&'static str> {
+        self.pixel_need().map(PixelNeed::why)
+    }
+}
+
+/// Where hand-written Slang `code` first does one of `needs`, as a byte offset.
+pub(crate) fn pixel_need_in(code: &str, needs: &[PixelNeed]) -> Option<(usize, PixelNeed)> {
+    needs
+        .iter()
+        .filter_map(|n| first_of(code, n.slang()).map(|at| (at, *n)))
+        .min_by_key(|(at, _)| *at)
 }
 
 /// Where hand-written Slang `code` first does something only the pixel stage can (a texture
 /// sample or a derivative), as a byte offset, and why (`None`: it can run per vertex).
 pub fn pixel_only_code(code: &str) -> Option<(usize, &'static str)> {
-    let texture = first_of(code, &TEXTURE_SLANG).map(|at| (at, READS_TEXTURE));
-    let derivative = first_of(code, &PIXEL_SLANG).map(|at| (at, TAKES_DERIVATIVES));
-    let scene = first_of(code, &SCENE_SLANG).map(|at| (at, READS_SCENE));
-    [texture, derivative, scene]
-        .into_iter()
-        .flatten()
-        .min_by_key(|(at, _)| *at)
+    pixel_need_in(code, &PixelNeed::ALL).map(|(at, n)| (at, n.why()))
+}
+
+/// Where an op family alone may run (M21 21.16, 21.17): the light inputs in the light stage,
+/// each domain's inputs in its domain. The one table both the stage and domain checks read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Home {
+    /// Only drives of this stage may reach it.
+    Stage(Stage),
+    /// Only materials of this domain may use it.
+    Domain(crate::ShaderDomain),
+}
+
+/// The home of op `family` (`None`: it runs anywhere its pixel needs are met).
+pub(crate) fn home(family: &str) -> Option<Home> {
+    match family {
+        crate::ops::LIGHT_FAMILY => Some(Home::Stage(Stage::Light)),
+        crate::domain::SKY_FAMILY => Some(Home::Domain(crate::ShaderDomain::Sky)),
+        crate::domain::FOG_FAMILY => Some(Home::Domain(crate::ShaderDomain::Fog)),
+        _ => None,
+    }
 }
 
 /// What hand-written Slang `code` reads of the scene (its `scene_color(` and `scene_depth(`
@@ -90,7 +177,7 @@ fn first_of(text: &str, needles: &[&str]) -> Option<usize> {
 }
 
 /// The first `needle` in `text`, as a whole word when it starts with a letter.
-fn find_token(text: &str, needle: &str) -> Option<usize> {
+pub(crate) fn find_token(text: &str, needle: &str) -> Option<usize> {
     let word = needle.starts_with(|c: char| c.is_ascii_alphabetic());
     let ident = |c: Option<char>| c.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_');
     text.match_indices(needle).map(|(at, _)| at).find(|&at| {

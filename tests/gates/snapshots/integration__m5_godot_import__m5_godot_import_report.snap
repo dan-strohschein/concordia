@@ -640,36 +640,15 @@ ImportReport(
                 property_path: "vertex_color_use_as_albedo",
             ),
         ),
-        (
-            agent_hint: Some((
-                args: {
-                    "line": 12,
-                    "planned": "M21 21.16 (the custom-lighting slab)",
-                    "shader": "godot:res://shaders/toon.gdshader",
-                },
-                tool: "material_get",
-            )),
-            category: Material,
-            fallback_applied: None,
-            feature: "light",
-            key: "57c35935ef5b64e9",
-            message: "light(): custom lighting isn't translated; the surface is lit by the engine's standard lighting (planned: M21 21.16 (the custom-lighting slab))",
-            severity: NeedsAgent,
-            source_ref: (
-                file: "res://shaders/toon.gdshader",
-                object: "godot:res://shaders/toon.gdshader",
-                property_path: "line 12",
-            ),
-        ),
     ],
     importer: "godot",
-    schema_version: "1.24",
+    schema_version: "1.27",
     source: "Godot 4.7",
     summary: (
         approximated: 24,
         blocked: 0,
         dropped: 5,
         info: 2,
-        needs_agent: 14,
+        needs_agent: 13,
     ),
 )
