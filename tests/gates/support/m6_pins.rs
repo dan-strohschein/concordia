@@ -106,6 +106,24 @@ pub(super) const DELIBERATE: &[Deliberate] = &[
         pr: "M21 21.25",
         apply: timers_and_signal_links,
     },
+    Deliberate {
+        what: "save games and user settings: core components `SaveCache` and `UserSettings` \
+               (ADR-0445)",
+        pr: "M21 21.26",
+        apply: save_games,
+    },
+    Deliberate {
+        what: "traces, character state and pause: `CharacterState`, `CharacterLaunch`, \
+               `PauseMode` and the tick-when-paused markers, with their types",
+        pr: "M21 21.27",
+        apply: character_state_and_pause,
+    },
+    Deliberate {
+        what: "input events: `InputListener`, `InputDevices`, `ScreenView` and their event and \
+               rule types",
+        pr: "M21 21.28",
+        apply: input_events,
+    },
 ];
 
 /// Field lines a deliberate change adds to every canonical scene, at their default; a scene's pin
@@ -164,6 +182,57 @@ fn inactive_state(pins: &mut Pins, _: &Pins) {
 /// types, as they are now.
 fn timers_and_signal_links(pins: &mut Pins, now: &Pins) {
     add_schema_entries(pins, now, &["SignalLink", "SignalLinks", "Timer"]);
+}
+
+/// M21 21.26: the save cache and user settings join the schema index.
+fn save_games(pins: &mut Pins, now: &Pins) {
+    add_schema_entries(pins, now, &["SaveCache", "UserSettings"]);
+}
+
+/// M21 21.27: character state, launches and the pause components join the schema index.
+fn character_state_and_pause(pins: &mut Pins, now: &Pins) {
+    add_schema_entries(
+        pins,
+        now,
+        &[
+            "CharacterLaunch",
+            "CharacterState",
+            "GroundState",
+            "Mat4",
+            "PauseMode",
+            "PauseTick",
+            "TicksOnlyWhenPaused",
+            "TicksWhenPaused",
+        ],
+    );
+}
+
+/// M21 21.28: input listeners, devices and the screen view join the schema index.
+fn input_events(pins: &mut Pins, now: &Pins) {
+    add_schema_entries(
+        pins,
+        now,
+        &[
+            "ActionEvent",
+            "ConsumeRule",
+            "DeviceFilter",
+            "EditKey",
+            "GamepadAxis",
+            "GamepadButton",
+            "GamepadState",
+            "InputButton",
+            "InputDevices",
+            "InputEvent",
+            "InputListener",
+            "InputMessage",
+            "KeyCode",
+            "ListenerStage",
+            "MouseButton",
+            "ScreenView",
+            "TextInput",
+            "TriggerEvent",
+        ],
+    );
 }
 
 /// Adds the schema index's components and types a change named, as they are now, in name order

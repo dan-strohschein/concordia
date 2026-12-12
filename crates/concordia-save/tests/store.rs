@@ -257,16 +257,16 @@ fn per_user_folders_follow_each_platform() {
             .to_path_buf()
     };
     assert_eq!(
-        root(&env(Os::MacOs, Some("/Users/p"), None, None)),
-        PathBuf::from("/Users/p/Library/Application Support/lamplight")
+        root(&env(Os::MacOs, Some("/U/p"), None, None)),
+        PathBuf::from("/U/p/Library/Application Support/lamplight")
     );
     assert_eq!(
-        root(&env(Os::Linux, Some("/home/p"), Some("/data"), None)),
+        root(&env(Os::Linux, Some("/h/p"), Some("/data"), None)),
         PathBuf::from("/data/lamplight")
     );
     assert_eq!(
-        root(&env(Os::Linux, Some("/home/p"), Some("relative"), None)),
-        PathBuf::from("/home/p/.local/share/lamplight"),
+        root(&env(Os::Linux, Some("/h/p"), Some("relative"), None)),
+        PathBuf::from("/h/p/.local/share/lamplight"),
         "a relative XDG_DATA_HOME is ignored"
     );
     assert_eq!(
@@ -274,9 +274,9 @@ fn per_user_folders_follow_each_platform() {
             Os::Windows,
             None,
             None,
-            Some("C:/Users/p/AppData/Roaming")
+            Some("C:/U/p/AppData/Roaming")
         )),
-        PathBuf::from("C:/Users/p/AppData/Roaming/lamplight")
+        PathBuf::from("C:/U/p/AppData/Roaming/lamplight")
     );
     assert!(matches!(
         UserFolder::for_game("lamplight", &env(Os::Windows, Some("/h"), None, None)),

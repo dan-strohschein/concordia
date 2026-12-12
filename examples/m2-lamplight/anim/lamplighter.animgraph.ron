@@ -22,10 +22,12 @@ AnimGraph(
         "idle": Clip(
             clip: "asset:01a209fb-29de-7749-aa44-4c13154493b0#clip/Idle",
             looping: true,
+            start_position: 0.0,
         ),
         "light": Clip(
             clip: "asset:01a209fb-29de-7749-aa44-4c13154493b0#clip/Light",
             looping: false,
+            start_position: 0.0,
         ),
         "locomotion": Blend2(
             a: "idle",
@@ -66,10 +68,12 @@ AnimGraph(
         "startle": Clip(
             clip: "asset:01a209fb-29de-7749-aa44-4c13154493b0#clip/Startle",
             looping: false,
+            start_position: 0.0,
         ),
         "walk": Clip(
             clip: "asset:01a209fb-29de-7749-aa44-4c13154493b0#clip/Walk",
             looping: true,
+            start_position: 0.0,
         ),
     },
     parameters: {

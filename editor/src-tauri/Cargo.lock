@@ -668,6 +668,7 @@ dependencies = [
  "concordia-core",
  "concordia-reflect",
  "concordia-scene",
+ "concordia-script-protocol",
  "concordia-terra",
  "serde",
  "serde_json",
@@ -734,6 +735,7 @@ dependencies = [
  "concordia-rhi",
  "concordia-rhi-select",
  "concordia-rig",
+ "concordia-save",
  "concordia-scene",
  "concordia-script-wasm",
  "concordia-scripting",
@@ -1285,6 +1287,7 @@ dependencies = [
  "concordia-core",
  "concordia-reflect",
  "concordia-scene",
+ "concordia-script-protocol",
  "concordia-terra",
  "jolt-sys",
  "serde",
@@ -1483,6 +1486,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "concordia-save"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "concordia-api",
+ "concordia-core",
+ "concordia-reflect",
+ "concordia-scene",
+ "concordia-script",
+ "concordia-script-protocol",
+ "concordia-terra",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
 name = "concordia-scene"
 version = "0.0.0"
 dependencies = [
@@ -1559,6 +1580,7 @@ dependencies = [
  "concordia-core",
  "concordia-reflect",
  "serde",
+ "serde_json",
  "thiserror 2.0.21",
  "uuid",
 ]
