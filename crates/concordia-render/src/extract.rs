@@ -46,6 +46,8 @@ pub struct DrawItem {
     pub params: Option<Arc<concordia_assets::MaterialParams>>,
     /// Decals project onto it (false with `NoDecals`; M21 21.18).
     pub receives_decals: bool,
+    /// The instance of its entity's `InstancedMesh` it draws (M21 21.11), if it is one.
+    pub instance: Option<crate::DrawInstance>,
 }
 
 /// A decal in world space (M21 21.18).
@@ -188,6 +190,10 @@ pub struct RenderWorld {
     pub time: f32,
     /// Billboards and 3D text, before facing a camera (M21 21.19), in entity-id order.
     pub sprites: Vec<concordia_render_types::sprite::SpriteItem>,
+    /// Instanced meshes (M21 21.11), placed; the renderer expands what each view needs.
+    pub instanced: Vec<crate::InstancedItems>,
+    /// The clusters this frame expanded into draws (filled by the renderer; draws name them).
+    pub instance_clusters: Vec<crate::InstanceCluster>,
 }
 
 impl RenderWorld {
@@ -224,6 +230,10 @@ impl RenderWorld {
         for item in items {
             out.poses.extend(item.pose);
             out.draws.extend(item.draw);
+            if let Some(mut instanced) = item.instanced {
+                instanced.ensure_placed();
+                out.instanced.push(instanced);
+            }
             parts.extend(item.pieces);
             out.lights.extend(item.light);
             out.punctual.extend(item.punctual);
@@ -295,6 +305,8 @@ pub struct EntityItems {
     pub decal: Option<DecalView>,
     /// Its fog volume (M21 21.17).
     pub fog_volume: Option<FogVolumeView>,
+    /// Its instanced mesh (M21 21.11).
+    pub instanced: Option<crate::InstancedItems>,
     /// Its `Parent`, if any.
     pub parent: Option<EntityId>,
 }
@@ -479,7 +491,30 @@ fn piece_draw(
         cloth: None,
         params: material_params(world, entity),
         receives_decals: receives_decals(world, entity),
+        instance: None,
     }
+}
+
+/// `entity`'s instanced mesh at `matrix` (M21 21.11), if it has a valid one.
+fn instanced_items(world: &World, entity: EntityId, matrix: Mat4) -> Option<crate::InstancedItems> {
+    let m = world.get::<concordia_assets::InstancedMesh>(entity)?;
+    let template = DrawItem {
+        entity,
+        world: matrix,
+        mesh: m.mesh.clone(),
+        material: m.material.clone(),
+        cast_shadows: m.cast_shadows,
+        mobility: m.mobility,
+        skin: None,
+        representation: None,
+        instanced: false,
+        sim_lod: None,
+        cloth: None,
+        params: material_params(world, entity),
+        receives_decals: receives_decals(world, entity),
+        instance: None,
+    };
+    crate::InstancedItems::of(entity, m, template)
 }
 
 /// Whether decals project onto `entity`'s meshes (M21 21.18).
@@ -512,6 +547,7 @@ fn cloth_draw(
         cloth: Some(cloth),
         params: material_params(world, entity),
         receives_decals: receives_decals(world, entity),
+        instance: None,
     })
 }
 
@@ -596,8 +632,10 @@ impl EntityItems {
                     cloth: None,
                     params: material_params(world, entity),
                     receives_decals: receives_decals(world, entity),
+                    instance: None,
                 })
             }),
+            instanced: instanced_items(world, entity, matrix),
             light: world
                 .get::<DirectionalLight>(entity)
                 .map(|light| LightView {

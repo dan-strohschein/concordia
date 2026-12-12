@@ -1163,7 +1163,7 @@ fn raw_grid_heights_and_splat_match_hand_values() {
 /// at its own transform, and the expansion is reported `Approximated`. Without instances it is
 /// `NeedsAgent` and adds nothing.
 #[test]
-fn instanced_mesh_lowers_to_one_child_entity_per_instance() {
+fn instanced_mesh_lowers_to_the_instanced_mesh_component() {
     let mut d = doc();
     d.materials.push(material("stone", None));
     d.materials.push(material("moss", None));
@@ -1181,15 +1181,11 @@ fn instanced_mesh_lowers_to_one_child_entity_per_instance() {
             [0.5, 0.5, 0.5],
         ),
     ];
-    let instanced = |instances: Vec<IxTrs>| IxComponent::InstancedMesh {
-        mesh: IxMeshRef {
-            asset: id("builtin:mesh/cube"),
-            sub_path: String::new(),
-        },
-        materials: vec![id("moss"), id("stone")],
-        instances,
+    let cube = || IxMeshRef {
+        asset: id("builtin:mesh/cube"),
+        sub_path: String::new(),
     };
-    let trs = transforms
+    let trs: Vec<IxTrs> = transforms
         .iter()
         .map(|&(translation, rotation, scale)| IxTrs {
             translation,
@@ -1197,11 +1193,29 @@ fn instanced_mesh_lowers_to_one_child_entity_per_instance() {
             scale,
         })
         .collect();
+    let mut rocks =
+        IxComponent::instanced_mesh(cube(), vec![id("moss"), id("stone")], trs.clone(), false);
+    if let IxComponent::InstancedMesh {
+        colors,
+        custom,
+        visible,
+        ..
+    } = &mut rocks
+    {
+        *colors = vec![
+            [1.0, 0.0, 0.0, 1.0],
+            [0.0, 1.0, 0.0, 1.0],
+            [0.0, 0.0, 1.0, 1.0],
+        ];
+        *custom = vec![[7.0, 0.0, 0.0, 0.0]];
+        *visible = Some(2);
+    }
+    let empty = IxComponent::instanced_mesh(cube(), vec![id("moss")], Vec::new(), true);
     d.scenes.push(scene(
         "s",
         vec![
-            with(at(node("rocks", None), [5.0, 0.0, 0.0]), instanced(trs)),
-            with(node("empty", None), instanced(Vec::new())),
+            with(at(node("rocks", None), [5.0, 0.0, 0.0]), rocks),
+            with(node("empty", None), empty),
         ],
     ));
     let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
@@ -1210,26 +1224,22 @@ fn instanced_mesh_lowers_to_one_child_entity_per_instance() {
     let rocks = entity_named(&scene, "rocks");
     assert!(
         !rocks.components.contains_key("MeshRenderer"),
-        "the node itself draws nothing"
+        "drawn by its instances alone"
     );
-    let moss =
-        component(entity_named(&scene, "rocks_instance_0"), "MeshRenderer")["material"].clone();
+    let c = component(rocks, "InstancedMesh");
+    assert_eq!(c["mesh"], json!("builtin:mesh/cube"));
     assert!(
-        moss.as_str().is_some_and(|m| m.starts_with("asset:")),
-        "{moss}"
+        c["material"]
+            .as_str()
+            .is_some_and(|m| m.starts_with("asset:")),
+        "the first material: {c}"
     );
+    assert_eq!(c["cast_shadows"], json!(false));
+    assert_eq!(c["visible"], json!(2));
+    let instances = c["instances"].as_array().unwrap();
+    assert_eq!(instances.len(), 3, "{c}");
     for (k, (translation, rotation, scale)) in transforms.iter().enumerate() {
-        let name = format!("rocks_instance_{k}");
-        let child = entity_named(&scene, &name);
-        assert_eq!(component(child, "Parent"), json!(rocks.id.to_string()));
-        let renderer = component(child, "MeshRenderer");
-        assert_eq!(renderer["mesh"], json!("builtin:mesh/cube"));
-        assert_eq!(renderer["cast_shadows"], json!(true), "{renderer}");
-        assert_eq!(
-            renderer["material"], moss,
-            "the first material, as on the node"
-        );
-        let t = component(child, "Transform");
+        let t = &instances[k]["transform"];
         let close = |key: &str, want: &[f64]| {
             let got: Vec<f64> = t[key]
                 .as_array()
@@ -1243,43 +1253,43 @@ fn instanced_mesh_lowers_to_one_child_entity_per_instance() {
             close("translation", translation)
                 && close("rotation", rotation)
                 && close("scale", scale),
-            "{name}: {t}"
+            "instance {k}: {t}"
         );
-        let source = format!("s/rocks#instance/{k}");
-        assert_eq!(record(&plan, &source).entity, Some(child.id), "{source}");
     }
+    assert_eq!(instances[1]["color"], json!([0.0, 1.0, 0.0, 1.0]));
+    assert!(
+        instances[2]
+            .get("custom")
+            .is_none_or(|c| c == &json!([0.0, 0.0, 0.0, 0.0])),
+        "a wrong count draws the default: {c}"
+    );
     assert!(
         scene.entities.iter().all(|e| {
             e.components
                 .get("Name")
                 .and_then(|c| c.to_json().ok())
-                .is_none_or(|n| n != json!("rocks_instance_3") && n != json!("empty_instance_0"))
+                .is_none_or(|n| n != json!("rocks_instance_0"))
         }),
-        "one child per instance, none for an empty one"
+        "no child entities per instance"
     );
-    let entries: Vec<&ReportEntry> = plan
+    let empty = component(entity_named(&scene, "empty"), "InstancedMesh");
+    assert_eq!(
+        empty["instances"],
+        json!([]),
+        "none yet: an empty component"
+    );
+    let reported: Vec<&ReportEntry> = plan
         .report
         .entries
         .iter()
-        .filter(|e| e.feature == "InstancedMesh" || e.feature == "instanced_mesh")
+        .filter(|e| e.feature == "InstancedMesh")
         .collect();
-    let of = |node: &str| -> Vec<Severity> {
-        entries
-            .iter()
-            .filter(|e| e.source_ref.object.ends_with(node))
-            .map(|e| e.severity)
-            .collect()
-    };
-    let expanded = entries
-        .iter()
-        .find(|e| e.source_ref.object.ends_with("rocks"))
-        .expect("the expansion is reported");
-    assert_eq!(of("rocks"), [Severity::Approximated]);
-    assert!(expanded.message.contains('3'), "{}", expanded.message);
-    assert_eq!(
-        of("empty"),
-        [Severity::NeedsAgent],
-        "no instances: nothing to expand"
+    assert_eq!(reported.len(), 1, "{reported:#?}");
+    assert_eq!(reported[0].severity, Severity::Approximated);
+    assert!(
+        reported[0].message.contains("1 custom for 3"),
+        "{}",
+        reported[0].message
     );
 }
 

@@ -28,7 +28,8 @@ pub use concordia_script_abi as abi;
 
 pub use concordia_core::transient::{TransientId, TransientKind};
 pub use concordia_script_protocol::asset::{
-    MeshArrays, MeshPatch, Param, ParamValue, PixelFormat, TextureImage, TexturePatch,
+    InstanceData, InstanceEdit, MeshArrays, MeshPatch, Param, ParamValue, PixelFormat,
+    TextureImage, TexturePatch,
 };
 pub use ctx::{RunCtx, run_module, value};
 pub use describe::{ProcessorBuilder, describe_type, processor};

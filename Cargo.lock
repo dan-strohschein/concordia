@@ -1802,6 +1802,7 @@ name = "concordia-script"
 version = "0.0.0"
 dependencies = [
  "blake3",
+ "concordia-assets",
  "concordia-core",
  "concordia-reflect",
  "concordia-scene",

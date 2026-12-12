@@ -1,11 +1,13 @@
 //! Asset commands (M21 21.9, ADR-0440): meshes, material instances and textures made at run
-//! time. Each is checked here (errors reach the module's code), named at once
+//! time, and instance edits (M21 21.11). Each is checked here (errors reach the module's code), named at once
 //! ([`TransientId::scripted`]), and applied after the run, in plan order.
 
+use concordia_core::id::EntityId;
 use concordia_core::transient::TransientId;
 use concordia_script_protocol::Command;
 use concordia_script_protocol::asset::{
-    AssetCommand, AssetOp, MeshArrays, MeshPatch, Param, TextureImage, TexturePatch,
+    AssetCommand, AssetOp, InstanceData, InstanceEdit, MeshArrays, MeshPatch, Param, TextureImage,
+    TexturePatch,
 };
 
 use super::RunCtx;
@@ -64,6 +66,54 @@ impl RunCtx<'_> {
     /// Releases asset `id` (stop referencing it first).
     pub fn release(&mut self, id: TransientId) -> Result<(), String> {
         self.change(AssetOp::Release(id))
+    }
+
+    /// Appends instances to `entity`'s `InstancedMesh` (M21 21.11; Unreal's AddInstances).
+    pub fn add_instances(
+        &mut self,
+        entity: EntityId,
+        instances: Vec<InstanceData>,
+    ) -> Result<(), String> {
+        self.edit_instances(entity, InstanceEdit::Add(instances))
+    }
+
+    /// Replaces `entity`'s instances from `first` (Unreal's BatchUpdateInstancesTransforms,
+    /// Godot's `set_instance_transform`/`_color`/`_custom_data`); only this range is re-sent.
+    pub fn set_instances(
+        &mut self,
+        entity: EntityId,
+        first: u32,
+        instances: Vec<InstanceData>,
+    ) -> Result<(), String> {
+        self.edit_instances(entity, InstanceEdit::Set { first, instances })
+    }
+
+    /// Removes `count` of `entity`'s instances from `first`.
+    pub fn remove_instances(
+        &mut self,
+        entity: EntityId,
+        first: u32,
+        count: u32,
+    ) -> Result<(), String> {
+        self.edit_instances(entity, InstanceEdit::Remove { first, count })
+    }
+
+    /// Removes every instance of `entity` (Unreal's ClearInstances).
+    pub fn clear_instances(&mut self, entity: EntityId) -> Result<(), String> {
+        self.edit_instances(entity, InstanceEdit::Clear)
+    }
+
+    /// Draws only `entity`'s first `n` instances (none: all; Godot's `visible_instance_count`).
+    pub fn set_visible_instances(
+        &mut self,
+        entity: EntityId,
+        n: Option<u32>,
+    ) -> Result<(), String> {
+        self.edit_instances(entity, InstanceEdit::Visible(n))
+    }
+
+    fn edit_instances(&mut self, entity: EntityId, edit: InstanceEdit) -> Result<(), String> {
+        self.change(AssetOp::Instances { entity, edit })
     }
 
     fn create(&mut self, op: AssetOp) -> Result<TransientId, String> {

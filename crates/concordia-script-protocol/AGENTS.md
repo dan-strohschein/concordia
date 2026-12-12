@@ -19,6 +19,7 @@ The script protocol's data types (ADR-0062), shared by the engine side and the g
 - The `codec` envelope is little-endian with `u32` lengths and copies column bytes whole; decoding checks every length and tag, rejects trailing bytes and never panics (proptested).
 - Packed ids must be valid entity ids (UUID v7 or v5); anything else is an error, never a panic.
 - `AssetOp::check` is the one argument check of script asset commands (the SDK runs it so modules see the error; the host runs it again before staging): finite floats, stream lengths, indices in range, ids of the right kind, sane texture sizes and byte counts. Errors name the field and element. `Command`/`RunOutput` are `PartialEq` only (floats).
+- `AssetOp::Instances { entity, edit }` (M21 21.11): `InstanceEdit` adds, sets a range of, removes or clears `InstanceData` (translation, rotation, scale, colour, custom; `INSTANCE_FLOATS` floats each, flat on the WIT boundary) or sets the visible count; `check` refuses empty edits, non-finite values and zero rotations. Native codec tag 8.
 
 ## How to test
 `cargo nextest run -p concordia-script-protocol`. The conformance suite (`concordia-script`) exercises the types end to end.
@@ -33,9 +34,10 @@ The script protocol's data types (ADR-0062), shared by the engine side and the g
 ## References
 - WebAssembly Component Model and WIT documentation (component-model.bytecodealliance.org) for the binding's shape; the protocol itself is our own (ADR-0062).
 - Unreal Engine's public Mass documentation on processors, queries and deferred commands, concepts only (clean room, ADR-0067).
+- Instanced meshes (M21 21.11): Epic's public Instanced Static Mesh and Hierarchical Instanced Static Mesh documentation (one mesh, per-instance transforms and PerInstanceCustomData, instances culled one by one and in clusters, AddInstances / BatchUpdateInstancesTransforms / RemoveInstance / ClearInstances) and Godot's `MultiMesh` / `MultiMeshInstance3D` class reference (instance colour and custom data, `visible_instance_count`, the saved buffer layout), behaviour only; no engine code read.
 
 ## Status
-M2 phase 2.6b complete (2026-11-20); 2.6c added `codec`.
+M21 21.11: instance edits. M2 phase 2.6b complete (2026-11-20); 2.6c added `codec`.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

@@ -366,12 +366,17 @@ pub(crate) struct InstanceRow {
     /// First previous palette matrix (motion vectors of skinned draws), meshlet visibility base,
     /// dynamic bit | (per-instance block row + 1) << 1 (M21 21.10; 0: none), object random bits.
     pub(crate) motion: [u32; 4],
+    /// The instance colour multiplying the vertex colour (M21 21.11; white for other draws),
+    /// kept in the normal matrix's unused last column.
+    pub(crate) color: Vec4,
 }
 
 impl InstanceRow {
-    /// Appends the row: model, normal (inverse transpose), skin, previous model, motion.
+    /// Appends the row: model, normal (inverse transpose; its last column the colour), skin,
+    /// previous model, motion.
     pub(crate) fn write(&self, out: &mut Vec<u8>) {
-        let normal = Mat4::from_mat3(Mat3::from_mat4(self.model).inverse().transpose());
+        let mut normal = Mat4::from_mat3(Mat3::from_mat4(self.model).inverse().transpose());
+        normal.w_axis = self.color;
         push_rows(out, &columns(&self.model));
         push_rows(out, &columns(&normal));
         push_rows_u32(out, &[self.skin]);
@@ -401,6 +406,7 @@ mod tests {
             previous: Mat4::from_translation(Vec3::new(4.0, 5.0, 6.0)),
             skin: [7, 8, 9, 10],
             motion: [11, 0, 0, 0],
+            color: Vec4::new(0.5, 0.25, 1.0, 1.0),
         };
         let mut out = Vec::new();
         row.write(&mut out);
@@ -421,5 +427,6 @@ mod tests {
             "previous translation"
         );
         assert_eq!(words(208), [11, 0, 0, 0], "motion");
+        assert_eq!(floats(&out[112..128]), [0.5, 0.25, 1.0, 1.0], "colour");
     }
 }

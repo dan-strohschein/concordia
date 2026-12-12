@@ -6,6 +6,7 @@ mod fog_volume;
 mod light;
 mod mesh;
 mod mesh_data;
+mod multimesh;
 mod node;
 mod node3d;
 mod physics;
@@ -33,6 +34,7 @@ pub(crate) fn standard() -> Vec<Arc<dyn NodeMapper>> {
         Arc::new(node::Node),
         Arc::new(node3d::Node3d),
         Arc::new(mesh::MeshInstance),
+        Arc::new(multimesh::MultiMeshInstance),
         Arc::new(light::Light),
         Arc::new(camera::Camera),
         Arc::new(decal::Decal),

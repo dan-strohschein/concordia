@@ -12,6 +12,7 @@ mod instances;
 mod license;
 mod materials;
 mod meshes;
+mod multimesh;
 mod nodes;
 mod scripts;
 mod settings;

@@ -26,6 +26,7 @@ pub mod graph;
 mod hzb;
 pub mod ibl;
 mod instance_params;
+mod instanced;
 mod lighting;
 #[cfg(test)]
 mod lut_check;
@@ -104,6 +105,10 @@ pub use extract::{
 };
 pub use frame::DrawPush;
 pub use hzb::HzbPush;
+pub use instanced::{
+    CLUSTER_SIZE, DrawInstance, GROUP_SIZE, InstanceCluster, InstanceRows, InstancedItems,
+    PlacedInstances,
+};
 pub use lighting::candela;
 pub use meshlet::{CompactPush, CullPush, MeshletPush, TaskPush};
 pub use module::{
@@ -140,8 +145,9 @@ pub use scene_cache::{RenderScene, SceneCache, SceneDelta, SceneItems};
 pub use shadow_pass::{ShadowMaterialPush, ShadowPush};
 pub use slang_material::{SlangMaterialCompiler, slang_material_compiler};
 pub use stats::{
-    ClosureMergeStats, FrameStats, MaterialDowngrade, MergedOperator, MeshletCounts, RasterPath,
-    RenderStatsGet, RenderStatsParams, RenderStatsResult, VfxFrameStats, VfxGpuTime,
+    ClosureMergeStats, FrameStats, InstanceCounts, MaterialDowngrade, MergedOperator,
+    MeshletCounts, RasterPath, RenderStatsGet, RenderStatsParams, RenderStatsResult, VfxFrameStats,
+    VfxGpuTime,
 };
 pub use ui_pass::{UI_QUAD_FLOATS, UI_STOP_FLOATS, UiPush, encode_ui};
 pub use view::{Landing, Pick, View, axis_delta, landing, pick, rotate_angle, scale_factor};

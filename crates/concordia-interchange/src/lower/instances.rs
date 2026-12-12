@@ -1,84 +1,95 @@
-//! Instanced meshes to entities (M5 5.12): the engine has no instanced-mesh component (the
-//! renderer batches draws of one mesh), so each instance becomes a child entity drawing the mesh
-//! at the instance's transform. The node keeps its component (entity lowering maps it to
-//! nothing), and the expansion is reported `Approximated`.
+//! Instanced meshes (M21 21.11, since 1.28): an `IxComponent::InstancedMesh` lowers to the
+//! engine's `InstancedMesh` (Unreal's Instanced Static Mesh, Godot's `MultiMesh`): one mesh and
+//! material, each copy's transform, colour and custom data, and how many are drawn. Its further
+//! surfaces draw on `#surface/<k>` children with the same instances (`lower::meshes`).
 
-use super::ctx::{Ctx, entry, source};
-use crate::id::IxId;
-use crate::model::{IxComponent, IxDocument, IxNode, IxTrs};
-use crate::report::{ReportCategory, Severity};
+use concordia_assets::{InstancedMesh, MeshInstance};
 
-/// Adds one child node per instance of every instanced mesh in the document's scenes and
-/// prefabs, reporting each expansion.
-pub(crate) fn expand(doc: &mut IxDocument, ctx: &mut Ctx<'_>) {
-    for scene in &mut doc.scenes {
-        let container = scene.id.as_str().to_owned();
-        expand_nodes(&container, &mut scene.nodes, ctx);
-    }
-    for prefab in &mut doc.prefabs {
-        let container = prefab.id.as_str().to_owned();
-        expand_nodes(&container, &mut prefab.nodes, ctx);
-    }
-}
+use super::ctx::{Ctx, entry};
+use super::entity::{Lowered, Refs, drawn_refs, named, not_mapped, transform};
+use crate::model::IxComponent;
+use crate::report::{ReportCategory, Severity, SourceRef};
 
-fn expand_nodes(container: &str, nodes: &mut Vec<IxNode>, ctx: &mut Ctx<'_>) {
-    let mut added = Vec::new();
-    for node in nodes.iter() {
-        for (c, comp) in node.components.iter().enumerate() {
-            let IxComponent::InstancedMesh {
-                mesh,
-                materials,
-                instances,
-            } = comp
-            else {
-                continue;
-            };
-            if instances.is_empty() {
-                continue;
-            }
-            for (k, t) in instances.iter().enumerate() {
-                added.push(instance_node(node, k, *t, mesh, materials));
-            }
-            ctx.report(entry(
-                Severity::Approximated,
+/// Lowers an `IxComponent::InstancedMesh` (any other component maps to nothing).
+pub(crate) fn lower(
+    c: &IxComponent,
+    refs: &Refs<'_, '_>,
+    at: &SourceRef,
+    ctx: &mut Ctx<'_>,
+) -> Lowered {
+    let IxComponent::InstancedMesh {
+        mesh,
+        materials,
+        instances,
+        colors,
+        custom,
+        cast_shadows,
+        visible,
+    } = c
+    else {
+        return Lowered::Mapped(Vec::new());
+    };
+    let (mesh, material) = match drawn_refs(mesh, materials, refs, at, ctx) {
+        Ok(pair) => pair,
+        Err(unmapped) => return unmapped,
+    };
+    let colors = per_instance(colors, instances.len(), "colors", at, ctx);
+    let custom = per_instance(custom, instances.len(), "custom", at, ctx);
+    let mut out = Vec::with_capacity(instances.len());
+    for (k, t) in instances.iter().enumerate() {
+        let Some(transform) = transform(t) else {
+            return not_mapped(entry(
+                Severity::Dropped,
                 ReportCategory::Component,
-                source(container, node.id.as_str(), &format!("components[{c}]")),
-                "instanced_mesh",
-                format!(
-                    "{} instances became {} child entities drawing the mesh (the engine batches \
-                     equal meshes; it has no instanced-mesh component)",
-                    instances.len(),
-                    instances.len()
-                ),
+                at.clone(),
+                "InstancedMesh",
+                format!("instance {k} has a NaN or infinite transform; nothing is drawn"),
             ));
-        }
+        };
+        out.push(MeshInstance {
+            transform,
+            color: colors.map_or([1.0; 4], |c| c[k]),
+            custom: custom.map_or([0.0; 4], |c| c[k]),
+        });
     }
-    nodes.extend(added);
+    let mut lowered = InstancedMesh::new(mesh, material, out);
+    lowered.cast_shadows = *cast_shadows;
+    lowered.visible = *visible;
+    if let Err(e) = lowered.validate() {
+        return not_mapped(entry(
+            Severity::Dropped,
+            ReportCategory::Component,
+            at.clone(),
+            "InstancedMesh",
+            format!("{e}; nothing is drawn"),
+        ));
+    }
+    Lowered::Mapped(vec![named(lowered)])
 }
 
-/// The child node drawing instance `k`.
-fn instance_node(
-    node: &IxNode,
-    k: usize,
-    transform: IxTrs,
-    mesh: &crate::model::IxMeshRef,
-    materials: &[IxId],
-) -> IxNode {
-    IxNode {
-        id: IxId::new(format!("{}#instance/{k}", node.id.as_str())),
-        name: format!("{}_instance_{k}", node.name),
-        parent: Some(node.id.clone()),
-        transform,
-        active: node.active,
-        visible: node.visible,
-        tags: Vec::new(),
-        layer: node.layer,
-        components: vec![IxComponent::MeshRenderer {
-            mesh: mesh.clone(),
-            materials: materials.to_vec(),
-            cast_shadows: true,
-        }],
-        prefab_instance: None,
-        instance_of: Vec::new(),
+/// `values` when it gives one per instance; empty, or (reported) a wrong count, is `None`.
+fn per_instance<'v>(
+    values: &'v [[f32; 4]],
+    count: usize,
+    name: &str,
+    at: &SourceRef,
+    ctx: &mut Ctx<'_>,
+) -> Option<&'v [[f32; 4]]> {
+    if values.is_empty() {
+        return None;
     }
+    if values.len() == count {
+        return Some(values);
+    }
+    ctx.report(entry(
+        Severity::Approximated,
+        ReportCategory::Component,
+        at.clone(),
+        "InstancedMesh",
+        format!(
+            "{} {name} for {count} instances; the defaults are drawn instead",
+            values.len()
+        ),
+    ));
+    None
 }

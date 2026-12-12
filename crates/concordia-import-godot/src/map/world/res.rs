@@ -61,6 +61,16 @@ impl<'a> Res<'a> {
         self.view.get(key)
     }
 
+    /// What the resource property `key` names (a model's sub-resource stays a reference).
+    pub fn resolved(&self, key: &str) -> Option<Resolved<'a>> {
+        self.view.resource(key, self.ctx)
+    }
+
+    /// The context this resource's references resolve in.
+    pub fn ctx(&self) -> &'a MapContext<'a> {
+        self.ctx
+    }
+
     /// The resource property `key` names, in this resource's file.
     pub fn sub(&self, key: &str) -> Option<Self> {
         Self::from_resolved(&self.view.resource(key, self.ctx)?, self.ctx)

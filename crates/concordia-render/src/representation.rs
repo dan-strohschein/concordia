@@ -89,6 +89,8 @@ impl RenderWorld {
             fog_volumes: self.fog_volumes.clone(),
             time: self.time,
             sprites: self.sprites.clone(),
+            instanced: self.instanced.clone(),
+            instance_clusters: Vec::new(),
         };
         out.build_skins();
         out

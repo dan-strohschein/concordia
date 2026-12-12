@@ -301,3 +301,61 @@ fn a_decal_spawning_script_maps_every_decal_call() {
         assert_eq!(entry.status, ApiStatus::Mapped, "{property}");
     }
 }
+
+const SCATTER: &str = r#"extends Node3D
+
+@export var rock: Mesh
+
+func _ready() -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.use_custom_data = true
+	mm.mesh = rock
+	mm.instance_count = 500
+	mm.visible_instance_count = 200
+	for i in mm.instance_count:
+		mm.set_instance_transform(i, Transform3D(Basis(), Vector3(i, 0, 0)))
+		mm.set_instance_color(i, Color(1, 0.5, 0.5))
+		mm.set_instance_custom_data(i, Color(randf(), 0, 0, 0))
+	print(mm.get_instance_transform(0))
+	var field := MultiMeshInstance3D.new()
+	field.multimesh = mm
+	add_child(field)
+"#;
+
+/// M21 21.11: a script that scatters instances (Godot's `MultiMesh`) maps every instance call
+/// onto `InstancedMesh` and the `assets.edit-instances` call.
+#[test]
+fn a_multimesh_scattering_script_maps_every_instance_call() {
+    let maps = Maps::builtin().unwrap();
+    let s = structure(SCATTER, &maps.api).unwrap();
+    assert!(s.errors.is_empty(), "{:?}", s.errors);
+    for expected in [
+        "MultiMesh.new",
+        "MultiMesh.set_instance_transform",
+        "MultiMesh.set_instance_color",
+        "MultiMesh.set_instance_custom_data",
+        "MultiMesh.get_instance_transform",
+        "MultiMeshInstance3D.new",
+    ] {
+        let call = s
+            .api_calls
+            .iter()
+            .find(|c| c.godot == expected)
+            .unwrap_or_else(|| panic!("{expected} not found in {:#?}", s.api_calls));
+        assert_eq!(call.status, ApiStatus::Mapped, "{expected}");
+    }
+    for property in [
+        "MultiMesh.mesh",
+        "MultiMesh.instance_count",
+        "MultiMesh.visible_instance_count",
+        "MultiMeshInstance3D.multimesh",
+    ] {
+        let entry = maps
+            .api
+            .entry(property)
+            .unwrap_or_else(|| panic!("{property}"));
+        assert_eq!(entry.status, ApiStatus::Mapped, "{property}");
+    }
+}

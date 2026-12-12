@@ -85,7 +85,7 @@ impl Light {
 
 /// An instance as added: placement, material, random value, per-instance rows and whether it
 /// takes decals.
-type PendingInstance = (Instance, u32, f32, [[f32; 4]; INSTANCE_ROWS], bool);
+type PendingInstance = (Instance, u32, f32, [[f32; 4]; INSTANCE_ROWS], bool, Vec4);
 
 /// A material as the tracer uses it.
 #[derive(Debug, Clone)]
@@ -199,6 +199,9 @@ pub struct InstanceShading {
     /// Decals project onto it (M21 21.18; false for a `NoDecals` entity or a translucent
     /// material).
     pub receives_decals: bool,
+    /// Its instance colour, multiplying the vertex colour (an instanced mesh's; white
+    /// otherwise, M21 21.11).
+    pub color: Vec4,
 }
 
 /// A built scene.
@@ -360,7 +363,15 @@ impl SceneBuilder {
             random,
             instance_rows_of(&block),
             true,
+            Vec4::ONE,
         ));
+    }
+
+    /// Gives the last instance added an instance colour (an instanced mesh's, M21 21.11).
+    pub fn tint_last(&mut self, color: Vec4) {
+        if let Some(last) = self.instances.last_mut() {
+            last.5 = color;
+        }
     }
 
     /// Keeps decals off the last instance added (`NoDecals`, M21 21.18).
@@ -489,13 +500,16 @@ impl SceneBuilder {
         let shading: Vec<InstanceShading> = self
             .instances
             .iter()
-            .map(|(i, m, random, instance, receives)| InstanceShading {
-                material: *m,
-                normals: Mat3::from_mat4(i.world).inverse().transpose(),
-                random: *random,
-                instance: *instance,
-                receives_decals: *receives && self.materials[*m as usize].alpha.takes_decals(),
-            })
+            .map(
+                |(i, m, random, instance, receives, color)| InstanceShading {
+                    color: *color,
+                    material: *m,
+                    normals: Mat3::from_mat4(i.world).inverse().transpose(),
+                    random: *random,
+                    instance: *instance,
+                    receives_decals: *receives && self.materials[*m as usize].alpha.takes_decals(),
+                },
+            )
             .collect();
         let emitters = emitters(&bvhs, &instances, &shading, &self.materials);
         let emitter_cdf = cumulative(emitters.iter().map(|e| e.area));
@@ -547,7 +561,7 @@ impl SceneBuilder {
     /// scene's time (M21 21.13).
     fn displace(&mut self, eye: Vec3, view: ViewInputs) -> Result<(), PathTraceError> {
         for k in 0..self.instances.len() {
-            let (instance, material, random, rows, _) = self.instances[k];
+            let (instance, material, random, rows, ..) = self.instances[k];
             let program = &self.materials[material as usize].program;
             let at = crate::displace::OffsetInputs {
                 time: self.time,
@@ -658,7 +672,7 @@ impl Scene {
             world_normal: self.instances[instance as usize].normals * object_normal,
             object,
             object_normal,
-            color: self.color(mesh, prim, u, w),
+            color: self.color(mesh, prim, u, w) * self.instances[instance as usize].color,
         }
     }
 

@@ -18,6 +18,7 @@ mod error;
 mod files;
 mod image_importer;
 mod importer;
+mod instanced;
 mod key;
 mod lut;
 mod lut_importer;
@@ -80,6 +81,10 @@ pub use importer::{
     Artifact, AssetKind, DerivedCache, ImportInput, ImportOutput, Importer, NoDerivedCache, SubIds,
     decode, encode, import_jobs,
 };
+pub use instanced::{
+    InstanceEdits, InstanceError, InstanceStamp, InstancedMesh, MAX_INSTANCES, MeshInstance,
+    instance_seed, instance_trs,
+};
 pub use key::{PLATFORM, import_key};
 pub use lut::{IDENTITY_LUT_SIZE, LUT_SIZES, LutData, LutError};
 pub use lut_importer::LutImporter;
@@ -130,7 +135,7 @@ pub use uv_stats::{
 pub use weld::{Welded, weld_positions};
 
 /// Registers the asset components (`MeshRenderer`, `Skinned`, `PieceRenderer`, `ClothRenderer`,
-/// `MaterialParams`) and the `Material`, `AnimGraph` and `DataDoc` types (for `schema.get`).
+/// `MaterialParams`, `InstancedMesh`) and the `Material`, `AnimGraph` and `DataDoc` types (for `schema.get`).
 pub fn register_types(
     registry: &mut concordia_reflect::TypeRegistry,
 ) -> Result<(), concordia_reflect::RegistryError> {
@@ -139,6 +144,7 @@ pub fn register_types(
     concordia_terra::register_component::<PieceRenderer>(registry)?;
     concordia_terra::register_component::<ClothRenderer>(registry)?;
     concordia_terra::register_component::<MaterialParams>(registry)?;
+    concordia_terra::register_component::<InstancedMesh>(registry)?;
     registry.register::<Material>()?;
     registry.register::<DataDoc>()?;
     registry.register::<AnimGraph>().map(|_| ())

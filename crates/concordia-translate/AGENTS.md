@@ -24,6 +24,7 @@ Serves agents porting game logic with structure, not translations (ADR-0123, M5 
 - A unit verifies through its linked suites and its linked playtests (`playtests`, run through `assert.eval`); a Blueprint unit has playtests only.
 - Trace conversion uses `concordia-replay`'s formats only. Godot physics tick n is the engine's input tick n − 1 (press, then hold); a sample at frame f is `at f ticks`. Bindings say the trace's `space` (Godot, or Unreal: cm, Z up, left-handed); `rotation` quaternions are asserted per component, either sign: each assertion reads the anchor component (w when |w| ≥ ½, else the largest) and compares q when it is ≥ 0, −q when not. Converted replays carry no hashes (verify uses `force`). Keys with no assertion form are reported in `unconverted`, never dropped.
 - **Decals** (M21 21.18): `Decal.new` spawns `Transform` + `Decal`; its textures map to the decal's Decal-domain material and `cull_mask` is Partial (no decal layers; `NoDecals` keeps a mesh out).
+- `MultiMesh` and `MultiMeshInstance3D` (M21 21.11) map onto `InstancedMesh` and `assets.edit-instances` (`RunCtx::add_instances`, `set_instances` and the rest).
 
 ## How to test
 `cargo nextest run -p concordia-translate` (binaries `gdscript`, `graph`, `maps`, `scaffold`, `oracle`, `units`, `trace`, `methods`, `blueprint`, `blueprint_shapes`, `blueprint_pins`; fixtures: our own `tests/fixtures/mini` Godot project and the MIT sample). Corpus tests are `#[ignore]`: `CONCORDIA_PORT_SRC=… cargo nextest run -p concordia-translate --run-ignored only` (they fail when the env is unset). Doc tests: `cargo test --doc -p concordia-translate`.
@@ -44,9 +45,10 @@ Serves agents porting game logic with structure, not translations (ADR-0123, M5 
 - Godot docs (stable 4.7): the class reference and "GDScript reference". The fixture runner output was captured from the prebuilt 4.7.2 binary. No Godot source was read.
 - Unreal Engine 5 public docs only (never its source): the Blueprint API reference (KismetMathLibrary, Actor, SceneComponent, PrimitiveComponent events), "Timelines" and "Coordinate System and Spaces". From own knowledge, recorded in plan M5 5.12: a two-key cubic timeline with flat tangents is s²(3 − 2s), and the MakeRotator pitch and roll signs.
 - Decals (M21 21.18): Epic's public "Deferred Decals" and "Decal Materials" documentation (the Decal material domain, sort order, fade by angle) and Godot's `Decal` class reference (size, the four textures, albedo_mix, modulate, normal/upper/lower and distance fades, cull_mask), concepts only; clustered forward decals after id Software's public SIGGRAPH 2016 talk "The devil is in the details: idTech 666" (Doom 2016). No engine code read.
+- Instanced meshes (M21 21.11): Epic's public Instanced Static Mesh and Hierarchical Instanced Static Mesh documentation (one mesh, per-instance transforms and PerInstanceCustomData, instances culled one by one and in clusters, AddInstances / BatchUpdateInstancesTransforms / RemoveInstance / ClearInstances) and Godot's `MultiMesh` / `MultiMeshInstance3D` class reference (instance colour and custom data, `visible_instance_count`, the saved buffer layout), behaviour only; no engine code read.
 
 ## Status
-M21 21.19: `Sprite3D`, `SpriteBase3D` and `Label3D` entries (construction and common properties) onto `Billboard` and `TextRender`. M5 5.7 (crate, methods, maps, scaffolds, oracle and trace conversion); 5.12 (Blueprints, the K2 map, graph skeletons, playtest-verified units, Unreal traces).
+M21 21.11: MultiMesh entries. M21 21.19: `Sprite3D`, `SpriteBase3D` and `Label3D` entries (construction and common properties) onto `Billboard` and `TextRender`. M5 5.7 (crate, methods, maps, scaffolds, oracle and trace conversion); 5.12 (Blueprints, the K2 map, graph skeletons, playtest-verified units, Unreal traces).
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

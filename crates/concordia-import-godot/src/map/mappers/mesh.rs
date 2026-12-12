@@ -14,7 +14,7 @@ use crate::map::instance_uniform::{self, InstanceUniform};
 use crate::map::material::material_instance_uniforms;
 use crate::map::registry::NodeMapper;
 use crate::map::value::{file_asset, file_id};
-use crate::map::view::{MappedNode, NodeView, Resolved};
+use crate::map::view::{MapContext, MappedNode, NodeView, Resolved};
 use crate::map::world::res::Res;
 use crate::res_path::ResPath;
 use crate::text::GodotVariant;
@@ -64,7 +64,11 @@ impl NodeMapper for MeshInstance {
 }
 
 /// The materials `drawn` uses on `node`, by surface.
-fn drawn_materials(node: &NodeView<'_>, drawn: &Drawn, out: &mut MappedNode) -> Vec<IxId> {
+pub(crate) fn drawn_materials(
+    node: &NodeView<'_>,
+    drawn: &Drawn,
+    out: &mut MappedNode,
+) -> Vec<IxId> {
     match &drawn.surfaces {
         Some(own) => data_materials(node, out, own),
         None => materials(node, out),
@@ -116,17 +120,32 @@ fn instance_params(
 }
 
 /// What a node draws: a model's mesh, or a mesh held as data with its surfaces' materials.
-struct Drawn {
-    mesh: IxMeshRef,
+pub(crate) struct Drawn {
+    pub(crate) mesh: IxMeshRef,
     surfaces: Option<Vec<Option<IxId>>>,
     kind: SkinDrawn,
 }
 
 /// The mesh the node draws, else `None` (rejected unless absent).
 fn mesh(node: &NodeView<'_>, out: &mut MappedNode) -> Option<Drawn> {
-    let resolved = node.resource("mesh");
+    mesh_at(
+        node.resource("mesh"),
+        node.get("mesh").is_some(),
+        node.ctx,
+        out,
+    )
+}
+
+/// The mesh `resolved` names (`given`: the property is set), else `None` (rejected as `mesh`
+/// unless absent).
+pub(crate) fn mesh_at<'a>(
+    resolved: Option<Resolved<'a>>,
+    given: bool,
+    ctx: &'a MapContext<'a>,
+    out: &mut MappedNode,
+) -> Option<Drawn> {
     if let Some(Resolved::Internal { file, resource }) = &resolved
-        && node.ctx.models.contains(*file)
+        && ctx.models.contains(*file)
     {
         return model_mesh(file, resource, out).map(|mesh| Drawn {
             mesh,
@@ -134,12 +153,10 @@ fn mesh(node: &NodeView<'_>, out: &mut MappedNode) -> Option<Drawn> {
             kind: SkinDrawn::Model,
         });
     }
-    if resolved.is_none() && node.get("mesh").is_none() {
+    if resolved.is_none() && !given {
         return None;
     }
-    let res = resolved
-        .as_ref()
-        .and_then(|r| Res::from_resolved(r, node.ctx));
+    let res = resolved.as_ref().and_then(|r| Res::from_resolved(r, ctx));
     if let Some(res) = &res
         && let Some(data) = data_mesh(res, out)
     {

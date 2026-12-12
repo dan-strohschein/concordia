@@ -260,7 +260,7 @@ fn node_components(
     }
 }
 
-fn transform(t: &IxTrs) -> Option<Transform> {
+pub(crate) fn transform(t: &IxTrs) -> Option<Transform> {
     let f = |v: f64| v as f32;
     let out = Transform {
         translation: Vec3::from_array(t.translation.map(f)),
@@ -434,15 +434,7 @@ fn component(
             };
             skinned_mesh(mesh, materials, &of, refs, scope.drivers, at, ctx)
         }
-        // Expanded to child entities before lowering (`instances::expand`); none to expand
-        // means the source gave no transforms.
-        IxComponent::InstancedMesh { instances, .. } if !instances.is_empty() => {
-            Lowered::Mapped(Vec::new())
-        }
-        IxComponent::InstancedMesh { .. } => later(
-            "InstancedMesh",
-            "the source gave no instance transforms to expand",
-        ),
+        IxComponent::InstancedMesh { .. } => super::instances::lower(c, refs, at, ctx),
         IxComponent::AudioSource {
             clip,
             volume,
@@ -560,6 +552,26 @@ fn mesh_renderer(
     at: &SourceRef,
     ctx: &mut Ctx<'_>,
 ) -> Lowered {
+    match drawn_refs(mesh, materials, refs, at, ctx) {
+        Ok((mesh, material)) => Lowered::Mapped(vec![named(MeshRenderer {
+            mesh,
+            material,
+            cast_shadows,
+            mobility: Default::default(),
+        })]),
+        Err(unmapped) => unmapped,
+    }
+}
+
+/// The engine references of a drawn mesh and its (first) material; a missing material falls
+/// back to the default (reported), a missing mesh drops the component.
+pub(crate) fn drawn_refs(
+    mesh: &IxMeshRef,
+    materials: &[crate::IxId],
+    refs: &Refs<'_, '_>,
+    at: &SourceRef,
+    ctx: &mut Ctx<'_>,
+) -> Result<(AssetRef, AssetRef), Lowered> {
     let mesh_ref = match builtin(mesh.asset.as_str()) {
         Some(b) => Some(b),
         None => refs
@@ -571,13 +583,13 @@ fn mesh_renderer(
             }),
     };
     let Some(mesh_ref) = mesh_ref else {
-        return not_mapped(entry(
+        return Err(not_mapped(entry(
             Severity::Dropped,
             ReportCategory::Asset,
             at.clone(),
             "mesh",
             format!("mesh asset {} is not in the document", mesh.asset),
-        ));
+        )));
     };
     let material = match materials.first().map(|m| {
         let found = refs.materials.get(m.as_str()).cloned();
@@ -617,12 +629,7 @@ fn mesh_renderer(
             ),
         ));
     }
-    Lowered::Mapped(vec![named(MeshRenderer {
-        mesh: mesh_ref,
-        material,
-        cast_shadows,
-        mobility: Default::default(),
-    })])
+    Ok((mesh_ref, material))
 }
 
 /// An engine built-in named `builtin:<kind>/<name>` (since 1.5: format importers map engine

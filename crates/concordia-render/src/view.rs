@@ -179,11 +179,19 @@ pub fn pick(
     let mut best: Option<Pick> = None;
     // What this view draws (representation LOD, ADR-0076): hidden entities can't be picked.
     let world = world.represented(view.eye);
-    for draw in &world.draws {
-        let Some(aabb) = bounds(&draw.mesh) else {
+    // Instanced meshes' instances are placed, not drawn, until a frame expands them (M21 21.11).
+    let instances = world.instanced.iter().flat_map(|set| {
+        let worlds = set.placed.as_deref().map_or(&[][..], |p| p.worlds());
+        worlds
+            .iter()
+            .map(move |w| (set.draw.entity, &set.draw.mesh, *w))
+    });
+    let placed = world.draws.iter().map(|d| (d.entity, &d.mesh, d.world));
+    for (entity, mesh, placed_at) in placed.chain(instances) {
+        let Some(aabb) = bounds(mesh) else {
             continue;
         };
-        let to_object = draw.world.inverse();
+        let to_object = placed_at.inverse();
         let (o, e) = (
             to_object.transform_point3(near),
             to_object.transform_point3(far),
@@ -193,7 +201,7 @@ pub fn pick(
             let depth = (hit - view.eye).dot(forward);
             if best.is_none_or(|b| depth < b.depth) {
                 best = Some(Pick {
-                    entity: draw.entity,
+                    entity,
                     depth,
                     point: hit,
                 });

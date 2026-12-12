@@ -5,8 +5,10 @@
 use std::collections::BTreeMap;
 
 use concordia_command::Actor;
+use concordia_core::id::EntityId;
 use concordia_script_protocol::asset::{
-    AssetOp, MeshArrays, MeshPatch, Param, ParamValue, PixelFormat, TextureImage, TexturePatch,
+    AssetOp, InstanceData, InstanceEdit, MeshArrays, MeshPatch, Param, ParamValue, PixelFormat,
+    TextureImage, TexturePatch,
 };
 use concordia_script_protocol::{AssetQueue, QueuedAsset};
 use concordia_terra::World;
@@ -20,6 +22,7 @@ use super::{
 };
 use crate::data::{TextureData, TextureFormat};
 use crate::source::AssetSource;
+use crate::{InstancedMesh, MeshInstance};
 
 /// A queued script asset command the assets refused (nothing changed for it).
 #[derive(Debug, Clone, PartialEq)]
@@ -42,14 +45,74 @@ pub fn apply_script_assets(
     let Some(queued) = world.resource_mut::<AssetQueue>().map(AssetQueue::take) else {
         return Vec::new();
     };
-    let Some(session) = world.resource_mut::<TransientSession>() else {
+    if world.resource::<TransientSession>().is_none() {
         return Vec::new();
-    };
+    }
     queued
         .into_iter()
-        .filter_map(|q| apply_one(session, q, parents).err())
+        .filter_map(|q| apply_queued(world, q, parents).err())
         .inspect(|r| {
             tracing::warn!(target: "concordia::assets", actor = %r.actor, tick = r.tick, error = %r.error, "script asset command refused");
+        })
+        .collect()
+}
+
+/// Applies one queued command: an instance edit to its entity's `InstancedMesh` (M21 21.11),
+/// anything else to the transient session.
+fn apply_queued(
+    world: &mut World,
+    queued: QueuedAsset,
+    parents: &mut dyn AssetSource,
+) -> Result<(), ScriptAssetRefusal> {
+    if let AssetOp::Instances { entity, edit } = &queued.command.op {
+        return edit_instances(world, *entity, edit).map_err(|error| ScriptAssetRefusal {
+            actor: queued.actor.clone(),
+            tick: queued.tick,
+            error,
+        });
+    }
+    match world.resource_mut::<TransientSession>() {
+        Some(session) => apply_one(session, queued, parents),
+        None => Ok(()),
+    }
+}
+
+/// Applies `edit` to `entity`'s instances.
+fn edit_instances(world: &mut World, entity: EntityId, edit: &InstanceEdit) -> Result<(), String> {
+    let Some(mesh) = world.get_mut::<InstancedMesh>(entity) else {
+        return Err(format!("entity {entity} has no InstancedMesh"));
+    };
+    let result = match edit {
+        InstanceEdit::Add(items) => mesh.add(&instances(items)).map(drop),
+        InstanceEdit::Set {
+            first,
+            instances: items,
+        } => mesh.set(*first, &instances(items)),
+        InstanceEdit::Remove { first, count } => mesh.remove(*first, *count),
+        InstanceEdit::Clear => {
+            mesh.clear();
+            Ok(())
+        }
+        InstanceEdit::Visible(n) => {
+            mesh.set_visible(*n);
+            Ok(())
+        }
+    };
+    result.map_err(|e| e.to_string())
+}
+
+/// The protocol's instances as the component's.
+fn instances(items: &[InstanceData]) -> Vec<MeshInstance> {
+    items
+        .iter()
+        .map(|i| MeshInstance {
+            transform: concordia_scene::builtin::Transform {
+                translation: i.translation.into(),
+                rotation: concordia_core::math::Quat::from_array(i.rotation),
+                scale: i.scale.into(),
+            },
+            color: i.color,
+            custom: i.custom,
         })
         .collect()
 }
@@ -106,6 +169,10 @@ fn transient_op(
         AssetOp::CreateTexture(t) => create(TransientAsset::Texture(texture(t))),
         AssetOp::PatchTexture(id, p) => update(id, TransientUpdate::TextureRegion(region(p))),
         AssetOp::Release(id) => Ok(TransientOp::Release { id }),
+        AssetOp::Instances { .. } => Err(TransientError::material(
+            "op",
+            "instance edits change entities",
+        )),
     }
 }
 

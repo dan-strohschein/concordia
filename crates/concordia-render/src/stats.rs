@@ -54,6 +54,8 @@ pub struct FrameStats {
     pub decals: u64,
     /// Decals past the frame's cap, not drawn.
     pub dropped_decals: u64,
+    /// Instanced meshes' instances and clusters (M21 21.11).
+    pub instances: InstanceCounts,
     /// The sun's shadow maps were reused from the previous frame.
     pub shadows_cached: bool,
     /// GPU memory the device has allocated, in bytes (null if the device cannot tell).
@@ -128,6 +130,21 @@ pub enum RasterPath {
     compute_indirect,
     /// Meshlets were drawn by object and mesh shaders (mesh-task draws).
     mesh_shader,
+}
+
+/// Instanced meshes in a frame (M21 21.11): their instances (each also a draw, counted in
+/// `draws` or `culled`) and the clusters the CPU frustum test classified.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+pub struct InstanceCounts {
+    /// Instances drawn or culled this frame.
+    pub instances: u64,
+    /// Clusters of instances.
+    pub clusters: u64,
+    /// Clusters no view needed: outside the camera's view and casting no shadow into it (their
+    /// instances culled without a test each).
+    pub clusters_culled: u64,
+    /// Instances expanded into draws for the frame's views (the rest cost nothing per instance).
+    pub expanded: u64,
 }
 
 /// What the meshlet path drew in the frame's forward pass, and what GPU culling removed on the way
@@ -293,6 +310,7 @@ pub(crate) fn record(
         punctual_lights: stats.punctual_lights as u64,
         decals: stats.decals as u64,
         dropped_decals: stats.dropped_decals as u64,
+        instances: stats.instances,
         shadows_cached: stats.shadows_cached,
         memory_bytes: stats.memory_bytes,
         asset_upload_bytes: stats.asset_upload_bytes,

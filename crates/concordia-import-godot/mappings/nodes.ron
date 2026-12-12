@@ -333,7 +333,19 @@
             status: Partial,
             notes: "M21 21.19: shaped and rasterized by the UI's text path into its glyph atlas, drawn as depth-tested glyph quads (ADR-0444). outline_modulate, line_spacing, width and render priorities go to provenance.",
         ),
-        (godot_type: "MultiMeshInstance3D", inherits: Some("Node3D"), components: [], property_map: {}, status: Unmapped, notes: "Not in the sample; interchange v1 does not lower instanced meshes yet."),
+        (
+            godot_type: "MultiMeshInstance3D",
+            inherits: Some("Node3D"),
+            mapper: Some("multimesh_instance"),
+            components: ["InstancedMesh"],
+            property_map: {
+                "multimesh": "InstancedMesh: the MultiMesh's mesh (as MeshInstance3D's; further surfaces draw on child entities with the same instances) and its saved buffer: each instance's transform (sheared ones reported Approximated), colour (use_colors) and custom data (use_custom_data, read by the material as input.instance_custom); instance_count; visible_instance_count → InstancedMesh.visible (M21 21.11)",
+                "material_override": "InstancedMesh.material (every surface)",
+                "cast_shadow": "InstancedMesh.cast_shadows (SHADOW_CASTING_SETTING_OFF is off)",
+            },
+            status: Partial,
+            notes: "M21 21.11: drawn as an instanced mesh, culled per instance and per cluster of 64. 2D-transform MultiMeshes and Godot 3's transform_array/color_array are reported; per-instance colours multiply the vertex colour as in Godot.",
+        ),
         (
             godot_type: "Skeleton3D",
             inherits: Some("Node3D"),

@@ -205,7 +205,8 @@ pub fn resolve(
     };
     let mut out = MemoryAssets::default();
     let wanted = |out: &MemoryAssets, r: &AssetRef| !held(r) && !out.contains(r);
-    for item in &world.draws {
+    let instanced = world.instanced.iter().map(|i| &i.draw);
+    for item in world.draws.iter().chain(instanced) {
         if wanted(&out, &item.mesh) {
             let data = source.mesh(&item.mesh).map_err(fail(&item.mesh))?;
             out.meshes.insert(item.mesh.clone(), data);

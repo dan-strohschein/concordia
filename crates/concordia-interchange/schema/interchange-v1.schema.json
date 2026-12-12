@@ -2250,6 +2250,34 @@
             "InstancedMesh": {
               "additionalProperties": false,
               "properties": {
+                "cast_shadows": {
+                  "description": "Casts shadows (since 1.28).",
+                  "type": "boolean"
+                },
+                "colors": {
+                  "description": "Each copy's linear colour, multiplying the vertex colour (empty: white; since 1.28).",
+                  "items": {
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 4,
+                    "minItems": 4,
+                    "type": "array"
+                  },
+                  "type": "array"
+                },
+                "custom": {
+                  "description": "Each copy's four numbers of custom data (empty: zero; since 1.28).",
+                  "items": {
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 4,
+                    "minItems": 4,
+                    "type": "array"
+                  },
+                  "type": "array"
+                },
                 "instances": {
                   "description": "Each copy's transform, relative to the node.",
                   "items": {
@@ -2267,6 +2295,19 @@
                 "mesh": {
                   "$ref": "#/$defs/IxMeshRef",
                   "description": "The mesh."
+                },
+                "visible": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "maximum": 4294967295,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  ],
+                  "description": "How many of the first copies are drawn (none: all; since 1.28)."
                 }
               },
               "required": [
@@ -11574,6 +11615,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.27",
+  "x-concordia-schema-version": "1.28",
   "x-concordia-type": "IxDocument"
 }

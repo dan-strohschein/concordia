@@ -552,6 +552,7 @@ mod tests {
                 previous: model,
                 skin: [0, 0, 0, 1],
                 motion: [0; 4],
+                color: concordia_core::math::Vec4::ONE,
             }
             .write(&mut rows);
         }
