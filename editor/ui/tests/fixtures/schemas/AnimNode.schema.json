@@ -300,7 +300,7 @@
               "type": "boolean"
             },
             "start_position": {
-              "description": "Seconds into the clip where it starts and restarts (Unreal's `StartPosition`).",
+              "description": "Seconds into the clip where it starts and restarts (Unreal's `StartPosition`); always\nwritten, as postcard artifacts can't skip a field.",
               "maximum": 3600.0,
               "minimum": 0.0,
               "type": "number"

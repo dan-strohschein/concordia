@@ -254,7 +254,8 @@ export type AnimNode =
          */
         looping?: boolean;
         /**
-         * Seconds into the clip where it starts and restarts (Unreal's `StartPosition`).
+         * Seconds into the clip where it starts and restarts (Unreal's `StartPosition`); always
+         * written, as postcard artifacts can't skip a field.
          */
         start_position?: number;
       };
@@ -550,7 +551,8 @@ export type AnimNode1 =
          */
         looping?: boolean;
         /**
-         * Seconds into the clip where it starts and restarts (Unreal's `StartPosition`).
+         * Seconds into the clip where it starts and restarts (Unreal's `StartPosition`); always
+         * written, as postcard artifacts can't skip a field.
          */
         start_position?: number;
       };
