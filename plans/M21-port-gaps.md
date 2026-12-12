@@ -97,6 +97,11 @@ The order follows the port's own usage, counted over its source (the counts are 
 
 It must import with no Blocked entries and play headless, with golden checks on the materials. A re-import of the real port at each wave's end tracks its report counts in `private/`.
 
+**Done criterion (the author's decision, 2026-12-12).** The gate above is necessary but not enough: M21 is complete only when **the reference port imports without problems and can be played end to end**. As proposed for the author to confirm:
+- **Imports without problems:** no Blocked and no NeedsAgent entries left; every remaining Approximated or Dropped entry is reviewed and either fixed or accepted by the author as not affecting play.
+- **Played end to end:** the port's own headless test suite (the oracle, `CONCORDIA_PORT_PROJECT`) passes against the imported game, and a full playthrough runs from start to finish.
+- Counts and progress stay in `private/`. M19 (Ship it) starts only after this.
+
 ## Verification (each step)
 - **Tests:** the step's own quality, acceptance and performance tests, written after the build and run green.
 - **Code checks:** `cargo fmt` and `cargo clippy --workspace --all-targets --all-features -- -D warnings`; nextest on the affected crates.
