@@ -108,6 +108,12 @@
                 "looping": {
                   "description": "Wraps at the end; otherwise holds the last pose.",
                   "type": "boolean"
+                },
+                "start_position": {
+                  "description": "Seconds into the clip where it starts and restarts (Unreal's `StartPosition`).",
+                  "maximum": 3600.0,
+                  "minimum": 0.0,
+                  "type": "number"
                 }
               },
               "required": [
@@ -2250,34 +2256,6 @@
             "InstancedMesh": {
               "additionalProperties": false,
               "properties": {
-                "cast_shadows": {
-                  "description": "Casts shadows (since 1.28).",
-                  "type": "boolean"
-                },
-                "colors": {
-                  "description": "Each copy's linear colour, multiplying the vertex colour (empty: white; since 1.28).",
-                  "items": {
-                    "items": {
-                      "type": "number"
-                    },
-                    "maxItems": 4,
-                    "minItems": 4,
-                    "type": "array"
-                  },
-                  "type": "array"
-                },
-                "custom": {
-                  "description": "Each copy's four numbers of custom data (empty: zero; since 1.28).",
-                  "items": {
-                    "items": {
-                      "type": "number"
-                    },
-                    "maxItems": 4,
-                    "minItems": 4,
-                    "type": "array"
-                  },
-                  "type": "array"
-                },
                 "instances": {
                   "description": "Each copy's transform, relative to the node.",
                   "items": {
@@ -2295,19 +2273,6 @@
                 "mesh": {
                   "$ref": "#/$defs/IxMeshRef",
                   "description": "The mesh."
-                },
-                "visible": {
-                  "anyOf": [
-                    {
-                      "type": "null"
-                    },
-                    {
-                      "maximum": 4294967295,
-                      "minimum": 0,
-                      "type": "integer"
-                    }
-                  ],
-                  "description": "How many of the first copies are drawn (none: all; since 1.28)."
                 }
               },
               "required": [
@@ -2658,6 +2623,35 @@
           },
           "required": [
             "ParticleSystem"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A countdown timer (since 1.29).",
+          "properties": {
+            "Timer": {
+              "$ref": "#/$defs/IxTimer"
+            }
+          },
+          "required": [
+            "Timer"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Where this node's signals go (since 1.29).",
+          "properties": {
+            "SignalLinks": {
+              "items": {
+                "$ref": "#/$defs/IxSignalLink"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "SignalLinks"
           ],
           "type": "object"
         },
@@ -6830,6 +6824,47 @@
       "title": "IxShapeAxis",
       "x-concordia-type": "IxShapeAxis"
     },
+    "IxSignalLink": {
+      "additionalProperties": false,
+      "description": "One connection of a signal this node emits to a method of another node.",
+      "properties": {
+        "binds": {
+          "description": "Extra arguments passed after the signal's own, as source-language literals.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "deferred": {
+          "description": "Delivered at the end of the frame rather than immediately.",
+          "type": "boolean"
+        },
+        "method": {
+          "description": "The receiver's handler, e.g. `_on_button_pressed`.",
+          "type": "string"
+        },
+        "one_shot": {
+          "description": "Disconnects after the first delivery.",
+          "type": "boolean"
+        },
+        "signal": {
+          "description": "The source signal's name, e.g. `pressed`.",
+          "type": "string"
+        },
+        "target": {
+          "description": "The receiving node, as a path of node names from this node (`.`, `..`, `../Door`).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "signal",
+        "target",
+        "method"
+      ],
+      "title": "IxSignalLink",
+      "type": "object",
+      "x-concordia-type": "IxSignalLink"
+    },
     "IxSkeleton": {
       "additionalProperties": false,
       "description": "A skeleton.",
@@ -7538,6 +7573,30 @@
       "title": "IxTextureUsage",
       "x-concordia-type": "IxTextureUsage"
     },
+    "IxTimer": {
+      "additionalProperties": false,
+      "description": "A countdown timer (Godot's `Timer`; Unreal's `FTimerManager` timers).",
+      "properties": {
+        "autostart": {
+          "description": "Counts from the start of play; otherwise waits for a script to start it.",
+          "type": "boolean"
+        },
+        "one_shot": {
+          "description": "Fires once, then stops; otherwise restarts each time it fires.",
+          "type": "boolean"
+        },
+        "wait_s": {
+          "description": "Seconds per countdown (> 0).",
+          "type": "number"
+        }
+      },
+      "required": [
+        "wait_s"
+      ],
+      "title": "IxTimer",
+      "type": "object",
+      "x-concordia-type": "IxTimer"
+    },
     "IxTonemap": {
       "description": "The engine's tonemappers.",
       "oneOf": [
@@ -7819,6 +7878,49 @@
       "title": "IxUiElement",
       "type": "object",
       "x-concordia-type": "IxUiElement"
+    },
+    "IxUiFill": {
+      "description": "How a picture bar fills (since 1.29), in Godot's and the engine's order.",
+      "oneOf": [
+        {
+          "const": "LeftToRight",
+          "description": "From the left."
+        },
+        {
+          "const": "RightToLeft",
+          "description": "From the right."
+        },
+        {
+          "const": "TopToBottom",
+          "description": "From the top."
+        },
+        {
+          "const": "BottomToTop",
+          "description": "From the bottom."
+        },
+        {
+          "const": "Clockwise",
+          "description": "Clockwise around the centre."
+        },
+        {
+          "const": "CounterClockwise",
+          "description": "Counter-clockwise around the centre."
+        },
+        {
+          "const": "BilinearH",
+          "description": "Outward from the vertical centre line."
+        },
+        {
+          "const": "BilinearV",
+          "description": "Outward from the horizontal centre line."
+        },
+        {
+          "const": "ClockwiseAndCounter",
+          "description": "Both ways around the centre."
+        }
+      ],
+      "title": "IxUiFill",
+      "x-concordia-type": "IxUiFill"
     },
     "IxUiGrow": {
       "description": "Which way a too-small anchored box grows.",
@@ -8175,6 +8277,25 @@
       "type": "object",
       "x-concordia-type": "IxUiScaling"
     },
+    "IxUiScrollBar": {
+      "description": "When a scroll bar shows (since 1.29).",
+      "oneOf": [
+        {
+          "const": "Auto",
+          "description": "When the content overflows that axis."
+        },
+        {
+          "const": "Always",
+          "description": "Always."
+        },
+        {
+          "const": "Never",
+          "description": "Never; the axis doesn't scroll."
+        }
+      ],
+      "title": "IxUiScrollBar",
+      "x-concordia-type": "IxUiScrollBar"
+    },
     "IxUiStyle": {
       "additionalProperties": false,
       "description": "A look; unset fields come from the theme.",
@@ -8425,6 +8546,86 @@
       "title": "IxUiTextVAlign",
       "x-concordia-type": "IxUiTextVAlign"
     },
+    "IxUiTextureProgress": {
+      "additionalProperties": false,
+      "description": "A bar drawn from pictures: `progress` revealed by the value over `under`, `over` on top\n(since 1.29).",
+      "properties": {
+        "fill": {
+          "$ref": "#/$defs/IxUiFill",
+          "description": "How it fills."
+        },
+        "max": {
+          "description": "The full end.",
+          "type": "number"
+        },
+        "min": {
+          "description": "The empty end.",
+          "type": "number"
+        },
+        "over": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxId"
+            }
+          ],
+          "description": "Drawn over the fill."
+        },
+        "progress": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxId"
+            }
+          ],
+          "description": "Revealed by the fill."
+        },
+        "radial_start_deg": {
+          "description": "Radial fills start here, degrees clockwise from up.",
+          "type": "number"
+        },
+        "radial_sweep_deg": {
+          "description": "Radial fills sweep this far, in degrees (0..=360).",
+          "type": "number"
+        },
+        "tint": {
+          "description": "Multiplies the progress picture.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "under": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxId"
+            }
+          ],
+          "description": "Drawn under the fill."
+        },
+        "value": {
+          "description": "The value.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "value",
+        "min",
+        "max"
+      ],
+      "title": "IxUiTextureProgress",
+      "type": "object",
+      "x-concordia-type": "IxUiTextureProgress"
+    },
     "IxUiTheme": {
       "additionalProperties": false,
       "description": "A theme: looks by class name.",
@@ -8589,6 +8790,112 @@
           },
           "required": [
             "Progress"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A bar drawn from pictures (since 1.29).",
+          "properties": {
+            "TextureProgress": {
+              "$ref": "#/$defs/IxUiTextureProgress"
+            }
+          },
+          "required": [
+            "TextureProgress"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A clickable picture (since 1.29).",
+          "properties": {
+            "ImageButton": {
+              "additionalProperties": false,
+              "properties": {
+                "image": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/IxId"
+                    }
+                  ],
+                  "description": "The resting picture (none: an invisible button)."
+                },
+                "mode": {
+                  "$ref": "#/$defs/IxUiImageMode",
+                  "description": "How it fills the box."
+                }
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "ImageButton"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Clips its children and scrolls them (since 1.29).",
+          "properties": {
+            "Scroll": {
+              "additionalProperties": false,
+              "properties": {
+                "horizontal": {
+                  "$ref": "#/$defs/IxUiScrollBar",
+                  "description": "The horizontal bar."
+                },
+                "offset": {
+                  "description": "How far the content starts scrolled, in pixels.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                "vertical": {
+                  "$ref": "#/$defs/IxUiScrollBar",
+                  "description": "The vertical bar."
+                }
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "Scroll"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Pages under a row of titles; only the selected child shows (since 1.29).",
+          "properties": {
+            "Tabs": {
+              "additionalProperties": false,
+              "properties": {
+                "selected": {
+                  "description": "The shown page.",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "titles": {
+                  "description": "One title per page.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "Tabs"
           ],
           "type": "object"
         }
@@ -11615,6 +11922,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.28",
+  "x-concordia-schema-version": "1.29",
   "x-concordia-type": "IxDocument"
 }

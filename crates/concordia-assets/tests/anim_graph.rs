@@ -18,6 +18,7 @@ fn clip(name: &str) -> AnimNode {
     AnimNode::Clip {
         clip: format!("asset:{FILE}#clip/{name}").parse().unwrap(),
         looping: true,
+        start_position: 0.0,
     }
 }
 
@@ -49,6 +50,7 @@ fn character() -> AnimGraph {
             AnimNode::Clip {
                 clip: format!("asset:{FILE}#clip/Swing").parse().unwrap(),
                 looping: false,
+                start_position: 0.0,
             },
         ),
         ("fall", clip("Fall")),
@@ -211,6 +213,7 @@ fn omitted_fields_take_their_defaults() {
         Some(&AnimNode::Clip {
             clip: format!("asset:{FILE}#clip/A").parse().unwrap(),
             looping: true,
+            start_position: 0.0,
         })
     );
     let Some(AnimNode::StateMachine { transitions, .. }) = graph.node("m") else {

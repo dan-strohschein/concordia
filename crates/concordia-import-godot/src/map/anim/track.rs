@@ -117,18 +117,32 @@ pub(crate) fn sampled(
 }
 
 fn loop_mode(anim: &Res<'_>, name: &str, out: &mut MappedNode) -> bool {
-    match anim
-        .get("loop_mode")
-        .and_then(GodotVariant::as_int)
-        .unwrap_or(LOOP_NONE)
-    {
+    written_loop(anim, name, "libraries", out).unwrap_or(false)
+}
+
+/// The loop flag `anim`'s `loop_mode` writes (`None`: unwritten); ping-pong loops forward,
+/// reported at `property`.
+pub(crate) fn written_loop(
+    anim: &Res<'_>,
+    name: &str,
+    property: &str,
+    out: &mut MappedNode,
+) -> Option<bool> {
+    let mode = anim.get("loop_mode").and_then(GodotVariant::as_int)?;
+    Some(loop_flag(mode, name, property, out))
+}
+
+/// Godot's `Animation.LoopMode` as the engine's loop flag (AnimSequence `bLoop`): none, linear,
+/// and ping-pong looped forward (reported at `property`).
+pub(crate) fn loop_flag(mode: i64, name: &str, property: &str, out: &mut MappedNode) -> bool {
+    match mode {
         LOOP_NONE => false,
         LOOP_LINEAR => true,
         _ => {
             out.note(
                 Severity::Approximated,
                 ReportCategory::Animation,
-                "libraries",
+                property,
                 "loop_mode",
                 format!("animation {name} ping-pongs; the clip loops forward"),
             );

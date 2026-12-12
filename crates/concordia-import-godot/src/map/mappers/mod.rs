@@ -13,11 +13,13 @@ mod physics;
 mod shape;
 mod skin;
 mod sprite;
+mod timer;
 
 pub(crate) use decal::DecalTextures;
 pub(crate) use light::GODOT_ENERGY;
 pub(crate) use mesh::{SURFACES, cast_shadows, material, material_ref, node_instance_uniforms};
 pub(crate) use mesh_data::data_mesh;
+pub(crate) use sprite::{frame as sprite_frame, texture as sprite_texture};
 
 use std::sync::Arc;
 
@@ -45,6 +47,7 @@ pub(crate) fn standard() -> Vec<Arc<dyn NodeMapper>> {
         Arc::new(shape::CollisionShape),
         Arc::new(sprite::Sprite),
         Arc::new(sprite::Label),
+        Arc::new(timer::Timer),
     ];
     own.into_iter()
         .chain(crate::map::anim::mappers())

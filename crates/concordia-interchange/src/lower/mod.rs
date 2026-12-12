@@ -17,6 +17,7 @@ mod input;
 mod instance_params;
 mod instances;
 mod light;
+pub(crate) mod manifest;
 mod material;
 mod meshes;
 mod names;
@@ -24,6 +25,7 @@ mod script;
 mod skins;
 mod terrain;
 mod ui;
+mod wiring;
 mod world;
 
 use std::collections::BTreeMap;
@@ -41,6 +43,7 @@ use crate::report::{ImportReport, SourceRef};
 
 pub(crate) use document::source_label;
 pub use light::{UNITLESS_LUMENS, UNITLESS_LUX};
+pub use manifest::{MANIFEST, set_keys};
 pub use material::BASE_SLAB;
 pub use ui::ui_root;
 
@@ -156,6 +159,20 @@ pub enum PlannedContent {
     TextIfAbsent(String),
     /// Bytes lowering generated (terrain chunk meshes and mix maps; since 1.5).
     Bytes(Vec<u8>),
+    /// Keys set in the project's TOML file as it stands when applied, keeping its comments and
+    /// other keys (`concordia.toml`; M21 21.25).
+    TomlKeys(Vec<TomlKey>),
+}
+
+/// One key a [`PlannedContent::TomlKeys`] file sets: `[table] key = value`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TomlKey {
+    /// The table, made when missing.
+    pub table: String,
+    /// The key, replaced when present.
+    pub key: String,
+    /// Its value.
+    pub value: toml::Value,
 }
 
 /// A planned asset's sidecar values.

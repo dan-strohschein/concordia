@@ -41,6 +41,8 @@ const MIX_MODE_ADD: i64 = 1;
 const MACHINE_ROOT: i64 = 0;
 /// `AnimationNodeAnimation.PlayMode.PLAY_MODE_BACKWARD`.
 const PLAY_BACKWARD: i64 = 1;
+/// How close a custom timeline's length must be to its clip's to count as the same, in seconds.
+const TIMELINE_EPSILON: f64 = 1e-3;
 /// The state machines' special states.
 const START: &str = "Start";
 const END: &str = "End";
@@ -168,7 +170,6 @@ impl<'a, 'v> Builder<'a, 'v> {
             );
             return None;
         };
-        let looping = anim.looping;
         if res.get("play_mode").and_then(GodotVariant::as_int) == Some(PLAY_BACKWARD) {
             self.note(
                 Severity::Approximated,
@@ -177,19 +178,55 @@ impl<'a, 'v> Builder<'a, 'v> {
                 format!("{name} plays backwards in Godot; the clip plays forwards"),
             );
         }
-        if res.get("use_custom_timeline") == Some(&GodotVariant::Bool(true)) {
-            self.note(
-                Severity::NeedsAgent,
-                name,
-                "use_custom_timeline",
-                format!("{name}'s custom timeline (length, start offset, loop) is not mapped"),
-            );
-        }
+        let (looping, start_position) = match bool_of(res, "use_custom_timeline", false) {
+            true => self.custom_timeline(res, name, anim.duration_s),
+            false => (anim.looping, 0.0),
+        };
         let index = self.animation(&anim.id.clone());
         Some(AnimNode::Clip {
             clip: animation_ref(index),
             looping,
+            start_position,
         })
+    }
+
+    /// A custom timeline (Godot 4.3+) as the clip's loop flag and start position (Unreal's
+    /// sequence player `bLoopAnimation` and `StartPosition`); a timeline whose length differs from
+    /// the clip's (`duration`, 0 when unknown), or that stretches it, is reported.
+    fn custom_timeline(&mut self, res: &Res<'v>, name: &str, duration: f64) -> (bool, f32) {
+        let mode = int_of(res, "loop_mode", 0);
+        let looping = super::track::loop_flag(mode, name, &format!("tree_root/{name}"), self.out);
+        let offset = res.get("start_offset").and_then(number).unwrap_or(0.0);
+        let start = match (offset.is_finite(), looping && duration > 0.0) {
+            (false, _) => 0.0,
+            (true, true) => offset.rem_euclid(duration),
+            (true, false) => offset.max(0.0),
+        };
+        if start != offset {
+            let message = format!("{name}'s start offset {offset} starts the clip at {start} s");
+            self.note(Severity::Approximated, name, "start_offset", message);
+        }
+        self.timeline_length(res, name, duration);
+        (looping, start as f32)
+    }
+
+    /// Reports a custom timeline's length when the engine can't follow it: a stretched timeline
+    /// (the engine plays the clip at its own speed), or one whose length isn't the clip's.
+    fn timeline_length(&mut self, res: &Res<'v>, name: &str, duration: f64) {
+        let length = res.get("timeline_length").and_then(number).unwrap_or(1.0);
+        let same = duration > 0.0 && (length - duration).abs() < TIMELINE_EPSILON;
+        let why = match (bool_of(res, "stretch_time_scale", true), same) {
+            (_, true) => return,
+            (true, false) => "stretches the clip to it; the clip plays at its own speed",
+            (false, false) if duration > 0.0 => {
+                "differs from the clip's; the clip's own length is used"
+            }
+            (false, false) => {
+                "is the clip's own length in the engine (a model clip's isn't known at import)"
+            }
+        };
+        let message = format!("{name}'s timeline length {length} s {why}");
+        self.note(Severity::Approximated, name, "timeline_length", message);
     }
 
     /// The index of `id` in the graph's clip list (added once).

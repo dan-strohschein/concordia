@@ -37,6 +37,12 @@
                 "looping": {
                   "description": "Wraps at the end; otherwise holds the last pose.",
                   "type": "boolean"
+                },
+                "start_position": {
+                  "description": "Seconds into the clip where it starts and restarts (Unreal's `StartPosition`).",
+                  "maximum": 3600.0,
+                  "minimum": 0.0,
+                  "type": "number"
                 }
               },
               "required": [

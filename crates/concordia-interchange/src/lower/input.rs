@@ -1,6 +1,6 @@
-//! Input actions to the engine's input map (`<dest>/project.input.ron`): every action a button
-//! with the same name, keys, mouse buttons and gamepad inputs as bindings; what the engine can't
-//! read is reported.
+//! Input actions to the engine's input map (`<dest>/project.input.ron`, which `concordia.toml`
+//! `[input] map` names: `manifest`): every action a button with the same name, keys, mouse
+//! buttons and gamepad inputs as bindings; what the engine can't read is reported.
 
 use std::collections::BTreeMap;
 
@@ -40,31 +40,22 @@ pub(crate) fn input_map(
             },
         );
     }
-    let path = format!("{}/project.input.ron", ctx.opts.dest);
+    let path = input_map_path(ctx);
     let text = map
         .validate()
         .and_then(|()| map.to_ron())
         .map_err(|e| IxError::Write(format!("{path}: {e}")))?;
-    ctx.report(
-        entry(
-            Severity::NeedsAgent,
-            ReportCategory::Document,
-            source("", "input", ""),
-            "input_map",
-            format!(
-                "{} input actions are in {path}; set `[input] map = \"{path}\"` in concordia.toml \
-                 to use them",
-                map.actions.len()
-            ),
-        )
-        .with_fallback("no input map"),
-    );
     Ok(Some(PlannedFile {
         path,
         content: PlannedContent::Text(text),
         asset: None,
         origin: None,
     }))
+}
+
+/// Where the input map goes: `<dest>/project.input.ron` (`concordia.toml` `[input] map` names it).
+pub(crate) fn input_map_path(ctx: &Ctx<'_>) -> String {
+    format!("{}/project.input.ron", ctx.opts.dest)
 }
 
 /// The engine's name for an action: lowercase `[a-z][a-z0-9_]*`, reported when it changes.

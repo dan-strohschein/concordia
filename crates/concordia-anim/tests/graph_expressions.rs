@@ -94,6 +94,7 @@ fn graph(transitions: Vec<StateTransition>) -> AnimGraph {
             AnimNode::Clip {
                 clip: clip_ref(clip),
                 looping: true,
+                start_position: 0.0,
             },
         );
     }

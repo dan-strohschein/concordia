@@ -73,6 +73,7 @@ fn library() -> AnimLibrary {
                 AnimNode::Clip {
                     clip: r("#clip/swing"),
                     looping: true,
+                    start_position: 0.0,
                 },
             ),
             (
@@ -80,6 +81,7 @@ fn library() -> AnimLibrary {
                 AnimNode::Clip {
                     clip: r("#clip/swing"),
                     looping: false,
+                    start_position: 0.0,
                 },
             ),
             (

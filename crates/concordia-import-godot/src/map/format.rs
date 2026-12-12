@@ -229,7 +229,7 @@ impl GodotFormat {
             let settings = model_settings(root, &path, report);
             bake_root_scale(&mut outline, settings.root_scale);
             let stem = file.file_stem().and_then(|s| s.to_str()).unwrap_or("model");
-            match ResourceDocument::parse(&model_scene(stem, &outline)) {
+            match ResourceDocument::parse(&model_scene(stem, &outline, &settings.loop_modes)) {
                 Ok(doc) => {
                     library.scenes.insert(path.clone(), doc);
                     models.insert(path, settings);

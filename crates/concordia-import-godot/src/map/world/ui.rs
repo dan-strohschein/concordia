@@ -3,9 +3,9 @@
 //! run after it fill in what the box shows and how it lays out its children.
 
 use concordia_interchange::{
-    IxAssetKind, IxComponent, IxUiElement, IxUiGrow, IxUiImageMode, IxUiLayout, IxUiNinePatch,
-    IxUiPlacement, IxUiPointer, IxUiStyle, IxUiText, IxUiTextAlign, IxUiTextVAlign, IxUiWidget,
-    ReportCategory, Severity,
+    IxAssetKind, IxComponent, IxId, IxUiElement, IxUiGrow, IxUiImageMode, IxUiLayout,
+    IxUiNinePatch, IxUiPlacement, IxUiPointer, IxUiStyle, IxUiText, IxUiTextAlign, IxUiTextVAlign,
+    IxUiWidget, ReportCategory, Severity,
 };
 
 use super::bbcode;
@@ -17,10 +17,10 @@ use crate::map::value::{file_asset, file_id};
 use crate::map::view::{MappedNode, NodeView, Resolved};
 use crate::text::GodotVariant;
 
-const C: ReportCategory = ReportCategory::Ui;
+pub(super) const C: ReportCategory = ReportCategory::Ui;
 
 /// Sets what the element shows; a texture box it already draws is reported (one widget a box).
-fn show(out: &mut MappedNode, widget: IxUiWidget) {
+pub(super) fn show(out: &mut MappedNode, widget: IxUiWidget) {
     let Some(e) = element(out) else {
         return;
     };
@@ -38,7 +38,7 @@ fn show(out: &mut MappedNode, widget: IxUiWidget) {
 }
 
 /// The element the `control` mapper made, for the mappers that run after it.
-fn element(out: &mut MappedNode) -> Option<&mut IxUiElement> {
+pub(super) fn element(out: &mut MappedNode) -> Option<&mut IxUiElement> {
     out.components.iter_mut().rev().find_map(|c| match c {
         IxComponent::Ui(u) => Some(u),
         _ => None,
@@ -135,7 +135,7 @@ fn grow(node: &NodeView<'_>, out: &mut MappedNode, key: &str) -> IxUiGrow {
     }
 }
 
-fn vec2(node: &NodeView<'_>, key: &str) -> [f64; 2] {
+pub(super) fn vec2(node: &NodeView<'_>, key: &str) -> [f64; 2] {
     match node.get(key) {
         Some(GodotVariant::Vector2(v)) => *v,
         _ => [0.0; 2],
@@ -482,34 +482,43 @@ impl NodeMapper for TextureRect {
     }
 
     fn map(&self, node: &NodeView<'_>, out: &mut MappedNode) {
-        let image = match node.resource("texture") {
-            Some(Resolved::External { path, .. }) => {
-                let id = file_id(&path);
-                out.assets.push(file_asset(&path, IxAssetKind::Image));
-                Some(id)
-            }
-            Some(Resolved::Internal { .. }) => {
-                out.reject(
-                    C,
-                    "texture",
-                    "generated textures (gradients, atlases) have no engine image",
-                );
-                None
-            }
-            None => None,
-        };
-        // Godot's stretch modes are the engine's image modes, in order.
-        let mode = match int(node, out, C, "stretch_mode", 0) {
-            1 => IxUiImageMode::Tile,
-            2 => IxUiImageMode::Keep,
-            3 => IxUiImageMode::KeepCentered,
-            4 => IxUiImageMode::KeepAspect,
-            5 => IxUiImageMode::KeepAspectCentered,
-            6 => IxUiImageMode::KeepAspectCovered,
-            _ => IxUiImageMode::Scale,
-        };
+        let image = image(node, out, "texture");
+        let mode = image_mode(node, out, 0);
         expand_mode(node, out);
         show(out, IxUiWidget::Image { image, mode });
+    }
+}
+
+/// The image file the texture property `key` names, as an asset; a generated texture is
+/// rejected.
+pub(super) fn image(node: &NodeView<'_>, out: &mut MappedNode, key: &str) -> Option<IxId> {
+    match node.resource(key)? {
+        Resolved::External { path, .. } => {
+            out.assets.push(file_asset(&path, IxAssetKind::Image));
+            Some(file_id(&path))
+        }
+        Resolved::Internal { .. } => {
+            out.reject(
+                C,
+                key,
+                "generated textures (gradients, atlases) have no engine image",
+            );
+            None
+        }
+    }
+}
+
+/// `stretch_mode` (default `default`): Godot's stretch modes are the engine's image modes, in
+/// order.
+pub(super) fn image_mode(node: &NodeView<'_>, out: &mut MappedNode, default: i64) -> IxUiImageMode {
+    match int(node, out, C, "stretch_mode", default) {
+        1 => IxUiImageMode::Tile,
+        2 => IxUiImageMode::Keep,
+        3 => IxUiImageMode::KeepCentered,
+        4 => IxUiImageMode::KeepAspect,
+        5 => IxUiImageMode::KeepAspectCentered,
+        6 => IxUiImageMode::KeepAspectCovered,
+        _ => IxUiImageMode::Scale,
     }
 }
 
@@ -542,9 +551,7 @@ impl NodeMapper for ProgressBar {
     }
 
     fn map(&self, node: &NodeView<'_>, out: &mut MappedNode) {
-        let min = float(node, out, C, "min_value", 0.0);
-        let max = float(node, out, C, "max_value", 100.0);
-        let value = float(node, out, C, "value", 0.0).clamp(min.min(max), max.max(min));
+        let (value, min, max) = range(node, out);
         match boolean(node, out, C, "show_percentage", true) {
             true => out.note(
                 Severity::Approximated,
@@ -563,6 +570,14 @@ impl NodeMapper for ProgressBar {
         }
         show(out, IxUiWidget::Progress { value, min, max });
     }
+}
+
+/// A `Range`'s value, min and max (Godot's defaults 0, 0 and 100), the value inside them.
+pub(super) fn range(node: &NodeView<'_>, out: &mut MappedNode) -> (f64, f64, f64) {
+    let min = float(node, out, C, "min_value", 0.0);
+    let max = float(node, out, C, "max_value", 100.0);
+    let value = float(node, out, C, "value", 0.0).clamp(min.min(max), max.max(min));
+    (value, min, max)
 }
 
 /// Maps the containers: how each lays out its children.

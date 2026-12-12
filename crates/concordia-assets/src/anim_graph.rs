@@ -239,6 +239,10 @@ fn yes() -> bool {
     true
 }
 
+fn is_zero(v: &f32) -> bool {
+    *v == 0.0
+}
+
 fn one() -> u32 {
     1
 }
@@ -263,6 +267,10 @@ pub enum AnimNode {
         /// Wraps at the end; otherwise holds the last pose.
         #[serde(default = "yes")]
         looping: bool,
+        /// Seconds into the clip where it starts and restarts (Unreal's `StartPosition`).
+        #[serde(default, skip_serializing_if = "is_zero")]
+        #[reflect(range(min = 0.0, max = 3600.0))]
+        start_position: f32,
     },
     /// `a` blended toward `b` by `amount` (0..1).
     Blend2 {
@@ -734,7 +742,14 @@ impl AnimGraph {
     /// Every node kind but the state machine, whose errors may name a transition.
     fn check_simple(&self, node: &AnimNode) -> Result<(), String> {
         match node {
-            AnimNode::Clip { .. } => Ok(()),
+            AnimNode::Clip { start_position, .. } => {
+                match start_position.is_finite() && *start_position >= 0.0 {
+                    true => Ok(()),
+                    false => Err(format!(
+                        "start_position {start_position} must be finite and at least 0"
+                    )),
+                }
+            }
             AnimNode::Blend2 { amount, .. } => {
                 let v = self.float(amount)?;
                 if !(0.0..=1.0).contains(&v) {

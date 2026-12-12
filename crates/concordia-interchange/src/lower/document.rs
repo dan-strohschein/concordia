@@ -86,6 +86,7 @@ pub(crate) fn lower_document(
     summary.assets = copies.len() as u32;
     files.extend(copies);
     files.extend(input_map(doc, &mut ctx)?);
+    files.extend(super::manifest::manifest_keys(doc, &mut ctx));
     report_ui_scaling(doc, &mut ctx);
     unlowered(doc, &mut ctx);
     finish(doc, ctx, files, (summary, entity_counts))
@@ -271,40 +272,28 @@ fn unlowered(doc: &IxDocument, ctx: &mut Ctx<'_>) {
     physics_settings(doc, ctx);
 }
 
+/// Project physics settings `concordia.toml` doesn't get (layer pairs do: `manifest`).
 fn physics_settings(doc: &IxDocument, ctx: &mut Ctx<'_>) {
     let p = &doc.physics;
     let set = [
         ("gravity", p.gravity.is_some()),
         ("layer_names", !p.layer_names.is_empty()),
-        ("layer_pairs", !p.layer_pairs.is_empty()),
         ("fixed_timestep", p.fixed_timestep.is_some()),
     ];
     for (field, present) in set {
         if present {
-            let message = match field {
-                "layer_pairs" => format!(
-                    "Godot's collision masks become engine layer pairs; set `[physics] layer_pairs = {}` in concordia.toml",
-                    pairs_toml(&p.layer_pairs)
-                ),
-                _ => format!(
-                    "project physics setting {field} is not written by interchange v1; set it in the project"
-                ),
-            };
             ctx.report(entry(
                 Severity::NeedsAgent,
                 ReportCategory::Physics,
                 source("", "physics", field),
                 field,
-                message,
+                format!(
+                    "project physics setting {field} is not written by interchange v1; set it in \
+                     the project"
+                ),
             ));
         }
     }
-}
-
-/// Layer pairs as a TOML array (`[[0, 1], [1, 3]]`).
-fn pairs_toml(pairs: &[[u32; 2]]) -> String {
-    let inner: Vec<String> = pairs.iter().map(|[a, b]| format!("[{a}, {b}]")).collect();
-    format!("[{}]", inner.join(", "))
 }
 
 fn text_file(path: String, text: String, origin: Option<&str>) -> PlannedFile {

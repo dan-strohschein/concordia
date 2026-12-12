@@ -84,6 +84,51 @@ pub struct Hidden {}
 #[serde(deny_unknown_fields)]
 pub struct Inactive {}
 
+/// Where this entity's signals go (Godot's scene connections, Unreal's bound delegates): data
+/// translated handlers read to route a delivered signal to their method; no system runs it.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(category = "Core", default)]
+#[serde(default, deny_unknown_fields)]
+pub struct SignalLinks {
+    /// The links, in source order.
+    pub links: Vec<SignalLink>,
+}
+
+/// One link: `signal` from this entity calls `method` on `target`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct SignalLink {
+    /// The signal's source name, e.g. `pressed`.
+    pub signal: String,
+    /// The receiving entity.
+    pub target: EntityId,
+    /// The receiver's handler, e.g. `_on_button_pressed`.
+    pub method: String,
+    /// Extra arguments after the signal's own, as source-language literals.
+    #[serde(default)]
+    pub binds: Vec<String>,
+    /// Unlinked after the first delivery.
+    #[serde(default)]
+    pub one_shot: bool,
+    /// Delivered at the end of the frame.
+    #[serde(default)]
+    pub deferred: bool,
+}
+
+impl SignalLink {
+    /// A plain link of `signal` to `method` on `target`.
+    pub fn new(signal: &str, target: EntityId, method: &str) -> Self {
+        Self {
+            signal: signal.to_owned(),
+            target,
+            method: method.to_owned(),
+            binds: Vec::new(),
+            one_shot: false,
+            deferred: false,
+        }
+    }
+}
+
 /// Registers the built-in components.
 pub fn register(registry: &mut TypeRegistry) -> Result<(), RegistryError> {
     register_component::<Name>(registry)?;
@@ -93,7 +138,9 @@ pub fn register(registry: &mut TypeRegistry) -> Result<(), RegistryError> {
     register_component::<Hidden>(registry)?;
     register_component::<Inactive>(registry)?;
     register_component::<InactiveInHierarchy>(registry)?;
-    register_component::<Velocity>(registry)
+    register_component::<Velocity>(registry)?;
+    register_component::<concordia_terra::Timer>(registry)?;
+    register_component::<SignalLinks>(registry)
 }
 
 const CHUNK: NonZeroUsize = NonZeroUsize::new(1024).unwrap();

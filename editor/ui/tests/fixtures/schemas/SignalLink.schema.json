@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One link: `signal` from this entity calls `method` on `target`.",
+  "properties": {
+    "binds": {
+      "description": "Extra arguments after the signal's own, as source-language literals.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "deferred": {
+      "description": "Delivered at the end of the frame.",
+      "type": "boolean"
+    },
+    "method": {
+      "description": "The receiver's handler, e.g. `_on_button_pressed`.",
+      "type": "string"
+    },
+    "one_shot": {
+      "description": "Unlinked after the first delivery.",
+      "type": "boolean"
+    },
+    "signal": {
+      "description": "The signal's source name, e.g. `pressed`.",
+      "type": "string"
+    },
+    "target": {
+      "description": "The receiving entity.\n\nStable entity id (UUID string).",
+      "format": "uuid",
+      "type": "string"
+    }
+  },
+  "required": [
+    "signal",
+    "target",
+    "method"
+  ],
+  "title": "SignalLink",
+  "type": "object",
+  "x-concordia-type": "SignalLink"
+}

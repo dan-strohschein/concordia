@@ -31,18 +31,19 @@ concordia-rig.workspace = true
 concordia-render-types.workspace = true
 concordia-scene.workspace = true
 concordia-sparx.workspace = true
+concordia-terra.workspace = true
 concordia-ui.workspace = true
 glam.workspace = true
 serde.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 thiserror.workspace = true
 toml.workspace = true
+toml_edit.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
 concordia-import-gltf.workspace = true
 gltf = { version = "1.4.1", default-features = false, features = ["utils", "names"] }
-concordia-terra.workspace = true
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 proptest.workspace = true
 tempfile.workspace = true

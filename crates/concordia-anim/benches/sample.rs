@@ -130,6 +130,7 @@ fn locomotion(clip: &AssetRef) -> AnimGraph {
     let clip_node = |looping| AnimNode::Clip {
         clip: clip.clone(),
         looping,
+        start_position: 0.0,
     };
     let nodes = [
         ("idle", clip_node(true)),

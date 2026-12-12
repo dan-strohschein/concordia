@@ -229,6 +229,7 @@ fn one_clip_graph() -> concordia_assets::AnimGraph {
                 name: "0".into(),
             },
             looping: true,
+            start_position: 0.0,
         },
     );
     g.root = "play".into();

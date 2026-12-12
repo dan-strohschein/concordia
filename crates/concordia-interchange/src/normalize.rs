@@ -401,6 +401,8 @@ fn component(b: &Basis, c: &mut IxComponent) {
         | IxComponent::Script(_)
         | IxComponent::Ui(_)
         | IxComponent::MaterialParams(_)
+        | IxComponent::Timer(_)
+        | IxComponent::SignalLinks(_)
         | IxComponent::Unknown { .. } => {}
     }
 }

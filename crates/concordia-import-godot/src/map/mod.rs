@@ -6,6 +6,7 @@
 pub mod anim;
 pub mod animated_params;
 pub mod array_mesh;
+mod connections;
 mod format;
 mod import_params;
 mod instance_uniform;

@@ -14,6 +14,7 @@ pub(crate) mod res;
 mod style;
 mod theme;
 mod ui;
+mod ui_widgets;
 
 use std::sync::Arc;
 
@@ -34,6 +35,12 @@ pub(crate) fn node_mappers() -> Vec<Arc<dyn NodeMapper>> {
         Arc::new(ui::ColorRect),
         Arc::new(ui::ProgressBar),
         Arc::new(ui::Container),
+        Arc::new(ui_widgets::TextureProgressBar),
+        Arc::new(ui_widgets::TextureButton),
+        Arc::new(ui_widgets::NinePatchRect),
+        Arc::new(ui_widgets::ScrollContainer),
+        Arc::new(ui_widgets::TabContainer),
+        Arc::new(ui_widgets::Sprite2dInUi),
         Arc::new(audio::StreamPlayer),
         Arc::new(particles::Particles),
         Arc::new(nova::NovaSystem),

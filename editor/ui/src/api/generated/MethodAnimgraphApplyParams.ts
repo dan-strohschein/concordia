@@ -253,6 +253,10 @@ export type AnimNode =
          * Wraps at the end; otherwise holds the last pose.
          */
         looping?: boolean;
+        /**
+         * Seconds into the clip where it starts and restarts (Unreal's `StartPosition`).
+         */
+        start_position?: number;
       };
     }
   | {
@@ -545,6 +549,10 @@ export type AnimNode1 =
          * Wraps at the end; otherwise holds the last pose.
          */
         looping?: boolean;
+        /**
+         * Seconds into the clip where it starts and restarts (Unreal's `StartPosition`).
+         */
+        start_position?: number;
       };
     }
   | {

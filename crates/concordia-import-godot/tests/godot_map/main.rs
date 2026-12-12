@@ -14,6 +14,7 @@ mod materials;
 mod meshes;
 mod multimesh;
 mod nodes;
+mod quick_wins;
 mod scripts;
 mod settings;
 mod shapes;
