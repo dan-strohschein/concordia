@@ -984,32 +984,32 @@
         (
             godot: "Input.is_joy_button_pressed",
             status: Mapped,
-            engine: [Component("InputDevices.gamepads"), Rust("concordia_input::InputDevices::is_joy_button_pressed")],
+            engine: [Component("InputDevices.gamepads"), Rust("concordia_script_guest::InputDevices::is_joy_button_pressed")],
             rule: "Give the entity `InputDevices` and call `is_joy_button_pressed(pad, button)`; `JOY_BUTTON_A` is `GamepadButton::South` (buttons by position, SDL order, as Godot's).",
         ),
         (
             godot: "Input.get_joy_axis",
             status: Mapped,
-            engine: [Component("InputDevices.gamepads"), Rust("concordia_input::InputDevices::joy_axis")],
+            engine: [Component("InputDevices.gamepads"), Rust("concordia_script_guest::InputDevices::joy_axis")],
             rule: "`InputDevices::joy_axis(pad, axis)`: the raw value, before dead zones.",
             notes: "Godot's stick y grows downward; the engine's grows upward (W3C and Enhanced Input), so negate y.",
         ),
         (
             godot: "Input.get_connected_joypads",
             status: Mapped,
-            engine: [Component("InputDevices.gamepads"), Rust("concordia_input::InputDevices::connected_gamepads")],
+            engine: [Component("InputDevices.gamepads"), Rust("concordia_script_guest::InputDevices::connected_gamepads")],
             rule: "`InputDevices::connected_gamepads()`: the pads that have sent input, by id.",
         ),
         (
             godot: "Input.is_key_pressed",
             status: Mapped,
-            engine: [Component("InputDevices.keys"), Rust("concordia_input::InputDevices::is_key_pressed")],
+            engine: [Component("InputDevices.keys"), Rust("concordia_script_guest::InputDevices::is_key_pressed")],
             rule: "`InputDevices::is_key_pressed(key)`; prefer an action in the input map.",
         ),
         (
             godot: "Input.is_mouse_button_pressed",
             status: Mapped,
-            engine: [Component("InputDevices.mouse_buttons"), Rust("concordia_input::InputDevices::is_mouse_button_pressed")],
+            engine: [Component("InputDevices.mouse_buttons"), Rust("concordia_script_guest::InputDevices::is_mouse_button_pressed")],
             rule: "`InputDevices::is_mouse_button_pressed(button)`; prefer an action in the input map.",
         ),
         (
@@ -1052,31 +1052,31 @@
         (
             godot: "InputEvent.is_action_pressed",
             status: Mapped,
-            engine: [Component("InputListener.events"), Rust("concordia_input::InputMessage::is_action_pressed")],
+            engine: [Component("InputListener.events"), Rust("concordia_script_guest::InputMessage::is_action_pressed")],
             rule: "`InputMessage::is_action_pressed(action)`: a press of a key or button the action is bound to.",
         ),
         (
             godot: "InputEvent.is_action_released",
             status: Mapped,
-            engine: [Component("InputListener.events"), Rust("concordia_input::InputMessage::is_action_released")],
+            engine: [Component("InputListener.events"), Rust("concordia_script_guest::InputMessage::is_action_released")],
             rule: "`InputMessage::is_action_released(action)`.",
         ),
         (
             godot: "InputEvent.is_action",
             status: Mapped,
-            engine: [Component("InputListener.events"), Rust("concordia_input::InputMessage::bound_to")],
+            engine: [Component("InputListener.events"), Rust("concordia_script_guest::InputMessage::bound_to")],
             rule: "`InputMessage::bound_to(action)`: the device event is bound to the action.",
         ),
         (
             godot: "InputEvent.is_pressed",
             status: Mapped,
-            engine: [Component("InputListener.events"), Rust("concordia_input::InputMessage::pressed")],
+            engine: [Component("InputListener.events"), Rust("concordia_script_guest::InputMessage::pressed")],
             rule: "`InputMessage::pressed() == Some(true)`.",
         ),
         (
             godot: "InputEvent.is_released",
             status: Mapped,
-            engine: [Component("InputListener.events"), Rust("concordia_input::InputMessage::pressed")],
+            engine: [Component("InputListener.events"), Rust("concordia_script_guest::InputMessage::pressed")],
             rule: "`InputMessage::pressed() == Some(false)`.",
         ),
         (
@@ -1088,7 +1088,7 @@
         (
             godot: "InputEvent.as_text",
             status: Mapped,
-            engine: [Component("InputListener.events"), Rust("concordia_input::InputMessage::as_text")],
+            engine: [Component("InputListener.events"), Rust("concordia_script_guest::InputMessage::as_text")],
             rule: "`InputMessage::as_text()`: the key, button or action and what happened (the names differ from Godot's).",
         ),
         (
@@ -1203,31 +1203,31 @@
         (
             godot: "Camera3D.unproject_position",
             status: Mapped,
-            engine: [Component("ScreenView.clip_from_world"), Rust("concordia_input::ScreenView::project")],
+            engine: [Component("ScreenView.clip_from_world"), Rust("concordia_script_guest::ScreenView::project")],
             rule: "`ScreenView::project(world)`: the screen position, `None` behind the camera (Unreal's `ProjectWorldLocationToScreen`).",
         ),
         (
             godot: "Camera3D.project_ray_origin",
             status: Mapped,
-            engine: [Component("ScreenView.clip_from_world"), Rust("concordia_input::ScreenView::deproject")],
+            engine: [Component("ScreenView.clip_from_world"), Rust("concordia_script_guest::ScreenView::deproject")],
             rule: "`ScreenView::deproject(screen)?.origin()`: on the near plane (Unreal's `DeprojectScreenPositionToWorld`).",
         ),
         (
             godot: "Camera3D.project_ray_normal",
             status: Mapped,
-            engine: [Component("ScreenView.clip_from_world"), Rust("concordia_input::ScreenView::deproject")],
+            engine: [Component("ScreenView.clip_from_world"), Rust("concordia_script_guest::ScreenView::deproject")],
             rule: "`ScreenView::deproject(screen)?.dir()`: a unit direction.",
         ),
         (
             godot: "Camera3D.project_position",
             status: Partial,
-            engine: [Component("ScreenView.clip_from_world"), Rust("concordia_input::ScreenView::deproject")],
+            engine: [Component("ScreenView.clip_from_world"), Rust("concordia_script_guest::ScreenView::deproject")],
             rule: "`ray.at(t)` of `ScreenView::deproject(screen)`; Godot's depth is along the view axis, `t` along the ray, so divide by the ray's cosine to the view direction.",
         ),
         (
             godot: "Camera3D.is_position_behind",
             status: Mapped,
-            engine: [Component("ScreenView.clip_from_world"), Rust("concordia_input::ScreenView::is_behind")],
+            engine: [Component("ScreenView.clip_from_world"), Rust("concordia_script_guest::ScreenView::is_behind")],
             rule: "`ScreenView::is_behind(world)`: behind the eye plane (orthographic: the near plane).",
         ),
         (
@@ -1542,8 +1542,8 @@
         (
             godot: "ResourceLoader.load",
             status: Partial,
-            engine: [Component("SaveCache")],
-            rule: "A `user://` resource: `ctx.load_json_from_slot::<T>(slot, 0)?`. `res://` resources are imported assets: refer to them (`asset:…`) or `preload`.",
+            engine: [Component("SaveCache"), Wit("queries.data"), Rust("concordia_script_guest::RunCtx::load_data_as")],
+            rule: "A `user://` resource: `ctx.load_json_from_slot::<T>(slot, 0)?`. A `res://` data resource (a `.tres` imported as a `.data.ron`): `ctx.load_data_as::<T>(\"res://….tres\")?` (idiom `data_resource`). Other `res://` resources are imported assets: refer to them (`asset:…`).",
         ),
         (
             godot: "ResourceLoader.exists",
@@ -1640,6 +1640,18 @@
             status: Mapped,
             engine: [Wit("host.log")],
             rule: "`tracing::info!` (native) or `host.log` (WASM).",
+        ),
+        (
+            godot: "@GDScript.load",
+            status: Partial,
+            engine: [Wit("queries.data"), Rust("concordia_script_guest::RunCtx::load_data_as")],
+            rule: "A data resource (a `.tres` with a `class_name` script, imported as a `.data.ron`): `ctx.load_data_as::<T>(\"res://….tres\")?` with `T` a `Deserialize` struct of the fields used (Unreal's data asset through `UAssetManager`), or `ctx.load_data(..)` for the `DataDoc`. Read it once per run, synchronously; content is fixed in play. Scenes, textures and meshes are imported assets: refer to them (`asset:…`, a prefab). `user://` files are saves (`ResourceLoader.load`). Idiom `data_resource`.",
+        ),
+        (
+            godot: "@GDScript.preload",
+            status: Partial,
+            engine: [Wit("queries.data"), Rust("concordia_script_guest::RunCtx::load_data_as")],
+            rule: "As `load`: a data resource is `ctx.load_data_as::<T>(\"res://….tres\")?` (read in the run that needs it; modules keep no state between runs), a preloaded script is a Rust module, a scene a prefab reference. Idiom `data_resource`.",
         ),
         (
             godot: "@GDScript.range",

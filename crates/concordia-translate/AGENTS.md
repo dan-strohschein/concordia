@@ -30,6 +30,8 @@ Serves agents porting game logic with structure, not translations (ADR-0123, M5 
 - **Input events and projection** (M21 21.28): `_input` / `_unhandled_input` / `_unhandled_key_input` map onto `InputListener` (idiom `input_event`), `set_input_as_handled` onto its declared `consume` rules, `InputEvent*` queries onto `InputMessage`, joypad and key polling onto `InputDevices`, and `get_viewport()` / `Camera3D` projection onto `ScreenView`.
 - `MultiMesh` and `MultiMeshInstance3D` (M21 21.11) map onto `InstancedMesh` and `assets.edit-instances` (`RunCtx::add_instances`, `set_instances` and the rest).
 
+- **Data resources and suites** (M21 21.34): `load` / `preload` / `ResourceLoader.load` of a data resource map onto `RunCtx::load_data_as` (idiom `data_resource`); the guest SDK's input types are the engine's (`tests/runtime_data.rs`). `suite_groups` walks every function in call order from the uncalled ones (`_run`), expanding helper calls, each function once; each group has its own set-up. A unit's `note` says why it stops short of its next status (`unit::check_note`; `translate.mark` sets it, a status change clears it, `translate.list` shows it).
+
 ## How to test
 `cargo nextest run -p concordia-translate` (binaries `gdscript`, `resolution` (fixture `tests/fixtures/reach`: one attached script reaching the rest), `graph`, `maps`, `scaffold`, `oracle`, `units`, `trace`, `methods`, `blueprint`, `blueprint_shapes`, `blueprint_pins`, `saves`; fixtures: our own `tests/fixtures/mini` Godot project and the MIT sample). Corpus tests are `#[ignore]`: `CONCORDIA_PORT_SRC=… cargo nextest run -p concordia-translate --run-ignored only` (they fail when the env is unset). Doc tests: `cargo test --doc -p concordia-translate`.
 
@@ -56,6 +58,8 @@ Serves agents porting game logic with structure, not translations (ADR-0123, M5 
 - M21 21.27: Godot https://docs.godotengine.org/en/stable/classes/class_physicsdirectspacestate3d.html, class_raycast3d, class_shapecast3d, class_characterbody3d, class_skeleton3d, class_scenetree; Epic trace, character and pause docs.
 
 - Tweens (M21 21.30): Godot's class reference for `Tween`, `Tweener`, `PropertyTweener`, `MethodTweener`, `CallbackTweener`, `IntervalTweener`, `Node.create_tween`, `SceneTree.create_tween`; Epic's public `UTimelineComponent` docs.
+
+- M21 21.34: Epic's public `UPrimaryDataAsset`, `UDataTable`, `UAssetManager` and `FSoftObjectPath` docs; Godot's `load`, `preload`, `ResourceLoader` and `Resource` class reference, behaviour only. No engine code read.
 
 ## Status
 M21 21.28: input event, joypad, viewport and projection entries (`tests/input_events.rs`). M21 21.11: MultiMesh entries. M21 21.19: `Sprite3D`, `SpriteBase3D` and `Label3D` entries (construction and common properties) onto `Billboard` and `TextRender`. M5 5.7 (crate, methods, maps, scaffolds, oracle and trace conversion); 5.12 (Blueprints, the K2 map, graph skeletons, playtest-verified units, Unreal traces).

@@ -40,6 +40,13 @@ pub use concordia_script_protocol::asset::{
 };
 pub use concordia_script_protocol::input_map::{InputMapEdit, InputMapOp};
 pub use concordia_script_protocol::log::LogLevel;
+pub use concordia_script_protocol::data::{DataDoc, DataDocError, DataObject, DataValue};
+pub use concordia_script_protocol::input::{
+    ActionEvent, ActionKind, ActionState, ActionValue, ConsumeRule, DeviceFilter, EditKey,
+    GamepadAxis, GamepadButton, GamepadState, InputActions, InputButton, InputDevices, InputEvent,
+    InputListener, InputMessage, KeyCode, ListenerStage, Modifier, MouseButton, ScreenView,
+    TextInput, TriggerEvent,
+};
 pub use concordia_script_protocol::query::{
     BonePose, BoneSpace, GameClock, OverlapQuery, QueryFilter, QueryShape, TraceHit, TraceQuery,
 };

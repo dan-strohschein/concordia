@@ -355,12 +355,12 @@ Errors are JSON-RPC errors whose `data` says what to do next (ADR-0031): `kind`,
 | `import.run` | yes | `{format, source, dest, actor?, scan_fab_cache?, fab_cache?}` → `{files_written, summary, entries, report, provenance, license_report, licenses}` (imports a whole Godot, Unreal or interchange project under `dest`; scripts become units in `port/units/`; writes `license-report.ron`/`.md` and never waits on them) |
 | `import.report` | | `{dest}` → `{report}`: the import report's entries (info, approximated, dropped, needs agent, blocked) |
 | `import.licenses` | | `{format, source, scan_fab_cache?, fab_cache?}` → `{report}`: where the content probably came from, the evidence with High/Medium/Low confidence and the questions to check (not legal advice; it decides nothing). Declarations go in `import/licenses.toml`; the Fab cache is read only with `scan_fab_cache: true` |
-| `translate.list` | | `{source?, ready?}` → `{units: [{id, status, singleton, oracle_suites, dependencies, ready}]}` (translation units; `ready` keeps those whose dependencies are verified) |
+| `translate.list` | | `{source?, ready?}` → `{units: [{id, status, singleton, oracle_suites, playtests, note, dependencies, ready}]}` (translation units; `ready` keeps those whose dependencies are verified) |
 | `translate.inspect` | | `{source, script}` → `{structure, dependencies, dependents}` (a GDScript's versioned structure: classes, exports, signals, functions, sites, API calls with mapping status) |
 | `translate.map` | | `{godot?, idiom?, status?}` → `{entries, idioms}` (how a Godot API or idiom lands in Concordia) |
 | `translate.scaffold` | | `{source, script?, suites?: [{path, name}]}` → `{files: [{path, text}]}` (a typed module skeleton and one failing `todo!` test per suite label; write them yourself) |
 | `translate.verify` | | `{unit?, playtest?}` → `{ok, suites, assertions, passed, failed}` (oracle parity against Godot's baseline, or per-assertion expected/actual diffs of a converted trace) |
-| `translate.mark` | yes | `{unit, status?, reason?, oracle_suites?, actor?}` → `{id, status, oracle_suites, history}` (moving back needs a reason; `Verified` needs green oracles at parity) |
+| `translate.mark` | yes | `{unit, status?, reason?, note?, oracle_suites?, playtests?, binding?, actor?}` → `{id, status, oracle_suites, binding, playtests, history, note}` (moving back needs a reason; `Verified` needs green oracles at parity; `note` says why a unit stops short of its next status, cleared by a status change, `""` clears it) |
 | `translate.oracle` | yes | `{baseline?: {output?, godot?, source?, args?}, trace?: {trace, inputs?, bindings, name}, actor?}` → `{baseline, suites, replay, playtest, assertions, unconverted}` (Godot's runner baseline; a trace as a replay plus assertions) |
 
 ## Journal

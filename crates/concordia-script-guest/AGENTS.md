@@ -11,6 +11,8 @@ The SDK gameplay modules are written with (ADR-0062). One crate for every backen
 - `value(&T)`, `run_module::<M>` (what backends call), `math` (libm), re-exports `EntityId`, `SimRng`, `Phase`, `Target`, `TraitDesc`, `ModuleDesc`, `protocol`
 - M21 21.29: `noise` (Godot's `FastNoiseLite`: `NoiseSettings` with Godot's property names and defaults, `FastNoiseLite::new(settings)`, `get_noise_1d/2d/3d`, `get_image`); `image` (`Image`, Unreal's `FImage` with Godot's `Image` semantics: `new`, `from_data`, `from_texture`, `pixel`, `set_pixel`, `fill`, `fill_rect`, `to_texture(ColorSpace)`, `to_patch`, `to_patch_rect`; `ImageFormat` L8, La8, R8, Rg8, Rgb8, Rgba8, Rf, Rgbaf, Rgbah); `RunCtx::read_texture` / `texture_image` (an imported texture's mip 0 through `queries.texture`); re-exports `regex` (translated `RegEx`).
 
+- M21 21.34: `RunCtx::load_data(reference)` and `load_data_as::<T>(reference)` (a data document by its `.data.ron` path or the path it was imported from, through `queries.data`; JSON over WASM); re-exports `DataDoc`, `DataValue`, `DataObject`, `DataDocError` and the input types (`InputListener`, `InputMessage`, `InputEvent`, `ActionEvent`, `TriggerEvent`, `ActionValue`, `ActionState`, `ActionKind`, `ConsumeRule`, `DeviceFilter`, `ListenerStage`, `KeyCode`, `Modifier`, `MouseButton`, `GamepadButton`, `GamepadAxis`, `InputActions`, `InputButton`, `InputDevices`, `GamepadState`, `ScreenView`, `TextInput`, `EditKey`): the engine's own types, never mirrors.
+
 ## Invariants
 - Component, signal and helper types are `#[derive(Reflect)]` Rust types with a stable `#[reflect(name = "<module>.<Type>")]`; `describe_type` sends their `TypeDesc`, and the engine registers them as dynamic types that behave exactly like the Rust type (same wire bytes, JSON and hash).
 - `read` and `write` move whole columns; `write` must cover every batch row. Writing a column twice in one run keeps the last.
@@ -52,6 +54,8 @@ The SDK gameplay modules are written with (ADR-0062). One crate for every backen
 
 - M21 21.30: Epic's public `UTimelineComponent` docs and Godot's `Tween` class reference (`create_tween`, `bind_node`, `kill`).
 - M21 21.33 (ADR-0448): Epic's public docs for `SetGlobalTimeDilation`, the world time getters, `UE_LOG` verbosities, `UGameUserSettings::ApplySettings` and Enhanced Input mapping contexts; Godot's `Engine.time_scale`, `Time.get_ticks_*`, `push_error` / `push_warning` and `InputMap` class reference, behaviour only. No engine code read.
+
+- M21 21.34: Epic's public `UPrimaryDataAsset`, `UDataTable`, `UAssetManager` and `FSoftObjectPath` docs; Godot's `load`, `preload`, `ResourceLoader` and `Resource` class reference, behaviour only. No engine code read.
 
 ## Status
 M21 21.29: `noise`, `image`, texture reads, `regex`. M21 21.26: saves and `json`. M21 21.11: instance edits. M2 phase 2.6b complete (2026-11-20); 2.6c added the native export (ADR-0061).

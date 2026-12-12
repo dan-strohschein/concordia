@@ -18,6 +18,10 @@ export interface MethodTranslateMarkParams {
    */
   binding?: null | ScriptBinding;
   /**
+   * Why the unit stops short of its next status (e.g. an engine gap); "" clears it.
+   */
+  note?: null | string;
+  /**
    * The oracle suites that verify the unit (replaces the list).
    */
   oracle_suites?: null | string[];

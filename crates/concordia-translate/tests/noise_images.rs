@@ -177,24 +177,14 @@ fn thread_rules_run_the_work_in_the_run() {
 }
 
 /// Every `concordia_script_guest::` target in the map names an item the SDK defines or
-/// re-exports (the validator counts these paths as engine targets, M21 21.29).
+/// re-exports (the validator counts these paths as engine targets, M21 21.29). Items the SDK
+/// re-exports from the script protocol (21.34's input types) are found in the protocol's
+/// sources, once the SDK's own sources name their type.
 #[test]
 fn guest_sdk_targets_name_real_items() {
     let maps = Maps::builtin().unwrap();
-    let root =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../concordia-script-guest/src");
-    let mut text = String::new();
-    let mut dirs = vec![root];
-    while let Some(dir) = dirs.pop() {
-        for entry in std::fs::read_dir(dir).unwrap().flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                dirs.push(path);
-            } else if path.extension().is_some_and(|e| e == "rs") {
-                text.push_str(&std::fs::read_to_string(path).unwrap());
-            }
-        }
-    }
+    let guest = sources("../concordia-script-guest/src");
+    let protocol = sources("../concordia-script-protocol/src");
     let mut checked = 0;
     for e in &maps.api.entries {
         for t in &e.engine {
@@ -205,21 +195,14 @@ fn guest_sdk_targets_name_real_items() {
                 continue;
             };
             if rest.starts_with("regex::") {
-                assert!(text.contains("pub use regex;"), "{}", e.godot);
+                assert!(guest.contains("pub use regex;"), "{}", e.godot);
                 continue;
             }
-            let last = rest.rsplit("::").next().unwrap();
-            let defined = [
-                format!("fn {last}("),
-                format!("fn {last}<"),
-                format!("struct {last}"),
-                format!("enum {last}"),
-                format!("mod {last}"),
-                format!("type {last}"),
-                format!("::{last};"),
-            ]
-            .iter()
-            .any(|p| text.contains(p.as_str()));
+            let mut segments = rest.rsplit("::");
+            let last = segments.next().unwrap();
+            let owner = segments.next();
+            let re_exported = owner.is_some_and(|o| guest.contains(&format!("{o},")));
+            let defined = defines(&guest, last) || (re_exported && defines(&protocol, last));
             assert!(
                 defined,
                 "{}: {path} names nothing in the guest SDK",
@@ -229,4 +212,36 @@ fn guest_sdk_targets_name_real_items() {
         }
     }
     assert!(checked > 60, "{checked}");
+}
+
+/// The text of every `.rs` file under `dir` (relative to this crate).
+fn sources(dir: &str) -> String {
+    let mut text = String::new();
+    let mut dirs = vec![std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(dir)];
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                dirs.push(path);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                text.push_str(&std::fs::read_to_string(path).unwrap());
+            }
+        }
+    }
+    text
+}
+
+/// Whether `text` defines or re-exports `name`.
+fn defines(text: &str, name: &str) -> bool {
+    [
+        format!("fn {name}("),
+        format!("fn {name}<"),
+        format!("struct {name}"),
+        format!("enum {name}"),
+        format!("mod {name}"),
+        format!("type {name}"),
+        format!("::{name};"),
+    ]
+    .iter()
+    .any(|p| text.contains(p.as_str()))
 }

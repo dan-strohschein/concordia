@@ -1,14 +1,15 @@
 //! World queries a run makes while it runs (M21 21.27): physics traces and overlaps (Unreal's
 //! `LineTrace*ByChannel`, `Sweep*ByChannel`, `OverlapMultiByChannel`; Godot's `intersect_ray`
 //! and `intersect_shape`), bone transforms (Unreal's `GetBoneTransform`/`GetSocketTransform`,
-//! Godot's `get_bone_global_pose`), the pause state and clocks (M21 21.33), and an imported texture's texels (M21 21.29,
-//! Unreal's `FImage` source data, Godot's `Texture2D.get_image`). Answers come from state fixed
-//! before the run (the last physics step, the last published pose, imported content), so a
-//! replay sees the same answers.
+//! Godot's `get_bone_global_pose`), the pause state and clocks (M21 21.33), an imported texture's
+//! texels (M21 21.29, Unreal's `FImage` source data, Godot's `Texture2D.get_image`) and data
+//! documents (M21 21.34, Unreal's data assets loaded through `UAssetManager`, Godot's `load` of a
+//! custom `Resource`). Answers come from state fixed before the run (the last physics step, the
+//! last published pose, imported content), so a replay sees the same answers.
 //!
-//! Engine modules provide [`TraceService`], [`BoneService`] and [`TextureService`] through the
-//! play world's
-//! [`QueryServices`] resource; a backend hands its module a [`WorldQuery`].
+//! Engine modules provide [`TraceService`], [`BoneService`], [`TextureService`] and
+//! [`DataService`] through the play world's [`QueryServices`] resource; a backend hands its
+//! module a [`WorldQuery`].
 
 use std::sync::Arc;
 
@@ -17,6 +18,7 @@ use concordia_core::math::{Quat, Vec3};
 use serde::{Deserialize, Serialize};
 
 use crate::asset::TextureImage;
+use crate::data::DataDoc;
 
 /// A query's shape: a line, or a primitive swept or overlapped.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -145,6 +147,13 @@ pub trait TextureService: Send + Sync {
     fn texture(&self, reference: &str) -> Result<TextureImage, String>;
 }
 
+/// Data documents (M21 21.34): imported or hand-written `.data.ron` files, fixed during play.
+pub trait DataService: Send + Sync {
+    /// The data document `reference` names: its project path (`port/data/sword.data.ron`) or the
+    /// path it was imported from (`res://items/sword.tres`, with or without the scheme).
+    fn data(&self, reference: &str) -> Result<DataDoc, String>;
+}
+
 /// The play world's query services (a resource each engine module fills at play start).
 #[derive(Clone, Default)]
 pub struct QueryServices {
@@ -154,6 +163,8 @@ pub struct QueryServices {
     pub bones: Option<Arc<dyn BoneService>>,
     /// Imported textures' texels (the assets module).
     pub textures: Option<Arc<dyn TextureService>>,
+    /// Data documents (the assets module).
+    pub data: Option<Arc<dyn DataService>>,
 }
 
 impl std::fmt::Debug for QueryServices {
@@ -162,6 +173,7 @@ impl std::fmt::Debug for QueryServices {
             .field("traces", &self.traces.is_some())
             .field("bones", &self.bones.is_some())
             .field("textures", &self.textures.is_some())
+            .field("data", &self.data.is_some())
             .finish()
     }
 }
@@ -181,6 +193,8 @@ pub trait WorldQuery: Send + Sync {
     /// The play world's clocks as the tick began (M21 21.33); `None` where the backend can't
     /// carry them.
     fn clock(&self) -> Option<GameClock>;
+    /// A data document.
+    fn data(&self, reference: &str) -> Result<DataDoc, String>;
 }
 
 /// The play world's clocks as a tick began (M21 21.33), Unreal's split: game time is dilated and
@@ -251,6 +265,10 @@ impl WorldQuery for NoWorld {
     fn clock(&self) -> Option<GameClock> {
         None
     }
+
+    fn data(&self, _: &str) -> Result<DataDoc, String> {
+        Err(NO_WORLD.into())
+    }
 }
 
 /// The host's answers for one run: the play world's services, its pause state and clocks.
@@ -293,6 +311,13 @@ impl WorldQuery for HostWorld {
 
     fn clock(&self) -> Option<GameClock> {
         Some(self.clock)
+    }
+
+    fn data(&self, reference: &str) -> Result<DataDoc, String> {
+        match &self.services.data {
+            Some(data) => data.data(reference),
+            None => Err("data reads need the assets module ([assets])".into()),
+        }
     }
 }
 

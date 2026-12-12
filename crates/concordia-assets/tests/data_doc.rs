@@ -11,6 +11,7 @@ fn doc(fields: Vec<(&str, DataValue)>) -> DataDoc {
     DataDoc {
         version: DATA_DOC_VERSION,
         r#type: "LootTable".into(),
+        source: None,
         fields: fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect(),
     }
 }

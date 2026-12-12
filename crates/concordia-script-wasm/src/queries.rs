@@ -1,5 +1,5 @@
 //! The `concordia:game/queries` imports (M21 21.27): world queries answered by the run's
-//! `WorldQuery` (texture reads too, M21 21.29), and pauses kept with the run's output like asset commands.
+//! `WorldQuery` (texture reads too, M21 21.29; data documents, as JSON, M21 21.34), and pauses kept with the run's output like asset commands.
 
 use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Vec3};
@@ -98,6 +98,12 @@ impl w::Host for crate::backend::RunState {
         self.assets
             .commands
             .push(Command::SetTimeDilation(dilation));
+    }
+
+    fn data(&mut self, reference: String) -> Result<String, String> {
+        self.count_out();
+        let doc = self.world.data(&reference)?;
+        serde_json::to_string(&doc).map_err(|e| format!("{reference}: {e}"))
     }
 }
 

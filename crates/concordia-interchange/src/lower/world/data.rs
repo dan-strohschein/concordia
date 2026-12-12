@@ -19,6 +19,7 @@ pub(crate) fn data_docs(docs: &[IxDataDoc], ctx: &mut Ctx<'_>) -> Vec<PlannedFil
         let doc = DataDoc {
             version: DATA_DOC_VERSION,
             r#type: d.type_name.clone(),
+            source: Some(d.id.as_str().to_owned()),
             fields: fields(&d.fields),
         };
         match write_data_doc(&doc) {

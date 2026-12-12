@@ -51,6 +51,63 @@ fn seconds(tick: i64, hz: f64) -> f64 {
 assert_eq!(seconds(30, 60.0), 0.5);
 ```
 
+## `input_event`
+
+```rust
+use concordia_script_guest::{
+    ConsumeRule, InputEvent, InputListener, InputMessage, KeyCode, ListenerStage,
+};
+
+// GDScript: func _unhandled_input(event):
+//     if event.is_action_pressed("jump"):
+//         jump(); get_viewport().set_input_as_handled()
+// The entity's listener (spawned with it; a module reads it with ctx.read::<InputListener>()):
+let mut listener = InputListener {
+    stage: ListenerStage::Gameplay,
+    actions: vec!["jump".into()],
+    consume: vec![ConsumeRule::Action("jump".into())],
+    ..Default::default()
+};
+// input.actions fills `events` each tick; a processor after("input.actions") handles them:
+listener.events.push(InputMessage::Device {
+    event: InputEvent::Key { key: KeyCode::Space, pressed: true },
+    actions: vec!["jump".into()],
+});
+let jumps = listener.events.iter().filter(|e| e.is_action_pressed("jump")).count();
+assert_eq!(jumps, 1);
+assert!(listener.consumes(&listener.events[0])); // later listeners won't hear it
+```
+
+## `data_resource`
+
+```rust
+use concordia_script_guest::{DataDoc, DataValue};
+use serde::Deserialize;
+
+// GDScript: const SWORD: ItemData = preload("res://items/sword.tres")
+//           var item: ItemData = load("res://items/sword.tres"); damage = item.damage
+// The import wrote the .tres as a `.data.ron` recording its source; a module loads it by the
+// Godot path (or the `.data.ron` path) into a struct of the fields it uses:
+#[derive(Deserialize)]
+struct ItemData {
+    damage: i64,
+    name: String,
+}
+// In a module: let item: ItemData = ctx.load_data_as("res://items/sword.tres")?;
+let doc = DataDoc {
+    version: 1,
+    r#type: "ItemData".into(),
+    source: Some("godot:res://items/sword.tres".into()),
+    fields: [
+        ("damage".to_owned(), DataValue::Int(12)),
+        ("name".to_owned(), DataValue::Text("Sword".into())),
+    ]
+    .into(),
+};
+let item: ItemData = doc.decode().unwrap();
+assert_eq!((item.damage, item.name.as_str()), (12, "Sword"));
+```
+
 ## `tween`
 
 ```rust

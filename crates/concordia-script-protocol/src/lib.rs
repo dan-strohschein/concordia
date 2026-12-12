@@ -8,9 +8,11 @@ use serde::{Deserialize, Serialize};
 
 pub mod asset;
 pub mod codec;
+pub mod data;
 mod ids;
 pub mod input_map;
 pub mod log;
+pub mod input;
 pub mod query;
 pub mod save;
 pub mod tween;
@@ -20,7 +22,7 @@ pub use asset::{AssetCommand, AssetOp, AssetQueue, InstanceData, InstanceEdit, Q
 pub use ids::{ID_BYTES, ids_from_bytes, ids_to_bytes};
 pub use input_map::{InputMapEdit, InputMapOp};
 pub use log::LogLevel;
-pub use query::{GameClock, HostWorld, NoWorld, QueryServices, WorldQuery};
+pub use query::{DataService, GameClock, HostWorld, NoWorld, QueryServices, WorldQuery};
 pub use save::{AppliedSettings, QueuedSave, SAVE_CACHE, SaveCache, SaveOp, UserSettings};
 pub use tween::{Timeline, TimelineTrack, Timelines, TweenBuilder, TweenControl, TweenOp};
 

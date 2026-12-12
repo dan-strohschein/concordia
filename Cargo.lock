@@ -1899,6 +1899,7 @@ dependencies = [
 name = "concordia-script-protocol"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
  "concordia-core",
  "concordia-reflect",
  "proptest",
@@ -2228,6 +2229,7 @@ dependencies = [
  "concordia-replay",
  "concordia-save",
  "concordia-scene",
+ "concordia-script-guest",
  "concordia-translate-harness",
  "concordia-ui",
  "glam",

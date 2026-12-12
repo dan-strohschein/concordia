@@ -73,14 +73,22 @@
         (
             key: "input_event",
             godot: "func _input(event) / _unhandled_input(event) + get_viewport().set_input_as_handled()",
-            rule: "An `InputListener` on the entity (stage, priority, the actions and devices it hears, `consume` rules); `input.actions` fills its `events` each tick in order: listeners before the UI, the UI, then gameplay by priority. A processor `after(\"input.actions\")` handles them; consumption is declared in `consume` (Enhanced Input's `bConsumeInput`).",
+            rule: "An `InputListener` on the entity (stage, priority, the actions and devices it hears, `consume` rules); `input.actions` fills its `events` each tick in order: listeners before the UI, the UI, then gameplay by priority. A processor `after(\"input.actions\")` handles them; consumption is declared in `consume` (Enhanced Input's `bConsumeInput`). The guest SDK exports the types (`concordia_script_guest::{InputListener, InputMessage, InputEvent, KeyCode, ...}`): never mirror them in the module.",
             engine: [Component("InputListener"), Wit("processor-desc.after")],
+            example: Some("use concordia_script_guest::{\n    ConsumeRule, InputEvent, InputListener, InputMessage, KeyCode, ListenerStage,\n};\n\n// GDScript: func _unhandled_input(event):\n//     if event.is_action_pressed(\"jump\"):\n//         jump(); get_viewport().set_input_as_handled()\n// The entity's listener (spawned with it; a module reads it with ctx.read::<InputListener>()):\nlet mut listener = InputListener {\n    stage: ListenerStage::Gameplay,\n    actions: vec![\"jump\".into()],\n    consume: vec![ConsumeRule::Action(\"jump\".into())],\n    ..Default::default()\n};\n// input.actions fills `events` each tick; a processor after(\"input.actions\") handles them:\nlistener.events.push(InputMessage::Device {\n    event: InputEvent::Key { key: KeyCode::Space, pressed: true },\n    actions: vec![\"jump\".into()],\n});\nlet jumps = listener.events.iter().filter(|e| e.is_action_pressed(\"jump\")).count();\nassert_eq!(jumps, 1);\nassert!(listener.consumes(&listener.events[0])); // later listeners won't hear it"),
         ),
         (
             key: "custom_paint",
             godot: "func _draw(): draw_line(..) / draw_polygon(..) ... + queue_redraw()",
             rule: "A `UiCanvas` on the control's entity holds its draw elements (Unreal's `FSlateDrawElement` lines, boxes and custom verts) in its local space. `_draw` becomes a function that clears the canvas and pushes one element per `draw_*` call; where Godot calls `queue_redraw()`, the processor marks a flag and, once per tick, rebuilds the canvas and sets it with a command. The UI draws the retained list every frame.",
             engine: [Component("UiCanvas"), Wit("command.insert")],
+        ),
+        (
+            key: "data_resource",
+            godot: "load(\"res://x.tres\") / preload(..) / ResourceLoader.load(..) of a custom Resource (class_name script)",
+            rule: "The import writes each script-class `.tres` as a `.data.ron` data document (Unreal's data asset) that records its source path. A module reads it synchronously with `ctx.load_data_as::<T>(\"res://x.tres\")?` (`T` a `Deserialize` struct of the fields used; nested resources are maps, files their paths) or `ctx.load_data(..)` for the `DataDoc`, answered by the assets module from content fixed in play. Load in the run that needs it; keep derived values in components. Never embed the table at build time.",
+            engine: [Wit("queries.data")],
+            example: Some("use concordia_script_guest::{DataDoc, DataValue};\nuse serde::Deserialize;\n\n// GDScript: const SWORD: ItemData = preload(\"res://items/sword.tres\")\n//           var item: ItemData = load(\"res://items/sword.tres\"); damage = item.damage\n// The import wrote the .tres as a `.data.ron` recording its source; a module loads it by the\n// Godot path (or the `.data.ron` path) into a struct of the fields it uses:\n#[derive(Deserialize)]\nstruct ItemData {\n    damage: i64,\n    name: String,\n}\n// In a module: let item: ItemData = ctx.load_data_as(\"res://items/sword.tres\")?;\nlet doc = DataDoc {\n    version: 1,\n    r#type: \"ItemData\".into(),\n    source: Some(\"godot:res://items/sword.tres\".into()),\n    fields: [\n        (\"damage\".to_owned(), DataValue::Int(12)),\n        (\"name\".to_owned(), DataValue::Text(\"Sword\".into())),\n    ]\n    .into(),\n};\nlet item: ItemData = doc.decode().unwrap();\nassert_eq!((item.damage, item.name.as_str()), (12, \"Sword\"));"),
         ),
         (
             key: "time_scale",

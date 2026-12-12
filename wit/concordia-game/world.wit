@@ -402,6 +402,9 @@ interface queries {
     clock: func() -> game-clock;
     /// Sets the global time dilation from the next tick, like a command (clamped to 0..=20).
     set-time-dilation: func(dilation: f32);
+    /// A data document (`.data.ron`) by its project path or the path it was imported from
+    /// (`res://items/sword.tres`), as JSON.
+    data: func(reference: string) -> result<string, string>;
 }
 
 /// A gameplay module.

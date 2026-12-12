@@ -53,7 +53,14 @@ pub struct TranslationUnit {
     /// every node carrying the script (M5 5.8).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub binding: Option<ScriptBinding>,
+    /// Why the unit stops short of its next status (an engine gap, say); a status change clears
+    /// it unless the same change gives a new one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
+
+/// The longest unit note, in characters.
+pub const NOTE_MAX_CHARS: usize = 2000;
 
 impl TranslationUnit {
     /// Reads a unit file (stubs written before `concordia-translate` read too).
@@ -92,6 +99,35 @@ pub enum UnitError {
         /// After.
         to: UnitStatus,
     },
+    /// A note on a verified unit: there is no next status to stop short of.
+    #[error("a verified unit has no next status to stop short of; it can't carry a note")]
+    NoteOnVerified,
+    /// A note too long to read.
+    #[error("a unit note is at most {max} characters; this one has {chars}")]
+    NoteTooLong {
+        /// Its length.
+        chars: usize,
+        /// The limit.
+        max: usize,
+    },
+}
+
+/// Whether a unit at `status` can carry `note` (blank means none).
+pub fn check_note(status: UnitStatus, note: &str) -> Result<(), UnitError> {
+    if note.trim().is_empty() {
+        return Ok(());
+    }
+    if status == UnitStatus::Verified {
+        return Err(UnitError::NoteOnVerified);
+    }
+    let chars = note.chars().count();
+    if chars > NOTE_MAX_CHARS {
+        return Err(UnitError::NoteTooLong {
+            chars,
+            max: NOTE_MAX_CHARS,
+        });
+    }
+    Ok(())
 }
 
 /// Whether `from → to` is allowed: forward freely, backward only with a reason.
@@ -139,6 +175,7 @@ impl UnitWriter for TranslateUnits {
             playtests: Vec::new(),
             history: Vec::new(),
             binding: None,
+            note: None,
         };
         let text = unit.to_ron().map_err(|e| IxError::Write(e.to_string()))?;
         Ok(UnitFile { path, text })

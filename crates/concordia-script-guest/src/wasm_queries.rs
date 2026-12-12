@@ -3,6 +3,7 @@
 use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Vec3};
 use concordia_script_protocol::asset::TextureImage;
+use concordia_script_protocol::data::DataDoc;
 use concordia_script_protocol::query::{
     BonePose, BoneSpace, OverlapQuery, QueryFilter, QueryShape, TraceHit, TraceQuery,
 };
@@ -67,6 +68,10 @@ impl WorldQuery for WasmWorld {
             real_dt: c.real_dt,
             time_dilation: c.time_dilation,
         })
+    }
+
+    fn data(&self, reference: &str) -> Result<DataDoc, String> {
+        serde_json::from_str(&w::data(reference)?).map_err(|e| format!("{reference}: {e}"))
     }
 }
 

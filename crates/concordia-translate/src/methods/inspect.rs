@@ -15,7 +15,7 @@ use crate::project::{Edge, GodotProject};
 use crate::scaffold;
 use crate::scaffold::{Placeholder, Review};
 
-/// List translation units (port/units) with status, oracle suites and, given the Godot source folder, each unit's script dependencies and whether all of them are verified (ready to translate).
+/// List translation units (port/units) with status, note (why a unit stops short of its next status), oracle suites and, given the Godot source folder, each unit's script dependencies and whether all of them are verified (ready to translate).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 pub struct TranslateList;
 
@@ -42,6 +42,8 @@ pub struct UnitSummary {
     pub oracle_suites: Vec<String>,
     /// Linked playtests.
     pub playtests: Vec<String>,
+    /// Why it stops short of its next status, if marked so.
+    pub note: Option<String>,
     /// Unit ids of the scripts it depends on (with source).
     pub dependencies: Vec<String>,
     /// Every dependency is verified (with source).
@@ -95,6 +97,7 @@ impl Method for TranslateList {
                 singleton: u.singleton.clone(),
                 oracle_suites: u.oracle_suites.clone(),
                 playtests: u.playtests.clone(),
+                note: u.note.clone(),
                 dependencies,
                 ready,
             });

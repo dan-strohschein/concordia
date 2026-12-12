@@ -131,7 +131,7 @@ impl EngineModule for AssetsModule {
     }
 
     /// Gives each play world an empty transient asset session (M21 21.8) and its scripts the
-    /// imported textures' texels (M21 21.29).
+    /// imported textures' texels (M21 21.29) and the project's data documents (M21 21.34).
     fn start_play(
         &self,
         world: &mut concordia_terra::World,
@@ -139,7 +139,12 @@ impl EngineModule for AssetsModule {
         world.insert_resource(crate::transient::TransientSession::default());
         let mut reader = self.clone();
         reader.watch = None;
-        crate::script_textures::serve(world, crate::script_textures::ScriptTextures::new(reader));
+        let data = crate::ScriptData::new(&self.root);
+        crate::script_textures::serve(
+            world,
+            crate::script_textures::ScriptTextures::new(reader),
+            data,
+        );
         Ok(concordia_api::PlaySetup::default())
     }
 

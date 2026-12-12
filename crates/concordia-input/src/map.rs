@@ -14,18 +14,7 @@ use crate::gamepad::{
 };
 use crate::trigger::Trigger;
 
-/// What an action produces.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
-pub enum ActionKind {
-    /// Pressed or not.
-    Button,
-    /// One value (keys give -1..1, scroll adds its delta).
-    Axis1d,
-    /// Two values (key axes are normalized; pointer is in logical pixels).
-    Axis2d,
-    /// A world-space ray (the pointer through the camera).
-    Ray,
-}
+pub use concordia_script_protocol::input::ActionKind;
 
 /// A device input that drives an action.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]

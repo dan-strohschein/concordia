@@ -84,12 +84,13 @@ fn mip0(reference: &str, texture: TextureData) -> Result<TextureImage, String> {
     })
 }
 
-/// Makes `textures` the play world's texture service.
-pub(crate) fn serve(world: &mut World, textures: ScriptTextures) {
+/// Gives the play world's scripts `textures` and `data` (keeping the other modules' services).
+pub(crate) fn serve(world: &mut World, textures: ScriptTextures, data: crate::ScriptData) {
     let mut services = world
         .resource::<QueryServices>()
         .cloned()
         .unwrap_or_default();
     services.textures = Some(Arc::new(textures));
+    services.data = Some(Arc::new(data));
     world.insert_resource(services);
 }

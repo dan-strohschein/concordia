@@ -182,8 +182,10 @@ impl InputSampler {
                 normalized_ray(*origin, *direction).map(|_| ())
             }
             InputEvent::Viewport { width, height } => check_viewport(*width, *height),
-            InputEvent::GamepadAxis { axis, value, .. } => axis.check(*value),
-            InputEvent::Text(text) => text.check(),
+            InputEvent::GamepadAxis { axis, value, .. } => {
+                axis.check(*value).map_err(InputError::Gamepad)
+            }
+            InputEvent::Text(text) => text.check().map_err(InputError::Pointer),
             _ => Ok(()),
         }
     }

@@ -46,6 +46,11 @@ export interface DataDoc {
     [k: string]: DataValue;
   };
   /**
+   * What it was imported from (an interchange source id such as `godot:res://items/sword.tres`),
+   * so scripts can load it by its source path; none for documents written by hand.
+   */
+  source?: null | string;
+  /**
    * The document's type (e.g. the source's script class).
    */
   type: string;

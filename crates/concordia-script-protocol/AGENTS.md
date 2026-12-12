@@ -13,6 +13,9 @@ The script protocol's data types (ADR-0062), shared by the engine side and the g
 - Save games and settings (M21 21.26, `save`, ADR-0445): `SaveCache` (`users`: `UserSlots` by user; `settings`; `read`, `exists`, `list`, `insert`, `apply`) is what a processor declares (`SAVE_CACHE`) to read saves synchronously, carried as a one-row column. `Command::Save(SaveOp)` (`Write`, `Delete`, `WriteSettings`; `check()`, `name()`; codec tag 7, ops 0 to 2, settings as JSON), `SaveData` (`format`: `Json`/`Ron`/`Text`/`Bytes`, `bytes`; `json`, `text`, `bytes`, `as_text`, `read_json`, `check`), `UserSettings` (`get`, `set`, `check`), `WindowMode`, `QueuedSave`, `check_slot`, `check_name`.
 - Tweens (M21 21.30, `tween`): `Transition`, `Ease`, `PropertyTween` (moved from `concordia-anim`), `Timelines` (`get`, `is_valid`, `is_running`), `Timeline` (`check`), `TimelineTrack` (`span`), `TimelineProperty`, `TimelineValue`, `TimelineEvent`, `TimelinePause`, `TweenOp`, the signals `TweenControl`, `TweenStep`, `TweenCallback`, `TweenFinished`, and `TweenBuilder` (Godot's step layout; errors at `build`). `concordia-anim` plays them.
 
+- Data documents (M21 21.34, `data`): `DataDoc` (`validate`, `to_json`, `decode::<T>`), `DataValue`, `DataObject`, `DataDocError`, `DATA_DOC_VERSION` (moved from `concordia-assets`, which re-exports them and reads and writes the text); `DataService` (`QueryServices::data`) and `WorldQuery::data`.
+- Input (M21 21.34, `input`): the device vocabulary, `InputEvent`, `TextInput`, action values and trigger events, `InputListener` and `InputMessage` with its rules, and the mirrors `InputActions`, `InputButton`, `InputDevices`, `GamepadState`, `ScreenView` (moved from `concordia-input`, which re-exports them and keeps sampling and delivery).
+
 ## Invariants
 - Component data is always wire-encoded (`concordia_reflect::wire`): a `Column` is `rows × stride` bytes then the arena; a `Value` is a one-row column.
 - A batch's columns are the processor's reads then writes, one row per id; signal columns are per received type, by entity then raise order.
@@ -43,12 +46,16 @@ The script protocol's data types (ADR-0062), shared by the engine side and the g
 - M21 21.30: Epic's public `UTimelineComponent`/`FTimeline` docs and Godot's `Tween`/`Tweener` class reference.
 - Time, logs, settings and input-map edits (21.33, ADR-0448): Epic's public docs for `SetGlobalTimeDilation`, `GetTimeSeconds` / `GetUnpausedTimeSeconds` / `GetRealTimeSeconds`, `UE_LOG` verbosities, `UGameUserSettings::ApplySettings` and Enhanced Input mapping contexts; Godot's `Engine.time_scale`, `Time`, `push_error` and `InputMap` class reference for the mapping only. No engine source read.
 
+- M21 21.34: Epic's public `UPrimaryDataAsset`, `UDataTable`, `UAssetManager` and `FSoftObjectPath` docs; Godot's `load`, `preload`, `ResourceLoader` and `Resource` class reference, behaviour only. No engine code read.
+
 ## Status
 M21 21.26: the save cache and save commands. M21 21.11: instance edits. M2 phase 2.6b complete (2026-11-20); 2.6c added `codec`.
 
 M21 21.29: `TextureService` (`QueryServices::textures`) and `WorldQuery::texture`: an imported texture's mip 0 as a `TextureImage`. M21 21.27: `query` (`TraceQuery`, `OverlapQuery`, `QueryShape`, `QueryFilter`, `TraceHit`, `BoneSpace`, `BonePose`; the `TraceService`/`BoneService` a host module provides through the `QueryServices` resource; `WorldQuery`, what a run sees: `HostWorld` or `NoWorld`). `Command::SetPaused` (codec tag 8, one byte 0 or 1; tag 7 is 21.26's `Command::Save`).
 
 M21 21.30: `tween` (timelines, tween signals and the Godot-step builder).
+
+M21 21.34: `data` (data documents and `DataService`; a document crosses WIT as JSON because `source` is omitted when empty) and `input` (the input types scripts read).
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.
