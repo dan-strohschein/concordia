@@ -77,6 +77,12 @@
             engine: [Component("InputListener"), Wit("processor-desc.after")],
         ),
         (
+            key: "custom_paint",
+            godot: "func _draw(): draw_line(..) / draw_polygon(..) ... + queue_redraw()",
+            rule: "A `UiCanvas` on the control's entity holds its draw elements (Unreal's `FSlateDrawElement` lines, boxes and custom verts) in its local space. `_draw` becomes a function that clears the canvas and pushes one element per `draw_*` call; where Godot calls `queue_redraw()`, the processor marks a flag and, once per tick, rebuilds the canvas and sets it with a command. The UI draws the retained list every frame.",
+            engine: [Component("UiCanvas"), Wit("command.insert")],
+        ),
+        (
             key: "time_scale",
             godot: "Engine.time_scale = s",
             rule: "The sim clock's time scale (`SimClock::time_scale`).",

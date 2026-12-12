@@ -495,6 +495,12 @@ pub fn summary(list: &concordia_api::UiDrawList) -> String {
             ),
             UiPaint::Texture { texture, uv, .. } => format!("texture {texture} uv {:?}", uv.map(r)),
             UiPaint::Glyph { texture, .. } => format!("glyph page {texture}"),
+            UiPaint::Triangle {
+                points, texture, ..
+            } => format!(
+                "triangle {:?} texture {texture:?}",
+                points.map(|p| p.map(r))
+            ),
         };
         let mut line = format!("{kind} @ {:?}", q.rect.map(r));
         if q.clip[0] > -1.0e6 {

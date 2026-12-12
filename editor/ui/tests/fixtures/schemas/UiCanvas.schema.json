@@ -1,0 +1,595 @@
+{
+  "$defs": {
+    "DrawElement": {
+      "description": "One draw element. Widths of 0 or less draw a one-pixel hairline (Godot's `-1`); a polyline\nwhose last point equals its first is joined there as a closed outline.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A segment (`draw_line`).",
+          "properties": {
+            "Line": {
+              "additionalProperties": false,
+              "properties": {
+                "antialiased": {
+                  "description": "Feathered edges.",
+                  "type": "boolean"
+                },
+                "color": {
+                  "description": "Linear RGBA.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 4,
+                  "minItems": 4,
+                  "type": "array",
+                  "x-concordia-widget": "color"
+                },
+                "from": {
+                  "description": "The start.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                "to": {
+                  "description": "The end.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                "width": {
+                  "description": "The width in UI pixels.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "from",
+                "to",
+                "color",
+                "width",
+                "antialiased"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Line"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Connected segments (`draw_polyline`, `draw_polyline_colors`), mitred at the joins.",
+          "properties": {
+            "Polyline": {
+              "additionalProperties": false,
+              "properties": {
+                "antialiased": {
+                  "description": "Feathered edges.",
+                  "type": "boolean"
+                },
+                "colors": {
+                  "description": "One color, or one per point (interpolated along the line).",
+                  "items": {
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 4,
+                    "minItems": 4,
+                    "type": "array"
+                  },
+                  "type": "array"
+                },
+                "points": {
+                  "description": "Two or more points.",
+                  "items": {
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "type": "array"
+                },
+                "width": {
+                  "description": "The width in UI pixels.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "points",
+                "colors",
+                "width",
+                "antialiased"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Polyline"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An arc (`draw_arc`): `points` points from `start` to `end` (radians, clockwise on screen\nfrom +x).",
+          "properties": {
+            "Arc": {
+              "additionalProperties": false,
+              "properties": {
+                "antialiased": {
+                  "description": "Feathered edges.",
+                  "type": "boolean"
+                },
+                "center": {
+                  "description": "The center.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                "color": {
+                  "description": "Linear RGBA.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 4,
+                  "minItems": 4,
+                  "type": "array",
+                  "x-concordia-widget": "color"
+                },
+                "end": {
+                  "description": "The end angle.",
+                  "type": "number"
+                },
+                "points": {
+                  "description": "How many points (2..=4096).",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "radius": {
+                  "description": "The radius.",
+                  "type": "number"
+                },
+                "start": {
+                  "description": "The start angle.",
+                  "type": "number"
+                },
+                "width": {
+                  "description": "The width in UI pixels.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "center",
+                "radius",
+                "start",
+                "end",
+                "points",
+                "color",
+                "width",
+                "antialiased"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Arc"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A circle, filled or outlined (`draw_circle`).",
+          "properties": {
+            "Circle": {
+              "additionalProperties": false,
+              "properties": {
+                "antialiased": {
+                  "description": "Feathered edges.",
+                  "type": "boolean"
+                },
+                "center": {
+                  "description": "The center.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                "color": {
+                  "description": "Linear RGBA.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 4,
+                  "minItems": 4,
+                  "type": "array",
+                  "x-concordia-widget": "color"
+                },
+                "filled": {
+                  "description": "Filled (else outlined at `width`).",
+                  "type": "boolean"
+                },
+                "radius": {
+                  "description": "The radius.",
+                  "type": "number"
+                },
+                "width": {
+                  "description": "The outline's width in UI pixels.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "center",
+                "radius",
+                "color",
+                "filled",
+                "width",
+                "antialiased"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Circle"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A rectangle, filled or outlined on its edges (`draw_rect`).",
+          "properties": {
+            "Rect": {
+              "additionalProperties": false,
+              "properties": {
+                "color": {
+                  "description": "Linear RGBA.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 4,
+                  "minItems": 4,
+                  "type": "array",
+                  "x-concordia-widget": "color"
+                },
+                "filled": {
+                  "description": "Filled (else outlined at `width`, centred on the edges).",
+                  "type": "boolean"
+                },
+                "rect": {
+                  "description": "`[x, y, w, h]`.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 4,
+                  "minItems": 4,
+                  "type": "array"
+                },
+                "width": {
+                  "description": "The outline's width in UI pixels.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "rect",
+                "color",
+                "filled",
+                "width"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Rect"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A filled simple polygon, convex or not, with per-vertex colors and an optional texture\n(`draw_polygon`, `draw_colored_polygon`; Slate's custom verts).",
+          "properties": {
+            "Polygon": {
+              "additionalProperties": false,
+              "properties": {
+                "colors": {
+                  "description": "One color, or one per point.",
+                  "items": {
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 4,
+                    "minItems": 4,
+                    "type": "array"
+                  },
+                  "type": "array"
+                },
+                "points": {
+                  "description": "Three or more points.",
+                  "items": {
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "type": "array"
+                },
+                "texture": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "description": "Asset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+                      "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "The image the uvs sample."
+                },
+                "uvs": {
+                  "description": "None, or one normalized texture coordinate per point.",
+                  "items": {
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "points",
+                "colors",
+                "uvs"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Polygon"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "An image (`draw_texture`, `draw_texture_rect`, `draw_texture_rect_region`).",
+          "properties": {
+            "Texture": {
+              "additionalProperties": false,
+              "properties": {
+                "position": {
+                  "description": "Its top left.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                "region": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "items": {
+                        "maximum": 4294967295,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "maxItems": 4,
+                      "minItems": 4,
+                      "type": "array"
+                    }
+                  ],
+                  "description": "The pixels `[x, y, w, h]` to draw (none: all)."
+                },
+                "size": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "items": {
+                        "type": "number"
+                      },
+                      "maxItems": 2,
+                      "minItems": 2,
+                      "type": "array"
+                    }
+                  ],
+                  "description": "Its drawn size (none: the region's or image's pixel size)."
+                },
+                "texture": {
+                  "description": "The image.\n\nAsset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+                  "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+                  "type": "string"
+                },
+                "tint": {
+                  "description": "Linear RGBA multiplier.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 4,
+                  "minItems": 4,
+                  "type": "array",
+                  "x-concordia-widget": "color"
+                }
+              },
+              "required": [
+                "texture",
+                "position",
+                "tint"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Texture"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A line of text from its baseline's left end (`draw_string`), through the UI's glyph atlas.",
+          "properties": {
+            "Text": {
+              "additionalProperties": false,
+              "properties": {
+                "align": {
+                  "$ref": "#/$defs/TextAlign",
+                  "description": "Alignment within `width`."
+                },
+                "color": {
+                  "description": "Linear RGBA.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 4,
+                  "minItems": 4,
+                  "type": "array",
+                  "x-concordia-widget": "color"
+                },
+                "font": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "description": "Asset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+                      "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "The font family (none: the widget's)."
+                },
+                "position": {
+                  "description": "The first line's baseline, left end.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                "size": {
+                  "description": "The size in UI pixels.",
+                  "type": "number"
+                },
+                "text": {
+                  "description": "The text.",
+                  "type": "string"
+                },
+                "width": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "The width to align within (none: the text's own)."
+                }
+              },
+              "required": [
+                "position",
+                "text",
+                "size",
+                "color",
+                "align"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Text"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The transform for the elements after it (`draw_set_transform_matrix`): Godot's\n`Transform2D` columns `[x.x, x.y, y.x, y.y, origin.x, origin.y]`.",
+          "properties": {
+            "Transform": {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 6,
+              "minItems": 6,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Transform"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "DrawElement",
+      "x-concordia-type": "DrawElement"
+    },
+    "TextAlign": {
+      "description": "Horizontal text alignment.",
+      "oneOf": [
+        {
+          "const": "Start",
+          "description": "The start edge."
+        },
+        {
+          "const": "Center",
+          "description": "Centered."
+        },
+        {
+          "const": "End",
+          "description": "The end edge."
+        },
+        {
+          "const": "Justify",
+          "description": "Both edges (the last line starts)."
+        }
+      ],
+      "title": "TextAlign",
+      "x-concordia-type": "TextAlign"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "clip": true,
+    "elements": []
+  },
+  "description": "A widget painted by a script: `elements` in paint order, in its local space (UI pixels,\norigin at its top left, y down), drawn over its own widgets and under its children.",
+  "properties": {
+    "clip": {
+      "description": "Cut drawing at the widget's rect.",
+      "type": "boolean"
+    },
+    "elements": {
+      "description": "What to draw, in order.",
+      "items": {
+        "$ref": "#/$defs/DrawElement"
+      },
+      "type": "array"
+    }
+  },
+  "title": "UiCanvas",
+  "type": "object",
+  "x-concordia-category": "UI",
+  "x-concordia-type": "UiCanvas"
+}

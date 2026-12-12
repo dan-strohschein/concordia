@@ -7,6 +7,7 @@
 mod anchor;
 mod assets;
 mod atlas;
+mod canvas;
 mod components;
 mod context;
 mod controls;
@@ -36,6 +37,10 @@ mod world_text;
 pub use anchor::{PRESETS, Preset, anchored_rect};
 pub use assets::{AssetCache, DbAssets, ImageData, MemoryAssets, UiAssets};
 pub use atlas::{AtlasPage, GlyphAtlas, GlyphSlot, PAGE_SIZE};
+pub use canvas::{
+    Affine, DEFAULT_TEXT_SIZE, DrawElement, IDENTITY, MAX_ARC_POINTS, MAX_ELEMENTS, MAX_POINTS,
+    Tri, UiCanvas, arc_points, band, circle_segments, fill_polygon, hairline_width, stroke,
+};
 pub use components::register_types;
 pub use context::UiContext;
 pub use controls::{

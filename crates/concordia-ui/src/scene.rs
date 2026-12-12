@@ -8,6 +8,7 @@ use concordia_core::math::Vec3;
 use concordia_scene::builtin::{Activity, Parent, world_transform};
 use concordia_terra::{Component, World};
 
+use crate::canvas::UiCanvas;
 use crate::controls::{
     UiButton, UiDropdown, UiFocus, UiScroll, UiSlider, UiSounds, UiState, UiTabs, UiToggle,
     UiTooltip,
@@ -40,6 +41,8 @@ pub struct UiElement {
     pub progress: Option<UiProgress>,
     /// A separator.
     pub separator: Option<UiSeparator>,
+    /// Custom painting.
+    pub canvas: Option<UiCanvas>,
     /// What input is doing to it.
     pub state: Option<UiState>,
     /// A button.
@@ -80,6 +83,7 @@ impl UiElement {
             || self.nine.is_some()
             || self.progress.is_some()
             || self.separator.is_some()
+            || self.canvas.is_some()
             || self.state.is_some()
             || self.is_interactive()
             || self.tooltip.is_some()
@@ -224,6 +228,7 @@ impl Gather<'_> {
             nine: self.checked(id, UiNinePatch::check),
             progress: self.checked(id, UiProgress::check),
             separator: self.checked(id, UiSeparator::check),
+            canvas: self.checked(id, UiCanvas::check),
             state: self.checked(id, UiState::check),
             button: self.checked(id, UiButton::check),
             toggle: self.checked(id, UiToggle::check),

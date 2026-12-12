@@ -1,6 +1,8 @@
 //! The UI pass's data (ADR-0060): each `UiQuad` packed into 40 floats and each gradient stop into
 //! 8, read by `ui.slang` through bindless buffers; and the UI's textures, cached on the GPU by
 //! `(key, generation)`. Float 39 holds flags: [`FLAG_ANGULAR_MASK`], [`FLAG_BORDER_BLEND`].
+//! A triangle (paint kind 6, M21 21.31) packs its corners, colors and uvs over the rect paint's
+//! fields: corners 8–13, colors 14–25, uvs 26–31, 36 bindless texture, 37 textured.
 
 use std::collections::BTreeMap;
 
@@ -110,6 +112,20 @@ fn encode_quad(q: &UiQuad, textures: &[u32], stops: &mut Vec<f32>) -> [f32; UI_Q
             f[35] = 5.0;
             f[36] = bindless(*texture);
         }
+        UiPaint::Triangle {
+            points,
+            colors,
+            uvs,
+            texture,
+        } => {
+            encode_triangle(&mut f, points, colors, uvs);
+            if let Some(t) = texture {
+                f[36] = bindless(*t);
+                f[37] = 1.0;
+            }
+            f[39] = 0.0;
+            return f;
+        }
     }
     if let UiMask::Angular {
         center,
@@ -127,6 +143,22 @@ fn encode_quad(q: &UiQuad, textures: &[u32], stops: &mut Vec<f32>) -> [f32; UI_Q
     }
     f[39] = flags as f32;
     f
+}
+
+/// A triangle's floats: corners 8–13, colors 14–25, uvs 26–31, kind 6 (37: textured).
+fn encode_triangle(
+    f: &mut [f32; UI_QUAD_FLOATS],
+    points: &[[f32; 2]; 3],
+    colors: &[[f32; 4]; 3],
+    uvs: &[[f32; 2]; 3],
+) {
+    for i in 0..3 {
+        f[8 + 2 * i..10 + 2 * i].copy_from_slice(&points[i]);
+        f[14 + 4 * i..18 + 4 * i].copy_from_slice(&colors[i]);
+        f[26 + 2 * i..28 + 2 * i].copy_from_slice(&uvs[i]);
+    }
+    f[33] = 0.0;
+    f[35] = 6.0;
 }
 
 /// The UI's textures on the GPU, by key: (generation, texture, bindless index).
