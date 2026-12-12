@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A custom-lit slab's highlight.",
+  "oneOf": [
+    {
+      "const": "Ggx",
+      "description": "The slab's own GGX lobe (its roughness, specular and metallic)."
+    },
+    {
+      "additionalProperties": false,
+      "description": "A hard-edged highlight: F0 where N·H passes 1 − `size`, its edge softened by `smoothness`.",
+      "properties": {
+        "Toon": {
+          "additionalProperties": false,
+          "properties": {
+            "size": {
+              "description": "The highlight's size, 0..1.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            "smoothness": {
+              "description": "Edge softness, 0 (hard) ..1.",
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            }
+          },
+          "required": [
+            "size",
+            "smoothness"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "Toon"
+      ],
+      "type": "object"
+    },
+    {
+      "const": "Function",
+      "description": "The material's light function's `light.specular`."
+    },
+    {
+      "const": "None",
+      "description": "No highlight."
+    }
+  ],
+  "title": "LightSpecular",
+  "x-concordia-type": "LightSpecular"
+}

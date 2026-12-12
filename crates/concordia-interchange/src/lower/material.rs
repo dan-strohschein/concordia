@@ -6,8 +6,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use concordia_assets::{
-    AlphaMode, AssetRef, FaceCull, Material, MaterialNode, NormalBlend, ProjectionSpace, Slab,
-    SlangMaterial, Triplanar, write_material,
+    AlphaMode, AssetRef, FaceCull, LightModel, Material, MaterialNode, NormalBlend,
+    ProjectionSpace, Slab, SlangMaterial, Triplanar, write_material,
 };
 use concordia_core::id::AssetId;
 use concordia_import_model::TextureUsage;
@@ -486,4 +486,18 @@ fn attach_slang(
         stand_in: slang.stand_in.clone(),
         module: None,
     });
+    custom_lit_by(material);
+}
+
+/// A translated `light()` (M21 21.16): a Slang material driving the light function makes its
+/// base slab custom-lit by it, each term it doesn't write dark (Godot's `light()` replaces
+/// lighting).
+fn custom_lit_by(material: &mut Material) {
+    let targets = material.shader.iter().flat_map(|g| g.drives.keys());
+    let Some(model) = LightModel::by_function(targets.map(String::as_str)) else {
+        return;
+    };
+    if let Some(MaterialNode::Slab(slab)) = material.nodes.get_mut(BASE_SLAB) {
+        slab.light = Some(model);
+    }
 }

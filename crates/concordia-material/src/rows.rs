@@ -7,8 +7,8 @@
 //! [`NO_UV`]. Rows are `uint4`; floats are stored as their bits.
 
 use concordia_assets::{
-    AlphaMode, AssetRef, Material, MaterialNode, NormalBlend, ProjectionSpace, Slab, TextureUv,
-    Triplanar, UvSet,
+    AlphaMode, AssetRef, LightDiffuse, LightModel, LightSpecular, Material, MaterialNode,
+    NormalBlend, ProjectionSpace, Slab, TextureUv, Triplanar, UvSet,
 };
 
 use crate::{ClosureBudget, MaterialProgram, Op};
@@ -50,6 +50,17 @@ pub const FEATURE_FUZZ: u32 = 2;
 pub const FEATURE_SUBSURFACE: u32 = 4;
 /// Thin film.
 pub const FEATURE_THIN_FILM: u32 = 8;
+/// Custom lighting (M21 21.16): rows 4–6 hold the light model ([`light_words`]) instead of haze,
+/// film, fuzz and mean free path.
+pub const FEATURE_LIGHT: u32 = 16;
+
+/// Custom-lit diffuse kinds (`light_words`' first word, low four bits; `material.slang`'s
+/// `LIGHT_*`): Lambert, Wrap, Toon, Ramp, Function, None.
+pub const LIGHT_DIFFUSE_KINDS: [&str; 6] = ["Lambert", "Wrap", "Toon", "Ramp", "Function", "None"];
+/// Custom-lit specular kinds (the first word's bits 4–7): Ggx, Toon, Function, None.
+pub const LIGHT_SPECULAR_KINDS: [&str; 4] = ["Ggx", "Toon", "Function", "None"];
+/// The first word's flag: the light model has a rim term.
+pub const LIGHT_RIM: u32 = 256;
 
 /// Rows per closure.
 pub const CLOSURE_ROWS: usize = 10;
@@ -361,15 +372,26 @@ fn closure_rows(
     ]);
     scalars[3] = features(slab);
     let mut mfp = bits([m0, m1, m2, 0.0]);
+    let mut features_rows = [
+        bits([haze_r, haze_w, film_d, film_ior]),
+        bits([f0, f1, f2, fuzz_r]),
+    ];
+    if let Some(model) = &slab.light {
+        let ramp = model.ramp().cloned();
+        let w = light_words(model, texture(&ramp));
+        features_rows = [[w[0], w[1], w[2], w[3]], [w[4], w[5], w[6], w[7]]];
+        mfp = [w[8], w[9], w[10], 0];
+    }
     mfp[3] = texture(&slab.emissive_texture);
     let tri = triplanar_words(slab.triplanar.as_ref());
+    let [features4, features5] = features_rows;
     [
         bits(slab.base_color),
         bits([e[0], e[1], e[2], slab.metallic]),
         bits([t0, t1, t2, slab.specular]),
         scalars,
-        bits([haze_r, haze_w, film_d, film_ior]),
-        bits([f0, f1, f2, fuzz_r]),
+        features4,
+        features5,
         mfp,
         [
             texture(&slab.base_color_texture),
@@ -387,6 +409,45 @@ fn closure_rows(
     ]
 }
 
+/// A custom-lit slab's light model as eleven words (rows 4, 5 and 6's xyz; M21 21.16): kinds
+/// (diffuse | specular << 4 | [`LIGHT_RIM`]), wrap, bands, diffuse smoothness; the ramp's
+/// texture index, highlight size and smoothness, rim strength; rim power and tint, 0.
+pub fn light_words(model: &LightModel, ramp: u32) -> [u32; 11] {
+    let (diffuse, wrap, bands, smooth) = match &model.diffuse {
+        LightDiffuse::Lambert => (0, 0.0, 0.0, 0.0),
+        LightDiffuse::Wrap { wrap } => (1, *wrap, 0.0, 0.0),
+        LightDiffuse::Toon { bands, smoothness } => (2, 0.0, *bands as f32, *smoothness),
+        LightDiffuse::Ramp { .. } => (3, 0.0, 0.0, 0.0),
+        LightDiffuse::Function => (4, 0.0, 0.0, 0.0),
+        LightDiffuse::None => (5, 0.0, 0.0, 0.0),
+    };
+    let (specular, size, highlight) = match &model.specular {
+        LightSpecular::Ggx => (0, 0.0, 0.0),
+        LightSpecular::Toon { size, smoothness } => (1, *size, *smoothness),
+        LightSpecular::Function => (2, 0.0, 0.0),
+        LightSpecular::None => (3, 0.0, 0.0),
+    };
+    let rim = model.rim.unwrap_or(concordia_assets::Rim {
+        strength: 0.0,
+        ..Default::default()
+    });
+    let flags = diffuse | specular << 4 | if model.rim.is_some() { LIGHT_RIM } else { 0 };
+    let f = f32::to_bits;
+    [
+        flags,
+        f(wrap),
+        f(bands),
+        f(smooth),
+        ramp,
+        f(size),
+        f(highlight),
+        f(rim.strength),
+        f(rim.power),
+        f(rim.tint),
+        0,
+    ]
+}
+
 /// The optional features a slab has, as shader bits.
 pub fn features(slab: &Slab) -> u32 {
     [
@@ -394,6 +455,7 @@ pub fn features(slab: &Slab) -> u32 {
         (slab.fuzz.is_some(), FEATURE_FUZZ),
         (slab.subsurface.is_some(), FEATURE_SUBSURFACE),
         (slab.thin_film.is_some(), FEATURE_THIN_FILM),
+        (slab.light.is_some(), FEATURE_LIGHT),
     ]
     .into_iter()
     .filter(|(has, _)| *has)
@@ -429,6 +491,10 @@ pub fn material_textures(material: &Material) -> Vec<AssetRef> {
         .flatten()
         .cloned()
         .collect();
+    out.extend(material.nodes.values().filter_map(|node| match node {
+        MaterialNode::Slab(s) => s.light.as_ref()?.ramp().cloned(),
+        _ => None,
+    }));
     out.extend(shader);
     out
 }

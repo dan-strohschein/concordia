@@ -9,6 +9,8 @@ static const uint FEATURE_HAZE = 1;
 static const uint FEATURE_FUZZ = 2;
 static const uint FEATURE_SUBSURFACE = 4;
 static const uint FEATURE_THIN_FILM = 8;
+// A custom-lit slab (M21 21.16): rows 4–6 hold its light model (`rows::light_words`).
+static const uint FEATURE_LIGHT = 16;
 // Mean free path (metres) at which the subsurface wrap reaches one half (`SSS_SCALE`).
 static const float SSS_SCALE = 0.01;
 
@@ -132,14 +134,19 @@ float sheen_lobe(float nov, float nol, float noh, float roughness) {
     return d / (4.0 * nov * (1.0 + sheen_lambda(nov, a) + sheen_lambda(nol, a)));
 }
 
-// `eval_slab` for a slab without optional features: one GGX lobe (Schlick) and diffuse.
-float3 eval_plain(Closure c, float3 v, float3 l) {
+// One GGX lobe (Schlick) × N·L of a slab without optional features (`bsdf::specular_lobe`).
+float3 plain_specular(Closure c, float3 v, float3 l) {
     float3 h = normalize(v + l);
     float nol = max(dot(c.n, l), 0.0);
     float noh = saturate(dot(c.n, h));
     float voh = saturate(dot(v, h));
     float3 f = c.f0 + (1.0 - c.f0) * pow(1.0 - voh, 5.0);
-    return f * (d_ggx(noh, c.a) * v_smith(c.nov, nol, c.a)) * nol + c.diffuse * nol;
+    return f * (d_ggx(noh, c.a) * v_smith(c.nov, nol, c.a)) * nol;
+}
+
+// `eval_slab` for a slab without optional features: one GGX lobe (Schlick) and diffuse.
+float3 eval_plain(Closure c, float3 v, float3 l) {
+    return plain_specular(c, v, l) + c.diffuse * max(dot(c.n, l), 0.0);
 }
 
 // BSDF × N·L of one closure for view v and light l (`eval_slab`).
@@ -442,4 +449,94 @@ float3 triplanar_normal(float3 n, float3 tx, float3 ty, float3 tz, float3 w, boo
     float3 sum = tx.zyx * w.x + ty.xzy * w.y + tz.xyz * w.z;
     float len = length(sum);
     return len > 0.0 ? sum / len : normalize(n);
+}
+
+// ---- Custom lighting (M21 21.16, `light.rs`): a custom-lit slab's response to one light,
+// `diffuse × base × (1 − metallic) + specular + rim`, with the light's colour and attenuation in
+// each term. Kinds are `rows::LIGHT_DIFFUSE_KINDS` and `LIGHT_SPECULAR_KINDS`.
+static const uint LIGHT_LAMBERT = 0, LIGHT_WRAP = 1, LIGHT_TOON = 2, LIGHT_RAMP = 3,
+                  LIGHT_FUNCTION = 4;
+static const uint SPEC_GGX = 0, SPEC_TOON = 1, SPEC_FUNCTION = 2;
+static const uint LIGHT_RIM = 256;
+
+// A light model from its slab's rows (`rows::light_words`).
+struct LightModel {
+    uint kinds; float wrap; float bands; float smoothness;
+    uint ramp; float size; float highlight; float rim;
+    float rim_power; float rim_tint;
+};
+
+LightModel light_model_of(uint4* r) {
+    LightModel m;
+    m.kinds = r[4].x;
+    m.wrap = asfloat(r[4].y);
+    m.bands = asfloat(r[4].z);
+    m.smoothness = asfloat(r[4].w);
+    m.ramp = r[5].x;
+    m.size = asfloat(r[5].y);
+    m.highlight = asfloat(r[5].z);
+    m.rim = asfloat(r[5].w);
+    m.rim_power = asfloat(r[6].x);
+    m.rim_tint = asfloat(r[6].y);
+    return m;
+}
+
+// One light at the point (`LightSample`), with the light function's results when it has one.
+struct LightIn { float3 l; float3 color; float atten; float3 fn_diffuse; float3 fn_specular; };
+
+// A ramp texture's linear RGB at `u` (v = 0.5, clamped to its edges), as each caller reads it.
+interface IRamp { float3 ramp(uint tex, float u); };
+
+// Hermite smoothstep, a step at `x >= lo` when `hi == lo` (`light::smooth`).
+float ls_smooth(float lo, float hi, float x) {
+    if (hi == lo) { return x >= lo ? 1.0 : 0.0; }
+    float t = saturate((x - lo) / (hi - lo));
+    return t * t * (3.0 - 2.0 * t);
+}
+
+// `x` in `bands` cel steps, each edge softened over `smoothness` of a band (`toon_bands`).
+float toon_bands(float x, float bands, float smoothness) {
+    if (!(x > 0.0)) { return 0.0; }
+    float b = max(bands, 1.0);
+    float q = min(x, 1.0) * b;
+    float stepped = floor(q) + ls_smooth(0.0, max(smoothness, 0.0), q - floor(q));
+    return min(stepped, b) / b;
+}
+
+// A hard highlight where N·H passes 1 − `size` (`toon_highlight`).
+float toon_highlight(float noh, float size, float smoothness) {
+    float edge = 1.0 - size;
+    float w = 0.5 * smoothness * size;
+    return ls_smooth(edge - w, edge + w, noh);
+}
+
+// Closure `c`'s (finished: `c.n`, `c.f0`, `c.a`, `c.nov` set) response to light `li` seen along
+// `v`, under model `m` (`custom_light`).
+float3 custom_light<R : IRamp>(R ramps, Closure c, LightModel m, float3 v, LightIn li) {
+    float3 n = c.n;
+    float atten = max(li.atten, 0.0);
+    float nl = dot(n, li.l);
+    float x = max(nl, 0.0) * atten;
+    uint dk = m.kinds & 15u;
+    uint sk = (m.kinds >> 4) & 15u;
+    float3 diffuse = float3(0.0);
+    if (dk == LIGHT_LAMBERT) { diffuse = li.color * x / PI; }
+    else if (dk == LIGHT_WRAP) { diffuse = li.color * (max((nl + m.wrap) / (1.0 + m.wrap), 0.0) * atten) / PI; }
+    else if (dk == LIGHT_TOON) { diffuse = li.color * toon_bands(x, m.bands, m.smoothness) / PI; }
+    else if (dk == LIGHT_RAMP) { diffuse = li.color * ramps.ramp(m.ramp, x) / PI; }
+    else if (dk == LIGHT_FUNCTION) { diffuse = li.fn_diffuse; }
+    float3 specular = float3(0.0);
+    float3 vl = v + li.l;
+    if (sk == SPEC_GGX && dot(vl, vl) > 0.0) { specular = plain_specular(c, v, li.l) * li.color * atten; }
+    else if (sk == SPEC_TOON && dot(vl, vl) > 0.0) {
+        float lit = nl > 0.0 ? 1.0 : 0.0;
+        specular = c.f0 * toon_highlight(dot(n, normalize(vl)), m.size, m.highlight) * lit * li.color * atten;
+    }
+    else if (sk == SPEC_FUNCTION) { specular = li.fn_specular; }
+    float3 rim = float3(0.0);
+    if ((m.kinds & LIGHT_RIM) != 0) {
+        float edge = pow(1.0 - saturate(dot(n, v)), m.rim_power);
+        rim = lerp(float3(1.0), c.base, m.rim_tint) * li.color * (m.rim * edge * x / PI);
+    }
+    return diffuse * c.base * (1.0 - c.metallic) + specular + rim;
 }

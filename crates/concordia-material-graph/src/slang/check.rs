@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::stage::{Stage, pixel_only_code};
 
-use super::emit::{PIXEL_FUNCTION, VERTEX_FUNCTION, drive_field};
+use super::emit::{LIGHT_FUNCTION, PIXEL_FUNCTION, VERTEX_FUNCTION, drive_field};
 use super::source::{blank_comments, function, position, tokens};
 use super::{ParamValue, SlangModule, SlangProblem};
 
@@ -126,7 +126,16 @@ impl Checker<'_> {
         let drives = &self.module.header.drives;
         let pixel = drives.iter().any(|d| Stage::of(d) == Stage::Pixel);
         let vertex = drives.iter().any(|d| Stage::of(d) == Stage::Vertex);
+        let light = drives.iter().any(|d| Stage::of(d) == Stage::Light);
         self.function(PIXEL_FUNCTION, pixel, PIXEL_SIGNATURE, problems);
+        if let Some(body) = self.function(LIGHT_FUNCTION, light, LIGHT_SIGNATURE, problems)
+            && let Some((at, why)) = pixel_only_code(&self.text[body.clone()])
+        {
+            problems.push(self.at(
+                body.start + at,
+                format!("`{LIGHT_FUNCTION}` {why}; the light drives run per light, so it can't"),
+            ));
+        }
         if let Some(body) = self.function(VERTEX_FUNCTION, vertex, VERTEX_SIGNATURE, problems)
             && let Some((at, why)) = pixel_only_code(&self.text[body.clone()])
         {
@@ -138,7 +147,7 @@ impl Checker<'_> {
                 ),
             ));
         }
-        for target in drives.iter().filter(|d| Stage::of(d) == Stage::Pixel) {
+        for target in drives.iter().filter(|d| Stage::of(d) != Stage::Vertex) {
             let field = drive_field(target);
             if tokens(self.text, &field).next().is_none() {
                 problems.push(self.at_name(
@@ -169,9 +178,10 @@ impl Checker<'_> {
                 None
             }
             (Some((at, _)), false) => {
-                let needs = match name == VERTEX_FUNCTION {
-                    true => "vertex.world_position_offset",
-                    false => "a pixel drive",
+                let needs = match name {
+                    VERTEX_FUNCTION => "vertex.world_position_offset",
+                    LIGHT_FUNCTION => "light.diffuse or light.specular",
+                    _ => "a pixel drive",
                 };
                 problems.push(self.at(
                     at,
@@ -216,6 +226,9 @@ pub const PIXEL_SIGNATURE: &str = "void material_pixel<D : IShaderData>(ShaderCx
 /// The vertex function's signature.
 pub const VERTEX_SIGNATURE: &str =
     "float3 material_vertex<D : IShaderData>(ShaderCx<D> cx, MaterialParams p)";
+
+/// The light function's signature (M21 21.16).
+pub const LIGHT_SIGNATURE: &str = "void material_light<D : IShaderData>(ShaderCx<D> cx, MaterialParams p, ShaderLight li, inout LightDrives o)";
 
 /// Whether `name` is a Slang identifier.
 fn is_identifier(name: &str) -> bool {

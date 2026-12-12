@@ -51,6 +51,32 @@ pub struct ShaderIn {
     pub viewport: [f32; 2],
     /// The pixel's position in the viewport, from its top left (pixel centres at .5; M21 21.15).
     pub pixel: [f32; 2],
+    /// The light being applied, in the light stage only (M21 21.16; zero elsewhere).
+    pub light: ShaderLight,
+}
+
+/// One light at a surface point, as a material's light function reads it (M21 21.16): Godot's
+/// `light()` inputs (`li` on the GPU).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct ShaderLight {
+    /// Unit direction toward the light.
+    pub direction: [f32; 3],
+    /// Colour × intensity reaching a surface facing the light, before attenuation.
+    pub color: [f32; 3],
+    /// Distance (inverse square included), cone and shadow attenuation.
+    pub attenuation: f32,
+    /// 1 for a directional light, else 0.
+    pub directional: f32,
+    /// The slab's shading normal (unit length).
+    pub normal: [f32; 3],
+    /// The slab's base colour.
+    pub albedo: [f32; 3],
+    /// The slab's roughness.
+    pub roughness: f32,
+    /// The slab's metallic.
+    pub metallic: f32,
+    /// The slab's dielectric specular amount.
+    pub specular: f32,
 }
 
 /// The 4×4 identity, as columns.
@@ -89,6 +115,7 @@ impl Default for ShaderIn {
             inv_projection: IDENTITY4,
             viewport: [1.0; 2],
             pixel: [0.5; 2],
+            light: ShaderLight::default(),
         }
     }
 }
@@ -161,6 +188,27 @@ impl ShaderProgram {
                 }
             })
             .collect()
+    }
+
+    /// The light function at `input` (its `light` set): `light.diffuse` and `light.specular`, zero
+    /// where undriven (`None` without either; M21 21.16). Only the steps they reach run.
+    pub fn eval_light(
+        &self,
+        input: &ShaderIn,
+        sample: &dyn Fn(usize, [f32; 2]) -> [f32; 4],
+    ) -> Option<[[f32; 3]; 2]> {
+        let drives = self.light_drives();
+        if drives.iter().all(Option::is_none) {
+            return None;
+        }
+        let args = drives.iter().flatten().map(|&d| self.drives()[d].arg);
+        let results = self.run(input, (sample, &NoScene), &self.reached(args));
+        Some(drives.map(|d| {
+            d.map_or([0.0; 3], |d| {
+                let v = self.read(&self.drives()[d].arg, &results, input);
+                [v.at(0), v.at(1), v.at(2)]
+            })
+        }))
     }
 
     /// The World Position Offset at vertex `input`, its length clamped to `bound` as the GPU's

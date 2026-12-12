@@ -16,6 +16,9 @@ pub const PIXEL_FUNCTION: &str = "material_pixel";
 /// The function a Slang material defines to offset its vertices (World Position Offset).
 pub const VERTEX_FUNCTION: &str = "material_vertex";
 
+/// The function a Slang material defines for its light drives (M21 21.16).
+pub const LIGHT_FUNCTION: &str = "material_light";
+
 /// The `MaterialDrives` field of drive `target` (`surface.base_color` → `surface_base_color`).
 pub fn drive_field(target: &str) -> String {
     target.replace('.', "_")
@@ -26,6 +29,7 @@ pub(crate) fn emit_material(program: &ShaderProgram, part: &SlangPart) -> String
     let mut out = header(program, &format!("from the Slang material `{}`", part.file));
     params(&mut out, part);
     drives(&mut out, program);
+    light_drives(&mut out, program);
     reader(&mut out, part);
     let _ = writeln!(out, "#line 1 \"{}\"", part.file.replace('"', "'"));
     out.push_str(&part.code);
@@ -37,6 +41,9 @@ pub(crate) fn emit_material(program: &ShaderProgram, part: &SlangPart) -> String
     run(&mut out, program);
     if program.vertex_drive().is_some() {
         wpo(&mut out, program);
+    }
+    if program.lights() {
+        light(&mut out, program);
     }
     out
 }
@@ -61,6 +68,24 @@ fn drives(out: &mut String, program: &ShaderProgram) {
             "    {} {};",
             slang_type(d.width),
             drive_field(&d.target)
+        );
+    }
+    out.push_str("};\n\n");
+}
+
+/// `LightDrives`: the light drives the material declares (M21 21.16; none: no struct).
+fn light_drives(out: &mut String, program: &ShaderProgram) {
+    if !program.lights() {
+        return;
+    }
+    out.push_str(
+        "// The light drives the material declares, as `light_<field>`.\nstruct LightDrives\n{\n",
+    );
+    for d in program.light_drives().into_iter().flatten() {
+        let _ = writeln!(
+            out,
+            "    float3 {};",
+            drive_field(&program.drives()[d].target)
         );
     }
     out.push_str("};\n\n");
@@ -105,7 +130,7 @@ fn run(out: &mut String, program: &ShaderProgram) {
     }
     for (i, d) in program.drives().iter().enumerate() {
         let value = match Stage::of(&d.target) {
-            Stage::Vertex => "float4(0.0)".to_owned(),
+            Stage::Vertex | Stage::Light => "float4(0.0)".to_owned(),
             Stage::Pixel => widen(&format!("o.{}", drive_field(&d.target)), d.width, d.width),
         };
         let _ = writeln!(out, "    // {}\n    drives[{i}] = {value};", d.target);
@@ -125,6 +150,20 @@ fn wpo(out: &mut String, program: &ShaderProgram) {
         out,
         "    return sg_clamp_length({VERTEX_FUNCTION}(cx, material_params(cx)), cx.d.slot(SHADER_WPO_BOUND).x);"
     );
+    out.push_str("}\n");
+}
+
+/// `shader_light`: the material's light function into its light drives (M21 21.16).
+fn light(out: &mut String, program: &ShaderProgram) {
+    out.push_str(crate::emit::LIGHT_HEAD);
+    out.push_str("    LightDrives o = {};\n");
+    let _ = writeln!(out, "    {LIGHT_FUNCTION}(cx, material_params(cx), li, o);");
+    for (name, d) in ["diffuse", "specular"].iter().zip(program.light_drives()) {
+        let value = d.map_or("float3(0.0)".to_owned(), |d| {
+            format!("o.{}", drive_field(&program.drives()[d].target))
+        });
+        let _ = writeln!(out, "    {name} = {value};");
+    }
     out.push_str("}\n");
 }
 

@@ -13,7 +13,7 @@ use std::path::Path;
 use common::renderer;
 use common::slang::{centre, import_compiler, oracle, plane_scene, render, screenshot};
 use concordia_assets::{
-    AlphaMode, Material, MaterialNode, MaterialParams, MeshRenderer, ParamValue, Slab,
+    AlphaMode, LightModel, Material, MaterialNode, MaterialParams, MeshRenderer, ParamValue, Slab,
     SlangMaterial, read_slang_module,
 };
 use concordia_core::math::{Quat, Vec3};
@@ -59,13 +59,17 @@ fn names() -> Vec<String> {
     names
 }
 
-/// The material an import makes of `shader` (its slab, alpha use and Slang), unlit when
-/// `unlit`.
+/// The material an import makes of `shader` (its slab, custom-lit by a translated `light()` as
+/// interchange makes it, alpha use and Slang), unlit when `unlit`.
 fn material(name: &str, shader: &SlangShader, unlit: bool) -> Material {
     let file = format!("materials/{name}.slang");
     let module = read_slang_module(Path::new(&file), &shader.code).unwrap();
+    let slab = Slab {
+        light: LightModel::by_function(shader.graph.drives.keys().map(String::as_str)),
+        ..Slab::default()
+    };
     let m = Material {
-        nodes: BTreeMap::from([("base".to_owned(), MaterialNode::Slab(Slab::default()))]),
+        nodes: BTreeMap::from([("base".to_owned(), MaterialNode::Slab(slab))]),
         root: "base".to_owned(),
         shader: Some(shader.graph.clone()),
         slang: Some(SlangMaterial {

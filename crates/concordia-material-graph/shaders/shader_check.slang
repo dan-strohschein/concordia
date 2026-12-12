@@ -1,5 +1,5 @@
 // Compiles a material's generated module on its own (M21 21.14a): a Slang material is checked on
-// import by compiling `shader_run` in a fragment entry and `shader_wpo` in a vertex entry, the
+// import by compiling `shader_run` (and `shader_light`, M21 21.16) in a fragment entry and `shader_wpo` in a vertex entry, the
 // stages every pass runs them in. The data is placeholder; nothing here is drawn.
 import shader_lib;
 import shader_graph;
@@ -47,6 +47,28 @@ float4 check_pixel(float4 p : SV_Position) : SV_Target
     for (uint i = 0; i < SHADER_DRIVE_SLOTS; i++) { sum += d[i]; }
     return sum;
 }
+
+#ifdef SHAPE_LIGHT_FN
+// The light function (M21 21.16), compiled in a fragment entry as the lighting loop runs it.
+[shader("fragment")]
+float4 check_light(float4 p : SV_Position) : SV_Target
+{
+    ShaderLight li;
+    li.direction = normalize(p.xyz + 1.0);
+    li.color = p.yzw;
+    li.attenuation = frac(p.w);
+    li.directional = step(0.5, frac(p.x));
+    li.normal = normalize(p.zyx + 1.0);
+    li.albedo = p.xyz;
+    li.roughness = frac(p.y);
+    li.metallic = frac(p.z);
+    li.specular = frac(p.w * 2.0);
+    float3 diffuse;
+    float3 specular;
+    shader_light(check_cx(p), li, diffuse, specular);
+    return float4(diffuse + specular, 1.0);
+}
+#endif
 
 #ifdef SHAPE_WPO
 [shader("vertex")]

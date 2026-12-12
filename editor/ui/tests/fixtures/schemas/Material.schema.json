@@ -188,6 +188,185 @@
       "title": "Input",
       "x-concordia-type": "Input"
     },
+    "LightDiffuse": {
+      "description": "How a custom-lit slab's diffuse light follows the light (x = max(N·L, 0) × attenuation).",
+      "oneOf": [
+        {
+          "const": "Lambert",
+          "description": "x: the BSDF's own Lambert falloff."
+        },
+        {
+          "additionalProperties": false,
+          "description": "Wrapped: max((N·L + wrap) / (1 + wrap), 0) × attenuation, lighting past the terminator.",
+          "properties": {
+            "Wrap": {
+              "additionalProperties": false,
+              "properties": {
+                "wrap": {
+                  "description": "How far past the terminator light reaches, 0..1.",
+                  "maximum": 1.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "wrap"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Wrap"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Cel bands: x quantized to `bands` steps, each edge softened over `smoothness` of a band.",
+          "properties": {
+            "Toon": {
+              "additionalProperties": false,
+              "properties": {
+                "bands": {
+                  "description": "Lit steps above black, 1..=16.",
+                  "maximum": 16.0,
+                  "minimum": 1.0,
+                  "type": "integer"
+                },
+                "smoothness": {
+                  "description": "Edge softness, 0 (hard) ..1 (a whole band).",
+                  "maximum": 1.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "bands",
+                "smoothness"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Toon"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A ramp texture's RGB read at u = x (v = 0.5; linear).",
+          "properties": {
+            "Ramp": {
+              "additionalProperties": false,
+              "properties": {
+                "texture": {
+                  "description": "The ramp (left: unlit, right: fully lit).\n\nAsset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+                  "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "texture"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Ramp"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "Function",
+          "description": "The material's light function's `light.diffuse`."
+        },
+        {
+          "const": "None",
+          "description": "No diffuse light from lights."
+        }
+      ],
+      "title": "LightDiffuse",
+      "x-concordia-type": "LightDiffuse"
+    },
+    "LightModel": {
+      "additionalProperties": false,
+      "description": "A slab's response to each light: per light, `diffuse × base colour × (1 − metallic) +\nspecular + rim`, all times the light's colour and attenuation as each term says.",
+      "properties": {
+        "diffuse": {
+          "$ref": "#/$defs/LightDiffuse",
+          "description": "How diffuse light follows N·L."
+        },
+        "rim": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Rim"
+            }
+          ],
+          "description": "A rim term, brightest where the surface turns away from the camera."
+        },
+        "specular": {
+          "$ref": "#/$defs/LightSpecular",
+          "description": "The highlight."
+        }
+      },
+      "title": "LightModel",
+      "type": "object",
+      "x-concordia-type": "LightModel"
+    },
+    "LightSpecular": {
+      "description": "A custom-lit slab's highlight.",
+      "oneOf": [
+        {
+          "const": "Ggx",
+          "description": "The slab's own GGX lobe (its roughness, specular and metallic)."
+        },
+        {
+          "additionalProperties": false,
+          "description": "A hard-edged highlight: F0 where N·H passes 1 − `size`, its edge softened by `smoothness`.",
+          "properties": {
+            "Toon": {
+              "additionalProperties": false,
+              "properties": {
+                "size": {
+                  "description": "The highlight's size, 0..1.",
+                  "maximum": 1.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                "smoothness": {
+                  "description": "Edge softness, 0 (hard) ..1.",
+                  "maximum": 1.0,
+                  "minimum": 0.0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "size",
+                "smoothness"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Toon"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "Function",
+          "description": "The material's light function's `light.specular`."
+        },
+        {
+          "const": "None",
+          "description": "No highlight."
+        }
+      ],
+      "title": "LightSpecular",
+      "x-concordia-type": "LightSpecular"
+    },
     "Literal": {
       "description": "A constant value.",
       "oneOf": [
@@ -501,6 +680,33 @@
       "title": "ProjectionSpace",
       "x-concordia-type": "ProjectionSpace"
     },
+    "Rim": {
+      "additionalProperties": false,
+      "description": "A rim light: `strength` × (1 − N·V)^`power` × max(N·L, 0) × attenuation, tinted toward the\nbase colour by `tint`.",
+      "properties": {
+        "power": {
+          "description": "Falloff exponent (higher: thinner), 0.01..64.",
+          "maximum": 64.0,
+          "minimum": 0.01,
+          "type": "number"
+        },
+        "strength": {
+          "description": "Brightness, 0..16.",
+          "maximum": 16.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "tint": {
+          "description": "How much the rim takes the base colour, 0 (white) ..1.",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        }
+      },
+      "title": "Rim",
+      "type": "object",
+      "x-concordia-type": "Rim"
+    },
     "ShaderGraph": {
       "additionalProperties": false,
       "description": "Expression nodes and what they drive.",
@@ -609,6 +815,17 @@
             }
           ],
           "description": "A second, blended specular lobe."
+        },
+        "light": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/LightModel"
+            }
+          ],
+          "description": "Its own response to each light instead of its BSDF's (M21 21.16; Godot's `light()`):\ntoon, wrap and rim presets or the material's light function. No haze, fuzz, subsurface\nor thin film with it."
         },
         "metallic": {
           "description": "Metalness 0..1.",
@@ -744,7 +961,7 @@
       "description": "A Slang material's header block: what the code declares, read before it compiles.",
       "properties": {
         "drives": {
-          "description": "The drive targets the code writes, as `<node>.<field>` (`vertex.world_position_offset`\nfor the vertex function).",
+          "description": "The drive targets the code writes, as `<node>.<field>` (`vertex.world_position_offset`\nfor the vertex function, `light.diffuse` and `light.specular` for the light function).",
           "items": {
             "type": "string"
           },

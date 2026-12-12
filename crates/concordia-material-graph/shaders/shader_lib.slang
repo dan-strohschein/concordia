@@ -48,6 +48,21 @@ public struct ShaderIn
     public float2 pixel;
 }
 
+// One light at the surface point, for a light function (M21 21.16; `ShaderLight`): Godot's
+// `light()` inputs.
+public struct ShaderLight
+{
+    public float3 direction;
+    public float3 color;
+    public float attenuation;
+    public float directional;
+    public float3 normal;
+    public float3 albedo;
+    public float roughness;
+    public float metallic;
+    public float specular;
+}
+
 public struct ShaderCx<D : IShaderData>
 {
     public ShaderIn i;

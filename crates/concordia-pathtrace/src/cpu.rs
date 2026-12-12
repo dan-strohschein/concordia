@@ -8,9 +8,9 @@ use std::f32::consts::PI;
 
 use concordia_assets::AlphaMode;
 use concordia_core::math::Vec3;
-use concordia_material::MaterialProgram;
 use concordia_material::sampling::importance_ggx;
 use concordia_material::uv::UvPoint;
+use concordia_material::{LightSample, MaterialProgram};
 use concordia_render_types::{Fog, Projection, distance_window};
 use rayon::prelude::*;
 
@@ -248,6 +248,10 @@ struct Shading<'a> {
     lobes: Cow<'a, [f32]>,
     /// Emission toward the viewer.
     emission: Vec3,
+    /// The material (its shader graph's textures).
+    material: &'a SceneMaterial,
+    /// The shader graph's inputs at the point, when it has a graph (its light function's).
+    input: Option<ShaderIn>,
 }
 
 /// Where a camera segment's hit is on the screen and the scene behind it (M21 21.15); other hits
@@ -278,9 +282,12 @@ impl<'a> Shading<'a> {
                 program: Cow::Borrowed(&m.program),
                 lobes: Cow::Borrowed(&m.lobes),
                 emission: m.emission,
+                material: m,
+                input: None,
             };
         }
         let mut program = m.program.textured_with(&|slot| scene.slot_texel(slot, at));
+        let mut graph_input = None;
         if program.shader().is_some() {
             let mut input = shader_in(scene, at, instance, view);
             let sample = |k: usize, uv: [f32; 2]| scene.shader_texel(m, k, uv);
@@ -292,6 +299,7 @@ impl<'a> Shading<'a> {
                 None => &concordia_material_graph::NoScene,
             };
             program = program.driven_in(&input, &sample, behind).program;
+            graph_input = Some(input);
         }
         if decaled && let Some(over) = scene.decaled(&program, at) {
             program = over;
@@ -300,6 +308,8 @@ impl<'a> Shading<'a> {
             lobes: Cow::Owned(lobes(&program)),
             emission: program.unlit().emissive,
             program: Cow::Owned(program),
+            material: m,
+            input: graph_input,
         }
     }
 }
@@ -735,7 +745,12 @@ fn direct(
             if lights && shadow_l.dot(surf.ng) > 0.0 {
                 let through = transmittance(scene, surf, shadow_l, shadow_dist);
                 if through.max_element() > 0.0 {
-                    sum += sh.program.eval(surf.n, v, l).color * irradiance * through;
+                    sum += match sh.program.custom_lit() {
+                        false => sh.program.eval(surf.n, v, l).color * irradiance * through,
+                        true => {
+                            custom_lit(scene, sh, (surf.n, v), light, (l, irradiance * through))
+                        }
+                    };
                 }
             }
         }
@@ -764,6 +779,39 @@ fn direct(
         }
     }
     sum
+}
+
+/// A custom-lit program lit by `light` from `l` (M21 21.16), arriving as `arriving` (its
+/// irradiance × the shadow's transmittance): the light's colour, tinted by a coloured shadow, and
+/// the rest as attenuation, as the rasterizer passes them to a light model.
+fn custom_lit(
+    scene: &Scene,
+    sh: &Shading,
+    (n, v): (Vec3, Vec3),
+    light: &Light,
+    (l, arriving): (Vec3, Vec3),
+) -> Vec3 {
+    let (color, directional) = light.color();
+    let top = color.max_element();
+    let atten = match top > 0.0 {
+        true => arriving.max_element() / top,
+        false => 0.0,
+    };
+    let hue = match arriving.max_element() > 0.0 {
+        true => arriving / arriving.max_element() * top,
+        false => color,
+    };
+    let sample = LightSample {
+        direction: l,
+        color: hue,
+        attenuation: atten,
+        directional,
+    };
+    let input = sh.input.unwrap_or_default();
+    let texel = |k: usize, uv: [f32; 2]| scene.shader_texel(sh.material, k, uv);
+    let ramp = |t: &concordia_assets::AssetRef, u: f32| scene.ramp_texel(t, u);
+    let inputs = sh.program.light_inputs(&input, &texel, &ramp);
+    sh.program.eval_light(n, v, &sample, &inputs).color
 }
 
 /// The light the fog scatters once toward the camera along `ray` before `reach` (not yet exposed):

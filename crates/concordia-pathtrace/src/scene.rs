@@ -72,6 +72,17 @@ pub enum Light {
     },
 }
 
+impl Light {
+    /// The light's colour × intensity before distance and cone falloff, and whether it is
+    /// directional (M21 21.16: what a light model sees as its colour).
+    pub fn color(&self) -> (Vec3, bool) {
+        match *self {
+            Self::Point { intensity, .. } | Self::Spot { intensity, .. } => (intensity, false),
+            Self::Sun { illuminance, .. } => (illuminance, true),
+        }
+    }
+}
+
 /// An instance as added: placement, material, random value, per-instance rows and whether it
 /// takes decals.
 type PendingInstance = (Instance, u32, f32, [[f32; 4]; INSTANCE_ROWS], bool);
@@ -623,6 +634,19 @@ impl Scene {
             .map_or([1.0; 4], |&i| {
                 self.textures[i as usize].sample(Vec2::from(uv))
             })
+    }
+
+    /// A ramp texture's linear RGB at `u` (v = 0.5), clamped to its edge texels as the
+    /// renderer's clamped sampler reads it (white when missing; M21 21.16).
+    pub fn ramp_texel(&self, r: &AssetRef, u: f32) -> Vec3 {
+        let Some(&i) = self.texture_ids.get(r) else {
+            return Vec3::ONE;
+        };
+        let texture = &self.textures[i as usize];
+        let half = 0.5 / texture.width.max(1) as f32;
+        let u = if u.is_finite() { u } else { 0.0 };
+        let [r, g, b, _] = texture.sample(Vec2::new(u.clamp(half, 1.0 - half), 0.5));
+        Vec3::new(r, g, b)
     }
 
     /// A material slot's texel at `at`: through its UV set and transform, or projected

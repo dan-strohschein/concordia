@@ -24,7 +24,9 @@ pub fn every_op(wide: bool) -> (ShaderGraph, BTreeMap<String, u8>) {
     );
     let mut targets = BTreeMap::new();
     for (i, op) in ops().iter().enumerate() {
-        if op.result == Res::Texture {
+        // The light family runs only in the light stage (M21 21.16; `tests/light.rs`, and the
+        // renderer's custom-lighting tests on the GPU).
+        if op.result == Res::Texture || op.family == "light" {
             continue;
         }
         let mut inputs = BTreeMap::new();
@@ -164,6 +166,7 @@ fn points(count: usize) -> Vec<concordia_material_graph::ShaderIn> {
                 inv_projection: std::array::from_fn(|_| [next(), next(), next(), next()]),
                 viewport: [next().abs() * 1000.0, next().abs() * 1000.0],
                 pixel: [next().abs() * 1000.0, next().abs() * 1000.0],
+                light: Default::default(),
             }
         })
         .map(|mut p| {

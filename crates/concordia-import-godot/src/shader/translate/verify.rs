@@ -8,7 +8,9 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use concordia_assets::{AlphaMode, Material, MaterialNode, Slab, SlangMaterial, read_slang_module};
+use concordia_assets::{
+    AlphaMode, LightModel, Material, MaterialNode, Slab, SlangMaterial, read_slang_module,
+};
 
 use super::lower::instance_row;
 use super::module::{ROWS_BEGIN, ROWS_END, SLAB};
@@ -76,10 +78,16 @@ fn settle(shader: &mut SlangShader) -> Result<(), String> {
     Ok(())
 }
 
-/// A one-slab material with `shader` as its graph.
+/// A one-slab material with `shader` as its graph (custom-lit by it when it drives the light
+/// targets, as interchange lowers it).
 fn slab_material(shader: Option<concordia_material_graph::ShaderGraph>) -> Material {
+    let targets = shader.iter().flat_map(|g| g.drives.keys());
+    let slab = Slab {
+        light: LightModel::by_function(targets.map(String::as_str)),
+        ..Slab::default()
+    };
     Material {
-        nodes: BTreeMap::from([(SLAB.to_owned(), MaterialNode::Slab(Slab::default()))]),
+        nodes: BTreeMap::from([(SLAB.to_owned(), MaterialNode::Slab(slab))]),
         root: SLAB.to_owned(),
         shader,
         ..Material::default()
@@ -98,14 +106,13 @@ fn alpha_mode(alpha: AlphaUse) -> AlphaMode {
 /// Problems with the module or its stand-in, joined.
 fn check(shader: &SlangShader) -> Result<(), String> {
     let module = read_slang_module(Path::new(FILE), &shader.code).map_err(|p| p.to_string())?;
-    let mut material = slab_material(None);
+    let mut material = slab_material(Some(shader.graph.clone()));
     material.alpha_mode = alpha_mode(shader.alpha);
     let problems = module.check(&material.shader_targets());
     if !problems.is_empty() {
         let text: Vec<String> = problems.iter().map(ToString::to_string).collect();
         return Err(text.join("; "));
     }
-    material.shader = Some(shader.graph.clone());
     material.slang = Some(SlangMaterial {
         file: FILE.to_owned(),
         parameters: BTreeMap::new(),

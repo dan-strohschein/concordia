@@ -7,6 +7,7 @@ use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
 use crate::data::{AlphaMode, DepthWrite, FaceCull};
+use crate::material_light::LightModel;
 use crate::material_m1::M1Material;
 use crate::material_slang::SlangMaterial;
 use crate::reference::AssetRef;
@@ -158,6 +159,10 @@ pub struct Slab {
     pub emissive_uv: TextureUv,
     /// Project the slab's textures along the three axes instead of reading a UV set.
     pub triplanar: Option<Triplanar>,
+    /// Its own response to each light instead of its BSDF's (M21 21.16; Godot's `light()`):
+    /// toon, wrap and rim presets or the material's light function. No haze, fuzz, subsurface
+    /// or thin film with it.
+    pub light: Option<LightModel>,
 }
 
 /// Which of a mesh's UV sets a texture reads.
@@ -413,6 +418,15 @@ pub enum MaterialError {
     /// The material doesn't fit its domain (M21 21.18).
     #[error("domain: {0}")]
     Domain(String),
+    /// A custom-lit slab doesn't fit its material (M21 21.16): features beside it, or a light
+    /// function it reads that the shader doesn't drive.
+    #[error("{node}.light: {message}")]
+    Light {
+        /// The slab.
+        node: String,
+        /// What's wrong.
+        message: String,
+    },
     /// The Slang file has problems, each at its line.
     #[error("{}", problems.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n"))]
     SlangSource {
@@ -438,6 +452,7 @@ impl MaterialError {
             Self::Shader { first, .. } => first.drive.as_deref(),
             Self::Slang(_) | Self::SlangBind(_) | Self::SlangSource { .. } => Some("slang"),
             Self::Domain(_) => Some("domain"),
+            Self::Light { .. } => Some("light"),
             _ => None,
         }
     }
@@ -451,6 +466,7 @@ impl MaterialError {
             Self::Cycle { path } => path.first().map(String::as_str),
             Self::OutOfRange { field, .. } => field.split('.').next(),
             Self::Shader { first, .. } => first.node.as_deref(),
+            Self::Light { node, .. } => Some(node),
             Self::MissingRoot { .. }
             | Self::Cutoff(_)
             | Self::SceneRead { .. }
@@ -508,6 +524,7 @@ impl Default for Slab {
             occlusion_uv: TextureUv::default(),
             emissive_uv: TextureUv::default(),
             triplanar: None,
+            light: None,
         }
     }
 }
@@ -607,6 +624,7 @@ impl Material {
         )?;
         self.check_slang()?;
         self.check_domain()?;
+        self.check_lights()?;
         let program = self.shader_program()?;
         self.check_scene_reads(program.as_ref())
     }
@@ -638,6 +656,64 @@ impl Material {
                 "a decal material takes factors and textures; shader graphs and Slang code are \
                  surface-only for now",
             );
+        }
+        Ok(())
+    }
+
+    /// A custom-lit slab has none of the BSDF's optional lobes (its rows hold the light model),
+    /// and every light drive it reads is driven; light drives need a slab reading them (M21 21.16).
+    fn check_lights(&self) -> Result<(), MaterialError> {
+        let drives = |t: &str| {
+            self.shader
+                .as_ref()
+                .is_some_and(|g| g.drives.contains_key(t))
+        };
+        let mut read = BTreeSet::new();
+        for (name, node) in &self.nodes {
+            let MaterialNode::Slab(slab) = node else {
+                continue;
+            };
+            let Some(model) = &slab.light else {
+                continue;
+            };
+            let fail = |message: String| MaterialError::Light {
+                node: name.clone(),
+                message,
+            };
+            if slab.haze.is_some()
+                || slab.fuzz.is_some()
+                || slab.subsurface.is_some()
+                || slab.thin_film.is_some()
+            {
+                return Err(fail(
+                    "a custom-lit slab has no haze, fuzz, subsurface or thin film: its light \
+                     model replaces the BSDF's response to lights"
+                        .into(),
+                ));
+            }
+            for target in model.function_targets() {
+                if !drives(target) {
+                    return Err(fail(format!(
+                        "reads the light function's `{target}`, which the material's shader \
+                         doesn't drive"
+                    )));
+                }
+                read.insert(target);
+            }
+        }
+        for target in [
+            concordia_material_graph::LIGHT_DIFFUSE,
+            concordia_material_graph::LIGHT_SPECULAR,
+        ] {
+            if drives(target) && !read.contains(target) {
+                return Err(MaterialError::Light {
+                    node: self.root.clone(),
+                    message: format!(
+                        "the shader drives `{target}` but no slab's light model reads it (set \
+                         `light: (diffuse: Function)` or `specular: Function` on a slab)"
+                    ),
+                });
+            }
         }
         Ok(())
     }
@@ -716,6 +792,12 @@ impl Material {
             }
         }
         out.insert(WORLD_POSITION_OFFSET.to_owned(), 3);
+        for light in [
+            concordia_material_graph::LIGHT_DIFFUSE,
+            concordia_material_graph::LIGHT_SPECULAR,
+        ] {
+            out.insert(light.to_owned(), 3);
+        }
         out
     }
 
@@ -938,6 +1020,9 @@ impl Slab {
         if let Some(t) = &self.triplanar {
             t.check_ranges(&field("triplanar"))?;
         }
+        if let Some(l) = &self.light {
+            l.check_ranges(&field("light"))?;
+        }
         Ok(())
     }
 
@@ -988,7 +1073,7 @@ fn check_name(name: &str) -> Result<(), MaterialError> {
     }
 }
 
-fn in_range(field: &str, value: f32, min: f32, max: f32) -> Result<(), MaterialError> {
+pub(crate) fn in_range(field: &str, value: f32, min: f32, max: f32) -> Result<(), MaterialError> {
     if (min..=max).contains(&value) {
         return Ok(());
     }
@@ -1176,7 +1261,9 @@ fn omit_node_defaults(fields: &mut serde_json::Map<String, serde_json::Value>) {
             fields.remove(name);
         }
     }
-    if fields.get("triplanar") == Some(&serde_json::Value::Null) {
-        fields.remove("triplanar");
+    for absent in ["triplanar", "light"] {
+        if fields.get(absent) == Some(&serde_json::Value::Null) {
+            fields.remove(absent);
+        }
     }
 }

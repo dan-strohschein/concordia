@@ -8,7 +8,9 @@
 use std::collections::BTreeMap;
 
 use concordia_graph::{Input, Literal, Node};
-use concordia_material_graph::{INSTANCE_CUSTOM_OP, ShaderGraph, StandIn, WORLD_POSITION_OFFSET};
+use concordia_material_graph::{
+    INSTANCE_CUSTOM_OP, LIGHT_DIFFUSE, LIGHT_SPECULAR, ShaderGraph, StandIn, WORLD_POSITION_OFFSET,
+};
 
 use super::lower::Env;
 use super::module::{DRIVES, SLAB};
@@ -550,6 +552,16 @@ impl Builder<'_> {
                 .push("the vertex offset isn't followed on the CPU".into());
             return fallback(target, nearest);
         }
+        if target == LIGHT_DIFFUSE || target == LIGHT_SPECULAR {
+            self.why.push(
+                "light() isn't followed on the CPU: Lambert diffuse and no specular stand in"
+                    .into(),
+            );
+            return match target == LIGHT_DIFFUSE {
+                true => self.lambert(),
+                false => fallback(target, nearest),
+            };
+        }
         let field = target.strip_prefix(&format!("{SLAB}.")).unwrap_or(target);
         let Some(d) = DRIVES.iter().find(|d| d.field == field) else {
             return fallback(target, nearest);
@@ -566,6 +578,41 @@ impl Builder<'_> {
                 fallback(target, nearest)
             }
         }
+    }
+
+    /// Lambert's diffuse light: max(N·L, 0) × attenuation × colour / π (M21 21.16).
+    fn lambert(&mut self) -> Input {
+        let light = |b: &mut Self, op: &str| Input::Link(b.node(op, Vec::new()), "out".into());
+        let (n, l) = (light(self, "light.normal"), light(self, "light.direction"));
+        let nl = self.node("vector.dot", vec![("a", n), ("b", l)]);
+        let lit = self.node(
+            "math.max",
+            vec![
+                ("a", Input::Link(nl, "out".into())),
+                ("b", Input::Value(Literal::Float(0.0))),
+            ],
+        );
+        let atten = light(self, "light.attenuation");
+        let scaled = self.node(
+            "math.mul",
+            vec![("a", Input::Link(lit, "out".into())), ("b", atten)],
+        );
+        let color = light(self, "light.color");
+        let radiance = self.node(
+            "math.mul",
+            vec![("a", color), ("b", Input::Link(scaled, "out".into()))],
+        );
+        let out = self.node(
+            "math.mul",
+            vec![
+                ("a", Input::Link(radiance, "out".into())),
+                (
+                    "b",
+                    Input::Value(Literal::Float(std::f64::consts::FRAC_1_PI)),
+                ),
+            ],
+        );
+        Input::Link(out, "out".into())
     }
 
     /// `ALBEDO` with `ALPHA` (when written) as the base colour.

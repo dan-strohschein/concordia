@@ -1,11 +1,19 @@
 //! Shader stages (M21 21.13, ADR-0441): drives under `vertex.` run per vertex, before
-//! rasterization; every other drive runs per pixel. The vertex stage refuses ops that need the
-//! pixel stage.
+//! rasterization; `light.diffuse` and `light.specular` run per light (M21 21.16); every other
+//! drive runs per pixel. The vertex and light stages refuse ops that need the pixel stage.
 
 use crate::spec::{OpSpec, PinTy, Res};
 
 /// The drive target offsetting each vertex's world position (World Position Offset), 3 wide.
 pub const WORLD_POSITION_OFFSET: &str = "vertex.world_position_offset";
+
+/// The light function's diffuse response (M21 21.16), 3 wide: multiplied by the slab's diffuse
+/// albedo (Godot's DIFFUSE_LIGHT).
+pub const LIGHT_DIFFUSE: &str = "light.diffuse";
+
+/// The light function's specular response (M21 21.16), 3 wide: added as it is (Godot's
+/// SPECULAR_LIGHT).
+pub const LIGHT_SPECULAR: &str = "light.specular";
 
 /// Where a drive runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -14,14 +22,28 @@ pub enum Stage {
     Vertex,
     /// Per pixel (surface inputs).
     Pixel,
+    /// Per light, in the lighting loop (a custom-lit slab's response; M21 21.16).
+    Light,
 }
 
 impl Stage {
     /// The stage drive `target` (`<node>.<field>`) runs in.
     pub fn of(target: &str) -> Self {
+        if target == LIGHT_DIFFUSE || target == LIGHT_SPECULAR {
+            return Self::Light;
+        }
         match target.starts_with("vertex.") {
             true => Self::Vertex,
             false => Self::Pixel,
+        }
+    }
+
+    /// The stage's name in messages.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Vertex => "per vertex",
+            Self::Pixel => "per pixel",
+            Self::Light => "per light",
         }
     }
 }
@@ -40,6 +62,9 @@ const SCENE_SLANG: [&str; 4] = [".scene_color(", ".scene_depth(", "i.pixel", "sg
 
 /// Why scene reads are pixel-only.
 const READS_SCENE: &str = "reads the scene or the pixel's place, which only the pixel stage has";
+
+/// Why light inputs are light-stage only (M21 21.16).
+pub(crate) const READS_LIGHT: &str = "reads the light being applied, which only light.diffuse and light.specular (the light stage) have";
 
 /// Why texture reads are pixel-only.
 const READS_TEXTURE: &str = "reads a texture, which needs the pixel stage's derivatives";

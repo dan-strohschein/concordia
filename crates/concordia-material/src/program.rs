@@ -8,6 +8,7 @@ use concordia_core::math::Vec3;
 use concordia_material_graph::{NoScene, SceneSource, ShaderIn, ShaderProgram, Stage};
 
 use crate::bsdf::{eval_slab, slab_transmittance};
+use crate::light::{LightInputs, LightSample, custom_light};
 
 /// One instruction of a material program.
 #[derive(Debug, Clone, PartialEq)]
@@ -183,7 +184,7 @@ impl MaterialProgram {
             return out;
         };
         for d in shader.eval_in(input, sample, scene) {
-            if Stage::of(&d.target) == Stage::Vertex {
+            if Stage::of(&d.target) != Stage::Pixel {
                 continue;
             }
             let Some((node, field)) = d.target.rsplit_once('.') else {
@@ -311,6 +312,13 @@ impl MaterialProgram {
         slabs.chain(mixes).flatten().chain(&self.shader_textures)
     }
 
+    /// The custom-lit slabs' ramp textures (M21 21.16), read per light rather than per point.
+    pub fn ramp_textures(&self) -> impl Iterator<Item = &AssetRef> {
+        self.slabs
+            .iter()
+            .filter_map(|(_, s)| s.light.as_ref()?.ramp())
+    }
+
     /// Whether slab alpha is coverage (blended and additive materials).
     pub fn blends(&self) -> bool {
         self.blend
@@ -327,6 +335,52 @@ impl MaterialProgram {
             through_v: slab_transmittance(slab, cos_v),
             through_l: slab_transmittance(slab, cos_l),
         })
+    }
+
+    /// Shades a point lit by one light (M21 21.16): each slab's `eval` × the light's colour and
+    /// attenuation, or a custom-lit slab's own response, combined as [`Self::eval`] combines them.
+    pub fn eval_light(
+        &self,
+        n: Vec3,
+        v: Vec3,
+        light: &LightSample,
+        inputs: &dyn LightInputs,
+    ) -> Shaded {
+        let n = n.normalize_or_zero();
+        let l = light.direction;
+        let scale = light.color * light.attenuation.max(0.0);
+        let (cos_v, cos_l) = (n.dot(v.normalize_or_zero()), n.dot(l.normalize_or_zero()));
+        self.run(|slab| Entry {
+            color: match &slab.light {
+                Some(model) => custom_light(slab, model, (n, v), light, inputs),
+                None => eval_slab(slab, n, v, l) * scale,
+            },
+            emissive: emission(slab),
+            alpha: slab.base_color[3],
+            through_v: slab_transmittance(slab, cos_v),
+            through_l: slab_transmittance(slab, cos_l),
+        })
+    }
+
+    /// Whether a slab is custom-lit (M21 21.16): lights must go through [`Self::eval_light`].
+    pub fn custom_lit(&self) -> bool {
+        self.slabs.iter().any(|(_, s)| s.light.is_some())
+    }
+
+    /// The light inputs at `input` for [`Self::eval_light`]: the light function runs this
+    /// program's shader graph there (`sample` reads its textures), `ramp` reads ramp textures.
+    pub fn light_inputs<'a>(
+        &'a self,
+        input: &'a ShaderIn,
+        sample: &'a dyn Fn(usize, [f32; 2]) -> [f32; 4],
+        ramp: &'a dyn Fn(&AssetRef, f32) -> Vec3,
+    ) -> ProgramLight<'a> {
+        ProgramLight {
+            shader: self.shader.as_ref(),
+            input,
+            sample,
+            ramp,
+        }
     }
 
     /// The surface without lighting: each slab's albedo and emission, combined by the operators
@@ -375,7 +429,30 @@ impl MaterialProgram {
     }
 }
 
-/// Diffuse albedo seen head-on: the medium's share of a dielectric, or the base color of a metal.
+/// A program's light inputs at one point ([`MaterialProgram::light_inputs`]).
+pub struct ProgramLight<'a> {
+    shader: Option<&'a ShaderProgram>,
+    input: &'a ShaderIn,
+    sample: &'a dyn Fn(usize, [f32; 2]) -> [f32; 4],
+    ramp: &'a dyn Fn(&AssetRef, f32) -> Vec3,
+}
+
+impl LightInputs for ProgramLight<'_> {
+    fn ramp(&self, texture: &AssetRef, u: f32) -> Vec3 {
+        (self.ramp)(texture, u)
+    }
+
+    fn function(&self, light: &concordia_material_graph::ShaderLight) -> [Vec3; 2] {
+        let input = ShaderIn {
+            light: *light,
+            ..*self.input
+        };
+        self.shader
+            .and_then(|s| s.eval_light(&input, self.sample))
+            .map_or([Vec3::ZERO; 2], |d| d.map(Vec3::from_array))
+    }
+}
+
 impl DrivenPoint {
     /// Sets `node`'s `field` to `v` everywhere the node is used.
     fn apply(&mut self, node: &str, field: &str, v: [f32; 4]) {

@@ -55,19 +55,6 @@ fn normal_roughness_reads_are_substituted() {
 }
 
 #[test]
-fn light_names_its_step() {
-    let (_, notes) = slang(
-        "shader_type spatial;\nvoid fragment() { ALBEDO = vec3(1.0); }\n\nvoid light() {\n\
-         DIFFUSE_LIGHT += vec3(1.0);\n}\n",
-    );
-    let light = notes_of(&notes, NoteKind::NeedsAgent, "light");
-    assert_eq!(
-        (light[0].at.line, light[0].step),
-        (4, Some(step::CUSTOM_LIGHTING))
-    );
-}
-
-#[test]
 fn instance_uniforms_read_the_instances_block() {
     let (s, notes) = slang(&fragment(
         "instance uniform float glow = 1.0;\ninstance uniform vec4 tint : source_color = \

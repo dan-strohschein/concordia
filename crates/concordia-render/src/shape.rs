@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use concordia_material::rows::{DRIVE_FIELDS, drive_uses};
+use concordia_material::rows::{DRIVE_FIELDS, FEATURE_LIGHT, drive_uses};
 use concordia_material::{MaterialProgram, Op};
 
 use crate::material_rows::{OP_COVERAGE, OP_HORIZONTAL, OP_SLAB, OP_VERTICAL, features};
@@ -36,6 +36,8 @@ pub(crate) struct ShaderShape {
     /// The vertex-stage drive (World Position Offset, M21 21.13), if any: every pass that
     /// places the material's vertices runs it (follows from the code).
     wpo: Option<usize>,
+    /// Whether it has a light function (`shader_light`, M21 21.16; follows from the code).
+    light: bool,
 }
 
 /// Which drives a pass other than the forward pass reads (ADR-0386): it runs the material's
@@ -158,15 +160,17 @@ impl ShaderShape {
                 .map(|d| shader.per_frame(d))
                 .collect(),
             wpo: shader.vertex_drive(),
+            light: shader.lights(),
         })
     }
 }
 
 impl ProgramShape {
-    /// The shape of `program`, or `None` for a one-op program without a shader graph.
+    /// The shape of `program`, or `None` for a one-op program without a shader graph or a
+    /// custom-lit slab (M21 21.16).
     pub(crate) fn of(program: &MaterialProgram) -> Option<Self> {
         let shader = ShaderShape::of(program);
-        (program.ops().len() > 1 || shader.is_some()).then(|| Self {
+        (program.ops().len() > 1 || shader.is_some() || program.custom_lit()).then(|| Self {
             ops: program.ops().iter().map(op_kind).collect(),
             features: program.slabs().iter().map(|(_, s)| features(s)).collect(),
             layered: program.ops().contains(&Op::Vertical),
@@ -201,8 +205,17 @@ impl ProgramShape {
         ]
         .into_iter()
         .map(|(k, v)| (k.to_string(), v))
+        .chain(
+            self.custom_lit()
+                .then(|| ("SHAPE_LIGHT".to_owned(), "1".to_owned())),
+        )
         .chain(self.shader.iter().flat_map(shader_defines))
         .collect()
+    }
+
+    /// Whether a closure is custom-lit (M21 21.16): its light loops apply each light per closure.
+    pub(crate) fn custom_lit(&self) -> bool {
+        self.features.iter().any(|f| f & FEATURE_LIGHT != 0)
     }
 }
 
@@ -222,6 +235,7 @@ fn shader_defines(s: &ShaderShape) -> Vec<(String, String)> {
     ]
     .into_iter()
     .chain(s.displaces().then(|| ("SHAPE_WPO", "1".to_owned())))
+    .chain(s.light.then(|| ("SHAPE_LIGHT_FN", "1".to_owned())))
     .map(|(k, v)| (k.to_owned(), v))
     .collect()
 }
@@ -792,5 +806,52 @@ mod tests {
         );
         assert_ne!(shape(&a), shape(&fuzzy), "features are part of the shape");
         assert_ne!(shape(&a), shape(&read_material(CLEAR_COAT).unwrap()));
+    }
+
+    /// Custom lighting (M21 21.16) costs nothing where it isn't used: a plain or graph-driven
+    /// material keeps exactly its earlier shape and defines (no `SHAPE_LIGHT*`, so the forward
+    /// shader compiles byte for byte as before); a custom-lit slab gets a shape of its own.
+    #[test]
+    fn custom_lighting_adds_no_shader_work_where_unused() {
+        let light = |d: &BTreeMap<String, String>| d.keys().any(|k| k.starts_with("SHAPE_LIGHT"));
+        assert!(
+            shape(&Material::default()).is_none(),
+            "one plain slab: the base shader"
+        );
+        for m in [read_material(CLEAR_COAT).unwrap(), driven(2.0)] {
+            let s = shape(&m).unwrap();
+            assert!(!light(&s.defines()), "{:?}", s.defines());
+            assert!(!s.custom_lit());
+            let code = s.shader().map(ShaderShape::code).unwrap_or_default();
+            assert!(!code.contains("shader_light"), "no light stage emitted");
+        }
+        let toon = read_material(
+            r#"(nodes: { "s": Slab((light: Some((diffuse: Toon(bands: 3, smoothness: 0.1))))) }, root: "s")"#,
+        )
+        .unwrap();
+        let s = shape(&toon).expect("a custom-lit slab has a shape");
+        assert_eq!(
+            s.defines().get("SHAPE_LIGHT").map(String::as_str),
+            Some("1")
+        );
+        assert!(
+            !s.defines().contains_key("SHAPE_LIGHT_FN"),
+            "no light function"
+        );
+        let function = read_material(
+            r#"(
+            nodes: { "s": Slab((light: Some((diffuse: Function)))) },
+            root: "s",
+            shader: (nodes: { "c": (op: "light.color") }, drives: { "light.diffuse": Link("c", "out") }),
+        )"#,
+        )
+        .unwrap();
+        let s = shape(&function).unwrap();
+        assert!(
+            s.defines().contains_key("SHAPE_LIGHT_FN"),
+            "{:?}",
+            s.defines()
+        );
+        assert!(s.shader().unwrap().code().contains("void shader_light<"));
     }
 }

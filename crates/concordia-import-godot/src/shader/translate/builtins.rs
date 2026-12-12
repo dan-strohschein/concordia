@@ -19,6 +19,8 @@ pub enum Stage {
     Vertex,
     /// `fragment()`.
     Fragment,
+    /// `light()`, once per light (M21 21.16).
+    Light,
     /// A function of the shader's own (only global built-ins).
     Function,
 }
@@ -30,6 +32,8 @@ pub enum Access {
     Vertex,
     /// A field of the fragment state (`gd_f.<name>`), readable and writable.
     Fragment,
+    /// A field of the light state (`gd_l.<name>`), readable and writable (M21 21.16).
+    Light,
     /// A read-only value.
     Value(&'static str),
 }
@@ -120,8 +124,63 @@ pub fn lookup(stage: Stage, name: &str) -> Option<Builtin> {
     global(name).or_else(|| match stage {
         Stage::Vertex => vertex(name),
         Stage::Fragment => fragment(name),
+        Stage::Light => light(name),
         Stage::Function => None,
     })
+}
+
+/// The light outputs `light()` adds to, each the drive it becomes (M21 21.16).
+pub const LIGHT_OUTPUTS: [(&str, &str); 2] = [
+    ("DIFFUSE_LIGHT", concordia_material_graph::LIGHT_DIFFUSE),
+    ("SPECULAR_LIGHT", concordia_material_graph::LIGHT_SPECULAR),
+];
+
+/// A view-space direction from a world one (`light()` sees Godot's view space).
+macro_rules! in_view {
+    ($world:literal) => {
+        concat!(
+            "normalize(mul(float4(",
+            $world,
+            ", 0.0), gd_cx.i.view_matrix).xyz)"
+        )
+    };
+}
+
+/// `light()`'s built-ins: the light (`gd_li`, a `ShaderLight`) and the surface as lit.
+fn light(name: &str) -> Option<Builtin> {
+    let b = match name {
+        "DIFFUSE_LIGHT" | "SPECULAR_LIGHT" => field("vec3", Access::Light),
+        "ALPHA" => Builtin {
+            on_write: report(
+                NoteKind::Dropped,
+                "light() can't change the surface's alpha; fragment()'s is used",
+            ),
+            ..field("float", Access::Light)
+        },
+        "LIGHT" => value("vec3", in_view!("gd_li.direction")),
+        "NORMAL" => value("vec3", in_view!("gd_li.normal")),
+        "VIEW" => value("vec3", in_view!("gd_cx.i.view")),
+        "LIGHT_COLOR" => value("vec3", "gd_li.color"),
+        "ATTENUATION" => value("float", "gd_li.attenuation"),
+        "LIGHT_IS_DIRECTIONAL" => value("bool", "(gd_li.directional > 0.5)"),
+        "ALBEDO" => value("vec3", "gd_li.albedo"),
+        "ROUGHNESS" => value("float", "gd_li.roughness"),
+        "METALLIC" => value("float", "gd_li.metallic"),
+        "SPECULAR_AMOUNT" => value("float", "gd_li.specular"),
+        "UV" => value("vec2", "gd_cx.i.uv0"),
+        "UV2" => value("vec2", "gd_cx.i.uv1"),
+        "FRAGCOORD" => value("vec4", "gd_fragcoord(gd_cx.i)"),
+        "SCREEN_UV" => value("vec2", "sg_screen_uv(gd_cx.i)"),
+        "BACKLIGHT" => Builtin {
+            on_use: report(
+                NoteKind::Approximated,
+                "the surface's backlight isn't passed to the light function; zero stands in",
+            ),
+            ..value("vec3", "float3(0.0)")
+        },
+        _ => return None,
+    };
+    Some(b)
 }
 
 /// Built-ins every function may read.

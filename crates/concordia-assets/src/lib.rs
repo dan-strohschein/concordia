@@ -23,6 +23,7 @@ mod lut;
 mod lut_importer;
 mod material;
 mod material_importer;
+mod material_light;
 mod material_m1;
 mod material_method;
 mod material_params;
@@ -88,6 +89,7 @@ pub use material::{
     UvSet, read_material, read_material_with_format, write_material,
 };
 pub use material_importer::MaterialImporter;
+pub use material_light::{LightDiffuse, LightModel, LightSpecular, Rim};
 pub use material_method::{
     MaterialEdit, MaterialEditParams, MaterialGet, MaterialGetParams, MaterialGetResult,
     MaterialListNodes, MaterialListNodesParams, MaterialListNodesResult, MaterialSet,

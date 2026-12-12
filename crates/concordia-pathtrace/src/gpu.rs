@@ -93,7 +93,13 @@ impl GpuTracer {
         if traversal == Traversal::Hardware && !device.caps().ray_tracing {
             return Err(gpu("the device has no ray queries for hardware traversal"));
         }
-        let pipeline = compile_kernel(device.as_ref(), compiler.as_ref(), traversal, None, false)?;
+        let pipeline = compile_kernel(
+            device.as_ref(),
+            compiler.as_ref(),
+            traversal,
+            None,
+            Features::default(),
+        )?;
         Ok(Self {
             device,
             compiler,
@@ -108,16 +114,16 @@ impl GpuTracer {
         self.traversal
     }
 
-    /// The kernel running `graphs`, applying decals when `decals`: the base one without either,
-    /// else one compiled per set of graph codes (values are slots, so a changed literal reuses it)
-    /// and decal flag, so scenes without decals never compile their code.
-    fn kernel(&self, graphs: &Graphs, decals: bool) -> Result<Pipeline, PathTraceError> {
-        if graphs.codes.is_empty() && !decals {
+    /// The kernel running `graphs` with `features`: the base one without either, else one
+    /// compiled per set of graph codes (values are slots, so a changed literal reuses it) and
+    /// features, so scenes without decals or custom lighting never compile their code.
+    fn kernel(&self, graphs: &Graphs, features: Features) -> Result<Pipeline, PathTraceError> {
+        if graphs.codes.is_empty() && features == Features::default() {
             return Ok(self.pipeline);
         }
         let key = (
             graphs.codes.iter().map(|g| g.hash).collect::<Vec<_>>(),
-            decals,
+            features,
         );
         let mut variants = self
             .variants
@@ -132,7 +138,7 @@ impl GpuTracer {
         };
         let device = self.device.as_ref();
         let compiler = self.compiler.as_ref();
-        let pipeline = compile_kernel(device, compiler, self.traversal, dir.as_deref(), decals)?;
+        let pipeline = compile_kernel(device, compiler, self.traversal, dir.as_deref(), features)?;
         variants.insert(key, pipeline);
         Ok(pipeline)
     }
@@ -141,7 +147,7 @@ impl GpuTracer {
     pub fn render(&self, scene: &Scene, settings: &Settings) -> Result<HdrImage, PathTraceError> {
         validate(settings)?;
         let graphs = Graphs::of(scene);
-        let pipeline = self.kernel(&graphs, !scene.decals.is_empty())?;
+        let pipeline = self.kernel(&graphs, Features::of(scene))?;
         let device = self.device.as_ref();
         let packed = Packed::of(scene, &graphs)?;
         let mut owned = Vec::new();
@@ -227,10 +233,10 @@ fn compile_kernel(
     compiler: &dyn ShaderCompiler,
     traversal: Traversal,
     graphs: Option<&Path>,
-    decals: bool,
+    features: Features,
 ) -> Result<Pipeline, PathTraceError> {
     let target = Target::from(device.caps().backend);
-    let request = kernel_request(target, traversal, graphs, decals);
+    let request = kernel_request(target, traversal, graphs, features);
     let module = compiler.compile(&request).map_err(gpu)?;
     device
         .create_compute_pipeline(&ComputePipelineDesc {
@@ -241,20 +247,42 @@ fn compile_kernel(
         .map_err(gpu)
 }
 
-/// A kernel variant: its graph codes' hashes and whether it applies decals.
-type KernelKey = (Vec<[u8; 32]>, bool);
+/// A kernel variant: its graph codes' hashes and its features.
+type KernelKey = (Vec<[u8; 32]>, Features);
+
+/// What a scene needs of the kernel beyond its graphs, each compiled only for scenes using it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
+struct Features {
+    /// It has decals (M21 21.18).
+    decals: bool,
+    /// A material is custom-lit (M21 21.16).
+    lights: bool,
+}
+
+impl Features {
+    fn of(scene: &Scene) -> Self {
+        Self {
+            decals: !scene.decals.is_empty(),
+            lights: scene.materials.iter().any(|m| m.program.custom_lit()),
+        }
+    }
+}
 
 /// The kernel's compile request: `PT_RAY_QUERY` for hardware traversal, `PT_GRAPHS` and the
-/// graphs' folder (`pt_graphs.slang`) with shader graphs, `PT_DECALS` with decals.
+/// graphs' folder (`pt_graphs.slang`) with shader graphs, `PT_DECALS` with decals,
+/// `PT_CUSTOM_LIGHT` with custom-lit materials.
 fn kernel_request(
     target: Target,
     traversal: Traversal,
     graphs: Option<&Path>,
-    decals: bool,
+    features: Features,
 ) -> CompileRequest {
     let mut defines = BTreeMap::new();
-    if decals {
+    if features.decals {
         defines.insert("PT_DECALS".to_owned(), "1".to_owned());
+    }
+    if features.lights {
+        defines.insert("PT_CUSTOM_LIGHT".to_owned(), "1".to_owned());
     }
     if traversal == Traversal::Hardware {
         defines.insert("PT_RAY_QUERY".to_owned(), "1".to_owned());
@@ -286,6 +314,8 @@ struct GraphCode {
     code: String,
     /// Its drives (at least 1: `SHADER_DRIVE_SLOTS`).
     drives: usize,
+    /// Whether it has a light function (`shader_light`, M21 21.16).
+    lights: bool,
 }
 
 impl GraphCode {
@@ -315,6 +345,7 @@ impl Graphs {
                         hash: *blake3::hash(code.as_bytes()).as_bytes(),
                         code,
                         drives: shader.drives().len().max(1),
+                        lights: shader.lights(),
                     }
                 })
             })
@@ -326,6 +357,7 @@ impl Graphs {
                     hash: g.hash,
                     code: g.code.clone(),
                     drives: g.drives,
+                    lights: g.lights,
                 });
             }
         }
@@ -344,10 +376,13 @@ impl Graphs {
     }
 }
 
-/// `pt_graphs.slang`: each graph's module included under its own names, and `run_graph`, which
-/// runs graph `g` into `GRAPH_DRIVES` values (the rest zero).
+/// `pt_graphs.slang`: each graph's module included under its own names, `run_graph`, which
+/// runs graph `g` into `GRAPH_DRIVES` values (the rest zero), and `run_light`, graph `g`'s light
+/// function (M21 21.16; zero without one).
 fn dispatcher(codes: &[GraphCode]) -> String {
-    const NAMES: [&str; 6] = [
+    const NAMES: [&str; 7] = [
+        // The light function (M21 21.16).
+        "shader_light",
         "shader_run",
         "SHADER_DRIVES",
         "SHADER_TEXTURES",
@@ -379,6 +414,14 @@ fn dispatcher(codes: &[GraphCode]) -> String {
             "    case {i}: {{ float4 t[SHADER_DRIVE_SLOTS_{i}]; shader_run_{i}(cx, t); \
              for (uint k = 0; k < SHADER_DRIVE_SLOTS_{i}; k++) {{ d[k] = t[k]; }} break; }}\n"
         );
+    }
+    out += "    default: break;\n    }\n}\n";
+    out += "\nvoid run_light<D : IShaderData>(uint g, ShaderCx<D> cx, ShaderLight li, out float3 \
+            diffuse, out float3 specular)\n{\n";
+    out += "    diffuse = float3(0.0);\n    specular = float3(0.0);\n    switch (g) {\n";
+    for (i, _) in codes.iter().enumerate().filter(|(_, g)| g.lights) {
+        out +=
+            &format!("    case {i}: {{ shader_light_{i}(cx, li, diffuse, specular); break; }}\n");
     }
     out += "    default: break;\n    }\n}\n";
     out
@@ -922,7 +965,11 @@ mod tests {
         let compiler = concordia_testkit::shaders::shader_compiler();
         for target in [Target::Msl, Target::SpirV] {
             for traversal in [Traversal::Software, Traversal::Hardware] {
-                let request = kernel_request(target, traversal, Some(&dir), true);
+                let all = Features {
+                    decals: true,
+                    lights: true,
+                };
+                let request = kernel_request(target, traversal, Some(&dir), all);
                 if let Err(e) = compiler.compile(&request) {
                     panic!("{target:?} {traversal:?}: {e}");
                 }

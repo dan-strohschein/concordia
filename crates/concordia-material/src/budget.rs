@@ -153,14 +153,16 @@ fn post_order(material: &Material, name: &str, out: &mut Vec<String>) {
     out.push(name.to_owned());
 }
 
-/// Whether a shader graph drives any input of node `name` (driven nodes never merge: their
-/// drives would lose their target).
+/// Whether a shader graph drives any input of node `name`, or it is a custom-lit slab (M21
+/// 21.16): such nodes never merge (drives would lose their target; a light model has no blend).
 fn driven(material: &Material, name: &str) -> bool {
     let prefix = format!("{name}.");
-    material
-        .shader
-        .as_ref()
-        .is_some_and(|g| g.drives.keys().any(|k| k.starts_with(&prefix)))
+    let custom = matches!(material.node(name), Some(MaterialNode::Slab(s)) if s.light.is_some());
+    custom
+        || material
+            .shader
+            .as_ref()
+            .is_some_and(|g| g.drives.keys().any(|k| k.starts_with(&prefix)))
 }
 
 fn candidate(material: &Material, name: &str) -> Option<Candidate> {

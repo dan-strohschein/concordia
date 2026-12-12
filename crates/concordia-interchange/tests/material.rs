@@ -576,6 +576,38 @@ fn slang_materials_share_one_file_per_shader_and_keep_their_values() {
     assert!(normal.is_some(), "the texture is decoded as a normal map");
 }
 
+/// A translated `light()` (M21 21.16): Slang driving `light.diffuse` makes the base slab lit by
+/// the light function, its undriven specular dark; Slang without one leaves the slab as it was.
+#[test]
+fn a_slang_light_function_makes_the_slab_custom_lit() {
+    use concordia_assets::{LightDiffuse, LightSpecular};
+    let mut lit = slang_material("mat:lit", "shader:toon", [1.0; 4]);
+    let slang = lit.slang.as_mut().unwrap();
+    slang.name = "toon".into();
+    slang.graph = serde_json::from_value(serde_json::json!({
+        "nodes": {"c": {"op": "light.color"}},
+        "drives": {"light.diffuse": {"Link": ["c", "out"]}},
+    }))
+    .unwrap();
+    let mut d = with_texture(doc());
+    d.materials.push(lit);
+    d.materials
+        .push(slang_material("mat:plain", "shader:glow", [1.0; 4]));
+    let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+    assert_no_silent_drop(&d, &plan);
+    let slab = |name: &str| {
+        let m = read_material(&plan, &format!("imported/materials/{name}.material.ron"));
+        let MaterialNode::Slab(s) = &m.nodes[BASE_SLAB] else {
+            panic!("{m:?}")
+        };
+        s.clone()
+    };
+    let model = slab("mat-lit").light.expect("custom-lit");
+    assert_eq!(model.diffuse, LightDiffuse::Function);
+    assert_eq!(model.specular, LightSpecular::None);
+    assert!(slab("mat-plain").light.is_none());
+}
+
 /// A per-instance base colour `albedo_color` defaulting to `default`.
 fn albedo(default: [f32; 4]) -> IxInstanceParameter {
     IxInstanceParameter {

@@ -212,7 +212,7 @@ impl Reader {
         self.materials.insert(r.clone(), m);
         let program = MaterialProgram::compile(&data)
             .map_err(|e| PathTraceError::Material(format!("entity {id}: {r}: {e}")))?;
-        for t in program.sampled_textures() {
+        for t in program.sampled_textures().chain(program.ramp_textures()) {
             self.texture(assets, id, r, t)?;
         }
         Ok(m)
@@ -383,7 +383,12 @@ impl LoadedAssets {
                 AssetKind::Material => {
                     let material = source.material(r);
                     if let Ok(Ok(program)) = material.as_ref().map(MaterialProgram::compile) {
-                        sampled.extend(program.sampled_textures().cloned());
+                        sampled.extend(
+                            program
+                                .sampled_textures()
+                                .chain(program.ramp_textures())
+                                .cloned(),
+                        );
                     }
                     out.materials.insert(r.clone(), material);
                 }

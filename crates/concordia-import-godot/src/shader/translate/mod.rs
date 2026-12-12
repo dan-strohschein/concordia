@@ -139,18 +139,6 @@ fn scaffold(shader: &Shader, notes: &mut Vec<Note>) -> Result<(), Unsupported> {
     let refuse = |why: &str| Unsupported::new(at, format!("shader_type {kind}"), why);
     match kind.as_str() {
         "spatial" => {
-            if let Some(light) = shader.function("light") {
-                notes.push(
-                    Note::new(
-                        light.at,
-                        NoteKind::NeedsAgent,
-                        "light",
-                        "light(): custom lighting isn't translated; the surface is lit by the \
-                         engine's standard lighting",
-                    )
-                    .planned(step::CUSTOM_LIGHTING),
-                );
-            }
             for (what, at) in &shader.other {
                 notes.push(Note::new(
                     *at,
