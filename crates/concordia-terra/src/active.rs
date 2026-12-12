@@ -7,6 +7,7 @@ use concordia_core::id::EntityId;
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
+use crate::component::Component;
 use crate::world::World;
 
 /// Derived: the entity or an ancestor is `Inactive`; processors skip it. Never author it.
@@ -21,18 +22,24 @@ pub fn set_inactive_in_hierarchy(
     world: &mut World,
     wanted: impl IntoIterator<Item = EntityId>,
 ) -> usize {
+    set_tagged::<InactiveInHierarchy>(world, wanted)
+}
+
+/// Tags exactly the living entities of `wanted` with the empty tag `T`, in id order (dead ids
+/// are skipped); returns how many entities gained or lost it. Derived hierarchy tags use it.
+pub fn set_tagged<T: Component + Default>(
+    world: &mut World,
+    wanted: impl IntoIterator<Item = EntityId>,
+) -> usize {
     let wanted = sorted(wanted);
-    let tagged = sorted(world.entities_with::<InactiveInHierarchy>());
+    let tagged = sorted(world.entities_with::<T>());
     let missing = |list: &[EntityId], id: &EntityId| list.binary_search(id).is_err();
     let mut changed = 0;
     for id in tagged.iter().filter(|id| missing(&wanted, id)) {
-        changed += usize::from(matches!(
-            world.remove::<InactiveInHierarchy>(*id),
-            Ok(Some(_))
-        ));
+        changed += usize::from(matches!(world.remove::<T>(*id), Ok(Some(_))));
     }
     for id in wanted.iter().filter(|id| missing(&tagged, id)) {
-        changed += usize::from(world.insert(*id, InactiveInHierarchy {}).is_ok());
+        changed += usize::from(world.insert(*id, T::default()).is_ok());
     }
     changed
 }

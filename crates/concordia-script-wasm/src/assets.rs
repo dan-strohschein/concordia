@@ -12,7 +12,8 @@ use concordia_script::protocol::asset::{
 
 use crate::bindings::concordia::game::assets as w;
 
-/// One run's asset commands, in call order, and how many assets it created.
+/// One run's asset commands and pauses (M21 21.27), in call order, and how many assets it
+/// created.
 #[derive(Debug, Default)]
 pub(crate) struct RunAssets {
     /// The run's seed (names its creates).
@@ -157,7 +158,7 @@ impl w::Host for crate::backend::RunState {
     }
 }
 
-fn entity_id(id: w::EntityId) -> Result<EntityId, String> {
+pub(crate) fn entity_id(id: w::EntityId) -> Result<EntityId, String> {
     let uuid = uuid::Uuid::from_u128((u128::from(id.hi) << 64) | u128::from(id.lo));
     EntityId::try_from(uuid).map_err(|e| format!("entity {uuid}: {e}"))
 }

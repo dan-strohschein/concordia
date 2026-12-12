@@ -189,8 +189,8 @@ fn start_position_is_validated_and_plays_from_the_offset() {
     g.nodes.insert("a".into(), clip(0.0));
     let zero = concordia_assets::write_animgraph(&g).unwrap();
     assert!(
-        !zero.contains("start_position"),
-        "the default is not written: {zero}"
+        zero.contains("start_position: 0.0"),
+        "the default is written, as the postcard artifact needs every field: {zero}"
     );
 }
 

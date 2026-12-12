@@ -489,6 +489,7 @@ fn component(
         IxComponent::Billboard(b) => super::billboard::billboard(b, refs.assets, at, ctx),
         IxComponent::Text3d(t) => super::billboard::text(t, at, ctx),
         IxComponent::Timer(t) => super::wiring::timer(t, at, ctx),
+        IxComponent::PauseMode(m) => super::wiring::pause_mode(*m),
         IxComponent::SignalLinks(links) => {
             super::wiring::signal_links(links, n, scope.scripts, at, ctx)
         }

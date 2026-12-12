@@ -700,6 +700,7 @@ dependencies = [
  "concordia-import-model",
  "concordia-reflect",
  "concordia-scene",
+ "concordia-script-protocol",
  "concordia-terra",
  "criterion",
  "insta",
@@ -779,6 +780,7 @@ dependencies = [
  "concordia-rhi-metal",
  "concordia-rhi-select",
  "concordia-rig",
+ "concordia-save",
  "concordia-scene",
  "concordia-script-guest",
  "concordia-script-wasm",
@@ -1534,6 +1536,7 @@ dependencies = [
  "concordia-input",
  "concordia-reflect",
  "concordia-scene",
+ "concordia-script-protocol",
  "concordia-terra",
  "insta",
  "jolt-sys",
@@ -1780,6 +1783,26 @@ dependencies = [
  "thiserror 2.0.21",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "concordia-save"
+version = "0.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "concordia-api",
+ "concordia-core",
+ "concordia-reflect",
+ "concordia-scene",
+ "concordia-script",
+ "concordia-script-guest",
+ "concordia-script-protocol",
+ "concordia-terra",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
 ]
 
 [[package]]
@@ -2197,6 +2220,7 @@ dependencies = [
  "concordia-reflect",
  "concordia-render-types",
  "concordia-replay",
+ "concordia-save",
  "concordia-scene",
  "concordia-translate-harness",
  "concordia-ui",
@@ -5567,6 +5591,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502"
 dependencies = [
  "winapi-util",
+]
+
+[[package]]
+name = "save-guest"
+version = "0.0.0"
+dependencies = [
+ "concordia-reflect",
+ "concordia-script-guest",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

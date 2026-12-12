@@ -402,6 +402,7 @@ fn component(b: &Basis, c: &mut IxComponent) {
         | IxComponent::Ui(_)
         | IxComponent::MaterialParams(_)
         | IxComponent::Timer(_)
+        | IxComponent::PauseMode(_)
         | IxComponent::SignalLinks(_)
         | IxComponent::Unknown { .. } => {}
     }

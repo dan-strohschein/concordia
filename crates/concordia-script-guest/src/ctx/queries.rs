@@ -1,0 +1,119 @@
+//! World queries during a run (M21 21.27): traces, sweeps and overlaps against the physics world
+//! as of its last step, bone transforms from the last published pose, and the pause state.
+//! Unreal's `LineTraceSingleByChannel`/`MultiByChannel`, `SweepSingleByChannel`,
+//! `OverlapMultiByChannel`, `GetBoneTransform` and `SetGamePaused`.
+
+use concordia_core::id::EntityId;
+use concordia_core::math::{Quat, Vec3};
+use concordia_script_protocol::Command;
+use concordia_script_protocol::query::{
+    BonePose, BoneSpace, OverlapQuery, QueryFilter, QueryShape, TraceHit, TraceQuery,
+};
+
+use super::RunCtx;
+
+impl RunCtx<'_> {
+    /// The nearest hit of a line from `start` to `end`.
+    pub fn line_trace(
+        &self,
+        start: Vec3,
+        end: Vec3,
+        filter: &QueryFilter,
+    ) -> Result<Option<TraceHit>, String> {
+        self.sweep(QueryShape::Line, start, end, Quat::IDENTITY, filter)
+    }
+
+    /// Every body's nearest hit along a line, by distance then entity.
+    pub fn line_trace_multi(
+        &self,
+        start: Vec3,
+        end: Vec3,
+        filter: &QueryFilter,
+    ) -> Result<Vec<TraceHit>, String> {
+        self.sweep_multi(QueryShape::Line, start, end, Quat::IDENTITY, filter)
+    }
+
+    /// The nearest hit of `shape`, turned by `rotation`, swept from `start` to `end`.
+    pub fn sweep(
+        &self,
+        shape: QueryShape,
+        start: Vec3,
+        end: Vec3,
+        rotation: Quat,
+        filter: &QueryFilter,
+    ) -> Result<Option<TraceHit>, String> {
+        let hits = self.trace(&query(shape, start, end, rotation, filter, false))?;
+        Ok(hits.into_iter().next())
+    }
+
+    /// Every body's nearest hit of a sweep, by distance then entity.
+    pub fn sweep_multi(
+        &self,
+        shape: QueryShape,
+        start: Vec3,
+        end: Vec3,
+        rotation: Quat,
+        filter: &QueryFilter,
+    ) -> Result<Vec<TraceHit>, String> {
+        self.trace(&query(shape, start, end, rotation, filter, true))
+    }
+
+    /// Any trace.
+    pub fn trace(&self, query: &TraceQuery) -> Result<Vec<TraceHit>, String> {
+        self.world.trace(query)
+    }
+
+    /// The entities `shape` at `at`, turned by `rotation`, overlaps, in entity order.
+    pub fn overlap(
+        &self,
+        shape: QueryShape,
+        at: Vec3,
+        rotation: Quat,
+        filter: &QueryFilter,
+    ) -> Result<Vec<EntityId>, String> {
+        self.world.overlap(&OverlapQuery {
+            shape,
+            at,
+            rotation,
+            filter: filter.clone(),
+        })
+    }
+
+    /// Bone `bone` of posed entity `entity` in `space`, as of the last published pose.
+    pub fn bone_transform(
+        &self,
+        entity: EntityId,
+        bone: &str,
+        space: BoneSpace,
+    ) -> Result<BonePose, String> {
+        self.world.bone(entity, bone, space)
+    }
+
+    /// Whether the game is paused.
+    pub fn is_paused(&self) -> bool {
+        self.world.paused()
+    }
+
+    /// Pauses or resumes the game at the end of the phase.
+    pub fn set_paused(&mut self, paused: bool) {
+        self.out.commands.push(Command::SetPaused(paused));
+    }
+}
+
+fn query(
+    shape: QueryShape,
+    start: Vec3,
+    end: Vec3,
+    rotation: Quat,
+    filter: &QueryFilter,
+    multi: bool,
+) -> TraceQuery {
+    TraceQuery {
+        shape,
+        start,
+        end,
+        rotation,
+        filter: filter.clone(),
+        multi,
+    }
+}

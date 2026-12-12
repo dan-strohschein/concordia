@@ -320,10 +320,10 @@ fn a_remapped_binding_takes_effect() {
     let mut map = InputMap::parse(MAP).unwrap();
     map.actions.insert(
         "jump".into(),
-        ActionDef {
-            kind: ActionKind::Button,
-            bindings: vec![Binding::GamepadButton(GamepadButton::East)],
-        },
+        ActionDef::new(
+            ActionKind::Button,
+            vec![Binding::GamepadButton(GamepadButton::East)],
+        ),
     );
     let mut s = InputSampler::new(InputMap::parse(&map.to_ron().unwrap()).unwrap());
     s.push(0, button(0, GamepadButton::South, true)).unwrap();
@@ -454,10 +454,7 @@ fn mapping_64_actions_by_8_bindings_is_cheap() {
     };
     let actions = (0..64)
         .map(|i| {
-            let def = ActionDef {
-                kind: ActionKind::Axis1d,
-                bindings: bindings(i),
-            };
+            let def = ActionDef::new(ActionKind::Axis1d, bindings(i));
             (format!("a{i}"), def)
         })
         .collect();

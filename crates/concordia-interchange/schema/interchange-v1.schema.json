@@ -110,7 +110,7 @@
                   "type": "boolean"
                 },
                 "start_position": {
-                  "description": "Seconds into the clip where it starts and restarts (Unreal's `StartPosition`).",
+                  "description": "Seconds into the clip where it starts and restarts (Unreal's `StartPosition`); always\nwritten, as postcard artifacts can't skip a field.",
                   "maximum": 3600.0,
                   "minimum": 0.0,
                   "type": "number"
@@ -2693,6 +2693,19 @@
           },
           "required": [
             "SignalLinks"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "How the node's subtree ticks while paused (since 1.31).",
+          "properties": {
+            "PauseMode": {
+              "$ref": "#/$defs/IxPauseMode"
+            }
+          },
+          "required": [
+            "PauseMode"
           ],
           "type": "object"
         },
@@ -5740,6 +5753,25 @@
       "title": "IxParticles",
       "type": "object",
       "x-concordia-type": "IxParticles"
+    },
+    "IxPauseMode": {
+      "description": "How a node and its subtree tick while the game is paused (since 1.31, M21 21.27): Godot's\n`process_mode` pause modes, Unreal's `bTickEvenWhenPaused`.",
+      "oneOf": [
+        {
+          "const": "Pausable",
+          "description": "Stops while paused (overrides an ancestor's mode)."
+        },
+        {
+          "const": "Always",
+          "description": "Ticks paused or not."
+        },
+        {
+          "const": "WhenPaused",
+          "description": "Ticks only while paused."
+        }
+      ],
+      "title": "IxPauseMode",
+      "x-concordia-type": "IxPauseMode"
     },
     "IxPbr": {
       "additionalProperties": false,
@@ -11963,6 +11995,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.29",
+  "x-concordia-schema-version": "1.31",
   "x-concordia-type": "IxDocument"
 }

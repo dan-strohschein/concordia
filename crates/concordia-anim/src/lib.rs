@@ -5,6 +5,7 @@
 //! edit-world previews (M12 12.10b), and property tracks on reflected fields (M21 21.20).
 
 mod attach;
+mod bones;
 mod clip;
 mod clip_import;
 mod clip_text;
@@ -39,6 +40,7 @@ mod source;
 mod tween;
 
 pub use attach::{ATTACH, BoneAttachment};
+pub use bones::{BONES, BonePoses, add_bones};
 pub use clip::{BoundClip, PartSample, sample_channel, validate_clip};
 pub use clip_import::{ClipBaker, ClipImporter, importers};
 pub use clip_text::{

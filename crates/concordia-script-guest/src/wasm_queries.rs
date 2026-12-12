@@ -1,0 +1,126 @@
+//! World queries through the gameplay world's `queries` imports (M21 21.27).
+
+use concordia_core::id::EntityId;
+use concordia_core::math::{Quat, Vec3};
+use concordia_script_protocol::WorldQuery;
+use concordia_script_protocol::query::{
+    BonePose, BoneSpace, OverlapQuery, QueryFilter, QueryShape, TraceHit, TraceQuery,
+};
+
+use crate::wasm::bindings::concordia::game::queries as w;
+use crate::wasm::bindings::concordia::game::types::EntityId as WitId;
+
+/// The host's world, asked through imports.
+pub(crate) struct WasmWorld;
+
+impl WorldQuery for WasmWorld {
+    fn trace(&self, q: &TraceQuery) -> Result<Vec<TraceHit>, String> {
+        let query = w::TraceQuery {
+            shape: shape(q.shape),
+            start: vec3(q.start),
+            end: vec3(q.end),
+            rotation: quat(q.rotation),
+            filter: filter(&q.filter),
+            multi: q.multi,
+        };
+        w::trace(&query)?.into_iter().map(hit).collect()
+    }
+
+    fn overlap(&self, q: &OverlapQuery) -> Result<Vec<EntityId>, String> {
+        let query = w::OverlapQuery {
+            shape: shape(q.shape),
+            at: vec3(q.at),
+            rotation: quat(q.rotation),
+            filter: filter(&q.filter),
+        };
+        w::overlap(&query)?.into_iter().map(entity).collect()
+    }
+
+    fn bone(&self, e: EntityId, bone: &str, space: BoneSpace) -> Result<BonePose, String> {
+        let space = match space {
+            BoneSpace::Component => w::BoneSpace::Component,
+            BoneSpace::World => w::BoneSpace::World,
+        };
+        let p = w::bone_transform(wit_id(e), bone, space)?;
+        Ok(BonePose {
+            translation: from_vec3(p.translation),
+            rotation: Quat::from_xyzw(p.rotation.x, p.rotation.y, p.rotation.z, p.rotation.w),
+            scale: from_vec3(p.scale),
+        })
+    }
+
+    fn paused(&self) -> bool {
+        w::paused()
+    }
+}
+
+/// Sends a pause change.
+pub(crate) fn set_paused(paused: bool) {
+    w::set_paused(paused);
+}
+
+fn shape(s: QueryShape) -> w::QueryShape {
+    match s {
+        QueryShape::Line => w::QueryShape::Line,
+        QueryShape::Sphere(r) => w::QueryShape::Sphere(r),
+        QueryShape::Capsule(h, r) => w::QueryShape::Capsule((h, r)),
+        QueryShape::Box(e) => w::QueryShape::Box(vec3(e)),
+    }
+}
+
+fn filter(f: &QueryFilter) -> w::QueryFilter {
+    w::QueryFilter {
+        layers: f.layers,
+        ignore: f.ignore.iter().copied().map(wit_id).collect(),
+        solids: f.solids,
+        sensors: f.sensors,
+        characters: f.characters,
+    }
+}
+
+fn hit(h: w::Hit) -> Result<TraceHit, String> {
+    Ok(TraceHit {
+        entity: entity(h.entity)?,
+        position: from_vec3(h.position),
+        normal: from_vec3(h.normal),
+        distance: h.distance,
+    })
+}
+
+fn vec3(v: Vec3) -> w::Vec3 {
+    w::Vec3 {
+        x: v.x,
+        y: v.y,
+        z: v.z,
+    }
+}
+
+fn from_vec3(v: w::Vec3) -> Vec3 {
+    Vec3::new(v.x, v.y, v.z)
+}
+
+fn quat(q: Quat) -> w::Quat {
+    w::Quat {
+        x: q.x,
+        y: q.y,
+        z: q.z,
+        w: q.w,
+    }
+}
+
+fn wit_id(id: EntityId) -> WitId {
+    let n = id.as_uuid().as_u128();
+    WitId {
+        hi: (n >> 64) as u64,
+        lo: n as u64,
+    }
+}
+
+fn entity(id: WitId) -> Result<EntityId, String> {
+    let bytes = ((u128::from(id.hi) << 64) | u128::from(id.lo)).to_be_bytes();
+    concordia_script_protocol::ids_from_bytes(&bytes)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .next()
+        .ok_or_else(|| "no entity id".to_owned())
+}

@@ -11,9 +11,25 @@
 
 @fn Writer.asset
 @sig (mut self, a: AssetCommand) -> None
-@calls [concordia-script-protocol.Writer.u8, Writer.mesh, Writer.id, Writer.patch, concordia-script-protocol.Writer.str, Writer.params, concordia-script-protocol.Writer.u32, format_tag, concordia-script-protocol.Writer.bytes]
+@calls [concordia-script-protocol.Writer.u8, Writer.mesh, Writer.id, Writer.patch, concordia-script-protocol.Writer.str, Writer.params, concordia-script-protocol.Writer.u32, asset::format_tag, concordia-script-protocol.Writer.bytes, concordia-script-protocol.Writer.ids, Writer.instance_edit]
 @source_file crates/concordia-script-protocol/src/codec/asset.rs
-@source_line 14
+@source_line 16
+
+---
+
+@fn Writer.instance_edit
+@sig (mut self, edit: InstanceEdit) -> None
+@calls [concordia-script-protocol.Writer.u8, Writer.instances, concordia-script-protocol.Writer.u32]
+@source_file crates/concordia-script-protocol/src/codec/asset.rs
+@source_line 70
+
+---
+
+@fn Writer.instances
+@sig (mut self, items: [InstanceData]) -> None
+@calls [Writer.floats]
+@source_file crates/concordia-script-protocol/src/codec/asset.rs
+@source_line 95
 
 ---
 
@@ -21,7 +37,7 @@
 @sig (mut self, id: TransientId) -> None
 @calls [concordia-script-protocol.Writer.str]
 @source_file crates/concordia-script-protocol/src/codec/asset.rs
-@source_line 63
+@source_line 101
 
 ---
 
@@ -29,7 +45,7 @@
 @sig [const N: usize](mut self, items: [[f32; N]]) -> None
 @calls [concordia-script-protocol.Writer.len, concordia-script-protocol.Writer.u32]
 @source_file crates/concordia-script-protocol/src/codec/asset.rs
-@source_line 67
+@source_line 105
 
 ---
 
@@ -37,7 +53,7 @@
 @sig (mut self, items: [u32]) -> None
 @calls [concordia-script-protocol.Writer.len, concordia-script-protocol.Writer.u32]
 @source_file crates/concordia-script-protocol/src/codec/asset.rs
-@source_line 74
+@source_line 112
 
 ---
 
@@ -45,7 +61,7 @@
 @sig (mut self, m: MeshArrays) -> None
 @calls [Writer.floats, Writer.indices]
 @source_file crates/concordia-script-protocol/src/codec/asset.rs
-@source_line 79
+@source_line 117
 
 ---
 
@@ -53,7 +69,7 @@
 @sig (mut self, p: MeshPatch) -> None
 @calls [concordia-script-protocol.Writer.u32, Writer.floats, Writer.indices]
 @source_file crates/concordia-script-protocol/src/codec/asset.rs
-@source_line 89
+@source_line 127
 
 ---
 
@@ -61,15 +77,15 @@
 @sig (mut self, params: [Param]) -> None
 @calls [concordia-script-protocol.Writer.len, concordia-script-protocol.Writer.str, concordia-script-protocol.Writer.u8, concordia-script-protocol.Writer.u32]
 @source_file crates/concordia-script-protocol/src/codec/asset.rs
-@source_line 101
+@source_line 139
 
 ---
 
 @fn Reader.asset
 @sig (mut self) -> AssetCommand ! ProtocolError
-@calls [concordia-script-protocol.Reader.u8, concordia-script-protocol.codec::invalid, Reader.mesh, Reader.id, Reader.patch, concordia-script-protocol.Reader.string, Reader.params, concordia-script-protocol.Reader.u32, Reader.format, concordia-script-protocol.Reader.bytes]
+@calls [concordia-script-protocol.Reader.u8, concordia-script-protocol.codec::invalid, Reader.mesh, Reader.id, Reader.patch, concordia-script-protocol.Reader.string, Reader.params, concordia-script-protocol.Reader.u32, Reader.format, concordia-script-protocol.Reader.bytes, Reader.entity, Reader.instance_edit]
 @source_file crates/concordia-script-protocol/src/codec/asset.rs
-@source_line 139
+@source_line 177
 
 ---
 
@@ -77,7 +93,31 @@
 @sig (mut self) -> TransientId ! ProtocolError
 @calls [concordia-script-protocol.Reader.string, concordia-script-protocol.codec::invalid]
 @source_file crates/concordia-script-protocol/src/codec/asset.rs
-@source_line 176
+@source_line 218
+
+---
+
+@fn Reader.entity
+@sig (mut self) -> EntityId ! ProtocolError
+@calls [concordia-script-protocol.Reader.ids, concordia-script-protocol.codec::invalid]
+@source_file crates/concordia-script-protocol/src/codec/asset.rs
+@source_line 224
+
+---
+
+@fn Reader.instance_edit
+@sig (mut self) -> InstanceEdit ! ProtocolError
+@calls [concordia-script-protocol.Reader.u8, Reader.instances, concordia-script-protocol.Reader.u32, concordia-script-protocol.codec::invalid]
+@source_file crates/concordia-script-protocol/src/codec/asset.rs
+@source_line 232
+
+---
+
+@fn Reader.instances
+@sig (mut self) -> [InstanceData] ! ProtocolError
+@calls [Reader.floats]
+@source_file crates/concordia-script-protocol/src/codec/asset.rs
+@source_line 253
 
 ---
 
@@ -85,7 +125,7 @@
 @sig (mut self) -> PixelFormat ! ProtocolError
 @calls [concordia-script-protocol.Reader.u8, concordia-script-protocol.codec::invalid]
 @source_file crates/concordia-script-protocol/src/codec/asset.rs
-@source_line 182
+@source_line 261
 
 ---
 
@@ -94,7 +134,7 @@
 @sig [const N: usize](mut self) -> [[f32; N]] ! ProtocolError
 @calls [concordia-script-protocol.Reader.u32, concordia-script-protocol.Reader.take, concordia-script-protocol.codec::invalid]
 @source_file crates/concordia-script-protocol/src/codec/asset.rs
-@source_line 193
+@source_line 272
 
 ---
 
@@ -102,7 +142,7 @@
 @sig (mut self) -> [u32] ! ProtocolError
 @calls [concordia-script-protocol.Reader.u32, concordia-script-protocol.Reader.take, concordia-script-protocol.codec::invalid]
 @source_file crates/concordia-script-protocol/src/codec/asset.rs
-@source_line 205
+@source_line 287
 
 ---
 
@@ -110,7 +150,7 @@
 @sig (mut self) -> MeshArrays ! ProtocolError
 @calls [Reader.floats, Reader.indices]
 @source_file crates/concordia-script-protocol/src/codec/asset.rs
-@source_line 216
+@source_line 298
 
 ---
 
@@ -118,7 +158,7 @@
 @sig (mut self) -> MeshPatch ! ProtocolError
 @calls [concordia-script-protocol.Reader.u32, Reader.floats, Reader.indices]
 @source_file crates/concordia-script-protocol/src/codec/asset.rs
-@source_line 228
+@source_line 310
 
 ---
 
@@ -126,11 +166,42 @@
 @sig (mut self) -> [Param] ! ProtocolError
 @calls [concordia-script-protocol.Reader.list, concordia-script-protocol.codec::invalid]
 @source_file crates/concordia-script-protocol/src/codec/asset.rs
-@source_line 242
+@source_line 324
 
 ---
 
-@fn format_tag
+@fn Writer.save
+@sig (mut self, op: SaveOp) -> None
+@calls [concordia-script-protocol.Writer.u8, concordia-script-protocol.Writer.str, concordia-script-protocol.Writer.u32, save::format_tag, concordia-script-protocol.Writer.bytes]
+@source_file crates/concordia-script-protocol/src/codec/save.rs
+@source_line 9
+
+---
+
+@fn Reader.save
+@sig (mut self) -> SaveOp ! ProtocolError
+@calls [concordia-script-protocol.Reader.u8, concordia-script-protocol.Reader.string, concordia-script-protocol.Reader.u32, Reader.save_format, concordia-script-protocol.Reader.bytes, concordia-script-protocol.codec::invalid]
+@source_file crates/concordia-script-protocol/src/codec/save.rs
+@source_line 43
+
+---
+
+@fn Reader.save_format
+@sig (mut self) -> SaveFormat ! ProtocolError
+@calls [concordia-script-protocol.Reader.u8, concordia-script-protocol.codec::invalid]
+@source_file crates/concordia-script-protocol/src/codec/save.rs
+@source_line 67
+
+---
+
+@fn asset::format_tag
 @sig (f: PixelFormat) -> u8
 @source_file crates/concordia-script-protocol/src/codec/asset.rs
-@source_line 129
+@source_line 167
+
+---
+
+@fn save::format_tag
+@sig (format: SaveFormat) -> u8
+@source_file crates/concordia-script-protocol/src/codec/save.rs
+@source_line 33

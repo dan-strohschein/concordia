@@ -8,7 +8,8 @@ use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use concordia_script_guest::{Module, run_module};
+use concordia_script_guest::{Module, run_module_in};
+use concordia_script_protocol::{NoWorld, WorldQuery};
 
 use crate::{
     Batch, ModuleDesc, ModuleSource, ModuleStats, RunReport, ScriptBackend, ScriptError,
@@ -28,6 +29,19 @@ pub trait LinkedModule: Send + Sync {
         batch: &Batch,
         log: &mut dyn FnMut(&str),
     ) -> Result<concordia_script_protocol::RunOutput, String>;
+
+    /// [`run`](Self::run) with `world` answering world queries (M21 21.27); by default without.
+    fn run_in(
+        &self,
+        processor: &str,
+        tick: TickContext,
+        batch: &Batch,
+        log: &mut dyn FnMut(&str),
+        world: &dyn WorldQuery,
+    ) -> Result<concordia_script_protocol::RunOutput, String> {
+        let _ = world;
+        self.run(processor, tick, batch, log)
+    }
 }
 
 type RunFn = fn(
@@ -35,6 +49,7 @@ type RunFn = fn(
     TickContext,
     &Batch,
     &mut dyn FnMut(&str),
+    &dyn WorldQuery,
 ) -> Result<concordia_script_protocol::RunOutput, String>;
 
 /// An SDK module type's functions as a [`LinkedModule`].
@@ -55,7 +70,18 @@ impl LinkedModule for TypeLinked {
         batch: &Batch,
         log: &mut dyn FnMut(&str),
     ) -> Result<concordia_script_protocol::RunOutput, String> {
-        (self.run)(processor, tick, batch, log)
+        (self.run)(processor, tick, batch, log, &NoWorld)
+    }
+
+    fn run_in(
+        &self,
+        processor: &str,
+        tick: TickContext,
+        batch: &Batch,
+        log: &mut dyn FnMut(&str),
+        world: &dyn WorldQuery,
+    ) -> Result<concordia_script_protocol::RunOutput, String> {
+        (self.run)(processor, tick, batch, log, world)
     }
 }
 
@@ -86,7 +112,7 @@ impl TestBackend {
     pub fn link<M: Module>(mut self) -> Self {
         let linked: Linked = Arc::new(TypeLinked {
             describe: M::describe,
-            run: run_module::<M>,
+            run: run_module_in::<M>,
         });
         self.modules.insert(M::describe().name, linked);
         self
@@ -149,6 +175,16 @@ impl ScriptModule for TestModule {
     }
 
     fn run(&self, processor: &str, ctx: &TickContext, batch: &Batch) -> RunReport {
+        self.run_in(processor, ctx, batch, Arc::new(NoWorld))
+    }
+
+    fn run_in(
+        &self,
+        processor: &str,
+        ctx: &TickContext,
+        batch: &Batch,
+        world: Arc<dyn WorldQuery>,
+    ) -> RunReport {
         self.calls_in.fetch_add(1, Ordering::Relaxed);
         let mut logs = Vec::new();
         let mut sink = |line: &str| {
@@ -157,7 +193,7 @@ impl ScriptModule for TestModule {
         };
         let linked = &self.linked;
         let outcome = std::panic::catch_unwind(AssertUnwindSafe(|| {
-            linked.run(processor, *ctx, batch, &mut sink)
+            linked.run_in(processor, *ctx, batch, &mut sink, world.as_ref())
         }));
         let result = match outcome {
             Ok(Ok(out)) => Ok(out),

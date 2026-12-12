@@ -32,13 +32,8 @@ pub(crate) fn input_map(
             .iter()
             .filter_map(|b| binding(&action.name, b, dead_zone, ctx))
             .collect();
-        map.actions.insert(
-            name,
-            ActionDef {
-                kind: ActionKind::Button,
-                bindings,
-            },
-        );
+        map.actions
+            .insert(name, ActionDef::new(ActionKind::Button, bindings));
     }
     let path = input_map_path(ctx);
     let text = map

@@ -23,6 +23,7 @@ The WASM binding of the script protocol (ADR-0062): loads WebAssembly components
 - The `unsafe` blocks: `Component::deserialize` of a DDC entry (the DDC is trusted local build output, and the key and Wasmtime's header checks bind the blob to this engine), and `plugin/state.rs`'s `HostSlot`, which lets a method call's `api-invoke` reach the caller's borrowed `HostApi` (Wasmtime store data must be `'static`): it is set only for one export call and cleared before the borrow ends, and the store never leaves `PluginComponent::call`.
 - **Plugins:** each export call is a fresh instance with `per_run` fuel (systems: plus `per_row`), sandboxed WASI (simulated clocks, the seed's randomness, no network) plus preopens of the `fs.read`/`fs.write` directories the `Policy` grants (read-only or read-write, never outside the project root: `Policy::dirs` re-validates a hand-edited lock's items and the sandbox refuses `..`, absolute or symlinked-out grants at load). `api-invoke` checks the policy in the host before the engine sees the call (no fuel spent), sets `actor = plugin:<id>` on mutating calls and strips it from reads; only `call-method` reaches a host (systems change the world through their run output). Export errors cross as JSON `PluginError`s (`run`'s stays the gameplay string). Out of fuel is `OUT_OF_FUEL`, fixed text.
 - **World versions:** the component's version is read from its `concordia:evolve/host@<v>` import; the host's own minor and the previous one (N-1) load, with bindings kept per version (`plugin/v0_1.rs`); anything else is refused naming both versions.
+- `concordia:game/save` (M21 21.26, `save.rs`, ADR-0445; `write`, `delete`, `write-settings`; reads come from the batch's `SaveCache` column): each call converts to a `SaveOp`, is checked (`SaveOp::check`, an `err` string to the guest) and appended as a `Command::Save` after the run's own commands, with the asset commands. Nothing touches a file here.
 - `assets.edit-instances` (M21 21.11) converts the WIT `instance-edit` (flat float lists) to `AssetOp::Instances`, checked like every asset command.
 
 ## How to test
@@ -52,9 +53,12 @@ The WASM binding of the script protocol (ADR-0062): loads WebAssembly components
 - WASI 0.2 filesystem preopens (`wasi:filesystem/preopens`) and `wasmtime-wasi`'s `WasiCtxBuilder::preopened_dir`, `FsPerms`, `allow_tcp`/`allow_udp`/`allow_ip_name_lookup`.
 - Wasmtime's `component::bindgen!` (`with:` remapping) and `Component::component_type().imports` (reading a component's world version), and fuel (`Store::set_fuel`, `Trap::OutOfFuel`).
 - Instanced meshes (M21 21.11): Epic's public Instanced Static Mesh and Hierarchical Instanced Static Mesh documentation (one mesh, per-instance transforms and PerInstanceCustomData, instances culled one by one and in clusters, AddInstances / BatchUpdateInstancesTransforms / RemoveInstance / ClearInstances) and Godot's `MultiMesh` / `MultiMeshInstance3D` class reference (instance colour and custom data, `visible_instance_count`, the saved buffer layout), behaviour only; no engine code read.
+- M21 21.27: the `queries` interface of `wit/concordia-game/world.wit`.
 
 ## Status
-M21 21.11: `assets.edit-instances`. M2 phase 2.6b complete (2026-11-20). M6 6.4 (2026-12-06): the WASM plugin host. M6 6.5b (2026-12-06): `WasmPluginHost`.
+M21 21.26: the `save` imports. M21 21.11: `assets.edit-instances`. M2 phase 2.6b complete (2026-11-20). M6 6.4 (2026-12-06): the WASM plugin host. M6 6.5b (2026-12-06): `WasmPluginHost`.
+
+M21 21.27: `queries` imports (`trace`, `overlap`, `bone-transform`, `paused`, `set-paused`) answered from the run's `WorldQuery`; `set-paused` joins the run's side commands.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

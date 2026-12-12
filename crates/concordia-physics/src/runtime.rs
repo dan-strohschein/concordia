@@ -11,13 +11,17 @@ use concordia_terra::{InactiveInHierarchy, World};
 use jolt_sys as j;
 
 use crate::components::{
-    BodyKind, CharacterController, CharacterMotion, Collider, ColliderShape, RigidBody,
+    BodyKind, CharacterController, CharacterLaunch, CharacterMotion, CharacterState, Collider,
+    ColliderShape, GroundState, RigidBody,
 };
 use crate::components::{ContactReports, Impulse, PhysicsDisabled, Sleep};
 use crate::error::PhysicsError;
 use crate::events::{ContactBegan, ContactEnded, ContactImpact};
-use crate::jolt::{BodyId, JoltCharacter, JoltWorld};
+use crate::jolt::{
+    BodyId, CharacterContacts, Hit, JoltCharacter, JoltWorld, QueryFilter as RawFilter,
+};
 use crate::layers::LayerMask;
+use crate::query::{QueryFilter, QueryShape, Trace, ignored_users};
 use crate::settings::PhysicsSettings;
 
 /// What a tick could not simulate.
@@ -75,6 +79,7 @@ pub(crate) struct Source {
 #[derive(Debug)]
 struct Tracked {
     id: BodyId,
+    user: u64,
     source: Source,
 }
 
@@ -82,6 +87,10 @@ struct Tracked {
 #[derive(Debug)]
 pub struct PhysicsRuntime {
     characters: BTreeMap<EntityId, JoltCharacter>,
+    /// Each character's inner-body user id.
+    character_users: BTreeMap<EntityId, u64>,
+    /// Launch speeds for the next character move, taken from `CharacterLaunch`.
+    launches: BTreeMap<EntityId, f32>,
     bodies: BTreeMap<EntityId, Tracked>,
     users: BTreeMap<u64, EntityId>,
     next_user: u64,
@@ -94,6 +103,8 @@ impl PhysicsRuntime {
     pub fn new(settings: PhysicsSettings, threads: NonZeroUsize) -> Result<Self, PhysicsError> {
         Ok(Self {
             characters: BTreeMap::new(),
+            character_users: BTreeMap::new(),
+            launches: BTreeMap::new(),
             bodies: BTreeMap::new(),
             users: BTreeMap::new(),
             next_user: 0,
@@ -134,20 +145,88 @@ impl PhysicsRuntime {
         self.bodies.len()
     }
 
-    /// The nearest body hit within `max_distance` on `layers`.
+    /// The nearest solid body hit within `max_distance` on `layers` (no sensors, no characters).
     pub fn raycast(&self, ray: &Ray, max_distance: f32, layers: LayerMask) -> Option<RayHit> {
         if !(max_distance.is_finite() && max_distance > 0.0) {
             return None;
         }
-        let hit = self
+        let trace = Trace {
+            filter: QueryFilter {
+                layers,
+                characters: false,
+                ..QueryFilter::default()
+            },
+            ..Trace::line(ray.origin(), ray.origin() + ray.dir() * max_distance)
+        };
+        self.trace(&trace).ok()?.into_iter().next()
+    }
+
+    /// A trace's hits (M21 21.27): the nearest, or every body's nearest by distance then entity.
+    /// A hit at distance 0 started inside the body.
+    pub fn trace(&self, trace: &Trace) -> Result<Vec<RayHit>, PhysicsError> {
+        let delta = trace.delta()?;
+        let ignore = ignored_users(&trace.filter.ignore, |e| self.users_of(e));
+        let filter = raw_filter(&trace.filter, &ignore);
+        let hits = match trace.shape {
+            QueryShape::Line => self.jolt.cast_ray(trace.from, delta, &filter, trace.multi),
+            shape => {
+                let posed = shape.posed(trace.from, trace.rotation)?;
+                self.jolt.cast_shape(&posed, delta, &filter, trace.multi)
+            }
+        };
+        let length = delta.length();
+        let mut found: Vec<RayHit> = hits
+            .into_iter()
+            .filter_map(|h| self.ray_hit(h, length))
+            .collect();
+        found.sort_by(|a, b| {
+            a.distance
+                .total_cmp(&b.distance)
+                .then(a.entity.cmp(&b.entity))
+        });
+        found.dedup_by_key(|h| h.entity);
+        Ok(found)
+    }
+
+    /// The entities whose bodies `shape` overlaps at `at` turned by `rotation`, in entity order
+    /// (M21 21.27; Unreal's `OverlapMultiByChannel`, Godot's `intersect_shape`).
+    pub fn overlap(
+        &self,
+        shape: QueryShape,
+        at: Vec3,
+        rotation: Quat,
+        filter: &QueryFilter,
+    ) -> Result<Vec<EntityId>, PhysicsError> {
+        let posed = shape.posed(at, rotation)?;
+        let ignore = ignored_users(&filter.ignore, |e| self.users_of(e));
+        let raw = raw_filter(filter, &ignore);
+        let mut found: Vec<EntityId> = self
             .jolt
-            .raycast(ray.origin(), ray.dir() * max_distance, layers.0)?;
+            .collide_shape(&posed, &raw)
+            .into_iter()
+            .filter_map(|user| self.users.get(&user).copied())
+            .collect();
+        found.sort_unstable();
+        found.dedup();
+        Ok(found)
+    }
+
+    /// A shim hit as a [`RayHit`] (none if its user is unknown).
+    fn ray_hit(&self, hit: Hit, length: f32) -> Option<RayHit> {
         Some(RayHit {
             entity: *self.users.get(&hit.user)?,
             point: hit.point,
             normal: hit.normal,
-            distance: hit.fraction * max_distance,
+            distance: hit.fraction * length,
         })
+    }
+
+    /// The user ids `entity` has now: its body's and its character's.
+    fn users_of(&self, entity: EntityId) -> Vec<u64> {
+        let body = self.bodies.get(&entity).map(|t| t.user);
+        body.into_iter()
+            .chain(self.character_users.get(&entity).copied())
+            .collect()
     }
 
     /// The solid bodies on `layers` whose bounds overlap the box from `min` to `max`, in entity
@@ -270,6 +349,15 @@ impl PhysicsRuntime {
                 }
                 let _ = world.remove::<Impulse>(entity);
             }
+            if let Some(launch) = world.get::<CharacterLaunch>(entity).copied() {
+                if self.characters.contains_key(&entity)
+                    && launch.speed.is_finite()
+                    && launch.speed > 0.0
+                {
+                    self.launches.insert(entity, launch.speed);
+                }
+                let _ = world.remove::<CharacterLaunch>(entity);
+            }
             if world.get::<Sleep>(entity).is_some() {
                 if let Some(tracked) = self.bodies.get(&entity) {
                     self.jolt.set_active(tracked.id, false);
@@ -307,7 +395,7 @@ impl PhysicsRuntime {
             })?;
         self.next_user += 1;
         self.users.insert(user, entity);
-        self.bodies.insert(entity, Tracked { id, source });
+        self.bodies.insert(entity, Tracked { id, user, source });
         Ok(())
     }
 
@@ -323,6 +411,7 @@ impl PhysicsRuntime {
             })
             .collect();
         self.characters.retain(|id, _| wanted.contains_key(id));
+        self.character_users.retain(|id, _| wanted.contains_key(id));
         let mut rejected = Vec::new();
         for (entity, (at, controller)) in wanted {
             if self.characters.contains_key(&entity) {
@@ -359,20 +448,26 @@ impl PhysicsRuntime {
         };
         let character = self.jolt.character(&desc)?;
         self.users.insert(self.next_user, entity);
+        self.character_users.insert(entity, self.next_user);
         self.next_user += 1;
         Some(character)
     }
 
     fn move_characters(&mut self, world: &World, dt: f32) {
         let Self {
-            characters, jolt, ..
+            characters,
+            jolt,
+            launches,
+            ..
         } = self;
+        let launches = std::mem::take(launches);
         for (entity, character) in characters.iter_mut() {
             let motion = world
                 .get::<CharacterMotion>(*entity)
                 .copied()
                 .unwrap_or_default();
-            jolt.move_character(character, motion.velocity, dt);
+            let launch = launches.get(entity).copied().unwrap_or(0.0);
+            jolt.move_character(character, motion.velocity, launch, dt);
         }
     }
 
@@ -409,6 +504,36 @@ impl PhysicsRuntime {
             if let Some(t) = world.get_mut::<Transform>(*entity) {
                 t.translation = character.position();
             }
+            let state = self.character_state(character.contacts());
+            match world.get_mut::<CharacterState>(*entity) {
+                Some(s) => *s = state,
+                None => {
+                    let _ = world.insert(*entity, state);
+                }
+            }
+        }
+    }
+
+    /// The shim's contact state as a [`CharacterState`].
+    fn character_state(&self, c: CharacterContacts) -> CharacterState {
+        let ground = match c.ground {
+            j::CjGround_CJ_GROUND_ON_GROUND => GroundState::OnGround,
+            j::CjGround_CJ_GROUND_ON_STEEP => GroundState::OnSteepGround,
+            j::CjGround_CJ_GROUND_NOT_SUPPORTED => GroundState::NotSupported,
+            _ => GroundState::InAir,
+        };
+        let floor = (ground != GroundState::InAir)
+            .then(|| self.users.get(&c.ground_user).copied())
+            .flatten();
+        CharacterState {
+            ground,
+            on_floor: ground == GroundState::OnGround,
+            floor_normal: c.ground_normal,
+            floor,
+            on_wall: c.wall_normal.is_some(),
+            wall_normal: c.wall_normal.unwrap_or(Vec3::ZERO),
+            on_ceiling: c.on_ceiling,
+            velocity: c.velocity,
         }
     }
 
@@ -455,6 +580,17 @@ impl PhysicsRuntime {
 /// A contact change: the pair in id order, started, sensor, strength, point, and the normal that
 /// pushes the higher id.
 type Contact = (EntityId, EntityId, bool, bool, f32, Vec3, Vec3);
+
+/// The shim's filter for `filter`, with `ignore` its ignored user ids.
+fn raw_filter<'a>(filter: &QueryFilter, ignore: &'a [u64]) -> RawFilter<'a> {
+    RawFilter {
+        mask: filter.layers.0,
+        solids: filter.solids,
+        sensors: filter.sensors,
+        characters: filter.characters,
+        ignore,
+    }
+}
 
 /// Whether `id` takes part in physics: not `PhysicsDisabled` and not inactive (ADR-0442).
 fn in_physics(world: &World, id: EntityId) -> bool {

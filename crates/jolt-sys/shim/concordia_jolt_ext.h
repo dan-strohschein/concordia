@@ -103,6 +103,44 @@ typedef struct CjRayHit {
     float normal[3];
 } CjRayHit;
 
+/* What a scene query sees (M21 21.27): bodies on `layer_mask`, of the kinds enabled, except the
+ * user ids in `ignore` (sorted ascending, `ignore_count` of them). */
+typedef struct CjQueryFilter {
+    uint16_t layer_mask;
+    bool solids;     /* bodies that aren't sensors */
+    bool sensors;    /* sensor bodies (trigger volumes) */
+    bool characters; /* characters' inner bodies */
+    const uint64_t* ignore;
+    uint32_t ignore_count;
+} CjQueryFilter;
+
+/* A query shape: CJ_SHAPE_BOX, _SPHERE, _CAPSULE or _CYLINDER (dims as in CjBodyDesc), posed. */
+typedef struct CjQueryShape {
+    CjShapeKind kind;
+    float dims[3];
+    float position[3];
+    float rotation[4];
+} CjQueryShape;
+
+/* The ground state of a character after its last move (M21 21.27; Jolt's EGroundState). */
+typedef enum CjGround {
+    CJ_GROUND_ON_GROUND = 0,    /* standing on walkable ground */
+    CJ_GROUND_ON_STEEP = 1,     /* touching ground too steep to walk */
+    CJ_GROUND_NOT_SUPPORTED = 2, /* touching something that can't hold it */
+    CJ_GROUND_IN_AIR = 3,       /* touching nothing below */
+} CjGround;
+
+/* A character's contact state after its last move. */
+typedef struct CjCharacterState {
+    CjGround ground;
+    float ground_normal[3]; /* zero in the air */
+    uint64_t ground_user;   /* user id of the body stood on; meaningful unless in the air */
+    float velocity[3];      /* the velocity it moved with, after sliding */
+    bool on_wall;           /* a contact too steep to stand on and not overhead */
+    float wall_normal[3];   /* the first such contact's normal, zero without one */
+    bool on_ceiling;        /* a contact overhead */
+} CjCharacterState;
+
 typedef struct CjCharacterDesc {
     float height; /* total capsule height */
     float radius;
@@ -161,7 +199,15 @@ uint32_t cj_soft_body_add(CjWorld* world, const CjSoftBodyDesc* desc);
  * returns its vertex count, or 0 if `body` isn't a soft body. */
 size_t cj_soft_body_positions(CjWorld* world, uint32_t body, float* out, size_t cap);
 
-bool cj_raycast(CjWorld* world, const float origin[3], const float dir_len[3], uint16_t layer_mask, CjRayHit* out);
+/* Hits along origin + t * dir_len for t in [0, 1] (M21 21.27): the nearest (all = false) or the
+ * nearest on every body (all = true), sorted by fraction then user id. Writes up to `cap` into
+ * `out` and returns how many there are. */
+size_t cj_cast_ray(CjWorld* world, const float origin[3], const float dir_len[3], const CjQueryFilter* filter, bool all, CjRayHit* out, size_t cap);
+/* As cj_cast_ray for `shape` swept by `dir_len` (fraction 0: overlapping at the start). */
+size_t cj_cast_shape(CjWorld* world, const CjQueryShape* shape, const float dir_len[3], const CjQueryFilter* filter, bool all, CjRayHit* out, size_t cap);
+/* The user ids of the bodies `shape` overlaps, ascending, up to `cap` into `out`; returns how many
+ * there are (0 for an invalid shape). */
+size_t cj_collide_shape(CjWorld* world, const CjQueryShape* shape, const CjQueryFilter* filter, uint64_t* out, size_t cap);
 /* The user ids of the solid bodies on `layer_mask` whose bounds overlap the box from `min` to `max`
  * (no sensors, no characters' inner bodies) into `out` (room for `cap`, in no set order); returns
  * how many there are, or 0 for a null world or an empty or non-finite box. */
@@ -173,9 +219,13 @@ bool cj_world_restore(CjWorld* world, const uint8_t* data, size_t len);
 CjCharacter* cj_character_create(CjWorld* world, const CjCharacterDesc* desc);
 void cj_character_destroy(CjCharacter* character);
 /* Moves with the given horizontal velocity, walking stairs up to step_height; applies gravity while airborne. */
-void cj_character_move(CjWorld* world, CjCharacter* character, const float velocity[3], float dt);
+/* A launch > 0 sets the vertical speed to it (a jump, Unreal's LaunchCharacter on Z) and keeps the
+ * character airborne until it falls again. */
+void cj_character_move(CjWorld* world, CjCharacter* character, const float velocity[3], float launch, float dt);
 void cj_character_position(const CjCharacter* character, float out[3]);
 bool cj_character_on_ground(const CjCharacter* character);
+/* The character's contact state after its last move (M21 21.27). */
+void cj_character_state(const CjCharacter* character, CjCharacterState* out);
 
 #ifdef __cplusplus
 }

@@ -653,6 +653,12 @@
 
 ---
 
+@package concordia-save
+@aid_file concordia-save.aid
+@layer skeleton
+
+---
+
 @package concordia-scene
 @aid_file concordia-scene.aid
 @layer l2
@@ -709,6 +715,12 @@
 
 @package concordia-script-protocol.asset
 @aid_file concordia-script-protocol.asset.aid
+@layer skeleton
+
+---
+
+@package concordia-script-protocol.save
+@aid_file concordia-script-protocol.save.aid
 @layer skeleton
 
 ---

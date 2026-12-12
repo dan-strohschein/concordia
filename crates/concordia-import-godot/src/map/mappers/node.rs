@@ -1,6 +1,7 @@
-//! `Node`: `process_mode`, the inactive state (M21 21.6, ADR-0442).
+//! `Node`: `process_mode`, the inactive state (M21 21.6, ADR-0442) and the pause modes (M21
+//! 21.27).
 
-use concordia_interchange::{ReportCategory, Severity};
+use concordia_interchange::{IxComponent, IxPauseMode, ReportCategory};
 
 use super::int;
 use crate::map::registry::NodeMapper;
@@ -10,10 +11,15 @@ use crate::map::view::{MappedNode, NodeView};
 const INHERIT: i64 = 0;
 /// Godot's `PROCESS_MODE_PAUSABLE`.
 const PAUSABLE: i64 = 1;
+/// Godot's `PROCESS_MODE_WHEN_PAUSED`.
+const WHEN_PAUSED: i64 = 2;
+/// Godot's `PROCESS_MODE_ALWAYS`.
+const ALWAYS: i64 = 3;
 /// Godot's `PROCESS_MODE_DISABLED`.
 const DISABLED: i64 = 4;
 
-/// Maps `process_mode`: `DISABLED` makes the node (and so its subtree) inactive.
+/// Maps `process_mode`: `DISABLED` makes the node (and so its subtree) inactive; the pause modes
+/// become a `PauseMode` its subtree inherits.
 pub(crate) struct Node;
 
 impl NodeMapper for Node {
@@ -25,17 +31,13 @@ impl NodeMapper for Node {
         if node.get("process_mode").is_none() {
             return;
         }
+        let pause = |mode| IxComponent::PauseMode(mode);
         match int(node, out, ReportCategory::Node, "process_mode", INHERIT) {
-            INHERIT | PAUSABLE => {}
+            INHERIT => {}
+            PAUSABLE => out.components.push(pause(IxPauseMode::Pausable)),
+            WHEN_PAUSED => out.components.push(pause(IxPauseMode::WhenPaused)),
+            ALWAYS => out.components.push(pause(IxPauseMode::Always)),
             DISABLED => out.active = Some(false),
-            2 | 3 => out.note(
-                Severity::Approximated,
-                ReportCategory::Node,
-                "process_mode",
-                "process_mode",
-                "pause-dependent process modes (WHEN_PAUSED, ALWAYS) have no equivalent; the node \
-                 runs like PROCESS_MODE_INHERIT",
-            ),
             other => out.reject(
                 ReportCategory::Node,
                 "process_mode",

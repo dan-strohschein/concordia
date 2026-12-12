@@ -23,6 +23,8 @@
 #include <Jolt/Physics/Body/BodyFilter.h>
 #include <Jolt/Physics/Character/CharacterVirtual.h>
 #include <Jolt/Physics/Collision/CastResult.h>
+#include <Jolt/Physics/Collision/CollideShape.h>
+#include <Jolt/Physics/Collision/ShapeCast.h>
 #include <Jolt/Physics/Collision/CollisionCollectorImpl.h>
 #include <Jolt/Physics/Collision/ContactListener.h>
 #include <Jolt/Physics/Collision/RayCast.h>
@@ -305,24 +307,35 @@ RefConst<Shape> make_mesh(const CjBodyDesc& d) {
     return result.Get();
 }
 
+/// A box, sphere, capsule or cylinder with these dims (as in CjBodyDesc), or null.
+RefConst<Shape> make_primitive(CjShapeKind kind, const float dims[3]) {
+    switch (kind) {
+        case CJ_SHAPE_BOX:
+            if (!positive(dims[0]) || !positive(dims[1]) || !positive(dims[2])) return nullptr;
+            return new BoxShape(vec3(dims), std::min({0.05f, dims[0], dims[1], dims[2]}) * 0.5f);
+        case CJ_SHAPE_SPHERE:
+            if (!positive(dims[0])) return nullptr;
+            return new SphereShape(dims[0]);
+        case CJ_SHAPE_CAPSULE:
+            if (!positive(dims[0]) || !positive(dims[1])) return nullptr;
+            return new CapsuleShape(dims[0], dims[1]);
+        case CJ_SHAPE_CYLINDER:
+            if (!positive(dims[0]) || !positive(dims[1])) return nullptr;
+            return new CylinderShape(dims[0], dims[1], std::min(0.05f, std::min(dims[0], dims[1])) * 0.5f);
+        default:
+            return nullptr;
+    }
+}
+
 RefConst<Shape> make_shape(const CjBodyDesc& d) {
     RefConst<Shape> base;
     switch (d.shape) {
         case CJ_SHAPE_BOX:
-            if (!positive(d.dims[0]) || !positive(d.dims[1]) || !positive(d.dims[2])) return nullptr;
-            base = new BoxShape(vec3(d.dims), std::min({0.05f, d.dims[0], d.dims[1], d.dims[2]}) * 0.5f);
-            break;
         case CJ_SHAPE_SPHERE:
-            if (!positive(d.dims[0])) return nullptr;
-            base = new SphereShape(d.dims[0]);
-            break;
         case CJ_SHAPE_CAPSULE:
-            if (!positive(d.dims[0]) || !positive(d.dims[1])) return nullptr;
-            base = new CapsuleShape(d.dims[0], d.dims[1]);
-            break;
         case CJ_SHAPE_CYLINDER:
-            if (!positive(d.dims[0]) || !positive(d.dims[1])) return nullptr;
-            base = new CylinderShape(d.dims[0], d.dims[1], std::min(0.05f, std::min(d.dims[0], d.dims[1])) * 0.5f);
+            base = make_primitive(d.shape, d.dims);
+            if (base == nullptr) return nullptr;
             break;
         case CJ_SHAPE_CONVEX_HULL:
             base = make_hull(d.points, 0, d.point_count);
@@ -367,6 +380,28 @@ private:
     const ContactLog& mContacts;
 };
 
+/// What a scene query sees (CjQueryFilter): body kinds, and user ids it never hits.
+class QueryBodies final : public BodyFilter {
+public:
+    QueryBodies(const ContactLog& contacts, const CjQueryFilter& filter) : mContacts(contacts), mFilter(filter) {}
+    bool ShouldCollide(const BodyID& id) const override { return mFilter.characters || !mContacts.IsInner(id); }
+    bool ShouldCollideLocked(const Body& body) const override {
+        bool kind = mContacts.IsInner(body.GetID()) ? mFilter.characters
+                    : body.IsSensor()               ? mFilter.sensors
+                                                    : mFilter.solids;
+        return kind && !Ignored(body.GetUserData());
+    }
+
+private:
+    bool Ignored(uint64_t user) const {
+        if (mFilter.ignore == nullptr) return false;
+        return std::binary_search(mFilter.ignore, mFilter.ignore + mFilter.ignore_count, user);
+    }
+
+    const ContactLog& mContacts;
+    const CjQueryFilter& mFilter;
+};
+
 struct CjWorld {
     BroadPhaseLayers broad;
     ObjectVsBroad object_vs_broad;
@@ -389,7 +424,58 @@ struct CjCharacter {
     CjWorld* world;
     uint8_t layer;
     float step_height;
+    float cos_max_slope;
+    bool launched = false; /* rising from a launch: not held to the ground until it falls */
 };
+
+namespace {
+
+/// One hit per body (the nearest), sorted by fraction then user id, copied into `out`.
+size_t emit_hits(std::vector<CjRayHit>& hits, CjRayHit* out, size_t cap) {
+    std::map<uint64_t, CjRayHit> nearest;
+    for (const CjRayHit& h : hits) {
+        auto [at, fresh] = nearest.emplace(h.user, h);
+        if (!fresh && h.fraction < at->second.fraction) at->second = h;
+    }
+    hits.clear();
+    for (const auto& entry : nearest) hits.push_back(entry.second);
+    std::sort(hits.begin(), hits.end(), [](const CjRayHit& a, const CjRayHit& b) {
+        return a.fraction != b.fraction ? a.fraction < b.fraction : a.user < b.user;
+    });
+    if (out != nullptr) std::copy_n(hits.begin(), std::min(cap, hits.size()), out);
+    return hits.size();
+}
+
+/// A hit on `body_id` at `point` with `normal`, or false if the body is gone.
+bool make_hit(CjWorld* world, const BodyID& body_id, float fraction, Vec3Arg point, Vec3Arg normal, CjRayHit& out) {
+    BodyLockRead lock(world->system.GetBodyLockInterface(), body_id);
+    if (!lock.Succeeded()) return false;
+    out.user = lock.GetBody().GetUserData();
+    out.fraction = fraction;
+    store(point, out.point);
+    store(normal, out.normal);
+    return true;
+}
+
+/// The surface normal of a ray hit.
+Vec3 ray_normal(CjWorld* world, const RayCastResult& hit, RVec3Arg point) {
+    BodyLockRead lock(world->system.GetBodyLockInterface(), hit.mBodyID);
+    if (!lock.Succeeded()) return Vec3::sZero();
+    return lock.GetBody().GetWorldSpaceSurfaceNormal(hit.mSubShapeID2, point);
+}
+
+/// Whether `v` is finite and under 1e6 on every axis.
+bool finite3(const float v[3]) {
+    return std::abs(v[0]) < 1.0e6f && std::abs(v[1]) < 1.0e6f && std::abs(v[2]) < 1.0e6f;
+}
+
+/// The query's shape, or null if it is invalid.
+RefConst<Shape> query_shape(const CjQueryShape& q) {
+    if (!finite3(q.position)) return nullptr;
+    return make_primitive(q.kind, q.dims);
+}
+
+}  // namespace
 
 extern "C" {
 
@@ -595,22 +681,81 @@ size_t cj_soft_body_positions(CjWorld* world, uint32_t body, float* out, size_t 
     return vertices.size();
 }
 
-bool cj_raycast(CjWorld* world, const float origin[3], const float dir_len[3], uint16_t layer_mask, CjRayHit* out) {
-    if (world == nullptr || out == nullptr) return false;
+size_t cj_cast_ray(CjWorld* world, const float origin[3], const float dir_len[3], const CjQueryFilter* filter, bool all, CjRayHit* out, size_t cap) {
+    if (world == nullptr || origin == nullptr || dir_len == nullptr || filter == nullptr) return 0;
+    if (!finite3(origin) || !finite3(dir_len)) return 0;
     RRayCast ray{vec3(origin), vec3(dir_len)};
-    RayCastResult hit;
-    MaskFilter filter(layer_mask);
-    NotInner bodies(world->contacts);
-    if (!world->system.GetNarrowPhaseQuery().CastRay(ray, hit, {}, filter, bodies)) return false;
-    BodyLockRead lock(world->system.GetBodyLockInterface(), hit.mBodyID);
-    if (!lock.Succeeded()) return false;
-    const Body& body = lock.GetBody();
-    RVec3 point = ray.GetPointOnRay(hit.mFraction);
-    out->user = body.GetUserData();
-    out->fraction = hit.mFraction;
-    store(Vec3(point), out->point);
-    store(body.GetWorldSpaceSurfaceNormal(hit.mSubShapeID2, point), out->normal);
-    return true;
+    MaskFilter layers(filter->layer_mask);
+    QueryBodies bodies(world->contacts, *filter);
+    std::vector<CjRayHit> hits;
+    auto keep = [&](const RayCastResult& hit) {
+        RVec3 point = ray.GetPointOnRay(hit.mFraction);
+        CjRayHit h{};
+        if (make_hit(world, hit.mBodyID, hit.mFraction, Vec3(point), ray_normal(world, hit, point), h)) hits.push_back(h);
+    };
+    const NarrowPhaseQuery& query = world->system.GetNarrowPhaseQuery();
+    if (all) {
+        AllHitCollisionCollector<CastRayCollector> collector;
+        query.CastRay(ray, RayCastSettings(), collector, {}, layers, bodies);
+        for (const RayCastResult& hit : collector.mHits) keep(hit);
+    } else {
+        RayCastResult hit;
+        if (query.CastRay(ray, hit, {}, layers, bodies)) keep(hit);
+    }
+    return emit_hits(hits, out, cap);
+}
+
+size_t cj_cast_shape(CjWorld* world, const CjQueryShape* q, const float dir_len[3], const CjQueryFilter* filter, bool all, CjRayHit* out, size_t cap) {
+    if (world == nullptr || q == nullptr || dir_len == nullptr || filter == nullptr || !finite3(dir_len)) return 0;
+    RefConst<Shape> shape = query_shape(*q);
+    if (shape == nullptr) return 0;
+    Vec3 direction = vec3(dir_len);
+    RShapeCast cast(shape, Vec3::sOne(), RMat44::sRotationTranslation(quat(q->rotation), vec3(q->position)), direction);
+    ShapeCastSettings settings;
+    settings.mReturnDeepestPoint = true;
+    // A sweep starting inside a body hits it at 0 whichever way it moves (Unreal's bStartPenetrating).
+    settings.mBackFaceModeConvex = EBackFaceMode::CollideWithBackFaces;
+    MaskFilter layers(filter->layer_mask);
+    QueryBodies bodies(world->contacts, *filter);
+    std::vector<CjRayHit> hits;
+    auto keep = [&](const ShapeCastResult& hit) {
+        Vec3 axis = hit.mPenetrationAxis;
+        Vec3 normal = axis.IsNearZero() ? -direction.NormalizedOr(Vec3::sAxisY()) : -axis.Normalized();
+        CjRayHit h{};
+        if (make_hit(world, hit.mBodyID2, hit.mFraction, Vec3(hit.mContactPointOn2), normal, h)) hits.push_back(h);
+    };
+    const NarrowPhaseQuery& query = world->system.GetNarrowPhaseQuery();
+    if (all) {
+        AllHitCollisionCollector<CastShapeCollector> collector;
+        query.CastShape(cast, settings, RVec3::sZero(), collector, {}, layers, bodies);
+        for (const ShapeCastResult& hit : collector.mHits) keep(hit);
+    } else {
+        ClosestHitCollisionCollector<CastShapeCollector> collector;
+        query.CastShape(cast, settings, RVec3::sZero(), collector, {}, layers, bodies);
+        if (collector.HadHit()) keep(collector.mHit);
+    }
+    return emit_hits(hits, out, cap);
+}
+
+size_t cj_collide_shape(CjWorld* world, const CjQueryShape* q, const CjQueryFilter* filter, uint64_t* out, size_t cap) {
+    if (world == nullptr || q == nullptr || filter == nullptr) return 0;
+    RefConst<Shape> shape = query_shape(*q);
+    if (shape == nullptr) return 0;
+    CollideShapeSettings settings;
+    AllHitCollisionCollector<CollideShapeCollector> collector;
+    MaskFilter layers(filter->layer_mask);
+    QueryBodies bodies(world->contacts, *filter);
+    RMat44 pose = RMat44::sRotationTranslation(quat(q->rotation), vec3(q->position));
+    world->system.GetNarrowPhaseQuery().CollideShape(shape, Vec3::sOne(), pose, settings, RVec3::sZero(), collector, {}, layers, bodies);
+    std::vector<uint64_t> users;
+    for (const CollideShapeResult& hit : collector.mHits) {
+        BodyLockRead lock(world->system.GetBodyLockInterface(), hit.mBodyID2);
+        if (lock.Succeeded()) users.push_back(lock.GetBody().GetUserData());
+    }
+    std::sort(users.begin(), users.end());
+    users.erase(std::unique(users.begin(), users.end()), users.end());
+    if (out != nullptr) std::copy_n(users.begin(), std::min(cap, users.size()), out);
+    return users.size();
 }
 
 size_t cj_overlap_box(CjWorld* world, const float min[3], const float max[3], uint16_t layer_mask, uint64_t* out, size_t cap) {
@@ -667,6 +812,7 @@ CjCharacter* cj_character_create(CjWorld* world, const CjCharacterDesc* d) {
     world->contacts.AddInner(character->inner->GetInnerBodyID());
     character->layer = d->layer;
     character->step_height = d->step_height;
+    character->cos_max_slope = std::cos(d->max_slope_radians);
     return character;
 }
 
@@ -676,15 +822,19 @@ void cj_character_destroy(CjCharacter* character) {
     delete character;
 }
 
-void cj_character_move(CjWorld* world, CjCharacter* c, const float velocity[3], float dt) {
+void cj_character_move(CjWorld* world, CjCharacter* c, const float velocity[3], float launch, float dt) {
     if (world == nullptr || c == nullptr || !(dt > 0.0f)) return;
     Vec3 gravity = world->system.GetGravity();
     Vec3 current = c->inner->GetLinearVelocity();
-    bool grounded = c->inner->GetGroundState() == CharacterBase::EGroundState::OnGround;
-    float vertical = grounded ? 0.0f : current.GetY() + gravity.GetY() * dt;
+    bool launching = launch > 0.0f && std::isfinite(launch);
+    if (launching) c->launched = true;
+    else if (c->launched && current.GetY() <= 0.0f) c->launched = false;
+    bool grounded = !c->launched && c->inner->GetGroundState() == CharacterBase::EGroundState::OnGround;
+    float vertical = launching ? launch : grounded ? 0.0f : current.GetY() + gravity.GetY() * dt;
     c->inner->SetLinearVelocity(Vec3(velocity[0], vertical, velocity[2]));
     CharacterVirtual::ExtendedUpdateSettings settings;
     settings.mWalkStairsStepUp = Vec3(0, c->step_height, 0);
+    if (c->launched) settings.mStickToFloorStepDown = Vec3::sZero();
     ObjectLayer layer = object_layer(c->layer, true);
     DefaultBroadPhaseLayerFilter broad(world->object_vs_broad, layer);
     DefaultObjectLayerFilter objects(world->pairs, layer);
@@ -699,6 +849,33 @@ void cj_character_position(const CjCharacter* c, float out[3]) {
 
 bool cj_character_on_ground(const CjCharacter* c) {
     return c != nullptr && c->inner->GetGroundState() == CharacterBase::EGroundState::OnGround;
+}
+
+void cj_character_state(const CjCharacter* c, CjCharacterState* out) {
+    if (c == nullptr || out == nullptr) return;
+    *out = CjCharacterState{};
+    const CharacterVirtual& inner = *c->inner;
+    switch (inner.GetGroundState()) {
+        case CharacterBase::EGroundState::OnGround: out->ground = CJ_GROUND_ON_GROUND; break;
+        case CharacterBase::EGroundState::OnSteepGround: out->ground = CJ_GROUND_ON_STEEP; break;
+        case CharacterBase::EGroundState::NotSupported: out->ground = CJ_GROUND_NOT_SUPPORTED; break;
+        default: out->ground = CJ_GROUND_IN_AIR; break;
+    }
+    if (out->ground != CJ_GROUND_IN_AIR) {
+        store(inner.GetGroundNormal(), out->ground_normal);
+        out->ground_user = inner.GetGroundUserData();
+    }
+    store(inner.GetLinearVelocity(), out->velocity);
+    for (const CharacterContact& contact : inner.GetActiveContacts()) {
+        if (!contact.mHadCollision || contact.mWasDiscarded) continue;
+        float up = contact.mSurfaceNormal.GetY();
+        if (up <= -c->cos_max_slope) {
+            out->on_ceiling = true;
+        } else if (up < c->cos_max_slope && !out->on_wall) {
+            out->on_wall = true;
+            store(contact.mSurfaceNormal, out->wall_normal);
+        }
+    }
 }
 
 }  // extern "C"

@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Which device events a listener hears.",
+  "oneOf": [
+    {
+      "const": "All",
+      "description": "Every device event."
+    },
+    {
+      "const": "Keys",
+      "description": "Keyboard events only (Godot's `_unhandled_key_input`)."
+    },
+    {
+      "const": "None",
+      "description": "None: action trigger events only."
+    }
+  ],
+  "title": "DeviceFilter",
+  "x-concordia-type": "DeviceFilter"
+}

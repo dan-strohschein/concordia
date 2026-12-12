@@ -117,9 +117,12 @@ Animation (M2 phase 2.4, ADR-0074): skeletons built from imported skins, one has
   - No source file was read for 13.0, 13.1, 13.1b, 13.2, 13.3b, 13.5a, 13.5b or 13.7; Unreal semantics come from its public documentation only (ADR-0282).
 - glam (MIT/Apache) for quaternion slerp. No Unreal source consulted.
 - M12 seams (12.6a): our own ADR-0262 and ADR-0063 (presentation state); no outside code.
+- M21 21.27, public docs only: https://dev.epicgames.com/documentation/en-us/unreal-engine/API/Runtime/Engine/Components/USkinnedMeshComponent (`GetBoneTransform`, `GetSocketTransform`, component and world space); Godot https://docs.godotengine.org/en/stable/classes/class_skeleton3d.html (`get_bone_global_pose`).
 
 ## Status
 M2 phase 2.4.1 (skeletons, poses, sampling and players); 2.4.2 (CPU reference skinning, palettes, bounds, pose blending); 2.4.3 (blend graphs and state machines, graph players and state); 2.4.4 (clip events as signals, bone attachments, tweens, `anim.inspect`); 2.4.5 (Agent Studio's animator and the original fixture character, `tests/fixtures/character/`). Phase 2.4 is done. 2.4b.1: `anim.sample` follows simulation LOD. M12 12.10a: shared curves, `.clip.ron` and its importer. M12 12.6a: the rig seams (`PresentedPose`, `PoseSource`, the pose-processor order). M12 12.10b: keyframe methods and edit-world previews. M12 12.13a: `RigViewSource`. M21 21.20: property tracks (`property/`, `tests/property.rs`), and players without a skeleton.
+
+M21 21.27: `anim.bones` (`add_bones`, `FrameEnd`, after `anim.attach`) publishes each posed skinned entity's pose and world matrix into `BonePoses`, the script `BoneService` (component space is `Skeleton::entity_matrix`; world space premultiplies the entity's world matrix). Queries read the last published snapshot, so they are the same at any thread count. Tweens skip entities that are asleep while paused. Tests: `tests/bones.rs`.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

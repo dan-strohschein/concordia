@@ -9,6 +9,12 @@ use concordia_terra::{FnSystem, SystemCtx, World, system};
 use serde::{Deserialize, Serialize};
 
 use crate::consumed::ConsumedActions;
+use crate::devices::InputDevices;
+use crate::event::DeviceEvents;
+use crate::listener::{deliver, messages};
+use crate::sampler::InputSampler;
+use crate::screen::{ScreenView, ViewLens};
+use crate::trigger::ActionTriggers;
 use crate::value::{ActionState, ActionStates, ActionValue};
 
 /// The name of the system that fills [`InputActions`].
@@ -69,14 +75,60 @@ pub fn mirror_action(
     }
 }
 
-/// `input.actions` in `PrePhysics`: after sampling and the UI's consumption, before click-to-move.
-pub(crate) fn actions_system() -> FnSystem<impl FnMut(&mut World, &SystemCtx<'_>) + Send> {
-    system(ACTIONS, |world: &mut World, _: &SystemCtx<'_>| {
-        mirror_all(world)
+/// `input.actions` in `PrePhysics`: after sampling and the UI's consumption, before click-to-move;
+/// it mirrors actions, devices and the view, and delivers input events to listeners.
+pub(crate) fn actions_system(
+    lens: Option<ViewLens>,
+) -> FnSystem<impl FnMut(&mut World, &SystemCtx<'_>) + Send> {
+    system(ACTIONS, move |world: &mut World, _: &SystemCtx<'_>| {
+        mirror_all(world);
+        publish_devices(world, lens.as_ref());
+        deliver_events(world);
     })
     .after_if_present("input.sample")
     .after_if_present("ui.interact")
     .before_if_present("nav.click")
+}
+
+/// Every `InputDevices` and `ScreenView` gets this tick's device state and view.
+fn publish_devices(world: &mut World, lens: Option<&ViewLens>) {
+    let Some(devices) = world
+        .resource::<InputSampler>()
+        .map(|s| InputDevices::of(s.devices()))
+    else {
+        return;
+    };
+    let ids = world.entity_ids_sorted();
+    if ids.iter().any(|id| world.get::<ScreenView>(*id).is_some()) {
+        let view = ScreenView::seen(world, lens, devices.viewport, devices.pointer);
+        for id in &ids {
+            if let Some(v) = world.get_mut::<ScreenView>(*id) {
+                *v = view.clone();
+            }
+        }
+    }
+    for id in ids {
+        if let Some(d) = world.get_mut::<InputDevices>(id) {
+            *d = devices.clone();
+        }
+    }
+}
+
+/// Delivers the tick's device and trigger events to every `InputListener`.
+fn deliver_events(world: &mut World) {
+    let (Some(sampler), Some(events), Some(triggers)) = (
+        world.resource::<InputSampler>(),
+        world.resource::<DeviceEvents>(),
+        world.resource::<ActionTriggers>(),
+    ) else {
+        return;
+    };
+    let messages = messages(sampler.map(), &events.0, triggers.events());
+    let consumed = world
+        .resource::<ConsumedActions>()
+        .cloned()
+        .unwrap_or_default();
+    deliver(world, &messages, &consumed);
 }
 
 fn mirror_all(world: &mut World) {

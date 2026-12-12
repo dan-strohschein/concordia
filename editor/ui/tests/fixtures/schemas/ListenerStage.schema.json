@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "When a listener hears input relative to the in-game UI.",
+  "oneOf": [
+    {
+      "const": "BeforeUi",
+      "description": "Before the UI, hearing what it takes too (Godot's `_input`); it cannot stop the UI."
+    },
+    {
+      "const": "Gameplay",
+      "description": "After the UI, without what the UI handled (gameplay; Godot's `_unhandled_input`)."
+    }
+  ],
+  "title": "ListenerStage",
+  "x-concordia-type": "ListenerStage"
+}

@@ -9,10 +9,14 @@ use serde::{Deserialize, Serialize};
 pub mod asset;
 pub mod codec;
 mod ids;
+pub mod query;
+pub mod save;
 mod validate;
 
 pub use asset::{AssetCommand, AssetOp, AssetQueue, InstanceData, InstanceEdit, QueuedAsset};
 pub use ids::{ID_BYTES, ids_from_bytes, ids_to_bytes};
+pub use query::{HostWorld, NoWorld, QueryServices, WorldQuery};
+pub use save::{QueuedSave, SAVE_CACHE, SaveCache, SaveOp};
 
 /// The protocol's version; a module built against another major is refused.
 pub const PROTOCOL_VERSION: u32 = 1;
@@ -202,6 +206,13 @@ pub enum Command {
     /// Changes the play world's transient assets (M21 21.9; queued at the end of the phase in
     /// plan order). On WASM it crosses through the `assets` imports, not the `command` variant.
     Asset(AssetCommand),
+    /// Writes or deletes a save, or writes the settings (M21 21.26; the play world's save cache
+    /// and the files change at the end of the phase in plan order). On WASM it crosses through
+    /// the `save` imports.
+    Save(save::SaveOp),
+    /// Pauses or resumes the game at the end of the phase (M21 21.27; Unreal's `SetGamePaused`,
+    /// Godot's `SceneTree.paused`). On WASM it crosses through `queries.set-paused`.
+    SetPaused(bool),
 }
 
 /// A run's effects: full columns written back to the batch rows, then commands.

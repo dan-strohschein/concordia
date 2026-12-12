@@ -4,11 +4,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, RwLock};
 
 use concordia_reflect::{TypeInfo, TypeRegistry};
+use concordia_script_protocol::SAVE_CACHE;
 use concordia_terra::{NamedQuery, ReflectComponent, SimClock, processor};
 use concordia_terra_sim::CompiledTemplate;
 
-use crate::processor::{ScriptProcessor, Types};
+use crate::processor::{SaveAccess, ScriptProcessor, Types};
 use crate::protocol::Phase as WirePhase;
+use crate::saves::PlaySaveCache;
 use crate::{ModuleDesc, ModuleStats, ProcessorDesc, ScriptError, ScriptFault, ScriptModule};
 
 /// Compiled templates by name, for `spawn-template` commands.
@@ -171,6 +173,17 @@ fn resolve(
         .collect()
 }
 
+/// `declared` without the save cache, and whether it named it.
+fn split_saves(declared: &[String]) -> (Vec<String>, bool) {
+    let rest: Vec<String> = declared
+        .iter()
+        .filter(|n| n.as_str() != SAVE_CACHE)
+        .cloned()
+        .collect();
+    let named = rest.len() != declared.len();
+    (rest, named)
+}
+
 fn names(infos: &[&'static TypeInfo]) -> Vec<&'static str> {
     infos.iter().map(|i| i.name).collect()
 }
@@ -278,12 +291,17 @@ impl ScriptHost {
         types: &Arc<Types>,
         templates: &Arc<Templates>,
     ) -> Result<ScriptProcessor, ScriptError> {
-        let reads = names(&resolve(types, p, &p.reads)?);
-        let writes = names(&resolve(types, p, &p.writes)?);
+        let (read_names, reads_saves) = split_saves(&p.reads);
+        let (write_names, writes_saves) = split_saves(&p.writes);
+        let reads = names(&resolve(types, p, &read_names)?);
+        let writes = names(&resolve(types, p, &write_names)?);
         let with = names(&resolve(types, p, &p.with)?);
         let without = names(&resolve(types, p, &p.without)?);
         let receives = resolve(types, p, &p.receives)?;
-        let mut decl = processor(&p.name, phase(p.phase)).reads_resource::<SimClock>();
+        let mut decl = processor(&p.name, phase(p.phase))
+            .reads_resource::<SimClock>()
+            .reads_resource::<concordia_script_protocol::QueryServices>()
+            .reads_resource::<concordia_terra::GamePause>();
         for &name in reads.iter().chain(&with).chain(&without) {
             decl = decl.reads_named(name);
         }
@@ -293,6 +311,17 @@ impl ScriptHost {
         for info in &receives {
             decl = decl.receives_named(info.name);
         }
+        let saves = match (reads_saves, writes_saves) {
+            (_, true) => {
+                decl = decl.writes_resource::<PlaySaveCache>();
+                SaveAccess::Write
+            }
+            (true, false) => {
+                decl = decl.reads_resource::<PlaySaveCache>();
+                SaveAccess::Read
+            }
+            (false, false) => SaveAccess::None,
+        };
         for name in &p.after {
             decl = decl.after(name);
         }
@@ -307,6 +336,7 @@ impl ScriptHost {
             shared: Arc::clone(&self.shared),
             query,
             writes,
+            saves,
             receive_names: names(&receives),
             receives,
             types: Arc::clone(types),

@@ -1,0 +1,226 @@
+//! World queries a run makes while it runs (M21 21.27): physics traces and overlaps (Unreal's
+//! `LineTrace*ByChannel`, `Sweep*ByChannel`, `OverlapMultiByChannel`; Godot's `intersect_ray`
+//! and `intersect_shape`), bone transforms (Unreal's `GetBoneTransform`/`GetSocketTransform`,
+//! Godot's `get_bone_global_pose`) and the pause state. Answers come from state fixed before the
+//! run (the last physics step, the last published pose), so a replay sees the same answers.
+//!
+//! Engine modules provide [`TraceService`] and [`BoneService`] through the play world's
+//! [`QueryServices`] resource; a backend hands its module a [`WorldQuery`].
+
+use std::sync::Arc;
+
+use concordia_core::id::EntityId;
+use concordia_core::math::{Quat, Vec3};
+use serde::{Deserialize, Serialize};
+
+/// A query's shape: a line, or a primitive swept or overlapped.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub enum QueryShape {
+    /// A ray (traces only).
+    Line,
+    /// A sphere of this radius.
+    Sphere(f32),
+    /// A Y-up capsule: half the height of its cylinder part, and its radius.
+    Capsule(f32, f32),
+    /// A box of these half extents.
+    Box(Vec3),
+}
+
+/// Which bodies a query sees: physics layers (Unreal's channel / object types), body kinds and
+/// ignored entities (`FCollisionQueryParams::AddIgnoredActor`, Godot's `exclude`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QueryFilter {
+    /// Bit `n` set: layer `n` is seen.
+    pub layers: u16,
+    /// Entities never hit.
+    pub ignore: Vec<EntityId>,
+    /// Bodies that aren't sensors.
+    pub solids: bool,
+    /// Sensors (Godot's `collide_with_areas`).
+    pub sensors: bool,
+    /// Characters' capsules.
+    pub characters: bool,
+}
+
+impl Default for QueryFilter {
+    /// Every layer, solids and characters (Godot's query defaults).
+    fn default() -> Self {
+        Self {
+            layers: u16::MAX,
+            ignore: Vec::new(),
+            solids: true,
+            sensors: false,
+            characters: true,
+        }
+    }
+}
+
+/// A trace: `shape` moved from `start` to `end`; the nearest hit, or with `multi` every body's
+/// nearest, by distance then entity.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TraceQuery {
+    /// What moves.
+    pub shape: QueryShape,
+    /// Where it starts.
+    pub start: Vec3,
+    /// Where it ends.
+    pub end: Vec3,
+    /// The shape's rotation (ignored for lines).
+    pub rotation: Quat,
+    /// What it sees.
+    pub filter: QueryFilter,
+    /// Every body's nearest hit.
+    pub multi: bool,
+}
+
+/// An overlap: the entities `shape` at `at` touches, in entity order.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OverlapQuery {
+    /// The shape (not a line).
+    pub shape: QueryShape,
+    /// Its centre.
+    pub at: Vec3,
+    /// Its rotation.
+    pub rotation: Quat,
+    /// What it sees.
+    pub filter: QueryFilter,
+}
+
+/// A trace hit (Unreal's `FHitResult`): distance 0 started inside the body.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct TraceHit {
+    /// The entity hit.
+    pub entity: EntityId,
+    /// World-space contact point.
+    pub position: Vec3,
+    /// Surface normal there.
+    pub normal: Vec3,
+    /// Distance travelled to the hit.
+    pub distance: f32,
+}
+
+/// The space a bone transform is in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum BoneSpace {
+    /// Relative to the posed entity (Unreal's component space, Godot's skeleton "global" pose).
+    #[default]
+    Component,
+    /// In the world.
+    World,
+}
+
+/// A bone transform: translation, rotation, scale.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct BonePose {
+    /// Position.
+    pub translation: Vec3,
+    /// Orientation.
+    pub rotation: Quat,
+    /// Scale.
+    pub scale: Vec3,
+}
+
+/// Physics queries an engine module answers.
+pub trait TraceService: Send + Sync {
+    /// The hits of a trace.
+    fn trace(&self, query: &TraceQuery) -> Result<Vec<TraceHit>, String>;
+    /// The entities a shape overlaps.
+    fn overlap(&self, query: &OverlapQuery) -> Result<Vec<EntityId>, String>;
+}
+
+/// Bone transforms an engine module answers.
+pub trait BoneService: Send + Sync {
+    /// Bone `bone` of posed entity `entity`, in `space`.
+    fn bone(&self, entity: EntityId, bone: &str, space: BoneSpace) -> Result<BonePose, String>;
+}
+
+/// The play world's query services (a resource each engine module fills at play start).
+#[derive(Clone, Default)]
+pub struct QueryServices {
+    /// Traces and overlaps (the physics module).
+    pub traces: Option<Arc<dyn TraceService>>,
+    /// Bone transforms (the animation module).
+    pub bones: Option<Arc<dyn BoneService>>,
+}
+
+impl std::fmt::Debug for QueryServices {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("QueryServices")
+            .field("traces", &self.traces.is_some())
+            .field("bones", &self.bones.is_some())
+            .finish()
+    }
+}
+
+/// What a module may ask the world during one run.
+pub trait WorldQuery: Send + Sync {
+    /// The hits of a trace.
+    fn trace(&self, query: &TraceQuery) -> Result<Vec<TraceHit>, String>;
+    /// The entities a shape overlaps.
+    fn overlap(&self, query: &OverlapQuery) -> Result<Vec<EntityId>, String>;
+    /// A bone's transform.
+    fn bone(&self, entity: EntityId, bone: &str, space: BoneSpace) -> Result<BonePose, String>;
+    /// Whether the game is paused.
+    fn paused(&self) -> bool;
+}
+
+/// No world: every query fails (a backend that can't carry queries).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoWorld;
+
+const NO_WORLD: &str = "world queries need a backend that carries them (WASM or in-process)";
+
+impl WorldQuery for NoWorld {
+    fn trace(&self, _: &TraceQuery) -> Result<Vec<TraceHit>, String> {
+        Err(NO_WORLD.into())
+    }
+
+    fn overlap(&self, _: &OverlapQuery) -> Result<Vec<EntityId>, String> {
+        Err(NO_WORLD.into())
+    }
+
+    fn bone(&self, _: EntityId, _: &str, _: BoneSpace) -> Result<BonePose, String> {
+        Err(NO_WORLD.into())
+    }
+
+    fn paused(&self) -> bool {
+        false
+    }
+}
+
+/// The host's answers for one run: the play world's services and its pause state.
+#[derive(Debug, Clone, Default)]
+pub struct HostWorld {
+    /// The services.
+    pub services: QueryServices,
+    /// Whether the game is paused.
+    pub paused: bool,
+}
+
+impl WorldQuery for HostWorld {
+    fn trace(&self, query: &TraceQuery) -> Result<Vec<TraceHit>, String> {
+        traces(&self.services)?.trace(query)
+    }
+
+    fn overlap(&self, query: &OverlapQuery) -> Result<Vec<EntityId>, String> {
+        traces(&self.services)?.overlap(query)
+    }
+
+    fn bone(&self, entity: EntityId, bone: &str, space: BoneSpace) -> Result<BonePose, String> {
+        match &self.services.bones {
+            Some(bones) => bones.bone(entity, bone, space),
+            None => Err("bone queries need the animation module ([anim])".into()),
+        }
+    }
+
+    fn paused(&self) -> bool {
+        self.paused
+    }
+}
+
+fn traces(services: &QueryServices) -> Result<&dyn TraceService, String> {
+    services
+        .traces
+        .as_deref()
+        .ok_or_else(|| "traces need the physics module ([physics])".into())
+}

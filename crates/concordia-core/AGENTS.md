@@ -10,7 +10,7 @@ The root of the dependency graph: typed UUID ids and generators, glam math re-ex
 - `rng::SimRng` (`new`, `fork`, `seed`/`stream`/`word_pos` for state hashing)
 - `suggest::did_you_mean` (Jaro-Winkler ≥ 0.8, top 3; used by scene and API errors)
 - `log::{init, LogConfig, LogRing, LogRecord}`
-- `math::{Vec2, Vec3, Vec4, Quat, Mat4, Affine3A}`, `math::Ray` (validated, unit direction; `intersect_plane`), `math::camera` (glam view/projection constructors; Metal uses `rh::proj::directx`)
+- `math::{Vec2, Vec3, Vec4, Quat, Mat4, Affine3A}`, `math::Ray` (validated, unit direction; `intersect_plane`), `math::screen::{project, deproject, is_behind}` (reverse-Z world↔screen projection in logical pixels, M21 21.28; the one copy `pointer_ray`, `camera_ray` and gameplay's `ScreenView` use), `math::camera` (glam view/projection constructors; Metal uses `rh::proj::directx`)
 - `transient` (M21 21.8, ADR-0440): `TransientId` (`transient:<mesh|material|texture>/<serial ≥ 1>`, canonical digits; `new`, `kind`, `serial`, serde as its text), `TransientKind`, `TRANSIENT_PREFIX`, `TransientIdError`, and `find_transient(&serde_json::Value)` → the first transient reference with its JSON Pointer (what the edit world's commands and the scene writer refuse).
 
 ## Invariants

@@ -1,0 +1,148 @@
+{
+  "$defs": {
+    "ActionValue": {
+      "description": "An action's value, shaped by its kind.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Button state.",
+          "properties": {
+            "Button": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "Button"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "One axis.",
+          "properties": {
+            "Axis1d": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "Axis1d"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Two axes.",
+          "properties": {
+            "Axis2d": {
+              "description": "2D vector as [x, y].",
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            }
+          },
+          "required": [
+            "Axis2d"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A world-space ray (the direction is normalized; zero before any ray arrives).",
+          "properties": {
+            "Ray": {
+              "additionalProperties": false,
+              "properties": {
+                "direction": {
+                  "description": "Unit direction.\n\n3D vector as [x, y, z].",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array",
+                  "x-concordia-widget": "vec3"
+                },
+                "origin": {
+                  "description": "Start point.\n\n3D vector as [x, y, z].",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array",
+                  "x-concordia-widget": "vec3"
+                }
+              },
+              "required": [
+                "origin",
+                "direction"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Ray"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "ActionValue",
+      "x-concordia-type": "ActionValue"
+    },
+    "TriggerEvent": {
+      "description": "What happened to an action this tick (Enhanced Input's `ETriggerEvent`).",
+      "oneOf": [
+        {
+          "const": "Started",
+          "description": "Evaluation began (the first tick off `None`)."
+        },
+        {
+          "const": "Ongoing",
+          "description": "Still being evaluated (e.g. a hold below its threshold)."
+        },
+        {
+          "const": "Triggered",
+          "description": "The trigger fired."
+        },
+        {
+          "const": "Completed",
+          "description": "It stopped after firing."
+        },
+        {
+          "const": "Canceled",
+          "description": "It stopped without firing."
+        }
+      ],
+      "title": "TriggerEvent",
+      "x-concordia-type": "TriggerEvent"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One action's trigger event this tick, with the action's value.",
+  "properties": {
+    "action": {
+      "description": "The action.",
+      "type": "string"
+    },
+    "trigger": {
+      "$ref": "#/$defs/TriggerEvent",
+      "description": "What happened."
+    },
+    "value": {
+      "$ref": "#/$defs/ActionValue",
+      "description": "The action's value this tick."
+    }
+  },
+  "required": [
+    "action",
+    "trigger",
+    "value"
+  ],
+  "title": "ActionEvent",
+  "type": "object",
+  "x-concordia-type": "ActionEvent"
+}

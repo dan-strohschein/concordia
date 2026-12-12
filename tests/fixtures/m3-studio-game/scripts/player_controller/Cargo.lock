@@ -134,6 +134,7 @@ dependencies = [
  "concordia-core",
  "concordia-reflect",
  "serde",
+ "serde_json",
  "thiserror",
  "uuid",
 ]

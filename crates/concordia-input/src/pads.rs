@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use concordia_core::math::Vec2;
 
+use crate::devices::GamepadState;
 use crate::gamepad::{GamepadAxis, GamepadButton, GamepadStick};
 
 /// One gamepad's held buttons and latest axis values.
@@ -43,6 +44,18 @@ impl Pads {
     /// Forgets `gamepad` (unplugged): its buttons release and its axes rest.
     pub(crate) fn disconnect(&mut self, gamepad: u32) {
         self.0.remove(&gamepad);
+    }
+
+    /// Every pad's held buttons and axes, by id.
+    pub(crate) fn snapshot(&self) -> Vec<GamepadState> {
+        self.0
+            .iter()
+            .map(|(id, pad)| GamepadState {
+                gamepad: *id,
+                buttons: pad.buttons.iter().copied().collect(),
+                axes: pad.axes.to_vec(),
+            })
+            .collect()
     }
 
     /// Whether any gamepad holds `button`.

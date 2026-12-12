@@ -8,13 +8,16 @@ use concordia_core::id::EntityId;
 use concordia_core::transient::TransientId;
 use concordia_reflect::wire::WireColumn;
 use concordia_reflect::{DynReflect, TypeInfo};
-use concordia_script_protocol::{AssetCommand, QueuedAsset};
+use concordia_script_protocol::{
+    AssetCommand, HostWorld, QueryServices, QueuedAsset, QueuedSave, SAVE_CACHE, SaveOp,
+};
 use concordia_terra::{
-    CommandBuffer, NamedQuery, Pending, Phase, Processor, ProcessorDecl, ReflectComponent,
-    SimClock, SystemCtx, View,
+    CommandBuffer, GamePause, NamedQuery, Pending, Phase, Processor, ProcessorDecl,
+    ReflectComponent, SimClock, SystemCtx, View,
 };
 
 use crate::host::{Shared, Templates};
+use crate::saves::PlaySaveCache;
 use crate::{Batch, Column, Command, RunOutput, ScriptFault, SignalColumn, TickContext, Value};
 
 /// Every registered component and signal by name: its type and its operations.
@@ -26,6 +29,8 @@ pub struct ScriptProcessor {
     pub(crate) shared: Arc<Shared>,
     pub(crate) query: NamedQuery,
     pub(crate) writes: Vec<&'static str>,
+    /// How it declared the play world's save cache.
+    pub(crate) saves: SaveAccess,
     /// Received signal types by name (their versions come from `types`).
     pub(crate) receive_names: Vec<&'static str>,
     /// This run's snapshots of the host's types and templates (refreshed every run, so a
@@ -44,10 +49,24 @@ impl std::fmt::Debug for ScriptProcessor {
     }
 }
 
+/// How a processor declared the play world's save cache (`SaveCache`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SaveAccess {
+    /// Not declared: no column; its save commands change the cache at the end of the phase.
+    None,
+    /// A read: the column.
+    Read,
+    /// A write: the column, and its save commands change the cache as its run applies, so later
+    /// processors in the phase see them.
+    Write,
+}
+
 /// A run's effects, checked and ready to apply.
 struct Staged {
     writes: Vec<WireColumn>,
     commands: CommandBuffer,
+    /// Save ops to apply to the cache now (a [`SaveAccess::Write`] processor's).
+    saves: Vec<SaveOp>,
 }
 
 impl Processor for ScriptProcessor {
@@ -103,7 +122,14 @@ impl ScriptProcessor {
             time,
             seed: crate::processor_seed(self.shared.config.session_seed, tick, name),
         };
-        let report = self.shared.module().run(name, &tick_ctx, &batch);
+        let world = Arc::new(HostWorld {
+            services: view
+                .resource::<QueryServices>()
+                .cloned()
+                .unwrap_or_default(),
+            paused: view.resource::<GamePause>().is_ok_and(|p| p.paused),
+        });
+        let report = self.shared.module().run_in(name, &tick_ctx, &batch, world);
         self.shared.log(name, tick, report.logs);
         let output = report.result?;
         let staged = self
@@ -142,6 +168,12 @@ impl ScriptProcessor {
                 data: column.into_bytes(),
             });
         }
+        if self.saves != SaveAccess::None {
+            columns.push(Column {
+                name: SAVE_CACHE.to_owned(),
+                data: save_column(view)?,
+            });
+        }
         let batch = Batch {
             ids: found.ids.clone(),
             columns,
@@ -172,7 +204,22 @@ impl ScriptProcessor {
             return Err("presentation processors can't record commands".into());
         }
         let commands = self.stage_commands(&output.commands, tick)?;
-        Ok(Staged { writes, commands })
+        let saves = match self.saves {
+            SaveAccess::Write => output
+                .commands
+                .iter()
+                .filter_map(|c| match c {
+                    Command::Save(op) => Some(op.clone()),
+                    _ => None,
+                })
+                .collect(),
+            SaveAccess::None | SaveAccess::Read => Vec::new(),
+        };
+        Ok(Staged {
+            writes,
+            commands,
+            saves,
+        })
     }
 
     fn stage_commands(
@@ -220,6 +267,16 @@ impl ScriptProcessor {
                     let queued = self.stage_asset(asset, &mut made, tick)?;
                     buffer.world(move |world| crate::assets::enqueue(world, queued));
                 }
+                Command::Save(op) => {
+                    let queued = self.stage_save(op, tick)?;
+                    let cached = self.saves == SaveAccess::Write;
+                    buffer.world(move |world| crate::saves::apply(world, queued, cached));
+                }
+                &Command::SetPaused(paused) => {
+                    buffer.world(move |world| {
+                        world.insert_resource(GamePause { paused });
+                    });
+                }
             }
         }
         Ok(buffer)
@@ -249,6 +306,16 @@ impl ScriptProcessor {
         })
     }
 
+    /// Checks a save command (slot names, payload, settings).
+    fn stage_save(&self, op: &SaveOp, tick: &TickContext) -> Result<QueuedSave, String> {
+        op.check().map_err(|e| format!("save command: {e}"))?;
+        Ok(QueuedSave {
+            actor: self.shared.actor.clone(),
+            tick: tick.tick,
+            op: op.clone(),
+        })
+    }
+
     fn type_of(&self, name: &str) -> Result<(&'static TypeInfo, ReflectComponent), String> {
         self.types
             .get(name)
@@ -269,12 +336,26 @@ impl ScriptProcessor {
         for column in &staged.writes {
             view.write_batch(ids, column).map_err(|e| e.to_string())?;
         }
+        // Without a cache (no `[saves]`) the end-of-phase op warns that nothing is written.
+        if let Ok(cache) = view.resource_mut::<PlaySaveCache>() {
+            for op in &staged.saves {
+                cache.apply(op)?;
+            }
+        }
         if !staged.commands.is_empty() {
             view.commands()
                 .map_err(|e| e.to_string())?
                 .append(staged.commands);
         }
         Ok(())
+    }
+}
+
+/// The play world's save cache as a one-row column (an empty cache when the world has none).
+fn save_column(view: &View<'_>) -> Result<Vec<u8>, String> {
+    match view.resource::<PlaySaveCache>() {
+        Ok(cache) => cache.wire(),
+        Err(_) => crate::saves::encode(&concordia_script_protocol::SaveCache::default()),
     }
 }
 

@@ -54,6 +54,8 @@ fn every_command() -> Vec<Command> {
         Command::Remove(Target::Entity(id), "m.Pos".into()),
         Command::Despawn(Target::Entity(id)),
         Command::Signal(Target::Pending(0), value("m.Ping", &[0; 4])),
+        Command::SetPaused(true),
+        Command::SetPaused(false),
     ]
     .into_iter()
     .chain(asset_commands().into_iter().map(Command::Asset))
@@ -194,6 +196,24 @@ fn replies_roundtrip_for_every_command_and_error() {
     for reply in sample_replies() {
         assert_eq!(decode_reply(&encode_reply(&reply)).unwrap(), reply);
     }
+}
+
+#[test]
+fn a_pause_flag_other_than_0_or_1_is_an_error() {
+    let reply = Reply {
+        logs: Vec::new(),
+        outcome: Ok(RunOutput {
+            commands: vec![Command::SetPaused(true)],
+            ..RunOutput::default()
+        }),
+    };
+    let good = encode_reply(&reply);
+    assert_eq!(decode_reply(&good).unwrap(), reply);
+    let tag = good.windows(2).rposition(|w| w == [8, 1]).unwrap();
+    let mut bad = good.clone();
+    bad[tag + 1] = 2;
+    let err = decode_reply(&bad).unwrap_err().to_string();
+    assert!(err.contains("pause flag 2"), "{err}");
 }
 
 #[test]

@@ -1,0 +1,135 @@
+//! Game pause (M21 21.27; Unreal's `SetGamePaused` and `bTickEvenWhenPaused`, Godot's
+//! `SceneTree.paused` and `process_mode`): while paused, simulation processors skip entities not
+//! tagged to tick while paused; presentation keeps running; the same at 1 and 8 threads.
+
+mod common;
+
+use std::num::NonZeroUsize;
+
+use common::{Pos, Vel, moving_world};
+use concordia_core::id::EntityId;
+use concordia_core::jobs::JobSystem;
+use concordia_core::time::TickRate;
+use concordia_terra::{
+    GamePause, Phase, Schedule, SimLoop, SystemCtx, TicksOnlyWhenPaused, TicksWhenPaused, View,
+    World, is_paused, processor, set_tagged, ticks_now,
+};
+
+const CHUNK: NonZeroUsize = NonZeroUsize::new(256).unwrap();
+
+fn jobs(threads: usize) -> JobSystem {
+    JobSystem::new(NonZeroUsize::new(threads).unwrap()).unwrap()
+}
+
+/// Moves `Pos` by `Vel` in `phase`.
+fn mover(phase: Phase) -> Schedule {
+    let mut schedule = Schedule::new();
+    schedule.add_processor(processor("move", phase).writes::<Pos>().reads::<Vel>().run(
+        |view: &mut View<'_>, _: &SystemCtx<'_>| {
+            view.query::<(&mut Pos, &Vel)>()
+                .unwrap()
+                .par_for_each(&jobs(2), CHUNK, |_, (p, v)| p.x += v.x);
+        },
+    ));
+    schedule
+}
+
+fn x(world: &World, id: EntityId) -> f32 {
+    world.get::<Pos>(id).unwrap().x
+}
+
+fn pause(world: &mut World, paused: bool) {
+    world.insert_resource(GamePause { paused });
+}
+
+/// Four movers: [plain, always, only-while-paused, plain].
+fn tagged() -> (World, Vec<EntityId>) {
+    let mut world = moving_world(4);
+    let ids = world.entity_ids_sorted();
+    set_tagged::<TicksWhenPaused>(&mut world, [ids[1]]);
+    set_tagged::<TicksOnlyWhenPaused>(&mut world, [ids[2]]);
+    (world, ids)
+}
+
+fn moved(world: &World, ids: &[EntityId], before: &[f32]) -> Vec<bool> {
+    ids.iter()
+        .zip(before)
+        .map(|(&id, b)| x(world, id) != *b)
+        .collect()
+}
+
+#[test]
+fn paused_processors_tick_only_entities_that_tick_while_paused() {
+    let (mut world, ids) = tagged();
+    let mut sim = SimLoop::new(TickRate::HZ_60, mover(Phase::PostPhysics), &mut world).unwrap();
+    let start: Vec<f32> = ids.iter().map(|&id| x(&world, id)).collect();
+    sim.step(&mut world, &jobs(1), 2);
+    assert_eq!(
+        moved(&world, &ids, &start),
+        [true, true, false, true],
+        "unpaused: everything but the only-while-paused entity"
+    );
+    pause(&mut world, true);
+    assert!(is_paused(&world));
+    let held: Vec<f32> = ids.iter().map(|&id| x(&world, id)).collect();
+    sim.step(&mut world, &jobs(1), 3);
+    assert_eq!(
+        moved(&world, &ids, &held),
+        [false, true, true, false],
+        "paused: only Always and WhenPaused"
+    );
+    pause(&mut world, false);
+    let resumed: Vec<f32> = ids.iter().map(|&id| x(&world, id)).collect();
+    sim.step(&mut world, &jobs(1), 1);
+    let speed = world.get::<Vel>(ids[0]).unwrap().x;
+    assert_eq!(x(&world, ids[0]), resumed[0] + speed, "resumes exactly");
+}
+
+#[test]
+fn presentation_processors_keep_running_while_paused() {
+    let (mut world, ids) = tagged();
+    let seen = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = seen.clone();
+    let mut schedule = Schedule::new();
+    schedule.add_processor(processor("look", Phase::Presentation).reads::<Pos>().run(
+        move |view: &mut View<'_>, _: &SystemCtx<'_>| {
+            let mut n = 0;
+            view.query::<&Pos>().unwrap().for_each(|_, _| n += 1);
+            count.store(n, std::sync::atomic::Ordering::Relaxed);
+        },
+    ));
+    let mut sim = SimLoop::new(TickRate::HZ_60, schedule, &mut world).unwrap();
+    pause(&mut world, true);
+    sim.step(&mut world, &jobs(1), 1);
+    assert_eq!(
+        seen.load(std::sync::atomic::Ordering::Relaxed),
+        ids.len(),
+        "presentation sees every entity while paused"
+    );
+}
+
+#[test]
+fn ticks_now_follows_the_pause_and_the_tags() {
+    let (mut world, ids) = tagged();
+    let now = |w: &World| ids.iter().map(|&id| ticks_now(w, id)).collect::<Vec<_>>();
+    assert_eq!(now(&world), [true, true, false, true]);
+    pause(&mut world, true);
+    assert_eq!(now(&world), [false, true, true, false]);
+}
+
+#[test]
+fn pausing_is_the_same_at_1_and_8_threads() {
+    let run = |threads: usize| {
+        let (mut world, ids) = tagged();
+        let mut sim = SimLoop::new(TickRate::HZ_60, mover(Phase::PostPhysics), &mut world).unwrap();
+        for tick in 0..12 {
+            pause(&mut world, tick % 4 >= 2);
+            sim.step(&mut world, &jobs(threads), 1);
+        }
+        (
+            world.state_hash().unwrap(),
+            ids.iter().map(|&id| x(&world, id)).collect::<Vec<_>>(),
+        )
+    };
+    assert_eq!(run(1), run(8));
+}

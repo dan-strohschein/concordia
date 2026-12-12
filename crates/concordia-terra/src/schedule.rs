@@ -653,9 +653,10 @@ fn run_processors(
     ctx: &SystemCtx<'_>,
 ) -> Vec<Output> {
     let decls: Vec<ProcessorDecl> = members.iter().map(|p| p.decl().clone()).collect();
+    let paused = crate::pause::is_paused(world);
     let mut lent = take_resources(world, &decls);
     let outputs = {
-        let mut views = build_views(world, &decls, &mut lent);
+        let mut views = build_views(world, &decls, &mut lent, paused);
         for view in &mut views {
             view.observed = observed.to_vec();
             view.step = Due {
@@ -704,6 +705,7 @@ fn build_views<'w>(
     world: &'w mut World,
     decls: &'w [ProcessorDecl],
     lent: &'w mut [(TypeId, Box<dyn Resource>)],
+    paused: bool,
 ) -> Vec<View<'w>> {
     let World {
         archetypes,
@@ -750,8 +752,12 @@ fn build_views<'w>(
         })
         .collect();
     let inactive = components.id_of(TypeId::of::<crate::InactiveInHierarchy>());
+    let always = components.id_of(TypeId::of::<crate::TicksWhenPaused>());
+    let only_paused = components.id_of(TypeId::of::<crate::TicksOnlyWhenPaused>());
     for (index, arch) in archetypes.list.iter_mut().enumerate() {
         let dormant = inactive.is_some_and(|c| arch.has(c));
+        let has = |tag: Option<crate::component::ComponentId>| tag.is_some_and(|c| arch.has(c));
+        let ticks = crate::pause::ticks(paused, has(always), has(only_paused));
         let comps = &arch.components;
         let table = &mut arch.table;
         let ids: &'w [_] = &table.ids;
@@ -790,8 +796,10 @@ fn build_views<'w>(
             }
         }
         for ((view, columns), decl) in views.iter_mut().zip(per_view).zip(decls) {
-            // Inactive entities aren't simulated; observers still see them (ADR-0442).
-            if !columns.is_empty() && (!dormant || decl.is_observer()) {
+            // Inactive entities aren't simulated, nor paused ones outside presentation; observers
+            // still see them (ADR-0442).
+            let asleep = dormant || (!ticks && crate::pause::pausable(decl.phase()));
+            if !columns.is_empty() && (!asleep || decl.is_observer()) {
                 view.archetypes.push(ViewArch {
                     index,
                     ids,

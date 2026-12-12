@@ -34,6 +34,7 @@ mod migrate;
 mod named;
 mod observer;
 mod opaque;
+mod pause;
 mod processor;
 mod query;
 mod resource;
@@ -45,7 +46,7 @@ mod timer;
 mod view;
 mod world;
 
-pub use active::{InactiveInHierarchy, set_inactive_in_hierarchy};
+pub use active::{InactiveInHierarchy, set_inactive_in_hierarchy, set_tagged};
 pub use command::{ApplyReport, CommandBuffer, Pending, Target, TerraStats};
 pub use component::{Component, ReflectComponent, register_component, register_dynamic_component};
 pub use dynamic::{DynamicQuery, JsonComponent, component_from_json};
@@ -59,6 +60,7 @@ pub use lod::{
 pub use named::{Batch, NamedQuery};
 pub use observer::{Observe, observer};
 pub use opaque::OpaqueTable;
+pub use pause::{GamePause, TicksOnlyWhenPaused, TicksWhenPaused, is_paused, ticks_now};
 pub use processor::{FnProcessor, Phase, Processor, ProcessorDecl, processor};
 pub use query::{
     ElemAccess, QueryData, QueryElem, QueryFilter, QueryState, ReadSlice, With, Without,

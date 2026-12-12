@@ -38,6 +38,7 @@ concordia-graph-script.workspace = true
 concordia-nav.workspace = true
 concordia-physics.workspace = true
 concordia-render-types.workspace = true
+concordia-save.workspace = true
 concordia-ui.workspace = true
 glam.workspace = true
 insta.workspace = true

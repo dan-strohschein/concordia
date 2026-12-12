@@ -46,6 +46,14 @@ pub enum InputError {
         /// First tick that can still take input.
         next: u64,
     },
+    /// A trigger with a zero duration.
+    #[error("action {action:?} has trigger {trigger}; hold and tap need at least 1 tick")]
+    Trigger {
+        /// The action.
+        action: String,
+        /// The trigger.
+        trigger: String,
+    },
     /// A pointer position or viewport was not usable.
     #[error("invalid pointer input: {0}")]
     Pointer(String),

@@ -18,6 +18,7 @@ The engine side of gameplay scripting (ADR-0062), written once against a backend
 - **Nothing applies from a bad run:** column writes (declared, once each, `rows × stride`, valid wire) and commands (known types, valid values, known templates, earlier pending targets, none in `Presentation`) are decoded and checked in full before any is written or queued. A fault (trap, out of fuel, returned error, protocol violation) applies nothing, disables that processor until a reload, is recorded as a `FaultReport` and logged (`tracing::warn!`) as `script:<module>`; the rest of the schedule keeps running.
 - Commands go to the processor's `CommandBuffer`, so they apply at phase end in plan order like every Terra command; `spawn-template` records a `CompiledTemplate` spawn into it.
 - Asset commands (M21 21.9) are checked with the run (`asset command: …` faults), named from the processor's seed in run order, and staged as one `CommandBuffer::world` op that pushes a `QueuedAsset` (actor `script:<module>`, tick) onto the world's `AssetQueue`; `concordia-assets` applies the queue after the step through `TransientSession::apply_as`. Not from `Presentation`.
+- Saves (M21 21.26, ADR-0445): a processor that declares `SaveCache` (`concordia_script_protocol::SAVE_CACHE`) gets no query term for it; it reads (or, declared as a write, writes) the `PlaySaveCache` resource and its batch gets the cache's one-row column (an empty cache when the world has none). Save commands are checked with the run (`save command: …` faults) and staged as one `CommandBuffer::world` op each: it applies the op to the cache (unless the run already did, as a `SaveCache` writer does when its run applies) and calls the world's `SaveService` (a `SaveHandler` the saves module inserts; without one the file isn't written and a warning says so). This crate holds no file code. Not from `Presentation`.
 - Log lines (the `log` import, and on WASM stdout/stderr) are kept even for a faulting run and attributed to `script:<module>`. Processors only record lines and faults (they run on worker threads); `emit_logs`, called on the engine thread, sends the new ones to `tracing` ordered by tick, then processor declaration order, so the log is the same at any thread count (2.6d).
 - Each run gets `TickContext { tick, dt, time: SimClock::time, seed: processor_seed(session, tick, name) }`; processors never touch `SimRng`. Script processors declare `reads_resource::<SimClock>()`.
 - Modules keep no state between runs (`run(&self)`); WASM enforces it with fresh instances. The test backend can't (statics survive natively; 2.6c's source check covers native modules).
@@ -42,9 +43,12 @@ The engine side of gameplay scripting (ADR-0062), written once against a backend
 - WebAssembly Component Model documentation (one call per batch to keep boundary crossings flat; ADR-0003).
 - Glenn Fiedler, "Floating Point Determinism" (Gaffer on Games), for per-processor seeds and simulated time only.
 - blake3 specification (seed derivation).
+- M21 21.27: as `concordia-script-protocol` (Epic trace, bone and pause docs).
 
 ## Status
 M2 phase 2.6b complete (2026-11-20); 2.6c added reload migration (ADR-0061); 2.6d added `emit_logs`, `enable_all` and `changed_types`.
+
+M21 21.27: `ScriptModule::run_in` gives a run a `WorldQuery` (the default ignores it); script processors read `QueryServices` and `GamePause` and stage `Command::SetPaused` as a `GamePause` change at the end of the phase. Tests: `tests/queries.rs`.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

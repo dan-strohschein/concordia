@@ -4,6 +4,18 @@
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
+/// How a node and its subtree tick while the game is paused (since 1.31, M21 21.27): Godot's
+/// `process_mode` pause modes, Unreal's `bTickEvenWhenPaused`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+pub enum IxPauseMode {
+    /// Stops while paused (overrides an ancestor's mode).
+    Pausable,
+    /// Ticks paused or not.
+    Always,
+    /// Ticks only while paused.
+    WhenPaused,
+}
+
 /// A countdown timer (Godot's `Timer`; Unreal's `FTimerManager` timers).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]

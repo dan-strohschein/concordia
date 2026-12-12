@@ -1,5 +1,6 @@
 //! Reflected physics components (scene data).
 
+use concordia_core::id::EntityId;
 use concordia_core::math::Vec3;
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
@@ -236,6 +237,57 @@ impl Default for CharacterController {
 #[serde(default, deny_unknown_fields)]
 pub struct CharacterMotion {
     /// Meters per second.
+    pub velocity: Vec3,
+}
+
+/// Launches a character upward once at the next step (Unreal's `ACharacter::LaunchCharacter` on
+/// Z, a jump); the step removes it. It flies, under gravity, until it lands.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(category = "Physics", default)]
+#[serde(default, deny_unknown_fields)]
+pub struct CharacterLaunch {
+    /// Upward speed in meters per second (positive).
+    #[reflect(range(min = 0.0, max = 1000.0))]
+    pub speed: f32,
+}
+
+/// How a character is supported (Jolt's ground state; Unreal's walking and falling modes).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(category = "Physics")]
+pub enum GroundState {
+    /// Standing on walkable ground (Unreal's `IsMovingOnGround`).
+    OnGround,
+    /// Touching ground too steep to walk on: it slides.
+    OnSteepGround,
+    /// Touching something that can't hold it.
+    NotSupported,
+    /// Touching nothing below (Unreal's `IsFalling`).
+    #[default]
+    InAir,
+}
+
+/// A character's contacts after its last move, written by the physics step (M21 21.27): Unreal's
+/// movement mode and `CurrentFloor`, Godot's `is_on_floor`, `get_floor_normal`, `is_on_wall`,
+/// `get_wall_normal`, `is_on_ceiling` and `get_real_velocity`. Play state; never author it.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(category = "Physics", default)]
+#[serde(default, deny_unknown_fields)]
+pub struct CharacterState {
+    /// How it is supported.
+    pub ground: GroundState,
+    /// Whether it stands on walkable ground (`ground` is `OnGround`).
+    pub on_floor: bool,
+    /// The normal of the ground it touches (zero in the air).
+    pub floor_normal: Vec3,
+    /// The entity it stands on, if any.
+    pub floor: Option<EntityId>,
+    /// Whether it touches a surface too steep to stand on that isn't overhead.
+    pub on_wall: bool,
+    /// That surface's normal (zero without one).
+    pub wall_normal: Vec3,
+    /// Whether it touches something overhead.
+    pub on_ceiling: bool,
+    /// The velocity it moved with, after sliding (meters per second).
     pub velocity: Vec3,
 }
 

@@ -16,6 +16,7 @@ pub use concordia_script_protocol::{ModuleDesc, Phase, Target, TraitDesc};
 
 mod ctx;
 mod describe;
+pub mod json;
 pub mod material;
 mod mesh;
 #[doc(hidden)]
@@ -31,7 +32,13 @@ pub use concordia_script_protocol::asset::{
     InstanceData, InstanceEdit, MeshArrays, MeshPatch, Param, ParamValue, PixelFormat,
     TextureImage, TexturePatch,
 };
-pub use ctx::{RunCtx, run_module, value};
+pub use concordia_script_protocol::query::{
+    BonePose, BoneSpace, OverlapQuery, QueryFilter, QueryShape, TraceHit, TraceQuery,
+};
+pub use concordia_script_protocol::save::{
+    SaveCache, SaveData, SaveFormat, UserSettings, UserSlots, WindowMode,
+};
+pub use ctx::{RunCtx, run_module, run_module_in, value};
 pub use describe::{ProcessorBuilder, describe_type, processor};
 pub use mesh::MeshBuilder;
 pub use surfaces::{Surface, SurfaceMesh};
@@ -56,6 +63,10 @@ pub trait Module {
 pub mod wasm;
 #[cfg(target_arch = "wasm32")]
 mod wasm_assets;
+#[cfg(target_arch = "wasm32")]
+mod wasm_queries;
+#[cfg(target_arch = "wasm32")]
+mod wasm_save;
 
 /// Exports `$module` (a [`Module`]): on `wasm32`, as the component's `concordia:game/gameplay`
 /// world; natively, when the module crate's own `dylib` feature is on, as a native module

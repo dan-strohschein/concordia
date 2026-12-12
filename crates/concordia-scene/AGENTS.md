@@ -42,9 +42,12 @@ The text source of truth: canonical RON scenes and prefabs (ADR-0009) with stabl
 - Spike S2 (M6 6.0b): the generic re-emit, measured byte-identical on every canonical repo scene and 5,000 proptest scenes.
 - Ryū float formatting via the `ryu` crate (Ulf Adams, "Ryū: fast float-to-string conversion", PLDI 2018).
 - M21 21.6 (the inactive state, ADR-0442), public docs only: https://dev.epicgames.com/documentation/en-us/unreal-engine/BlueprintAPI/Rendering/SetActorHiddenInGame, https://dev.epicgames.com/documentation/en-us/unreal-engine/actor-ticking-in-unreal-engine, https://docs.godotengine.org/en/stable/classes/class_node.html#enum-node-processmode, https://docs.godotengine.org/en/stable/classes/class_node3d.html#class-node3d-property-visible, https://docs.unity3d.com/ScriptReference/GameObject-activeInHierarchy.html.
+- M21 21.27: Godot https://docs.godotengine.org/en/stable/classes/class_node.html#enum-node-processmode (inherited process modes); Unreal `bTickEvenWhenPaused` (https://dev.epicgames.com/documentation/en-us/unreal-engine/actor-ticking-in-unreal-engine).
 
 ## Status
 M0 phase 0.5 complete. M2 phase 2.4b.1: `lod_position` and `terra.lod` in the core schedule. M3 phase 3.2a: the built-in `Tags` component (a list of words; `Tags::has`), which the playtest assertions' `tag(…)` selects on.
+
+M21 21.27: `PauseMode { mode: PauseTick }` (Pausable, Always, WhenPaused), inherited by the subtree from the nearest ancestor that has one; `derive_pause` (run first by `scene.activity`) sets terra's pause tags; `asleep(world)` lists what doesn't tick now, and `integrate_velocity` skips it. Tests: `tests/pause.rs`.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

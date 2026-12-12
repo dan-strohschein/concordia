@@ -19,8 +19,9 @@ pub use first_party::{
 };
 pub use manifest::{
     AnimSection, AssetsSection, AudioBackendChoice, AudioSection, InputSection, JournalSection,
-    Manifest, NavSection, PhysicsSection, ProjectSection, RenderSection, SceneSection,
-    ScriptModuleKind, ScriptModuleSection, ScriptsSection, SimSection, StudioSection, UiSection,
+    Manifest, NavSection, PhysicsSection, ProjectSection, RenderSection, SaveLocation,
+    SavesSection, SceneSection, ScriptModuleKind, ScriptModuleSection, ScriptsSection, SimSection,
+    StudioSection, UiSection,
 };
 pub use player::{ApiCall, Player};
 pub use project::{Playback, Project, asset_importers, import_formats, model_importers};

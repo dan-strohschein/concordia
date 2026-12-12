@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What happened to an action this tick (Enhanced Input's `ETriggerEvent`).",
+  "oneOf": [
+    {
+      "const": "Started",
+      "description": "Evaluation began (the first tick off `None`)."
+    },
+    {
+      "const": "Ongoing",
+      "description": "Still being evaluated (e.g. a hold below its threshold)."
+    },
+    {
+      "const": "Triggered",
+      "description": "The trigger fired."
+    },
+    {
+      "const": "Completed",
+      "description": "It stopped after firing."
+    },
+    {
+      "const": "Canceled",
+      "description": "It stopped without firing."
+    }
+  ],
+  "title": "TriggerEvent",
+  "x-concordia-type": "TriggerEvent"
+}

@@ -20,7 +20,7 @@ Concordia can make a game but can't hand one to a player. `concordia run` plays 
 6. **Platform bundles.** M19 builds a macOS `.app` (Apple silicon, ad-hoc signed), a Linux x86_64 folder and tarball, and a Windows x86_64 folder and zip (unsigned). Linux and Windows render with Vulkan; D3D12 stays in the later backlog. Packaging is host-only: a CI workflow builds each platform on its own runner. Windows is tested on CI only (software Vulkan) until the engine reaches Unreal parity. Notarization, signing, Steam, crash reporting and cross-compiling stay in the later backlog.
 7. **Licences travel with the game.** Every bundle carries a third-party notices file covering the linked crates, vendored C/C++ libraries and bundled fonts, plus the project's asset licence report (M5).
 
-8. **Player data.** Saves, settings and logs live in the platform's per-user folder, and the install folder stays read-only. A small save API (`save.write/read/list/delete`) goes through the Engine API and scripts as commands with an `Actor`.
+8. **Player data.** Saves, settings and logs live in the platform's per-user folder, and the install folder stays read-only. A small save API (`save.write/read/list/delete`) goes through the Engine API and scripts as commands with an `Actor`. M21 21.26 built the folders, the store and the script side in `concordia-save` (ADR-0445).
 9. **No Engine API in release builds.** A packaged game opens no API port. `concordia package --dev` builds one that answers on localhost only, so agents and replay tests can drive the real shipped game.
 
 ## Consequences

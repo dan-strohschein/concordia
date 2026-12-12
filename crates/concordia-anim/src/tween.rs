@@ -231,14 +231,16 @@ pub fn add_tweens(schedule: &mut Schedule, registry: &TypeRegistry) {
     );
 }
 
-/// Advances every active entity's tweens by `dt`, in entity order; finished and broken ones are
-/// removed.
+/// Advances every active, unpaused entity's tweens by `dt`, in entity order; finished and broken
+/// ones are removed.
 fn tick_tweens(codecs: &FieldCodecs, world: &mut World, dt: f32) {
     let mut ids = Vec::new();
     if let Ok(mut query) = world.query_filtered::<&Tweens, Without<InactiveInHierarchy>>() {
         query.for_each(world, |id, _| ids.push(id));
     }
     ids.sort_unstable();
+    let asleep = concordia_scene::builtin::asleep(world);
+    ids.retain(|id| asleep.binary_search(id).is_err());
     for id in ids {
         let Some(Tweens { tweens }) = world.get::<Tweens>(id).cloned() else {
             continue;

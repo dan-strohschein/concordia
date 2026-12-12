@@ -1,0 +1,134 @@
+//! The `concordia:game/queries` imports (M21 21.27): world queries answered by the run's
+//! `WorldQuery`, and pauses kept with the run's output like asset commands.
+
+use concordia_core::id::EntityId;
+use concordia_core::math::{Quat, Vec3};
+use concordia_script::protocol::Command;
+use concordia_script::protocol::query::{
+    BoneSpace, OverlapQuery, QueryFilter, QueryShape, TraceHit, TraceQuery,
+};
+
+use crate::assets::entity_id;
+use crate::bindings::concordia::game::queries as w;
+use crate::bindings::concordia::game::types::EntityId as WitId;
+
+impl w::Host for crate::backend::RunState {
+    fn trace(&mut self, q: w::TraceQuery) -> Result<Vec<w::Hit>, String> {
+        self.count_out();
+        let query = TraceQuery {
+            shape: shape(q.shape),
+            start: vec3(q.start),
+            end: vec3(q.end),
+            rotation: quat(q.rotation),
+            filter: filter(q.filter)?,
+            multi: q.multi,
+        };
+        Ok(self.world.trace(&query)?.into_iter().map(hit).collect())
+    }
+
+    fn overlap(&mut self, q: w::OverlapQuery) -> Result<Vec<WitId>, String> {
+        self.count_out();
+        let query = OverlapQuery {
+            shape: shape(q.shape),
+            at: vec3(q.at),
+            rotation: quat(q.rotation),
+            filter: filter(q.filter)?,
+        };
+        Ok(self
+            .world
+            .overlap(&query)?
+            .into_iter()
+            .map(wit_id)
+            .collect())
+    }
+
+    fn bone_transform(
+        &mut self,
+        entity: WitId,
+        bone: String,
+        space: w::BoneSpace,
+    ) -> Result<w::BonePose, String> {
+        self.count_out();
+        let space = match space {
+            w::BoneSpace::Component => BoneSpace::Component,
+            w::BoneSpace::World => BoneSpace::World,
+        };
+        let pose = self.world.bone(entity_id(entity)?, &bone, space)?;
+        Ok(w::BonePose {
+            translation: wit_vec3(pose.translation),
+            rotation: w::Quat {
+                x: pose.rotation.x,
+                y: pose.rotation.y,
+                z: pose.rotation.z,
+                w: pose.rotation.w,
+            },
+            scale: wit_vec3(pose.scale),
+        })
+    }
+
+    fn paused(&mut self) -> bool {
+        self.count_out();
+        self.world.paused()
+    }
+
+    fn set_paused(&mut self, paused: bool) {
+        self.count_out();
+        self.assets.commands.push(Command::SetPaused(paused));
+    }
+}
+
+fn shape(s: w::QueryShape) -> QueryShape {
+    match s {
+        w::QueryShape::Line => QueryShape::Line,
+        w::QueryShape::Sphere(r) => QueryShape::Sphere(r),
+        w::QueryShape::Capsule((h, r)) => QueryShape::Capsule(h, r),
+        w::QueryShape::Box(e) => QueryShape::Box(vec3(e)),
+    }
+}
+
+fn filter(f: w::QueryFilter) -> Result<QueryFilter, String> {
+    Ok(QueryFilter {
+        layers: f.layers,
+        ignore: f
+            .ignore
+            .into_iter()
+            .map(entity_id)
+            .collect::<Result<_, _>>()?,
+        solids: f.solids,
+        sensors: f.sensors,
+        characters: f.characters,
+    })
+}
+
+fn hit(h: TraceHit) -> w::Hit {
+    w::Hit {
+        entity: wit_id(h.entity),
+        position: wit_vec3(h.position),
+        normal: wit_vec3(h.normal),
+        distance: h.distance,
+    }
+}
+
+fn vec3(v: w::Vec3) -> Vec3 {
+    Vec3::new(v.x, v.y, v.z)
+}
+
+fn wit_vec3(v: Vec3) -> w::Vec3 {
+    w::Vec3 {
+        x: v.x,
+        y: v.y,
+        z: v.z,
+    }
+}
+
+fn quat(q: w::Quat) -> Quat {
+    Quat::from_xyzw(q.x, q.y, q.z, q.w)
+}
+
+fn wit_id(id: EntityId) -> WitId {
+    let n = id.as_uuid().as_u128();
+    WitId {
+        hi: (n >> 64) as u64,
+        lo: n as u64,
+    }
+}

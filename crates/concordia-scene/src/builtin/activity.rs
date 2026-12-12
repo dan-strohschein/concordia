@@ -75,6 +75,7 @@ pub fn is_simulated(world: &World, id: EntityId) -> bool {
 /// `InactiveInHierarchy`, so processors skip them this tick.
 /// The hierarchy pass runs only when the inactive roots or the parent links changed.
 pub fn propagate_activity(world: &mut World, _: &SystemCtx<'_>) {
+    super::pause::derive_pause(world);
     let roots = marked::<Inactive>(world);
     if roots.is_empty() {
         world.remove_resource::<Inputs>();
@@ -104,24 +105,24 @@ struct Inputs {
 }
 
 /// Whether `world` ever stored `C` (a cheap guard before walking parents).
-fn stores<C: Reflect>(world: &World) -> bool {
+pub(super) fn stores<C: Reflect>(world: &World) -> bool {
     world.stores(C::type_info().name)
 }
 
 /// `id`, then its parents up to a root (a cycle ends the walk).
-fn ancestry(world: &World, id: EntityId) -> impl Iterator<Item = EntityId> + '_ {
+pub(super) fn ancestry(world: &World, id: EntityId) -> impl Iterator<Item = EntityId> + '_ {
     let mut seen = HashSet::new();
     std::iter::successors(Some(id), |e| world.get::<Parent>(*e).map(|p| p.0))
         .take_while(move |e| seen.insert(*e))
 }
 
 /// Every entity with `C`.
-fn marked<C: Component>(world: &World) -> Vec<EntityId> {
+pub(super) fn marked<C: Component>(world: &World) -> Vec<EntityId> {
     world.entities_with::<C>().collect()
 }
 
 /// Every (parent, child) link, read straight from the columns.
-fn links(world: &World) -> Vec<(EntityId, EntityId)> {
+pub(super) fn links(world: &World) -> Vec<(EntityId, EntityId)> {
     link_iter(world).collect()
 }
 
@@ -133,10 +134,10 @@ fn link_iter(world: &World) -> impl Iterator<Item = (EntityId, EntityId)> + '_ {
 }
 
 /// The hierarchy as (parent, child) links sorted by parent.
-struct Tree(Vec<(EntityId, EntityId)>);
+pub(super) struct Tree(Vec<(EntityId, EntityId)>);
 
 impl Tree {
-    fn of(world: &World) -> Self {
+    pub(super) fn of(world: &World) -> Self {
         Self::from_links(links(world))
     }
 
@@ -154,7 +155,7 @@ impl Tree {
     }
 
     /// The roots and all their descendants, sorted (a cycle is visited once).
-    fn subtrees(&self, roots: Vec<EntityId>) -> Vec<EntityId> {
+    pub(super) fn subtrees(&self, roots: Vec<EntityId>) -> Vec<EntityId> {
         let mut seen: HashSet<EntityId> = HashSet::with_capacity(roots.len());
         let mut stack = roots;
         let mut out = Vec::with_capacity(stack.len());

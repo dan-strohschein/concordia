@@ -14,7 +14,7 @@ use concordia_input::{
 };
 
 fn map() -> InputMap {
-    let def = |kind, bindings| ActionDef { kind, bindings };
+    let def = |kind, bindings| ActionDef::new(kind, bindings);
     let map = InputMap {
         actions: [
             ("view", def(ActionKind::Axis2d, vec![Binding::Viewport])),
