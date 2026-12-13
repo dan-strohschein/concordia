@@ -1,6 +1,5 @@
 ---
 source: tests/integration/../gates/m1_physics_golden.rs
-assertion_line: 252
 expression: hash
 ---
-a5c2b6b2774979858e2cad4d429b7842290dd133dbb169b75a95cc6b1cac65a1
+dde407af054ad71315e622a84079370952e05ec01c62b062c573871a34553296

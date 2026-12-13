@@ -101,6 +101,13 @@ pub(super) const DELIBERATE: &[Deliberate] = &[
         apply: scene_fields_added,
     },
     Deliberate {
+        what: "text effects and cascade controls: every scene `TextRun` gains `effects: []` and \
+               every `CascadeSettings` gains `distribution`, `transition` and `softness` at their \
+               defaults (dropped before hashing, `SCENE_FIELDS_ADDED`)",
+        pr: "M21 21.43, 21.44",
+        apply: scene_fields_added,
+    },
+    Deliberate {
         what: "timers and scene connections: core components `Timer` (Godot's Timer) and \
                `SignalLinks` (Godot's `[connection]`s), with the `SignalLink` type",
         pr: "M21 21.25",
@@ -139,7 +146,13 @@ pub(super) const DELIBERATE: &[Deliberate] = &[
 
 /// Field lines a deliberate change adds to every canonical scene, at their default; a scene's pin
 /// hashes its text without them, so any other byte still has to match.
-const SCENE_FIELDS_ADDED: &[&str] = &["strikethrough: false,"];
+const SCENE_FIELDS_ADDED: &[&str] = &[
+    "strikethrough: false,",
+    "effects: [],",
+    "distribution: None,",
+    "transition: 0.0,",
+    "softness: 1.0,",
+];
 
 /// #526: the scene side is `SCENE_FIELDS_ADDED`, applied when a scene is captured.
 fn scene_fields_added(_: &mut Pins, _: &Pins) {}

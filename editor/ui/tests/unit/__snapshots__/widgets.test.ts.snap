@@ -941,6 +941,41 @@ target exposure is (Unreal's old Exposure Calibration Constant; Auto only, ADR-0
             },
           },
           {
+            "doc": "Where the cascades split (M21 21.44): \`None\` blends log and uniform by \`split_lambda\`.",
+            "label": "Distribution",
+            "name": "distribution",
+            "optional": true,
+            "widget": {
+              "inner": {
+                "kind": "variant",
+                "variants": [
+                  {
+                    "doc": "Each cascade this many times deeper than the one before (Unreal's Cascade Distribution
+Exponent; 1: uniform), > 0.",
+                    "inner": {
+                      "integer": false,
+                      "kind": "number",
+                    },
+                    "name": "Exponent",
+                  },
+                  {
+                    "doc": "The first splits' far ends as fractions of \`max_distance\`, ascending in (0, 1) (Godot's
+\`directional_shadow_split_1..3\`; the last cascade ends at \`max_distance\`).",
+                    "inner": {
+                      "item": {
+                        "integer": false,
+                        "kind": "number",
+                      },
+                      "kind": "array",
+                    },
+                    "name": "Fractions",
+                  },
+                ],
+              },
+              "kind": "option",
+            },
+          },
+          {
             "doc": "Shadows end this far from the camera (view distance).",
             "label": "Max Distance",
             "name": "max_distance",
@@ -990,6 +1025,19 @@ target exposure is (Unreal's old Exposure Calibration Constant; Auto only, ADR-0
             },
           },
           {
+            "doc": "Filter width multiplier (Godot's \`shadow_blur\`), 0..=8: with the light's angular radius
+the penumbra widens with the distance to the blocker (Unreal's Source Angle).",
+            "label": "Softness",
+            "name": "softness",
+            "optional": true,
+            "widget": {
+              "integer": false,
+              "kind": "number",
+              "max": 8,
+              "min": 0,
+            },
+          },
+          {
             "doc": "Blend between logarithmic (1) and uniform (0) splits.",
             "label": "Split Lambda",
             "name": "split_lambda",
@@ -1008,6 +1056,19 @@ target exposure is (Unreal's old Exposure Calibration Constant; Auto only, ADR-0
             "optional": true,
             "widget": {
               "kind": "bool",
+            },
+          },
+          {
+            "doc": "The fraction of each cascade, at its far end, over which it blends into the next (Unreal's
+Cascade Transition Fraction; Godot's \`directional_shadow_blend_splits\`), 0..=0.5.",
+            "label": "Transition",
+            "name": "transition",
+            "optional": true,
+            "widget": {
+              "integer": false,
+              "kind": "number",
+              "max": 0.5,
+              "min": 0,
             },
           },
         ],

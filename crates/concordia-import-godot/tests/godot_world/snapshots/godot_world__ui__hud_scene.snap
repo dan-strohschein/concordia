@@ -127,6 +127,8 @@ Scene(
                     italic: None,
                     opacity: None,
                     radius: None,
+                    text_outline: None,
+                    text_shadow: None,
                     weight: None,
                 ),
             },
@@ -306,6 +308,7 @@ Scene(
                     runs: [
                         (
                             color: None,
+                            effects: [],
                             font: None,
                             italic: None,
                             size: None,
@@ -383,6 +386,7 @@ Scene(
                     runs: [
                         (
                             color: None,
+                            effects: [],
                             font: None,
                             italic: None,
                             size: None,
@@ -556,6 +560,8 @@ Scene(
                     italic: None,
                     opacity: None,
                     radius: None,
+                    text_outline: None,
+                    text_shadow: None,
                     weight: None,
                 ),
             },
@@ -756,6 +762,7 @@ Scene(
                     runs: [
                         (
                             color: None,
+                            effects: [],
                             font: None,
                             italic: None,
                             size: None,
@@ -827,6 +834,8 @@ Scene(
                     italic: None,
                     opacity: None,
                     radius: None,
+                    text_outline: None,
+                    text_shadow: None,
                     weight: None,
                 ),
                 "UiText": (
@@ -837,6 +846,7 @@ Scene(
                     runs: [
                         (
                             color: None,
+                            effects: [],
                             font: None,
                             italic: None,
                             size: None,

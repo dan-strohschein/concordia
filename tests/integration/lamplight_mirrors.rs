@@ -31,6 +31,7 @@ fn mirrors() -> Vec<&'static TypeInfo> {
         mirror::Wrap::type_info(),
         mirror::Overflow::type_info(),
         mirror::TextRun::type_info(),
+        concordia_script_guest::ui::TextEffect::type_info(),
         mirror::UiText::type_info(),
         lamplight_types::ui::Background::type_info(),
         lamplight_types::ui::GradientStop::type_info(),
