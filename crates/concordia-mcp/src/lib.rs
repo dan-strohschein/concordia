@@ -96,6 +96,11 @@ pub enum StartError {
         "{0} is a plugin actor; only the plugin host acts as a plugin. MCP clients act as agent:<role>, e.g. --actor agent:claude-code"
     )]
     PluginActor(Actor),
+    /// `player:*` actors are recorded only by the server's RPC dispatch, never by an MCP client.
+    #[error(
+        "{0} is a player actor; only the server's rpc dispatch acts as a player. MCP clients act as agent:<role>, e.g. --actor agent:claude-code"
+    )]
+    PlayerActor(Actor),
     /// The engine rejected the configuration or the startup scene.
     #[error("engine: {0}")]
     Engine(#[from] ApiError),
@@ -146,6 +151,9 @@ impl ConcordiaServer {
         }
         if options.actor.is_plugin() {
             return Err(StartError::PluginActor(options.actor));
+        }
+        if options.actor.is_player() {
+            return Err(StartError::PlayerActor(options.actor));
         }
         let methods = MethodRegistry::with_core(&options.modules)?;
         let connection = connect(&options).await?;

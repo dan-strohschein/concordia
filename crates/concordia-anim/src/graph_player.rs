@@ -12,7 +12,8 @@ use serde::{Deserialize, Serialize};
 #[reflect(category = "Animation", default)]
 #[serde(deny_unknown_fields)]
 pub struct AnimGraphState {
-    /// Per-node playback.
+    /// Per-node playback (replicated, so a client shows the server's state; M22 22.2c).
+    #[reflect(replicated)]
     pub nodes: Vec<NodeState>,
 }
 

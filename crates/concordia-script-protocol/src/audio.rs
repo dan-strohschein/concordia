@@ -77,7 +77,7 @@ pub struct AnimEventCues {
 /// A signal: play a cue (or a sound) once at the target entity (unpositioned if it has no
 /// `Transform`). Raised on tick t, it sounds on tick t + 1.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
-#[reflect(signal, category = "Audio")]
+#[reflect(rpc(multicast, unreliable), category = "Audio")]
 #[serde(deny_unknown_fields)]
 pub struct PlayCue {
     /// The cue.
@@ -90,7 +90,7 @@ pub struct PlayCue {
 /// A signal: stop what the target entity started (that cue only, or everything), with the
 /// 5 ms ramp.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
-#[reflect(signal, category = "Audio", default)]
+#[reflect(rpc(multicast), category = "Audio", default)]
 #[serde(default, deny_unknown_fields)]
 pub struct StopCue {
     /// Only this cue (none: all of them).

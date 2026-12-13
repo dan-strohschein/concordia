@@ -76,6 +76,18 @@ pub trait Relevance: Send + Sync {
         viewer: [f32; 3],
         entity: &ReplicatedEntity,
     ) -> bool;
+
+    /// A radius beyond which (by [`Relevance::distance`]) no entity the connection doesn't own is
+    /// ever relevant, if the rule has one; the replicator then checks only entities in nearby grid
+    /// cells plus owned and already-tracked ones.
+    fn radius(&self) -> Option<f32> {
+        None
+    }
+
+    /// The distance this rule measures from a viewer to a position (straight-line by default).
+    fn distance(&self, viewer: [f32; 3], position: [f32; 3]) -> f32 {
+        crate::relevance::distance_squared(viewer, position).sqrt()
+    }
 }
 
 /// The bytes one connection may receive per tick.

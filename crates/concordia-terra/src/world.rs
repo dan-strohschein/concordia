@@ -155,6 +155,13 @@ impl World {
         self.presentation.insert(T::type_info().name);
     }
 
+    /// Records the (possibly runtime-described) type `info` as presentation-only if it says so.
+    pub fn note_presentation_type(&mut self, info: &'static concordia_reflect::TypeInfo) {
+        if info.presentation {
+            self.presentation.insert(info.name);
+        }
+    }
+
     /// Whether component `name` is presentation-only (never hashed; ADR-0063).
     pub fn is_presentation(&self, name: &str) -> bool {
         self.presentation.contains(name)
@@ -192,10 +199,40 @@ impl World {
         })
     }
 
-    /// Marks `id` changed now.
-    pub(crate) fn touch(&mut self, id: EntityId) {
+    /// Marks `id` changed now; returns the tick.
+    pub(crate) fn touch(&mut self, id: EntityId) -> u64 {
         let tick = self.changes.bump();
         self.entities.touch(id, tick);
+        tick
+    }
+
+    /// The last change tick of `id`'s component `name` (conservative: never older than its last
+    /// write); `None` if `id` is dead or lacks the component. Comparable with
+    /// [`World::change_tick`]; never hashed.
+    pub fn component_change_tick(&self, id: EntityId, name: &str) -> Option<u64> {
+        let (loc, own) = self.entities.slot_tick(id)?;
+        let cid = self.components.by_name(name)?;
+        let arch = &self.archetypes.list[loc.archetype];
+        let column = match arch.column_index(cid) {
+            Some(col) => arch.column_tick(col),
+            None => {
+                arch.shared_value(cid)?;
+                arch.changed
+            }
+        };
+        Some(own.max(column))
+    }
+
+    /// True if `id`'s component `name` may have changed after `tick`: never false when it did
+    /// (a dead entity or a missing component counts as changed if the entity changed).
+    pub fn component_changed_since(&self, id: EntityId, name: &str, tick: u64) -> bool {
+        if let Some(changed) = self.component_change_tick(id, name) {
+            return changed > tick;
+        }
+        match self.entities.slot_tick(id) {
+            Some((loc, own)) => own.max(self.archetypes.list[loc.archetype].changed) > tick,
+            None => true,
+        }
     }
 
     /// Number of entities.
@@ -258,6 +295,17 @@ impl World {
                 None => (id, &dense[row]),
             })
         })
+    }
+
+    /// Every entity with the component named `name` (any storage kind), archetype by archetype;
+    /// sort for a deterministic order.
+    pub fn entities_named(&self, name: &str) -> impl Iterator<Item = EntityId> + '_ {
+        let cid = self.components.by_name(name);
+        self.archetypes
+            .list
+            .iter()
+            .filter(move |a| cid.is_some_and(|c| a.has(c)))
+            .flat_map(|a| a.table.ids.iter().copied())
     }
 
     /// Number of archetypes (distinct component sets ever seen, including the empty one).
@@ -337,6 +385,7 @@ impl World {
     ) -> Result<Option<DynamicValue>, EcsError> {
         let loc = self.entities.location(id)?;
         let cid = self.components.register_dynamic(value.info())?;
+        self.note_presentation_type(value.info());
         if self.components.info(cid).kind == StorageKind::Tag {
             let index = self.shared.intern_dynamic(cid, value, true)?;
             let old = self.archetypes.list[loc.archetype].shared_value(cid);
@@ -356,9 +405,11 @@ impl World {
         value: V,
         values: fn(&mut dyn Column) -> &mut Vec<V>,
     ) -> Option<V> {
-        self.touch(id);
+        let tick = self.touch(id);
         if let Some(col) = self.archetypes.list[loc.archetype].column_index(cid) {
-            let column = &mut *self.archetypes.list[loc.archetype].table.columns[col];
+            let arch = &mut self.archetypes.list[loc.archetype];
+            arch.mark_column(col, tick);
+            let column = &mut *arch.table.columns[col];
             return Some(std::mem::replace(&mut values(column)[loc.row], value));
         }
         let dst = self
@@ -370,6 +421,7 @@ impl World {
         let col = self.archetypes.list[dst]
             .column_index(cid)
             .expect("destination has the component");
+        self.archetypes.list[dst].mark_column(col, tick);
         values(&mut *self.archetypes.list[dst].table.columns[col]).push(value);
         debug_assert_eq!(new_loc.row + 1, self.archetypes.list[dst].table.ids.len());
         None
@@ -401,9 +453,10 @@ impl World {
     /// Mutably borrows a dense component (`None` for a shared or tag one: insert a new value).
     pub fn get_mut<C: Component>(&mut self, id: EntityId) -> Option<&mut C> {
         let (loc, col) = self.column_of(id, TypeId::of::<C>())?;
-        self.touch(id);
-        typed_mut::<C>(&mut *self.archetypes.list[loc.archetype].table.columns[col])
-            .get_mut(loc.row)
+        let tick = self.touch(id);
+        let arch = &mut self.archetypes.list[loc.archetype];
+        arch.mark_column(col, tick);
+        typed_mut::<C>(&mut *arch.table.columns[col]).get_mut(loc.row)
     }
 
     /// Stable names of `id`'s components, sorted; `None` if `id` is not alive.

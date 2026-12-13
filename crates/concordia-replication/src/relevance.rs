@@ -63,6 +63,10 @@ impl Relevance for Distance {
         let d2 = distance_squared(viewer, entity.position);
         d2.is_finite() && d2 <= self.radius * self.radius
     }
+
+    fn radius(&self) -> Option<f32> {
+        Some(self.radius)
+    }
 }
 
 /// Relevant if any of the inner rules says so (an empty list is never relevant).
@@ -87,6 +91,17 @@ impl Relevance for AnyOf {
         self.rules
             .iter()
             .any(|r| r.is_relevant(connection, viewer, entity))
+    }
+
+    /// The largest inner radius, only if every inner rule has one.
+    fn radius(&self) -> Option<f32> {
+        self.rules
+            .iter()
+            .map(|r| r.radius())
+            .try_fold(None::<f32>, |acc, r| {
+                r.map(|r| Some(acc.map_or(r, |a| a.max(r))))
+            })
+            .flatten()
     }
 }
 

@@ -1,0 +1,204 @@
+//! The client driver: joins, applies replicated snapshots, delivers server-sent RPCs, and sends
+//! its own server RPCs and acks.
+
+use bytes::Bytes;
+use concordia_net::session::{
+    BuildIdentity, ClientConfig, ClientEvent, PlayerId, SessionClient, SessionToken,
+};
+use concordia_net::{ChannelId, Transport};
+use concordia_reflect::TypeRegistry;
+use concordia_replication::snapshot::ClientReplica;
+use concordia_terra::World;
+
+use super::{encode_acks, is_rpc_channel, rpc_channel, warn, world_tick};
+use crate::bridge::PropertyTable;
+use crate::config::{ACKS, CHECKS, CONTROL, SNAPSHOTS};
+use crate::rpc::RpcRegistry;
+use crate::{NetEngineError, NetMap, NetRole};
+
+/// The client side of a running session.
+pub struct NetClient {
+    session: SessionClient<Box<dyn Transport>>,
+    replica: ClientReplica,
+    bridge: PropertyTable,
+    rpc: RpcRegistry,
+    map: NetMap,
+    refused: Option<String>,
+}
+
+impl NetClient {
+    /// A client over `transport` (connecting to the server), rejoining with `token` if given;
+    /// the property table and RPCs come from `registry`, which must match the server's.
+    pub fn new(
+        transport: Box<dyn Transport>,
+        registry: &TypeRegistry,
+        build: BuildIdentity,
+        token: Option<SessionToken>,
+    ) -> Result<Self, NetEngineError> {
+        let mut config = ClientConfig::new(CONTROL, build);
+        if let Some(token) = token {
+            config = config.with_token(token);
+        }
+        let bridge = PropertyTable::build(registry)?;
+        Ok(Self {
+            session: SessionClient::new(transport, config)?,
+            replica: crate::relevance::replica_for(&bridge)?,
+            bridge,
+            rpc: RpcRegistry::from_registry(registry)?,
+            map: NetMap::default(),
+            refused: None,
+        })
+    }
+
+    /// Prepares `world` for playing (server RPCs are withheld locally and sent instead).
+    pub fn prepare(&self, world: &mut World) {
+        crate::rpc::prepare(world, &self.rpc, NetRole::Client);
+    }
+
+    /// Tick start: applies snapshots, server RPCs and checkpoints that arrived.
+    /// Checkpoints are checked after every packet of the poll is applied.
+    pub fn receive(&mut self, world: &mut World) -> Result<(), NetEngineError> {
+        let mut checks = Vec::new();
+        for event in self.session.poll() {
+            match event {
+                ClientEvent::Message {
+                    channel: CHECKS,
+                    bytes,
+                } => checks.push(bytes),
+                other => self.on_event(world, other),
+            }
+        }
+        for bytes in checks {
+            if let Err(e) = self.on_check(world, &bytes) {
+                warn("checkpoint ignored", &e);
+            }
+        }
+        Ok(())
+    }
+
+    /// Tick end: sends the server RPCs raised this tick, then acks for applied packets.
+    pub fn send(&mut self, world: &mut World) -> Result<(), NetEngineError> {
+        let calls = crate::rpc::client_outgoing(world, &self.rpc, &self.map)?;
+        if self.session.player().is_none() {
+            // Not joined yet: acks wait; RPCs raised before the join are dropped.
+            if !calls.is_empty() {
+                tracing::warn!(target: "concordia::net", dropped = calls.len(), "rpcs raised before joining");
+            }
+            return Ok(());
+        }
+        for call in &calls {
+            let bytes = crate::rpc::encode_call(call)?;
+            self.send_on(rpc_channel(call), bytes);
+        }
+        for message in encode_acks(&self.replica.take_acks()) {
+            self.send_on(ACKS, message);
+        }
+        Ok(())
+    }
+
+    /// This client's player number, once joined.
+    pub fn player(&self) -> Option<PlayerId> {
+        self.session.player()
+    }
+
+    /// The latest session token, to keep for a reconnect.
+    pub fn token(&self) -> Option<&SessionToken> {
+        self.session.token()
+    }
+
+    /// Why the server refused the join, if it did.
+    pub fn refused(&self) -> Option<&str> {
+        self.refused.as_deref()
+    }
+
+    /// What the server replicated to this client.
+    pub fn replica(&self) -> &ClientReplica {
+        &self.replica
+    }
+
+    /// The property table shared with the server.
+    pub fn property_table(&self) -> &PropertyTable {
+        &self.bridge
+    }
+
+    /// Entities and their network ids.
+    pub fn map(&self) -> &NetMap {
+        &self.map
+    }
+
+    /// Leaves the session for good.
+    pub fn leave(&mut self) -> Result<(), NetEngineError> {
+        Ok(self.session.leave()?)
+    }
+
+    fn on_event(&mut self, world: &mut World, event: ClientEvent) {
+        match event {
+            ClientEvent::Welcomed { player, .. } => {
+                tracing::info!(target: "concordia::net", player = player.0, "joined");
+            }
+            ClientEvent::Snapshot { bytes } => self.on_snapshot(world, bytes),
+            ClientEvent::TokenRefreshed { .. } => {}
+            ClientEvent::Refused { reason } => {
+                tracing::warn!(target: "concordia::net", %reason, "join refused");
+                self.refused = Some(reason);
+            }
+            ClientEvent::Disconnected { reason } => {
+                tracing::warn!(target: "concordia::net", ?reason, "disconnected");
+            }
+            ClientEvent::Message { channel, bytes } => self.on_message(world, channel, bytes),
+        }
+    }
+
+    fn on_message(&mut self, world: &mut World, channel: ChannelId, bytes: Bytes) {
+        let result = match channel {
+            SNAPSHOTS => {
+                self.on_snapshot(world, bytes);
+                Ok(())
+            }
+            c if is_rpc_channel(c) => crate::rpc::decode_call(&bytes)
+                .and_then(|call| crate::rpc::client_deliver(world, &self.rpc, &call, &self.map)),
+            CHECKS => self.on_check(world, &bytes),
+            other => Err(NetEngineError::Net(
+                concordia_net::NetError::UnknownChannel(other),
+            )),
+        };
+        if let Err(e) = result {
+            warn("message from the server ignored", &e);
+        }
+    }
+
+    /// Applies a replication packet (the join snapshot or a tick's) to the replica and world.
+    fn on_snapshot(&mut self, world: &mut World, bytes: Bytes) {
+        let result = self.replica.apply(&bytes).map_err(NetEngineError::from);
+        let result = result.and_then(|applied| {
+            crate::bridge::apply_to_world(
+                world,
+                &self.bridge,
+                &self.replica,
+                &applied,
+                &mut self.map,
+            )?;
+            crate::record::log_snapshot(world, world_tick(world), applied, bytes);
+            Ok(())
+        });
+        if let Err(e) = result {
+            warn("snapshot not applied", &e);
+        }
+    }
+
+    /// Compares a server checkpoint with this world; reports a mismatch back.
+    fn on_check(&mut self, world: &mut World, bytes: &[u8]) -> Result<(), NetEngineError> {
+        let report =
+            crate::checks::on_checkpoint(world, &self.replica, &self.bridge, &self.map, bytes)?;
+        if let Some(report) = report {
+            self.send_on(CHECKS, report);
+        }
+        Ok(())
+    }
+
+    fn send_on(&mut self, channel: ChannelId, bytes: Bytes) {
+        if let Err(e) = self.session.send(channel, bytes) {
+            warn("send to the server failed", &NetEngineError::Net(e));
+        }
+    }
+}

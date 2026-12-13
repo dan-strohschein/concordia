@@ -1,11 +1,18 @@
 //! The client side: applies packets in any order and produces acknowledgements.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bytes::Bytes;
 
 use super::packet::{self, Packet, PropValue, Record};
-use crate::{NetId, PropertyId, ReplicationError};
+use concordia_net_wire::Quantize;
+
+use crate::{NetId, PropertyId, ReplicationError, RuleTable};
+
+/// Packets this many sequences older than the newest applied are stale: ignored and not
+/// acknowledged (the server has long superseded them). Despawn tombstones older than the window
+/// are forgotten, so they stay bounded.
+pub const STALE_WINDOW: u64 = 1024;
 
 /// One replicated entity as the client sees it.
 #[derive(Clone, Debug, PartialEq)]
@@ -16,11 +23,11 @@ pub struct ClientEntity {
     spawned_at: u64,
 }
 
-/// A property value with the packet it came from.
+/// A property value with the packet it came from (`None`: the server cleared it).
 #[derive(Clone, Debug, PartialEq)]
 struct Stamped {
     sequence: u64,
-    value: Bytes,
+    value: Option<Bytes>,
 }
 
 impl ClientEntity {
@@ -31,12 +38,19 @@ impl ClientEntity {
 
     /// One property's value, if received.
     pub fn property(&self, id: PropertyId) -> Option<&Bytes> {
-        self.properties.get(&id).map(|s| &s.value)
+        self.properties.get(&id).and_then(|s| s.value.as_ref())
+    }
+
+    /// The packet that last set or cleared property `id`, if any did.
+    pub fn property_sequence(&self, id: PropertyId) -> Option<u64> {
+        self.properties.get(&id).map(|s| s.sequence)
     }
 
     /// Every received property, in id order.
     pub fn properties(&self) -> impl Iterator<Item = (PropertyId, &Bytes)> {
-        self.properties.iter().map(|(id, s)| (*id, &s.value))
+        self.properties
+            .iter()
+            .filter_map(|(id, s)| s.value.as_ref().map(|v| (*id, v)))
     }
 }
 
@@ -49,14 +63,29 @@ pub struct AppliedPacket {
     pub tick: u64,
 }
 
+/// The entities one applied packet touched, each list in ascending id order.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PacketChanges {
+    /// Entities that (re)appeared or whose spawn was applied again.
+    pub spawned: Vec<NetId>,
+    /// Entities whose properties an update changed or cleared.
+    pub updated: Vec<NetId>,
+    /// Entities a despawn removed.
+    pub despawned: Vec<NetId>,
+}
+
 /// The client's replicated world, built from packets that may arrive late, twice or not at all.
 #[derive(Clone, Debug, Default)]
 pub struct ClientReplica {
     entities: BTreeMap<NetId, ClientEntity>,
     /// The newest despawn packet seen per entity, so late spawns and updates are ignored.
     despawned_at: BTreeMap<NetId, u64>,
+    /// The same tombstones by sequence, for forgetting those older than the stale window.
+    tombstones: BTreeSet<(u64, NetId)>,
     newest: Option<AppliedPacket>,
     acks: Vec<u64>,
+    rules: RuleTable,
+    changes: PacketChanges,
 }
 
 impl ClientReplica {
@@ -65,17 +94,69 @@ impl ClientReplica {
         Self::default()
     }
 
-    /// Decodes and applies a packet; a malformed one changes nothing and errors.
+    /// Unpacks values by `rules` (`PropertyId` to quantize rule), which must be the server's
+    /// (`Replicator::with_rules`); errors on an invalid or repeated rule.
+    pub fn with_rules(
+        mut self,
+        rules: impl IntoIterator<Item = (PropertyId, Quantize)>,
+    ) -> Result<Self, ReplicationError> {
+        self.rules = RuleTable::new(rules)?;
+        Ok(self)
+    }
+
+    /// Decodes and applies a packet; a malformed one changes nothing and errors. A stale one
+    /// (older than [`STALE_WINDOW`] behind the newest) is ignored and not acknowledged.
     pub fn apply(&mut self, bytes: &[u8]) -> Result<AppliedPacket, ReplicationError> {
-        let packet = packet::decode(bytes)?;
+        let packet = packet::decode(bytes, &self.rules)?;
         let applied = AppliedPacket {
             sequence: packet.sequence,
             tick: packet.tick,
         };
+        self.changes = PacketChanges::default();
+        if self.is_stale(applied.sequence) {
+            return Ok(applied);
+        }
         self.apply_records(packet);
         self.note_newest(applied);
+        self.forget_old_tombstones();
         self.acks.push(applied.sequence);
         Ok(applied)
+    }
+
+    /// What the last applied packet spawned, updated and despawned (empty for a stale one).
+    pub fn last_changes(&self) -> &PacketChanges {
+        &self.changes
+    }
+
+    /// The newest despawn packet applied for `id`, while its tombstone is held.
+    pub fn despawned_at(&self, id: NetId) -> Option<u64> {
+        self.despawned_at.get(&id).copied()
+    }
+
+    /// How many despawn tombstones are held (bounded by the stale window).
+    pub fn tombstones(&self) -> usize {
+        self.despawned_at.len()
+    }
+
+    fn is_stale(&self, sequence: u64) -> bool {
+        self.newest
+            .is_some_and(|n| sequence.saturating_add(STALE_WINDOW) < n.sequence)
+    }
+
+    fn forget_old_tombstones(&mut self) {
+        let Some(newest) = self.newest else {
+            return;
+        };
+        let horizon = newest.sequence.saturating_sub(STALE_WINDOW);
+        while let Some(&(seq, id)) = self.tombstones.first() {
+            if seq >= horizon {
+                break;
+            }
+            self.tombstones.pop_first();
+            if self.despawned_at.get(&id) == Some(&seq) {
+                self.despawned_at.remove(&id);
+            }
+        }
     }
 
     /// The sequence numbers to acknowledge since the last call, in arrival order.
@@ -123,7 +204,9 @@ impl ClientReplica {
                     archetype,
                     props,
                 } => self.apply_spawn(seq, id, archetype, props),
-                Record::Update { id, props } => self.apply_update(seq, id, props),
+                Record::Update { id, props, cleared } => {
+                    self.apply_update(seq, id, props, &cleared)
+                }
                 Record::Despawn { id } => self.apply_despawn(seq, id),
             }
         }
@@ -147,29 +230,45 @@ impl ClientReplica {
             entity.archetype = archetype;
         }
         merge(entity, seq, props);
+        note(&mut self.changes.spawned, id);
     }
 
-    fn apply_update(&mut self, seq: u64, id: NetId, props: Vec<PropValue>) {
+    fn apply_update(&mut self, seq: u64, id: NetId, props: Vec<PropValue>, cleared: &[PropertyId]) {
         if !self.is_after_despawn(seq, id) {
             return;
         }
         if let Some(entity) = self.entities.get_mut(&id) {
-            merge(entity, seq, props);
+            let changed = merge(entity, seq, props) | clear(entity, seq, cleared);
+            if changed {
+                note(&mut self.changes.updated, id);
+            }
         }
     }
 
     fn apply_despawn(&mut self, seq: u64, id: NetId) {
         let newest = self.despawned_at.entry(id).or_insert(seq);
-        *newest = (*newest).max(seq);
+        if *newest < seq {
+            self.tombstones.remove(&(*newest, id));
+            *newest = seq;
+        }
+        self.tombstones.insert((*newest, id));
         let respawned_later = self.entities.get(&id).is_some_and(|e| e.spawned_at > seq);
-        if !respawned_later {
-            self.entities.remove(&id);
+        if !respawned_later && self.entities.remove(&id).is_some() {
+            note(&mut self.changes.despawned, id);
         }
     }
 }
 
-/// Applies each property unless a newer packet already set it.
-fn merge(entity: &mut ClientEntity, seq: u64, props: Vec<PropValue>) {
+/// Adds `id` to a sorted change list once.
+fn note(list: &mut Vec<NetId>, id: NetId) {
+    if let Err(at) = list.binary_search(&id) {
+        list.insert(at, id);
+    }
+}
+
+/// Applies each property unless a newer packet already set it; true if any applied.
+fn merge(entity: &mut ClientEntity, seq: u64, props: Vec<PropValue>) -> bool {
+    let mut changed = false;
     for p in props {
         let newer = entity
             .properties
@@ -180,9 +279,30 @@ fn merge(entity: &mut ClientEntity, seq: u64, props: Vec<PropValue>) {
                 p.id,
                 Stamped {
                     sequence: seq,
-                    value: p.value,
+                    value: Some(p.value),
                 },
             );
+            changed = true;
         }
     }
+    changed
+}
+
+/// Drops each cleared property unless a newer packet set it again; true if any dropped.
+fn clear(entity: &mut ClientEntity, seq: u64, cleared: &[PropertyId]) -> bool {
+    let mut changed = false;
+    for id in cleared {
+        let newer = entity.properties.get(id).is_none_or(|s| s.sequence < seq);
+        if newer {
+            entity.properties.insert(
+                *id,
+                Stamped {
+                    sequence: seq,
+                    value: None,
+                },
+            );
+            changed = true;
+        }
+    }
+    changed
 }

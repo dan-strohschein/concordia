@@ -6,12 +6,15 @@
 //! implements the source over Terra's columns and change ticks.
 
 mod error;
+pub mod grid;
 pub mod priority;
 pub mod relevance;
+mod rules;
 pub mod snapshot;
 mod types;
 
 pub use error::ReplicationError;
+pub use rules::RuleTable;
 pub use types::{
     Budget, ConnectionId, NetId, PropertyCondition, PropertyId, Relevance, ReplicatedEntity,
     ReplicatedProperty, ReplicationSource,

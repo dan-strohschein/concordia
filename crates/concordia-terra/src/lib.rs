@@ -33,6 +33,7 @@ mod level;
 mod lod;
 mod migrate;
 mod named;
+mod net_side;
 mod observer;
 mod opaque;
 mod pause;
@@ -62,6 +63,7 @@ pub use lod::{
     lod_stats, lod_system, register_lod, splitmix64,
 };
 pub use named::{Batch, NamedQuery};
+pub use net_side::{NetRunRole, NetSide, ReplicatedComponents, SideAccess};
 pub use observer::{Observe, observer};
 pub use opaque::OpaqueTable;
 pub use pause::{GamePause, TicksOnlyWhenPaused, TicksWhenPaused, is_paused, ticks_now};

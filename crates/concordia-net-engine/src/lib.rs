@@ -29,5 +29,9 @@ use concordia_reflect::{RegistryError, TypeRegistry};
 pub fn register_types(registry: &mut TypeRegistry) -> Result<(), RegistryError> {
     concordia_terra::register_component::<NetOwner>(registry)?;
     concordia_terra::register_component::<NetEntity>(registry)?;
+    concordia_terra::register_component::<relevance::NetViewer>(registry)?;
+    concordia_terra::register_component::<record::NetSession>(registry)?;
+    concordia_terra::register_component::<record::NetPlayerJoined>(registry)?;
+    concordia_terra::register_component::<record::NetPlayerLeft>(registry)?;
     Ok(())
 }

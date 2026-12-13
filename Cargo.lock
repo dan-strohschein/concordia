@@ -768,6 +768,7 @@ dependencies = [
  "concordia-interchange",
  "concordia-material-graph",
  "concordia-nav",
+ "concordia-net-engine",
  "concordia-pathtrace",
  "concordia-physics",
  "concordia-platform",

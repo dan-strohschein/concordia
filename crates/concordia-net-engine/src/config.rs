@@ -40,6 +40,9 @@ pub struct NetSection {
     pub checkpoint_every: u32,
     /// Seconds a dropped player's slot is held for a reconnect.
     pub reconnect_grace_secs: u32,
+    /// The server's certificate (DER), relative to the project: the server writes it, a client
+    /// pins exactly it.
+    pub pin_file: String,
 }
 
 impl Default for NetSection {
@@ -54,6 +57,7 @@ impl Default for NetSection {
             dormant_after_ticks: 60,
             checkpoint_every: 60,
             reconnect_grace_secs: 30,
+            pin_file: ".concordia/net/server.cert.der".into(),
         }
     }
 }
@@ -80,6 +84,15 @@ impl NetSection {
                 self.relevance_radius
             ));
         }
+        if self.reconnect_grace_secs == 0 || self.reconnect_grace_secs > 24 * 60 * 60 {
+            return bad(format!(
+                "reconnect_grace_secs must be 1–86400, got {}",
+                self.reconnect_grace_secs
+            ));
+        }
+        if self.pin_file.trim().is_empty() {
+            return bad("pin_file must name a file".into());
+        }
         match self.role {
             NetRole::Server if self.bind.parse::<std::net::SocketAddr>().is_err() => bad(format!(
                 "bind {:?} is not an address like 0.0.0.0:7777",
@@ -95,6 +108,9 @@ impl NetSection {
         }
     }
 }
+
+/// The network protocol version peers must share (in the build identity).
+pub const PROTOCOL: u32 = 1;
 
 /// The session's control channel (joins, tokens, the join snapshot).
 pub const CONTROL: ChannelId = ChannelId(0);

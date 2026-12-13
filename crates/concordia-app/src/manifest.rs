@@ -3,6 +3,9 @@
 use concordia_platform::WindowDesc;
 use serde::{Deserialize, Serialize};
 
+/// `[net]`: the session role, addresses, player cap, budgets and checkpoints.
+pub use concordia_net_engine::{NetRole, NetSection};
+
 /// The whole manifest.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -71,6 +74,10 @@ pub struct Manifest {
     /// Absent, the manifest serialises as before.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub saves: Option<SavesSection>,
+    /// `[net]` (M22 22.2c): a server or client session; absent or `role = "standalone"`, the
+    /// engine runs exactly as without networking. Absent, the manifest serialises as before.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub net: Option<NetSection>,
 }
 
 /// `[saves]`: where the player's saves and settings live.

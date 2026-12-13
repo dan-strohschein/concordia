@@ -34,6 +34,11 @@ pub(crate) struct Archetype {
     pub(crate) by_name: Vec<Slot>,
     /// Change tick of the last write that touched every row (one tick per bulk write).
     pub(crate) changed: u64,
+    /// Per dense column: the tick it was last written (never hashed).
+    column_changed: Vec<u64>,
+    /// The latest `changed` already folded into `column_changed`; a newer `changed` came from a
+    /// bulk write that named no columns, so it counts for every column.
+    attributed: u64,
     /// Chunk components by type; value `k` belongs to rows `k * CHUNK_ROWS ..`.
     pub(crate) chunks: Vec<(TypeId, Box<dyn ChunkColumn>)>,
     add_edges: HashMap<ComponentId, usize>,
@@ -43,6 +48,7 @@ pub(crate) struct Archetype {
 
 impl Archetype {
     fn new(components: Vec<ComponentId>, shared: SharedKey, index: &ComponentIndex) -> Self {
+        let dense = components.len();
         let columns = components
             .iter()
             .map(|&c| index.info(c).new_column.make())
@@ -68,6 +74,8 @@ impl Archetype {
             },
             by_name: by_name.into_iter().map(|(_, slot)| slot).collect(),
             changed: 0,
+            column_changed: vec![0; dense],
+            attributed: 0,
             chunks: Vec::new(),
             add_edges: HashMap::new(),
             remove_edges: HashMap::new(),
@@ -107,6 +115,46 @@ impl Archetype {
             .iter()
             .copied()
             .chain(self.shared.iter().map(|(c, _)| *c))
+    }
+
+    /// Records a write of dense column `col` at `tick` (one entity or many).
+    pub(crate) fn mark_column(&mut self, col: usize, tick: u64) {
+        debug_assert!(col < self.column_changed.len(), "column {col} out of range");
+        if let Some(t) = self.column_changed.get_mut(col) {
+            *t = tick;
+        }
+    }
+
+    /// Records a bulk write at `tick` of exactly the dense columns `cols` (a mutable query).
+    pub(crate) fn mark_bulk(&mut self, tick: u64, cols: impl Iterator<Item = usize>) {
+        self.fold_unattributed();
+        self.changed = tick;
+        self.attributed = tick;
+        for col in cols {
+            self.mark_column(col, tick);
+        }
+    }
+
+    /// Folds a bulk write that named no columns into every column's tick.
+    fn fold_unattributed(&mut self) {
+        if self.changed > self.attributed {
+            for t in &mut self.column_changed {
+                *t = (*t).max(self.changed);
+            }
+            self.attributed = self.changed;
+        }
+    }
+
+    /// The last tick dense column `col` may have been written (conservative).
+    pub(crate) fn column_tick(&self, col: usize) -> u64 {
+        let pending = if self.changed > self.attributed {
+            self.changed
+        } else {
+            0
+        };
+        self.column_changed
+            .get(col)
+            .map_or(self.changed, |&t| t.max(pending))
     }
 
     /// Drops chunk values of chunks the table no longer reaches.

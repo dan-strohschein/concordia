@@ -186,7 +186,7 @@ impl EffectFinish {
 /// A signal: spawn `count` particles at once from emitter `emitter` of the target's `VfxEffect`.
 /// Raised on tick t, it spawns on the particle update of tick t + 1 (ignored while stopped).
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
-#[reflect(signal, category = "Effects", default)]
+#[reflect(rpc(multicast, unreliable), category = "Effects", default)]
 #[serde(default, deny_unknown_fields)]
 pub struct VfxBurst {
     /// The emitter's name in the effect.
@@ -199,7 +199,7 @@ pub struct VfxBurst {
 /// (M21 21.40: Niagara's `Activate(true)` / `ResetSystem`, Godot's `restart()`). Raised on tick t,
 /// it restarts the effect on tick t + 1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
-#[reflect(signal, category = "Effects")]
+#[reflect(rpc(multicast), category = "Effects")]
 pub struct VfxReset;
 
 #[cfg(test)]
