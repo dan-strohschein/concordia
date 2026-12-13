@@ -11,8 +11,8 @@ use concordia_core::id::EntityId;
 use concordia_core::jobs::JobSystem;
 use concordia_core::time::TickRate;
 use concordia_terra::{
-    GamePause, Phase, Schedule, SimLoop, SystemCtx, TicksOnlyWhenPaused, TicksWhenPaused, View,
-    World, is_paused, processor, set_tagged, ticks_now,
+    GamePause, NamedQuery, Phase, Schedule, SimLoop, SystemCtx, TicksOnlyWhenPaused,
+    TicksWhenPaused, View, World, is_paused, processor, set_tagged, ticks_now,
 };
 
 const CHUNK: NonZeroUsize = NonZeroUsize::new(256).unwrap();
@@ -132,4 +132,37 @@ fn pausing_is_the_same_at_1_and_8_threads() {
         )
     };
     assert_eq!(run(1), run(8));
+}
+
+/// While paused, a processor's own rows skip sleeping entities, but a by-name read that asks
+/// for them (a script subsystem or lookup) still sees every holder: pausing stops ticking, it
+/// doesn't hide entities (Unreal's paused actors stay readable).
+#[test]
+fn paused_entities_stay_readable_by_name_when_asked() {
+    let (mut world, _) = tagged();
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let log = seen.clone();
+    let mut schedule = Schedule::new();
+    schedule.add_processor(processor("count", Phase::PostPhysics).reads::<Pos>().run(
+        move |view: &mut View<'_>, _: &SystemCtx<'_>| {
+            let rows = view.batch(&NamedQuery::fetch(["Pos"])).unwrap().ids.len();
+            let all = view
+                .batch(&NamedQuery::fetch(["Pos"]).including_paused())
+                .unwrap()
+                .ids
+                .len();
+            let mut typed = 0;
+            view.query::<&Pos>().unwrap().for_each(|_, _| typed += 1);
+            log.lock().unwrap().push((rows, all, typed));
+        },
+    ));
+    let mut sim = SimLoop::new(TickRate::HZ_60, schedule, &mut world).unwrap();
+    sim.step(&mut world, &jobs(1), 1);
+    pause(&mut world, true);
+    sim.step(&mut world, &jobs(1), 1);
+    assert_eq!(
+        *seen.lock().unwrap(),
+        [(3, 4, 3), (2, 4, 2)],
+        "unpaused: all but only-while-paused; paused: Always and WhenPaused, yet all four by name"
+    );
 }

@@ -32,8 +32,6 @@
       "Bash(cargo --version)"
     ],
     "ask": [
-      "Bash(git push:*)",
-      "Bash(git commit:*)",
       "Bash(just bless)",
       "Bash(just new-crate:*)"
     ],

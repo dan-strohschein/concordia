@@ -104,7 +104,7 @@ impl Side {
     /// Its rows' ids and packed column, as of now.
     fn fetch(&self, view: &mut View<'_>) -> Result<(Vec<EntityId>, Vec<u8>), String> {
         let found = view
-            .batch(&NamedQuery::fetch([self.info.name]))
+            .batch(&NamedQuery::fetch([self.info.name]).including_paused())
             .map_err(|e| e.to_string())?;
         if self.single && found.ids.len() != 1 {
             return Err(format!(

@@ -19,6 +19,9 @@ pub struct NamedQuery {
     pub with: Vec<&'static str>,
     /// Components no match may have.
     pub without: Vec<&'static str>,
+    /// Also matches entities the game pause keeps from ticking (Unreal's paused actors still
+    /// exist and can be read; subsystems and lookups use this).
+    pub including_paused: bool,
 }
 
 impl NamedQuery {
@@ -41,6 +44,13 @@ impl NamedQuery {
     #[must_use]
     pub fn without(mut self, names: impl IntoIterator<Item = &'static str>) -> Self {
         self.without.extend(names);
+        self
+    }
+
+    /// Also matches paused entities (see [`NamedQuery::including_paused`]).
+    #[must_use]
+    pub fn including_paused(mut self) -> Self {
+        self.including_paused = true;
         self
     }
 }
@@ -70,7 +80,8 @@ impl View<'_> {
         let matched: Vec<&ViewArch<'_>> = self
             .archetypes
             .iter()
-            .filter(|a| !a.ids.is_empty() && matches(a, query))
+            .filter(|a| (query.including_paused || !a.asleep) && !a.ids.is_empty())
+            .filter(|a| matches(a, query))
             .collect();
         let ids: Vec<EntityId> = matched.iter().flat_map(|a| a.ids.iter().copied()).collect();
         let mut columns = Vec::with_capacity(query.fetch.len());

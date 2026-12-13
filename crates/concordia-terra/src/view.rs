@@ -23,6 +23,8 @@ pub(crate) struct ViewArch<'w> {
     pub(crate) index: usize,
     pub(crate) ids: &'w [EntityId],
     pub(crate) columns: Vec<(&'static str, ViewCol<'w>)>,
+    /// Paused: the processor's own rows skip it; subsystem and lookup reads still see it.
+    pub(crate) asleep: bool,
 }
 
 /// A lent resource: shared for readers, exclusive for the one writer.
@@ -366,7 +368,7 @@ impl<'v, D: QueryData> ViewQuery<'v, '_, D> {
         };
         for arch in archetypes
             .iter_mut()
-            .filter(|a| !a.ids.is_empty() && passes(a))
+            .filter(|a| !a.asleep && !a.ids.is_empty() && passes(a))
         {
             let lod = if lod_aware { sim_lods(arch) } else { None };
             let mut picked: Vec<Option<ViewColumn<'_>>> = (0..elems.len()).map(|_| None).collect();
