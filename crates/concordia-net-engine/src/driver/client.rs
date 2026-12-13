@@ -58,20 +58,22 @@ impl NetClient {
     /// Tick start: applies snapshots, server RPCs and checkpoints that arrived.
     /// Checkpoints are checked after every packet of the poll is applied.
     pub fn receive(&mut self, world: &mut World) -> Result<(), NetEngineError> {
-        let mut checks = Vec::new();
-        for event in self.session.poll() {
-            match event {
-                ClientEvent::Message {
-                    channel: CHECKS,
-                    bytes,
-                } => checks.push(bytes),
-                other => self.on_event(world, other),
-            }
-        }
-        for bytes in checks {
-            if let Err(e) = self.on_check(world, &bytes) {
+        // Checkpoints first: applying this poll's packets rewrites the world from the replica,
+        // which would hide a local write to a replicated value. A checkpoint only covers acked
+        // packets, and a packet is always applied before it is acked, so this order is sound.
+        let (checks, others): (Vec<_>, Vec<_>) =
+            self.session.poll().into_iter().partition(
+                |e| matches!(e, ClientEvent::Message { channel, .. } if *channel == CHECKS),
+            );
+        for event in checks {
+            if let ClientEvent::Message { bytes, .. } = event
+                && let Err(e) = self.on_check(world, &bytes)
+            {
                 warn("checkpoint ignored", &e);
             }
+        }
+        for event in others {
+            self.on_event(world, event);
         }
         Ok(())
     }

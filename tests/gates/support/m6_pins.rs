@@ -130,6 +130,11 @@ pub(super) const DELIBERATE: &[Deliberate] = &[
         pr: "M21 21.33",
         apply: input_map_edits,
     },
+    Deliberate {
+        what: "the `player` actor kind: every actor `pattern` and its doc line gain `player`",
+        pr: "M22 22.2b",
+        apply: player_actor_kind,
+    },
 ];
 
 /// Field lines a deliberate change adds to every canonical scene, at their default; a scene's pin
@@ -325,6 +330,29 @@ fn plugin_actor_kind(pins: &mut Pins, _: &Pins) {
         (
             "<human|agent|system|tool|script>:",
             "<human|agent|system|tool|script|plugin>:",
+        ),
+    ];
+    for value in pins
+        .tools
+        .iter_mut()
+        .chain([&mut pins.schema_index, &mut pins.initialize])
+    {
+        for (old, new) in swaps {
+            replace_in_strings(value, old, new);
+        }
+    }
+}
+
+/// M22 22.2b: `ActorKind::Player` joins the actor grammar wherever a schema states it.
+fn player_actor_kind(pins: &mut Pins, _: &Pins) {
+    let swaps = [
+        (
+            "^(human|agent|system|tool|script|plugin):",
+            "^(human|agent|system|tool|script|plugin|player):",
+        ),
+        (
+            "<human|agent|system|tool|script|plugin>:",
+            "<human|agent|system|tool|script|plugin|player>:",
         ),
     ];
     for value in pins

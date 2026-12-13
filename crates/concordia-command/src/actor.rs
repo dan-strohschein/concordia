@@ -224,7 +224,7 @@ impl concordia_reflect::Reflect for Actor {
         use concordia_reflect::{Primitive, Shape, TypeInfo};
         static INFO: std::sync::OnceLock<TypeInfo> = std::sync::OnceLock::new();
         INFO.get_or_init(|| {
-            let docs = "Who makes a change: <human|agent|system|tool|script|plugin>:<name>[#n], e.g. agent:claude-code.";
+            let docs = "Who makes a change: <human|agent|system|tool|script|plugin|player>:<name>[#n], e.g. agent:claude-code.";
             TypeInfo::named("Actor", "concordia_command::Actor", docs, Shape::Primitive(Primitive::Pattern(ACTOR_PATTERN)))
         })
     }

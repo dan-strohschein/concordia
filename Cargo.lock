@@ -1498,9 +1498,13 @@ dependencies = [
  "concordia-net-wire",
  "concordia-reflect",
  "concordia-replication",
+ "concordia-scene",
+ "concordia-script",
+ "concordia-script-guest",
  "concordia-terra",
  "serde",
  "serde_json",
+ "tempfile",
  "thiserror 2.0.21",
  "tracing",
 ]
