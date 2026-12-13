@@ -77,6 +77,7 @@ pub fn engine_config(config: &WasmConfig) -> Config {
         .total_memories(instances.saturating_mul(2))
         .total_tables(instances.saturating_mul(8))
         .total_stacks(instances)
+        .table_elements(config.max_table_elements)
         .max_memory_size(config.memory_cap);
     c.allocation_strategy(InstanceAllocationStrategy::Pooling(pool));
     c
@@ -85,9 +86,9 @@ pub fn engine_config(config: &WasmConfig) -> Config {
 impl WasmBackend {
     /// A backend with `config`.
     pub fn new(config: WasmConfig) -> Result<Self, ScriptError> {
-        if config.memory_cap == 0 || config.max_instances == 0 {
+        if config.memory_cap == 0 || config.max_instances == 0 || config.max_table_elements == 0 {
             return Err(ScriptError::Load(
-                "memory_cap and max_instances must be positive".into(),
+                "memory_cap, max_instances and max_table_elements must be positive".into(),
             ));
         }
         let engine = Engine::new(&engine_config(&config))

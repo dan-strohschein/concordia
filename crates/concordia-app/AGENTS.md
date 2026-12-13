@@ -12,7 +12,7 @@ The composition root: loads a project's `concordia.toml` and builds the engine m
 - `Player` (`new(draws)`, `event(&WindowEvent, &mut ApiCall)`): windowed play as Engine API calls. It sends `sim.play` and `viewport.present` (the game camera) on open, `input.inject` for input (cursor moves plus their `PointerRay` from `viewport.pointer_ray` over the logical window size), releases held keys and buttons on focus loss, and sends `sim.stop` on close (2.5b.2b, ADR-0078). Tested headless with synthetic events (`tests/player.rs`).
 - `import_formats()` (M5 5.4, 5.11): the source formats beside the built-in interchange document, Godot (`GodotFormat`) and Unreal (`UnrealFormat`), with the glTF and FBX outline readers. With `[assets]`, `Project::modules` adds `ImportModule` (every format, full translation units through `concordia_translate::unit::TranslateUnits`) and `TranslateModule` (M5 5.1, 5.7).
 - `AppError`
-- `[scripts] fuel_per_run` / `fuel_per_row` (M21 21.35; defaults 10,000,000 / 50,000, at least 1, checked when the project loads by `ScriptsSection::fuel`) set the WASM and graph fuel budget.
+- `[scripts] fuel_per_run` / `fuel_per_row` (M21 21.35; defaults 10,000,000 / 50,000, at least 1, checked when the project loads by `ScriptsSection::fuel`) set the WASM and graph fuel budget. `[scripts] memory_mib` (1..=4096, default 64; `ScriptsSection::memory_cap`) sets the largest linear memory a WASM module may grow to.
 - M21 21.41 (ADR-0456): `Project::play_input_map`: the project's map plus the engine's `ui_*` actions it lacks when `[ui]` is on; `[ui]` alone starts the input module.
 
 ## Invariants

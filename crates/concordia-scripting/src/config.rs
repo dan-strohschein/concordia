@@ -56,6 +56,8 @@ pub struct ScriptsConfig {
     pub root: PathBuf,
     /// Fuel per WASM run (and graph run): `[scripts] fuel_per_run` / `fuel_per_row` (M21 21.35).
     pub fuel: Fuel,
+    /// Largest linear memory a WASM module may grow to, in bytes (`[scripts] memory_mib`).
+    pub memory_cap: usize,
 }
 
 impl ScriptsConfig {
@@ -69,6 +71,7 @@ impl ScriptsConfig {
             session_seed,
             root: root.to_path_buf(),
             fuel: Fuel::default(),
+            memory_cap: concordia_script_wasm::WasmConfig::default().memory_cap,
         }
     }
 }

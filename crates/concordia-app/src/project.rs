@@ -756,6 +756,7 @@ impl Project {
         let mut config = ScriptsConfig::for_project(&self.root, self.manifest.sim.seed);
         // Checked when the project loaded (`check_scripts`).
         config.fuel = scripts.fuel().unwrap_or_default();
+        config.memory_cap = scripts.memory_cap().unwrap_or(config.memory_cap);
         config.modules = scripts
             .module
             .iter()
@@ -790,6 +791,7 @@ fn closure_budget(render: &RenderSection) -> Result<Option<ClosureBudget>, Strin
 /// Every `[[scripts.module]]` path stays inside the project.
 fn check_scripts(scripts: &ScriptsSection) -> Result<(), String> {
     scripts.fuel()?;
+    scripts.memory_cap()?;
     for (i, module) in scripts.module.iter().enumerate() {
         inside(&module.path).map_err(|m| format!("[[scripts.module]] {i} path: {m}"))?;
         if let Some(source) = &module.source {
