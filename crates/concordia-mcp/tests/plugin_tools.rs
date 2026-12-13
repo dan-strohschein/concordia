@@ -231,8 +231,9 @@ fn hash(value: &impl Serialize) -> String {
 /// unchanged adapter before M6 6.2b, then re-pinned after merging 6.2a (#422), whose `plugin:<id>`
 /// actor docs changed every mutating tool's `actor` description; `initialize` kept its hash. Re-pinned
 /// for `scene_close` and `project_info` (ADR-0382, 2026-12-07), and for the `world` param of
-/// `component_add` / `component_remove` (M21 21.6 cleanup).
-const CORE_TOOLS_HASH: &str = "1fbe958552dc14c631efc82ea23995fcb71525285bbdcfc705fbfedc50dfd204";
+/// `component_add` / `component_remove` (M21 21.6 cleanup), and for the `player:<n>` actor kind's
+/// pattern and docs (M22 22.2b).
+const CORE_TOOLS_HASH: &str = "32f0c1421db1cd762f38a7cdf57dd73e4a94a293baef495bd271b4acb391125f";
 const CORE_INFO_HASH: &str = "c5cd6677c34e8bed43db475f12e04f30b7067211b3078fedad994f2c372287d4";
 
 #[tokio::test]

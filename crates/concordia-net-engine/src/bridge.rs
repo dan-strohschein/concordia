@@ -10,6 +10,7 @@ mod value;
 
 pub use apply::apply_to_world;
 pub use ids::{NetIdCounter, assign_net_ids};
+pub(crate) use source::TRANSFORM;
 pub use source::TerraSource;
 pub use table::{Property, PropertyTable};
 

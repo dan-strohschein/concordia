@@ -86,12 +86,12 @@ const SKILLS: [(&str, &str); 30] = [
         include_str!("../roster/skills/concordia-nav-agents/SKILL.md"),
     ),
     (
-        "concordia-networking",
-        include_str!("../roster/skills/concordia-networking/SKILL.md"),
-    ),
-    (
         "concordia-navigation",
         include_str!("../roster/skills/concordia-navigation/SKILL.md"),
+    ),
+    (
+        "concordia-networking",
+        include_str!("../roster/skills/concordia-networking/SKILL.md"),
     ),
     (
         "concordia-port-gdscript",

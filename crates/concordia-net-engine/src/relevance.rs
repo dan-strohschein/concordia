@@ -12,9 +12,6 @@ use serde::{Deserialize, Serialize};
 use crate::bridge::PropertyTable;
 use crate::{NetEngineError, NetMap, NetSection};
 
-/// The component whose presence makes an owned entity a usable view point.
-const TRANSFORM: &str = "Transform";
-
 /// Marks the entity a player views the world from (a camera rig or its character). Without
 /// one, the player's lowest-id owned entity with a transform is its view point.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Reflect, Serialize, Deserialize)]
@@ -133,5 +130,5 @@ pub fn update_viewers(
 }
 
 fn has_transform(world: &World, entity: EntityId) -> bool {
-    world.get_dyn(entity, TRANSFORM).is_ok()
+    world.get_dyn(entity, crate::bridge::TRANSFORM).is_ok()
 }

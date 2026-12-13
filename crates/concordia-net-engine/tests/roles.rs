@@ -87,7 +87,9 @@ fn owner_reads_net_owner_and_follows_changes() {
     assert!(owns(&world, PlayerId(3), a));
     assert!(!owns(&world, PlayerId(0), a));
     use concordia_core::id::IdSource;
-    let missing = concordia_core::id::DeterministicIdGen::new(999).next_id().unwrap();
+    let missing = concordia_core::id::DeterministicIdGen::new(999)
+        .next_id()
+        .unwrap();
     assert!(!owns(&world, PlayerId(0), missing));
 }
 

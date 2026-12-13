@@ -17,8 +17,10 @@ const CLIENT_IDS: Uuid = Uuid::from_u128(0x6e65_745f_656e_7469_7479_5f69_645f_76
 
 /// Client: writes what `applied` changed in `replica` into `world` (spawns, updates, despawns).
 ///
-/// It reconciles the whole replica (writing only values that differ), so packets applied out of
-/// order or skipped still converge. Keeps going past a bad entity and returns the first error.
+/// Call it after every `replica.apply`: it writes the replica's current state of the entities the
+/// last packet spawned or updated (only values that differ) and despawns the ones it lost, so
+/// packets applied out of order still converge. Keeps going past a bad entity; returns the first
+/// error.
 pub fn apply_to_world(
     world: &mut World,
     table: &PropertyTable,
@@ -27,7 +29,19 @@ pub fn apply_to_world(
     map: &mut NetMap,
 ) -> Result<(), NetEngineError> {
     let mut first_error = despawn_gone(world, replica, map).err();
-    for (net, remote) in replica.entities() {
+    // Only what the packet touched: a local write elsewhere stays visible to the hash checks
+    // (and the server's next change to it overwrites it).
+    let changes = replica.last_changes();
+    let touched: std::collections::BTreeSet<NetId> = changes
+        .spawned
+        .iter()
+        .chain(&changes.updated)
+        .copied()
+        .collect();
+    for net in touched {
+        let Some(remote) = replica.entity(net) else {
+            continue;
+        };
         if let Err(e) = apply_entity(world, table, net, remote, map) {
             tracing::warn!(?net, "replicated entity not applied: {e}");
             first_error.get_or_insert(e);

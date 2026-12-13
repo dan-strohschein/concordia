@@ -13,7 +13,7 @@ use super::value::read_fields;
 use crate::{NetMap, NetOwner};
 
 /// The engine's transform component, read by name for positions.
-const TRANSFORM: &str = "Transform";
+pub(crate) const TRANSFORM: &str = "Transform";
 /// Its translation field (a `Vec3`).
 const TRANSLATION: &str = "translation";
 

@@ -4,6 +4,7 @@
 use concordia_api::{
     ApiError, ApiErrorKind, CallCtx, Engine, EntityRef, Method, MethodInfo, WorldSel,
 };
+use concordia_command::Actor;
 use concordia_net::session::PlayerId;
 use concordia_reflect::Reflect;
 use concordia_replication::snapshot::Visibility;
@@ -43,6 +44,8 @@ pub struct NetSessionStartParams {
     pub bind: Option<String>,
     /// The server a client joins, e.g. "127.0.0.1:7777" (default: [net] connect).
     pub connect: Option<String>,
+    /// Who is starting it (required; logged).
+    pub actor: Option<Actor>,
 }
 
 /// `net.session.start` result.
@@ -61,7 +64,10 @@ pub struct NetSessionStop;
 /// `net.session.stop` params.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
-pub struct NetSessionStopParams {}
+pub struct NetSessionStopParams {
+    /// Who is stopping it (required; logged).
+    pub actor: Option<Actor>,
+}
 
 /// `net.session.stop` result.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
