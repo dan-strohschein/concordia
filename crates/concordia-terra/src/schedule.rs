@@ -797,13 +797,15 @@ fn build_views<'w>(
         }
         for ((view, columns), decl) in views.iter_mut().zip(per_view).zip(decls) {
             // Inactive entities aren't simulated, nor paused ones outside presentation; observers
-            // still see them (ADR-0442).
-            let asleep = dormant || (!ticks && crate::pause::pausable(decl.phase()));
-            if !columns.is_empty() && (!asleep || decl.is_observer()) {
+            // still see them (ADR-0442). Paused entities stay readable by name (subsystems).
+            let observer = decl.is_observer();
+            let paused_out = !ticks && crate::pause::pausable(decl.phase());
+            if !columns.is_empty() && (!dormant || observer) {
                 view.archetypes.push(ViewArch {
                     index,
                     ids,
                     columns,
+                    asleep: paused_out && !observer,
                 });
             }
         }
