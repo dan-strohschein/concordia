@@ -34,6 +34,7 @@ mod material_params;
 mod material_slang;
 mod mesh_parts;
 mod meshlet_stats;
+mod mips;
 mod module;
 mod prefab_method;
 mod primitive;

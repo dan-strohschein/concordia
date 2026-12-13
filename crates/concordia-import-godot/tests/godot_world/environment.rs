@@ -1,9 +1,10 @@
-//! `WorldEnvironment` (D6): fog becomes `Fog`, sky and ambient light become `Environment`;
+//! `WorldEnvironment` (D6): volumetric fog becomes `Fog`, fog `HeightFog` (which also switches
+//! the volumetric fog), sky, background and ambient light `Environment` (M21 21.44);
 //! post-processing (glow, tonemapping, adjustments, camera attributes) is `post.rs`'s (M16 16.7c).
 
 use concordia_interchange::testing::assert_no_silent_drop;
 use concordia_interchange::*;
-use concordia_render_types::{Environment, Fog};
+use concordia_render_types::{AmbientSource, Environment, Fog, FogFalloff, HeightFog};
 
 use crate::engine::*;
 use crate::support::*;
@@ -66,26 +67,29 @@ fn world_environment_fog_and_sky_map() {
     else {
         unreachable!()
     };
-    let fog = env.fog.as_ref().expect("fog maps");
+    assert!(env.fog.is_none(), "no volumetric fog");
+    let fog = env.height_fog.as_ref().expect("fog maps to height fog");
     assert_eq!(fog.density, 0.02);
     assert_eq!(fog.base_height, 1.0);
-    assert_eq!(fog.anisotropy, 0.0, "Godot's depth fog scatters evenly");
+    assert_eq!(fog.height_falloff, 0.5);
+    assert!(!fog.volumetric);
     let linear = |c: f64| ((c + 0.055) / 1.055).powf(2.4);
-    assert!(near(fog.albedo[0], linear(0.7)), "sRGB → linear: {fog:?}");
-    let sky = env.sky.as_ref().expect("ambient light maps");
+    assert!(near(fog.color[0], linear(0.7)), "sRGB → linear: {fog:?}");
+    let sky = env.sky.as_ref().expect("the background maps");
     assert_eq!(sky.panorama, None);
-    assert_eq!(sky.energy, 0.5);
-    assert!(!sky.background, "a colour background is not the sky");
+    assert_eq!(sky.energy, 1.0, "the background's energy");
+    assert!(sky.background, "a custom colour background is drawn");
+    let bg = sky.background_color.expect("the custom colour");
+    assert!(near(bg[2], linear(0.8)), "{bg:?}");
+    let ambient = env.ambient.as_ref().expect("ambient light maps");
+    assert_eq!(ambient.source, IxAmbientSource::Color);
+    assert_eq!(ambient.energy, 0.5);
+    assert!(near(ambient.color[1], linear(0.65)), "{ambient:?}");
+    assert_eq!(ambient.tint, bg, "reflections show the background");
     assert_reported(
         entries,
         "WorldEnvironment",
         "environment/fog_height_density",
-        Severity::Approximated,
-    );
-    assert_reported(
-        entries,
-        "WorldEnvironment",
-        "environment/background_color",
         Severity::Approximated,
     );
 
@@ -108,18 +112,31 @@ fn world_environment_fog_and_sky_map() {
     assert!(sky.background);
     let fog = dusk.fog.as_ref().expect("volumetric fog maps");
     assert_eq!((fog.density, fog.anisotropy), (0.03, 0.4));
+    let switch = dusk.height_fog.as_ref().expect("the volumetric switch");
+    assert!(switch.volumetric);
+    assert_eq!(
+        (switch.density, switch.max_opacity),
+        (0.0, 0.0),
+        "no depth fog"
+    );
+    assert!(dusk.ambient.is_none(), "the sky's own light");
 
     let plan = p.lower(&doc);
     assert_no_silent_drop(&doc, &plan);
     let s = read_scene(&plan, "grove");
     let world = entity(&s, "WorldEnvironment");
-    let fog: Fog = get(world, "Fog");
+    assert!(!world.components.contains_key("Fog"), "no froxel fog");
+    let fog: HeightFog = get(world, "HeightFog");
     fog.validate().unwrap();
     assert_eq!(fog.density, 0.02);
     assert_eq!(fog.base_height, 1.0);
+    assert!(!fog.volumetric);
     let env: Environment = get(world, "Environment");
-    assert!(!env.skybox);
+    env.validate().unwrap();
+    assert!(env.skybox);
+    assert!(env.background.is_some(), "the custom colour is drawn");
     assert!(env.intensity > 0.0);
+    assert_eq!(env.ambient.source, AmbientSource::Color);
     let dusk: Environment = get(entity(&s, "Dusk"), "Environment");
     assert!(dusk.skybox);
     let nits = 2.0 * concordia_interchange::lower::UNITLESS_LUX / std::f64::consts::PI;
@@ -134,6 +151,8 @@ fn world_environment_fog_and_sky_map() {
     );
     let fog: Fog = get(entity(&s, "Dusk"), "Fog");
     assert_eq!(fog.anisotropy, 0.4);
+    let switch: HeightFog = get(entity(&s, "Dusk"), "HeightFog");
+    assert!(switch.volumetric, "the froxel fog draws");
 }
 
 #[test]
@@ -152,9 +171,162 @@ fn world_environment_fog_maps_default_density() {
     else {
         unreachable!()
     };
-    let fog = env.fog.as_ref().expect("fog maps");
+    let fog = env.height_fog.as_ref().expect("fog maps");
     assert!(
         near(fog.density, 0.01),
         "Godot 4.7's fog_density default: {fog:?}"
+    );
+    assert_eq!(fog.depth, None, "exponential by default");
+    assert_eq!(fog.sky_affect, 1.0);
+}
+
+const DEPTH: &str = r#"[gd_scene format=3]
+
+[sub_resource type="Environment" id="Environment_haze"]
+background_mode = 0
+ambient_light_source = 1
+fog_enabled = true
+fog_mode = 1
+fog_density = 0.6
+fog_light_color = Color(1, 1, 1, 1)
+fog_light_energy = 0.5
+fog_sun_scatter = 0.25
+fog_sky_affect = 0.3
+fog_depth_begin = 5.0
+fog_depth_end = 80.0
+fog_depth_curve = 2.0
+fog_aerial_perspective = 0.5
+
+[node name="Haze" type="Node3D"]
+
+[node name="Env" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_haze")
+"#;
+
+/// Depth fog, sun scatter and sky affect (M21 21.44): Godot's depth mode is height fog with a
+/// depth ramp whose opacity peaks at `fog_density`; ambient light switched off is `Disabled`.
+#[test]
+fn world_environment_depth_fog_and_disabled_ambient_map() {
+    let p = Project::new();
+    p.write("scenes/haze.tscn", DEPTH);
+    let doc = p.read();
+    let IxComponent::Environment(env) =
+        component(node(scene(&doc, "scenes/haze.tscn"), "Env"), "Environment")
+    else {
+        unreachable!()
+    };
+    let fog = env.height_fog.as_ref().expect("depth fog maps");
+    assert_eq!(fog.depth, Some([5.0, 80.0, 2.0]));
+    assert_eq!(fog.density, 0.0, "depth fog has no exponential density");
+    assert_eq!(fog.max_opacity, 0.6, "fog_density is how much it hides");
+    assert_eq!(
+        (fog.energy, fog.sun_scatter, fog.sky_affect),
+        (0.5, 0.25, 0.3)
+    );
+    let ambient = env.ambient.as_ref().expect("disabled ambient maps");
+    assert_eq!(ambient.source, IxAmbientSource::Disabled);
+    assert_reported(
+        &doc.report.entries,
+        "Env",
+        "environment/fog_aerial_perspective",
+        Severity::Approximated,
+    );
+
+    let plan = p.lower(&doc);
+    assert_no_silent_drop(&doc, &plan);
+    let s = read_scene(&plan, "haze");
+    let fog: HeightFog = get(entity(&s, "Env"), "HeightFog");
+    fog.validate().unwrap();
+    assert_eq!(
+        fog.falloff,
+        FogFalloff::Depth {
+            begin: 5.0,
+            end: 80.0,
+            curve: 2.0
+        }
+    );
+    assert!(fog.directional_inscattering[0] > 0.0, "sun scatter");
+    let env: Environment = get(entity(&s, "Env"), "Environment");
+    assert!(!env.skybox, "the clear colour shows, no sky");
+    assert_eq!(
+        env.ambient.source,
+        AmbientSource::Disabled,
+        "no ambient light"
+    );
+}
+
+const SUN: &str = r#"[gd_scene format=3]
+
+[node name="Day" type="Node3D"]
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+shadow_enabled = true
+light_angular_distance = 1.0
+shadow_blur = 2.5
+directional_shadow_mode = 2
+directional_shadow_split_1 = 0.05
+directional_shadow_split_2 = 0.15
+directional_shadow_split_3 = 0.4
+directional_shadow_blend_splits = true
+directional_shadow_max_distance = 150.0
+
+[node name="Plain" type="DirectionalLight3D" parent="."]
+shadow_enabled = true
+
+[node name="Moon" type="DirectionalLight3D" parent="."]
+shadow_enabled = true
+directional_shadow_mode = 0
+"#;
+
+/// A `DirectionalLight3D`'s angular size, blur and cascade splits (M21 21.44) reach the sun's
+/// `angular_radius` and `shadows`; a light setting none keeps the engine's cascades.
+#[test]
+fn directional_light_softness_and_splits_map() {
+    let p = Project::new();
+    p.write("scenes/day.tscn", SUN);
+    let doc = p.read();
+    let day = scene(&doc, "scenes/day.tscn");
+    let IxComponent::Light(sun) = component(node(day, "Sun"), "Light") else {
+        unreachable!()
+    };
+    assert!(
+        near(sun.angular_radius, 0.5f64.to_radians()),
+        "half the diameter"
+    );
+    let shadow = sun.shadow.as_ref().expect("the cascades map");
+    assert_eq!(shadow.cascades, Some(4));
+    assert_eq!(shadow.split_fractions, Some(vec![0.05, 0.15, 0.4]));
+    assert_eq!(shadow.max_distance, Some(150.0));
+    assert_eq!((shadow.transition, shadow.softness), (0.1, 2.5));
+    let IxComponent::Light(plain) = component(node(day, "Plain"), "Light") else {
+        unreachable!()
+    };
+    assert_eq!(plain.shadow, None, "the engine's cascades");
+    let IxComponent::Light(moon) = component(node(day, "Moon"), "Light") else {
+        unreachable!()
+    };
+    let moon = moon.shadow.as_ref().unwrap();
+    assert_eq!(
+        (moon.cascades, moon.split_fractions.clone()),
+        (Some(1), Some(vec![]))
+    );
+
+    let plan = p.lower(&doc);
+    assert_no_silent_drop(&doc, &plan);
+    let s = read_scene(&plan, "day");
+    let light: concordia_render_types::DirectionalLight =
+        get(entity(&s, "Sun"), "DirectionalLight");
+    let cascades = light.shadows.expect("shadows on");
+    cascades.validate().unwrap();
+    assert_eq!(cascades.cascades, 4);
+    assert_eq!(cascades.softness, 2.5);
+    let splits = cascades.split_distances(0.0, 150.0);
+    assert!(near(f64::from(splits[0]), 7.5), "{splits:?}");
+    assert!((light.angular_radius - 0.5f32.to_radians()).abs() < 1e-6);
+    let plain: concordia_render_types::DirectionalLight =
+        get(entity(&s, "Plain"), "DirectionalLight");
+    assert_eq!(
+        plain.shadows,
+        Some(concordia_render_types::CascadeSettings::default())
     );
 }

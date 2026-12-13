@@ -1,5 +1,5 @@
 //! Texture arrays (M21 21.40): a `sampler2DArray` uniform becomes a texture parameter with a
-//! `<name>_layout` parameter beside it (layers, rows), and `texture(arr, vec3(uv, layer))` reads
+//! `<name>_layout` parameter beside it (layers, rows, gutter, mips), and `texture(arr, vec3(uv, layer))` reads
 //! one layer of the packed array through `sample_layer`. A script binds an array it made with
 //! `set_texture_array_parameter`, which sets both.
 
@@ -28,7 +28,7 @@ fn an_array_uniform_reads_a_layer_of_the_packed_array() {
     );
     assert_eq!(
         params["tiles_layout"].default,
-        ParamValue::Vec2([1.0, 1.0]),
+        ParamValue::Vec4([1.0, 1.0, 1.0, 1.0]),
         "one layer until a script binds an array"
     );
     assert!(s.code.contains("sample_layer("), "{}", s.code);

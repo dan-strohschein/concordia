@@ -32,6 +32,8 @@ fn environment(s: &mut Scene, skybox: bool) {
                 intensity: 1.0,
                 skybox,
                 material: None,
+                background: None,
+                ambient: Default::default(),
             },
         )
         .unwrap();
@@ -152,6 +154,8 @@ fn environment_with_a_missing_map_names_it() {
                 intensity: 1.0,
                 skybox: true,
                 material: None,
+                background: None,
+                ambient: Default::default(),
             },
         )
         .unwrap();
@@ -232,6 +236,8 @@ fn relit_scene(intensity: f32, density: f32) -> Scene {
         intensity,
         skybox: false,
         material: None,
+        background: None,
+        ambient: Default::default(),
     };
     s.world.insert(sky_id, environment).unwrap();
     let fog = s.entity(Vec3::ZERO, Quat::IDENTITY, Vec3::ONE);

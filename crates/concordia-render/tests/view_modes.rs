@@ -270,6 +270,8 @@ fn sky_lit(lights: bool) -> Scene {
         intensity: 10_000.0,
         skybox: lights,
         material: None,
+        background: None,
+        ambient: Default::default(),
     };
     s.world.insert(id, environment).unwrap();
     let lit = |base: [f32; 3], emissive: [f32; 3]| M1 {

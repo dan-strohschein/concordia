@@ -1,15 +1,18 @@
-//! A world's environment (D6) → `Fog` and `Environment` (sky light).
+//! A world's environment (D6) → `Fog`, `Environment` (sky light, background and, since 1.34,
+//! ambient light) and (since 1.34) `HeightFog`.
 
 use std::collections::BTreeMap;
 
 use concordia_assets::AssetRef;
-use concordia_render_types::{Environment, Fog};
+use concordia_render_types::{
+    AmbientLight, AmbientSource, Environment, Fog, FogFalloff, HeightFog,
+};
 
 use super::super::assets::Assets;
 use super::super::ctx::{Ctx, entry};
 use super::super::entity::{Lowered, Named, named};
 use super::super::light::UNITLESS_LUX;
-use crate::model::{IxEnvironment, IxFog, IxSky};
+use crate::model::{IxAmbient, IxAmbientSource, IxEnvironment, IxFog, IxHeightFog, IxSky};
 use crate::report::{ReportCategory, Severity, SourceRef};
 
 const C: ReportCategory = ReportCategory::Environment;
@@ -29,10 +32,104 @@ pub(crate) fn environment(
     if let Some(f) = &e.fog {
         out.push(named(fog(f, at, ctx)));
     }
-    if let Some(s) = &e.sky {
-        out.push(named(sky(s, (assets, materials), at, ctx)));
+    if let Some(h) = &e.height_fog {
+        out.push(named(height_fog(h, at, ctx)));
+    }
+    match &e.sky {
+        Some(s) => {
+            let mut env = sky(s, (assets, materials), at, ctx);
+            env.ambient = e
+                .ambient
+                .as_ref()
+                .map_or_else(AmbientLight::default, |a| ambient(a, at, ctx));
+            out.push(named(env));
+        }
+        // Ambient light without a sky (Godot's clear-colour background): an environment that
+        // draws no sky and lights by its ambient light alone.
+        None => {
+            if let Some(a) = &e.ambient {
+                out.push(named(Environment {
+                    map: white(),
+                    intensity: 0.0,
+                    skybox: false,
+                    material: None,
+                    background: None,
+                    ambient: ambient(a, at, ctx),
+                }));
+            }
+        }
     }
     Lowered::Mapped(out)
+}
+
+/// Ambient light (since 1.34): unitless energy in nits like the sky's.
+fn ambient(a: &IxAmbient, at: &SourceRef, ctx: &mut Ctx<'_>) -> AmbientLight {
+    let rgb = |ctx: &mut Ctx<'_>, field: &str, c: [f64; 3]| {
+        [0, 1, 2].map(|i| ctx.clamp(C, at, &format!("{field}[{i}]"), c[i], (0.0, 1e3)))
+    };
+    AmbientLight {
+        source: match a.source {
+            IxAmbientSource::Sky => AmbientSource::Sky,
+            IxAmbientSource::Color => AmbientSource::Color,
+            IxAmbientSource::Disabled => AmbientSource::Disabled,
+        },
+        intensity: Some(ctx.clamp(
+            C,
+            at,
+            "ambient.intensity",
+            a.energy * NITS_PER_ENERGY,
+            (0.0, 1e6),
+        )),
+        tint: rgb(ctx, "ambient.tint", a.tint),
+        color: rgb(ctx, "ambient.color", a.color),
+        sky_contribution: ctx.clamp(
+            C,
+            at,
+            "ambient.sky_contribution",
+            a.sky_contribution,
+            (0.0, 1.0),
+        ),
+        lower_hemisphere: a
+            .lower_hemisphere
+            .map(|c| rgb(ctx, "ambient.lower_hemisphere", c)),
+    }
+}
+
+/// Height fog (since 1.34): unitless energy in nits like the sky's; sun scatter as that fraction
+/// of a unitless full sun's luminance.
+fn height_fog(h: &IxHeightFog, at: &SourceRef, ctx: &mut Ctx<'_>) -> HeightFog {
+    let mut clamp = |field: &str, v: f64, range: (f64, f64)| ctx.clamp(C, at, field, v, range);
+    let color = [0, 1, 2].map(|i| clamp(&format!("height_fog.color[{i}]"), h.color[i], (0.0, 1e3)));
+    let sun = clamp(
+        "height_fog.sun_scatter",
+        h.sun_scatter * NITS_PER_ENERGY,
+        (0.0, 1e6),
+    );
+    let falloff = match h.depth {
+        None => FogFalloff::Exponential,
+        Some([begin, end, curve]) => {
+            let begin = clamp("height_fog.depth.begin", begin, (0.0, 1e6));
+            FogFalloff::Depth {
+                begin,
+                end: clamp("height_fog.depth.end", end, (f64::from(begin) + 1e-3, 1e6)),
+                curve: clamp("height_fog.depth.curve", curve, (0.01, 64.0)),
+            }
+        }
+    };
+    HeightFog {
+        density: clamp("height_fog.density", h.density, (0.0, 10.0)),
+        height_falloff: clamp("height_fog.height_falloff", h.height_falloff, (0.0, 10.0)),
+        base_height: clamp("height_fog.base_height", h.base_height, (-1e6, 1e6)),
+        inscattering_color: color,
+        intensity: clamp("height_fog.energy", h.energy * NITS_PER_ENERGY, (0.0, 1e6)),
+        directional_inscattering: [sun; 3],
+        start_distance: clamp("height_fog.start_distance", h.start_distance, (0.0, 1e5)),
+        max_opacity: clamp("height_fog.max_opacity", h.max_opacity, (0.0, 1.0)),
+        sky_affect: clamp("height_fog.sky_affect", h.sky_affect, (0.0, 1.0)),
+        falloff,
+        volumetric: h.volumetric,
+        ..HeightFog::default()
+    }
 }
 
 fn fog(f: &IxFog, at: &SourceRef, ctx: &mut Ctx<'_>) -> Fog {
@@ -66,6 +163,8 @@ fn sky(
         (Some(id), _) => (AssetRef::Asset { id, sub: None }, 1.0),
         // The sky material lights the scene: no stand-in map.
         (None, Some(m)) => (Environment::of_sky(m.clone(), 1.0, true).map, 1.0),
+        // A solid background (since 1.34) lights as a white sky; its ambient light tints it.
+        (None, None) if s.background_color.is_some() => (white(), 1.0),
         (None, None) => {
             ctx.report(entry(
                 Severity::Approximated,
@@ -78,11 +177,7 @@ fn sky(
                     s.color
                 ),
             ));
-            let builtin = AssetRef::Builtin {
-                kind: "texture".into(),
-                name: "white".into(),
-            };
-            (builtin, luminance(s.color))
+            (white(), luminance(s.color))
         }
     };
     ctx.report(entry(
@@ -106,6 +201,18 @@ fn sky(
         ),
         skybox: s.background,
         material,
+        background: s
+            .background_color
+            .map(|c| [0, 1, 2].map(|i| ctx.clamp(C, at, "background_color", c[i], (0.0, 1e3)))),
+        ambient: Default::default(),
+    }
+}
+
+/// The built-in white texture: a uniform sky.
+fn white() -> AssetRef {
+    AssetRef::Builtin {
+        kind: "texture".into(),
+        name: "white".into(),
     }
 }
 

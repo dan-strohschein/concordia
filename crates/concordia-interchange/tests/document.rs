@@ -154,6 +154,8 @@ fn arb_component() -> impl Strategy<Value = IxComponent> {
                 },
             },
             shadows: true,
+            angular_radius: 0.0,
+            shadow: None,
         })),
         (arb_f64(), arb_f64()).prop_map(|(r, h)| IxComponent::Collider(IxCollider {
             shape: IxShape::Capsule {
@@ -316,7 +318,8 @@ fn interchange_version_is_1_34() {
     // timers, signal links, picture bars and buttons, scroll boxes and tabs; 1.30 held for
     // 21.26; 1.31 (M21 21.27) pause modes; 1.32 (M21 21.36) text assets; 1.33 (M21 21.38) overlap events, (M21
     // 21.39) bone attachments, material overlays and animator clip libraries; 1.34 (M21 21.42,
-    // 21.43) resource references in scripts' exported values and text effects.
+    // 21.43, 21.44) resource references in scripts' exported values, text effects, ambient light,
+    // height fog, background colours and sun shadows.
     assert_eq!(CURRENT_VERSION, "1.34");
     assert_eq!(version::CURRENT_MINOR, 34);
     assert_eq!(doc().schema_version, "1.34");

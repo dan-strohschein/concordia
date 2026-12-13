@@ -269,6 +269,8 @@ fn the_environment_texture_becomes_the_sky() {
                 intensity: 2.0,
                 skybox: true,
                 material: None,
+                background: None,
+                ambient: Default::default(),
             },
         )
         .unwrap();

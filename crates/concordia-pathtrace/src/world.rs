@@ -10,8 +10,8 @@ use concordia_material::MaterialProgram;
 use concordia_render_types::generated::GeneratedSource;
 use concordia_render_types::sprite::{SpriteItem, SpriteView, Sprites, TextLayout};
 use concordia_render_types::{
-    Camera, Decal, DirectionalLight, Environment, Fog, NoDecals, PointLight, Projection, SpotLight,
-    pick_camera,
+    Camera, Decal, DirectionalLight, Environment, Fog, HeightFog, NoDecals, PointLight, Projection,
+    SpotLight, pick_camera,
 };
 use concordia_scene::builtin::{Activity, world_transforms};
 use concordia_terra::World;
@@ -81,6 +81,7 @@ pub fn scene_from_world_with(
         sky: None,
     };
     let mut fog: Option<Fog> = None;
+    let mut height_fog: Option<HeightFog> = None;
     let mut sprites = Vec::new();
     for id in world.entity_ids_sorted() {
         if !activity.is_drawn(id) {
@@ -88,6 +89,9 @@ pub fn scene_from_world_with(
         }
         if fog.is_none() {
             fog = world.get::<Fog>(id).cloned();
+        }
+        if height_fog.is_none() {
+            height_fog = world.get::<HeightFog>(id).cloned();
         }
         if reader.sky.is_none()
             && let Some(env) = world.get::<Environment>(id)
@@ -103,8 +107,11 @@ pub fn scene_from_world_with(
     if let Some((id, sky)) = reader.sky.take() {
         reader.environment(assets, id, &sky)?;
     }
-    if let Some(fog) = &fog {
+    if let Some(fog) = concordia_render_types::volumetric_fog(fog.as_ref(), height_fog.as_ref()) {
         reader.builder.fog(fog)?;
+    }
+    if let Some(h) = &height_fog {
+        reader.builder.height_fog(h)?;
     }
     let facing = reader.camera(view)?;
     reader.sprites(assets, &sprites, &facing, text)?;
@@ -272,6 +279,7 @@ impl Reader {
     ) -> Result<(), PathTraceError> {
         if let Some(r) = sky.sky_material() {
             let material = self.material(assets, id, r)?;
+            self.background(sky);
             return self
                 .builder
                 .sky_material(material, sky.intensity, sky.skybox);
@@ -284,7 +292,16 @@ impl Reader {
             .map_err(|e| PathTraceError::Environment(format!("{}: {e}", sky.map)))?;
         let map = EnvMap::new(texture.width, texture.height, &pixels, sky.intensity)?;
         self.builder.environment_with_background(map, sky.skybox);
+        self.background(sky);
         Ok(())
+    }
+
+    /// A solid background drawn instead of the sky (M21 21.44), in radiance.
+    fn background(&mut self, sky: &Environment) {
+        if let Some(c) = sky.background {
+            self.builder
+                .background(concordia_core::math::Vec3::from_array(c) * sky.intensity);
+        }
     }
 
     /// Adds texture `t` of material `material` (once).

@@ -1,8 +1,131 @@
 {
+  "$defs": {
+    "AmbientLight": {
+      "additionalProperties": false,
+      "default": {
+        "color": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "intensity": null,
+        "lower_hemisphere": null,
+        "sky_contribution": 1.0,
+        "source": "Sky",
+        "tint": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "description": "Ambient light of an [`Environment`](crate::Environment): what lights surfaces besides the\nlights, apart from what the background shows.",
+      "properties": {
+        "color": {
+          "description": "A uniform ambient radiance (linear RGB per unit of intensity; Godot's\n`ambient_light_color`).",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array",
+          "x-concordia-widget": "color"
+        },
+        "intensity": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Radiance multiplier in nits per unit (Unreal's Intensity Scale on the sky; `None`: the\nenvironment's `intensity`)."
+        },
+        "lower_hemisphere": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            }
+          ],
+          "description": "A solid colour standing in for the sky below the horizon (Unreal's Lower Hemisphere Is\nSolid Color with its Lower Hemisphere Color; diffuse only)."
+        },
+        "sky_contribution": {
+          "description": "How much of the diffuse light is the sky's rather than `color`, 0..=1 (Godot's\n`ambient_light_sky_contribution`).",
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+        },
+        "source": {
+          "$ref": "#/$defs/AmbientSource",
+          "description": "Where it comes from."
+        },
+        "tint": {
+          "description": "Linear tint of the sky's light, diffuse and reflected (Unreal's Light Color).",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array",
+          "x-concordia-widget": "color"
+        }
+      },
+      "title": "AmbientLight",
+      "type": "object",
+      "x-concordia-type": "AmbientLight"
+    },
+    "AmbientSource": {
+      "description": "Where ambient light comes from.",
+      "oneOf": [
+        {
+          "const": "Sky",
+          "description": "The environment's sky (its map or captured sky material), mixed with `color` by\n`sky_contribution` (Godot's Background and Sky sources; Unreal's Sky Light)."
+        },
+        {
+          "const": "Color",
+          "description": "`color` alone (Godot's Color source)."
+        },
+        {
+          "const": "Disabled",
+          "description": "No ambient diffuse light (Godot's Disabled source); reflections stay the sky's."
+        }
+      ],
+      "title": "AmbientSource",
+      "x-concordia-type": "AmbientSource"
+    }
+  },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "description": "Sky light and background (the first one in the world is used): an HDR equirectangular\ntexture, a Sky-domain material (M21 21.17), or both (the material is drawn, the map lights).",
   "properties": {
+    "ambient": {
+      "$ref": "#/$defs/AmbientLight",
+      "description": "Ambient light apart from the sky (M21 21.44): its source, intensity, tint, a flat colour\nand a lower hemisphere."
+    },
+    "background": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      ],
+      "description": "A solid background radiance drawn instead of the sky (linear RGB per unit of `intensity`;\nGodot's Custom Color background, Unreal's scene without a sky sphere; M21 21.44). The sky\nstill lights the scene; `skybox` off shows the camera's clear colour instead."
+    },
     "intensity": {
       "description": "Radiance multiplier (nits per texel unit; exposure applies as for lights).",
       "maximum": 1000000.0,

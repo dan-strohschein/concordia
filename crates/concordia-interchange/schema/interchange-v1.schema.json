@@ -994,6 +994,84 @@
       "title": "IxAlphaMode",
       "x-concordia-type": "IxAlphaMode"
     },
+    "IxAmbient": {
+      "additionalProperties": false,
+      "description": "Ambient light (since 1.34; Godot's `ambient_light_*`, Unreal's Sky Light).",
+      "properties": {
+        "color": {
+          "description": "A uniform ambient colour (linear RGB).",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "energy": {
+          "description": "Brightness, unitless (the source pipeline's scale, like the sky's `energy`).",
+          "type": "number"
+        },
+        "lower_hemisphere": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            }
+          ],
+          "description": "A solid colour below the horizon (linear RGB)."
+        },
+        "sky_contribution": {
+          "description": "How much of the diffuse light is the sky's rather than `color`, 0..=1.",
+          "type": "number"
+        },
+        "source": {
+          "$ref": "#/$defs/IxAmbientSource",
+          "description": "Where it comes from."
+        },
+        "tint": {
+          "description": "Linear tint of the sky's light.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "source",
+        "energy"
+      ],
+      "title": "IxAmbient",
+      "type": "object",
+      "x-concordia-type": "IxAmbient"
+    },
+    "IxAmbientSource": {
+      "description": "Where ambient light comes from (since 1.34).",
+      "oneOf": [
+        {
+          "const": "Sky",
+          "description": "The sky, mixed with `color` by `sky_contribution`."
+        },
+        {
+          "const": "Color",
+          "description": "`color` alone."
+        },
+        {
+          "const": "Disabled",
+          "description": "No ambient diffuse light."
+        }
+      ],
+      "title": "IxAmbientSource",
+      "x-concordia-type": "IxAmbientSource"
+    },
     "IxAnimCondition": {
       "additionalProperties": false,
       "description": "A transition condition.",
@@ -3393,6 +3471,17 @@
       "additionalProperties": false,
       "description": "Fog, sky light and post-processing for the whole world (the first fog and sky in a scene\nare used; the highest-priority post).",
       "properties": {
+        "ambient": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxAmbient"
+            }
+          ],
+          "description": "Ambient light apart from the sky (since 1.34)."
+        },
         "fog": {
           "anyOf": [
             {
@@ -3403,6 +3492,17 @@
             }
           ],
           "description": "Height fog."
+        },
+        "height_fog": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxHeightFog"
+            }
+          ],
+          "description": "Exponential or depth height fog (since 1.34); `fog` is the volumetric medium."
         },
         "post": {
           "anyOf": [
@@ -3912,6 +4012,81 @@
       "type": "object",
       "x-concordia-type": "IxGrading"
     },
+    "IxHeightFog": {
+      "additionalProperties": false,
+      "description": "Height fog (since 1.34; lengths in document units).",
+      "properties": {
+        "base_height": {
+          "description": "The height where density is `density`.",
+          "type": "number"
+        },
+        "color": {
+          "description": "Inscattered colour (linear RGB).",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "density": {
+          "description": "Extinction per unit length at `base_height`.",
+          "type": "number"
+        },
+        "depth": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            }
+          ],
+          "description": "Depth falloff instead of exponential: (begin, end, curve)."
+        },
+        "energy": {
+          "description": "Its brightness, unitless (the source pipeline's scale).",
+          "type": "number"
+        },
+        "height_falloff": {
+          "description": "Density falls by e every 1 / this much height (0: uniform).",
+          "type": "number"
+        },
+        "max_opacity": {
+          "description": "The most the fog hides, 0..=1.",
+          "type": "number"
+        },
+        "sky_affect": {
+          "description": "How much of the fog the sky takes, 0..=1.",
+          "type": "number"
+        },
+        "start_distance": {
+          "description": "No fog nearer than this.",
+          "type": "number"
+        },
+        "sun_scatter": {
+          "description": "Extra light toward the sun, as a fraction of the sun's (0: none).",
+          "type": "number"
+        },
+        "volumetric": {
+          "description": "Whether the environment's volumetric `fog` is drawn.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "density",
+        "color",
+        "energy"
+      ],
+      "title": "IxHeightFog",
+      "type": "object",
+      "x-concordia-type": "IxHeightFog"
+    },
     "IxId": {
       "description": "A source-stable id, e.g. `godot:uid://b2x/Level.tscn:Door` or\n`unreal:/Game/Maps/Courtyard.Courtyard:PersistentLevel.BP_Door_2`.",
       "title": "IxId",
@@ -4268,6 +4443,10 @@
       "additionalProperties": false,
       "description": "A light; it shines along the document's `forward` axis.",
       "properties": {
+        "angular_radius": {
+          "description": "A directional light's angular radius in radians (its disc; since 1.34).",
+          "type": "number"
+        },
         "color": {
           "description": "Linear color.",
           "items": {
@@ -4284,6 +4463,17 @@
         "kind": {
           "$ref": "#/$defs/IxLightKind",
           "description": "Directional, point or spot."
+        },
+        "shadow": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxSunShadow"
+            }
+          ],
+          "description": "A directional light's shadow placement and softness (since 1.34)."
         },
         "shadows": {
           "description": "Casts shadows.",
@@ -7128,6 +7318,22 @@
           "description": "Drawn behind everything.",
           "type": "boolean"
         },
+        "background_color": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            }
+          ],
+          "description": "A solid background colour drawn instead of the sky (linear RGB, scaled by `energy`;\nsince 1.34)."
+        },
         "color": {
           "description": "Linear RGB tint (the uniform sky's colour).",
           "items": {
@@ -7471,6 +7677,72 @@
       ],
       "title": "IxStretch",
       "x-concordia-type": "IxStretch"
+    },
+    "IxSunShadow": {
+      "additionalProperties": false,
+      "description": "A directional light's cascaded shadows (since 1.34; lengths in document units).",
+      "properties": {
+        "cascades": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            }
+          ],
+          "description": "Cascades (1..=4; none: the engine's default)."
+        },
+        "distribution_exponent": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Each cascade this many times deeper than the last (Unreal's distribution exponent)."
+        },
+        "max_distance": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "Shadows end this far from the camera (none: the engine's default)."
+        },
+        "softness": {
+          "description": "Filter width multiplier (1: the engine's).",
+          "type": "number"
+        },
+        "split_fractions": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            }
+          ],
+          "description": "The first cascades' far ends as fractions of `max_distance` (Godot's splits)."
+        },
+        "transition": {
+          "description": "The fraction of each cascade blended into the next, 0..=0.5.",
+          "type": "number"
+        }
+      },
+      "title": "IxSunShadow",
+      "type": "object",
+      "x-concordia-type": "IxSunShadow"
     },
     "IxTerrain": {
       "additionalProperties": false,

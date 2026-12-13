@@ -1,6 +1,7 @@
 //! Sky and fog materials (interchange 1.26, M21 21.17): the material an `IxSky` names lowers in
 //! the Sky domain and onto the `Environment`; an `IxFogVolume` lowers to the engine's `FogVolume`
-//! with its material in the Fog domain.
+//! with its material in the Fog domain. Since 1.34 (M21 21.44) an environment's ambient light,
+//! background colour and height fog lower too.
 
 mod common;
 
@@ -63,9 +64,11 @@ fn sky_of(material: Option<&str>, energy: f64) -> IxComponent {
             energy,
             background: true,
             material: material.map(id),
+            background_color: None,
         }),
         post: None,
         post_priority: 0.0,
+        ..Default::default()
     })
 }
 
@@ -156,4 +159,129 @@ fn fog_volume_values_out_of_range_are_clamped_and_reported() {
         .map(|e| e.feature.as_str())
         .collect();
     assert!(features.contains(&"material"), "{features:?}");
+}
+
+/// An environment with ambient light, height fog and a background colour (interchange 1.34, M21
+/// 21.44).
+fn lit_environment(ambient: Option<IxAmbient>, height_fog: Option<IxHeightFog>) -> IxComponent {
+    IxComponent::Environment(IxEnvironment {
+        sky: Some(IxSky {
+            panorama: None,
+            color: [0.1, 0.2, 0.3],
+            energy: 1.0,
+            background: true,
+            material: None,
+            background_color: Some([0.1, 0.2, 0.3]),
+        }),
+        ambient,
+        height_fog,
+        ..Default::default()
+    })
+}
+
+#[test]
+fn ambient_light_and_a_background_colour_lower_onto_the_environment() {
+    use concordia_render_types::AmbientSource;
+    let ambient = IxAmbient {
+        source: IxAmbientSource::Color,
+        color: [1.0, 0.5, 0.0],
+        energy: 0.5,
+        sky_contribution: 0.0,
+        tint: [1.0; 3],
+        lower_hemisphere: Some([0.2, 0.1, 0.0]),
+    };
+    let plan = lowered(&level(lit_environment(Some(ambient), None), &[]));
+    let env: Environment = component(&plan, "Thing", "Environment");
+    assert_eq!(env.background, Some([0.1, 0.2, 0.3]));
+    assert!(env.skybox);
+    assert_eq!(env.ambient.source, AmbientSource::Color);
+    assert_eq!(env.ambient.color, [1.0, 0.5, 0.0]);
+    let nits = env.ambient.intensity.unwrap();
+    assert!(
+        (nits / env.intensity - 0.5).abs() < 1e-3,
+        "the sky's scale per unit of energy: {nits} vs {}",
+        env.intensity
+    );
+    assert_eq!(env.ambient.lower_hemisphere, Some([0.2, 0.1, 0.0]));
+    env.validate().unwrap();
+    let plain = lowered(&level(lit_environment(None, None), &[]));
+    let env: Environment = component(&plain, "Thing", "Environment");
+    assert!(env.ambient.is_default(), "no ambient: the sky's light");
+}
+
+#[test]
+fn ambient_light_without_a_sky_lights_an_environment_that_draws_none() {
+    use concordia_render_types::AmbientSource;
+    let env = IxComponent::Environment(IxEnvironment {
+        ambient: Some(IxAmbient {
+            source: IxAmbientSource::Disabled,
+            color: [0.0; 3],
+            energy: 0.0,
+            sky_contribution: 0.0,
+            tint: [1.0; 3],
+            lower_hemisphere: None,
+        }),
+        ..Default::default()
+    });
+    let plan = lowered(&level(env, &[]));
+    let env: Environment = component(&plan, "Thing", "Environment");
+    assert!(!env.skybox, "no sky drawn");
+    assert_eq!(env.ambient.source, AmbientSource::Disabled);
+    env.validate().unwrap();
+}
+
+#[test]
+fn height_fog_lowers_with_its_depth_ramp_sun_scatter_and_volumetric_switch() {
+    use concordia_render_types::{FogFalloff, HeightFog};
+    let fog = IxHeightFog {
+        density: 0.03,
+        height_falloff: 0.2,
+        base_height: 1.5,
+        color: [0.5, 0.6, 0.7],
+        energy: 0.01,
+        sun_scatter: 0.001,
+        start_distance: 2.0,
+        max_opacity: 0.8,
+        sky_affect: 0.25,
+        depth: Some([5.0, 50.0, 2.0]),
+        volumetric: true,
+    };
+    let plan = lowered(&level(lit_environment(None, Some(fog.clone())), &[]));
+    let h: HeightFog = component(&plan, "Thing", "HeightFog");
+    assert_eq!(h.density, 0.03);
+    assert_eq!(h.base_height, 1.5);
+    assert_eq!(h.inscattering_color, [0.5, 0.6, 0.7]);
+    assert!((h.intensity - 318.31).abs() < 0.1, "{}", h.intensity);
+    assert!((h.directional_inscattering[0] - 31.831).abs() < 0.01);
+    assert_eq!(
+        h.falloff,
+        FogFalloff::Depth {
+            begin: 5.0,
+            end: 50.0,
+            curve: 2.0
+        }
+    );
+    assert_eq!(
+        (h.max_opacity, h.sky_affect, h.volumetric),
+        (0.8, 0.25, true)
+    );
+    h.validate().unwrap();
+
+    let wild = IxHeightFog {
+        density: 50.0,
+        depth: Some([10.0, 5.0, 1.0]),
+        ..fog
+    };
+    let plan = lowered(&level(lit_environment(None, Some(wild)), &[]));
+    let h: HeightFog = component(&plan, "Thing", "HeightFog");
+    assert_eq!(h.density, 10.0, "clamped");
+    h.validate().unwrap();
+    assert!(
+        plan.report
+            .entries
+            .iter()
+            .any(|e| format!("{e:?}").contains("height_fog.density")),
+        "{:?}",
+        plan.report.entries
+    );
 }

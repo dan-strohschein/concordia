@@ -60,7 +60,7 @@ pub use concordia_script_protocol::anim::{
     AnimEvent, AnimFinished, AnimGraphPlayer, AnimMontage, AnimPlayer, BoneAttachment, BoneOffset,
     ClipLibrary, DEFAULT_SLOT, MontageEnded, QueuedClip,
 };
-pub use concordia_script_protocol::asset::array::{TextureArray, layout_name};
+pub use concordia_script_protocol::asset::array::{ArrayLayout, TextureArray, layout_name};
 pub use concordia_script_protocol::asset::{
     InstanceData, InstanceEdit, MeshArrays, MeshPatch, Param, ParamValue, PixelFormat,
     TextureImage, TexturePatch,

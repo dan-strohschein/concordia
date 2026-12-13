@@ -1900,6 +1900,7 @@ dependencies = [
  "concordia-command",
  "concordia-core",
  "concordia-reflect",
+ "concordia-render-types",
  "concordia-scene",
  "concordia-script",
  "concordia-script-guest",

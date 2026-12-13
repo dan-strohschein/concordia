@@ -10,7 +10,7 @@ use concordia_core::math::{Mat3, Mat4, Vec3};
 
 use crate::{Projection, RenderError, view_matrix};
 
-pub use concordia_render_types::{CascadeSettings, PcfKernel};
+pub use concordia_render_types::{CascadeDistribution, CascadeSettings, PcfKernel};
 
 /// One fitted cascade.
 #[derive(Debug, Clone, PartialEq)]
@@ -32,14 +32,7 @@ pub struct Cascade {
 }
 
 /// Far distances of `n` cascades over [near, far]: λ·log + (1-λ)·uniform.
-pub fn split_distances(near: f32, far: f32, n: u8, lambda: f32) -> Vec<f32> {
-    (1..=n)
-        .map(|i| {
-            let t = f32::from(i) / f32::from(n);
-            lambda * near * (far / near).powf(t) + (1.0 - lambda) * (near + (far - near) * t)
-        })
-        .collect()
-}
+pub use concordia_render_types::practical_splits as split_distances;
 
 /// Fits cascades for a camera (`camera_world` is its entity's world matrix) and a light
 /// travelling along `light_dir`; `scene` (min, max) bounds every shadow caster.
@@ -62,7 +55,7 @@ pub fn fit_cascades(
     };
     let light = light_rotation(light_dir);
     let to_world = view_matrix(camera_world).inverse();
-    let splits = split_distances(near, far, settings.cascades, settings.split_lambda);
+    let splits = settings.split_distances(near, far);
     let mut start = near;
     let mut out = Vec::with_capacity(splits.len());
     for split in splits {

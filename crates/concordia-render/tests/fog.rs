@@ -917,3 +917,112 @@ fn fog_settings_are_validated() {
         .unwrap_err();
     assert!(err.to_string().contains("albedo"), "{err}");
 }
+
+/// Height fog (M21 21.44, Unreal's Exponential Height Fog) over an unlit wall matches the CPU
+/// oracle pixel by pixel: the wall seen through `1 − e^(−τ)` of fog that shows its inscattering
+/// colour (exponential, rising and depth falloff), within 1.5% plus one 8-bit step.
+#[test]
+fn height_fog_matches_the_cpu_oracle() {
+    use concordia_render::{FogFalloff, HeightFog};
+    let Some(mut r) = renderer() else {
+        return;
+    };
+    let base = HeightFog {
+        density: 0.1,
+        height_falloff: 0.0,
+        inscattering_color: [1.0, 0.25, 0.0],
+        intensity: 0.5,
+        ..HeightFog::default()
+    };
+    let fogs = [
+        base.clone(),
+        HeightFog {
+            height_falloff: 0.5,
+            base_height: 0.0,
+            start_distance: 3.0,
+            ..base.clone()
+        },
+        HeightFog {
+            falloff: FogFalloff::Depth {
+                begin: 4.0,
+                end: 30.0,
+                curve: 1.5,
+            },
+            max_opacity: 0.9,
+            ..base
+        },
+    ];
+    for fog in &fogs {
+        let mut s = wall_scene(0.2, perspective());
+        let id = s.world.spawn(&mut s.ids).unwrap();
+        s.world.insert(id, fog.clone()).unwrap();
+        let image = s.render(&mut r, SIZE, SIZE);
+        for y in (2..SIZE).step_by(6) {
+            for x in (2..SIZE).step_by(6) {
+                let (from, dir) = pixel_ray(perspective(), x, y);
+                let want = fog
+                    .sample(from, dir, WALL / -dir.z, 0.0, None)
+                    .apply(Vec3::splat(0.2));
+                let got = linear(&image, x, y);
+                for c in 0..2 {
+                    let code = pixel(&image, x, y)[c];
+                    let step = srgb_to_linear(code.saturating_add(1)) - got[c];
+                    assert!(
+                        (got[c] - want[c]).abs() <= 0.015 * want[c] + step,
+                        "{fog:?} ({x}, {y}) channel {c}: {got} vs the oracle's {want}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Height fog switches the froxel volume at run time (Unreal's `bEnableVolumetricFog`): with
+/// `volumetric: false` a world's `Fog` draws nothing (the frame is the fog-free one, byte for
+/// byte), with `true` it draws again.
+#[test]
+fn height_fog_switches_the_volumetric_fog_at_run_time() {
+    use concordia_render::HeightFog;
+    let Some(mut r) = renderer() else {
+        return;
+    };
+    let clear = wall_scene(0.6, perspective()).render(&mut r, SIZE, SIZE);
+    let mut s = wall_scene(0.6, perspective());
+    add_fog(
+        &mut s,
+        Fog {
+            density: 0.1,
+            albedo: [0.0; 3],
+            ..Fog::default()
+        },
+    );
+    let switch = s.world.spawn(&mut s.ids).unwrap();
+    let off = HeightFog {
+        density: 0.0,
+        volumetric: false,
+        ..HeightFog::default()
+    };
+    s.world.insert(switch, off.clone()).unwrap();
+    let switched_off = s.render(&mut r, SIZE, SIZE);
+    assert_eq!(
+        switched_off.rgba, clear.rgba,
+        "volumetric fog off: no froxel fog"
+    );
+    s.world
+        .insert(
+            switch,
+            HeightFog {
+                volumetric: true,
+                ..off
+            },
+        )
+        .unwrap();
+    let on = s.render(&mut r, SIZE, SIZE);
+    let centre = |i: &Image| pixel(i, SIZE / 2, SIZE / 2)[0];
+    assert!(
+        centre(&on) + 20 < centre(&clear),
+        "volumetric fog on: the absorbing fog darkens the wall ({} vs {})",
+        centre(&on),
+        centre(&clear)
+    );
+}

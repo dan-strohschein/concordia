@@ -10,7 +10,7 @@ use crate::assets::AssetSource;
 use crate::gpu::Uploads;
 use crate::ibl::{
     Equirect, PREFILTER_SAMPLES, SPECULAR_LEVELS, albedo_table, prefilter, sh9_irradiance,
-    to_texture,
+    sh9_irradiance_where, to_texture,
 };
 
 /// One environment on the GPU.
@@ -19,6 +19,8 @@ pub(crate) struct GpuEnvironment {
     pub(crate) levels: Vec<(Texture, u32)>,
     /// SH9 irradiance.
     pub(crate) sh: [[f32; 3]; 9],
+    /// SH9 irradiance of the upper hemisphere alone (a solid lower hemisphere's sky; M21 21.44).
+    pub(crate) upper: [[f32; 3]; 9],
 }
 
 /// What an environment is made from: an equirect map, or a capture of a sky material (M21 21.17)
@@ -43,21 +45,36 @@ pub(crate) struct EnvironmentCache {
     pending: BTreeMap<EnvKey, std::thread::JoinHandle<Prefiltered>>,
 }
 
-/// SH9 irradiance and the prefiltered specular levels, or why the map is unusable.
-type Prefiltered = Result<([[f32; 3]; 9], Vec<concordia_assets::TextureData>), String>;
+/// SH9 irradiance (whole sky, upper hemisphere) and the prefiltered specular levels, or why the
+/// map is unusable.
+type Prefiltered = Result<
+    (
+        [[f32; 3]; 9],
+        [[f32; 3]; 9],
+        Vec<concordia_assets::TextureData>,
+    ),
+    String,
+>;
 
-/// The CPU half of an environment: SH9 and GGX-prefiltered levels.
+/// The CPU half of an environment: SH9 (whole and upper hemisphere) and GGX-prefiltered levels.
 fn prefiltered(source: &Equirect) -> Prefiltered {
     let sh = sh9_irradiance(source);
+    let upper = sh9_irradiance_where(source, |d| d.y >= 0.0);
     let levels = prefilter(source, SPECULAR_LEVELS, PREFILTER_SAMPLES)
         .iter()
         .map(to_texture)
         .collect();
-    Ok((sh, levels))
+    Ok((sh, upper, levels))
 }
 
-/// An environment's SH9 irradiance and its first six specular levels' bindless indices.
-pub(crate) type EnvLighting = ([[f32; 3]; 9], [u32; 6]);
+/// An environment's SH9 irradiance (whole sky and upper hemisphere) and its first six specular
+/// levels' bindless indices.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct EnvLighting {
+    pub(crate) sh: [[f32; 3]; 9],
+    pub(crate) upper: [[f32; 3]; 9],
+    pub(crate) levels: [u32; 6],
+}
 
 impl GpuEnvironment {
     /// Its SH9 irradiance and the first six specular levels' bindless indices (the frame block's).
@@ -68,7 +85,11 @@ impl GpuEnvironment {
             .take(6)
             .enumerate()
             .for_each(|(i, (_, index))| levels[i] = *index);
-        (self.sh, levels)
+        EnvLighting {
+            sh: self.sh,
+            upper: self.upper,
+            levels,
+        }
     }
 }
 
@@ -139,7 +160,7 @@ impl EnvironmentCache {
             let Some(job) = self.pending.remove(key) else {
                 return Ok(None);
             };
-            let (sh, textures) = job
+            let (sh, upper, textures) = job
                 .join()
                 .map_err(|_| fail("prefiltering panicked".into()))?
                 .map_err(fail)?;
@@ -148,7 +169,8 @@ impl EnvironmentCache {
                 let t = up.texture(device, level, &format!("{key:?} specular {i}"))?;
                 levels.push((t, device.texture_index(t)?.0));
             }
-            self.envs.insert(key.clone(), GpuEnvironment { levels, sh });
+            self.envs
+                .insert(key.clone(), GpuEnvironment { levels, sh, upper });
         }
         Ok(self.envs.get(key))
     }

@@ -203,6 +203,8 @@ fn image_based_lighting_from_a_sky_material_matches_its_captured_map() {
         intensity: 1.0,
         skybox: false,
         material: None,
+        background: None,
+        ambient: Default::default(),
     };
     let mut from_map = spheres(from_map, env);
     let mut r2 = renderer().unwrap();

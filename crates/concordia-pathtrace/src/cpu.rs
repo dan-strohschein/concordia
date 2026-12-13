@@ -385,7 +385,27 @@ fn trace(
     if let Some((ray, beta)) = fog.chosen() {
         radiance += walk(scene, (ray, beta, 1), rng, (s, cap), Camera::default());
     }
-    radiance
+    height_fogged(scene, &ray, radiance)
+}
+
+/// `radiance` along camera ray `ray` seen through the scene's height fog (M21 21.44), composited
+/// as the renderer does: to the first surface, or at infinity over the sky scaled by its sky
+/// affect (none over the clear colour).
+fn height_fogged(scene: &Scene, ray: &Ray, radiance: Vec3) -> Vec3 {
+    let Some(fog) = &scene.height_fog else {
+        return radiance;
+    };
+    let distance = match scene.accel.intersect(ray) {
+        Some(hit) => hit.t,
+        None if scene.sky_visible => f32::INFINITY,
+        None => return radiance,
+    };
+    let to_sun = scene.lights.iter().find_map(|l| match l {
+        crate::scene::Light::Sun { travel, .. } => Some(-*travel),
+        _ => None,
+    });
+    fog.sample(ray.origin, ray.dir, distance, 0.0, to_sun)
+        .apply(radiance)
 }
 
 /// What a path's camera segments are (M21 21.15): the pixel they go through (None: not the
@@ -548,6 +568,8 @@ fn walk(
                 // An indirect render's camera misses are black.
             } else if camera_miss && !scene.sky_visible {
                 radiance += beta * scene.camera.clear / exposure;
+            } else if let Some(background) = scene.background.filter(|_| camera_miss) {
+                radiance += beta * background;
             } else if let Some(env) = &scene.environment {
                 let w = last_pdf.map_or(1.0, |p| power(p, env.pdf(ray.dir)));
                 let sky = scene.sky_radiance(env, ray.dir);

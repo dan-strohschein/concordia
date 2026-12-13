@@ -23,7 +23,7 @@ const SLANG: &str = r#"/* concordia:material
         "glow": (default: Color((1.0, 1.0, 1.0, 1.0))),
         "speed": (default: Float(1.0)),
         "tiles": (default: Texture("builtin:texture/white")),
-        "tiles_layout": (default: Vec2((1.0, 1.0))),
+        "tiles_layout": (default: Vec4((1.0, 1.0, 1.0, 1.0))),
     },
     drives: ["surface.base_color"],
 )
@@ -180,7 +180,11 @@ fn a_guest_sets_named_material_parameters_and_a_texture_array() {
     assert_eq!(values["glow"], ParamValue::Color([1.0, 0.5, 0.25, 1.0]));
     assert_eq!(values["speed"], ParamValue::Float(2.0));
     assert_eq!(values["tiles"], ParamValue::Texture(array.to_string()));
-    assert_eq!(values["tiles_layout"], ParamValue::Vec2([2.0, 2.0]));
+    assert_eq!(
+        values["tiles_layout"],
+        ParamValue::Vec4([2.0, 2.0, 1.0, 1.0]),
+        "2×2 layers are too small for a mip chain"
+    );
     let slang = material.slang.as_ref().unwrap();
     assert_eq!(
         slang.parameters["glow"],

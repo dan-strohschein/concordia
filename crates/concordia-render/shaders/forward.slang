@@ -11,6 +11,7 @@ import gi;
 import sh;
 import fog_volume;
 import decal;
+import height_fog;
 #ifdef SHAPE_SHADER
 import shader_lib;
 import shader_graph;
@@ -97,6 +98,12 @@ struct Frame {
     // Decals (M21 21.18): decals.x = their rows + 1 (0: none), y / z = their cluster counts and
     // indices (the light grid's), w = how many.
     uint4 decals;
+    // M21 21.44: ambient.rgb = reflections' multiplier (the ambient light's intensity × tint,
+    // exposed); background = a solid background drawn instead of the sky (rgb exposed, w 1 when
+    // set); shadow_soft = (filter softness, cascade transition fraction, tan of the sun's angular
+    // radius, 0); height_fog = `height_fog.slang`'s rows (d.y 0: none).
+    float4 ambient; float4 background; float4 shadow_soft;
+    float4 height_fog[5];
 };
 // Per light: position+range, direction, exposed radiance, spot (scale, offset).
 struct Light { float4 position_range; float4 direction; float4 radiance; float4 spot; };
@@ -1069,13 +1076,18 @@ uint cascade_of(Frame* frame, float3 world) {
 }
 
 // Where a receiver at `world` reads the cascades: its cascade, texel position and biased depth
-// (false outside the cascades).
-struct CsmTap { uint c; float depth; float res; float2 base; float2 f; int k; };
+// (false outside the cascades); `slope` is tan θ to the light (M21 21.44's wider filters).
+struct CsmTap { uint c; float depth; float res; float2 base; float2 f; int k; float slope; };
 
 bool csm_tap(Frame* frame, float3 world, float3 n, float3 to_light, out CsmTap t) {
+    return csm_tap_in(frame, cascade_of(frame, world), world, n, to_light, t);
+}
+
+// `csm_tap` in cascade `c` (false when `world` lies outside it).
+bool csm_tap_in(Frame* frame, uint c, float3 world, float3 n, float3 to_light, out CsmTap t) {
     uint count = uint(frame.shadow.w);
-    t.c = cascade_of(frame, world);
-    t.depth = 0.0; t.res = 0.0; t.base = float2(0.0); t.f = float2(0.0); t.k = 0;
+    t.c = c;
+    t.depth = 0.0; t.res = 0.0; t.base = float2(0.0); t.f = float2(0.0); t.k = 0; t.slope = 0.0;
     if (t.c >= count) { return false; }
     float3 p = world + n * frame.shadow.y * frame.texel[t.c];
     float4 clip = cascade_xform(frame, t.c, float4(p, 1.0));
@@ -1090,14 +1102,74 @@ bool csm_tap(Frame* frame, float3 world, float3 n, float3 to_light, out CsmTap t
     t.base = floor(st);
     t.f = st - t.base;
     t.k = int(frame.shadow.z);
+    t.slope = tan_theta;
     return true;
 }
 
-float sun_shadow(Frame* frame, float3 world, float3 n, float3 to_light) {
+// The cascade covering `world`, and in its far `transition` fraction the next cascade's weight
+// (`CascadeSettings::blend_start`; M21 21.44).
+uint cascade_blend(Frame* frame, float3 world, out float next) {
+    uint c = cascade_of(frame, world);
+    next = 0.0;
+    if (c + 1 >= uint(frame.shadow.w) || frame.shadow_soft.y <= 0.0) { return c; }
+    float view_z = -xform(frame.view, float4(world, 1.0)).z;
+    float near = c == 0 ? frame.cluster_depth.x : frame.splits[c - 1];
+    float far = frame.splits[c];
+    float start = far - (far - near) * frame.shadow_soft.y;
+    next = saturate((view_z - start) / max(far - start, 1e-4));
+    return c;
+}
+
+// The widest CSM penumbra, in texels.
+static const float CSM_SOFT_MAX_TEXELS = 32.0;
+static const uint CSM_SOFT_TAPS = 16;
+
+// A stable rotation for the soft filter's taps at `world` (no screen noise, so stills repeat).
+float csm_turn(float3 world) { return frac(dot(floor(world * 256.0), float3(0.0671, 0.00583, 0.1131))); }
+
+// The sun's soft shadow in the cascades (M21 21.44; `vsm_sun_soft`'s PCSS for CSM): with the
+// sun's angular radius a blocker search sets the penumbra from the gap to the blockers; the
+// filter is the PCF kernel's radius at least, scaled by `softness` (Godot's `shadow_blur`).
+float csm_soft(Frame* frame, CsmTap at, Texture2D<float4> map, float3 world) {
+    float soft = frame.shadow_soft.x;
+    float tan_r = frame.shadow_soft.z;
+    float texel = frame.texel[at.c];
+    float2 st = at.base + at.f;
+    float turn = csm_turn(world);
+    int hi = int(at.res) - 1;
+    float width = float(at.k) + 0.5;
+    if (tan_r > 0.0) {
+        float search = clamp(tan_r * 8.0 / texel, 1.0, CSM_SOFT_MAX_TEXELS);
+        float blockers = 0.0;
+        uint found = 0;
+        for (uint i = 0; i < CSM_SOFT_TAPS; i++) {
+            int2 q = clamp(int2(floor(st + vsm_vogel(i, CSM_SOFT_TAPS, turn) * search)), int2(0), int2(hi));
+            float d = map.Load(int3(q, 0)).r;
+            if (d > at.depth) { blockers += d; found++; }
+        }
+        if (found == 0) { return 1.0; }
+        float gap = (blockers / float(found) - at.depth) * frame.depth_range[at.c];
+        width = max(width, gap * tan_r / texel);
+    }
+    width = min(width * soft, CSM_SOFT_MAX_TEXELS);
+    // A wider footprint needs the slope bias across it.
+    float depth = at.depth + texel * max(width - float(at.k) - 1.0, 0.0) * at.slope / frame.depth_range[at.c];
+    float lit = 0.0;
+    for (uint i = 0; i < CSM_SOFT_TAPS; i++) {
+        int2 q = clamp(int2(floor(st + 0.5 + vsm_vogel(i, CSM_SOFT_TAPS, turn + 0.5) * width)), int2(0), int2(hi));
+        lit += map.Load(int3(q, 0)).r <= depth ? 1.0 : 0.0;
+    }
+    return lit / float(CSM_SOFT_TAPS);
+}
+
+// Fraction of sunlight reaching `world` in cascade `c` (1 outside it): PCF, or `csm_soft` when
+// the sun has a size or the filter a softness other than 1.
+float csm_shadow_in(Frame* frame, uint c, float3 world, float3 n, float3 to_light) {
     CsmTap at;
-    if (!csm_tap(frame, world, n, to_light, at)) { return 1.0; }
+    if (!csm_tap_in(frame, c, world, n, to_light, at)) { return 1.0; }
     int k = at.k;
     Texture2D<float4> map = g_textures.tex[NonUniformResourceIndex(in_table(frame.shadow_tex[at.c]))];
+    if (frame.shadow_soft.z > 0.0 || frame.shadow_soft.x != 1.0) { return csm_soft(frame, at, map, world); }
     float lit = 0.0;
     for (int dy = -k; dy <= k + 1; dy++) {
         float wy = dy == -k ? 1.0 - at.f.y : (dy == k + 1 ? at.f.y : 1.0);
@@ -1110,6 +1182,16 @@ float sun_shadow(Frame* frame, float3 world, float3 n, float3 to_light) {
     }
     float side = float(2 * k + 1);
     return lit / (side * side);
+}
+
+// Fraction of sunlight reaching `world` through the cascades, blended into the next cascade over
+// the transition band (M21 21.44).
+float sun_shadow(Frame* frame, float3 world, float3 n, float3 to_light) {
+    float next;
+    uint c = cascade_blend(frame, world, next);
+    float lit = csm_shadow_in(frame, c, world, n, to_light);
+    if (next > 0.0) { lit = lerp(lit, csm_shadow_in(frame, c + 1, world, n, to_light), next); }
+    return lit;
 }
 
 // The light the cascades' transmittance layer lets through to `world` (M10 10.3), over
@@ -1157,6 +1239,7 @@ float3 env_sample(Frame* frame, uint level, float3 dir) {
     return color;
 }
 
+// The diffuse ambient irradiance at `n`, exposed (the ambient light's SH9, M21 21.44).
 float3 sh_irradiance(Frame* frame, float3 n) { return sh9_irradiance(frame.sh, n); }
 
 struct SkyPush { uint frame; };
@@ -1178,6 +1261,28 @@ float3 sky_direction(Frame* frame, float2 ndc) {
     return normalize(far.xyz / far.w - near.xyz / near.w);
 }
 
+// Toward the sun (zero without one).
+float3 toward_sun(Frame* frame) {
+    float3 d = frame.light_dir.xyz;
+    return dot(d, d) > 0.0 ? -normalize(d) : float3(0.0);
+}
+
+// Height fog's rows.
+HeightFogRows height_fog_of(Frame* frame) {
+    HeightFogRows f = { frame.height_fog[0], frame.height_fog[1], frame.height_fog[2], frame.height_fog[3], frame.height_fog[4] };
+    return f;
+}
+
+// The sky (or background) `sky` toward `dir` at pixel `px` seen through the fog: the froxel
+// volume's whole depth (the sky lies past its reach), then height fog at infinity scaled by its
+// sky affect (M21 21.44); the lit view only.
+float3 sky_fogged(Frame* frame, float2 px, float3 dir, float3 sky) {
+    if (frame.debug.x != 0) { return sky; }
+    if (frame.fog.x != 0) { sky = fog_apply_far(frame.fog.x - 1, px / frame.screen.xy, sky); }
+    float inf = 1.0 / 0.0;
+    return height_fog_apply(height_fog_of(frame), frame.eye.xyz, dir, inf, toward_sun(frame), sky, 1.0);
+}
+
 // The sky is infinitely far: only the camera's rotation moves it.
 float2 sky_motion(Frame* frame, float3 dir) {
     return clip_uv(xform(frame.view_proj, float4(dir, 0.0))) - clip_uv(xform(frame.prev_view_proj, float4(dir, 0.0)));
@@ -1188,10 +1293,8 @@ ForwardOut sky_fs(SkyOut i, uniform SkyPush push) {
     Frame* frame = (Frame*)g_buffers.ptr[push.frame];
     float3 dir = sky_direction(frame, i.ndc);
     ForwardOut o;
-    float3 sky = env_sample(frame, 0, dir) * frame.ibl.x;
-    // The sky lies past the fog volume's reach: all of it applies.
-    if (frame.fog.x != 0 && frame.debug.x == 0) { sky = fog_apply_far(frame.fog.x - 1, i.position.xy / frame.screen.xy, sky); }
-    o.color = float4(sky, 0.0); // alpha: not reactive
+    float3 sky = frame.background.w != 0.0 ? frame.background.rgb : env_sample(frame, 0, dir) * frame.ibl.x;
+    o.color = float4(sky_fogged(frame, i.position.xy, dir, sky), 0.0); // alpha: not reactive
     o.motion = sky_motion(frame, dir);
     return o;
 }
@@ -1653,13 +1756,14 @@ float3 gathered_sky_irradiance(Frame* frame, float3 n) {
 float sky_visibility(Frame* frame, float3 n) {
     if (!((frame.gi.z != 0 && g_screen_gi) || g_volume_gi)) { return 1.0; }
     float3 w = float3(0.2126, 0.7152, 0.0722);
-    float open = dot(gathered_sky_irradiance(frame, n) * frame.ibl.x, w);
+    float open = dot(gathered_sky_irradiance(frame, n), w);
     return open > 0.0 ? saturate(dot(g_gi_irradiance, w) / open) : 1.0;
 }
 
-// The environment's prefiltered light along `r`, exposed and occluded as `sky_visibility` says.
+// The environment's prefiltered light along `r`, exposed (by the ambient light's intensity and
+// tint, M21 21.44) and occluded as `sky_visibility` says.
 float3 environment_light(Frame* frame, float3 n, float3 r, float roughness) {
-    return prefiltered(frame, r, roughness) * frame.ibl.x * sky_visibility(frame, n);
+    return prefiltered(frame, r, roughness) * frame.ambient.rgb * sky_visibility(frame, n);
 }
 
 // Closure `k`'s environment light: its traced lobe's; else the environment's (occluded as
@@ -1694,7 +1798,7 @@ float3 ambient(Frame* frame, Closure c, float3 v, uint k) {
         float3 hazy = traced && k == g_haze_closure ? g_gi_reflection[2] : lobe_light(frame, k, n, r, c.haze_roughness);
         specular = lerp(specular, hazy * (f0 * hz.x + hz.y), c.haze_weight);
     }
-    float3 diffuse = gi ? gi_diffuse : (frame.ibl.w < 0.5 ? float3(0.0) : c.diffuse * sh_irradiance(frame, n) * frame.ibl.x);
+    float3 diffuse = gi ? gi_diffuse : (frame.ibl.w < 0.5 ? float3(0.0) : c.diffuse * sh_irradiance(frame, n));
     float3 result = specular + diffuse;
     if (has(c, FEATURE_FUZZ) && frame.ibl.w >= 0.5) {
         float e = c.sheen_e;
@@ -2094,9 +2198,18 @@ float3 volume_irradiance(Frame* frame, float3 world, float3 n) {
 // light only) the `gi_only` view (M9 9.8a2, 9.8b1); `coverage` scales the fog's light for
 // premultiplied blending.
 float3 fogged(Frame* frame, float4 frag, float3 world, float3 color, float coverage) {
-    if (frame.fog.x == 0 || (frame.debug.x != 0 && frame.debug.x != MODE_GI_ONLY)) { return color; }
-    float depth = -xform(frame.view, float4(world, 1.0)).z;
-    return fog_apply(frame.fog.x - 1, frag.xy / frame.screen.xy, world, depth, color, coverage);
+    if (frame.debug.x != 0 && frame.debug.x != MODE_GI_ONLY) { return color; }
+    if (frame.fog.x != 0) {
+        float depth = -xform(frame.view, float4(world, 1.0)).z;
+        color = fog_apply(frame.fog.x - 1, frag.xy / frame.screen.xy, world, depth, color, coverage);
+    }
+    // Height fog beyond the froxel volume's reach (M21 21.44); its light is direct, so the
+    // `gi_only` view leaves it out.
+    if (frame.debug.x != 0) { return color; }
+    float3 ray = world - frame.eye.xyz;
+    float dist = length(ray);
+    float3 dir = dist > 0.0 ? ray / dist : float3(0.0, 0.0, -1.0);
+    return height_fog_apply(height_fog_of(frame), frame.eye.xyz, dir, dist, toward_sun(frame), color, coverage);
 }
 
 // ---- UV views (M5 5.0).

@@ -63,6 +63,7 @@ The script protocol's data types (ADR-0062), shared by the engine side and the g
 - M21 21.41 (ADR-0456): Epic's public docs (`UWorld::SpawnActor`, `SpawnActorDeferred`/`FinishSpawning`, `FSoftClassPath`, `UProceduralMeshComponent` `bUseComplexAsSimpleCollision`, Landscape collision, Slate input) and Godot's class reference (`PackedScene`, `ResourceLoader`, `Node.add_child`, `StaticBody3D`, `CollisionShape3D`, `ConcavePolygonShape3D`, `HeightMapShape3D`, `ConvexPolygonShape3D`, `MeshInstance3D`).
 - M21 21.40 (ADR-0455): `asset::array` (texture arrays packed with wrapping gutters) and `vfx` (Sparx's component types moved here) from Epic's public docs (`UTexture2DArray`, Niagara components) and Godot's class reference (`Texture2DArray`, `GPUParticles3D`).
 - M21 21.43 (ADR-0458): Epic's public docs (`SetActorLocation` with `bTeleport`, `TeleportTo`, `ETeleportType`; `GetCachedGeometry`, `GetTickSpaceGeometry`, `FGeometry`; Sound Classes, `SetSoundMixClassOverride`; `URichTextBlock` decorators) and Godot's class reference (`PhysicsBody3D`, `CharacterBody3D`, `RigidBody3D`, `Control`, `AudioServer`, `RichTextLabel`, `RichTextEffect`, BBCode effect tags), behaviour only. No engine code read.
+- M21 21.44 (ADR-0459): texture arrays with mip chains (`ArrayLayout`, `AssetOp::CreateTextureArray`) from Epic's public docs (`UTexture2DArray`) and Godot's class reference (`Texture2DArray`).
 
 ## Status
 M21 21.26: the save cache and save commands. M21 21.11: instance edits. M2 phase 2.6b complete (2026-11-20); 2.6c added `codec`.

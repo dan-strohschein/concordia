@@ -119,7 +119,7 @@ pub(crate) struct FrameParams<'a> {
     /// Fitted cascades, their settings and shadow-map indices (None: no shadows).
     pub(crate) shadow: Option<(&'a [Cascade], &'a CascadeSettings, [u32; 4])>,
     /// Image-based lighting (None: no environment).
-    pub(crate) ibl: Option<IblParams<'a>>,
+    pub(crate) ibl: Option<IblParams>,
     /// Bindless index of the albedo tables.
     pub(crate) lut: u32,
     /// The view mode's shader number (`ViewMode::shader_index`).
@@ -164,6 +164,10 @@ pub(crate) struct FrameParams<'a> {
     pub(crate) scene: SceneTextures,
     /// Decals' bindless rows, cluster counts and indices, and their count (None: none; M21 21.18).
     pub(crate) decals: Option<[u32; 4]>,
+    /// The sun's angular radius in radians (CSM penumbrae; M21 21.44).
+    pub(crate) sun_angular_radius: f32,
+    /// Height fog's rows (`height_fog_rows`; zeros: none; M21 21.44).
+    pub(crate) height_fog: [Vec4; 5],
 }
 
 /// The scene reads' textures (M21 21.15): the lit opaque colour copied before the translucent
@@ -198,12 +202,17 @@ impl LayerRows {
 
 /// The environment as the shader sees it.
 #[derive(Clone, Copy)]
-pub(crate) struct IblParams<'a> {
-    pub(crate) sh: &'a [[f32; 3]; 9],
-    /// Intensity × exposure.
+pub(crate) struct IblParams {
+    /// The diffuse ambient SH9, exposed (M21 21.44: the ambient light's, intensity applied).
+    pub(crate) sh: [[f32; 3]; 9],
+    /// Intensity × exposure (the sky drawn behind everything).
     pub(crate) scale: f32,
     pub(crate) skybox: bool,
     pub(crate) levels: [u32; 6],
+    /// Reflections' multiplier per channel, exposed (the ambient light's intensity × tint).
+    pub(crate) specular: [f32; 3],
+    /// A solid background radiance, exposed, drawn instead of the sky (M21 21.44).
+    pub(crate) background: Option<[f32; 3]>,
 }
 
 /// `Frame` (mirrors `forward.slang`): matrices, eye, sun, cluster depth range, screen, then two
@@ -294,7 +303,54 @@ pub(crate) fn frame_block(p: &FrameParams<'_>) -> Vec<u8> {
         [rows + 1, counts, indices, n]
     });
     out.extend(decals.iter().flat_map(|w| w.to_le_bytes()));
+    lighting_rows(&mut out, p);
     out
+}
+
+/// The ambient light's reflections and the background (M21 21.44), the cascades' softness and
+/// blending, then height fog's rows.
+fn lighting_rows(out: &mut Vec<u8>, p: &FrameParams<'_>) {
+    let specular = p.ibl.map_or(Vec3::ZERO, |i| Vec3::from_array(i.specular));
+    let background = p
+        .ibl
+        .and_then(|i| i.background)
+        .map_or(Vec4::ZERO, |c| Vec3::from_array(c).extend(1.0));
+    // The sun's angular radius, at most 0.2 rad (NaN: a point sun).
+    let radius = match p.sun_angular_radius.is_finite() {
+        true => p.sun_angular_radius.clamp(0.0, 0.2),
+        false => 0.0,
+    };
+    let soft = p.shadow.map_or(Vec4::ZERO, |(_, s, _)| {
+        Vec4::new(s.softness, s.transition, radius.tan(), 0.0)
+    });
+    push_rows(out, &[specular.extend(0.0), background, soft]);
+    push_rows(out, &p.height_fog);
+}
+
+/// Height fog as the shaders read it (`height_fog.slang`'s `HeightFogRows`): its light exposed,
+/// and `reach` the froxel volume's (0: no volume; the fog starts there). Zeros without one.
+pub(crate) fn height_fog_rows(
+    fog: Option<&concordia_render_types::HeightFog>,
+    exposure: f32,
+    reach: f32,
+) -> [Vec4; 5] {
+    use concordia_render_types::FogFalloff;
+    let Some(f) = fog.filter(|f| f.validate().is_ok()) else {
+        return [Vec4::ZERO; 5];
+    };
+    let light = Vec3::from_array(f.inscattering_color) * f.intensity * exposure;
+    let sun = Vec3::from_array(f.directional_inscattering) * exposure;
+    let (mode, begin, end, curve) = match f.falloff {
+        FogFalloff::Exponential => (1.0, 0.0, 1.0, 1.0),
+        FogFalloff::Depth { begin, end, curve } => (2.0, begin, end, curve),
+    };
+    [
+        Vec4::new(f.density, f.height_falloff, f.base_height, f.start_distance),
+        light.extend(f.max_opacity),
+        sun.extend(f.directional_exponent),
+        Vec4::new(f.sky_affect, mode, begin, end),
+        Vec4::new(curve, reach, 0.0, 0.0),
+    ]
 }
 
 /// Inverse view-projection, SH9, IBL parameters and level / table indices (zeros: off).
@@ -428,5 +484,55 @@ mod tests {
         );
         assert_eq!(words(208), [11, 0, 0, 0], "motion");
         assert_eq!(floats(&out[112..128]), [0.5, 0.25, 1.0, 1.0], "colour");
+    }
+
+    #[test]
+    fn height_fog_rows_expose_its_light_and_mark_its_mode() {
+        use concordia_render_types::{FogFalloff, HeightFog};
+        assert_eq!(height_fog_rows(None, 1.0, 0.0), [Vec4::ZERO; 5]);
+        let bad = HeightFog {
+            density: -1.0,
+            ..HeightFog::default()
+        };
+        assert_eq!(
+            height_fog_rows(Some(&bad), 1.0, 0.0),
+            [Vec4::ZERO; 5],
+            "invalid: off"
+        );
+        let fog = HeightFog {
+            density: 0.1,
+            height_falloff: 0.3,
+            base_height: 2.0,
+            start_distance: 5.0,
+            inscattering_color: [1.0, 0.5, 0.25],
+            intensity: 100.0,
+            directional_inscattering: [40.0, 0.0, 0.0],
+            directional_exponent: 8.0,
+            max_opacity: 0.9,
+            sky_affect: 0.5,
+            ..HeightFog::default()
+        };
+        let rows = height_fog_rows(Some(&fog), 0.25, 32.0);
+        assert_eq!(rows[0], Vec4::new(0.1, 0.3, 2.0, 5.0));
+        assert_eq!(
+            rows[1],
+            Vec4::new(25.0, 12.5, 6.25, 0.9),
+            "× intensity × exposure"
+        );
+        assert_eq!(rows[2], Vec4::new(10.0, 0.0, 0.0, 8.0));
+        assert_eq!(rows[3].x, 0.5);
+        assert_eq!(rows[3].y, 1.0, "exponential");
+        assert_eq!(rows[4].y, 32.0, "starts at the froxel reach");
+        let depth = HeightFog {
+            falloff: FogFalloff::Depth {
+                begin: 10.0,
+                end: 90.0,
+                curve: 2.0,
+            },
+            ..fog
+        };
+        let rows = height_fog_rows(Some(&depth), 1.0, 0.0);
+        assert_eq!(rows[3], Vec4::new(0.5, 2.0, 10.0, 90.0));
+        assert_eq!(rows[4].x, 2.0);
     }
 }

@@ -305,15 +305,18 @@ impl Params {
         })
     }
 
-    /// Declares texture array `param`'s layout parameter (layers, rows per layer); its name.
+    /// Declares texture array `param`'s layout parameter (layers, rows per layer, gutter rows,
+    /// mips); its name.
     fn array_layout(&mut self, param: &str) -> String {
         let layout = concordia_script_protocol::asset::array::layout_name(param);
         self.header.insert(
             layout.clone(),
             SlangParam {
-                default: ParamValue::Vec2([1.0, 1.0]),
+                default: ParamValue::Vec4([1.0, 1.0, 1.0, 1.0]),
                 label: None,
-                docs: Some("The texture array's layers and rows per layer.".to_owned()),
+                docs: Some(
+                    "The texture array's layers, rows per layer, gutter rows and mips.".to_owned(),
+                ),
                 min: None,
                 max: None,
             },

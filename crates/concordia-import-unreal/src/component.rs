@@ -123,9 +123,11 @@ fn sky_light(c: &Component<'_>, cx: &mut Cx<'_>, out: &mut Out) {
             energy: c.props.f64("intensity").unwrap_or(1.0),
             background: false,
             material: None,
+            background_color: None,
         }),
         post: None,
         post_priority: 0.0,
+        ..Default::default()
     }));
 }
 
@@ -161,6 +163,7 @@ fn height_fog(c: &Component<'_>, cx: &mut Cx<'_>, out: &mut Out) {
         sky: None,
         post: None,
         post_priority: 0.0,
+        ..Default::default()
     }));
 }
 
@@ -918,6 +921,8 @@ fn light(c: &Component<'_>, cx: &mut Cx<'_>, out: &mut Out) {
         color,
         intensity,
         shadows: c.props.bool("cast_shadows").unwrap_or(true),
+        angular_radius: 0.0,
+        shadow: None,
     }));
 }
 

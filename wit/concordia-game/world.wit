@@ -229,6 +229,9 @@ interface assets {
     set-params: func(id: string, params: list<param>, %record: bool) -> result<_, string>;
     /// Makes a texture.
     create-texture: func(image: texture-image, %record: bool) -> result<string, string>;
+    /// Makes a texture array from layers of one size and format, packed with a mip chain (M21
+    /// 21.44).
+    create-texture-array: func(layers: list<texture-image>, %record: bool) -> result<string, string>;
     /// Writes a rectangle of a texture.
     patch-texture: func(id: string, patch: texture-patch, %record: bool) -> result<_, string>;
     /// Releases an asset.
