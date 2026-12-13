@@ -1486,6 +1486,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "concordia-net-engine"
+version = "0.0.0"
+dependencies = [
+ "bytes",
+ "concordia-api",
+ "concordia-command",
+ "concordia-core",
+ "concordia-net",
+ "concordia-net-wire",
+ "concordia-reflect",
+ "concordia-replication",
+ "concordia-terra",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
 name = "concordia-net-wire"
 version = "0.0.0"
 dependencies = [

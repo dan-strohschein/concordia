@@ -1,0 +1,28 @@
+[package]
+name = "concordia-net-engine"
+description = "The `[net]` engine module: roles, the Terra replication bridge, RPC dispatch, relevance, net tools, network replays and hash checks (M22 wave 2, ADR-0460)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+bytes.workspace = true
+concordia-api.workspace = true
+concordia-command.workspace = true
+concordia-core.workspace = true
+concordia-net.workspace = true
+concordia-net-wire.workspace = true
+concordia-reflect.workspace = true
+concordia-replication.workspace = true
+concordia-terra.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
