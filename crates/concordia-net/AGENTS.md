@@ -1,7 +1,7 @@
 # concordia-net: agent guide
 
 ## Purpose
-(M22 wave 1; filled in as the step lands.)
+Networking transport for M22 (ADR-0460): a synchronous, tick-driven `Transport` trait (the fixed-step loop polls it and never awaits), QUIC over quinn and rustls with the ring provider and pinned per-server development certificates (`quic`), an in-memory transport for tests (`memory`), a seeded link simulator (`link`), and sessions on top (`session`). `ChannelTable` (crate root) configures channels for every transport. Sessions reuse `concordia_net_wire::BuildIdentity` and `handshake::check`.
 
 ## Public entry points
 - `link::LinkSimulator<T: Transport>` (22.1c): wraps any transport with per-peer, per-direction `PeerLink`/`LinkSettings` (latency, jitter, loss, duplication, reordering, bandwidth cap); simulated clock (`advance`, `set_now`, `poll_at`), seeded ChaCha8, `stats()` counters. Loss, duplication and reordering touch only `Delivery::Unreliable`.
@@ -12,7 +12,7 @@
 - Sessions (22.1e): tokens are slot + generation + expiry under a BLAKE3 keyed MAC with a per-server 32-byte secret, compared in constant time; a reclaim or refresh rotates the generation, so older tokens are refused. A dropped player's slot is held for `grace` ticks, then freed (`Left { GraceExpired }`); a graceful leave frees it at once. The cap (1..=1024) counts held slots. The control channel must be reliable-ordered; control decoding never panics. No wall clock: the caller's tick drives every timer.
 
 ## How to test
-`cargo nextest run -p concordia-net`
+`cargo nextest run -p concordia-net` (`tests/quic.rs` uses a recording UDP relay on 127.0.0.1; `tests/memory.rs`, `tests/link.rs`, `tests/session.rs` are deterministic)
 
 ## References
 - Link simulator (22.1c): the Linux netem documentation (tc-netem(8): delay with jitter, loss, duplicate, reorder, rate) and Glenn Fiedler's public "Networking for Game Programmers" articles on testing under simulated latency and loss.

@@ -40,6 +40,8 @@ struct Linear {
     min: f64,
     max: f64,
     bits: u32,
+    /// An even step count, so the range's midpoint (zero, for symmetric ranges) is exact.
+    centred: bool,
 }
 
 impl Linear {
@@ -50,11 +52,26 @@ impl Linear {
                 "a quantize range needs finite min < max, got [{min}, {max}]"
             )));
         }
-        Ok(Self { min, max, bits })
+        Ok(Self {
+            min,
+            max,
+            bits,
+            centred: false,
+        })
+    }
+
+    /// Like [`Linear::new`], but with an even step count (at least 2 bits), so the midpoint is
+    /// a level: a quaternion's zero components survive exactly.
+    fn centred(min: f64, max: f64, bits: u32) -> Result<Self, WireError> {
+        check_bits(bits, 2)?;
+        Ok(Self {
+            centred: true,
+            ..Self::new(min, max, bits)?
+        })
     }
 
     fn steps(self) -> u64 {
-        (1u64 << self.bits) - 1
+        (1u64 << self.bits) - if self.centred { 2 } else { 1 }
     }
 
     fn half_step(self) -> f64 {
@@ -111,7 +128,7 @@ impl Quantize {
             Self::Exact => 0.0,
             Self::Range { .. } | Self::Unit { .. } => self.linear()?.half_step() as f32,
             Self::Rotation { bits } => {
-                Linear::new(-SMALL_COMPONENT, SMALL_COMPONENT, bits)?.half_step() as f32
+                Linear::centred(-SMALL_COMPONENT, SMALL_COMPONENT, bits)?.half_step() as f32
             }
         })
     }
@@ -199,7 +216,7 @@ fn canonical_quat(q: [f32; 4]) -> Result<([f64; 4], usize), WireError> {
 }
 
 fn encode_smallest_three(w: &mut BitWriter, q: [f32; 4], bits: u32) -> Result<(), WireError> {
-    let small = Linear::new(-SMALL_COMPONENT, SMALL_COMPONENT, bits)?;
+    let small = Linear::centred(-SMALL_COMPONENT, SMALL_COMPONENT, bits)?;
     let (q, largest) = canonical_quat(q)?;
     w.write_bits(largest as u64, 2)?;
     (0..4)
@@ -208,7 +225,7 @@ fn encode_smallest_three(w: &mut BitWriter, q: [f32; 4], bits: u32) -> Result<()
 }
 
 fn decode_smallest_three(r: &mut BitReader<'_>, bits: u32) -> Result<[f32; 4], WireError> {
-    let small = Linear::new(-SMALL_COMPONENT, SMALL_COMPONENT, bits)?;
+    let small = Linear::centred(-SMALL_COMPONENT, SMALL_COMPONENT, bits)?;
     let largest = r.read_bits(2)? as usize;
     let mut q = [0.0f64; 4];
     for i in (0..4).filter(|&i| i != largest) {

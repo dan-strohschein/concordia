@@ -168,6 +168,8 @@ impl Transport for MemoryTransport {
 
 impl Drop for MemoryTransport {
     fn drop(&mut self) {
+        // Pick up connects not yet polled, so every peer that knows us hears we are gone.
+        self.drain();
         for link in self.peers.values() {
             let reason = DROPPED_REASON.to_owned();
             let _ = link.to.send(Envelope::Closed {

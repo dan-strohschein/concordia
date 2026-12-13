@@ -16,3 +16,6 @@ blake3.workspace = true
 bytes.workspace = true
 concordia-reflect.workspace = true
 thiserror.workspace = true
+
+[dev-dependencies]
+concordia-core.workspace = true

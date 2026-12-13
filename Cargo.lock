@@ -1489,6 +1489,7 @@ version = "0.0.0"
 dependencies = [
  "blake3",
  "bytes",
+ "concordia-core",
  "concordia-reflect",
  "thiserror 2.0.21",
 ]
