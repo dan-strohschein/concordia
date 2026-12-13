@@ -45,7 +45,7 @@ It stays agent-first: packaging is an Engine API method and MCP tool, with a rep
 | D6 | Windows testing | **CI only** (a GitHub Windows runner with software Vulkan) until the engine reaches Unreal parity; no real-GPU run in M19 |
 | D7 | Pack layout | **A chunked format from day one:** a base pack plus optional packs listed in `package.ron`. M19 writes one pack by default |
 | D8 | The Engine API in a shipped game | **Off in release builds.** `concordia package --dev` turns it on for localhost only, so agents and tests can drive the real build |
-| D9 | Saves | **Per-user folders plus a small save API** (`save.write/read/list/delete`, RON or bytes) and settings that persist |
+| D9 | Saves | **Per-user folders plus a small save API** (`save.write/read/list/delete`, RON or bytes) and settings that persist. Mostly built by M21 21.26 (`concordia-save`, ADR-0445) and 21.33; M19 adds the Engine API methods and the player's `location = "user"` |
 | D10 | Order | **After M21 finishes.** M21 compiles shaders on the dev machine until then, and M19's inventory covers M21's features |
 | D11 | The by-hand gate | **A fresh macOS user account** with no Rust, repository or environment variables |
 | D12 | Building for other platforms | **Host-only packaging.** A CI workflow packages all three platforms on their own runners; cross-compiling goes to the backlog |
@@ -307,7 +307,7 @@ None: D1–D13 were settled with the author on 2026-12-11. The save API's home w
 | 19.2 Compiler and shaders | 1.5–2 weeks |
 | 19.3 Cooking and 19.4 the pack | 1.5 weeks |
 | 19.5 Scripts and plugins | 3–4 days |
-| 19.6 Saves and settings | 1 week |
+| 19.6 Saves and settings (most built by M21 21.26 and 21.33) | 1–2 days |
 | 19.7 Windows on Vulkan | 2–3 weeks |
 | 19.8 Bundles and workflow | 1 week |
 | 19.9 Agents and editor | 3–4 days |

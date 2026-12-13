@@ -30,11 +30,17 @@ Found on 2026-12-08 by a whole-project `concordia import godot` of the reference
 - **Procedural zone pipeline at scale** (after M2). the reference port's procedural zones/biomes as a first real large-world consumer.
 
 ## 2. Multiplayer and replication
-- **Replication model on top of the ECS and command log** (after M3). Reflected components (`concordia-reflect`) declare replication; the command log is the natural unit for authoritative updates.
-- **Client prediction and rollback** (after M3). The fixed-step deterministic loop (M0) and replay (M3) make rollback netcode feasible; determinism tests extend across machines.
-- **Dedicated headless server builds** (after M0). The engine already runs headless; package a server target without renderer crates.
-- **Transport** (after M3). QUIC (e.g. `quinn`, MIT/Apache) for reliable/unreliable channels; platform relay (Steam Networking) as an optional plugin.
-- **Network test harness** (after M3). Multiple headless instances in one test with simulated latency/loss, asserted through `replay.run` and `assert.eval`.
+> Replication, prediction, dedicated servers, QUIC transport and the network test harness moved into **M22** (author decision, 2026-12-12; ADR-0460). What remains here comes after it.
+
+- **Player-hosted (listen) servers** (after M22). One player's game is the server; needs NAT traversal or a relay.
+- **Linux ARM64 and Windows dedicated servers** (after M22).
+- **The 100-bot scale soak, built** (after M22, once the rest of the engine is complete; M22 writes its test plan in `docs/networking/scale-test-plan.md`).
+- **Accounts, matchmaking, lobbies and anti-cheat** as optional plugins (after M22).
+- ~~**Replication model on top of the ECS and command log**~~ (in M22; after M3). Reflected components (`concordia-reflect`) declare replication; the command log is the natural unit for authoritative updates.
+- ~~**Client prediction and rollback**~~ (in M22; after M3). The fixed-step deterministic loop (M0) and replay (M3) make rollback netcode feasible; determinism tests extend across machines.
+- ~~**Dedicated headless server builds**~~ (in M22; after M0). The engine already runs headless; package a server target without renderer crates.
+- ~~**Transport**~~ (in M22; after M3). QUIC (e.g. `quinn`, MIT/Apache) for reliable/unreliable channels; platform relay (Steam Networking) as an optional plugin.
+- ~~**Network test harness**~~ (in M22; after M3). Multiple headless instances in one test with simulated latency/loss, asserted through `replay.run` and `assert.eval`.
 
 ## 3. Platforms: D3D12 and consoles
 - **Windows on Vulkan** ships with M19 (author decision, 2026-12-11): the engine builds on Windows and renders with the existing Vulkan backend; CI only, with software Vulkan, until the engine reaches Unreal parity.
