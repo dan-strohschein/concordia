@@ -20,6 +20,11 @@ replays and world-hash checks.
 - Every server-side change an RPC causes is attributed to `player:<n>`.
 - Presentation-only components never replicate.
 
+## Common tasks
+- **Replicate a component:** register its properties in the `bridge` property table; standalone worlds must still hash exactly as before.
+- **Add an RPC:** register it in the `rpc` registry; the server applies it as `player:<n>`.
+- **Check a networked run:** record with `record` and compare hash checkpoints with `checks`.
+
 ## How to test
 `cargo nextest run -p concordia-net-engine`. Tests run a server and clients in one process over
 `concordia_net::memory`.

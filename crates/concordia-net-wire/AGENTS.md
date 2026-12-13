@@ -30,6 +30,10 @@ The network wire format (M22 22.1b, ADR-0461). Values travel as `concordia-refle
 - **`BuildIdentity` content is order-independent:** BLAKE3 over the sorted, length-prefixed (name, hash) pairs. Duplicate names are refused. The crate does not depend on `concordia-replay`.
 - Changing any bit layout is a protocol change: bump the protocol version.
 
+## Common tasks
+- **Send a new property:** pick a `Quantize` rule, run `check_rule` against its `ValueShape::of(&TypeInfo)` once at registration, then `encode_value`/`decode_checked`.
+- **Change the delta format:** edit `delta` and keep `write_delta`/`read_delta` symmetric; bump the protocol in `BuildIdentity` so old builds are refused at `handshake::check`.
+
 ## How to test
 `cargo nextest run -p concordia-net-wire`. Planned tests: `values_round_trip`, `quantized_values_stay_within_their_error`, `a_delta_against_its_baseline_reconstructs_the_value`, `a_mismatched_build_is_refused_with_a_reason`.
 
