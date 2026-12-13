@@ -255,7 +255,8 @@ fn wit_world_gameplay_validates_with_wasm_tools() {
         .collect();
     // `assets` (M21 21.9): run-time meshes, material instances and textures; it uses
     // `types.entity-id` since 21.11's `edit-instances`, so `types` is imported first. Then
-    // `save` (21.26) and `queries` (21.27).
+    // `save` (21.26), `queries` (21.27) and `edits` (21.37: parenting, tree despawns, patches,
+    // body pushes).
     assert_eq!(
         imports,
         [
@@ -263,7 +264,8 @@ fn wit_world_gameplay_validates_with_wasm_tools() {
             "  import types;",
             "  import assets;",
             "  import save;",
-            "  import queries;"
+            "  import queries;",
+            "  import edits;",
         ],
         "{world}"
     );
