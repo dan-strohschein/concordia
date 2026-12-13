@@ -18,4 +18,13 @@ pub enum WireError {
     /// An error from `concordia-reflect`'s wire codec.
     #[error("reflect wire: {0}")]
     Reflect(String),
+    /// A delta was made against a different baseline than the one it is applied to.
+    #[error("baseline mismatch: {0}")]
+    BaselineMismatch(String),
+}
+
+impl From<concordia_reflect::wire::WireError> for WireError {
+    fn from(e: concordia_reflect::wire::WireError) -> Self {
+        Self::Reflect(e.to_string())
+    }
 }

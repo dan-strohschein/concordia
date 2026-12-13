@@ -11,6 +11,8 @@ pub mod handshake;
 mod quantize;
 
 pub use bits::{BitReader, BitWriter};
+pub use codec::ValueShape;
+pub use delta::{Baseline, DeltaHeader, PropertyIndex, PropertyValues};
 pub use error::WireError;
 pub use handshake::BuildIdentity;
 pub use quantize::Quantize;

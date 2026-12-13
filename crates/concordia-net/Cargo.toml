@@ -14,6 +14,7 @@ workspace = true
 [dependencies]
 blake3.workspace = true
 bytes.workspace = true
+concordia-net-wire.workspace = true
 quinn.workspace = true
 rand_chacha.workspace = true
 rand_core.workspace = true
