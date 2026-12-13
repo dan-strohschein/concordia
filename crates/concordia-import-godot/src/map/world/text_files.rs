@@ -12,6 +12,7 @@ use concordia_interchange::{
 
 use super::super::project_mapper::{ProjectMapper, ProjectView};
 use super::super::value::{file_asset, file_id};
+use super::script_refs::{names, project_literals};
 use crate::res_path::ResPath;
 use crate::uid::project_files;
 
@@ -107,45 +108,16 @@ fn is_candidate(rel: &str) -> bool {
     }
 }
 
-/// Whether script literal `named` (a project-relative path) is `rel` or a folder holding it.
-fn names(named: &str, rel: &str) -> bool {
-    !named.is_empty()
-        && (named == rel
-            || rel
-                .strip_prefix(named)
-                .is_some_and(|rest| rest.starts_with('/')))
-}
-
 /// Every `"res://…"` literal in the project's scripts, as project-relative paths (no slashes at
 /// the end; the root is left out).
 fn script_paths(root: &Path, files: &[ResPath]) -> Vec<String> {
-    let mut out: Vec<String> = files
-        .iter()
-        .filter(|f| f.relative().ends_with(".gd"))
-        .filter_map(|f| std::fs::read_to_string(f.to_fs(root)).ok())
-        .flat_map(|src| res_literals(&src))
+    let mut out: Vec<String> = project_literals(root, files)
+        .into_iter()
+        .flat_map(|(_, literals)| literals)
+        .map(|l| l.path)
         .collect();
     out.sort();
     out.dedup();
-    out
-}
-
-/// The `res://` string literals in GDScript source.
-fn res_literals(src: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    for quote in ['"', '\''] {
-        let mut rest = src;
-        let open = format!("{quote}res://");
-        while let Some(at) = rest.find(&open) {
-            let tail = &rest[at + open.len()..];
-            let end = tail.find([quote, '\n']).unwrap_or(tail.len());
-            let path = tail[..end].trim_end_matches('/');
-            if !path.is_empty() && !path.contains("..") {
-                out.push(path.to_owned());
-            }
-            rest = &tail[end..];
-        }
-    }
     out
 }
 
@@ -212,16 +184,6 @@ fn skipped(path: &ResPath, why: String) -> ReportEntry {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn literals_name_files_and_folders_but_not_the_root() {
-        let src =
-            "const A := \"res://story/quests\"\nvar b = 'res://x/y.qst'\nvar c = \"res://\"\n";
-        assert_eq!(res_literals(src), vec!["story/quests", "x/y.qst"]);
-        assert!(names("story/quests", "story/quests/a.qst"));
-        assert!(!names("story/quest", "story/quests/a.qst"));
-        assert!(names("x/y.qst", "x/y.qst"));
-    }
 
     #[test]
     fn engine_and_asset_formats_are_not_text_assets() {

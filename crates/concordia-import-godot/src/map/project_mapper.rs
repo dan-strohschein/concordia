@@ -5,6 +5,7 @@ use std::path::Path;
 
 use concordia_interchange::IxDocument;
 
+use super::format_settings::GodotSettings;
 use super::view::MapContext;
 use crate::project::ProjectSettings;
 
@@ -17,6 +18,8 @@ pub struct ProjectView<'a> {
     /// The mapping context scenes used: every parsed scene and resource file, to follow
     /// references inside them.
     pub ctx: &'a MapContext<'a>,
+    /// The project's `[import.godot]` settings (M21 21.42).
+    pub import: &'a GodotSettings,
 }
 
 /// Adds what project files express to the document (problems become report entries).

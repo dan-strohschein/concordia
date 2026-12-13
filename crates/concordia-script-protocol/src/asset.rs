@@ -166,6 +166,9 @@ pub enum AssetOp {
     SetParams(TransientId, Vec<Param>),
     /// Make a texture.
     CreateTexture(TextureImage),
+    /// Make a texture array from layers of one size and format, packed with a mip chain (M21
+    /// 21.44; [`array::TextureArray`]); the host packs it and makes the mips.
+    CreateTextureArray(Vec<TextureImage>),
     /// Write a rectangle of a texture.
     PatchTexture(TransientId, TexturePatch),
     /// Release an asset.
@@ -355,7 +358,7 @@ impl AssetOp {
         match self {
             Self::CreateMesh(_) => Some(TransientKind::Mesh),
             Self::CreateMaterial { .. } => Some(TransientKind::Material),
-            Self::CreateTexture(_) => Some(TransientKind::Texture),
+            Self::CreateTexture(_) | Self::CreateTextureArray(_) => Some(TransientKind::Texture),
             _ => None,
         }
     }
@@ -378,6 +381,10 @@ impl AssetOp {
                 kind(*id, TransientKind::Material).and(check_params(params))
             }
             Self::CreateTexture(image) => image.check(),
+            Self::CreateTextureArray(layers) => {
+                layers.iter().try_for_each(TextureImage::check)?;
+                array::ArrayLayout::of(layers).map(|_| ())
+            }
             Self::PatchTexture(id, patch) => kind(*id, TransientKind::Texture).and(patch.check()),
             Self::Release(_) => Ok(()),
             Self::Instances { edit, .. } => edit.check(),

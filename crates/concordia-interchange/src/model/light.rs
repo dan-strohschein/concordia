@@ -16,6 +16,44 @@ pub struct IxLight {
     /// Casts shadows.
     #[serde(default)]
     pub shadows: bool,
+    /// A directional light's angular radius in radians (its disc; since 1.34).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub angular_radius: f64,
+    /// A directional light's shadow placement and softness (since 1.34).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shadow: Option<IxSunShadow>,
+}
+
+fn is_zero(v: &f64) -> bool {
+    *v == 0.0
+}
+
+/// A directional light's cascaded shadows (since 1.34; lengths in document units).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxSunShadow {
+    /// Cascades (1..=4; none: the engine's default).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cascades: Option<u8>,
+    /// Shadows end this far from the camera (none: the engine's default).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_distance: Option<f64>,
+    /// The first cascades' far ends as fractions of `max_distance` (Godot's splits).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub split_fractions: Option<Vec<f64>>,
+    /// Each cascade this many times deeper than the last (Unreal's distribution exponent).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub distribution_exponent: Option<f64>,
+    /// The fraction of each cascade blended into the next, 0..=0.5.
+    #[serde(default)]
+    pub transition: f64,
+    /// Filter width multiplier (1: the engine's).
+    #[serde(default = "one")]
+    pub softness: f64,
+}
+
+fn one() -> f64 {
+    1.0
 }
 
 /// The shape of a light.

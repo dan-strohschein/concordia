@@ -90,10 +90,11 @@ pub use cloth::{ClothDraw, ClothStats};
 /// A fog volume (M21 21.17; the froxel volume on the GPU is `fog`'s own).
 pub use components::FogVolume as FogVolumeComponent;
 pub use components::{
-    AutoExposure, Billboard, Bloom, Camera, Decal, DecalDistanceFade, DepthOfField,
-    DirectionalLight, DofError, Environment, Exposure, ExposureMode, Facing, Fog, FogShape,
-    Grading, HorizontalAlign, Lens, Metering, MotionBlur, MotionBlurError, Msaa, NoDecals,
-    PointLight, Projection, Sensor, SpotLight, TextRender, Tonemap,
+    AmbientLight, AmbientSource, AutoExposure, Billboard, Bloom, Camera, Decal, DecalDistanceFade,
+    DepthOfField, DirectionalLight, DofError, Environment, Exposure, ExposureMode, Facing, Fog,
+    FogFalloff, FogShape, Grading, HeightFog, HorizontalAlign, Lens, Metering, MotionBlur,
+    MotionBlurError, Msaa, NoDecals, PointLight, Projection, Sensor, SpotLight, TextRender,
+    Tonemap,
 };
 pub use concordia_material::{ClosureBudget, ClosureReport};
 pub use cull::{CullCode, CullView, Culling};

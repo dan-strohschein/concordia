@@ -650,6 +650,8 @@ fn sky(s: &mut Scene, intensity: f32) {
                 intensity,
                 skybox: true,
                 material: None,
+                background: None,
+                ambient: Default::default(),
             },
         )
         .unwrap();

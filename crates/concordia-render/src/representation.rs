@@ -80,6 +80,7 @@ impl RenderWorld {
             punctual: self.punctual.clone(),
             environment: self.environment.clone(),
             fog: self.fog.clone(),
+            height_fog: self.height_fog.clone(),
             cameras: self.cameras.clone(),
             poses: self.poses.clone(),
             skins: Vec::new(),

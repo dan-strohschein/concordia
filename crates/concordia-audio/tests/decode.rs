@@ -89,8 +89,29 @@ fn wav_decodes_to_expected_frames() {
     );
     assert_samples(d.samples(), &[0.5, -0.5, 0.0, 0.999_969_5]);
 
-    let three = decode_wav(&wav(3, 48_000, 16, Int, &[0i16, 0, 0])).unwrap_err();
-    assert!(three.to_string().contains("3 channels"), "{three}");
+    // M21 21.42: 5.1 (FL FR FC LFE BL BR) folds to stereo by ITU-R BS.775, each side
+    // normalised by 1 + 2/√2: the front left alone is 1/2.4142 = 0.414214 on the left; the
+    // centre alone is (1/√2)/2.4142 = 0.292893 on both; full scale everywhere stays 1.
+    let surround = [
+        [16384i16, 0, 0, 0, 0, 0],
+        [0, 0, 16384, 0, 0, 0],
+        [0, 0, 0, 16384, 0, 0],
+        [32767, 32767, 32767, 32767, 32767, 32767],
+    ];
+    let d = decode_wav(&wav(6, 48_000, 16, Int, surround.as_flattened())).unwrap();
+    assert_eq!((d.channels(), d.frames()), (Channels::Stereo, 4));
+    let s = d.samples();
+    let close = |a: f32, b: f32| (a - b).abs() < 1e-5;
+    assert!(close(s[0], 0.5 * 0.414_213_6) && close(s[1], 0.0), "{s:?}");
+    assert!(close(s[2], 0.5 * 0.292_893_2) && close(s[3], 0.5 * 0.292_893_2));
+    assert!(close(s[4], 0.0) && close(s[5], 0.0), "the LFE is left out");
+    assert!(
+        close(s[6], 0.999_969_5) && close(s[7], 0.999_969_5),
+        "{s:?}"
+    );
+
+    let nine = decode_wav(&wav(9, 48_000, 16, Int, &[0i16; 9])).unwrap_err();
+    assert!(nine.to_string().contains("9 channels"), "{nine}");
     assert!(matches!(
         decode_wav(b"not a wav"),
         Err(AudioError::Decode { format: "wav", .. })

@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Where ambient light comes from.",
+  "oneOf": [
+    {
+      "const": "Sky",
+      "description": "The environment's sky (its map or captured sky material), mixed with `color` by\n`sky_contribution` (Godot's Background and Sky sources; Unreal's Sky Light)."
+    },
+    {
+      "const": "Color",
+      "description": "`color` alone (Godot's Color source)."
+    },
+    {
+      "const": "Disabled",
+      "description": "No ambient diffuse light (Godot's Disabled source); reflections stay the sky's."
+    }
+  ],
+  "title": "AmbientSource",
+  "x-concordia-type": "AmbientSource"
+}

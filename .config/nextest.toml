@@ -192,3 +192,9 @@ slow-timeout = { period = "60s", terminate-after = 5 }
 [[profile.default.overrides]]
 filter = "binary_id(concordia-pathtrace::textures)"
 slow-timeout = { period = "60s", terminate-after = 5 }
+
+# M21 21.14b's imported-shader test compiles every translated Godot shader through Slang in a debug
+# build: about 95 s alone, past 120 s when it shares the machine with the full run.
+[[profile.default.overrides]]
+filter = "binary_id(concordia-app::integration) & test(=godot_shaders::the_imported_shaders_compile_and_draw)"
+slow-timeout = { period = "60s", terminate-after = 6 }

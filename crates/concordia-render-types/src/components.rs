@@ -271,6 +271,15 @@ pub struct Environment {
     /// Draw the sky behind everything.
     #[serde(default = "yes")]
     pub skybox: bool,
+    /// A solid background radiance drawn instead of the sky (linear RGB per unit of `intensity`;
+    /// Godot's Custom Color background, Unreal's scene without a sky sphere; M21 21.44). The sky
+    /// still lights the scene; `skybox` off shows the camera's clear colour instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background: Option<[f32; 3]>,
+    /// Ambient light apart from the sky (M21 21.44): its source, intensity, tint, a flat colour
+    /// and a lower hemisphere.
+    #[serde(default, skip_serializing_if = "crate::AmbientLight::is_default")]
+    pub ambient: crate::AmbientLight,
 }
 
 impl Environment {
@@ -286,12 +295,33 @@ impl Environment {
             material: Some(material),
             intensity,
             skybox,
+            background: None,
+            ambient: crate::AmbientLight::default(),
         }
     }
 
     /// The sky material drawn behind everything, if any.
     pub fn sky_material(&self) -> Option<&concordia_assets::AssetRef> {
         self.material.as_ref()
+    }
+
+    /// Refuses an intensity, background or ambient light out of range, naming the field.
+    pub fn validate(&self) -> Result<(), String> {
+        if !(self.intensity.is_finite() && (0.0..=1.0e6).contains(&self.intensity)) {
+            return Err(format!(
+                "environment intensity {} must be in 0..=1000000",
+                self.intensity
+            ));
+        }
+        if let Some(c) = self
+            .background
+            .filter(|c| !c.iter().all(|v| v.is_finite() && *v >= 0.0))
+        {
+            return Err(format!(
+                "environment background {c:?} must be non-negative and finite"
+            ));
+        }
+        self.ambient.validate()
     }
 }
 

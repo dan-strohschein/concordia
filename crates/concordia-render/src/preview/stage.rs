@@ -238,6 +238,8 @@ impl Stage {
                 intensity: light.sky,
                 skybox,
                 material: None,
+                background: None,
+                ambient: Default::default(),
             },
         )?;
         Ok(stage)

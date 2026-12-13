@@ -341,6 +341,64 @@ pub struct IxUiTextRun {
     pub size: Option<f64>,
     /// A link target the run stands for.
     pub link: Option<String>,
+    /// Animated glyph effects, in order (since 1.34).
+    pub effects: Vec<IxUiTextEffect>,
+}
+
+/// An animated per-glyph text effect (since 1.34; Unreal's rich-text decorators, Godot's
+/// `RichTextLabel` effect tags). Rates in hertz, lengths in logical pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+pub enum IxUiTextEffect {
+    /// Up and down along a sine wave.
+    Wave {
+        /// Peak offset.
+        amplitude: f64,
+        /// Cycles per second.
+        frequency: f64,
+        /// Distance along the line for one cycle.
+        wavelength: f64,
+    },
+    /// Round a circle.
+    Tornado {
+        /// Radius.
+        radius: f64,
+        /// Turns per second.
+        frequency: f64,
+        /// Distance along the line for one turn.
+        wavelength: f64,
+    },
+    /// Jitter.
+    Shake {
+        /// Largest offset per axis.
+        level: f64,
+        /// New offsets per second.
+        rate: f64,
+    },
+    /// Hue cycling.
+    Rainbow {
+        /// Hue cycles per second.
+        frequency: f64,
+        /// Distance along the line for one hue cycle.
+        wavelength: f64,
+        /// Saturation, 0..=1.
+        saturation: f64,
+        /// Value, 0..=1.
+        value: f64,
+    },
+    /// A colour multiplier eased in and out.
+    Pulse {
+        /// Pulses per second.
+        frequency: f64,
+        /// The multiplier at the peak (linear RGBA).
+        color: [f64; 4],
+    },
+    /// Alpha falling to zero along the run.
+    Fade {
+        /// The first fading glyph in the run.
+        start: u32,
+        /// Glyphs over which it fades.
+        length: u32,
+    },
 }
 
 /// Horizontal text alignment.

@@ -313,3 +313,40 @@ fn set_bus_gain_signal_sets_a_bus_gain_from_gameplay() {
         .collect();
     assert_eq!(warnings.len(), 1, "{warnings:?}");
 }
+
+#[test]
+fn gameplay_bus_volume_and_mute_change_the_mixed_output() {
+    // M21 21.43 (Unreal's sound class volume, Godot's `AudioServer.set_bus_volume_db` /
+    // `set_bus_mute`): the looping DC cue (0.5) plays on SFX. −6.0206 dB raised on tick 2 is
+    // applied from tick 3, halving it to 0.25; a mute raised on tick 4 silences tick 5 and an
+    // unmute on tick 6 brings back 0.25 (the gain kept) from tick 7. Music never changes it.
+    let mut rig = Rig::new(1, Backend::Offline);
+    let cue = rig.cues.looped.clone();
+    rig.spawn(json!({"AudioEmitter": {"cue": cue}}));
+    let half = -20.0 * 2f32.log10();
+    rig.spawn(json!({"test.Fader": {"bus": "SFX", "gain_db": half, "at": 2}}));
+    rig.spawn(json!({"test.Fader": {"bus": "Music", "gain_db": -40.0, "at": 2}}));
+    rig.spawn(json!({"test.Muter": {"bus": "SFX", "mute": true, "at": 4}}));
+    rig.spawn(json!({"test.Muter": {"bus": "SFX", "mute": false, "at": 6}}));
+    rig.steps(8);
+    let left = rig.left();
+    let level = |tick: usize| {
+        let frames = &left[tick * 800..(tick + 1) * 800];
+        frames.iter().map(|v| v.abs()).fold(0.0f32, f32::max)
+    };
+    let end = |tick: usize| left[(tick + 1) * 800 - 1];
+    assert!((level(2) - 0.5).abs() < 1e-5, "tick 2: {}", level(2));
+    assert!(
+        (end(3) - 0.25).abs() < 1e-4,
+        "tick 3 ends at half: {}",
+        end(3)
+    );
+    assert!((level(4) - 0.25).abs() < 1e-4, "tick 4: {}", level(4));
+    assert!(end(5).abs() < 1e-6, "muted: {}", end(5));
+    assert!(
+        (end(7) - 0.25).abs() < 1e-4,
+        "unmuted, gain kept: {}",
+        end(7)
+    );
+    assert_eq!(rig.right(), left, "unpositioned: both channels");
+}

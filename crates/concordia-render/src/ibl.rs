@@ -138,6 +138,12 @@ fn sh_basis(n: Vec3) -> [f32; 9] {
 
 /// Irradiance as SH9 (radiance projected, then convolved with the clamped cosine).
 pub fn sh9_irradiance(map: &Equirect) -> [[f32; 3]; 9] {
+    sh9_irradiance_where(map, |_| true)
+}
+
+/// [`sh9_irradiance`] of the radiance from the directions `keep` accepts only (black elsewhere):
+/// the upper hemisphere a solid lower one replaces (M21 21.44).
+pub fn sh9_irradiance_where(map: &Equirect, keep: impl Fn(Vec3) -> bool) -> [[f32; 3]; 9] {
     let mut sh = [[0.0f32; 3]; 9];
     // Each row is split into sub-bands with exact solid angles; column sums are already exact
     // for the low-order terms, so this brings the quadrature error well below 1e-4.
@@ -150,6 +156,9 @@ pub fn sh9_irradiance(map: &Equirect) -> [[f32; 3]; 9] {
             let v = (band(sub) + band(sub + 1)) / 2.0;
             for x in 0..map.width {
                 let dir = uv_to_dir([(x as f32 + 0.5) / map.width as f32, v]);
+                if !keep(dir) {
+                    continue;
+                }
                 let radiance = map.get(x, y);
                 for (coef, basis) in sh.iter_mut().zip(sh_basis(dir)) {
                     for c in 0..3 {

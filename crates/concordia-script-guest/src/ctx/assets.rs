@@ -5,7 +5,7 @@
 use concordia_core::id::EntityId;
 use concordia_core::transient::TransientId;
 use concordia_script_protocol::Command;
-use concordia_script_protocol::asset::array::TextureArray;
+use concordia_script_protocol::asset::array::ArrayLayout;
 use concordia_script_protocol::asset::{
     AssetCommand, AssetOp, InstanceData, InstanceEdit, MeshArrays, MeshPatch, Param, ParamValue,
     TextureImage, TexturePatch,
@@ -79,16 +79,17 @@ impl RunCtx<'_> {
         self.set_params(id, vec![Param::new(name, value)])
     }
 
-    /// Makes a texture array (M21 21.40; Unreal's `UTexture2DArray`, Godot's
-    /// `Texture2DArray.create_from_images`) from layers of one size and format; bind it with
+    /// Makes a texture array (M21 21.40; mips since 21.44; Unreal's `UTexture2DArray`, Godot's
+    /// `Texture2DArray.create_from_images`) from layers of one size and format: the host packs
+    /// them with a mip chain ([`ArrayLayout`]); bind it with
     /// [`RunCtx::set_texture_array_parameter`].
     pub fn create_texture_array(
         &mut self,
         layers: &[TextureImage],
     ) -> Result<TextureArrayRef, String> {
-        let array = TextureArray::pack(layers)?;
-        let id = self.create_texture(array.image.clone())?;
-        Ok(TextureArrayRef { id, array })
+        let layout = ArrayLayout::of(layers)?;
+        let id = self.create(AssetOp::CreateTextureArray(layers.to_vec()))?;
+        Ok(TextureArrayRef { id, layout })
     }
 
     /// Binds texture array `array` to material instance `id`'s array parameter `name` (a
@@ -193,18 +194,18 @@ impl RunCtx<'_> {
 pub struct TextureArrayRef {
     /// The packed texture.
     pub id: TransientId,
-    /// How it was packed.
-    pub array: TextureArray,
+    /// How it is packed.
+    pub layout: ArrayLayout,
 }
 
 impl TextureArrayRef {
     /// How many layers it has.
     pub fn layers(&self) -> u32 {
-        self.array.layers
+        self.layout.layers
     }
 
     /// The parameters binding it to array parameter `name`.
     pub fn params(&self, name: &str) -> Vec<Param> {
-        self.array.params(name, &self.id.to_string())
+        self.layout.params(name, &self.id.to_string())
     }
 }

@@ -4,9 +4,10 @@
 //! through the protocol) and its children; [`RunCtx::create_widget`] spawns the tree in one run,
 //! each child parented to its widget, and returns the top widget's target.
 
+use concordia_core::id::EntityId;
 use concordia_script_protocol::Target;
 use concordia_script_protocol::Value;
-use concordia_script_protocol::ui::{UiComponent, UiNode, UiRoot};
+use concordia_script_protocol::ui::{UiComponent, UiGeometry, UiNode, UiRoot};
 
 use super::{RunCtx, value};
 
@@ -76,6 +77,14 @@ impl RunCtx<'_> {
             self.set_parent(top, parent);
         }
         Ok(top)
+    }
+
+    /// Where layout last placed widget `id` (M21 21.43; Unreal's `GetCachedGeometry`, Godot's
+    /// `Control.size`, `get_rect`, `global_position`), or `None` before its first layout. Declare
+    /// `looks_up::<UiGeometry>()`; a processor reading its own widgets can `reads::<UiGeometry>()`
+    /// instead. It is the layout at the start of this tick: edits made this tick show next tick.
+    pub fn cached_geometry(&self, id: EntityId) -> Result<Option<UiGeometry>, String> {
+        self.find_component::<UiGeometry>(id)
     }
 
     /// Removes a widget and everything under it (`RemoveFromParent`).

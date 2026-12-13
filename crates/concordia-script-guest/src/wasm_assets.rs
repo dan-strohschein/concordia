@@ -36,6 +36,18 @@ pub(crate) fn send(asset: AssetCommand, seed: u64, made: &mut u32) -> Result<(),
             };
             Some(w::create_texture(&image, record)?)
         }
+        AssetOp::CreateTextureArray(layers) => {
+            let images: Vec<w::TextureImage> = layers
+                .into_iter()
+                .map(|t| w::TextureImage {
+                    width: t.width,
+                    height: t.height,
+                    format: format(t.format),
+                    bytes: t.bytes,
+                })
+                .collect();
+            Some(w::create_texture_array(&images, record)?)
+        }
         AssetOp::PatchTexture(id, t) => {
             let patch = w::TexturePatch {
                 x: t.x,

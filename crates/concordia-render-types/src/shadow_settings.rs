@@ -73,6 +73,27 @@ pub struct CascadeSettings {
     pub pcf: PcfKernel,
     /// Snap cascades to the texel grid so shadows do not shimmer while the camera moves.
     pub stabilize: bool,
+    /// Where the cascades split (M21 21.44): `None` blends log and uniform by `split_lambda`.
+    pub distribution: Option<CascadeDistribution>,
+    /// The fraction of each cascade, at its far end, over which it blends into the next (Unreal's
+    /// Cascade Transition Fraction; Godot's `directional_shadow_blend_splits`), 0..=0.5.
+    #[reflect(range(min = 0.0, max = 0.5))]
+    pub transition: f32,
+    /// Filter width multiplier (Godot's `shadow_blur`), 0..=8: with the light's angular radius
+    /// the penumbra widens with the distance to the blocker (Unreal's Source Angle).
+    #[reflect(range(min = 0.0, max = 8.0))]
+    pub softness: f32,
+}
+
+/// Where a directional light's cascades split (M21 21.44).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub enum CascadeDistribution {
+    /// Each cascade this many times deeper than the one before (Unreal's Cascade Distribution
+    /// Exponent; 1: uniform), > 0.
+    Exponent(f32),
+    /// The first splits' far ends as fractions of `max_distance`, ascending in (0, 1) (Godot's
+    /// `directional_shadow_split_1..3`; the last cascade ends at `max_distance`).
+    Fractions(Vec<f32>),
 }
 
 impl Default for CascadeSettings {
@@ -86,6 +107,9 @@ impl Default for CascadeSettings {
             normal_bias: 1.5,
             pcf: PcfKernel::X3,
             stabilize: true,
+            distribution: None,
+            transition: 0.0,
+            softness: 1.0,
         }
     }
 }
@@ -107,7 +131,81 @@ impl CascadeSettings {
             _ if !(self.depth_bias >= 0.0 && self.normal_bias >= 0.0) => {
                 Err("biases must be non-negative".into())
             }
-            _ => Ok(()),
+            _ if !(0.0..=0.5).contains(&self.transition) => {
+                Err("transition must be in [0, 0.5]".into())
+            }
+            _ if !(0.0..=8.0).contains(&self.softness) => Err("softness must be in [0, 8]".into()),
+            _ => self.check_distribution(),
         }
     }
+
+    /// Why the split distribution is invalid, if it is.
+    fn check_distribution(&self) -> Result<(), String> {
+        match &self.distribution {
+            None => Ok(()),
+            Some(CascadeDistribution::Exponent(e)) if e.is_finite() && *e > 0.0 && *e <= 16.0 => {
+                Ok(())
+            }
+            Some(CascadeDistribution::Exponent(e)) => {
+                Err(format!("distribution exponent {e} must be in (0, 16]"))
+            }
+            Some(CascadeDistribution::Fractions(f)) => {
+                let ascending = f.windows(2).all(|w| w[0] < w[1]);
+                let inside = f.iter().all(|v| v.is_finite() && *v > 0.0 && *v < 1.0);
+                let enough = f.len() + 1 >= usize::from(self.cascades) && f.len() < 4;
+                match ascending && inside && enough {
+                    true => Ok(()),
+                    false => Err(format!(
+                        "split fractions {f:?} must ascend in (0, 1), one per cascade but the \
+                         last (at most three)"
+                    )),
+                }
+            }
+        }
+    }
+
+    /// The far view distance of each cascade over [`near`, `far`] (Unreal's distribution
+    /// exponent, Godot's split fractions, or the practical λ blend of log and uniform splits).
+    pub fn split_distances(&self, near: f32, far: f32) -> Vec<f32> {
+        let n = self.cascades.max(1);
+        match &self.distribution {
+            None => practical_splits(near, far, n, self.split_lambda),
+            Some(CascadeDistribution::Exponent(e)) => exponent_splits(near, far, n, *e),
+            Some(CascadeDistribution::Fractions(f)) => (1..=n)
+                .map(|i| match f.get(usize::from(i) - 1) {
+                    Some(t) if i < n => (near + (far - near) * t).max(near),
+                    _ => far,
+                })
+                .collect(),
+        }
+    }
+
+    /// The start of cascade `c`'s blend into the next, from its near and far view distances.
+    pub fn blend_start(&self, near: f32, far: f32) -> f32 {
+        far - (far - near) * self.transition
+    }
+}
+
+/// Far distances of `n` cascades over [near, far]: λ·log + (1-λ)·uniform.
+pub fn practical_splits(near: f32, far: f32, n: u8, lambda: f32) -> Vec<f32> {
+    (1..=n)
+        .map(|i| {
+            let t = f32::from(i) / f32::from(n);
+            lambda * near * (far / near).powf(t) + (1.0 - lambda) * (near + (far - near) * t)
+        })
+        .collect()
+}
+
+/// Far distances of `n` cascades over [near, far], each `e` times deeper than the last.
+pub fn exponent_splits(near: f32, far: f32, n: u8, e: f32) -> Vec<f32> {
+    let weights: Vec<f32> = (0..n).map(|i| e.powi(i32::from(i))).collect();
+    let total: f32 = weights.iter().sum();
+    let mut at = 0.0;
+    weights
+        .iter()
+        .map(|w| {
+            at += w;
+            near + (far - near) * at / total
+        })
+        .collect()
 }

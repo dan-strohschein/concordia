@@ -28,6 +28,8 @@ pub struct Formats {
     pub formats: Vec<Arc<dyn IxFormat>>,
     /// Writes scripts' translation units.
     pub units: Arc<dyn UnitWriter>,
+    /// Each format's `[import.<name>]` table from `concordia.toml`, by format name (M21 21.42).
+    pub settings: BTreeMap<String, serde_json::Value>,
 }
 
 /// Adds the `import.*` methods with the given formats (the interchange format is built in).
@@ -35,6 +37,7 @@ pub struct Formats {
 pub struct ImportModule {
     formats: Vec<Arc<dyn IxFormat>>,
     units: Arc<dyn UnitWriter>,
+    settings: BTreeMap<String, serde_json::Value>,
 }
 
 impl std::fmt::Debug for ImportModule {
@@ -43,6 +46,7 @@ impl std::fmt::Debug for ImportModule {
         f.debug_struct("ImportModule")
             .field("formats", &names)
             .field("units", &self.units)
+            .field("settings", &self.settings.keys().collect::<Vec<_>>())
             .finish()
     }
 }
@@ -59,7 +63,14 @@ impl ImportModule {
         Self {
             formats: vec![Arc::new(InterchangeFormat)],
             units: Arc::new(StubUnits),
+            settings: BTreeMap::new(),
         }
+    }
+
+    /// The project's `[import]` tables, each passed to the format of its name when it reads.
+    pub fn with_settings(mut self, settings: BTreeMap<String, serde_json::Value>) -> Self {
+        self.settings = settings;
+        self
     }
 
     /// Writes translation units with `units` instead of the stub (`concordia-translate`).
@@ -94,6 +105,7 @@ impl EngineModule for ImportModule {
         Some(Box::new(Formats {
             formats: self.formats.clone(),
             units: self.units.clone(),
+            settings: self.settings.clone(),
         }))
     }
 }
@@ -347,7 +359,10 @@ fn read_source(
         return Err(invalid("source must name a folder"));
     }
     let source = engine.project().join(source);
-    let doc = reader.read(&source).map_err(invalid)?;
+    let settings = engine
+        .state::<Formats>()
+        .and_then(|f| f.settings.get(reader.name()));
+    let doc = reader.read_with(&source, settings).map_err(invalid)?;
     Ok((reader, source, doc))
 }
 

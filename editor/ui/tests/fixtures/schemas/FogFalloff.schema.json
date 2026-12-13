@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "How height fog's opacity grows with distance.",
+  "oneOf": [
+    {
+      "const": "Exponential",
+      "description": "Beer–Lambert over the exponential height density (Unreal's Exponential Height Fog)."
+    },
+    {
+      "additionalProperties": false,
+      "description": "Godot's depth fog: `max_opacity · ((d − begin) / (end − begin))^curve`, clamped.",
+      "properties": {
+        "Depth": {
+          "additionalProperties": false,
+          "properties": {
+            "begin": {
+              "description": "Where it begins, in metres from the eye.",
+              "type": "number"
+            },
+            "curve": {
+              "description": "The curve's exponent (1: linear).",
+              "type": "number"
+            },
+            "end": {
+              "description": "Where it reaches `max_opacity`, in metres (> begin).",
+              "type": "number"
+            }
+          },
+          "required": [
+            "begin",
+            "end",
+            "curve"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "Depth"
+      ],
+      "type": "object"
+    }
+  ],
+  "title": "FogFalloff",
+  "x-concordia-type": "FogFalloff"
+}

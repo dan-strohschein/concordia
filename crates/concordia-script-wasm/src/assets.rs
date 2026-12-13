@@ -117,6 +117,25 @@ impl w::Host for crate::backend::RunState {
         self.assets.create(Ok(op), record)
     }
 
+    fn create_texture_array(
+        &mut self,
+        layers: Vec<w::TextureImage>,
+        record: bool,
+    ) -> Result<String, String> {
+        self.count_out();
+        let layers = layers
+            .into_iter()
+            .map(|image| TextureImage {
+                width: image.width,
+                height: image.height,
+                format: format(image.format),
+                bytes: image.bytes,
+            })
+            .collect();
+        self.assets
+            .create(Ok(AssetOp::CreateTextureArray(layers)), record)
+    }
+
     fn patch_texture(
         &mut self,
         id: String,

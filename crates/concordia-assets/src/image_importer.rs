@@ -190,60 +190,16 @@ pub fn decode(bytes: &[u8], settings: &ImageSettings) -> Result<TextureData, Str
             )
         }
     };
-    let mut mips = vec![mip0];
-    if settings.generate_mips && !hdr {
-        let (mut w, mut h) = (width, height);
-        while w > 1 || h > 1 {
-            let next = downsample(
-                mips.last().map(Vec::as_slice).unwrap_or_default(),
-                w,
-                h,
-                settings.normal_map,
-            );
-            w = (w / 2).max(1);
-            h = (h / 2).max(1);
-            mips.push(next);
-        }
-    }
+    let mips = match settings.generate_mips && !hdr {
+        true => crate::mips::mip_chain(mip0, (width, height), format, None, settings.normal_map),
+        false => vec![mip0],
+    };
     Ok(TextureData {
         width,
         height,
         format,
         mips,
     })
-}
-
-/// 2×2 box filter of RGBA8 (normal maps renormalized).
-fn downsample(src: &[u8], w: u32, h: u32, normal: bool) -> Vec<u8> {
-    let (nw, nh) = ((w / 2).max(1), (h / 2).max(1));
-    let px = |x: u32, y: u32, c: usize| {
-        u32::from(src[((y.min(h - 1) * w + x.min(w - 1)) * 4) as usize + c])
-    };
-    let mut out = Vec::with_capacity((nw * nh * 4) as usize);
-    for y in 0..nh {
-        for x in 0..nw {
-            let mut texel: [u8; 4] = std::array::from_fn(|c| {
-                let sum = px(2 * x, 2 * y, c)
-                    + px(2 * x + 1, 2 * y, c)
-                    + px(2 * x, 2 * y + 1, c)
-                    + px(2 * x + 1, 2 * y + 1, c);
-                ((sum + 2) / 4) as u8
-            });
-            if normal {
-                renormalize(&mut texel);
-            }
-            out.extend_from_slice(&texel);
-        }
-    }
-    out
-}
-
-fn renormalize(texel: &mut [u8; 4]) {
-    let v: [f32; 3] = std::array::from_fn(|i| f32::from(texel[i]) / 127.5 - 1.0);
-    let len = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt().max(1e-6);
-    for i in 0..3 {
-        texel[i] = ((v[i] / len + 1.0) * 127.5).round().clamp(0.0, 255.0) as u8;
-    }
 }
 
 /// f32 RGBA → IEEE half RGBA bytes (round to nearest even via f32 bit manipulation).

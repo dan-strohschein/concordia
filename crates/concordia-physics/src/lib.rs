@@ -22,7 +22,7 @@ pub use components::{
     ColliderShape, ContactReports, GroundState, HEIGHT_FIELD_MAX, Impulse, PhysicsDisabled,
     RigidBody, Sleep, check_height_field, check_triangle_mesh, height_field_mesh,
 };
-pub use concordia_script_protocol::body::{BodyOp, BodyQueue, CollisionExceptions};
+pub use concordia_script_protocol::body::{BodyOp, BodyQueue, CollisionExceptions, Teleport};
 pub use concordia_script_protocol::overlap::{OverlapBegan, OverlapEnded, OverlapEvents};
 pub use error::{MeshError, PhysicsError};
 pub use events::{ContactBegan, ContactEnded, ContactImpact};

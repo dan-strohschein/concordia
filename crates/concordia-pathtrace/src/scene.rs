@@ -14,7 +14,8 @@ use concordia_material_graph::{
     INSTANCE_ROWS, SceneReads, ShaderIn, ShaderProgram, instance_rows_of,
 };
 use concordia_render_types::{
-    Camera, DirectionalLight, Fog, PointLight, Projection, SpotCone, SpotLight, Tonemap, candela,
+    Camera, DirectionalLight, Fog, HeightFog, PointLight, Projection, SpotCone, SpotLight, Tonemap,
+    candela,
 };
 
 use crate::PathTraceError;
@@ -243,6 +244,10 @@ pub struct Scene {
     pub camera: CameraSetup,
     /// Fog between the camera and what it sees, if any (M9 9.8a2).
     pub fog: Option<Fog>,
+    /// Height fog over what the camera sees (M21 21.44), if any.
+    pub height_fog: Option<HeightFog>,
+    /// A solid background camera rays that miss see instead of the sky (radiance; M21 21.44).
+    pub background: Option<Vec3>,
     /// Simulated seconds (shader graphs' `input.time`).
     pub time: f32,
     /// What shader graphs read of the camera and the image (`SceneBuilder::viewport`).
@@ -271,6 +276,8 @@ pub struct SceneBuilder {
     sky: Option<(MaterialId, f32, bool)>,
     camera: Option<CameraSetup>,
     fog: Option<Fog>,
+    height_fog: Option<HeightFog>,
+    background: Option<Vec3>,
     time: f32,
     viewport: Option<[u32; 2]>,
     pub(crate) decals: Vec<crate::decal::SceneDecal>,
@@ -469,6 +476,18 @@ impl SceneBuilder {
         Ok(())
     }
 
+    /// Height fog over what the camera sees (M21 21.44; refused when out of range).
+    pub fn height_fog(&mut self, fog: &HeightFog) -> Result<(), PathTraceError> {
+        fog.validate().map_err(PathTraceError::Fog)?;
+        self.height_fog = Some(fog.clone());
+        Ok(())
+    }
+
+    /// A solid background radiance camera rays that miss see instead of the sky (M21 21.44).
+    pub fn background(&mut self, radiance: Vec3) {
+        self.background = Some(radiance);
+    }
+
     /// The camera at `world` (its −Z looks into the scene; scale is ignored).
     pub fn camera(&mut self, world: Mat4, camera: &Camera) {
         let (_, rotation, translation) = world.to_scale_rotation_translation();
@@ -531,6 +550,8 @@ impl SceneBuilder {
             sky,
             camera,
             fog: self.fog,
+            height_fog: self.height_fog,
+            background: self.background,
             time: self.time,
             view,
             decals: self.decals,
@@ -632,6 +653,12 @@ impl Scene {
     /// what is behind, so `render` takes such scenes there).
     pub fn reads_scene(&self) -> bool {
         self.materials.iter().any(|m| m.scene_reads.any())
+    }
+
+    /// Whether the scene needs the CPU tracer for M21 21.44's raster-style terms (height fog
+    /// composited over the camera's view, a solid background): the GPU kernel has neither.
+    pub fn needs_cpu_view_terms(&self) -> bool {
+        self.height_fog.is_some() || self.background.is_some()
     }
 
     /// The fog, when it has any density.

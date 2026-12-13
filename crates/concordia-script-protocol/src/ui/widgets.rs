@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ui::error::{UiError, finite, in_range};
 use crate::ui::style::{Background, MAX_FONT_SIZE};
+use crate::ui::text_effect::{TextEffect, check_effects};
 
 /// The most text one `UiText` holds, in bytes.
 pub const MAX_TEXT_BYTES: usize = 64 * 1024;
@@ -33,6 +34,8 @@ pub struct TextRun {
     pub underline: bool,
     /// Struck through.
     pub strikethrough: bool,
+    /// Animated glyph effects, applied in order (M21 21.43; at most `MAX_TEXT_EFFECTS`).
+    pub effects: Vec<TextEffect>,
 }
 
 /// Horizontal text alignment.
@@ -159,6 +162,7 @@ impl UiText {
             if let Some(color) = run.color {
                 finite(NAME, &format!("runs/{i}/color"), &color)?;
             }
+            check_effects(NAME, &format!("runs/{i}/effects"), &run.effects)?;
         }
         in_range(NAME, "line_height", self.line_height, 0.5, 4.0)?;
         if self.max_lines == Some(0) {

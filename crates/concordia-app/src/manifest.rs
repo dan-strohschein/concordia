@@ -78,6 +78,11 @@ pub struct Manifest {
     /// engine runs exactly as without networking. Absent, the manifest serialises as before.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub net: Option<NetSection>,
+    /// `[import.<format>]` (M21 21.42): each import format's own settings (e.g.
+    /// `[import.godot] always_import`), checked by that format when it reads. Absent, the
+    /// manifest serialises as before.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub import: Option<std::collections::BTreeMap<String, serde_json::Value>>,
 }
 
 /// `[saves]`: where the player's saves and settings live.

@@ -457,3 +457,98 @@ fn mean(image: &HdrImage) -> Vec3 {
         .sum::<Vec3>()
         / image.pixels.len() as f32
 }
+
+/// Height fog (M21 21.44) over the wall: each pixel is the wall seen through the fog's opacity,
+/// blended toward its inscattering colour, as `HeightFog::sample` evaluates it (every backend;
+/// scenes with height fog trace on the CPU).
+#[test]
+fn traced_height_fog_matches_its_evaluation() {
+    use concordia_render_types::{FogFalloff, HeightFog};
+    let (size, height) = (8, 2.0);
+    for fog in [
+        HeightFog {
+            density: 0.1,
+            height_falloff: 0.6,
+            base_height: 0.5,
+            inscattering_color: [1.0, 0.5, 0.0],
+            intensity: 0.4,
+            ..HeightFog::default()
+        },
+        HeightFog {
+            falloff: FogFalloff::Depth {
+                begin: 2.0,
+                end: 12.0,
+                curve: 1.0,
+            },
+            max_opacity: 0.7,
+            inscattering_color: [0.0, 0.0, 1.0],
+            intensity: 0.3,
+            ..HeightFog::default()
+        },
+    ] {
+        let mut b = wall(0.5, height, None);
+        b.height_fog(&fog).unwrap();
+        let scene = b.build().unwrap();
+        for (name, backend) in backends() {
+            let image = render(&scene, &settings(size, 1), &backend).unwrap();
+            for y in 0..size {
+                let from = Vec3::new(0.0, row_height(y, size, height), 0.0);
+                let want = fog
+                    .sample(from, Vec3::NEG_Z, WALL, 0.0, None)
+                    .apply(Vec3::splat(0.5));
+                let got = pixel(&image, size / 2, y);
+                assert!(
+                    (got - want).abs().max_element() < 0.02,
+                    "{name} {fog:?} row {y}: {got} vs {want}"
+                );
+            }
+        }
+    }
+}
+
+/// A solid background (M21 21.44) is what camera rays that miss see, and height fog reaches it by
+/// its sky affect.
+#[test]
+fn traced_background_shows_behind_the_scene_through_the_fog() {
+    use concordia_render_types::HeightFog;
+    let sky = |fog: Option<&HeightFog>| {
+        let mut b = SceneBuilder::new();
+        b.camera(
+            Mat4::from_translation(EYE),
+            &Camera {
+                exposure_ev100: (1.0f32 / 1.2).log2(),
+                tonemap: Tonemap::Linear,
+                ..Camera::default()
+            },
+        );
+        // The background replaces the visible sky (without one, misses show the clear colour).
+        b.environment(concordia_pathtrace::EnvMap::uniform([1.0; 3], 1.0));
+        b.background(Vec3::new(0.0, 0.25, 0.5));
+        if let Some(fog) = fog {
+            b.height_fog(fog).unwrap();
+        }
+        b.build().unwrap()
+    };
+    let fog = HeightFog {
+        density: 1.0,
+        height_falloff: 0.0,
+        inscattering_color: [1.0, 0.0, 0.0],
+        intensity: 0.5,
+        sky_affect: 0.5,
+        ..HeightFog::default()
+    };
+    let (clear, fogged) = (sky(None), sky(Some(&fog)));
+    for (name, backend) in backends() {
+        let seen = pixel(&render(&clear, &settings(4, 1), &backend).unwrap(), 2, 2);
+        assert!(
+            (seen - Vec3::new(0.0, 0.25, 0.5)).abs().max_element() < 1e-3,
+            "{name}: {seen}"
+        );
+        let seen = pixel(&render(&fogged, &settings(4, 1), &backend).unwrap(), 2, 2);
+        let want = Vec3::new(0.25, 0.125, 0.25);
+        assert!(
+            (seen - want).abs().max_element() < 1e-3,
+            "{name}: half the fog over the background: {seen} vs {want}"
+        );
+    }
+}

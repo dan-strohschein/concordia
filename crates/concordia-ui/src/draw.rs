@@ -19,7 +19,8 @@ use crate::paint::{
 use crate::root::CanvasMap;
 use crate::scene::{UiElement, UiScene};
 use crate::style::{Background, ResolvedStyle};
-use crate::text::TextBlock;
+use crate::text::{PlacedGlyph, TextBlock};
+use crate::text_fx::{GlyphAt, GlyphFx, glyph_fx};
 use crate::widgets::{Overflow, UiImage, UiNinePatch, UiProgress, UiText, VAlign};
 
 mod canvas;
@@ -152,7 +153,7 @@ struct Drawer<'a> {
     pages: BTreeMap<u32, u32>,
     atlas: &'a mut GlyphAtlas,
     assets: &'a mut dyn UiAssets,
-    /// Simulated seconds, for UI materials.
+    /// Simulated seconds, for UI materials and text effects.
     time: f32,
     /// The target's size in pixels, for UI materials.
     viewport: [f32; 2],
@@ -471,8 +472,10 @@ impl Drawer<'_> {
         base: &Base,
         layer: &GlyphPass,
     ) {
+        let mut counts = vec![0u32; block.effects.len()];
         for g in &block.glyphs {
-            let [x, y] = place([g.x, g.y]);
+            let fx = self.glyph_fx(block, g, &mut counts);
+            let [x, y] = place([g.x + fx.offset[0], g.y + fx.offset[1]]);
             let Some(font) = block.fonts.get(g.font as usize) else {
                 continue;
             };
@@ -485,15 +488,37 @@ impl Drawer<'_> {
                 continue;
             };
             let texture = self.page(slot.page);
-            let color = layer.color.unwrap_or_else(|| {
-                block
-                    .colors
-                    .get(g.run as usize)
-                    .copied()
-                    .unwrap_or([1.0; 4])
-            });
+            let color = match layer.color {
+                Some(c) => fx.layer(c),
+                None => fx.fill(
+                    block
+                        .colors
+                        .get(g.run as usize)
+                        .copied()
+                        .unwrap_or([1.0; 4]),
+                ),
+            };
             self.push(rect, UiPaint::Glyph { texture, uv, color }, base);
         }
+    }
+
+    /// What `g`'s run's effects do to it now (M21 21.43); `counts` numbers glyphs per run.
+    fn glyph_fx(&self, block: &TextBlock, g: &PlacedGlyph, counts: &mut [u32]) -> GlyphFx {
+        let run = g.run as usize;
+        let (Some(effects), Some(count)) = (block.effects.get(run), counts.get_mut(run)) else {
+            return GlyphFx::default();
+        };
+        let index = *count;
+        *count += 1;
+        if effects.is_empty() {
+            return GlyphFx::default();
+        }
+        let at = GlyphAt {
+            index,
+            x: g.x,
+            time: self.time,
+        };
+        glyph_fx(effects, at)
     }
 
     /// The texture index of atlas page `page` (its pixels are filled in at the end).

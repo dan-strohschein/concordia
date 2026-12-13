@@ -8,10 +8,12 @@ use concordia_import_model::OutlineReader;
 use concordia_interchange::license::{LicenseFinding, LicenseScan};
 use concordia_interchange::{
     CURRENT_VERSION, ImportReport, IxComponent, IxCoordSys, IxDocument, IxError, IxFormat,
-    IxPhysicsSettings, IxScene, IxSource, ReportCategory, ReportEntry, Severity, SourceRef,
+    IxPhysicsSettings, IxScene, IxScriptRef, IxSource, ReportCategory, ReportEntry, Severity,
+    SourceRef,
 };
 
 use super::animated_params;
+use super::format_settings::GodotSettings;
 use super::import_params::{ModelSettings, model_settings};
 use super::inventory::inventory;
 use super::material::Materials;
@@ -102,6 +104,29 @@ impl IxFormat for GodotFormat {
     }
 
     fn read(&self, source: &Path) -> Result<IxDocument, IxError> {
+        self.read_project(source, &GodotSettings::default())
+    }
+
+    fn read_with(
+        &self,
+        source: &Path,
+        settings: Option<&serde_json::Value>,
+    ) -> Result<IxDocument, IxError> {
+        self.read_project(source, &GodotSettings::parse(settings)?)
+    }
+
+    fn license_evidence(
+        &self,
+        source: &Path,
+        _: &LicenseScan,
+    ) -> Result<Vec<LicenseFinding>, IxError> {
+        Ok(super::license::evidence(source))
+    }
+}
+
+impl GodotFormat {
+    /// The project at `source`, read with the `[import.godot]` settings `import`.
+    fn read_project(&self, source: &Path, import: &GodotSettings) -> Result<IxDocument, IxError> {
         let settings = read_project(source)?;
         let mut report = Vec::new();
         let ProjectFiles { files, skipped } = project_files(source);
@@ -153,6 +178,7 @@ impl IxFormat for GodotFormat {
             root: source,
             settings: &settings,
             ctx: &ctx,
+            import,
         };
         for mapper in &self.projects {
             mapper.map(&project, &mut doc);
@@ -161,16 +187,6 @@ impl IxFormat for GodotFormat {
         Ok(doc)
     }
 
-    fn license_evidence(
-        &self,
-        source: &Path,
-        _: &LicenseScan,
-    ) -> Result<Vec<LicenseFinding>, IxError> {
-        Ok(super::license::evidence(source))
-    }
-}
-
-impl GodotFormat {
     /// One scene, flattened and mapped; a scene that can't flatten is reported.
     fn scene(
         &self,
@@ -435,10 +451,33 @@ fn materials(scenes: &[IxScene], ctx: &MapContext<'_>) -> Materials {
     for id in used.chain(emitters) {
         out.add(id.as_str(), ctx);
     }
+    // Materials scripts export (M21 21.42: `@export var m: ShaderMaterial`).
+    for id in exported_resources(scenes) {
+        out.add(id.as_str(), ctx);
+    }
     for path in ctx.resources.keys() {
         out.add(file_id(path).as_str(), ctx);
     }
     out
+}
+
+/// The resources scripts' exported values name (singly or in arrays).
+fn exported_resources(scenes: &[IxScene]) -> Vec<concordia_interchange::IxId> {
+    let one = |v: &serde_json::Value| IxScriptRef::asset_ref(v).map(|r| r.id);
+    scenes
+        .iter()
+        .flat_map(|s| &s.nodes)
+        .flat_map(|n| &n.components)
+        .filter_map(|c| match c {
+            IxComponent::Script(s) => Some(s),
+            _ => None,
+        })
+        .flat_map(|s| s.field_values.values())
+        .flat_map(|v| match v {
+            serde_json::Value::Array(items) => items.iter().filter_map(one).collect(),
+            v => one(v).into_iter().collect::<Vec<_>>(),
+        })
+        .collect()
 }
 
 /// Adds what isn't per-scene: project settings, materials, model settings and the inventory.

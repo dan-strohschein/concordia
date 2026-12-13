@@ -115,6 +115,7 @@ impl EngineModule for PhysicsModule {
         register_component::<crate::Sleep>(registry)?;
         register_component::<crate::PhysicsDisabled>(registry)?;
         register_component::<crate::CollisionExceptions>(registry)?;
+        register_component::<crate::Teleport>(registry)?;
         register_component::<crate::OverlapEvents>(registry)?;
         register_component::<crate::OverlapBegan>(registry)?;
         register_component::<crate::OverlapEnded>(registry)?;

@@ -40,9 +40,11 @@ pub use effects::{
     IxEmission, IxFlipbook, IxFrames, IxGradientStop, IxParticleForce, IxParticleSystem,
     IxParticles, IxPointVelocity, IxSpawn, IxTurbulence,
 };
-pub use environment::{IxEnvironment, IxFog, IxSky};
+pub use environment::{IxAmbient, IxAmbientSource, IxEnvironment, IxFog, IxHeightFog, IxSky};
 pub use fog_volume::{IxFogShape, IxFogVolume};
-pub use light::{IxCamera, IxLight, IxLightIntensity, IxLightKind, IxLightUnit, IxProjection};
+pub use light::{
+    IxCamera, IxLight, IxLightIntensity, IxLightKind, IxLightUnit, IxProjection, IxSunShadow,
+};
 pub use material::{
     IxAlphaMode, IxClearcoat, IxFallback, IxInstanceParameter, IxMaterial, IxParamTexture, IxPbr,
     IxPbrInput, IxSlang, IxTexture, IxTextureRef, IxTextureUsage, IxTriplanar, IxUvTransform,
@@ -66,12 +68,14 @@ pub use scene::{
     IxPrefabInstance, IxScene,
 };
 pub use script::{
-    IxBehaviorTrace, IxScriptLanguage, IxScriptRef, IxTraceFrame, IxTraceSample, NODE_REF,
+    ASSET_PATH, ASSET_REF, IxAssetValue, IxBehaviorTrace, IxScriptLanguage, IxScriptRef,
+    IxTraceFrame, IxTraceSample, NODE_REF,
 };
 pub use terrain::{IxTerrain, IxTerrainGrid, IxTerrainLayer};
 pub use ui::{
     IxTextOutline, IxTextShadow, IxUiElement, IxUiFill, IxUiGrow, IxUiImageMode, IxUiLayout,
     IxUiNinePatch, IxUiPlacement, IxUiPointer, IxUiScrollBar, IxUiStyle, IxUiText, IxUiTextAlign,
-    IxUiTextRun, IxUiTextVAlign, IxUiTextureProgress, IxUiTheme, IxUiThemeClass, IxUiWidget,
+    IxUiTextEffect, IxUiTextRun, IxUiTextVAlign, IxUiTextureProgress, IxUiTheme, IxUiThemeClass,
+    IxUiWidget,
 };
 pub use wiring::{IxPauseMode, IxSignalLink, IxTimer};

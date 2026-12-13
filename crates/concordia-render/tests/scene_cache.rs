@@ -200,6 +200,8 @@ fn an_environment_needs_no_transform() {
         intensity: 2.0,
         skybox: true,
         material: None,
+        background: None,
+        ambient: Default::default(),
     };
     world.insert(sky, environment.clone()).unwrap();
     assert_eq!(

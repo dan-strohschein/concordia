@@ -1,0 +1,153 @@
+{
+  "$defs": {
+    "FogFalloff": {
+      "description": "How height fog's opacity grows with distance.",
+      "oneOf": [
+        {
+          "const": "Exponential",
+          "description": "Beer–Lambert over the exponential height density (Unreal's Exponential Height Fog)."
+        },
+        {
+          "additionalProperties": false,
+          "description": "Godot's depth fog: `max_opacity · ((d − begin) / (end − begin))^curve`, clamped.",
+          "properties": {
+            "Depth": {
+              "additionalProperties": false,
+              "properties": {
+                "begin": {
+                  "description": "Where it begins, in metres from the eye.",
+                  "type": "number"
+                },
+                "curve": {
+                  "description": "The curve's exponent (1: linear).",
+                  "type": "number"
+                },
+                "end": {
+                  "description": "Where it reaches `max_opacity`, in metres (> begin).",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "begin",
+                "end",
+                "curve"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Depth"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "FogFalloff",
+      "x-concordia-type": "FogFalloff"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "base_height": 0.0,
+    "density": 0.019999999552965164,
+    "directional_exponent": 4.0,
+    "directional_inscattering": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "falloff": "Exponential",
+    "height_falloff": 0.20000000298023224,
+    "inscattering_color": [
+      0.44699999690055847,
+      0.6380000114440918,
+      1.0
+    ],
+    "intensity": 1000.0,
+    "max_opacity": 1.0,
+    "sky_affect": 1.0,
+    "start_distance": 0.0,
+    "volumetric": false
+  },
+  "description": "Height fog for the whole world (the first one is used).",
+  "properties": {
+    "base_height": {
+      "description": "The height where density is `density`, in metres.",
+      "type": "number"
+    },
+    "density": {
+      "description": "Extinction per metre at `base_height` (Unreal's Fog Density; Godot's `fog_density`).",
+      "maximum": 10.0,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "directional_exponent": {
+      "description": "How tightly it gathers round the sun: `max(0, view · to_sun)^exponent`.",
+      "maximum": 64.0,
+      "minimum": 2.0,
+      "type": "number"
+    },
+    "directional_inscattering": {
+      "description": "Extra light toward the first directional light, in nits (linear RGB; Unreal's Directional\nInscattering Color; Godot's `fog_sun_scatter`).",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 3,
+      "minItems": 3,
+      "type": "array",
+      "x-concordia-widget": "color"
+    },
+    "falloff": {
+      "$ref": "#/$defs/FogFalloff",
+      "description": "Exponential (Unreal) or depth (Godot) falloff."
+    },
+    "height_falloff": {
+      "description": "Density falls by e every 1 / this many metres up (0: the same everywhere).",
+      "maximum": 10.0,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "inscattering_color": {
+      "description": "Linear colour of the light the fog scatters toward the eye (Unreal's Fog Inscattering\nColor; Godot's `fog_light_color`).",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 3,
+      "minItems": 3,
+      "type": "array",
+      "x-concordia-widget": "color"
+    },
+    "intensity": {
+      "description": "Its luminance in nits per colour unit (exposure applies as for lights).",
+      "maximum": 1000000.0,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "max_opacity": {
+      "description": "The most the fog hides, 0..=1 (Unreal's Fog Max Opacity).",
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "sky_affect": {
+      "description": "How much of the fog the sky and background take, 0..=1 (Godot's `fog_sky_affect`).",
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "start_distance": {
+      "description": "No fog nearer than this, in metres from the eye.",
+      "maximum": 100000.0,
+      "minimum": 0.0,
+      "type": "number"
+    },
+    "volumetric": {
+      "description": "Draw the world's `Fog` medium in the froxel volume (Unreal's `bEnableVolumetricFog`;\nGodot's `volumetric_fog_enabled`); within its reach the volume replaces this fog.",
+      "type": "boolean"
+    }
+  },
+  "title": "HeightFog",
+  "type": "object",
+  "x-concordia-category": "Lighting",
+  "x-concordia-type": "HeightFog"
+}

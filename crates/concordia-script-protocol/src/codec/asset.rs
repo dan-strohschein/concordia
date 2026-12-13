@@ -47,6 +47,16 @@ impl Writer {
                 self.u8(format_tag(t.format));
                 self.bytes(&t.bytes);
             }
+            AssetOp::CreateTextureArray(layers) => {
+                self.u8(9);
+                self.u32(layers.len() as u32);
+                for t in layers {
+                    self.u32(t.width);
+                    self.u32(t.height);
+                    self.u8(format_tag(t.format));
+                    self.bytes(&t.bytes);
+                }
+            }
             AssetOp::PatchTexture(id, p) => {
                 self.u8(6);
                 self.id(*id);
@@ -206,6 +216,23 @@ impl Reader<'_> {
                 },
             ),
             7 => AssetOp::Release(self.id()?),
+            9 => {
+                let n = self.u32()?;
+                if n > crate::asset::array::MAX_LAYERS {
+                    return Err(invalid(format!("{n} texture array layers")));
+                }
+                let layers = (0..n)
+                    .map(|_| {
+                        Ok(TextureImage {
+                            width: self.u32()?,
+                            height: self.u32()?,
+                            format: self.format()?,
+                            bytes: self.bytes()?,
+                        })
+                    })
+                    .collect::<Result<_, ProtocolError>>()?;
+                AssetOp::CreateTextureArray(layers)
+            }
             8 => AssetOp::Instances {
                 entity: self.entity()?,
                 edit: self.instance_edit()?,

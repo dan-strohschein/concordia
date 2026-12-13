@@ -88,8 +88,20 @@ self-delimiting so no length).
   dormancy saves the per-connection work, not the capture.
 - Ack transport (encoding acks on the wire) belongs to `concordia-net`.
 
+## Common tasks
+- **Feed a new world:** implement `ReplicationSource` (the server's read side) and `Relevance`; the replicator never touches Terra itself.
+- **Debug what a connection gets:** `Replicator::explain(conn, net_id, &relevance)` for visibility, `last_breakdown(conn)` for bytes by entity and property.
+- **Tune bandwidth:** `set_budget` per connection, rules with `with_rules`, dormancy with `with_dormancy`/`set_dormancy`.
+
 ## How to test
 `cargo nextest run -p concordia-replication`
+
+## Don'ts
+- Don't depend on Terra; read the world only through `ReplicationSource`.
+- Don't send unquantized values; every value goes through `round_trip` once per tick.
+
+## Status
+M22 22.1d built; 22.2d added relevance, dormancy, budgets and explain (ADR-0460 Proposed).
 
 ## References (concepts only)
 - Glenn Fiedler, Gaffer On Games: "Snapshot Compression", "State Synchronization" (priority

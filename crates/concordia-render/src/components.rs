@@ -1,10 +1,11 @@
 //! Render components: defined in `concordia-render-types` (shared with the path tracer).
 
 pub use concordia_render_types::{
-    AutoExposure, Billboard, Bloom, Camera, Decal, DecalDistanceFade, DepthOfField,
-    DirectionalLight, DofError, Environment, Exposure, ExposureMode, Facing, Fog, FogShape,
-    FogVolume, Grading, HorizontalAlign, Lens, Metering, MotionBlur, MotionBlurError, Msaa,
-    NoDecals, PointLight, Projection, Sensor, SpotLight, TextRender, Tonemap,
+    AmbientLight, AmbientSource, AutoExposure, Billboard, Bloom, Camera, Decal, DecalDistanceFade,
+    DepthOfField, DirectionalLight, DofError, Environment, Exposure, ExposureMode, Facing, Fog,
+    FogFalloff, FogShape, FogVolume, Grading, HeightFog, HorizontalAlign, Lens, Metering,
+    MotionBlur, MotionBlurError, Msaa, NoDecals, PointLight, Projection, Sensor, SpotLight,
+    TextRender, Tonemap,
 };
 
 /// The mode index `tonemap.slang` switches on.

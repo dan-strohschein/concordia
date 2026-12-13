@@ -11,7 +11,7 @@ use concordia_ui::{
     TextRun, Theme, ThemeClass, Track, UiButton, UiImage, UiNinePatch, UiNode, UiProgress,
     UiScroll, UiStyle, UiTabs, UiText, UiThemed, VAlign, Wrap, write_theme,
 };
-use concordia_ui::{MAX_TEXT_OUTLINE, TextOutline, TextShadow};
+use concordia_ui::{MAX_TEXT_OUTLINE, TextEffect, TextOutline, TextShadow};
 
 use super::super::assets::Assets;
 use super::super::ctx::{Ctx, entry, source};
@@ -21,8 +21,8 @@ use super::super::{PlannedAsset, PlannedContent, PlannedFile};
 use crate::IxId;
 use crate::model::{
     IxDocument, IxUiElement, IxUiFill, IxUiGrow, IxUiImageMode, IxUiLayout, IxUiNinePatch,
-    IxUiPlacement, IxUiPointer, IxUiScrollBar, IxUiStyle, IxUiText, IxUiTextAlign, IxUiTextRun,
-    IxUiTextVAlign, IxUiTextureProgress, IxUiTheme, IxUiThemeClass, IxUiWidget,
+    IxUiPlacement, IxUiPointer, IxUiScrollBar, IxUiStyle, IxUiText, IxUiTextAlign, IxUiTextEffect,
+    IxUiTextRun, IxUiTextVAlign, IxUiTextureProgress, IxUiTheme, IxUiThemeClass, IxUiWidget,
 };
 use crate::report::{ReportCategory, Severity, SourceRef};
 
@@ -485,7 +485,53 @@ fn run(r: &IxUiTextRun, at: &SourceRef, ctx: &mut Ctx<'_>) -> TextRun {
         color: r.color.map(rgba),
         underline: r.underline,
         strikethrough: r.strikethrough,
+        effects: r.effects.iter().map(text_effect).collect(),
         ..TextRun::default()
+    }
+}
+
+/// An interchange text effect as the engine's (M21 21.43).
+fn text_effect(e: &IxUiTextEffect) -> TextEffect {
+    let f = |v: f64| v as f32;
+    match *e {
+        IxUiTextEffect::Wave {
+            amplitude,
+            frequency,
+            wavelength,
+        } => TextEffect::Wave {
+            amplitude: f(amplitude),
+            frequency: f(frequency),
+            wavelength: f(wavelength),
+        },
+        IxUiTextEffect::Tornado {
+            radius,
+            frequency,
+            wavelength,
+        } => TextEffect::Tornado {
+            radius: f(radius),
+            frequency: f(frequency),
+            wavelength: f(wavelength),
+        },
+        IxUiTextEffect::Shake { level, rate } => TextEffect::Shake {
+            level: f(level),
+            rate: f(rate),
+        },
+        IxUiTextEffect::Rainbow {
+            frequency,
+            wavelength,
+            saturation,
+            value,
+        } => TextEffect::Rainbow {
+            frequency: f(frequency),
+            wavelength: f(wavelength),
+            saturation: f(saturation),
+            value: f(value),
+        },
+        IxUiTextEffect::Pulse { frequency, color } => TextEffect::Pulse {
+            frequency: f(frequency),
+            color: rgba(color),
+        },
+        IxUiTextEffect::Fade { start, length } => TextEffect::Fade { start, length },
     }
 }
 

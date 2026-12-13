@@ -167,6 +167,7 @@ fn transient_op(
             update(id, TransientUpdate::Material(overrides(params, true)?))
         }
         AssetOp::CreateTexture(t) => create(TransientAsset::Texture(texture(t))),
+        AssetOp::CreateTextureArray(layers) => create(TransientAsset::Texture(array(&layers)?)),
         AssetOp::PatchTexture(id, p) => update(id, TransientUpdate::TextureRegion(region(p))),
         AssetOp::Release(id) => Ok(TransientOp::Release { id }),
         AssetOp::Instances { .. } => Err(TransientError::material(
@@ -234,6 +235,17 @@ fn texture(t: TextureImage) -> TextureData {
         },
         mips: vec![t.bytes],
     }
+}
+
+/// A texture array packed with its mip chain (M21 21.44; `TextureArray`'s layout keeps every
+/// layer whole down the chain).
+fn array(layers: &[TextureImage]) -> Result<TextureData, TransientError> {
+    let packed = concordia_script_protocol::asset::array::TextureArray::pack(layers)
+        .map_err(|e| TransientError::texture("layers", e))?;
+    Ok(crate::mips::with_mips(
+        texture(packed.image),
+        packed.layout.mips,
+    ))
 }
 
 fn region(p: TexturePatch) -> TextureRegion {

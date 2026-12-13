@@ -8,6 +8,7 @@ use parley::{
 
 use crate::fonts::{FontSource, UiFonts};
 use crate::style::{ResolvedStyle, TextOutline, TextShadow};
+use crate::text_effect::TextEffect;
 use crate::widgets::{Overflow, TextAlign, UiText, Wrap};
 
 /// The ellipsis appended to a truncated line.
@@ -24,6 +25,8 @@ pub struct TextBlock {
     pub decorations: Vec<([f32; 4], u32)>,
     /// Each run's resolved color (linear RGBA).
     pub colors: Vec<[f32; 4]>,
+    /// Each run's animated effects (M21 21.43; presentation only, layout ignores them).
+    pub effects: Vec<Vec<TextEffect>>,
     /// The fonts glyphs name by index.
     pub fonts: Vec<FontData>,
     /// The widest line.
@@ -111,6 +114,7 @@ struct Run {
     color: [f32; 4],
     underline: bool,
     strikethrough: bool,
+    effects: Vec<TextEffect>,
 }
 
 fn resolve_runs(
@@ -138,6 +142,7 @@ fn resolve_runs(
             color: run.color.unwrap_or(style.color),
             underline: run.underline,
             strikethrough: run.strikethrough,
+            effects: run.effects.clone(),
         })
         .collect()
 }
@@ -191,6 +196,7 @@ fn layout(fonts: &mut UiFonts, text: &UiText, runs: &[Run], max_width: Option<f3
 fn collect(shaped: &parley::Layout<u32>, joined: &str, runs: &[Run]) -> TextBlock {
     let mut block = TextBlock {
         colors: runs.iter().map(|r| r.color).collect(),
+        effects: runs.iter().map(|r| r.effects.clone()).collect(),
         ..TextBlock::default()
     };
     for line in shaped.lines() {

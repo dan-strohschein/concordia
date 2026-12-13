@@ -2,12 +2,12 @@
 //! approximates.
 
 use concordia_render_types::{
-    CascadeSettings, DirectionalLight, LocalShadowSettings, PointLight, Projection, SpotLight,
-    lumens,
+    CascadeDistribution, CascadeSettings, DirectionalLight, LocalShadowSettings, PointLight,
+    Projection, SpotLight, lumens,
 };
 
 use super::ctx::Ctx;
-use crate::model::{IxCamera, IxLight, IxLightKind, IxLightUnit, IxProjection};
+use crate::model::{IxCamera, IxLight, IxLightKind, IxLightUnit, IxProjection, IxSunShadow};
 use crate::report::{ReportCategory, ReportEntry, Severity, SourceRef};
 
 /// Lux per unit of a unitless directional intensity (a unitless 1.0 is full sun).
@@ -42,8 +42,14 @@ pub(crate) fn light(l: &IxLight, at: &SourceRef, ctx: &mut Ctx<'_>) -> EngineLig
                     lux,
                     (0.0, 200_000.0),
                 ),
-                shadows: l.shadows.then(CascadeSettings::default),
-                ..DirectionalLight::default()
+                shadows: l.shadows.then(|| cascades(l.shadow.as_ref(), at, ctx)),
+                angular_radius: ctx.clamp(
+                    ReportCategory::Light,
+                    at,
+                    "angular_radius",
+                    l.angular_radius,
+                    (0.0, 0.2),
+                ),
             })
         }
         IxLightKind::Point { range } => {
@@ -96,6 +102,49 @@ pub(crate) fn light(l: &IxLight, at: &SourceRef, ctx: &mut Ctx<'_>) -> EngineLig
                 shadows: l.shadows.then(LocalShadowSettings::default),
                 ..SpotLight::default()
             })
+        }
+    }
+}
+
+/// A sun's cascades (since 1.34): the engine's defaults with the source's placement and
+/// softness; a distribution the engine refuses keeps the default splits, reported.
+fn cascades(shadow: Option<&IxSunShadow>, at: &SourceRef, ctx: &mut Ctx<'_>) -> CascadeSettings {
+    let base = CascadeSettings::default();
+    let Some(s) = shadow else {
+        return base;
+    };
+    let c = ReportCategory::Light;
+    let distribution = match (&s.split_fractions, s.distribution_exponent) {
+        (Some(f), _) => Some(CascadeDistribution::Fractions(
+            f.iter().map(|v| *v as f32).collect(),
+        )),
+        (None, Some(e)) => Some(CascadeDistribution::Exponent(e as f32)),
+        (None, None) => None,
+    };
+    let out = CascadeSettings {
+        cascades: s.cascades.map_or(base.cascades, |n| n.clamp(1, 4)),
+        max_distance: s.max_distance.map_or(base.max_distance, |d| {
+            ctx.clamp(c, at, "shadow.max_distance", d, (0.1, 10_000.0))
+        }),
+        transition: ctx.clamp(c, at, "shadow.transition", s.transition, (0.0, 0.5)),
+        softness: ctx.clamp(c, at, "shadow.softness", s.softness, (0.0, 8.0)),
+        distribution,
+        ..base
+    };
+    match out.validate() {
+        Ok(()) => out,
+        Err(why) => {
+            ctx.report(ReportEntry::new(
+                Severity::Approximated,
+                c,
+                at.clone(),
+                "shadow_splits",
+                format!("{why}; the engine's default splits are used"),
+            ));
+            CascadeSettings {
+                distribution: None,
+                ..out
+            }
         }
     }
 }

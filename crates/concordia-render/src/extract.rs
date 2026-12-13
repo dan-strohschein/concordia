@@ -12,8 +12,8 @@ use concordia_scene::builtin::{
 use concordia_terra::{SimLod, World};
 
 use crate::{
-    Camera, Decal, DirectionalLight, Environment, Fog, FogVolumeComponent as FogVolume, NoDecals,
-    PointLight, RenderError, SpotLight,
+    Camera, Decal, DirectionalLight, Environment, Fog, FogVolumeComponent as FogVolume, HeightFog,
+    NoDecals, PointLight, RenderError, SpotLight,
 };
 
 /// A mesh to draw.
@@ -172,6 +172,8 @@ pub struct RenderWorld {
     pub environment: Option<Environment>,
     /// The first fog (M9 9.8a2).
     pub fog: Option<Fog>,
+    /// The first height fog (M21 21.44).
+    pub height_fog: Option<HeightFog>,
     /// Cameras.
     pub cameras: Vec<CameraView>,
     /// Posed characters as extracted, in entity-id order.
@@ -244,6 +246,9 @@ impl RenderWorld {
             if out.fog.is_none() {
                 out.fog = item.fog;
             }
+            if out.height_fog.is_none() {
+                out.height_fog = item.height_fog;
+            }
             out.cameras.extend(item.camera);
             out.effects.extend(item.effect);
             out.sprites.extend(item.sprites);
@@ -294,6 +299,8 @@ pub struct EntityItems {
     pub environment: Option<Environment>,
     /// Its fog.
     pub fog: Option<Fog>,
+    /// Its height fog (M21 21.44).
+    pub height_fog: Option<HeightFog>,
     /// Its camera.
     pub camera: Option<CameraView>,
     /// Its pose, when it is a posed character.
@@ -324,7 +331,7 @@ pub(crate) fn placements(
         .map(|(&entity, &matrix)| (entity, matrix))
         .collect();
     for id in world.entity_ids_sorted() {
-        if world.get::<Environment>(id).is_some() || world.get::<Fog>(id).is_some() {
+        if is_world_wide(world, id) {
             placed.entry(id).or_insert(Mat4::IDENTITY);
         }
     }
@@ -342,9 +349,15 @@ pub(crate) fn placement(world: &World, id: EntityId) -> Option<Mat4> {
     }
     match world.get::<Transform>(id) {
         Some(_) => world_transform(world, id),
-        None => (world.get::<Environment>(id).is_some() || world.get::<Fog>(id).is_some())
-            .then_some(Mat4::IDENTITY),
+        None => is_world_wide(world, id).then_some(Mat4::IDENTITY),
     }
+}
+
+/// Whether `id` holds a component with no position (environment, fog, height fog).
+fn is_world_wide(world: &World, id: EntityId) -> bool {
+    world.get::<Environment>(id).is_some()
+        || world.get::<Fog>(id).is_some()
+        || world.get::<HeightFog>(id).is_some()
 }
 
 /// `entity`'s `Representation` and whose it is: its own, else the nearest ancestor's whose
@@ -651,6 +664,7 @@ impl EntityItems {
             punctual,
             environment: world.get::<Environment>(entity).cloned(),
             fog: world.get::<Fog>(entity).cloned(),
+            height_fog: world.get::<HeightFog>(entity).cloned(),
             camera: camera_view(world, entity, matrix),
             pose: pose_view(world, entity, matrix, poses),
             pieces: world.get::<PieceRenderer>(entity).and_then(|r| {

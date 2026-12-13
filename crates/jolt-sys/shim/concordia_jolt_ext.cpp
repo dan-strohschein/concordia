@@ -612,6 +612,20 @@ void cj_body_set_active(CjWorld* world, uint32_t body, bool active) {
         bodies.DeactivateBody(BodyID(body));
 }
 
+void cj_body_teleport(CjWorld* world, uint32_t body, const float position[3], const float rotation[4], bool reset_velocity) {
+    if (world == nullptr || body == CJ_NO_BODY || position == nullptr || rotation == nullptr) return;
+    for (int i = 0; i < 3; ++i)
+        if (!std::isfinite(position[i])) return;
+    for (int i = 0; i < 4; ++i)
+        if (!std::isfinite(rotation[i])) return;
+    Quat q = quat(rotation);
+    if (!(q.LengthSq() > 0.0f)) return;
+    BodyInterface& bodies = world->system.GetBodyInterface();
+    bodies.SetPositionAndRotation(BodyID(body), vec3(position), q, EActivation::Activate);
+    if (reset_velocity && bodies.GetMotionType(BodyID(body)) != EMotionType::Static)
+        bodies.SetLinearAndAngularVelocity(BodyID(body), Vec3::sZero(), Vec3::sZero());
+}
+
 uint32_t cj_world_step(CjWorld* world, float dt, int32_t collision_steps) {
     if (world == nullptr || !(dt > 0.0f) || collision_steps < 1) return 0xffffffffu;
     return static_cast<uint32_t>(world->system.Update(dt, collision_steps, &world->temp, &world->jobs));
@@ -901,6 +915,17 @@ uint32_t cj_character_inner_body(const CjCharacter* c) {
 void cj_character_position(const CjCharacter* c, float out[3]) {
     if (c == nullptr || out == nullptr) return;
     store(Vec3(c->inner->GetPosition()), out);
+}
+
+void cj_character_teleport(CjCharacter* c, const float position[3], bool reset_velocity) {
+    if (c == nullptr || position == nullptr) return;
+    for (int i = 0; i < 3; ++i)
+        if (!std::isfinite(position[i])) return;
+    c->inner->SetPosition(vec3(position));
+    if (reset_velocity) {
+        c->inner->SetLinearVelocity(Vec3::sZero());
+        c->launched = false;
+    }
 }
 
 bool cj_character_on_ground(const CjCharacter* c) {

@@ -95,6 +95,8 @@ fn environment(s: &mut Scene) {
                 intensity: 0.6,
                 skybox: false,
                 material: None,
+                background: None,
+                ambient: Default::default(),
             },
         )
         .unwrap();

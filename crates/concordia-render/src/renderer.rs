@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use concordia_assets::{AssetRef, Material};
 use concordia_core::id::EntityId;
-use concordia_core::math::{Mat4, Vec3};
+use concordia_core::math::{Mat4, Vec3, Vec4};
 use concordia_material::{ClosureBudget, ClosureReport};
 use concordia_rhi::{
     Access, AccessFlags, Buffer, BufferDesc, BufferUsage, ColorAttachment, Command, CommandList,
@@ -1954,9 +1954,11 @@ impl Renderer {
         )?;
         let sky_drawn = self.sky_material_drawn(world, &materials);
         self.stats.environment_pending = world.environment.is_some() && lighting.is_none();
+        // A solid background is drawn by the plain sky pass, over any sky material (M21 21.44).
         let environment = match (lighting, &world.environment) {
-            (Some((sh, levels)), Some(env)) => {
-                Some((sh, levels, env.skybox && sky_drawn.is_none()))
+            (Some(l), Some(env)) => {
+                let plain = sky_drawn.is_none() || env.background.is_some();
+                Some((ambient_sh(env, &l), l.levels, env.skybox && plain))
             }
             _ => None,
         };
@@ -2039,9 +2041,8 @@ impl Renderer {
             (None, Some(s)) => (s.offset, s.mip_bias),
             (None, None) => ([0.0; 2], 0.0),
         };
-        let sky_sh = environment
-            .as_ref()
-            .map(|(sh, _, _)| (*sh, world.environment.as_ref().map_or(0.0, |e| e.intensity)));
+        // The ambient SH9 is already in nits (its intensity applied).
+        let sky_sh = environment.as_ref().map(|(sh, _, _)| (*sh, 1.0));
         let screen = match normals_target {
             Some(t) => Some(crate::gi::photon::gather::GiScreen {
                 normals: device.texture_index(t)?.0,
@@ -2110,12 +2111,21 @@ impl Renderer {
                 index(palette_buf)?,
             ],
             shadow: shadow_params,
-            ibl: environment.as_ref().map(|(sh, levels, skybox)| IblParams {
-                sh,
-                scale: world.environment.as_ref().map_or(0.0, |e| e.intensity) * exposure,
-                skybox: *skybox,
-                levels: *levels,
-            }),
+            ibl: environment.as_ref().zip(world.environment.as_ref()).map(
+                |((sh, levels, skybox), env)| IblParams {
+                    sh: sh.map(|c| c.map(|v| v * exposure)),
+                    scale: env.intensity * exposure,
+                    skybox: *skybox,
+                    levels: *levels,
+                    specular: env
+                        .ambient
+                        .specular_scale(env.intensity)
+                        .map(|v| v * exposure),
+                    background: env
+                        .background
+                        .map(|c| c.map(|v| v * env.intensity * exposure)),
+                },
+            ),
             lut: tables,
             view_mode: view_mode.shader_index(),
             exposure,
@@ -2150,6 +2160,15 @@ impl Renderer {
             decals: decal_cluster
                 .as_ref()
                 .map(|(rows, c)| [*rows, c.counts_index, c.indices_index, decals.len() as u32]),
+            sun_angular_radius: world.lights.first().map_or(0.0, |l| l.light.angular_radius),
+            height_fog: crate::frame::height_fog_rows(
+                world.height_fog.as_ref(),
+                exposure,
+                match fog.as_ref().is_some_and(|f| f.fogged()) {
+                    true => self.fog_settings.max_distance,
+                    false => 0.0,
+                },
+            ),
         };
         let block = frame_block(&frame_params);
         let frame_buf = frame.keep(up.buffer(device, &block, "frame")?);
@@ -3719,6 +3738,7 @@ impl Renderer {
                 // Fog is a view effect: cards capture surfaces as they are.
                 fog: None,
                 volume_light: None,
+                height_fog: [Vec4::ZERO; 5],
                 // Scene reads are the camera's (M21 21.15).
                 scene: Default::default(),
                 decals: None,
@@ -3903,10 +3923,9 @@ impl Renderer {
         (radiance, translucent, media): (Option<u32>, bool, Vec<crate::fog::MediaVolume>),
         up: &mut Uploads,
     ) -> Result<Option<crate::fog::FogFrame>, RenderError> {
-        let fog = world
-            .fog
-            .as_ref()
-            .filter(|f| f.density > 0.0 && self.fog_settings.enabled);
+        let fog =
+            concordia_render_types::volumetric_fog(world.fog.as_ref(), world.height_fog.as_ref())
+                .filter(|f| f.density > 0.0 && self.fog_settings.enabled);
         let cache = radiance.filter(|_| fog.is_some() || !media.is_empty() || translucent);
         if fog.is_none() && cache.is_none() && media.is_empty() {
             return Ok(None);
@@ -5748,4 +5767,13 @@ fn merge_particles(
         draws.push(draw);
     }
     draws.extend(particles.map(|(_, p)| p));
+}
+
+/// The diffuse ambient SH9 in nits: the environment's ambient light over its sky's SH9 (M21
+/// 21.44).
+fn ambient_sh(
+    env: &concordia_render_types::Environment,
+    l: &crate::environment::EnvLighting,
+) -> [[f32; 3]; 9] {
+    env.ambient.irradiance_sh(&l.sh, &l.upper, env.intensity)
 }

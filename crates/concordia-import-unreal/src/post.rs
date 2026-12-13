@@ -80,6 +80,7 @@ pub(crate) fn map_volume(raw: &Value, actor: &mut IxNode, at: &At, cx: &mut Cx<'
             sky: None,
             post: Some(post),
             post_priority: number("priority", 0.0),
+            ..Default::default()
         }));
 }
 

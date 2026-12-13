@@ -82,6 +82,8 @@ impl NodeMapper for Beacon {
                 unit: IxLightUnit::Lumen,
             },
             shadows: false,
+            angular_radius: 0.0,
+            shadow: None,
         }));
     }
 }

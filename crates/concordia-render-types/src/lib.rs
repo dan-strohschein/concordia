@@ -3,6 +3,7 @@
 //! tone-mapping, exposure, bloom, depth-of-field, grading, motion blur and lens references; and
 //! billboards and 3D text as draws (M21 21.19). No GPU types or dependencies (ADR-0101).
 
+mod ambient;
 pub mod billboard;
 pub mod bloom;
 mod camera;
@@ -15,6 +16,7 @@ mod fog;
 mod fog_volume;
 pub mod generated;
 pub mod grading;
+mod height_fog;
 pub mod lens;
 pub mod motion_blur;
 mod shadow_settings;
@@ -22,6 +24,7 @@ pub mod sprite;
 pub mod tonemap;
 mod units;
 
+pub use ambient::{AmbientLight, AmbientSource, Sh9, lower_hemisphere_sh, uniform_sh};
 pub use billboard::{
     Billboard, Facing, HorizontalAlign, MAX_TEXT_OUTLINE_PX, TextOutline3d, TextRender,
 };
@@ -40,9 +43,13 @@ pub use fog_volume::{
     FOG_VOLUME_ROWS, FogShape, FogVolume, FogVolumePlacement, FogVolumePoint, MAX_FOG_VOLUME_SIZE,
 };
 pub use grading::{ColorCorrection, Grading, GradingError, WhiteBalance};
+pub use height_fog::{FogFalloff, FogSample, HeightFog, volumetric_fog};
 pub use lens::{ChromaticAberration, Grain, Lens, LensDirt, LensError, Vignette};
 pub use motion_blur::{MotionBlur, MotionBlurError};
-pub use shadow_settings::{CascadeSettings, LocalShadowSettings, PcfKernel};
+pub use shadow_settings::{
+    CascadeDistribution, CascadeSettings, LocalShadowSettings, PcfKernel, exponent_splits,
+    practical_splits,
+};
 pub use units::{SpotCone, candela, distance_window, lumens};
 
 /// Registers the render components (`RenderModule` does this in a project; hosts without the
@@ -56,6 +63,7 @@ pub fn register_components(
     concordia_terra::register_component::<SpotLight>(registry)?;
     concordia_terra::register_component::<Environment>(registry)?;
     concordia_terra::register_component::<Fog>(registry)?;
+    concordia_terra::register_component::<HeightFog>(registry)?;
     concordia_terra::register_component::<FogVolume>(registry)?;
     concordia_terra::register_component::<Billboard>(registry)?;
     concordia_terra::register_component::<TextRender>(registry)?;

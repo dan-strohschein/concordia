@@ -82,6 +82,8 @@ pub fn point_light(lumens: f64) -> IxComponent {
             unit: IxLightUnit::Lumen,
         },
         shadows: false,
+        angular_radius: 0.0,
+        shadow: None,
     })
 }
 

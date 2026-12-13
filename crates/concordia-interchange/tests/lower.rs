@@ -342,6 +342,8 @@ fn light_unitless_directional_uses_the_lux_scale() {
             },
         },
         shadows: false,
+        angular_radius: 0.0,
+        shadow: None,
     });
     let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
     let s = read_scene(&plan, "imported/level1/scenes/godot-level.scene.ron");
@@ -1406,5 +1408,75 @@ fn entities_of_clashing_scenes_are_not_counted() {
     assert_eq!(
         plan.summary.entities, 2,
         "only x-0's two entities are written"
+    );
+}
+
+/// A sun with its angular size and cascades (interchange 1.34, M21 21.44): split fractions,
+/// blending and softness reach `DirectionalLight.shadows`; splits the engine can't place fall
+/// back to its own, reported.
+#[test]
+fn a_suns_angular_size_and_cascades_lower_onto_its_shadows() {
+    let sun = |shadow: IxSunShadow| {
+        let mut d = level();
+        d.scenes[0].nodes[1].components[0] = IxComponent::Light(IxLight {
+            kind: IxLightKind::Directional,
+            color: [1.0; 3],
+            intensity: IxLightIntensity {
+                value: 1.0,
+                unit: IxLightUnit::Lux,
+            },
+            shadows: true,
+            angular_radius: 0.01,
+            shadow: Some(shadow),
+        });
+        let plan = lower(&d, &opts(DEST, Path::new("/src"))).unwrap();
+        assert_no_silent_drop(&d, &plan);
+        let s = read_scene(&plan, "imported/level1/scenes/godot-level.scene.ron");
+        (
+            component(entity_named(&s, "lamp"), "DirectionalLight"),
+            plan,
+        )
+    };
+    let split = IxSunShadow {
+        cascades: Some(4),
+        max_distance: Some(200.0),
+        split_fractions: Some(vec![0.1, 0.2, 0.5]),
+        distribution_exponent: None,
+        transition: 0.1,
+        softness: 2.0,
+    };
+    let (light, _) = sun(split.clone());
+    assert!((light["angular_radius"].as_f64().unwrap() - 0.01).abs() < 1e-6);
+    let shadows = &light["shadows"];
+    assert_eq!(shadows["cascades"], json!(4));
+    assert_eq!(shadows["max_distance"], json!(200.0));
+    assert!((shadows["transition"].as_f64().unwrap() - 0.1).abs() < 1e-6);
+    assert_eq!(shadows["softness"], json!(2.0));
+    let fractions = shadows["distribution"]["Fractions"].as_array().unwrap();
+    assert_eq!(fractions.len(), 3, "{shadows}");
+
+    let (light, _) = sun(IxSunShadow {
+        split_fractions: None,
+        distribution_exponent: Some(3.0),
+        ..split.clone()
+    });
+    assert_eq!(light["shadows"]["distribution"], json!({"Exponent": 3.0}));
+
+    let (light, plan) = sun(IxSunShadow {
+        split_fractions: Some(vec![0.5, 0.2, 0.1]),
+        ..split
+    });
+    assert_eq!(
+        light["shadows"]["distribution"],
+        json!(null),
+        "the default splits"
+    );
+    assert!(
+        plan.report
+            .entries
+            .iter()
+            .any(|e| e.feature == "shadow_splits"),
+        "{:?}",
+        plan.report.entries
     );
 }

@@ -229,6 +229,8 @@ mod tests {
                 intensity,
                 skybox: false,
                 material: None,
+                background: None,
+                ambient: Default::default(),
             }),
             ..fogged(0.1)
         };

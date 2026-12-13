@@ -58,8 +58,7 @@ ForwardOut sky_material_fs(SkyOut i, uniform SkyMaterialPush push) {
     float3 dir = sky_direction(frame, i.ndc);
     ForwardOut o;
     float3 sky = sky_material_radiance(frame, push, dir) * asfloat(push.scale);
-    if (frame.fog.x != 0 && frame.debug.x == 0) { sky = fog_apply_far(frame.fog.x - 1, i.position.xy / frame.screen.xy, sky); }
-    o.color = float4(sky, 0.0);
+    o.color = float4(sky_fogged(frame, i.position.xy, dir, sky), 0.0);
     o.motion = sky_motion(frame, dir);
     return o;
 }

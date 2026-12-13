@@ -13,6 +13,7 @@ mod cue;
 mod debug;
 mod decode;
 mod device;
+mod downmix;
 mod error;
 mod gain;
 mod import;
@@ -40,8 +41,9 @@ pub use core::{
 };
 pub use cue::{Cue, CueImporter, CueSound, Draw, DrawKey, Span, read_cue, write_cue};
 pub use debug::{CIRCLE_SEGMENTS, geometry as debug_geometry};
-pub use decode::{OggStream, decode_ogg, decode_wav};
+pub use decode::{OggStream, decode_ogg, decode_wav, source_downmix};
 pub use device::CpalDevice;
+pub use downmix::{ChannelOrder, Downmix, MAX_SOURCE_CHANNELS};
 pub use error::{AudioError, CueError};
 pub use gain::{SILENCE_DB, db_to_gain, gain_to_db, semitones_to_ratio};
 pub use import::{STREAM_AFTER_SECONDS, SoundImporter, SoundSettings};
