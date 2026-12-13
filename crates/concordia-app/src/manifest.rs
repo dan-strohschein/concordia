@@ -326,6 +326,8 @@ pub struct ScriptsSection {
     pub fuel_per_run: Option<u64>,
     /// Extra fuel per batch row and delivered signal, at least 1 (default 50,000).
     pub fuel_per_row: Option<u64>,
+    /// Largest linear memory a WASM module may grow to, in MiB: 1..=4096 (default 64).
+    pub memory_mib: Option<u32>,
 }
 
 impl ScriptsSection {
@@ -337,6 +339,17 @@ impl ScriptsSection {
             self.fuel_per_row.unwrap_or(default.per_row),
         )
         .map_err(|e| format!("[scripts] {e}"))
+    }
+
+    /// The WASM memory cap in bytes: `memory_mib`, checked, or the backend's default.
+    pub fn memory_cap(&self) -> Result<usize, String> {
+        match self.memory_mib {
+            None => Ok(concordia_script_wasm::WasmConfig::default().memory_cap),
+            Some(mib @ 1..=4096) => Ok(mib as usize * (1 << 20)),
+            Some(mib) => Err(format!(
+                "[scripts] memory_mib: {mib} is outside 1..=4096 (a WASM module addresses at most 4 GiB)"
+            )),
+        }
     }
 }
 

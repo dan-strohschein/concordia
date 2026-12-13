@@ -6,7 +6,7 @@ The WASM binding of the script protocol (ADR-0062): loads WebAssembly components
 ## Public entry points
 - `WasmBackend` (`new(WasmConfig)`, `with_cache(Ddc)`, `cache_key`, `load_wasm`; `ScriptBackend::load` takes `ModuleSource::File` or `Bytes`)
 - `WasmModule` (`ScriptModule`; `from_cache`)
-- `WasmConfig` (`fuel`, `nan_canonicalization`, `memory_cap`, `max_instances`; `Default`, `unguarded`), `Fuel` (`per_run`, `per_row`, `budget`)
+- `WasmConfig` (`fuel`, `nan_canonicalization`, `memory_cap`, `max_instances`, `max_table_elements`; `Default`, `unguarded`), `Fuel` (`per_run`, `per_row`, `budget`)
 - `sim_nanos` (what the guest's clocks read), `WASMTIME_VERSION`
 - Plugins: `WasmBackend::load_plugin(wasm, PluginConfig { root, policy, world })` → `PluginComponent` (`id`, `world`, `desc`, `describe_plugin`, `call_method(method, params, &mut dyn HostApi)`, `import_asset`, `generate`; `ScriptModule` for its systems), `OUT_OF_FUEL`; `WasmPluginHost::new(cache)`, the engine's `PluginHost` for `wasm` modules (M6 6.5b: grants from `evolve.lock`, methods through `concordia_evolve::register_plugin_methods`, importers and gen providers as `PluginCalls`, systems via `LoadedPlugin::script_host`); world versions: `EVOLVE_WORLD`, `WorldVersion` (`speaking`, `accepts`), `WorldMatch`, `WorldError`, `imported_world`
 - M21 21.35: `queries.level`, `open-level`, `stream-level`; `Fuel::default` (10M per run, 50k per row), `Fuel::new` (both at least 1) and `WasmConfig::with_fuel`, so a project's `[scripts]` budget reaches the backend.
@@ -17,7 +17,8 @@ The WASM binding of the script protocol (ADR-0062): loads WebAssembly components
 - **Deterministic engine:** NaN canonicalization (default on), no wasm threads (Wasmtime is built without its `threads` and `cache` features), `relaxed_simd_deterministic(true)`, fuel metering (no epoch interruption), Cranelift only.
 - **Fuel per run:** each run starts with `per_run + per_row × (batch rows + delivered signals)`. Running out is `ScriptFault::OutOfFuel` with a fixed message (no backtrace), so the same inputs fault identically.
 - **Fresh instance per run:** every `describe` and `run` instantiates from one `InstancePre` into a new `Store`, using the pooling allocator; guest statics never survive a run.
-- **Memory cap:** the pooling allocator's `max_memory_size` is `memory_cap`; growing past it fails inside the guest.
+- **Memory cap:** the pooling allocator's `max_memory_size` is `memory_cap` (a project sets it with `[scripts] memory_mib`); growing past it fails inside the guest.
+- **Table cap:** the pool's `table_elements` is `max_table_elements` (default 200,000, ten times Wasmtime's 20,000): a module's indirect-call table grows with its functions, and a large translated game passed 20,000.
 - **Virtual WASI:** wall and monotonic clocks are frozen at the run's simulated time (`sim_nanos(time)`); secure random is `SimRng::new(seed).fork(1)`, insecure random `fork(2)`; no preopens, env, args or stdin; stdout and stderr are captured and appended to the run's log lines.
 - Traps, fuel exhaustion and malformed outputs become `ScriptFault`s; the host process never panics on guest behavior.
 - Imports offered: `concordia:game/host` (`log`, counted as an outbound crossing) and WASI p2. `describe` and `run` calls count as inbound crossings.

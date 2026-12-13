@@ -182,10 +182,18 @@ impl Scripts {
         }
     }
 
+    /// The backends' settings: the project's fuel and memory cap.
+    fn wasm_config(&self) -> WasmConfig {
+        WasmConfig {
+            memory_cap: self.config.memory_cap,
+            ..WasmConfig::with_fuel(self.config.fuel)
+        }
+    }
+
     /// The graph backend, created on first use.
     fn graph(&mut self) -> Result<&GraphBackend, String> {
         if self.graph.is_none() {
-            let mode = Mode::Wasm(WasmConfig::with_fuel(self.config.fuel));
+            let mode = Mode::Wasm(self.wasm_config());
             self.graph = Some(GraphBackend::new(mode).map_err(|e| e.to_string())?);
         }
         self.graph
@@ -196,8 +204,7 @@ impl Scripts {
     /// The WASM backend, created on first use.
     fn wasm(&mut self) -> Result<&WasmBackend, String> {
         if self.wasm.is_none() {
-            let mut backend = WasmBackend::new(WasmConfig::with_fuel(self.config.fuel))
-                .map_err(|e| e.to_string())?;
+            let mut backend = WasmBackend::new(self.wasm_config()).map_err(|e| e.to_string())?;
             if let Some(dir) = &self.config.cache {
                 backend = backend.with_cache(concordia_core::ddc::Ddc::new(dir.clone()));
             }

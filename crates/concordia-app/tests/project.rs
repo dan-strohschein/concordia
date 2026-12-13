@@ -1392,3 +1392,33 @@ fn scripts_fuel_is_configurable_and_checked() {
     let (_dir, project) = project_with("[scripts]\nfuel_per_run = -1\n");
     assert!(project.is_err(), "negative fuel doesn't parse");
 }
+
+/// `[scripts] memory_mib` (gap 51's companion) defaults to the backend's 64 MiB, may be raised up
+/// to WASM's 4 GiB, and is refused outside 1..=4096 when the project loads.
+#[test]
+fn scripts_memory_cap_is_configurable_and_checked() {
+    let (_dir, project) = project_with("[scripts]\n");
+    let cap = project
+        .unwrap()
+        .manifest
+        .scripts
+        .unwrap()
+        .memory_cap()
+        .unwrap();
+    assert_eq!(cap, 64 << 20, "the default");
+    let (_dir, project) = project_with("[scripts]\nmemory_mib = 512\n");
+    let cap = project
+        .unwrap()
+        .manifest
+        .scripts
+        .unwrap()
+        .memory_cap()
+        .unwrap();
+    assert_eq!(cap, 512 << 20);
+    for bad in ["memory_mib = 0", "memory_mib = 4097"] {
+        let (_dir, project) = project_with(&format!("[scripts]\n{bad}\n"));
+        let err = project.unwrap_err();
+        assert!(matches!(err, AppError::Manifest { .. }), "{err}");
+        assert!(err.to_string().contains("memory_mib"), "{err}");
+    }
+}

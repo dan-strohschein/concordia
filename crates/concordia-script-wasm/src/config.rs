@@ -50,6 +50,8 @@ pub struct WasmConfig {
     pub memory_cap: usize,
     /// Most instances alive at once (the pooling allocator's size; parallel runs need one each).
     pub max_instances: u32,
+    /// Most elements in one table (a module's indirect-call table grows with its functions).
+    pub max_table_elements: usize,
 }
 
 impl Default for WasmConfig {
@@ -59,6 +61,7 @@ impl Default for WasmConfig {
             nan_canonicalization: true,
             memory_cap: 64 << 20,
             max_instances: 64,
+            max_table_elements: 200_000,
         }
     }
 }
