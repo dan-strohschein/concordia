@@ -8,7 +8,7 @@ use concordia_core::id::EntityId;
 use concordia_reflect::Reflect;
 use concordia_terra::{Component, SystemCtx, World, set_inactive_in_hierarchy};
 
-use super::{Hidden, Inactive, Parent};
+use super::{Hidden, Inactive, OwnedBy, Parent};
 
 /// Name of the system that derives `InactiveInHierarchy` each tick.
 pub const ACTIVITY: &str = "scene.activity";
@@ -116,10 +116,10 @@ pub(super) fn ancestry(world: &World, id: EntityId) -> impl Iterator<Item = Enti
         .take_while(move |e| seen.insert(*e))
 }
 
-/// `root` and every descendant through `Parent`, sorted (a cycle is visited once; M21 21.37's
-/// subtree despawns).
+/// `root` and every descendant through `Parent`, with what they own (`OwnedBy`, M21 21.45),
+/// sorted (a cycle is visited once; M21 21.37's subtree despawns).
 pub fn subtree(world: &World, root: EntityId) -> Vec<EntityId> {
-    Tree::of(world).subtrees(vec![root])
+    Tree::with_owned(world).subtrees(vec![root])
 }
 
 /// Whether `ancestor` is `id` itself or one of its parents (parenting `ancestor` under `id`
@@ -151,6 +151,17 @@ pub(super) struct Tree(Vec<(EntityId, EntityId)>);
 impl Tree {
     pub(super) fn of(world: &World) -> Self {
         Self::from_links(links(world))
+    }
+
+    /// The hierarchy with each owner linked to what it owns, as if a parent (despawns).
+    pub(super) fn with_owned(world: &World) -> Self {
+        let mut all = links(world);
+        all.extend(
+            world
+                .iter::<OwnedBy>()
+                .map(|(owned, owner)| (owner.0, owned)),
+        );
+        Self::from_links(all)
     }
 
     fn from_links(mut links: Vec<(EntityId, EntityId)>) -> Self {

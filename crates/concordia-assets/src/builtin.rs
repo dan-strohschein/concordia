@@ -45,6 +45,15 @@ impl Builtin {
                     ..Slab::default()
                 })
             })),
+            "material" if name == "decal_textured" => Some(BuiltinAsset::Material(Material {
+                domain: MaterialDomain::Decal,
+                ..Material::from_slab(Slab {
+                    base_color: [1.0; 4],
+                    metallic: 1.0,
+                    roughness: 1.0,
+                    ..Slab::default()
+                })
+            })),
             "material" if name == "fog" => Some(BuiltinAsset::Material(Material {
                 domain: MaterialDomain::Fog,
                 ..Material::from_slab(Slab {

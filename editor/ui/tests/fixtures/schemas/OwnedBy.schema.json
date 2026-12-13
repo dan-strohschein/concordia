@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Despawned with the entity it names (and with that entity's subtree), though not its child.",
+  "format": "uuid",
+  "title": "OwnedBy",
+  "type": "string",
+  "x-concordia-category": "Core",
+  "x-concordia-type": "OwnedBy"
+}

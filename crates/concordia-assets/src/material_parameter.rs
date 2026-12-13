@@ -23,6 +23,7 @@ impl Material {
         if let Some(slang) = &self.slang {
             out.extend(slang.values());
         }
+        out.extend(self.decal_parameters());
         out
     }
 
@@ -38,6 +39,9 @@ impl Material {
             ));
         };
         let shaped = current.shaped_like(value)?;
+        if self.is_plain_decal() {
+            return self.set_decal_parameter(name, &shaped);
+        }
         let one = BTreeMap::from([(name.to_owned(), shaped.clone())]);
         if let Some(shader) = &self.shader {
             self.shader = Some(shader.with_parameters(&one));

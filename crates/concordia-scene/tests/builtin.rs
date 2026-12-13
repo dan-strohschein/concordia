@@ -127,7 +127,15 @@ fn headless_schedule_runs_simulation_lod_from_world_positions() {
         .into_iter()
         .map(str::to_owned)
         .collect();
-    assert_eq!(names, ["scene.activity", "terra.lod", "integrate_velocity"]);
+    assert_eq!(
+        names,
+        [
+            "scene.owned",
+            "scene.activity",
+            "terra.lod",
+            "integrate_velocity"
+        ]
+    );
 
     let mut world = World::new();
     world.register_shared::<LodProfile>().unwrap();
