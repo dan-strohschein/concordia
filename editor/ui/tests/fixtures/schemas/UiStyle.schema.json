@@ -311,6 +311,8 @@
     "italic": null,
     "opacity": null,
     "radius": null,
+    "text_outline": null,
+    "text_shadow": null,
     "weight": null
   },
   "description": "How a widget looks; unset fields come from its theme, then the defaults.",
