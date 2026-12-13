@@ -74,6 +74,9 @@ concordia-pathtrace = { path = "crates/concordia-pathtrace" }
 concordia-perf = { path = "crates/concordia-perf" }
 concordia-reflect = { path = "crates/concordia-reflect" }
 concordia-uv-metrics = { path = "crates/concordia-uv-metrics" }
+concordia-net = { path = "crates/concordia-net" }
+concordia-net-wire = { path = "crates/concordia-net-wire" }
+concordia-replication = { path = "crates/concordia-replication" }
 concordia-material = { path = "crates/concordia-material" }
 concordia-material-graph = { path = "crates/concordia-material-graph" }
 concordia-nav = { path = "crates/concordia-nav" }
@@ -137,6 +140,12 @@ semver = { version = "1", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 strsim = "0.11"
 thiserror = "2"
+# Networking (M22, ADR-0460): QUIC over rustls with the ring provider (aws-lc carries the OpenSSL
+# licence, which deny.toml does not allow); rcgen makes per-server development certificates.
+quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-ring", "log"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "logging", "tls12"] }
+rcgen = { version = "0.13", default-features = false, features = ["crypto", "ring", "pem"] }
+bytes = "1"
 base64 = "0.22.1"
 tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "io-std", "io-util", "net", "sync", "time"] }
 tokio-tungstenite = "0.30"
