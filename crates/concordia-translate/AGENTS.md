@@ -13,6 +13,7 @@ Serves agents porting game logic with structure, not translations (ADR-0123, M5 
 - `oracle::parse_runner_output` → `Baseline` (`port/oracle/baseline.ron`).
 - `trace::{read_godot_trace, convert}` → `Converted { replay, playtest, expectations, unconverted }`.
 - `unit::{TranslationUnit, check_transition, TranslateUnits, slice_of}` (the `UnitWriter` the import module uses; its `slice` gives every script the attached scripts and autoloads reach a unit, M21 21.24), `TranslateModule`.
+- M21 21.35: `SceneTree.change_scene_to_file`, `change_scene_to_packed` and `reload_current_scene` are Mapped onto level travel (`queries.open-level`, `RunCtx::open_level`/`reload_level`).
 
 ## Invariants
 - The structure output is ours and versioned; raw tree-sitter nodes never leave `gdscript/`. Parsing never panics: syntax errors are reported with spans.
@@ -62,6 +63,7 @@ Serves agents porting game logic with structure, not translations (ADR-0123, M5 
 - Autoloads (M21 21.32): Godot's "Singletons (Autoload)" page and `Engine` class reference (`get_singleton`, `register_singleton`); Epic's public Programming Subsystems page and `AGameStateBase` / `UGameplayStatics` docs.
 
 - M21 21.34: Epic's public `UPrimaryDataAsset`, `UDataTable`, `UAssetManager` and `FSoftObjectPath` docs; Godot's `load`, `preload`, `ResourceLoader` and `Resource` class reference, behaviour only. No engine code read.
+- M21 21.35 (ADR-0450): Epic's public docs on `UGameplayStatics::OpenLevel` and travel URLs (`ParseOption`, `HasOption`, `GetIntOption`), `UGameInstance` and `UGameInstanceSubsystem` lifetime, Level Streaming (`LoadStreamLevel`, `UnloadStreamLevel`) and the `PreLoadMap`/`PostLoadMapWithWorld` delegates; Godot's `SceneTree` class reference. No engine source was read.
 
 ## Status
 M21 21.28: input event, joypad, viewport and projection entries (`tests/input_events.rs`). M21 21.11: MultiMesh entries. M21 21.19: `Sprite3D`, `SpriteBase3D` and `Label3D` entries (construction and common properties) onto `Billboard` and `TextRender`. M5 5.7 (crate, methods, maps, scaffolds, oracle and trace conversion); 5.12 (Blueprints, the K2 map, graph skeletons, playtest-verified units, Unreal traces).

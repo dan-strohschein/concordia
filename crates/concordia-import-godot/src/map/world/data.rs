@@ -1,7 +1,9 @@
 //! Data resources (D7): a `.tres` whose script has a `class_name` → an interchange data
-//! document with its type and every field, nested sub-resources included.
+//! document with its type and every field, nested sub-resources included. Every `.tres` such a
+//! document links to (an `ExtResource` field), directly or through other links, becomes one too,
+//! typed by its script class or Godot type (M21 21.36), so a script following the link reads it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::Path;
 
 use base64::Engine as _;
@@ -28,10 +30,14 @@ impl ProjectMapper for DataResources {
     }
 
     fn map(&self, project: &ProjectView<'_>, doc: &mut IxDocument) {
-        for (path, file) in project.ctx.resources {
-            let Some(class) = &file.header.script_class else {
-                continue;
-            };
+        let resources = project.ctx.resources;
+        let mut queue: VecDeque<&ResPath> = resources
+            .iter()
+            .filter(|(_, file)| file.header.script_class.is_some())
+            .map(|(path, _)| path)
+            .collect();
+        let mut seen: BTreeSet<&ResPath> = queue.iter().copied().collect();
+        while let Some(path) = queue.pop_front() {
             let Some(res) = Res::of_file(project.ctx, path) else {
                 continue;
             };
@@ -39,15 +45,26 @@ impl ProjectMapper for DataResources {
                 root: project.root,
                 file: path,
                 entries: Vec::new(),
+                links: Vec::new(),
             };
             let fields = reader.fields(&res, 0);
             doc.data.push(IxDataDoc {
                 id: file_id(path),
                 name: stem(path),
-                type_name: class.clone(),
+                type_name: resources
+                    .get(path)
+                    .and_then(|f| f.header.script_class.clone())
+                    .unwrap_or_else(|| reader.class_of(&res)),
                 fields,
             });
             doc.report.entries.append(&mut reader.entries);
+            for link in reader.links {
+                if let Some((linked, _)) = resources.get_key_value(&link)
+                    && seen.insert(linked)
+                {
+                    queue.push_back(linked);
+                }
+            }
         }
     }
 }
@@ -57,6 +74,8 @@ struct Reader<'r> {
     root: &'r Path,
     file: &'r ResPath,
     entries: Vec<ReportEntry>,
+    /// The resource files its fields link to.
+    links: Vec<ResPath>,
 }
 
 impl Reader<'_> {
@@ -126,7 +145,9 @@ impl Reader<'_> {
         depth: usize,
     ) -> IxDataValue {
         if let Some(path) = res.external_path(&GodotVariant::Resource(r.clone())) {
-            return IxDataValue::File(path.relative().to_owned());
+            let file = IxDataValue::File(path.relative().to_owned());
+            self.links.push(path);
+            return file;
         }
         let Some(sub) = res.follow(r).filter(|_| depth < MAX_DEPTH) else {
             return self.unsupported(key, &GodotVariant::Resource(r.clone()));
@@ -137,7 +158,7 @@ impl Reader<'_> {
         }
     }
 
-    /// The script class of a nested resource, else its Godot type.
+    /// The script class of a resource, else its Godot type.
     fn class_of(&self, sub: &Res<'_>) -> String {
         sub.get("script")
             .and_then(|s| sub.external_path(s))

@@ -114,6 +114,7 @@ impl EngineModule for PhysicsModule {
         register_component::<crate::Impulse>(registry)?;
         register_component::<crate::Sleep>(registry)?;
         register_component::<crate::PhysicsDisabled>(registry)?;
+        register_component::<crate::CollisionExceptions>(registry)?;
         register_component::<ContactEnded>(registry)
     }
 

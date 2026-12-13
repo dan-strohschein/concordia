@@ -14,10 +14,12 @@ mod build_api;
 mod config;
 mod fingerprint;
 mod graph_api;
+mod level_api;
 mod module;
 mod reload;
 mod signal_api;
 mod state;
+mod wall_clock;
 
 pub use build::{BuildDiagnostic, BuildOutcome, CargoLine, cargo_args, pick_artifact, read_line};
 pub use build_api::{
@@ -31,8 +33,10 @@ pub use graph_api::{
     GraphListNodes, GraphListNodesParams, GraphListNodesResult, GraphRead, GraphReadParams,
     GraphReadResult, GraphTrace, GraphTraceParams, GraphTraceResult,
 };
+pub use level_api::{LevelOpen, LevelOpenParams, LevelOpenResult};
 pub use module::ScriptsModule;
 pub use reload::{
     MigratedType, ReloadedModule, ScriptReload, ScriptReloadParams, ScriptReloadResult,
 };
 pub use signal_api::{ScriptSignal, ScriptSignalParams, ScriptSignalResult};
+pub use wall_clock::{WALL_CLOCK_SYSTEM, seed as seed_wall_clock};

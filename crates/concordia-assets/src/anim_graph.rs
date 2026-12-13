@@ -8,8 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
+use crate::AssetRef;
 use crate::anim_graph_expr::{CheckedExpr, Expr, ExprError};
-use crate::reference::AssetRef;
 
 /// The `.animgraph.ron` format version this build writes; version 1 text is migrated on read.
 pub const ANIMGRAPH_VERSION: u32 = 2;

@@ -25,6 +25,7 @@ concordia-rig.workspace = true
 concordia-scene.workspace = true
 concordia-sparx.workspace = true
 glam.workspace = true
+globset = "0.4.21"
 ignore = "0.4.34"
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
 serde.workspace = true
@@ -42,6 +43,7 @@ concordia-input.workspace = true
 concordia-nav.workspace = true
 concordia-physics.workspace = true
 concordia-render-types.workspace = true
+concordia-script-protocol.workspace = true
 concordia-terra.workspace = true
 concordia-ui.workspace = true
 insta.workspace = true

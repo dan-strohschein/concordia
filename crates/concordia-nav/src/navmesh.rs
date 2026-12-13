@@ -184,7 +184,13 @@ impl NavMesh {
 
     /// The nearest point on the navmesh within the search reach.
     pub fn nearest_point(&self, point: Vec3) -> Option<NavPoint> {
-        self.nearest_within(point, Vec3::from_array(self.data.search))
+        self.nearest_point_within(point, Vec3::from_array(self.data.search))
+    }
+
+    /// The nearest point on the navmesh within the box of half sizes `reach` around `point`
+    /// (Unreal's `ProjectPointToNavigation` query extent).
+    pub fn nearest_point_within(&self, point: Vec3, reach: Vec3) -> Option<NavPoint> {
+        self.nearest_within(point, reach)
             .ok()
             .flatten()
             .map(|(_, p)| p)

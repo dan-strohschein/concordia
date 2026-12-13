@@ -10,10 +10,10 @@ use concordia_scene::{PrefabDoc, instantiate_prefab};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::AssetRef;
 use crate::db::prefab_doc_with;
 use crate::error::AssetError;
 use crate::module::{api_error, db};
-use crate::reference::AssetRef;
 
 /// Spawn a fresh copy of an imported model's (prefab's) entity hierarchy as one undo step; the root can be parented and placed.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]

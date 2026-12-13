@@ -3,8 +3,8 @@
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
+use crate::AssetRef;
 use crate::error::AssetError;
-use crate::reference::AssetRef;
 
 /// Pixel format of imported textures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]

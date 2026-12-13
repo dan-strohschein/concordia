@@ -254,6 +254,42 @@ impl Writer {
                 self.u8(10);
                 self.settings(settings);
             }
+            Command::OpenLevel { scene, options } => {
+                self.u8(11);
+                self.str(scene);
+                self.str(options);
+            }
+            Command::StreamLevel { scene, load } => {
+                self.u8(12);
+                self.str(scene);
+                self.u8(u8::from(*load));
+            }
+            Command::Body(op) => {
+                self.u8(13);
+                self.body(op);
+            }
+            Command::SetParent { child, parent } => {
+                self.u8(14);
+                self.target(child);
+                self.u8(u8::from(parent.is_some()));
+                if let Some(parent) = parent {
+                    self.target(parent);
+                }
+            }
+            Command::DespawnTree(t) => {
+                self.u8(15);
+                self.target(t);
+            }
+            Command::Patch {
+                target,
+                component,
+                patch,
+            } => {
+                self.u8(16);
+                self.target(target);
+                self.str(component);
+                self.str(patch);
+            }
         }
     }
 }
@@ -289,6 +325,13 @@ impl<'a> Reader<'a> {
     fn bytes(&mut self) -> Result<Vec<u8>, ProtocolError> {
         let n = self.u32()? as usize;
         Ok(self.take(n)?.to_vec())
+    }
+    fn flag(&mut self, what: &str) -> Result<bool, ProtocolError> {
+        match self.u8()? {
+            0 => Ok(false),
+            1 => Ok(true),
+            b => Err(invalid(format!("{what} flag {b} is not 0 or 1"))),
+        }
     }
     fn string(&mut self) -> Result<String, ProtocolError> {
         String::from_utf8(self.bytes()?).map_err(|e| invalid(e.to_string()))
@@ -333,13 +376,31 @@ impl<'a> Reader<'a> {
             5 => Command::Signal(self.target()?, self.value()?),
             6 => Command::Asset(self.asset()?),
             7 => Command::Save(self.save()?),
-            8 => Command::SetPaused(match self.u8()? {
-                0 => false,
-                1 => true,
-                b => return Err(invalid(format!("pause flag {b} is not 0 or 1"))),
-            }),
+            8 => Command::SetPaused(self.flag("pause")?),
             9 => Command::SetTimeDilation(f32::from_bits(self.u32()?)),
             10 => Command::ApplySettings(self.settings()?),
+            11 => Command::OpenLevel {
+                scene: self.string()?,
+                options: self.string()?,
+            },
+            12 => Command::StreamLevel {
+                scene: self.string()?,
+                load: self.flag("stream load")?,
+            },
+            13 => Command::Body(self.body()?),
+            14 => Command::SetParent {
+                child: self.target()?,
+                parent: match self.flag("parent")? {
+                    true => Some(self.target()?),
+                    false => None,
+                },
+            },
+            15 => Command::DespawnTree(self.target()?),
+            16 => Command::Patch {
+                target: self.target()?,
+                component: self.string()?,
+                patch: self.string()?,
+            },
             tag => return Err(invalid(format!("unknown command tag {tag}"))),
         })
     }
@@ -352,6 +413,7 @@ impl<'a> Reader<'a> {
 }
 
 mod asset;
+mod edit;
 mod save;
 #[cfg(test)]
 mod tests;

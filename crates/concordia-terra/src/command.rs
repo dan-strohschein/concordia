@@ -42,12 +42,14 @@ pub struct ApplyReport {
 }
 
 type Edit = Box<dyn FnOnce(&mut World, EntityId) -> Result<(), EcsError> + Send>;
+type PairEdit = Box<dyn FnOnce(&mut World, EntityId, EntityId) -> Result<(), EcsError> + Send>;
 type WorldEdit = Box<dyn FnOnce(&mut World) + Send>;
 
 enum Op {
     Spawn,
     Despawn(Target),
     Edit(Target, Edit),
+    Pair(Target, Target, PairEdit),
     World(WorldEdit),
 }
 
@@ -145,6 +147,27 @@ impl CommandBuffer {
         });
     }
 
+    /// Runs `f` on the entity `target` names when applied (skipped, and counted, if it is gone or
+    /// `f` fails).
+    pub fn edit_entity(
+        &mut self,
+        target: impl Into<Target>,
+        f: impl FnOnce(&mut World, EntityId) -> Result<(), EcsError> + Send + 'static,
+    ) {
+        self.edit(target, f);
+    }
+
+    /// Runs `f` on the entities `a` and `b` name when applied (M21 21.37: parenting a spawn under
+    /// another spawn of the same buffer); skipped if either is gone or `f` fails.
+    pub fn edit_pair(
+        &mut self,
+        a: impl Into<Target>,
+        b: impl Into<Target>,
+        f: impl FnOnce(&mut World, EntityId, EntityId) -> Result<(), EcsError> + Send + 'static,
+    ) {
+        self.ops.push(Op::Pair(a.into(), b.into(), Box::new(f)));
+    }
+
     /// Records a change to the world itself (e.g. queueing work in a resource), applied in order
     /// with the other commands.
     pub fn world(&mut self, f: impl FnOnce(&mut World) + Send + 'static) {
@@ -162,6 +185,7 @@ impl CommandBuffer {
             Op::Spawn => Op::Spawn,
             Op::Despawn(t) => Op::Despawn(shift(t)),
             Op::Edit(t, f) => Op::Edit(shift(t), f),
+            Op::Pair(a, b, f) => Op::Pair(shift(a), shift(b), f),
             Op::World(f) => Op::World(f),
         }));
         self.spawns += other.spawns;
@@ -184,6 +208,10 @@ impl CommandBuffer {
                 }
                 Op::Despawn(t) => resolve(&spawned, t).is_some_and(|id| world.despawn(id).is_ok()),
                 Op::Edit(t, f) => resolve(&spawned, t).is_some_and(|id| f(world, id).is_ok()),
+                Op::Pair(a, b, f) => match (resolve(&spawned, a), resolve(&spawned, b)) {
+                    (Some(a), Some(b)) => f(world, a, b).is_ok(),
+                    _ => false,
+                },
                 Op::World(f) => {
                     f(world);
                     true

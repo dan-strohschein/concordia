@@ -110,6 +110,17 @@ pub trait EngineModule: Send + Sync + fmt::Debug {
     /// is dropped, e.g. to report what the session leaked or free what it held elsewhere.
     fn stop_play(&self, _engine: &mut crate::Engine, _world: &mut World) {}
 
+    /// Called during a level change (M21 21.35, ADR-0450) after every module started the new
+    /// play world and before it is planned: moves what outlives a level (Unreal's game instance
+    /// and local player) from the old world, already stopped, into the new one.
+    fn carry_level(
+        &self,
+        _engine: &mut crate::Engine,
+        _change: &mut LevelChange<'_>,
+    ) -> Result<(), ApiError> {
+        Ok(())
+    }
+
     /// [`EngineModule::start_play`] with the engine in view (its registry, templates, seed and
     /// module states, e.g. to load assets); the engine calls this, and by default it calls `start_play`.
     fn start_play_in(
@@ -118,6 +129,52 @@ pub trait EngineModule: Send + Sync + fmt::Debug {
         world: &mut World,
     ) -> Result<PlaySetup, ApiError> {
         self.start_play(world)
+    }
+}
+
+/// A level change in progress: the old play world (stopped, about to be dropped) and the new one
+/// (started by every module, not yet planned), with the new session's schedule and states.
+pub struct LevelChange<'a> {
+    /// The old play world.
+    pub from: &'a mut World,
+    /// The new play world.
+    pub to: &'a mut World,
+    /// The new play world's schedule, for systems a carried state needs (e.g. a recording's hook).
+    pub schedule: &'a mut Schedule,
+    pub(crate) from_states: &'a [Box<dyn Any + Send>],
+    pub(crate) to_states: &'a mut Vec<Box<dyn Any + Send>>,
+}
+
+impl LevelChange<'_> {
+    /// Moves resource `R` from the old world into the new one, replacing the new one's; `false`
+    /// when the old world had none.
+    pub fn carry<R: concordia_terra::Resource + Clone>(&mut self) -> bool {
+        match self.from.remove_resource::<R>() {
+            Some(value) => {
+                self.to.insert_resource(value);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// The old play session's module state of type `T`, if any.
+    pub fn old_state<T: Any>(&self) -> Option<&T> {
+        self.from_states.iter().find_map(|s| s.downcast_ref::<T>())
+    }
+
+    /// Keeps `state` as module state of the new play session.
+    pub fn keep_state(&mut self, state: Box<dyn Any + Send>) {
+        self.to_states.push(state);
+    }
+}
+
+impl fmt::Debug for LevelChange<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("LevelChange")
+            .field("from", &self.from.len())
+            .field("to", &self.to.len())
+            .finish_non_exhaustive()
     }
 }
 
@@ -198,5 +255,22 @@ impl EngineModule for CoreModule {
             schedule: builtin::headless_schedule(),
             state: None,
         })
+    }
+
+    /// The session's clock (its time dilation back to 1, as a new Unreal world's), RNG stream and
+    /// external-input log carry over, so ticks and replays stay continuous.
+    fn carry_level(
+        &self,
+        _: &mut crate::Engine,
+        change: &mut LevelChange<'_>,
+    ) -> Result<(), ApiError> {
+        change.carry::<concordia_core::rng::SimRng>();
+        change.carry::<concordia_core::external::ExternalInputs>();
+        if change.carry::<concordia_terra::SimClock>()
+            && let Some(clock) = change.to.resource_mut::<concordia_terra::SimClock>()
+        {
+            clock.time_scale = concordia_terra::TimeScale::ONE;
+        }
+        Ok(())
     }
 }

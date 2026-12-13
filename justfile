@@ -29,7 +29,7 @@ fmt-check:
 lint: fmt-check
     cargo clippy --workspace --all-targets --all-features -- -D warnings
     cargo clippy --manifest-path {{guest}} --target wasm32-wasip2 -- -D warnings
-    cargo clippy -p concordia-script-guest -p conformance-guest -p nav-guest -p audio-guest -p input-guest -p wanderers -p lamplight-rules -p hello-wasm -p evolve-probe-guest -p evolve-impostor-guest --target wasm32-wasip2 -- -D warnings
+    cargo clippy -p concordia-script-guest -p conformance-guest -p nav-guest -p audio-guest -p input-guest -p reach-guest -p wanderers -p lamplight-rules -p hello-wasm -p evolve-probe-guest -p evolve-impostor-guest --target wasm32-wasip2 -- -D warnings
 
 # Build and validate WASM guest fixtures
 wasm:
@@ -59,6 +59,12 @@ wasm:
     # The engine guest (clocks, time dilation, log severity, applied settings, input-map edits, M21 21.33).
     cargo build -p engine-guest --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
     wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/engine_guest.wasm
+    # The reach guest (widget trees, navigation, the date, field of view, impulses, M21 21.37).
+    cargo build -p reach-guest --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
+    wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/reach_guest.wasm
+    # The content guest (asset registry listings, text assets, sub-resource classes, M21 21.36).
+    cargo build -p content-guest --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
+    wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/content_guest.wasm
     # The sample module (examples/m2-scripting).
     cargo build -p wanderers --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
     wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/wanderers.wasm

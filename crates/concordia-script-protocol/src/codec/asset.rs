@@ -221,7 +221,7 @@ impl Reader<'_> {
             .map_err(|e: concordia_core::transient::TransientIdError| invalid(e.to_string()))
     }
 
-    fn entity(&mut self) -> Result<EntityId, ProtocolError> {
+    pub(super) fn entity(&mut self) -> Result<EntityId, ProtocolError> {
         let ids = self.ids()?;
         match ids.as_slice() {
             [id] => Ok(*id),

@@ -1240,10 +1240,12 @@ dependencies = [
  "concordia-render-types",
  "concordia-rig",
  "concordia-scene",
+ "concordia-script-protocol",
  "concordia-sparx",
  "concordia-terra",
  "concordia-ui",
  "glam",
+ "globset",
  "ignore",
  "image",
  "insta",
@@ -1452,6 +1454,7 @@ dependencies = [
  "concordia-physics",
  "concordia-reflect",
  "concordia-scene",
+ "concordia-script-protocol",
  "concordia-terra",
  "rayon",
  "recast-sys",
@@ -2274,6 +2277,7 @@ dependencies = [
  "concordia-rhi",
  "concordia-rhi-metal",
  "concordia-scene",
+ "concordia-script-protocol",
  "concordia-shaders",
  "concordia-terra",
  "concordia-testkit",
@@ -2355,6 +2359,16 @@ name = "constant_time_eq"
 version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3d52eff69cd5e647efe296129160853a42795992097e8af39800e1060caeea9b"
+
+[[package]]
+name = "content-guest"
+version = "0.0.0"
+dependencies = [
+ "concordia-reflect",
+ "concordia-script-guest",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "core-foundation"
@@ -5350,6 +5364,17 @@ checksum = "22e18b0f0062d30d4230b2e85ff77fdfe4326feb054b9783a3460d8435c8ab91"
 dependencies = [
  "crossbeam-deque",
  "crossbeam-utils",
+]
+
+[[package]]
+name = "reach-guest"
+version = "0.0.0"
+dependencies = [
+ "concordia-core",
+ "concordia-reflect",
+ "concordia-script-guest",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

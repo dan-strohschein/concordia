@@ -104,6 +104,34 @@ pub fn spawn_subsystems(
         .collect()
 }
 
+/// Copies every game-instance subsystem's value from `from` (the old play world) into its
+/// holder in `to` (the new one) during a level change (M21 21.35, ADR-0450): Unreal's
+/// `UGameInstanceSubsystem` outlives a level, while world subsystems start again from the new
+/// level's value. Returns how many were carried.
+pub fn carry_subsystems(
+    from: &World,
+    to: &mut World,
+    registry: &TypeRegistry,
+) -> Result<usize, ScriptError> {
+    let mut carried = 0;
+    for (name, scope) in subsystems(registry) {
+        if scope != SubsystemScope::GameInstance {
+            continue;
+        }
+        let (Some(old), Some(new)) = (
+            subsystem_entity(from, registry, name)?,
+            subsystem_entity(to, registry, name)?,
+        ) else {
+            continue;
+        };
+        let fail = |e: concordia_terra::EcsError| refuse(name, e.to_string());
+        let value = from.get_dyn(old, name).map_err(fail)?.clone_dyn();
+        to.insert_dyn(new, value, registry).map_err(fail)?;
+        carried += 1;
+    }
+    Ok(carried)
+}
+
 fn spawn_one(
     world: &mut World,
     registry: &TypeRegistry,

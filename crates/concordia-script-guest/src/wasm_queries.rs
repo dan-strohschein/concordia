@@ -3,14 +3,19 @@
 use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Vec3};
 use concordia_script_protocol::asset::TextureImage;
+use concordia_script_protocol::body::BodyOp;
 use concordia_script_protocol::data::DataDoc;
+use concordia_script_protocol::date::DateTime;
+use concordia_script_protocol::query::NavRoute;
 use concordia_script_protocol::query::{
     BonePose, BoneSpace, OverlapQuery, QueryFilter, QueryShape, TraceHit, TraceQuery,
 };
-use concordia_script_protocol::{GameClock, WorldQuery};
+use concordia_script_protocol::registry::{AssetEntry, AssetQuery};
+use concordia_script_protocol::{GameClock, LevelInfo, Target, WorldQuery};
 
+use crate::wasm::bindings::concordia::game::edits as e;
 use crate::wasm::bindings::concordia::game::queries as w;
-use crate::wasm::bindings::concordia::game::types::EntityId as WitId;
+use crate::wasm::bindings::concordia::game::types::{EntityId as WitId, Target as WitTarget};
 
 /// The host's world, asked through imports.
 pub(crate) struct WasmWorld;
@@ -73,6 +78,104 @@ impl WorldQuery for WasmWorld {
     fn data(&self, reference: &str) -> Result<DataDoc, String> {
         serde_json::from_str(&w::data(reference)?).map_err(|e| format!("{reference}: {e}"))
     }
+
+    fn assets(&self, query: &AssetQuery) -> Result<Vec<AssetEntry>, String> {
+        let entries = w::list_assets(&query.path, query.recursive, query.class.as_deref())?;
+        Ok(entries
+            .into_iter()
+            .map(|e| AssetEntry {
+                source: e.source,
+                path: e.path,
+                class: e.class,
+            })
+            .collect())
+    }
+
+    fn text(&self, reference: &str) -> Result<String, String> {
+        w::text(reference)
+    }
+
+    fn level(&self) -> Option<LevelInfo> {
+        let l = w::level();
+        Some(LevelInfo {
+            scene: l.scene,
+            options: l.options,
+            travels: l.travels,
+            entered_tick: l.entered_tick,
+            loading: l.loading,
+            streamed: l.streamed,
+        })
+    }
+
+    fn nav_project(&self, point: Vec3, extent: Option<Vec3>) -> Result<Option<Vec3>, String> {
+        Ok(w::nav_project(vec3(point), extent.map(vec3))?.map(from_vec3))
+    }
+
+    fn nav_path(&self, from: Vec3, to: Vec3) -> Result<NavRoute, String> {
+        let r = w::nav_path(vec3(from), vec3(to))?;
+        Ok(NavRoute {
+            points: r.points.into_iter().map(from_vec3).collect(),
+            partial: r.partial,
+            length: r.length,
+        })
+    }
+
+    fn date_time(&self) -> Option<DateTime> {
+        w::date_time().map(|unix_ms| DateTime { unix_ms })
+    }
+}
+
+/// Sends a parent change.
+pub(crate) fn set_parent(child: Target, parent: Option<Target>) -> Result<(), String> {
+    e::set_parent(target(child), parent.map(target))
+}
+
+/// Sends a subtree despawn.
+pub(crate) fn despawn_tree(entity: Target) -> Result<(), String> {
+    e::despawn_tree(target(entity))
+}
+
+/// Sends a component patch.
+pub(crate) fn patch(entity: Target, component: &str, patch: &str) -> Result<(), String> {
+    e::patch(target(entity), component, patch)
+}
+
+/// Sends a body change.
+pub(crate) fn body(op: BodyOp) -> Result<(), String> {
+    match op {
+        BodyOp::Impulse {
+            entity,
+            linear,
+            angular,
+        } => e::add_impulse(wit_id(entity), vec3(linear), vec3(angular)),
+        BodyOp::Force {
+            entity,
+            force,
+            torque,
+        } => e::add_force(wit_id(entity), vec3(force), vec3(torque)),
+        BodyOp::Ignore {
+            entity,
+            other,
+            ignore,
+        } => e::ignore_when_moving(wit_id(entity), wit_id(other), ignore),
+    }
+}
+
+fn target(t: Target) -> WitTarget {
+    match t {
+        Target::Entity(id) => WitTarget::Entity(wit_id(id)),
+        Target::Pending(n) => WitTarget::Pending(n),
+    }
+}
+
+/// Sends a travel.
+pub(crate) fn open_level(scene: &str, options: &str) {
+    w::open_level(scene, options);
+}
+
+/// Sends a streaming change.
+pub(crate) fn stream_level(scene: &str, load: bool) {
+    w::stream_level(scene, load);
 }
 
 /// Sends a pause change.

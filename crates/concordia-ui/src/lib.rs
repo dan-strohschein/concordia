@@ -4,34 +4,54 @@
 //! Layout, text and atlases are derived presentation data; only the components are hashed.
 #![forbid(unsafe_code)]
 
-mod anchor;
+mod anchor {
+    pub use concordia_script_protocol::ui::anchor::*;
+}
 mod assets;
 mod atlas;
-mod canvas;
+mod canvas {
+    pub use concordia_script_protocol::ui::canvas::*;
+}
 mod components;
 mod context;
-mod controls;
+mod controls {
+    pub use concordia_script_protocol::ui::controls::*;
+}
 mod draw;
-mod error;
+mod error {
+    pub use concordia_script_protocol::ui::error::*;
+}
 mod focus;
 mod fonts;
-mod geom;
+mod geom {
+    pub use concordia_script_protocol::ui::geom::*;
+}
 mod hit;
 mod interact;
 mod layout;
 mod methods;
 mod module;
-mod node;
+mod node {
+    pub use concordia_script_protocol::ui::node::*;
+}
 mod paint;
 mod parts;
 mod play;
-mod root;
+mod root {
+    pub use concordia_script_protocol::ui::root::*;
+}
 mod scene;
-mod style;
+mod style {
+    pub use concordia_script_protocol::ui::style::*;
+}
 mod text;
-mod textbox;
+mod textbox {
+    pub use concordia_script_protocol::ui::textbox::*;
+}
 mod theme;
-mod widgets;
+mod widgets {
+    pub use concordia_script_protocol::ui::widgets::*;
+}
 mod world_text;
 
 pub use anchor::{PRESETS, Preset, anchored_rect};

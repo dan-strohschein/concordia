@@ -4,8 +4,8 @@
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
-use crate::geom::{Edges, Rect};
-use crate::node::{Anchored, Grow};
+use crate::ui::geom::{Edges, Rect};
+use crate::ui::node::{Anchored, Grow};
 
 /// Godot's 16 layout presets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]

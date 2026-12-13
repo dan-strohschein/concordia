@@ -7,6 +7,7 @@ pub mod id;
 pub mod jobs;
 pub mod log;
 pub mod math;
+pub mod patch;
 pub mod process;
 pub mod rng;
 pub mod suggest;

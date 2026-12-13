@@ -219,7 +219,7 @@ fn layout_path(id: AssetId, part: &str, set: UvSet, size: LayoutSize) -> String 
 fn part_ref(asset: &str, part: &str) -> Result<(AssetId, AssetRef), ApiError> {
     let parsed: AssetRef = asset
         .parse()
-        .map_err(|e: AssetError| api_error(e).at("/asset"))?;
+        .map_err(|e: crate::AssetRefError| api_error(e.into()).at("/asset"))?;
     match parsed {
         AssetRef::Asset { id, sub: None } => Ok((
             id,

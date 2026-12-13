@@ -118,7 +118,7 @@ pub enum IxSource {
     },
 }
 
-/// A source file to copy into the project with an `.import.ron` sidecar.
+/// A source file to copy into the project with an `.import.ron` sidecar (text files: none).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
 pub struct IxAsset {
@@ -150,6 +150,9 @@ pub enum IxAssetKind {
     Font,
     /// Anything else, copied as is.
     Other,
+    /// A text file the game reads itself (a custom format such as quests or dialogue), copied
+    /// as is with no sidecar and registered as a `Text` asset scripts read (since 1.32).
+    Text,
 }
 
 /// A mesh inside a model asset.

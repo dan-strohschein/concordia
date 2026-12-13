@@ -1,0 +1,94 @@
+//! Widget trees from scripts (M21 21.37), the Unreal way: UMG's `CreateWidget` with typed widget
+//! classes, `AddToViewport` and `RemoveFromParent`; Godot's `Control` nodes, `add_child` and
+//! `queue_free`. A [`Widget`] is the engine's own UI components (`concordia-ui`'s types, shared
+//! through the protocol) and its children; [`RunCtx::create_widget`] spawns the tree in one run,
+//! each child parented to its widget, and returns the top widget's target.
+
+use concordia_script_protocol::Target;
+use concordia_script_protocol::Value;
+use concordia_script_protocol::ui::{UiComponent, UiNode, UiRoot};
+
+use super::{RunCtx, value};
+
+/// The most widgets one tree may hold.
+pub const MAX_WIDGETS: usize = 4096;
+
+/// A widget: its components (each checked when added) and its children, in order.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Widget {
+    components: Vec<Value>,
+    children: Vec<Widget>,
+}
+
+impl Widget {
+    /// A widget laid out by `node` (a `Control`).
+    pub fn new(node: &UiNode) -> Result<Self, String> {
+        Self::default().with(node)
+    }
+
+    /// A screen root (`AddToViewport`): a `UiRoot` canvas and its `UiNode`.
+    pub fn root(root: &UiRoot, node: &UiNode) -> Result<Self, String> {
+        Self::default().with(root)?.with(node)
+    }
+
+    /// Adds a UI component (text, image, style, button, ...), checked first.
+    pub fn with<T: UiComponent>(mut self, component: &T) -> Result<Self, String> {
+        component.check_component().map_err(|e| e.to_string())?;
+        self.components.push(value(component)?);
+        Ok(self)
+    }
+
+    /// Adds any other component (a module's own, or `Name`).
+    pub fn with_value(mut self, component: Value) -> Self {
+        self.components.push(component);
+        self
+    }
+
+    /// Adds a child widget after the others.
+    pub fn child(mut self, child: Widget) -> Self {
+        self.children.push(child);
+        self
+    }
+
+    /// Widgets in the tree, this one included.
+    pub fn count(&self) -> usize {
+        1 + self.children.iter().map(Widget::count).sum::<usize>()
+    }
+}
+
+impl RunCtx<'_> {
+    /// Spawns `widget`'s tree, under `parent` if given (an existing widget, or a spawn of this
+    /// run); returns the top widget's target. Children keep their order (`UiNode.order` then
+    /// spawn order).
+    pub fn create_widget(
+        &mut self,
+        widget: &Widget,
+        parent: Option<Target>,
+    ) -> Result<Target, String> {
+        let count = widget.count();
+        if count > MAX_WIDGETS {
+            return Err(format!(
+                "a widget tree holds at most {MAX_WIDGETS} widgets, got {count}"
+            ));
+        }
+        let top = self.spawn_widget(widget);
+        if let Some(parent) = parent {
+            self.set_parent(top, parent);
+        }
+        Ok(top)
+    }
+
+    /// Removes a widget and everything under it (`RemoveFromParent`).
+    pub fn remove_widget(&mut self, widget: impl Into<Target>) {
+        self.despawn_tree(widget);
+    }
+
+    fn spawn_widget(&mut self, widget: &Widget) -> Target {
+        let me = self.spawn(widget.components.clone());
+        for child in &widget.children {
+            let spawned = self.spawn_widget(child);
+            self.set_parent(spawned, me);
+        }
+        me
+    }
+}

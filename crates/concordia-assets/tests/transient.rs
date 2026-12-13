@@ -476,6 +476,52 @@ fn material_instances_override_their_parent() {
     );
 }
 
+/// M21 21.37: every texture slot of the slab takes a texture parameter, as Unreal's
+/// `SetTextureParameterValue` does on a Dynamic Material Instance: normal, metallic-roughness,
+/// occlusion and emission, set at creation or changed later.
+#[test]
+fn material_instances_take_every_texture_slot() {
+    let mut assets = TransientAssets::default();
+    let textures: Vec<_> = (0..4)
+        .map(|_| {
+            assets
+                .create_texture(rgba(1, 1, [0; 4]), &stamp(0))
+                .unwrap()
+        })
+        .collect();
+    let slots = [
+        "surface.normal_texture",
+        "surface.metallic_roughness_texture",
+        "surface.occlusion_texture",
+        "surface.emissive_texture",
+    ];
+    let mut instance = red_instance();
+    for (slot, texture) in slots.iter().zip(&textures).take(2) {
+        instance
+            .parameters
+            .insert((*slot).into(), json!(texture.to_string()));
+    }
+    let id = assets
+        .create_material(instance, &mut Builtin, &stamp(0))
+        .unwrap();
+    let later: BTreeMap<String, serde_json::Value> = slots[2..]
+        .iter()
+        .zip(&textures[2..])
+        .map(|(slot, t)| ((*slot).to_owned(), json!(t.to_string())))
+        .chain([("surface.normal_scale".to_owned(), json!(0.5))])
+        .collect();
+    assets.update_material(id, &later, &mut Builtin).unwrap();
+    let slab = match &assets.material_of(id).unwrap().nodes["surface"] {
+        concordia_assets::MaterialNode::Slab(s) => s.clone(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(slab.normal_texture, Some(textures[0].into()));
+    assert_eq!(slab.metallic_roughness_texture, Some(textures[1].into()));
+    assert_eq!(slab.occlusion_texture, Some(textures[2].into()));
+    assert_eq!(slab.emissive_texture, Some(textures[3].into()));
+    assert_eq!(slab.normal_scale, 0.5);
+}
+
 /// The commands a play session might apply, mixing kinds, updates, a release and a refusal.
 fn session_ops() -> Vec<TransientOp> {
     let id = |kind, n| TransientId::new(kind, std::num::NonZeroU64::new(n).unwrap());

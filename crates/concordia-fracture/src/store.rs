@@ -58,7 +58,7 @@ fn load_source(recipe: &Breakable, db: &mut AssetDb) -> Result<MeshData, Fractur
     let reference: AssetRef = recipe
         .source
         .parse()
-        .map_err(|e: concordia_assets::AssetError| FractureError::InvalidMesh(e.to_string()))?;
+        .map_err(|e: concordia_assets::AssetRefError| FractureError::InvalidMesh(e.to_string()))?;
     db.load_mesh(&reference)
         .map_err(|e| FractureError::InvalidMesh(format!("{}: {e}", recipe.source)))
 }

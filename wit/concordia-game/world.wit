@@ -295,7 +295,11 @@ interface save {
 /// `GetBoneTransform`, Godot's `get_bone_global_pose`), the game's pause state, and (M21 21.29)
 /// an imported texture's texels from its import artifact (Unreal's `FImage` source data, Godot's
 /// `Texture2D.get_image`), and (M21 21.33) the clocks and the global time dilation (Unreal's
-/// `GetTimeSeconds`/`GetRealTimeSeconds`/`SetGlobalTimeDilation`).
+/// `GetTimeSeconds`/`GetRealTimeSeconds`/`SetGlobalTimeDilation`), and (M21 21.35) the level and
+/// level travel and streaming (`OpenLevel`, `LoadStreamLevel`), (M21 21.36) the asset
+/// registry and text assets (`IAssetRegistry::GetAssetsByPath`, `FFileHelper::LoadFileToString`
+/// over project content), and (M21 21.37) navigation (`ProjectPointToNavigation`,
+/// `FindPathToLocationSynchronously`) and the wall-clock date (`FDateTime::UtcNow`).
 interface queries {
     use types.{entity-id};
     use assets.{texture-image};
@@ -389,6 +393,34 @@ interface queries {
         time-dilation: f32,
     }
 
+    /// The play world's level as the tick began (M21 21.35): its scene, travel URL options
+    /// (`?key=value`), travels made, the tick it was entered on, a travel asked for and not yet
+    /// made (a loading screen's cue), and the streamed scenes.
+    record level-info {
+        scene: string,
+        options: string,
+        travels: u32,
+        entered-tick: u64,
+        loading: option<string>,
+        streamed: list<string>,
+    }
+
+    /// A navmesh path (M21 21.37): corner points from the snapped start, whether the goal was
+    /// unreachable (the path ends at the closest reachable point), and its length in meters.
+    record nav-route {
+        points: list<vec3>,
+        partial: bool,
+        length: f32,
+    }
+
+    /// A registered asset (M21 21.36): what it was imported from (`godot:res://a/b.tres`), the
+    /// project file it became, and its class (a data document's type, `Text`, `Scene`, ...).
+    record asset-entry {
+        source: string,
+        path: string,
+        class: string,
+    }
+
     /// A trace's hits.
     trace: func(query: trace-query) -> result<list<hit>, string>;
     /// The entities a shape overlaps, in entity order.
@@ -408,6 +440,52 @@ interface queries {
     /// A data document (`.data.ron`) by its project path or the path it was imported from
     /// (`res://items/sword.tres`), as JSON.
     data: func(reference: string) -> result<string, string>;
+    /// The registered assets imported from folder `folder` (`res://skills`; empty for every
+    /// folder with `recursive`), with its subfolders' when `recursive`, of `class` only when
+    /// given, sorted by source (Unreal's `GetAssetsByPath` and `GetAssetsByClass`).
+    list-assets: func(folder: string, recursive: bool, class: option<string>) -> result<list<asset-entry>, string>;
+    /// Text asset `reference` (`res://quests/a.qst`, or its project path), project content only.
+    text: func(reference: string) -> result<string, string>;
+    /// The level as the tick began (M21 21.35).
+    level: func() -> level-info;
+    /// Travels to `scene` (a project-relative `.scene.ron`, empty for the current level) with
+    /// travel URL `options` before the next tick, like a command (Unreal's `OpenLevel`).
+    open-level: func(scene: string, options: string);
+    /// Streams `scene`'s entities into the play world (`load`) or out of it before the next
+    /// tick, like a command (Unreal's `LoadStreamLevel`/`UnloadStreamLevel`).
+    stream-level: func(scene: string, load: bool);
+    /// The nearest navmesh point to `point` within `extent` (half sizes; none: the navmesh's
+    /// search box), or none when nothing is that close (M21 21.37).
+    nav-project: func(point: vec3, extent: option<vec3>) -> result<option<vec3>, string>;
+    /// A path from `start` to `end` on the navmesh under `start` (M21 21.37).
+    nav-path: func(start: vec3, end: vec3) -> result<nav-route, string>;
+    /// Unix milliseconds as the tick began: the session's start, read from the wall clock once
+    /// and logged for replays, plus its real time (M21 21.37); none before the first tick.
+    date-time: func() -> option<s64>;
+}
+
+/// Edits a module makes besides component commands (M21 21.37), applied at the end of the phase
+/// in plan order after the run's commands; a `pending(n)` target names the run's n-th spawn.
+interface edits {
+    use types.{entity-id, target};
+    use queries.{vec3};
+
+    /// Parents `child` under `parent`, or makes it a root (UMG's `AddChild`, Godot's
+    /// `add_child`/`reparent`).
+    set-parent: func(child: target, parent: option<target>) -> result<_, string>;
+    /// Despawns an entity and every descendant (a widget's `RemoveFromParent`, Godot's
+    /// `queue_free`).
+    despawn-tree: func(entity: target) -> result<_, string>;
+    /// Merges a JSON object (RFC 7396) into a component the entity has (property writes such as
+    /// `SetFieldOfView`).
+    patch: func(entity: target, component: string, patch: string) -> result<_, string>;
+    /// Adds an impulse at the centre of mass (N·s) and an angular impulse (N·m·s) to a dynamic
+    /// body (`AddImpulse`).
+    add-impulse: func(entity: entity-id, linear: vec3, angular: vec3) -> result<_, string>;
+    /// Adds a force (N) and a torque (N·m) over the next physics step (`AddForce`).
+    add-force: func(entity: entity-id, force: vec3, torque: vec3) -> result<_, string>;
+    /// Makes a body ignore (or stop ignoring) another entity's body (`IgnoreActorWhenMoving`).
+    ignore-when-moving: func(entity: entity-id, other: entity-id, ignore: bool) -> result<_, string>;
 }
 
 /// A gameplay module.
@@ -416,6 +494,7 @@ world gameplay {
     import assets;
     import save;
     import queries;
+    import edits;
     use types.{module-desc, tick-context, batch, run-output};
 
     /// Declares the module's types, traits and processors.

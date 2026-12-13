@@ -6,8 +6,8 @@
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
+use crate::AssetRef;
 use crate::material::{MaterialError, in_range};
-use crate::reference::AssetRef;
 use concordia_material_graph::{LIGHT_DIFFUSE, LIGHT_SPECULAR};
 
 /// A slab's response to each light: per light, `diffuse × base colour × (1 − metallic) +

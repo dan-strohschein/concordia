@@ -45,6 +45,32 @@ pub fn albedo_texture(reference: &str) -> Param {
     Param::texture("surface.base_color_texture", reference)
 }
 
+/// The tangent-space normal map (`normal_texture`; M21 21.37).
+pub fn normal_texture(reference: &str) -> Param {
+    Param::texture("surface.normal_texture", reference)
+}
+
+/// The normal map's strength (`normal_scale`).
+pub fn normal_scale(value: f32) -> Param {
+    Param::scalar("surface.normal_scale", value)
+}
+
+/// The metallic (B) and roughness (G) texture (Godot's `metallic_texture` and
+/// `roughness_texture` packed as glTF packs them).
+pub fn metallic_roughness_texture(reference: &str) -> Param {
+    Param::texture("surface.metallic_roughness_texture", reference)
+}
+
+/// The ambient occlusion texture (R; `ao_texture`).
+pub fn occlusion_texture(reference: &str) -> Param {
+    Param::texture("surface.occlusion_texture", reference)
+}
+
+/// The emission texture (sRGB; `emission_texture`).
+pub fn emission_texture(reference: &str) -> Param {
+    Param::texture("surface.emissive_texture", reference)
+}
+
 /// Perceptual roughness.
 pub fn roughness(value: f32) -> Param {
     Param::scalar("surface.roughness", value)

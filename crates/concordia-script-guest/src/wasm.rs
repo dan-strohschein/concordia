@@ -80,6 +80,22 @@ pub fn run_gameplay<M: Module>(
             Ok(())
         }
         p::Command::ApplySettings(settings) => crate::wasm_save::apply_settings(&settings),
+        p::Command::OpenLevel { scene, options } => {
+            crate::wasm_queries::open_level(&scene, &options);
+            Ok(())
+        }
+        p::Command::StreamLevel { scene, load } => {
+            crate::wasm_queries::stream_level(&scene, load);
+            Ok(())
+        }
+        p::Command::Body(op) => crate::wasm_queries::body(op),
+        p::Command::SetParent { child, parent } => crate::wasm_queries::set_parent(child, parent),
+        p::Command::DespawnTree(t) => crate::wasm_queries::despawn_tree(t),
+        p::Command::Patch {
+            target,
+            component,
+            patch,
+        } => crate::wasm_queries::patch(target, &component, &patch),
         _ => Ok(()),
     })
 }
@@ -109,7 +125,13 @@ fn run_with<M: Module>(
             | p::Command::Save(_)
             | p::Command::SetPaused(_)
             | p::Command::SetTimeDilation(_)
-            | p::Command::ApplySettings(_) => aside(c)?,
+            | p::Command::ApplySettings(_)
+            | p::Command::OpenLevel { .. }
+            | p::Command::StreamLevel { .. }
+            | p::Command::Body(_)
+            | p::Command::SetParent { .. }
+            | p::Command::DespawnTree(_)
+            | p::Command::Patch { .. } => aside(c)?,
             other => commands.extend(command(other)),
         }
     }
@@ -218,6 +240,12 @@ fn command(c: p::Command) -> Option<w::Command> {
         | p::Command::Save(_)
         | p::Command::SetPaused(_)
         | p::Command::SetTimeDilation(_)
-        | p::Command::ApplySettings(_) => return None,
+        | p::Command::ApplySettings(_)
+        | p::Command::OpenLevel { .. }
+        | p::Command::StreamLevel { .. }
+        | p::Command::Body(_)
+        | p::Command::SetParent { .. }
+        | p::Command::DespawnTree(_)
+        | p::Command::Patch { .. } => return None,
     })
 }

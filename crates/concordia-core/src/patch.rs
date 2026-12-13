@@ -1,4 +1,4 @@
-//! JSON Merge Patch (RFC 7396).
+//! JSON Merge Patch (RFC 7396), shared by the Engine API's `component.patch` and script patches.
 
 use serde_json::{Map, Value};
 

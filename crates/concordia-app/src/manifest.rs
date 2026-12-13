@@ -309,6 +309,23 @@ pub struct ReplaySection {}
 pub struct ScriptsSection {
     /// `[[scripts.module]]`, in load order.
     pub module: Vec<ScriptModuleSection>,
+    /// Fuel (WebAssembly instructions, roughly) every WASM or graph run gets, at least 1
+    /// (default 10,000,000; M21 21.35). Raise it for table-heavy runs that fault out of fuel.
+    pub fuel_per_run: Option<u64>,
+    /// Extra fuel per batch row and delivered signal, at least 1 (default 50,000).
+    pub fuel_per_row: Option<u64>,
+}
+
+impl ScriptsSection {
+    /// The fuel budget: the defaults for what isn't set, checked.
+    pub fn fuel(&self) -> Result<concordia_script_wasm::Fuel, String> {
+        let default = concordia_script_wasm::Fuel::default();
+        concordia_script_wasm::Fuel::new(
+            self.fuel_per_run.unwrap_or(default.per_run),
+            self.fuel_per_row.unwrap_or(default.per_row),
+        )
+        .map_err(|e| format!("[scripts] {e}"))
+    }
 }
 
 /// How a gameplay module runs.

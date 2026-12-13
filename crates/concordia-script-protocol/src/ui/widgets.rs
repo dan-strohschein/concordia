@@ -1,11 +1,11 @@
 //! The display widgets (2.7b.1): text, images, nine-patches, progress bars and separators.
 
-use concordia_assets::AssetRef;
+use crate::reference::AssetRef;
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
-use crate::error::{UiError, finite, in_range};
-use crate::style::{Background, MAX_FONT_SIZE};
+use crate::ui::error::{UiError, finite, in_range};
+use crate::ui::style::{Background, MAX_FONT_SIZE};
 
 /// The most text one `UiText` holds, in bytes.
 pub const MAX_TEXT_BYTES: usize = 64 * 1024;
@@ -221,10 +221,8 @@ impl UiImage {
     }
 }
 
-pub(crate) fn check_region(
-    component: &'static str,
-    region: Option<[u32; 4]>,
-) -> Result<(), UiError> {
+/// Checks that an image region, if any, has a width and a height.
+pub fn check_region(component: &'static str, region: Option<[u32; 4]>) -> Result<(), UiError> {
     match region {
         Some([_, _, w, h]) if w == 0 || h == 0 => Err(UiError::field(
             component,
@@ -235,7 +233,8 @@ pub(crate) fn check_region(
     }
 }
 
-pub(crate) fn white() -> [f32; 4] {
+/// Opaque white (the default tint).
+pub fn white() -> [f32; 4] {
     [1.0; 4]
 }
 

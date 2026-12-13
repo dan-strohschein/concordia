@@ -4,12 +4,12 @@
 //! Byte offsets always sit on character boundaries. Godot's `LineEdit`, `TextEdit`, `SpinBox`
 //! and `ItemList`, and WAI-ARIA's textbox and listbox patterns, for semantics.
 
-use concordia_input::{EditKey, TextInput};
+use crate::input::{EditKey, TextInput};
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
-use crate::error::{UiError, finite};
-use crate::widgets::Wrap;
+use crate::ui::error::{UiError, finite};
+use crate::ui::widgets::Wrap;
 
 /// The most text a box holds, in bytes.
 pub const MAX_BOX_BYTES: usize = 64 * 1024;

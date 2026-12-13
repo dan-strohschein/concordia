@@ -12,7 +12,7 @@ use crate::engine::Engine;
 use crate::error::{ApiError, ApiErrorKind};
 use crate::map;
 use crate::method::{CallCtx, Method, MethodInfo};
-use crate::patch::merge_patch;
+use concordia_core::patch::merge_patch;
 
 /// Read one component value as JSON.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]

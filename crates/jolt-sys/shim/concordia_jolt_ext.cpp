@@ -146,11 +146,19 @@ public:
     void RemoveInner(BodyID id) { mInner.erase(id.GetIndexAndSequenceNumber()); }
     bool IsInner(BodyID id) const { return mInner.count(id.GetIndexAndSequenceNumber()) != 0; }
 
-    /// A character's inner body exists for sensors: every other pair with it is rejected.
+    /// Body pairs that never touch (collision exceptions; replaced only between steps).
+    void SetIgnored(const uint32_t* pairs, size_t count) {
+        mIgnored.clear();
+        for (size_t i = 0; i < count; ++i) mIgnored.insert(Key(BodyID(pairs[2 * i]), BodyID(pairs[2 * i + 1])));
+    }
+    bool IsIgnored(BodyID a, BodyID b) const { return !mIgnored.empty() && mIgnored.count(Key(a, b)) != 0; }
+
+    /// A character's inner body exists for sensors: every other pair with it is rejected, as is
+    /// every ignored pair.
     ValidateResult OnContactValidate(const Body& b1, const Body& b2, RVec3Arg, const CollideShapeResult&) override {
         bool inner_vs_solid = (IsInner(b1.GetID()) && !b2.IsSensor()) || (IsInner(b2.GetID()) && !b1.IsSensor());
-        return inner_vs_solid ? ValidateResult::RejectAllContactsForThisBodyPair
-                              : ValidateResult::AcceptAllContactsForThisBodyPair;
+        return inner_vs_solid || IsIgnored(b1.GetID(), b2.GetID()) ? ValidateResult::RejectAllContactsForThisBodyPair
+                                                                    : ValidateResult::AcceptAllContactsForThisBodyPair;
     }
 
     void OnContactAdded(const Body& b1, const Body& b2, const ContactManifold& m, ContactSettings&) override {
@@ -224,6 +232,7 @@ private:
         return (static_cast<uint64_t>(lo) << 32) | hi;
     }
     std::unordered_set<uint32_t> mInner;
+    std::unordered_set<uint64_t> mIgnored;
     std::mutex mMutex;
     std::map<uint64_t, Pair> mPairs;
     std::vector<CjContactEvent> mEvents;
@@ -372,12 +381,15 @@ EMotionType motion(CjMotion m) {
 /// surfaces) in queries.
 class NotInner final : public BodyFilter {
 public:
-    explicit NotInner(const ContactLog& contacts) : mContacts(contacts) {}
-    bool ShouldCollide(const BodyID& id) const override { return !mContacts.IsInner(id); }
+    explicit NotInner(const ContactLog& contacts, BodyID self = BodyID()) : mContacts(contacts), mSelf(self) {}
+    bool ShouldCollide(const BodyID& id) const override {
+        return !mContacts.IsInner(id) && (mSelf.IsInvalid() || !mContacts.IsIgnored(mSelf, id));
+    }
     bool ShouldCollideLocked(const Body& body) const override { return !body.IsSensor(); }
 
 private:
     const ContactLog& mContacts;
+    BodyID mSelf;
 };
 
 /// What a scene query sees (CjQueryFilter): body kinds, and user ids it never hits.
@@ -580,6 +592,11 @@ void cj_body_add_impulse(CjWorld* world, uint32_t body, const float linear[3], c
     if (bodies.GetMotionType(BodyID(body)) != EMotionType::Dynamic) return;
     bodies.AddImpulse(BodyID(body), vec3(linear));
     bodies.AddAngularImpulse(BodyID(body), vec3(angular));
+}
+
+void cj_world_set_ignored(CjWorld* world, const uint32_t* pairs, size_t count) {
+    if (world == nullptr || (pairs == nullptr && count != 0)) return;
+    world->contacts.SetIgnored(pairs, count);
 }
 
 void cj_body_set_active(CjWorld* world, uint32_t body, bool active) {
@@ -838,8 +855,13 @@ void cj_character_move(CjWorld* world, CjCharacter* c, const float velocity[3], 
     ObjectLayer layer = object_layer(c->layer, true);
     DefaultBroadPhaseLayerFilter broad(world->object_vs_broad, layer);
     DefaultObjectLayerFilter objects(world->pairs, layer);
-    NotInner bodies(world->contacts);  // characters never collide with each other's inner bodies
+    // Characters never collide with each other's inner bodies, nor with bodies they ignore.
+    NotInner bodies(world->contacts, c->inner->GetInnerBodyID());
     c->inner->ExtendedUpdate(dt, gravity, settings, broad, objects, bodies, {}, world->temp);
+}
+
+uint32_t cj_character_inner_body(const CjCharacter* c) {
+    return c == nullptr ? CJ_NO_BODY : c->inner->GetInnerBodyID().GetIndexAndSequenceNumber();
 }
 
 void cj_character_position(const CjCharacter* c, float out[3]) {

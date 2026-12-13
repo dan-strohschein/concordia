@@ -2,6 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
+use concordia_script_wasm::Fuel;
+
 /// How a module file is run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScriptKind {
@@ -52,6 +54,8 @@ pub struct ScriptsConfig {
     pub session_seed: u64,
     /// The project root (builds go to `.concordia/build` under it; paths are reported from it).
     pub root: PathBuf,
+    /// Fuel per WASM run (and graph run): `[scripts] fuel_per_run` / `fuel_per_row` (M21 21.35).
+    pub fuel: Fuel,
 }
 
 impl ScriptsConfig {
@@ -64,6 +68,7 @@ impl ScriptsConfig {
             copies: root.join(".concordia/native"),
             session_seed,
             root: root.to_path_buf(),
+            fuel: Fuel::default(),
         }
     }
 }

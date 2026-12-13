@@ -314,7 +314,10 @@ impl Method for AssetUvStats {
         _: &CallCtx,
         p: AssetUvStatsParams,
     ) -> Result<AssetUvStatsResult, ApiError> {
-        let asset: AssetRef = p.asset.parse().map_err(|e: AssetError| api_error(e))?;
+        let asset: AssetRef = p
+            .asset
+            .parse()
+            .map_err(|e: crate::AssetRefError| api_error(e.into()))?;
         let (registry, db) = engine.registry_and_state_mut::<AssetDb>();
         let db = db.ok_or_else(crate::module::no_db)?;
         Ok(AssetUvStatsResult {

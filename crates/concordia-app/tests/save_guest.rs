@@ -128,8 +128,13 @@ fn a_wasm_module_reads_saves_at_once_and_writes_through_the_save_imports() {
     let log = saves
         .resource::<concordia_core::external::ExternalInputs>()
         .unwrap();
-    let sources: Vec<&str> = log.applied.iter().map(|r| r.source.as_str()).collect();
-    assert_eq!(sources, [concordia_save::SNAPSHOT_SOURCE], "loaded once");
+    // Other external inputs (the session's wall clock, M21 21.37) may be logged too.
+    let loads = log
+        .applied
+        .iter()
+        .filter(|r| r.source == concordia_save::SNAPSHOT_SOURCE)
+        .count();
+    assert_eq!(loads, 1, "loaded once");
 }
 
 #[test]

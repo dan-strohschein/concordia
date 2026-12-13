@@ -126,7 +126,10 @@ impl Method for AssetMeshletStats {
         _: &CallCtx,
         p: AssetMeshletStatsParams,
     ) -> Result<AssetMeshletStatsResult, ApiError> {
-        let asset: AssetRef = p.asset.parse().map_err(|e: AssetError| api_error(e))?;
+        let asset: AssetRef = p
+            .asset
+            .parse()
+            .map_err(|e: crate::AssetRefError| api_error(e.into()))?;
         Ok(AssetMeshletStatsResult {
             meshes: db(engine)?.meshlet_stats(&asset).map_err(api_error)?,
         })

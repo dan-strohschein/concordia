@@ -1502,7 +1502,7 @@
     },
     "IxAsset": {
       "additionalProperties": false,
-      "description": "A source file to copy into the project with an `.import.ron` sidecar.",
+      "description": "A source file to copy into the project with an `.import.ron` sidecar (text files: none).",
       "properties": {
         "generate_lods": {
           "anyOf": [
@@ -1570,6 +1570,10 @@
         {
           "const": "Other",
           "description": "Anything else, copied as is."
+        },
+        {
+          "const": "Text",
+          "description": "A text file the game reads itself (a custom format such as quests or dialogue), copied\nas is with no sidecar and registered as a `Text` asset scripts read (since 1.32)."
         }
       ],
       "title": "IxAssetKind",
@@ -11995,6 +11999,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.31",
+  "x-concordia-schema-version": "1.32",
   "x-concordia-type": "IxDocument"
 }

@@ -1,9 +1,9 @@
 //! Built-in assets with fixed names (`builtin:mesh/cube`, ...), generated in code.
 
+use crate::AssetRef;
 use crate::data::{MeshData, TextureData, TextureFormat};
 use crate::lut::{IDENTITY_LUT_SIZE, LutData};
 use crate::material::{Material, MaterialDomain, Slab};
-use crate::reference::AssetRef;
 use crate::shapes;
 
 /// A built-in asset's data.

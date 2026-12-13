@@ -3,7 +3,8 @@
 //! Unreal's `LineTraceSingleByChannel`/`MultiByChannel`, `SweepSingleByChannel`,
 //! `OverlapMultiByChannel`, `GetBoneTransform` and `SetGamePaused`. M21 21.29: an imported
 //! texture's texels (Unreal's `FImage` source data, Godot's `Texture2D.get_image`). M21 21.34:
-//! data documents (Unreal's data assets, Godot's custom `Resource`s).
+//! data documents (Unreal's data assets, Godot's custom `Resource`s). M21 21.36: the asset registry
+//! by folder and class, and text assets.
 
 use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Vec3};
@@ -13,6 +14,7 @@ use concordia_script_protocol::data::DataDoc;
 use concordia_script_protocol::query::{
     BonePose, BoneSpace, OverlapQuery, QueryFilter, QueryShape, TraceHit, TraceQuery,
 };
+use concordia_script_protocol::registry::{AssetEntry, AssetQuery};
 
 use super::RunCtx;
 
@@ -127,6 +129,22 @@ impl RunCtx<'_> {
         self.load_data(reference)?
             .decode()
             .map_err(|e| e.to_string())
+    }
+
+    /// The registered assets `query` lists, sorted by source (Unreal's `GetAssetsByPath` and
+    /// `GetAssetsByClass`; Godot's `DirAccess` listing a `res://` folder): what each was
+    /// imported from, the project file it became and its class. One source may have several
+    /// entries (a `.tres` that is both a material and a data document); filter by class.
+    pub fn list_assets(&self, query: &AssetQuery) -> Result<Vec<AssetEntry>, String> {
+        self.world.assets(query)
+    }
+
+    /// Text asset `reference` (a game's own text file, imported as is; Godot's
+    /// `FileAccess.get_file_as_string("res://…")`, Unreal's `FFileHelper::LoadFileToString`
+    /// over project content): the path it was imported from or its project path. Project
+    /// content only.
+    pub fn load_text(&self, reference: &str) -> Result<String, String> {
+        self.world.text(reference)
     }
 
     /// Pauses or resumes the game at the end of the phase.

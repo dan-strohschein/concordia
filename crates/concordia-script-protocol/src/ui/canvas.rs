@@ -3,13 +3,13 @@
 //! `FSlateDrawElement` lines, boxes and custom vertices; Godot's `CanvasItem.draw_*`). Scripts
 //! rebuild the list where Godot queues a redraw; the UI draws it every frame.
 
-use concordia_assets::AssetRef;
+use crate::reference::AssetRef;
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
-use crate::error::{UiError, finite, in_range};
-use crate::style::MAX_FONT_SIZE;
-use crate::widgets::{MAX_TEXT_BYTES, TextAlign, TextRun, UiText, Wrap, check_region};
+use crate::ui::error::{UiError, finite, in_range};
+use crate::ui::style::MAX_FONT_SIZE;
+use crate::ui::widgets::{MAX_TEXT_BYTES, TextAlign, TextRun, UiText, Wrap, check_region};
 
 mod geometry;
 

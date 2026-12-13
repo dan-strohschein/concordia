@@ -165,6 +165,7 @@ fn scripts_module_registers_module_types_and_adds_script_reload() {
     let added = [
         "script.reload",
         "script.signal",
+        "level.open",
         "script.build",
         "script.modules",
         "graph.list_nodes",
@@ -177,7 +178,7 @@ fn scripts_module_registers_module_types_and_adds_script_reload() {
     assert_eq!(
         all.len(),
         core.len() + added.len(),
-        "the module adds script.reload, script.signal, Build & Reload's script.build and script.modules, and the graph methods"
+        "the module adds script.reload, script.signal, level.open, Build & Reload's script.build and script.modules, and the graph methods"
     );
     assert!(added.iter().all(|m| all.contains(m)), "{all:?}");
     let schema = p.ok("schema.get", json!({"name": "conf.Position"}));

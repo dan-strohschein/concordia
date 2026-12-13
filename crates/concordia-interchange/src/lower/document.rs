@@ -82,6 +82,7 @@ pub(crate) fn lower_document(
     files.extend(audio::buses(&doc.audio_buses, &mut ctx));
     files.extend(data::data_docs(&doc.data, &mut ctx));
     files.append(&mut ctx.generated);
+    let registered = assets.registered(&ctx);
     let copies = assets.files(&ctx);
     summary.assets = copies.len() as u32;
     files.extend(copies);
@@ -89,7 +90,7 @@ pub(crate) fn lower_document(
     files.extend(super::manifest::manifest_keys(doc, &mut ctx));
     report_ui_scaling(doc, &mut ctx);
     unlowered(doc, &mut ctx);
-    finish(doc, ctx, files, (summary, entity_counts))
+    finish(doc, ctx, files, &registered, (summary, entity_counts))
 }
 
 fn prefabs(
@@ -364,12 +365,16 @@ fn finish(
     doc: &IxDocument,
     mut ctx: Ctx<'_>,
     files: Vec<PlannedFile>,
+    registered: &[(&crate::model::IxAsset, String)],
     (mut summary, entity_counts): (PlanSummary, EntityCounts),
 ) -> Result<ImportPlan, IxError> {
     let mut files = unique_outputs(files, &mut ctx);
     summary.forget_missing(&files);
     summary.count_entities(&files, &entity_counts);
     let dest = ctx.opts.dest.clone();
+    files.extend(super::registry::registry_file(
+        doc, registered, &files, &dest,
+    )?);
     let label = source_label(&doc.source);
     let mut report = ctx.report;
     report.schema_version = CURRENT_VERSION.to_owned();

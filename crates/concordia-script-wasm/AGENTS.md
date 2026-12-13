@@ -9,6 +9,8 @@ The WASM binding of the script protocol (ADR-0062): loads WebAssembly components
 - `WasmConfig` (`fuel`, `nan_canonicalization`, `memory_cap`, `max_instances`; `Default`, `unguarded`), `Fuel` (`per_run`, `per_row`, `budget`)
 - `sim_nanos` (what the guest's clocks read), `WASMTIME_VERSION`
 - Plugins: `WasmBackend::load_plugin(wasm, PluginConfig { root, policy, world })` → `PluginComponent` (`id`, `world`, `desc`, `describe_plugin`, `call_method(method, params, &mut dyn HostApi)`, `import_asset`, `generate`; `ScriptModule` for its systems), `OUT_OF_FUEL`; `WasmPluginHost::new(cache)`, the engine's `PluginHost` for `wasm` modules (M6 6.5b: grants from `evolve.lock`, methods through `concordia_evolve::register_plugin_methods`, importers and gen providers as `PluginCalls`, systems via `LoadedPlugin::script_host`); world versions: `EVOLVE_WORLD`, `WorldVersion` (`speaking`, `accepts`), `WorldMatch`, `WorldError`, `imported_world`
+- M21 21.35: `queries.level`, `open-level`, `stream-level`; `Fuel::default` (10M per run, 50k per row), `Fuel::new` (both at least 1) and `WasmConfig::with_fuel`, so a project's `[scripts]` budget reaches the backend.
+- M21 21.36: `queries.list-assets` and `queries.text`, answered by the run's `WorldQuery`.
 
 ## Invariants
 - **Ahead of time:** a component is compiled once with Cranelift; with a DDC it is cached under `DdcKey::of([namespace, wasm, WASMTIME_VERSION, blake3(engine.precompile_compatibility_hash())])`, so a new wasm, Wasmtime version or config never reuses a stale entry. An entry Wasmtime rejects is recompiled and replaced. Nothing is JIT-compiled or interpreted during play.
@@ -54,6 +56,8 @@ The WASM binding of the script protocol (ADR-0062): loads WebAssembly components
 - Wasmtime's `component::bindgen!` (`with:` remapping) and `Component::component_type().imports` (reading a component's world version), and fuel (`Store::set_fuel`, `Trap::OutOfFuel`).
 - Instanced meshes (M21 21.11): Epic's public Instanced Static Mesh and Hierarchical Instanced Static Mesh documentation (one mesh, per-instance transforms and PerInstanceCustomData, instances culled one by one and in clusters, AddInstances / BatchUpdateInstancesTransforms / RemoveInstance / ClearInstances) and Godot's `MultiMesh` / `MultiMeshInstance3D` class reference (instance colour and custom data, `visible_instance_count`, the saved buffer layout), behaviour only; no engine code read.
 - M21 21.27: the `queries` interface of `wit/concordia-game/world.wit`; M21 21.29 added `texture`.
+- M21 21.35 (ADR-0450): Epic's public docs on `UGameplayStatics::OpenLevel` and travel URLs (`ParseOption`, `HasOption`, `GetIntOption`), `UGameInstance` and `UGameInstanceSubsystem` lifetime, Level Streaming (`LoadStreamLevel`, `UnloadStreamLevel`) and the `PreLoadMap`/`PostLoadMapWithWorld` delegates; Godot's `SceneTree` class reference. No engine source was read.
+- M21 21.36 (ADR-0451): Epic's public Asset Registry docs (`FAssetData`, `IAssetRegistry::GetAssetsByPath`/`GetAssetsByClass`), `FSoftObjectPath`, `UAssetManager`, instanced sub-objects and `FFileHelper::LoadFileToString`; Godot's `DirAccess`, `ResourceLoader` and `FileAccess` class reference and its export `include_filter` docs, behaviour only. No engine source was read.
 
 ## Status
 M21 21.26: the `save` imports. M21 21.11: `assets.edit-instances`. M2 phase 2.6b complete (2026-11-20). M6 6.4 (2026-12-06): the WASM plugin host. M6 6.5b (2026-12-06): `WasmPluginHost`.

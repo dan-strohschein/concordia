@@ -12,6 +12,10 @@ use serde::{Deserialize, Serialize};
 /// The only data document version this engine reads and writes.
 pub const DATA_DOC_VERSION: u32 = 1;
 
+/// The reserved JSON key holding a nested object's class in [`DataDoc::to_json`] (M21 21.36),
+/// as Unreal keeps an instanced sub-object's class: `{"$class": "Projectile", "speed": 4.0}`.
+pub const CLASS_KEY: &str = "$class";
+
 /// A typed data document.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
@@ -97,8 +101,9 @@ impl DataDoc {
         check_fields("fields", &self.fields)
     }
 
-    /// Its fields as JSON (objects as their fields, bytes as their base64 text, files as their
-    /// paths), for [`DataDoc::decode`].
+    /// Its fields as JSON (objects as their fields plus their class under [`CLASS_KEY`], bytes
+    /// as their base64 text, files as their paths), for [`DataDoc::decode`]. An object field named
+    /// [`CLASS_KEY`] is refused by [`DataDoc::validate`], so the key is never ambiguous.
     pub fn to_json(&self) -> serde_json::Value {
         json_fields(&self.fields)
     }
@@ -128,7 +133,13 @@ impl DataValue {
             Self::Text(s) | Self::Bytes(s) | Self::File(s) => J::String(s.clone()),
             Self::List(items) => J::Array(items.iter().map(Self::to_json).collect()),
             Self::Map(map) => json_fields(map),
-            Self::Object(o) => json_fields(&o.fields),
+            Self::Object(o) => {
+                let mut object = json_fields(&o.fields);
+                if let J::Object(map) = &mut object {
+                    map.insert(CLASS_KEY.to_owned(), J::String(o.r#type.clone()));
+                }
+                object
+            }
         }
     }
 }
@@ -174,6 +185,10 @@ fn check_value(at: &str, value: &DataValue) -> Result<(), DataDocError> {
             .enumerate()
             .try_for_each(|(i, v)| check_value(&format!("{at}/{i}"), v)),
         DataValue::Map(map) => check_fields(at, map),
+        DataValue::Object(o) if o.fields.contains_key(CLASS_KEY) => Err(field(
+            &format!("{at}/fields/{CLASS_KEY}"),
+            format!("{CLASS_KEY} is reserved for the object's class"),
+        )),
         DataValue::Object(o) => {
             check_type(&format!("{at}/type"), &o.r#type)?;
             check_fields(&format!("{at}/fields"), &o.fields)
@@ -182,5 +197,46 @@ fn check_value(at: &str, value: &DataValue) -> Result<(), DataDocError> {
             Err(field(at, "a file reference needs a path".into()))
         }
         _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn doc(inner: BTreeMap<String, DataValue>) -> DataDoc {
+        DataDoc {
+            version: DATA_DOC_VERSION,
+            r#type: "Skill".into(),
+            source: None,
+            fields: [(
+                "delivery".to_owned(),
+                DataValue::Object(DataObject {
+                    r#type: "Projectile".into(),
+                    fields: inner,
+                }),
+            )]
+            .into(),
+        }
+    }
+
+    #[test]
+    fn nested_objects_keep_their_class_in_json() {
+        let d = doc([("speed".to_owned(), DataValue::Float(4.0))].into());
+        assert_eq!(
+            d.to_json(),
+            serde_json::json!({"delivery": {"$class": "Projectile", "speed": 4.0}})
+        );
+        assert!(
+            d.to_json().get(CLASS_KEY).is_none(),
+            "the document's own type is `type`"
+        );
+    }
+
+    #[test]
+    fn an_object_field_may_not_take_the_class_key() {
+        let d = doc([(CLASS_KEY.to_owned(), DataValue::Text("x".into()))].into());
+        let e = d.validate().unwrap_err().to_string();
+        assert!(e.contains("reserved"), "{e}");
     }
 }

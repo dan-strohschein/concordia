@@ -63,6 +63,51 @@ fn every_command() -> Vec<Command> {
             input_mappings: [("jump".to_owned(), vec![serde_json::json!({"Key": "Space"})])].into(),
             ..crate::save::UserSettings::default()
         })),
+        Command::OpenLevel {
+            scene: "scenes/b.scene.ron".into(),
+            options: "?difficulty=hard".into(),
+        },
+        Command::OpenLevel {
+            scene: String::new(),
+            options: String::new(),
+        },
+        Command::StreamLevel {
+            scene: "scenes/c.scene.ron".into(),
+            load: true,
+        },
+        Command::StreamLevel {
+            scene: "scenes/c.scene.ron".into(),
+            load: false,
+        },
+        Command::Body(crate::BodyOp::Impulse {
+            entity: id,
+            linear: concordia_core::math::Vec3::new(1.0, -2.5, 0.0),
+            angular: concordia_core::math::Vec3::Y,
+        }),
+        Command::Body(crate::BodyOp::Force {
+            entity: id,
+            force: concordia_core::math::Vec3::X,
+            torque: concordia_core::math::Vec3::ZERO,
+        }),
+        Command::Body(crate::BodyOp::Ignore {
+            entity: id,
+            other: ids(2)[1],
+            ignore: true,
+        }),
+        Command::SetParent {
+            child: Target::Pending(1),
+            parent: Some(Target::Pending(0)),
+        },
+        Command::SetParent {
+            child: Target::Entity(id),
+            parent: None,
+        },
+        Command::DespawnTree(Target::Entity(id)),
+        Command::Patch {
+            target: Target::Pending(2),
+            component: "Camera".into(),
+            patch: r#"{"priority": 3}"#.into(),
+        },
     ]
     .into_iter()
     .chain(asset_commands().into_iter().map(Command::Asset))

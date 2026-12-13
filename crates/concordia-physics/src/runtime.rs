@@ -7,6 +7,7 @@ use std::num::NonZeroUsize;
 use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Ray, Vec3};
 use concordia_scene::builtin::{Transform, Velocity};
+use concordia_script_protocol::body::{BodyOp, BodyQueue, CollisionExceptions};
 use concordia_terra::{InactiveInHierarchy, World};
 use jolt_sys as j;
 
@@ -94,6 +95,8 @@ pub struct PhysicsRuntime {
     bodies: BTreeMap<EntityId, Tracked>,
     users: BTreeMap<u64, EntityId>,
     next_user: u64,
+    /// The body pairs Jolt was last told to ignore (M21 21.37).
+    ignored: Vec<(BodyId, BodyId)>,
     threads: NonZeroUsize,
     jolt: JoltWorld,
 }
@@ -108,6 +111,7 @@ impl PhysicsRuntime {
             bodies: BTreeMap::new(),
             users: BTreeMap::new(),
             next_user: 0,
+            ignored: Vec::new(),
             threads,
             jolt: JoltWorld::new(&settings, threads)?,
         })
@@ -133,6 +137,8 @@ impl PhysicsRuntime {
         let mut rejected = self.sync_bodies(world, Some(dt));
         rejected.extend(self.sync_characters(world));
         self.apply_requests(world);
+        self.apply_body_queue(world, dt);
+        self.sync_exceptions(world);
         self.jolt.step(dt)?;
         self.move_characters(world, dt);
         self.write_back(world);
@@ -335,6 +341,72 @@ impl PhysicsRuntime {
             }
         }
         rejected
+    }
+
+    /// Scripts' queued body changes (M21 21.37), in the order they were made: impulses and
+    /// forces (`force × dt`) on dynamic bodies, and collision exception edits.
+    fn apply_body_queue(&mut self, world: &mut World, dt: f32) {
+        let queued = match world.resource_mut::<BodyQueue>() {
+            Some(queue) if !queue.0.is_empty() => std::mem::take(&mut queue.0),
+            _ => return,
+        };
+        for op in queued {
+            match op {
+                BodyOp::Impulse {
+                    entity,
+                    linear,
+                    angular,
+                } => self.push(entity, linear, angular),
+                BodyOp::Force {
+                    entity,
+                    force,
+                    torque,
+                } => self.push(entity, force * dt, torque * dt),
+                BodyOp::Ignore {
+                    entity,
+                    other,
+                    ignore,
+                } => set_exception(world, entity, other, ignore),
+            }
+        }
+    }
+
+    /// An impulse on `entity`'s body if it is dynamic.
+    fn push(&mut self, entity: EntityId, linear: Vec3, angular: Vec3) {
+        if let Some(tracked) = self.bodies.get(&entity)
+            && tracked.source.body.kind == BodyKind::Dynamic
+        {
+            self.jolt.add_impulse(tracked.id, linear, angular);
+        }
+    }
+
+    /// Tells Jolt which body pairs `CollisionExceptions` keep apart, when that changed.
+    fn sync_exceptions(&mut self, world: &World) {
+        let mut pairs: Vec<(BodyId, BodyId)> = Vec::new();
+        for (entity, exceptions) in world.iter::<CollisionExceptions>() {
+            let Some(a) = self.body_of(entity) else {
+                continue;
+            };
+            for other in &exceptions.ignore {
+                if let Some(b) = self.body_of(*other) {
+                    pairs.push((a.min(b), a.max(b)));
+                }
+            }
+        }
+        pairs.sort_unstable();
+        pairs.dedup();
+        if pairs != self.ignored {
+            self.jolt.set_ignored(&pairs);
+            self.ignored = pairs;
+        }
+    }
+
+    /// `entity`'s Jolt body: its rigid body, or its character's inner body.
+    fn body_of(&self, entity: EntityId) -> Option<BodyId> {
+        self.bodies
+            .get(&entity)
+            .map(|t| t.id)
+            .or_else(|| self.characters.get(&entity).map(JoltCharacter::inner_body))
     }
 
     /// One-shot `Impulse` and `Sleep` requests, in entity order; each is removed once seen.
@@ -769,5 +841,26 @@ fn body_desc(user: u64, t: &Transform, s: &Source, v: &Velocity, g: &Geometry) -
             }
             _ => 0,
         },
+    }
+}
+
+/// Adds or removes `other` in `entity`'s `CollisionExceptions` (a missing entity or a full list is
+/// logged and skipped).
+fn set_exception(world: &mut World, entity: EntityId, other: EntityId, ignore: bool) {
+    if !world.contains(entity) {
+        return;
+    }
+    let mut exceptions = world
+        .get::<CollisionExceptions>(entity)
+        .cloned()
+        .unwrap_or_default();
+    match exceptions.set(other, ignore) {
+        Ok(true) => {
+            let _ = world.insert(entity, exceptions);
+        }
+        Ok(false) => {}
+        Err(reason) => {
+            tracing::warn!(target: "concordia::physics", %entity, %reason, "collision exception skipped");
+        }
     }
 }

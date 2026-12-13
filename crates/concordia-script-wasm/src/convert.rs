@@ -122,7 +122,7 @@ fn value(v: w::Value) -> p::Value {
     }
 }
 
-fn target(t: w::Target) -> Result<p::Target, String> {
+pub(crate) fn target(t: w::Target) -> Result<p::Target, String> {
     match t {
         w::Target::Entity(id) => {
             let uuid = uuid::Uuid::from_u128((u128::from(id.hi) << 64) | u128::from(id.lo));

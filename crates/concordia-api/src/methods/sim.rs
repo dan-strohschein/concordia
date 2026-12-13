@@ -4,12 +4,13 @@ use concordia_command::Actor;
 use concordia_core::rng::SimRng;
 use concordia_core::time::TickRate;
 use concordia_reflect::Reflect;
-use concordia_terra::{Schedule, SimClock, SimLoop, World};
+use concordia_terra::{Level, Schedule, SimClock, SimLoop, World};
 use serde::{Deserialize, Serialize};
 
 use crate::engine::{Engine, Play, internal};
 use crate::error::{ApiError, ApiErrorKind};
 use crate::method::{CallCtx, Method, MethodInfo};
+use crate::module::LevelChange;
 
 /// Run the simulation in real time on a play world cloned from the edit world (the scene is never changed).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
@@ -156,20 +157,11 @@ pub(crate) fn ensure_play(
     rate: Option<TickRate>,
 ) -> Result<&mut Play, ApiError> {
     if engine.play.is_none() {
-        let mut world = engine.scene()?.world.clone();
-        world.insert_resource(SimRng::new(engine.config.sim_seed));
-        let (schedule, states) = start_modules(engine, &mut world)?;
-        crate::templates::expand_play_spawners(engine, &mut world, &schedule)?;
+        let scene = engine.scene()?;
+        let (world, level) = (scene.world.clone(), Level::new(scene.path.clone()));
         let rate = rate.unwrap_or(engine.config.sim_rate);
-        let sim = SimLoop::new(rate, schedule, &mut world)
-            .map_err(|e| ApiError::new(ApiErrorKind::Internal, e.to_string()))?;
-        engine.play = Some(Play {
-            world,
-            sim,
-            playing: false,
-            last: std::time::Instant::now(),
-            states,
-        });
+        let play = start_play_world(engine, world, rate, level, None)?;
+        engine.play = Some(play);
     }
     let play = engine
         .play
@@ -179,6 +171,43 @@ pub(crate) fn ensure_play(
         play.sim.set_rate(&mut play.world, rate);
     }
     Ok(play)
+}
+
+/// A paused play session on `world` (a clone of the edit world, or a level travelled to) at
+/// `rate`, in `level`. During a level change `old` is the stopped session: every module's
+/// [`EngineModule::carry_level`](crate::EngineModule::carry_level) moves what outlives a level.
+pub(crate) fn start_play_world(
+    engine: &mut Engine,
+    mut world: World,
+    rate: TickRate,
+    level: Level,
+    old: Option<&mut Play>,
+) -> Result<Play, ApiError> {
+    world.insert_resource(SimRng::new(engine.config.sim_seed));
+    world.insert_resource(level);
+    let (mut schedule, mut states) = start_modules(engine, &mut world)?;
+    if let Some(old) = old {
+        let mut change = LevelChange {
+            from: &mut old.world,
+            to: &mut world,
+            schedule: &mut schedule,
+            from_states: &old.states,
+            to_states: &mut states,
+        };
+        for module in engine.modules.clone() {
+            module.carry_level(engine, &mut change)?;
+        }
+    }
+    crate::templates::expand_play_spawners(engine, &mut world, &schedule)?;
+    let sim = SimLoop::new(rate, schedule, &mut world)
+        .map_err(|e| ApiError::new(ApiErrorKind::Internal, e.to_string()))?;
+    Ok(Play {
+        world,
+        sim,
+        playing: false,
+        last: std::time::Instant::now(),
+        states,
+    })
 }
 
 /// Every module's systems (in module order) and play-time state for a new play world.
