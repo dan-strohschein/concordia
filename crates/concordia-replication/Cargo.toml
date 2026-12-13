@@ -1,0 +1,17 @@
+[package]
+name = "concordia-replication"
+description = "The replication core: network ids, per-connection snapshots and deltas, relevance, priority and bandwidth budgets (M22, ADR-0461)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+bytes.workspace = true
+concordia-net-wire.workspace = true
+thiserror.workspace = true

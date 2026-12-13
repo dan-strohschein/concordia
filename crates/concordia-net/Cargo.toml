@@ -1,0 +1,24 @@
+[package]
+name = "concordia-net"
+description = "Networking transport (QUIC over rustls), a seeded link simulator, an in-memory transport and sessions (M22, ADR-0460)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+blake3.workspace = true
+bytes.workspace = true
+quinn.workspace = true
+rand_chacha.workspace = true
+rand_core.workspace = true
+rcgen.workspace = true
+rustls.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
