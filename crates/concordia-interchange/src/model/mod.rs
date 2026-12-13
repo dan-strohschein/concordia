@@ -50,8 +50,8 @@ pub use material::{
 pub use mesh::{IxMesh, IxMeshGeometry, IxMeshSurface};
 pub use nav::{IxNavAgent, IxNavArea, IxNavVolume};
 pub use physics::{
-    IxBody, IxBodyKind, IxCollider, IxCombine, IxPhysicsMaterial, IxPhysicsSettings, IxShape,
-    IxShapeAxis,
+    IxBody, IxBodyKind, IxCollider, IxCombine, IxOverlapEvents, IxPhysicsMaterial,
+    IxPhysicsSettings, IxShape, IxShapeAxis,
 };
 pub use post::{
     IxBloom, IxColorCorrection, IxDepthOfField, IxExposure, IxExposureMode, IxGrading, IxLens,

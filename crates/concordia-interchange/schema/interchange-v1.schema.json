@@ -2385,6 +2385,19 @@
         },
         {
           "additionalProperties": false,
+          "description": "Overlap events on the node's trigger shapes (since 1.33).",
+          "properties": {
+            "OverlapEvents": {
+              "$ref": "#/$defs/IxOverlapEvents"
+            }
+          },
+          "required": [
+            "OverlapEvents"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "A sound source.",
           "properties": {
             "AudioSource": {
@@ -5133,6 +5146,23 @@
       "title": "IxNode",
       "type": "object",
       "x-concordia-type": "IxNode"
+    },
+    "IxOverlapEvents": {
+      "additionalProperties": false,
+      "description": "A trigger's overlap reporting (since 1.33, M21 21.38): Unreal's Generate Overlap Events on a\ntrigger shape, Godot's `Area3D` `monitoring` and `monitorable`.",
+      "properties": {
+        "monitorable": {
+          "description": "Other monitoring triggers see it.",
+          "type": "boolean"
+        },
+        "monitoring": {
+          "description": "Reports what enters and leaves it.",
+          "type": "boolean"
+        }
+      },
+      "title": "IxOverlapEvents",
+      "type": "object",
+      "x-concordia-type": "IxOverlapEvents"
     },
     "IxOverride": {
       "additionalProperties": false,
@@ -11999,6 +12029,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.32",
+  "x-concordia-schema-version": "1.33",
   "x-concordia-type": "IxDocument"
 }

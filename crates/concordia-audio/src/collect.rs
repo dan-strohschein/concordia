@@ -11,7 +11,9 @@ use concordia_core::math::{Mat4, Vec3};
 use concordia_scene::builtin::{Parent, Transform, world_matrix_with};
 use concordia_terra::{Phase, Processor, ProcessorDecl, SystemCtx, View, processor};
 
-use crate::components::{AnimEventCues, AudioEmitter, AudioListener, PlayCue, SetBusGain, StopCue};
+use crate::components::{
+    AnimEventCues, AudioEmitter, AudioListener, PlayCue, SetBusGain, SetBusMute, StopCue,
+};
 use crate::core::{AudioCore, AudioShared, Output, Start};
 use crate::cue::DrawKey;
 use crate::mixer::VoiceId;
@@ -39,6 +41,7 @@ struct Gathered {
     plays: Vec<(EntityId, PlayCue)>,
     stops: Vec<(EntityId, StopCue)>,
     gains: Vec<(EntityId, SetBusGain)>,
+    mutes: Vec<(EntityId, SetBusMute)>,
     events: Vec<(EntityId, String)>,
 }
 
@@ -86,7 +89,8 @@ impl Collector {
             .reads::<AnimEventCues>()
             .receives::<PlayCue>()
             .receives::<StopCue>()
-            .receives::<SetBusGain>();
+            .receives::<SetBusGain>()
+            .receives::<SetBusMute>();
         if anim_events {
             decl = decl.receives::<concordia_anim::AnimEvent>();
         }
@@ -139,6 +143,10 @@ impl Collector {
             .signals::<SetBusGain>()
             .map(<[_]>::to_vec)
             .unwrap_or_default();
+        g.mutes = view
+            .signals::<SetBusMute>()
+            .map(<[_]>::to_vec)
+            .unwrap_or_default();
         if self.anim_events {
             g.events = view
                 .signals::<concordia_anim::AnimEvent>()
@@ -180,6 +188,16 @@ impl Collector {
             );
             if !applied && self.warned.insert(problem.clone()) {
                 tracing::warn!(target: "concordia::audio", "{problem} ignored: no such bus, or a gain outside [-80, 24]");
+            }
+        }
+        for (_, set) in &g.mutes {
+            let applied = match core.buses().index(&set.bus) {
+                Some(bus) => core.set_bus(bus, None, Some(set.mute)).is_ok(),
+                None => false,
+            };
+            let problem = format!("SetBusMute {{ bus: {:?} }}", set.bus);
+            if !applied && self.warned.insert(problem.clone()) {
+                tracing::warn!(target: "concordia::audio", "{problem} ignored: no such bus");
             }
         }
     }
@@ -326,7 +344,8 @@ fn key(id: EntityId, tick: u64, n: &mut BTreeMap<EntityId, u32>) -> DrawKey {
     key
 }
 
-fn fold(id: EntityId) -> u64 {
+/// An entity's id folded to 64 bits (the draw key's entity).
+pub(crate) fn fold(id: EntityId) -> u64 {
     let v = id.as_uuid().as_u128();
     (v as u64) ^ ((v >> 64) as u64)
 }

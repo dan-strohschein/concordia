@@ -52,6 +52,26 @@ fn action_names_are_validated() {
 }
 
 #[test]
+fn imported_action_names_follow_the_engine_rule() {
+    let cases = [
+        ("Respawn", "respawn"),
+        ("ZoomIn", "zoomin"),
+        ("Zoom In", "zoom_in"),
+        ("ui-accept", "ui_accept"),
+        ("9lives", "action_9lives"),
+        ("_hidden", "action__hidden"),
+        ("jump", "jump"),
+    ];
+    for (source, engine) in cases {
+        let name = concordia_input::engine_action_name(source);
+        assert_eq!(name, engine, "{source}");
+        let text =
+            format!(r#"InputMap(actions: {{"{name}": (kind: Button, bindings: [Key(Space)])}})"#);
+        assert!(InputMap::parse(&text).is_ok(), "{name} is a valid name");
+    }
+}
+
+#[test]
 fn syntax_errors_carry_line_numbers() {
     let err = InputMap::parse(
         "InputMap(\n  actions: {\n    \"a\": (kind: Buton, bindings: []),\n  },\n)",

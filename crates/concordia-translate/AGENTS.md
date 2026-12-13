@@ -49,6 +49,7 @@ Serves agents porting game logic with structure, not translations (ADR-0123, M5 
 - Don't put the reference port's names or paths in tests or fixtures.
 
 ## References
+- M21 21.38 map entries (ADR-0453): Godot's class reference: `Area3D`, Godot's class reference: `AudioStreamPlayer`, `AudioStreamPlayer3D`, `AudioServer`, `PackedScene`, `Input`, `InputMap`; Epic's public docs: `UPrimitiveComponent::OnComponentBeginOverlap`/`OnComponentEndOverlap`, Generate Overlap Events, `GetOverlappingActors`; Epic's public docs: `UWorld::SpawnActor`; Epic's public docs: `UGameplayStatics::PlaySound2D`/`PlaySoundAtLocation`/`SpawnSoundAttached`, `UAudioComponent` (`IsPlaying`, `OnAudioFinished`, `bAutoDestroy`), `SetSoundMixClassOverride`.
 - tree-sitter (MIT) and tree-sitter-gdscript 6.1 (MIT), from crates.io.
 - Godot docs (stable 4.7): the class reference and "GDScript reference". The fixture runner output was captured from the prebuilt 4.7.2 binary. No Godot source was read.
 - Unreal Engine 5 public docs only (never its source): the Blueprint API reference (KismetMathLibrary, Actor, SceneComponent, PrimitiveComponent events), "Timelines" and "Coordinate System and Spaces". From own knowledge, recorded in plan M5 5.12: a two-key cubic timeline with flat tangents is s²(3 − 2s), and the MakeRotator pitch and roll signs.

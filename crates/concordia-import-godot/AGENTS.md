@@ -81,6 +81,7 @@ Reads Godot 4 text formats into a typed document model: tscn and tres (`Resource
 - **Visibility and process mode** (M21 21.6): `Node3D.visible` → `IxNode.visible` (`Hidden`); `Node.process_mode` (the `node` mapper) `DISABLED` → `IxNode.active = false` (`Inactive`), `INHERIT`/`PAUSABLE` → nothing (the hierarchy decides), `WHEN_PAUSED`/`ALWAYS` Approximated, anything else Dropped.
 
 ## References
+- M21 21.38 (ADR-0453): Godot's class reference: `Area3D` (`monitoring`, `monitorable`), Godot's audio import docs (WAV, Ogg Vorbis, MP3), Godot's class reference: `AudioStreamPlayer`, `AudioStreamPlayer3D`, `AudioServer`.
 - Godot docs (MIT, stable 4.7): "TSCN file format" and the class reference (`ProjectSettings`, `InputEventKey`, `ResourceUID`, `ResourceLoader`).
 - Measured output of the prebuilt Godot 4.7.2 binary on a scratch project (float, string, dictionary, `Object(...)` and `binds=` layouts; format 4 base64 byte arrays; `.uid` and `.import` files). No Godot source was read.
 - Mapping (5.4): the class reference for each mapped node (defaults: `Camera3D`, `Light3D`, `RigidBody3D` damp modes, `CollisionObject3D` layers), "Importing 3D scenes" for how a glb becomes a scene, and the sample's `scene_bounds` capture. 5.4b: the class reference for `ProjectSettings` (input, display, layer names), `InputEventKey`/`@GlobalScope` `Key` and `MouseButton`, `BaseMaterial3D`, `ORMMaterial3D`, `ShaderMaterial` and every `Shape3D`, and "Import configuration" for scene `.import` params. No Godot source was read.

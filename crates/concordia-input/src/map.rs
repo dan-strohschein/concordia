@@ -346,6 +346,25 @@ fn validate_dead_zones(action: &str, def: &ActionDef) -> Result<(), InputError> 
     }
 }
 
+/// The engine's name for an action named `source` elsewhere (an imported Godot action, M21 21.38):
+/// ASCII letters and digits lowercased, anything else `_`, and `action_` in front unless it then
+/// starts with a letter (`Respawn` → `respawn`, `ZoomIn` → `zoomin`, `Zoom In` → `zoom_in`).
+/// The import and translated scripts share it, so both name the action the same.
+pub fn engine_action_name(source: &str) -> String {
+    let mut name: String = source
+        .chars()
+        .map(|c| match c.is_ascii_alphanumeric() {
+            true => c.to_ascii_lowercase(),
+            false => '_',
+        })
+        .collect();
+    if !name.starts_with(|c: char| c.is_ascii_lowercase()) {
+        name.insert_str(0, "action_");
+    }
+    debug_assert!(name.len() > 64 || validate_name(&name).is_ok());
+    name
+}
+
 fn validate_name(name: &str) -> Result<(), InputError> {
     let mut chars = name.chars();
     let first_ok = chars.next().is_some_and(|c| c.is_ascii_lowercase());

@@ -369,12 +369,13 @@ impl ScriptProcessor {
         tick: &TickContext,
     ) -> Result<CommandBuffer, String> {
         let mut buffer = CommandBuffer::new();
+        let reserved = reservations(commands, tick.seed)?;
         let mut spawned: Vec<Pending> = Vec::new();
         let mut made = 0;
         for command in commands {
             match command {
                 Command::Spawn(values) => {
-                    let entity = buffer.spawn();
+                    let entity = spawn(&mut buffer, &reserved, spawned.len());
                     for value in values {
                         let (ops, decoded) = self.decode(value)?;
                         buffer.insert_reflect(entity, ops, decoded);
@@ -386,8 +387,11 @@ impl ScriptProcessor {
                         .templates
                         .get(name)
                         .ok_or_else(|| format!("spawn-template: unknown template {name:?}"))?;
-                    spawned.push(template.record(&mut buffer));
+                    let entity = spawn(&mut buffer, &reserved, spawned.len());
+                    template.record_onto(&mut buffer, entity);
+                    spawned.push(entity);
                 }
+                Command::ReserveId { .. } => {}
                 Command::Insert(target, value) => {
                     let target = resolve(*target, &spawned)?;
                     let (ops, decoded) = self.decode(value)?;
@@ -602,6 +606,44 @@ fn save_column(view: &View<'_>) -> Result<Vec<u8>, String> {
     match view.resource::<PlaySaveCache>() {
         Ok(cache) => cache.wire(),
         Err(_) => crate::saves::encode(&concordia_script_protocol::SaveCache::default()),
+    }
+}
+
+/// The run's reserved spawn ids by spawn index (M21 21.38): each must be `spawn_id(seed, n)`
+/// for an `n` the run spawns, reserved once.
+fn reservations(commands: &[Command], seed: u64) -> Result<BTreeMap<usize, EntityId>, String> {
+    let spawns = commands
+        .iter()
+        .filter(|c| matches!(c, Command::Spawn(_) | Command::SpawnTemplate(_)))
+        .count();
+    let mut reserved = BTreeMap::new();
+    for command in commands {
+        let &Command::ReserveId { spawn, id } = command else {
+            continue;
+        };
+        let n = spawn as usize;
+        if n >= spawns {
+            return Err(format!(
+                "reserve-id: spawn {spawn} is not one of the run's {spawns} spawns"
+            ));
+        }
+        if id != concordia_script_protocol::spawn_id(seed, spawn) {
+            return Err(format!(
+                "reserve-id: {id} is not spawn {spawn}'s id for this run (spawn_id(seed, n))"
+            ));
+        }
+        if reserved.insert(n, id).is_some() {
+            return Err(format!("reserve-id: spawn {spawn} reserved twice"));
+        }
+    }
+    Ok(reserved)
+}
+
+/// Records the `n`-th spawn, with its reserved id if it has one.
+fn spawn(buffer: &mut CommandBuffer, reserved: &BTreeMap<usize, EntityId>, n: usize) -> Pending {
+    match reserved.get(&n) {
+        Some(id) => buffer.spawn_with(*id),
+        None => buffer.spawn(),
     }
 }
 

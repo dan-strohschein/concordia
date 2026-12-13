@@ -7,6 +7,7 @@ use concordia_reflect::TypeDesc;
 use serde::{Deserialize, Serialize};
 
 pub mod asset;
+pub mod audio;
 pub mod body;
 pub mod codec;
 pub mod data;
@@ -17,6 +18,7 @@ pub mod input;
 pub mod input_map;
 pub mod level;
 pub mod log;
+pub mod overlap;
 pub mod query;
 pub mod reference;
 pub mod registry;
@@ -29,10 +31,11 @@ mod validate;
 pub use asset::{AssetCommand, AssetOp, AssetQueue, InstanceData, InstanceEdit, QueuedAsset};
 pub use body::{BodyOp, BodyQueue, CollisionExceptions};
 pub use date::{CivilTime, DateTime, WallClock};
-pub use ids::{ID_BYTES, ids_from_bytes, ids_to_bytes};
+pub use ids::{ID_BYTES, ids_from_bytes, ids_to_bytes, spawn_id};
 pub use input_map::{InputMapEdit, InputMapOp};
 pub use level::LevelInfo;
 pub use log::LogLevel;
+pub use overlap::{OverlapBegan, OverlapEnded, OverlapEvents};
 pub use query::{
     DataService, GameClock, HostWorld, NavRoute, NavService, NoWorld, QueryServices, WorldQuery,
 };
@@ -297,6 +300,15 @@ pub enum Command {
         component: String,
         /// A JSON object.
         patch: String,
+    },
+    /// Gives the run's `spawn`-th spawn the id [`spawn_id`]`(seed, spawn)`, which the module
+    /// already uses (M21 21.38; Unreal's `SpawnActor` returning the actor). The host checks the
+    /// id against the run's seed. On WASM it crosses through `edits.reserve-id`.
+    ReserveId {
+        /// Which spawn of the run (its `pending` index).
+        spawn: u32,
+        /// The id it gets.
+        id: EntityId,
     },
 }
 

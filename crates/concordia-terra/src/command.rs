@@ -47,6 +47,7 @@ type WorldEdit = Box<dyn FnOnce(&mut World) + Send>;
 
 enum Op {
     Spawn,
+    SpawnWith(EntityId),
     Despawn(Target),
     Edit(Target, Edit),
     Pair(Target, Target, PairEdit),
@@ -88,6 +89,15 @@ impl CommandBuffer {
     /// Records a spawn; the entity gets its id when the buffer is applied.
     pub fn spawn(&mut self) -> Pending {
         self.ops.push(Op::Spawn);
+        self.spawns += 1;
+        Pending(self.spawns - 1)
+    }
+
+    /// Records a spawn with the id `id`, known now (M21 21.38: a script's reserved id, Unreal's
+    /// `SpawnActor` returning the actor); skipped, like a failed spawn, if `id` is taken when
+    /// the buffer is applied.
+    pub fn spawn_with(&mut self, id: EntityId) -> Pending {
+        self.ops.push(Op::SpawnWith(id));
         self.spawns += 1;
         Pending(self.spawns - 1)
     }
@@ -183,6 +193,7 @@ impl CommandBuffer {
         };
         self.ops.extend(other.ops.into_iter().map(|op| match op {
             Op::Spawn => Op::Spawn,
+            Op::SpawnWith(id) => Op::SpawnWith(id),
             Op::Despawn(t) => Op::Despawn(shift(t)),
             Op::Edit(t, f) => Op::Edit(shift(t), f),
             Op::Pair(a, b, f) => Op::Pair(shift(a), shift(b), f),
@@ -205,6 +216,11 @@ impl CommandBuffer {
                         .filter(|id| world.spawn_with_id(*id).is_ok());
                     spawned.push(id);
                     id.is_some()
+                }
+                Op::SpawnWith(id) => {
+                    let made = world.spawn_with_id(id).is_ok();
+                    spawned.push(made.then_some(id));
+                    made
                 }
                 Op::Despawn(t) => resolve(&spawned, t).is_some_and(|id| world.despawn(id).is_ok()),
                 Op::Edit(t, f) => resolve(&spawned, t).is_some_and(|id| f(world, id).is_ok()),

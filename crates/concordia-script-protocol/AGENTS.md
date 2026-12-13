@@ -21,6 +21,7 @@ The script protocol's data types (ADR-0062), shared by the engine side and the g
 - M21 21.37 (ADR-0452): `reference` (`AssetRef`, `AssetRefError`, moved from `concordia-assets`) and `ui` (`concordia-ui`'s components and `UiComponent`, moved; both re-export them); `body` (`BodyOp`, `BodyQueue`, `CollisionExceptions`), `edit` (`check_patch`, `merge_patch`), `date` (`WallClock`, `DateTime`, `CivilTime`, `WALL_CLOCK_SOURCE`); `NavService`/`NavRoute` (`QueryServices::nav`), `WorldQuery::{nav_project, nav_path, date_time}`; `Command::{Body, SetParent, DespawnTree, Patch}` (codec tags 13–16).
 
 ## Invariants
+- `spawn_id(seed, n)` is shared by guest and host; never change it without a replay-format note (reserved ids are in recorded worlds).
 - Component data is always wire-encoded (`concordia_reflect::wire`): a `Column` is `rows × stride` bytes then the arena; a `Value` is a one-row column.
 - A batch's columns are the processor's reads then writes, one row per id; signal columns are per received type, by entity then raise order.
 - `Target::Pending(n)` names the n-th spawn (`Spawn` or `SpawnTemplate`) of the same run output.
@@ -41,6 +42,7 @@ The script protocol's data types (ADR-0062), shared by the engine side and the g
 - Don't change a type's meaning without bumping `PROTOCOL_VERSION` and the WIT package version.
 
 ## References
+- M21 21.38 (ADR-0453): overlap signals (Epic's public docs: `UPrimitiveComponent::OnComponentBeginOverlap`/`OnComponentEndOverlap`, Generate Overlap Events, `GetOverlappingActors`), `spawn_id`/`ReserveId` (Epic's public docs: `UWorld::SpawnActor`), the audio types (Epic's public docs: `UGameplayStatics::PlaySound2D`/`PlaySoundAtLocation`/`SpawnSoundAttached`, `UAudioComponent` (`IsPlaying`, `OnAudioFinished`, `bAutoDestroy`), `SetSoundMixClassOverride`).
 - WebAssembly Component Model and WIT documentation (component-model.bytecodealliance.org) for the binding's shape; the protocol itself is our own (ADR-0062).
 - Subsystems (M21 21.32, ADR-0447): Epic's public "Programming Subsystems" page (`UGameInstanceSubsystem`, `UWorldSubsystem`, `GetSubsystem<T>()`) and `AGameStateBase` docs; Godot's "Singletons (Autoload)" page and `Engine.get_singleton` reference. No engine source.
 - Unreal Engine's public Mass documentation on processors, queries and deferred commands, concepts only (clean room, ADR-0067).

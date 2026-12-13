@@ -111,10 +111,10 @@ fn input_actions_lower_to_an_engine_input_map() {
     };
     assert_eq!(entry("skill_1", "key").severity, Severity::Dropped);
     assert_eq!(entry("aim", "mouse_chord").severity, Severity::Dropped);
-    assert_eq!(
-        entry("Zoom In", "action_name").severity,
-        Severity::Approximated
-    );
+    // M21 21.38: a rename is lossless (one shared rule), so it is Info naming the new name.
+    let renamed = entry("Zoom In", "action_name");
+    assert_eq!(renamed.severity, Severity::Info);
+    assert!(renamed.message.contains("zoom_in"), "{}", renamed.message);
     // M21 21.25: the import sets `[input] map` in concordia.toml itself.
     let wire = entry("input", "manifest:input.map");
     assert_eq!(wire.severity, Severity::Info);

@@ -91,6 +91,7 @@ impl EngineModule for AudioModule {
             .map_err(|e| ApiError::new(ApiErrorKind::Internal, e.to_string()))?;
         drop(core);
         let mut setup = PlaySetup::default();
+        crate::playback::add_playback(&mut setup.schedule, self.shared.clone(), rate);
         if !silent {
             setup
                 .schedule

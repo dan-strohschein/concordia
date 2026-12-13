@@ -486,6 +486,10 @@ interface edits {
     add-force: func(entity: entity-id, force: vec3, torque: vec3) -> result<_, string>;
     /// Makes a body ignore (or stop ignoring) another entity's body (`IgnoreActorWhenMoving`).
     ignore-when-moving: func(entity: entity-id, other: entity-id, ignore: bool) -> result<_, string>;
+    /// Gives the run's spawn `spawn` (its `pending` index) the id `id`, which must be the
+    /// protocol's `spawn_id(seed, spawn)` for the run's seed (M21 21.38; Unreal's `SpawnActor`
+    /// returning the actor): the module knows the id in the same run and can keep it.
+    reserve-id: func(spawn: u32, id: entity-id) -> result<_, string>;
 }
 
 /// A gameplay module.

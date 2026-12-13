@@ -775,6 +775,36 @@ size_t cj_collide_shape(CjWorld* world, const CjQueryShape* q, const CjQueryFilt
     return users.size();
 }
 
+size_t cj_collide_body(CjWorld* world, uint32_t body, const CjQueryFilter* filter, uint64_t* out, size_t cap) {
+    if (world == nullptr || filter == nullptr || body == CJ_NO_BODY) return 0;
+    RefConst<Shape> shape;
+    RMat44 pose;
+    uint64_t self = 0;
+    {
+        BodyLockRead lock(world->system.GetBodyLockInterface(), BodyID(body));
+        if (!lock.Succeeded()) return 0;
+        const Body& b = lock.GetBody();
+        shape = b.GetShape();
+        pose = b.GetCenterOfMassTransform();
+        self = b.GetUserData();
+    }
+    CollideShapeSettings settings;
+    AllHitCollisionCollector<CollideShapeCollector> collector;
+    MaskFilter layers(filter->layer_mask);
+    QueryBodies bodies(world->contacts, *filter);
+    world->system.GetNarrowPhaseQuery().CollideShape(shape, Vec3::sOne(), pose, settings, RVec3::sZero(), collector, {}, layers, bodies);
+    std::vector<uint64_t> users;
+    for (const CollideShapeResult& hit : collector.mHits) {
+        if (hit.mBodyID2 == BodyID(body)) continue;
+        BodyLockRead lock(world->system.GetBodyLockInterface(), hit.mBodyID2);
+        if (lock.Succeeded() && lock.GetBody().GetUserData() != self) users.push_back(lock.GetBody().GetUserData());
+    }
+    std::sort(users.begin(), users.end());
+    users.erase(std::unique(users.begin(), users.end()), users.end());
+    if (out != nullptr) std::copy_n(users.begin(), std::min(cap, users.size()), out);
+    return users.size();
+}
+
 size_t cj_overlap_box(CjWorld* world, const float min[3], const float max[3], uint16_t layer_mask, uint64_t* out, size_t cap) {
     if (world == nullptr || min == nullptr || max == nullptr) return 0;
     for (int k = 0; k < 3; ++k) {

@@ -290,6 +290,11 @@ impl Writer {
                 self.str(component);
                 self.str(patch);
             }
+            Command::ReserveId { spawn, id } => {
+                self.u8(17);
+                self.u32(*spawn);
+                self.0.extend_from_slice(id.as_uuid().as_bytes());
+            }
         }
     }
 }
@@ -400,6 +405,10 @@ impl<'a> Reader<'a> {
                 target: self.target()?,
                 component: self.string()?,
                 patch: self.string()?,
+            },
+            17 => Command::ReserveId {
+                spawn: self.u32()?,
+                id: ids_from_bytes(&self.array::<16>()?)?[0],
             },
             tag => return Err(invalid(format!("unknown command tag {tag}"))),
         })

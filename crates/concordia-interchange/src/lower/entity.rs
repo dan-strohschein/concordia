@@ -7,7 +7,7 @@ use concordia_assets::{AssetRef, MeshRenderer};
 use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Vec3};
 use concordia_physics::{
-    BodyKind, CharacterController, Collider, ColliderShape, PhysicsLayer, RigidBody,
+    BodyKind, CharacterController, Collider, ColliderShape, OverlapEvents, PhysicsLayer, RigidBody,
 };
 use concordia_reflect::{DynReflect, Reflect};
 use concordia_scene::EntityDoc;
@@ -490,6 +490,11 @@ fn component(
         IxComponent::Text3d(t) => super::billboard::text(t, at, ctx),
         IxComponent::Timer(t) => super::wiring::timer(t, at, ctx),
         IxComponent::PauseMode(m) => super::wiring::pause_mode(*m),
+        IxComponent::OverlapEvents(o) => Lowered::Mapped(vec![named(OverlapEvents {
+            monitoring: o.monitoring,
+            monitorable: o.monitorable,
+            overlapping: Vec::new(),
+        })]),
         IxComponent::SignalLinks(links) => {
             super::wiring::signal_links(links, n, scope.scripts, at, ctx)
         }
@@ -512,7 +517,9 @@ fn category_of(c: &IxComponent) -> ReportCategory {
         IxComponent::Script(_) => ReportCategory::Script,
         IxComponent::Light(_) => ReportCategory::Light,
         IxComponent::Camera(_) => ReportCategory::Camera,
-        IxComponent::Collider(_) | IxComponent::RigidBody(_) => ReportCategory::Physics,
+        IxComponent::Collider(_) | IxComponent::RigidBody(_) | IxComponent::OverlapEvents(_) => {
+            ReportCategory::Physics
+        }
         _ => ReportCategory::Component,
     }
 }

@@ -140,6 +140,11 @@ pub(crate) fn patch(entity: Target, component: &str, patch: &str) -> Result<(), 
     e::patch(target(entity), component, patch)
 }
 
+/// Sends a spawn's reserved id (M21 21.38).
+pub(crate) fn reserve_id(spawn: u32, id: EntityId) -> Result<(), String> {
+    e::reserve_id(spawn, wit_id(id))
+}
+
 /// Sends a body change.
 pub(crate) fn body(op: BodyOp) -> Result<(), String> {
     match op {

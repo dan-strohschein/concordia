@@ -32,6 +32,13 @@ pub mod ui {
 }
 mod surfaces;
 
+/// The engine's audio components and signals (`concordia-audio`'s own types, M21 21.38): play
+/// sounds with [`RunCtx::play_sound_2d`], [`RunCtx::play_sound_at_location`] and
+/// [`RunCtx::spawn_sound_attached`], and follow them through `AudioPlayback`.
+pub mod audio {
+    pub use concordia_script_protocol::audio::*;
+}
+
 /// Regular expressions for translated `RegEx` (M21 21.29): the `regex` crate, pure Rust, so
 /// matches are the same natively and on WASM.
 pub use regex;
@@ -59,6 +66,7 @@ pub use concordia_script_protocol::input::{
 pub use concordia_script_protocol::input_map::{InputMapEdit, InputMapOp};
 pub use concordia_script_protocol::level::LevelInfo;
 pub use concordia_script_protocol::log::LogLevel;
+pub use concordia_script_protocol::overlap::{OverlapBegan, OverlapEnded, OverlapEvents};
 pub use concordia_script_protocol::query::NavRoute;
 pub use concordia_script_protocol::query::{
     BonePose, BoneSpace, GameClock, OverlapQuery, QueryFilter, QueryShape, TraceHit, TraceQuery,

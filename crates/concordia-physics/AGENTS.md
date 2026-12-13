@@ -13,6 +13,7 @@ Safe, deterministic rigid-body physics for Terra worlds over Jolt (via `jolt-sys
 - M21 21.37 (ADR-0452): `BodyQueue` (script impulses, forces × dt and ignores, drained before each step in order) and the `CollisionExceptions` component, synced to Jolt as ignored pairs (contact validation and character contacts).
 
 ## Invariants
+- Overlap events (M21 21.38): only sensors with `OverlapEvents` are tracked, after `raise_contacts`, in entity order; `OverlapEnded` before `OverlapBegan`; other sensors count only when `monitorable`. The list is world state (hashed).
 - Determinism: entities are visited in `EntityId` order (`entity_ids_sorted`), bodies are created in that order, events are sorted, and nothing iterates a `HashMap`. Results are identical across runs, thread counts (1/2/8 tested) and scene entity order. A play world's Jolt steps on the engine's job threads (`EngineConfig::threads`, `Engine::threads`), at most 8 (`PhysicsQueries::threads`, `PhysicsRuntime::threads`; M8 8.11c), so a run at 1, 2 or 8 engine threads really steps physics on that many.
 - Physics runs only in the play world and is never journaled (ADR-0032). The Jolt world is play-session state (`start_play`), not a `World` resource.
 - Ownership per kind:
@@ -54,6 +55,7 @@ Safe, deterministic rigid-body physics for Terra worlds over Jolt (via `jolt-sys
 - **Inactive entities have no body or character** (M21 21.6, ADR-0442): `in_physics` is `PhysicsDisabled` absent and `InactiveInHierarchy` absent, so an inactive entity (or one under an inactive parent) leaves the Jolt world like a disabled one and returns where it was. `PhysicsDisabled` stays the physics-only switch (destruction swaps pieces with it while they still draw and tick); `Inactive` implies it through the same path.
 
 ## References
+- M21 21.38 overlap events (ADR-0453): Epic's public docs: `UPrimitiveComponent::OnComponentBeginOverlap`/`OnComponentEndOverlap`, Generate Overlap Events, `GetOverlappingActors`; Godot's class reference: `Area3D`.
 - Jolt Physics documentation and samples (MIT); Jorrit Rouwé, "Architecting Jolt Physics for Horizon Forbidden West" (GDC 2022); Glenn Fiedler, "Fix Your Timestep!".
 - M21 21.6 (the inactive state, ADR-0442), public docs only: https://dev.epicgames.com/documentation/en-us/unreal-engine/actor-ticking-in-unreal-engine.
 - M21 21.27, public docs only: https://dev.epicgames.com/documentation/en-us/unreal-engine/traces-with-raycasts-in-unreal-engine, https://dev.epicgames.com/documentation/en-us/unreal-engine/traces-in-unreal-engine---overview (`LineTraceSingleByChannel`, `SweepSingleByChannel`, `OverlapMultiByChannel`, ignored actors), https://dev.epicgames.com/documentation/en-us/unreal-engine/API/Runtime/Engine/GameFramework/UCharacterMovementComponent (`IsMovingOnGround`, `CurrentFloor`) and `ACharacter::LaunchCharacter`; Godot https://docs.godotengine.org/en/stable/classes/class_physicsdirectspacestate3d.html and https://docs.godotengine.org/en/stable/classes/class_characterbody3d.html; Jolt docs.

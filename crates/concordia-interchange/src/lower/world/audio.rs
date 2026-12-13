@@ -1,9 +1,9 @@
-//! Audio (D5): sources → an `AudioEmitter` playing a generated `.cue.ron`; the project's
-//! buses → a `.buses.ron`.
+//! Audio (D5): sources → an `AudioEmitter` playing a generated `.cue.ron` (with `AudioPlayback`,
+//! M21 21.38); the project's buses → a `.buses.ron`.
 
 use concordia_assets::AssetRef;
 use concordia_audio::{
-    AudioEmitter, BusDef, BusLayout, Cue, CueSound, Span, write_buses, write_cue,
+    AudioEmitter, AudioPlayback, BusDef, BusLayout, Cue, CueSound, Span, write_buses, write_cue,
 };
 
 use super::super::assets::Assets;
@@ -88,11 +88,16 @@ pub(crate) fn emitter(
         true => 20.0 * s.volume.log10(),
         false => concordia_audio::SILENCE_DB,
     };
-    Lowered::Mapped(vec![named(AudioEmitter {
-        cue: AssetRef::Asset { id, sub: None },
-        playing: s.autoplay,
-        volume_db,
-    })])
+    // The playback state lets translated scripts read `playing`, the position and the
+    // `finished` signal (M21 21.38).
+    Lowered::Mapped(vec![
+        named(AudioEmitter {
+            cue: AssetRef::Asset { id, sub: None },
+            playing: s.autoplay,
+            volume_db,
+        }),
+        named(AudioPlayback::default()),
+    ])
 }
 
 fn fixed(v: f32) -> Span {

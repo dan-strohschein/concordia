@@ -21,6 +21,7 @@ mod methods;
 mod mixer;
 mod module;
 mod offline;
+mod playback;
 mod sound;
 mod spatial;
 mod stream;
@@ -30,7 +31,8 @@ mod wav;
 pub use bus::{BusDef, BusGraph, BusIndex, BusLayout, MASTER, read_buses, write_buses};
 pub use collect::{COLLECT, Collector};
 pub use components::{
-    AnimEventCues, AudioEmitter, AudioListener, PlayCue, SetBusGain, StopCue, register_types,
+    AnimEventCues, AudioEmitter, AudioFinished, AudioListener, AudioPlayback, PlayCue, SetBusGain,
+    SetBusMute, StopCue, register_types,
 };
 pub use core::{
     AudioCore, AudioDevice, AudioSettings, AudioShared, Backend, CAPTURE_SECONDS, OpenDevice,
@@ -56,6 +58,7 @@ pub use mixer::{
 };
 pub use module::{AUDIO_LAYER, AudioModule};
 pub use offline::{OfflineBackend, RenderStats, tick_frames};
+pub use playback::PLAYBACK;
 pub use sound::{Channels, LoadedBody, LoadedSound, Sound, SoundBody, SoundData};
 pub use spatial::{Listener, Spatial, distance_gain, equal_power, spatial_gains};
 pub use wav::write_wav16;

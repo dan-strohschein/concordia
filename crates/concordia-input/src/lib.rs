@@ -34,7 +34,7 @@ pub use gamepad::{
     apply_radial_dead_zone, is_valid_dead_zone,
 };
 pub use listener::{ConsumeRule, DeviceFilter, InputListener, InputMessage, ListenerStage};
-pub use map::{ActionDef, ActionKind, Binding, InputMap};
+pub use map::{ActionDef, ActionKind, Binding, InputMap, engine_action_name};
 pub use module::{InjectedEvent, InputInject, InputInjectParams, InputInjectResult, InputModule};
 pub use pointer::pointer_ray;
 pub use sampler::{InputSampler, tick_for_time};

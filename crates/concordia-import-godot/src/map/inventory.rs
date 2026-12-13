@@ -118,7 +118,8 @@ fn file_kind(ext: &str) -> Option<(IxInventoryCategory, &'static str, IxMapStatu
         "png" | "jpg" | "jpeg" | "webp" | "tga" | "bmp" | "exr" | "hdr" => {
             (Asset, "Image", IxMapStatus::Mapped)
         }
-        "wav" | "ogg" | "mp3" => (Asset, "Audio", IxMapStatus::Unmapped),
+        "wav" | "ogg" => (Asset, "Audio", IxMapStatus::Mapped),
+        "mp3" => (Asset, "MP3 audio", IxMapStatus::Unmapped),
         _ => return None,
     })
 }

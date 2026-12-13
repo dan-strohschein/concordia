@@ -28,6 +28,7 @@ Raw FFI to Jolt Physics through Concordia's C++ shim (`shim/concordia_jolt_ext.{
 - Don't enable Jolt's GPU compute options.
 
 ## References
+- M21 21.38 `cj_collide_body` (ADR-0453): Jolt's public `NarrowPhaseQuery::CollideShape` docs (MIT).
 - Jolt Physics (MIT), vendored; Jolt documentation and samples (jrouwe.github.io/JoltPhysics); Jorrit Rouwé, "Architecting Jolt Physics for Horizon Forbidden West" (GDC 2022).
 - M21 21.27: Jolt docs for `NarrowPhaseQuery::CastRay`/`CastShape`/`CollideShape` (`RShapeCast`, `ShapeCastSettings`, collectors) and `CharacterVirtual::GetGroundState`/`GetActiveContacts`.
 

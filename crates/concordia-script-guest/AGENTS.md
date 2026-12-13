@@ -49,6 +49,7 @@ The SDK gameplay modules are written with (ADR-0062). One crate for every backen
 - Don't call WASI APIs for files, sockets or the environment: the host provides none.
 
 ## References
+- M21 21.38 (ADR-0453): `spawn_actor` (Epic's public docs: `UWorld::SpawnActor`); `ctx/audio.rs` (Epic's public docs: `UGameplayStatics::PlaySound2D`/`PlaySoundAtLocation`/`SpawnSoundAttached`, `UAudioComponent` (`IsPlaying`, `OnAudioFinished`, `bAutoDestroy`), `SetSoundMixClassOverride`).
 - wit-bindgen README and the WebAssembly Component Model documentation (guest bindings, `pub_export_macro`).
 - Subsystems (M21 21.32, ADR-0447): Epic's public "Programming Subsystems" page (`UGameInstanceSubsystem`, `UWorldSubsystem`, `GetSubsystem<T>()`) and `AGameStateBase` docs; Godot's "Singletons (Autoload)" page and `Engine.get_singleton` reference. No engine source.
 - libm (Rust port of musl's libm, MIT/Apache-2.0) for portable float math.

@@ -66,6 +66,7 @@ The engine-neutral import model (interchange v1, ADR-0120): every source format 
 - **Inactive and hidden nodes** (M21 21.6, v1.11): `IxNode.active = false` lowers to `Inactive`, `IxNode.visible = false` (new, written only when false) to `Hidden`, on that node only; the subtree inherits them at run time. Overrides may set `visible`. Unity's inactive GameObjects come through `active`.
 
 ## References
+- M21 21.38 (ADR-0453): `IxOverlapEvents` (Godot's class reference: `Area3D`); imported players gain `AudioPlayback`; action renames through `concordia_input::engine_action_name`, reported Info.
 - glTF 2.0 specification (Khronos, CC-BY 4.0): PBR metallic-roughness inputs, alpha modes, `KHR_materials_clearcoat`, `KHR_texture_transform`, `KHR_lights_punctual` units.
 - RFC 4122 / RFC 9562: UUIDv5 name-based ids.
 - Godot 4 class reference (stable 4.7) for the world types the 1.3 model generalises, and Unreal's public docs for their counterparts (NavMeshBoundsVolume, UMG anchors, Sound Cues, Niagara, Exponential Height Fog, Data Assets). No engine source.

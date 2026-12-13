@@ -144,6 +144,8 @@ pub enum IxComponent {
     Collider(IxCollider),
     /// A rigid body.
     RigidBody(IxBody),
+    /// Overlap events on the node's trigger shapes (since 1.33).
+    OverlapEvents(super::physics::IxOverlapEvents),
     /// A sound source.
     AudioSource {
         /// The sound asset.
@@ -257,6 +259,7 @@ impl IxComponent {
             Self::Camera(_) => "Camera",
             Self::Collider(_) => "Collider",
             Self::RigidBody(_) => "RigidBody",
+            Self::OverlapEvents(_) => "OverlapEvents",
             Self::AudioSource { .. } => "AudioSource",
             Self::Animator(_) => "Animator",
             Self::Terrain(_) => "Terrain",

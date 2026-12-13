@@ -25,6 +25,7 @@ mod nav;
 mod nav_guest;
 mod obj_plugin;
 mod opaque;
+mod play_guest;
 mod player;
 mod plugins;
 mod prefab;

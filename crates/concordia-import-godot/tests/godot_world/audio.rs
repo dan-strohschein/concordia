@@ -203,3 +203,86 @@ fn audio_players_become_emitters_with_cues() {
         "one cue per distinct player"
     );
 }
+
+const AREA: &str = r#"[gd_scene format=3]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_zone"]
+
+[node name="Level" type="Node3D"]
+
+[node name="Zone" type="Area3D" parent="."]
+monitorable = false
+
+[node name="Shape" type="CollisionShape3D" parent="Zone"]
+shape = SubResource("BoxShape3D_zone")
+"#;
+
+#[test]
+fn every_wav_and_ogg_is_a_sound_and_players_track_playback() {
+    let p = Project::new();
+    p.bytes("sounds/theme.wav", &wav(480));
+    p.bytes("sounds/chime.wav", &wav(240));
+    p.bytes("sfx/loose.wav", &wav(120));
+    p.bytes("sfx/old.mp3", b"ID3\x04not really an mp3");
+    p.write("scenes/room.tscn", PLAYERS);
+    let doc = p.read();
+    let loose = doc
+        .assets
+        .iter()
+        .find(|a| a.id.as_str() == "godot:res://sfx/loose.wav")
+        .expect("a sound no scene names is imported for scripts");
+    assert_eq!(loose.kind, IxAssetKind::Audio);
+    let theme = doc
+        .assets
+        .iter()
+        .filter(|a| a.id.as_str() == "godot:res://sounds/theme.wav")
+        .count();
+    assert_eq!(theme, 1, "a player's sound is imported once");
+    assert!(!doc.assets.iter().any(|a| a.path.ends_with(".mp3")));
+    assert!(
+        doc.report.entries.iter().any(|e| e.feature == "mp3"
+            && e.severity == Severity::Dropped
+            && e.source_ref.file == "godot:res://sfx/old.mp3"),
+        "an MP3 is reported: {:#?}",
+        doc.report.entries
+    );
+    let inventory = |ty: &str| {
+        doc.inventory
+            .iter()
+            .find(|i| i.source_type == ty)
+            .map(|i| (i.count, i.status))
+    };
+    assert_eq!(inventory("Audio"), Some((3, IxMapStatus::Mapped)));
+    assert_eq!(inventory("MP3 audio"), Some((1, IxMapStatus::Unmapped)));
+
+    let plan = p.lower(&doc);
+    assert_no_silent_drop(&doc, &plan);
+    assert_eq!(
+        paths_ending(&plan, "assets/sfx/loose.wav").len(),
+        1,
+        "the sound is copied for the sound importer"
+    );
+    let s = read_scene(&plan, "room");
+    let playback: concordia_audio::AudioPlayback = get(entity(&s, "Chime"), "AudioPlayback");
+    assert_eq!(playback, concordia_audio::AudioPlayback::default());
+    assert!(!playback.auto_destroy, "a scene's player stays");
+}
+
+#[test]
+fn an_area_tracks_overlaps() {
+    let p = Project::new();
+    p.write("scenes/level.tscn", AREA);
+    let doc = p.read();
+    let level = scene(&doc, "scenes/level.tscn");
+    let IxComponent::OverlapEvents(events) = component(node(level, "Zone"), "OverlapEvents") else {
+        unreachable!()
+    };
+    assert!(events.monitoring, "Godot's default");
+    assert!(!events.monitorable);
+
+    let plan = p.lower(&doc);
+    let s = read_scene(&plan, "level");
+    let events: concordia_physics::OverlapEvents = get(entity(&s, "Zone"), "OverlapEvents");
+    assert!(events.monitoring && !events.monitorable);
+    assert!(events.overlapping.is_empty());
+}

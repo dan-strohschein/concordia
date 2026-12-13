@@ -84,6 +84,8 @@ struct Tracked {
     source: Source,
 }
 
+mod overlaps;
+
 /// Jolt's world for one Terra world. Field order matters: characters drop before the world.
 #[derive(Debug)]
 pub struct PhysicsRuntime {
@@ -97,6 +99,8 @@ pub struct PhysicsRuntime {
     next_user: u64,
     /// The body pairs Jolt was last told to ignore (M21 21.37).
     ignored: Vec<(BodyId, BodyId)>,
+    /// Each layer's collide mask, from the settings (sensors' overlap queries, M21 21.38).
+    collide: [u16; crate::layers::PhysicsLayer::COUNT as usize],
     threads: NonZeroUsize,
     jolt: JoltWorld,
 }
@@ -112,6 +116,7 @@ impl PhysicsRuntime {
             users: BTreeMap::new(),
             next_user: 0,
             ignored: Vec::new(),
+            collide: settings.matrix(),
             threads,
             jolt: JoltWorld::new(&settings, threads)?,
         })
@@ -143,6 +148,7 @@ impl PhysicsRuntime {
         self.move_characters(world, dt);
         self.write_back(world);
         self.raise_contacts(world);
+        self.raise_overlaps(world);
         Ok(TickReport { rejected })
     }
 

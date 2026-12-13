@@ -41,6 +41,7 @@ The engine side of gameplay scripting (ADR-0062), written once against a backend
 - Don't put backend-specific logic here (Wasmtime, `libloading`); keep this crate binding-neutral.
 
 ## References
+- M21 21.38 reserved spawn ids (ADR-0453): Epic's public docs: `UWorld::SpawnActor`.
 - Unreal Engine's public Mass documentation on processors, processing phases, deferred commands and signals, concepts only (clean room, ADR-0067); no Unreal source.
 - WebAssembly Component Model documentation (one call per batch to keep boundary crossings flat; ADR-0003).
 - Glenn Fiedler, "Floating Point Determinism" (Gaffer on Games), for per-processor seeds and simulated time only.

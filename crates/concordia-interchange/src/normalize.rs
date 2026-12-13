@@ -397,6 +397,7 @@ fn component(b: &Basis, c: &mut IxComponent) {
         }
         IxComponent::MeshRenderer { .. }
         | IxComponent::RigidBody(_)
+        | IxComponent::OverlapEvents(_)
         | IxComponent::Animator(_)
         | IxComponent::Script(_)
         | IxComponent::Ui(_)

@@ -108,6 +108,10 @@ fn every_command() -> Vec<Command> {
             component: "Camera".into(),
             patch: r#"{"priority": 3}"#.into(),
         },
+        Command::ReserveId {
+            spawn: 0,
+            id: crate::spawn_id(9, 0),
+        },
     ]
     .into_iter()
     .chain(asset_commands().into_iter().map(Command::Asset))

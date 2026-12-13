@@ -65,6 +65,19 @@ impl w::Host for crate::backend::RunState {
         })
     }
 
+    fn reserve_id(&mut self, spawn: u32, id: WitId) -> Result<(), String> {
+        self.count_out();
+        let id = entity_id(id)?;
+        let expected = concordia_script::protocol::spawn_id(self.assets.seed, spawn);
+        if id != expected {
+            return Err(format!(
+                "reserve-id: {id} is not spawn {spawn}'s id for this run (spawn_id(seed, n))"
+            ));
+        }
+        self.assets.commands.push(Command::ReserveId { spawn, id });
+        Ok(())
+    }
+
     fn ignore_when_moving(
         &mut self,
         entity: WitId,
