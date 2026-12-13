@@ -804,6 +804,7 @@ dependencies = [
  "concordia-core",
  "concordia-reflect",
  "concordia-scene",
+ "concordia-script-protocol",
  "concordia-terra",
  "cpal",
  "hound",
@@ -1099,6 +1100,7 @@ dependencies = [
  "concordia-reflect",
  "concordia-rig",
  "concordia-scene",
+ "concordia-script-protocol",
  "concordia-sparx",
  "glam",
  "globset",
@@ -1528,6 +1530,7 @@ name = "concordia-script"
 version = "0.0.0"
 dependencies = [
  "blake3",
+ "concordia-command",
  "concordia-core",
  "concordia-reflect",
  "concordia-scene",
@@ -1538,6 +1541,7 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -1672,6 +1676,7 @@ dependencies = [
  "concordia-core",
  "concordia-reflect",
  "concordia-scene",
+ "concordia-script-protocol",
  "concordia-terra",
  "serde",
  "serde_json",
@@ -1786,6 +1791,8 @@ dependencies = [
  "concordia-audio",
  "concordia-core",
  "concordia-input",
+ "concordia-material",
+ "concordia-material-graph",
  "concordia-reflect",
  "concordia-render-types",
  "concordia-scene",

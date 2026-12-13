@@ -48,7 +48,7 @@ pub enum Background {
         /// The material (its domain `Ui`).
         material: AssetRef,
         /// The picture the material reads as its `ui_texture` parameter (Godot's `TEXTURE`).
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(default)]
         texture: Option<AssetRef>,
         /// The tint the material reads (Godot's `COLOR` on entry, its `modulate`).
         #[reflect(widget = "color")]
@@ -181,11 +181,11 @@ pub struct UiStyle {
     pub cursor: Option<Cursor>,
     /// An outline around the text (M21 21.40; Unreal's font `OutlineSettings`, Godot's
     /// `outline_size` / `font_outline_color`).
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub text_outline: Option<TextOutline>,
     /// A shadow behind the text (Unreal's `ShadowOffset` / `ShadowColorAndOpacity`, Godot's
     /// `shadow_offset_*` / `font_shadow_color` / `shadow_outline_size`).
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub text_shadow: Option<TextShadow>,
 }
 

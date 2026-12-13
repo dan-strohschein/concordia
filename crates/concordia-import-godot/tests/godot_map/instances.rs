@@ -169,9 +169,9 @@ fn model_instances_place_nodes_like_godot() {
     assert_eq!(doc.skeletons.len(), 1, "{:?}", doc.skeletons);
     assert_eq!(
         kinds(node(grove, "Hero/AnimationPlayer")),
-        Vec::<&str>::new(),
-        "5.5 maps the player's libraries (its clips are the document's animations); \
-         nothing autoplays, so no animator"
+        ["Animator"],
+        "5.5 maps the player's libraries (its clips are the document's animations); nothing \
+         autoplays, so the animator only holds the clips for scripts (M21 21.39)"
     );
     assert_eq!(doc.animations.len(), 1, "the model's clip, by sub-path");
 }

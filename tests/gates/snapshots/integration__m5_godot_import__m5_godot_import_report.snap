@@ -1,6 +1,5 @@
 ---
 source: tests/integration/../gates/m5_godot_import.rs
-assertion_line: 26
 expression: "gate.read_written(\"import-report.ron\")"
 ---
 ImportReport(
@@ -272,13 +271,13 @@ ImportReport(
             category: Script,
             fallback_applied: None,
             feature: "Script",
-            key: "d1677291e664192b",
+            key: "eb5aee1334a8f6f8",
             message: "script scripts/pickup.gd (GdScript) is a translation unit; translate it",
             severity: NeedsAgent,
             source_ref: (
                 file: "godot:res://scenes/grove.tscn",
                 object: "Gem",
-                property_path: "components[1]",
+                property_path: "components[2]",
             ),
         ),
         (
@@ -456,6 +455,20 @@ ImportReport(
         ),
         (
             agent_hint: None,
+            category: Animation,
+            fallback_applied: None,
+            feature: "Animator",
+            key: "3c54ad5e05ef1c3c",
+            message: "skeleton godot:res://scenes/grove.tscn#Player/Character/Skeleton3D is driven by Player/AnimationTree (a graph over a clip, else the first); an entity plays one, so this animator's playback is kept in provenance",
+            severity: Approximated,
+            source_ref: (
+                file: "godot:res://scenes/grove.tscn",
+                object: "Player/Character/AnimationPlayer",
+                property_path: "components[0]",
+            ),
+        ),
+        (
+            agent_hint: None,
             category: Light,
             fallback_applied: Some("120000 lux"),
             feature: "intensity_unit",
@@ -562,13 +575,13 @@ ImportReport(
             category: Script,
             fallback_applied: None,
             feature: "Script",
-            key: "a8be2402403fb72d",
+            key: "d4cd292bc7fc6ed0",
             message: "script scripts/pickup.gd (GdScript) is a translation unit; translate it",
             severity: NeedsAgent,
             source_ref: (
                 file: "godot:res://scenes/pickup.tscn",
                 object: ".",
-                property_path: "components[1]",
+                property_path: "components[2]",
             ),
         ),
         (
@@ -657,10 +670,10 @@ ImportReport(
         ),
     ],
     importer: "godot",
-    schema_version: "1.32",
+    schema_version: "1.33",
     source: "Godot 4.7",
     summary: (
-        approximated: 24,
+        approximated: 25,
         blocked: 0,
         dropped: 5,
         info: 4,

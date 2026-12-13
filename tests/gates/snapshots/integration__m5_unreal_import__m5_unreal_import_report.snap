@@ -1,6 +1,5 @@
 ---
 source: tests/integration/../gates/m5_unreal_import.rs
-assertion_line: 47
 expression: "gate.read_written(\"import-report.ron\")"
 ---
 ImportReport(
@@ -502,7 +501,7 @@ ImportReport(
         ),
     ],
     importer: "unreal",
-    schema_version: "1.32",
+    schema_version: "1.33",
     source: "Unreal 5.4",
     summary: (
         approximated: 15,

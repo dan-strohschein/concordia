@@ -238,8 +238,8 @@ fn label_and_sprite_construction_and_properties_are_mapped() {
     }
     assert_eq!(
         member("Label3D", "outline_modulate").status,
-        ApiStatus::Unmapped,
-        "the outline is not drawn"
+        ApiStatus::Mapped,
+        "the outline is drawn (M21 21.40's TextRender.outline)"
     );
 }
 

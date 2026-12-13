@@ -357,6 +357,15 @@ pub enum Background {
         /// Stops.
         stops: Vec<GradientStop>,
     },
+    /// A UI-domain material (an asset reference).
+    Material {
+        /// The material.
+        material: String,
+        /// The picture it reads.
+        texture: Option<String>,
+        /// The tint.
+        tint: [f32; 4],
+    },
 }
 
 /// The engine's `FillMode`.

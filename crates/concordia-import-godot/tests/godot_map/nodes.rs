@@ -139,6 +139,9 @@ shape = SubResource("Box")
 root_bone = &"base"
 tip_bone = &"tip"
 
+[node name="Grip" type="BoneAttachment3D" parent="Body/Skeleton3D"]
+bone_idx = 0
+
 [node name="Look" type="LookAtModifier3D" parent="Body/Skeleton3D"]
 bone_name = "tip"
 
@@ -241,7 +244,7 @@ text = "Level one"
 "#;
 
 /// The node in `LEVEL` that shows each table type (for `Parent` targets, the shape node).
-const FIXTURES: [(&str, &str); 54] = [
+const FIXTURES: [(&str, &str); 55] = [
     ("Node", "Holder"),
     ("Node3D", "Pivot"),
     ("MeshInstance3D", "Pivot/Crate/mesh"),
@@ -262,6 +265,7 @@ const FIXTURES: [(&str, &str); 54] = [
     ("Skeleton3D", "Body/Skeleton3D"),
     ("SkeletonIK3D", "Body/Skeleton3D/Reach"),
     ("LookAtModifier3D", "Body/Skeleton3D/Look"),
+    ("BoneAttachment3D", "Body/Skeleton3D/Grip"),
     ("AnimationPlayer", "Body/AnimationPlayer"),
     ("AnimationTree", "Moves"),
     ("NavigationRegion3D", "Walkway"),
