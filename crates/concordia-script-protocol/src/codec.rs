@@ -264,6 +264,32 @@ impl Writer {
                 self.str(scene);
                 self.u8(u8::from(*load));
             }
+            Command::Body(op) => {
+                self.u8(13);
+                self.body(op);
+            }
+            Command::SetParent { child, parent } => {
+                self.u8(14);
+                self.target(child);
+                self.u8(u8::from(parent.is_some()));
+                if let Some(parent) = parent {
+                    self.target(parent);
+                }
+            }
+            Command::DespawnTree(t) => {
+                self.u8(15);
+                self.target(t);
+            }
+            Command::Patch {
+                target,
+                component,
+                patch,
+            } => {
+                self.u8(16);
+                self.target(target);
+                self.str(component);
+                self.str(patch);
+            }
         }
     }
 }
@@ -361,6 +387,20 @@ impl<'a> Reader<'a> {
                 scene: self.string()?,
                 load: self.flag("stream load")?,
             },
+            13 => Command::Body(self.body()?),
+            14 => Command::SetParent {
+                child: self.target()?,
+                parent: match self.flag("parent")? {
+                    true => Some(self.target()?),
+                    false => None,
+                },
+            },
+            15 => Command::DespawnTree(self.target()?),
+            16 => Command::Patch {
+                target: self.target()?,
+                component: self.string()?,
+                patch: self.string()?,
+            },
             tag => return Err(invalid(format!("unknown command tag {tag}"))),
         })
     }
@@ -373,6 +413,7 @@ impl<'a> Reader<'a> {
 }
 
 mod asset;
+mod edit;
 mod save;
 #[cfg(test)]
 mod tests;

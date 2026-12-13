@@ -44,7 +44,7 @@ impl UiError {
 }
 
 /// Checks that `value` is finite and within `[min, max]`.
-pub(crate) fn in_range(
+pub fn in_range(
     component: &'static str,
     field: &str,
     value: f32,
@@ -62,7 +62,7 @@ pub(crate) fn in_range(
 }
 
 /// Checks that every value is finite.
-pub(crate) fn finite(component: &'static str, field: &str, values: &[f32]) -> Result<(), UiError> {
+pub fn finite(component: &'static str, field: &str, values: &[f32]) -> Result<(), UiError> {
     match values.iter().all(|v| v.is_finite()) {
         true => Ok(()),
         false => Err(UiError::field(component, field, "must be finite")),

@@ -18,6 +18,7 @@ pub use concordia_script_protocol::{
 };
 
 mod assets;
+mod edits;
 mod error;
 mod host;
 mod play;

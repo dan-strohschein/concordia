@@ -8,8 +8,8 @@ use concordia_core::id::AssetId;
 use concordia_core::jobs::JobSystem;
 use serde::{Deserialize, Serialize};
 
+use crate::AssetRef;
 use crate::error::AssetError;
-use crate::reference::AssetRef;
 
 /// What an artifact contains (decides how it is decoded).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

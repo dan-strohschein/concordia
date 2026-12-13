@@ -1,11 +1,11 @@
 //! `UiStyle`: how a widget looks (background, border, radii, opacity, text defaults), every
 //! field optional so a theme can fill it. `ResolvedStyle` is the result after theming.
 
-use concordia_assets::AssetRef;
+use crate::reference::AssetRef;
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
-use crate::error::{UiError, finite, in_range};
+use crate::ui::error::{UiError, finite, in_range};
 
 const NAME: &str = "UiStyle";
 /// Fewest gradient stops.
@@ -279,7 +279,7 @@ pub struct ResolvedStyle {
 }
 
 /// The built-in sans-serif family's reference.
-pub(crate) fn sans() -> AssetRef {
+pub fn sans() -> AssetRef {
     AssetRef::Builtin {
         kind: "font".into(),
         name: "noto_sans".into(),

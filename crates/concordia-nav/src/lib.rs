@@ -21,6 +21,7 @@ mod methods;
 mod module;
 mod navmesh;
 mod plan;
+mod script;
 mod service;
 mod settings;
 mod tessellate;

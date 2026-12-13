@@ -11,10 +11,10 @@ use concordia_script_protocol::asset::{PixelFormat, TextureImage};
 use concordia_script_protocol::query::TextureService;
 use concordia_terra::World;
 
+use crate::AssetRef;
 use crate::data::{TextureData, TextureFormat};
 use crate::db::AssetDb;
 use crate::module::AssetsModule;
-use crate::reference::AssetRef;
 
 /// Reads imported textures for scripts through a database of the module's project.
 pub struct ScriptTextures {

@@ -13,9 +13,9 @@ use serde::{Deserialize, Serialize};
 use super::mesh::{MeshChanges, MeshRange, checked_mesh};
 use super::texture::{TextureChanges, TextureRegion, checked_texture};
 use super::{MaterialInstance, TransientAsset, TransientError, TransientRef};
+use crate::AssetRef;
 use crate::data::{MeshData, TextureData};
 use crate::material::Material;
-use crate::reference::AssetRef;
 use crate::source::AssetSource;
 
 /// Partial updates kept per asset, so a reader a few changes behind re-sends only their parts.

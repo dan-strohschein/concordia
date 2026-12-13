@@ -194,6 +194,13 @@ impl JoltWorld {
         unsafe { j::cj_body_set_active(self.0, body.0, active) };
     }
 
+    /// Replaces the body pairs that never touch.
+    pub(crate) fn set_ignored(&mut self, pairs: &[(BodyId, BodyId)]) {
+        let flat: Vec<u32> = pairs.iter().flat_map(|(a, b)| [a.0, b.0]).collect();
+        // SAFETY: valid world; `flat` holds `pairs.len()` pairs of ids and outlives the call.
+        unsafe { j::cj_world_set_ignored(self.0, flat.as_ptr(), pairs.len()) };
+    }
+
     pub(crate) fn step(&mut self, dt: f32) -> Result<(), PhysicsError> {
         // SAFETY: valid world.
         match unsafe { j::cj_world_step(self.0, dt, 1) } {
@@ -344,6 +351,12 @@ impl Drop for JoltCharacter {
 }
 
 impl JoltCharacter {
+    /// Its inner body (the id its collision exceptions use).
+    pub(crate) fn inner_body(&self) -> BodyId {
+        // SAFETY: valid character.
+        BodyId(unsafe { j::cj_character_inner_body(self.0) })
+    }
+
     pub(crate) fn position(&self) -> Vec3 {
         let mut out = [0.0; 3];
         // SAFETY: valid character and out array.

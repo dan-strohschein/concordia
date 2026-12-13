@@ -145,7 +145,8 @@ impl EngineModule for ScriptsModule {
         Some(Box::new(ScriptsState(self.handle.clone())))
     }
 
-    /// Game-instance subsystems and applied user settings outlive a level (M21 21.35): world
+    /// Game-instance subsystems, applied user settings and the wall-clock start (M21 21.37)
+    /// outlive a level (M21 21.35): world
     /// subsystems keep the new level's value.
     fn carry_level(
         &self,
@@ -153,6 +154,7 @@ impl EngineModule for ScriptsModule {
         change: &mut LevelChange<'_>,
     ) -> Result<(), ApiError> {
         change.carry::<concordia_script::protocol::AppliedSettings>();
+        change.carry::<concordia_script::protocol::WallClock>();
         carry_subsystems(change.from, change.to, engine.registry())
             .map(|_| ())
             .map_err(|e| ApiError::new(ApiErrorKind::ScriptFailed, e.to_string()))
@@ -169,6 +171,7 @@ impl EngineModule for ScriptsModule {
             return Ok(setup);
         }
         let templates = engine.compiled_templates()?;
+        crate::wall_clock::schedule(&mut setup.schedule);
         let hosts: Vec<ScriptHost> = scripts.loaded.iter().map(|l| l.host.clone()).collect();
         schedule_hosts(
             &hosts,

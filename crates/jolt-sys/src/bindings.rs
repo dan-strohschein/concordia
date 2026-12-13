@@ -183,6 +183,9 @@ unsafe extern "C" {
     pub fn cj_body_set_active(world: *mut CjWorld, body: u32, active: bool);
 }
 unsafe extern "C" {
+    pub fn cj_world_set_ignored(world: *mut CjWorld, pairs: *const u32, count: usize);
+}
+unsafe extern "C" {
     pub fn cj_world_step(world: *mut CjWorld, dt: f32, collision_steps: i32) -> u32;
 }
 unsafe extern "C" {
@@ -301,4 +304,7 @@ unsafe extern "C" {
 }
 unsafe extern "C" {
     pub fn cj_character_state(character: *const CjCharacter, out: *mut CjCharacterState);
+}
+unsafe extern "C" {
+    pub fn cj_character_inner_body(character: *const CjCharacter) -> u32;
 }

@@ -24,6 +24,12 @@ mod mesh;
 pub mod native;
 pub mod noise;
 pub mod scene;
+
+/// The engine's UI components and signals (`concordia-ui`'s own types, M21 21.37): build widget
+/// trees with [`Widget`] and [`RunCtx::create_widget`].
+pub mod ui {
+    pub use concordia_script_protocol::ui::*;
+}
 mod surfaces;
 
 /// Regular expressions for translated `RegEx` (M21 21.29): the `regex` crate, pure Rust, so
@@ -38,7 +44,10 @@ pub use concordia_script_protocol::asset::{
     InstanceData, InstanceEdit, MeshArrays, MeshPatch, Param, ParamValue, PixelFormat,
     TextureImage, TexturePatch,
 };
+pub use concordia_script_protocol::body::CollisionExceptions;
 pub use concordia_script_protocol::data::{DataDoc, DataDocError, DataObject, DataValue};
+pub use concordia_script_protocol::date::CivilTime;
+pub use concordia_script_protocol::date::DateTime;
 pub use concordia_script_protocol::input::{
     ActionEvent, ActionKind, ActionState, ActionValue, ConsumeRule, DeviceFilter, EditKey,
     GamepadAxis, GamepadButton, GamepadState, InputActions, InputButton, InputDevices, InputEvent,
@@ -48,6 +57,7 @@ pub use concordia_script_protocol::input::{
 pub use concordia_script_protocol::input_map::{InputMapEdit, InputMapOp};
 pub use concordia_script_protocol::level::LevelInfo;
 pub use concordia_script_protocol::log::LogLevel;
+pub use concordia_script_protocol::query::NavRoute;
 pub use concordia_script_protocol::query::{
     BonePose, BoneSpace, GameClock, OverlapQuery, QueryFilter, QueryShape, TraceHit, TraceQuery,
 };
@@ -59,6 +69,7 @@ pub use concordia_script_protocol::tween::{
     Ease, PropertyTween, Timeline, TimelinePause, Timelines, Transition, TweenBuilder,
     TweenCallback, TweenControl, TweenFinished, TweenOp, TweenStep,
 };
+pub use ctx::widget::{MAX_WIDGETS, Widget};
 pub use ctx::{Lookup, RunCtx, run_module, run_module_in, value};
 pub use describe::{ProcessorBuilder, describe_type, processor};
 pub use mesh::MeshBuilder;

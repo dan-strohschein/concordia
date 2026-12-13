@@ -80,3 +80,12 @@ pub enum AssetError {
 pub(crate) fn io(path: &std::path::Path, e: impl std::fmt::Display) -> AssetError {
     AssetError::Io(format!("{}: {e}", path.display()))
 }
+
+impl From<concordia_script_protocol::reference::AssetRefError> for AssetError {
+    fn from(e: concordia_script_protocol::reference::AssetRefError) -> Self {
+        Self::Reference {
+            input: e.input,
+            reason: e.reason,
+        }
+    }
+}

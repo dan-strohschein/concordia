@@ -116,6 +116,18 @@ pub(super) fn ancestry(world: &World, id: EntityId) -> impl Iterator<Item = Enti
         .take_while(move |e| seen.insert(*e))
 }
 
+/// `root` and every descendant through `Parent`, sorted (a cycle is visited once; M21 21.37's
+/// subtree despawns).
+pub fn subtree(world: &World, root: EntityId) -> Vec<EntityId> {
+    Tree::of(world).subtrees(vec![root])
+}
+
+/// Whether `ancestor` is `id` itself or one of its parents (parenting `ancestor` under `id`
+/// would make a cycle).
+pub fn is_self_or_ancestor(world: &World, ancestor: EntityId, id: EntityId) -> bool {
+    ancestry(world, id).any(|e| e == ancestor)
+}
+
 /// Every entity with `C`.
 pub(super) fn marked<C: Component>(world: &World) -> Vec<EntityId> {
     world.entities_with::<C>().collect()

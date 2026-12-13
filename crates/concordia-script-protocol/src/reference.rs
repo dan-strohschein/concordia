@@ -1,5 +1,6 @@
 //! `AssetRef`: `"asset:<uuid>"`, `"asset:<uuid>#<sub-path>"`, `"builtin:<kind>/<name>"` or, in a
-//! play world only, `"transient:<kind>/<serial>"` (M21 21.8).
+//! play world only, `"transient:<kind>/<serial>"` (M21 21.8). Moved from `concordia-assets` (M21
+//! 21.37) so the UI components scripts build can name images and fonts; assets re-exports it.
 
 use std::fmt;
 use std::str::FromStr;
@@ -8,8 +9,6 @@ use std::sync::OnceLock;
 use concordia_core::id::AssetId;
 use concordia_core::transient::{TRANSIENT_PREFIX, TransientId};
 use concordia_reflect::{Primitive, Reflect, Shape, TypeInfo};
-
-use crate::error::AssetError;
 
 /// JSON Schema pattern for saved asset references (transient ones are `TransientRef`'s).
 const PATTERN: &str = "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$";
@@ -61,6 +60,16 @@ impl AssetRef {
     }
 }
 
+/// A malformed asset reference.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("invalid asset reference {input:?}: {reason}")]
+pub struct AssetRefError {
+    /// The text.
+    pub input: String,
+    /// Why.
+    pub reason: String,
+}
+
 impl From<TransientId> for AssetRef {
     fn from(id: TransientId) -> Self {
         Self::Transient(id)
@@ -79,10 +88,10 @@ impl fmt::Display for AssetRef {
 }
 
 impl FromStr for AssetRef {
-    type Err = AssetError;
+    type Err = AssetRefError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let bad = |reason: &str| AssetError::Reference {
+        let bad = |reason: &str| AssetRefError {
             input: s.to_owned(),
             reason: reason.to_owned(),
         };

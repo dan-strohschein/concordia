@@ -60,7 +60,10 @@ impl Method for AssetUnwrap {
         ctx: &CallCtx,
         p: AssetUnwrapParams,
     ) -> Result<AssetUnwrapResult, ApiError> {
-        let asset: AssetRef = p.asset.parse().map_err(|e| at(api_error(e), "/asset"))?;
+        let asset: AssetRef = p
+            .asset
+            .parse()
+            .map_err(|e: crate::AssetRefError| at(api_error(e.into()), "/asset"))?;
         let edit = edit(&p)?;
         let (id, path) = mesh_asset(db(engine)?, &asset)?;
         let mut sidecar = read_sidecar(engine, &path)?;

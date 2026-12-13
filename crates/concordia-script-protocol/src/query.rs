@@ -7,8 +7,14 @@
 //! custom `Resource`). Answers come from state fixed before the run (the last physics step, the
 //! last published pose, imported content), so a replay sees the same answers.
 //!
-//! Engine modules provide [`TraceService`], [`BoneService`], [`TextureService`] and
-//! [`DataService`] through the play world's [`QueryServices`] resource; a backend hands its
+//! Navigation (M21 21.37) projects points onto the navmesh and finds paths (Unreal's
+//! `ProjectPointToNavigation` and `FindPathToLocationSynchronously`; Godot's
+//! `NavigationServer3D.map_get_closest_point` and `map_get_path`) on the navmeshes built at play
+//! start, and the wall-clock date (`FDateTime::Now`) is the session's recorded start plus its
+//! real time, so a replay reads the same date.
+//!
+//! Engine modules provide [`TraceService`], [`BoneService`], [`TextureService`], [`DataService`]
+//! and [`NavService`] through the play world's [`QueryServices`] resource; a backend hands its
 //! module a [`WorldQuery`].
 
 use std::sync::Arc;
@@ -19,6 +25,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::asset::TextureImage;
 use crate::data::DataDoc;
+use crate::date::{DateTime, WallClock};
 use crate::level::LevelInfo;
 
 /// A query's shape: a line, or a primitive swept or overlapped.
@@ -155,6 +162,40 @@ pub trait DataService: Send + Sync {
     fn data(&self, reference: &str) -> Result<DataDoc, String>;
 }
 
+/// A path on the navmesh (Unreal's `UNavigationPath`: `PathPoints`, `IsPartial`,
+/// `GetPathLength`; Godot's `map_get_path`).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct NavRoute {
+    /// Corner points from the snapped start to the snapped end (or the closest reachable point).
+    pub points: Vec<Vec3>,
+    /// The goal isn't reachable; the path ends at the closest reachable point.
+    pub partial: bool,
+    /// Length in meters.
+    pub length: f32,
+}
+
+/// Navigation queries an engine module answers (M21 21.37).
+pub trait NavService: Send + Sync {
+    /// The nearest navmesh point within `extent` (half extents; `None`: the navmesh's own search
+    /// box) of `point`, on any volume's navmesh; `None` when nothing is that close.
+    fn project(&self, point: Vec3, extent: Option<Vec3>) -> Result<Option<Vec3>, String>;
+    /// A path from `from` to `to` on the navmesh under `from`.
+    fn path(&self, from: Vec3, to: Vec3) -> Result<NavRoute, String>;
+}
+
+/// Checks a navigation query's inputs: finite points, and an extent of positive finite sizes.
+pub fn check_nav(points: &[Vec3], extent: Option<Vec3>) -> Result<(), String> {
+    if let Some(p) = points.iter().find(|p| !p.is_finite()) {
+        return Err(format!("navigation points must be finite, got {p:?}"));
+    }
+    match extent {
+        Some(e) if !(e.is_finite() && e.min_element() > 0.0) => Err(format!(
+            "a navigation query extent needs positive finite half sizes, got {e:?}"
+        )),
+        _ => Ok(()),
+    }
+}
+
 /// The play world's query services (a resource each engine module fills at play start).
 #[derive(Clone, Default)]
 pub struct QueryServices {
@@ -166,6 +207,8 @@ pub struct QueryServices {
     pub textures: Option<Arc<dyn TextureService>>,
     /// Data documents (the assets module).
     pub data: Option<Arc<dyn DataService>>,
+    /// Navigation (the nav module).
+    pub nav: Option<Arc<dyn NavService>>,
 }
 
 impl std::fmt::Debug for QueryServices {
@@ -175,6 +218,7 @@ impl std::fmt::Debug for QueryServices {
             .field("bones", &self.bones.is_some())
             .field("textures", &self.textures.is_some())
             .field("data", &self.data.is_some())
+            .field("nav", &self.nav.is_some())
             .finish()
     }
 }
@@ -199,6 +243,13 @@ pub trait WorldQuery: Send + Sync {
     /// The play world's level as the tick began (M21 21.35); `None` where the backend can't
     /// carry it.
     fn level(&self) -> Option<LevelInfo>;
+    /// The nearest navmesh point to `point` within `extent` (M21 21.37).
+    fn nav_project(&self, point: Vec3, extent: Option<Vec3>) -> Result<Option<Vec3>, String>;
+    /// A navmesh path (M21 21.37).
+    fn nav_path(&self, from: Vec3, to: Vec3) -> Result<NavRoute, String>;
+    /// The wall-clock date as the tick began (M21 21.37): the session's recorded start plus its
+    /// real time; `None` where the backend can't carry it or it isn't seeded yet.
+    fn date_time(&self) -> Option<DateTime>;
 }
 
 /// The play world's clocks as a tick began (M21 21.33), Unreal's split: game time is dilated and
@@ -277,6 +328,18 @@ impl WorldQuery for NoWorld {
     fn level(&self) -> Option<LevelInfo> {
         None
     }
+
+    fn nav_project(&self, _: Vec3, _: Option<Vec3>) -> Result<Option<Vec3>, String> {
+        Err(NO_WORLD.into())
+    }
+
+    fn nav_path(&self, _: Vec3, _: Vec3) -> Result<NavRoute, String> {
+        Err(NO_WORLD.into())
+    }
+
+    fn date_time(&self) -> Option<DateTime> {
+        None
+    }
 }
 
 /// The host's answers for one run: the play world's services, its pause state and clocks.
@@ -290,6 +353,8 @@ pub struct HostWorld {
     pub clock: GameClock,
     /// The level as the tick began.
     pub level: LevelInfo,
+    /// The session's wall-clock start, once seeded (M21 21.37).
+    pub wall_clock: Option<WallClock>,
 }
 
 impl WorldQuery for HostWorld {
@@ -332,6 +397,27 @@ impl WorldQuery for HostWorld {
     fn level(&self) -> Option<LevelInfo> {
         Some(self.level.clone())
     }
+
+    fn nav_project(&self, point: Vec3, extent: Option<Vec3>) -> Result<Option<Vec3>, String> {
+        check_nav(&[point], extent)?;
+        nav(&self.services)?.project(point, extent)
+    }
+
+    fn nav_path(&self, from: Vec3, to: Vec3) -> Result<NavRoute, String> {
+        check_nav(&[from, to], None)?;
+        nav(&self.services)?.path(from, to)
+    }
+
+    fn date_time(&self) -> Option<DateTime> {
+        self.wall_clock.map(|w| w.at(self.clock.real_time))
+    }
+}
+
+fn nav(services: &QueryServices) -> Result<&dyn NavService, String> {
+    services
+        .nav
+        .as_deref()
+        .ok_or_else(|| "navigation queries need the nav module ([nav]) and a NavMeshVolume".into())
 }
 
 fn traces(services: &QueryServices) -> Result<&dyn TraceService, String> {

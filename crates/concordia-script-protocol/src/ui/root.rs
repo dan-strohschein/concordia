@@ -4,7 +4,7 @@
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
-use crate::error::{UiError, in_range};
+use crate::ui::error::{UiError, in_range};
 
 const NAME: &str = "UiRoot";
 /// The largest canvas side.
@@ -89,7 +89,7 @@ impl UiRoot {
         match self.space {
             RootSpace::Screen => Ok(()),
             RootSpace::World { offset, pixel_size } => {
-                crate::error::finite(NAME, "space/offset", &offset)?;
+                crate::ui::error::finite(NAME, "space/offset", &offset)?;
                 in_range(
                     NAME,
                     "space/pixel_size",

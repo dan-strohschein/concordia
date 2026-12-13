@@ -35,7 +35,6 @@ mod module;
 mod prefab_method;
 mod primitive;
 mod property_track;
-mod reference;
 mod script_data;
 mod script_textures;
 pub mod shapes;
@@ -59,6 +58,7 @@ pub use anim_graph_edit::{AnimGraphEdit, GraphEditError, apply_graph_edits};
 pub use anim_graph_importer::AnimGraphImporter;
 pub use builtin::{Builtin, BuiltinAsset};
 pub use cloth::{ClothBinding, ClothRenderer};
+pub use concordia_script_protocol::reference::{AssetRef, AssetRefError};
 pub use cube::{CubeError, parse_cube};
 pub use data::{
     AlphaMode, CameraData, Channel, ChannelPath, ClipData, ClipEvent, DepthWrite, FaceCull,
@@ -116,7 +116,6 @@ pub use property_track::{
     EulerAxis, EulerOrder, Interp, PropertyKey, PropertyTrack, PropertyTrackError, Tangent,
     TrackKind, TrackValue,
 };
-pub use reference::AssetRef;
 pub use script_data::ScriptData;
 pub use script_textures::ScriptTextures;
 pub use sidecar::{Provenance, Sidecar};

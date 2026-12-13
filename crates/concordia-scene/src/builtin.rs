@@ -14,7 +14,9 @@ use serde::{Deserialize, Serialize};
 mod activity;
 mod pause;
 
-pub use activity::{ACTIVITY, Activity, is_drawn, is_simulated, propagate_activity};
+pub use activity::{
+    ACTIVITY, Activity, is_drawn, is_self_or_ancestor, is_simulated, propagate_activity, subtree,
+};
 pub use pause::{PauseMode, PauseTick, asleep, derive_pause};
 
 /// Human-readable entity name. Not required to be unique.

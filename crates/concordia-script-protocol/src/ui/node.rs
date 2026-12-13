@@ -4,8 +4,8 @@
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
-use crate::error::{UiError, finite, in_range};
-use crate::geom::Edges;
+use crate::ui::error::{UiError, finite, in_range};
+use crate::ui::geom::Edges;
 
 const NAME: &str = "UiNode";
 /// The most tracks a grid may declare per axis.

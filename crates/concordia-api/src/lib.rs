@@ -33,13 +33,14 @@ mod map;
 mod method;
 mod methods;
 mod module;
-mod patch;
+
 mod resource;
 mod rpc;
 mod templates;
 pub mod transport;
 mod ui_draw;
 
+pub use concordia_core::patch::merge_patch;
 pub use concordia_terra_sim::Template;
 pub use debug_draw::{DebugGeometry, DebugLine, DebugTriangle};
 pub use dyn_method::{AnyMethod, DynInvoke, DynMethodInfo};
@@ -55,7 +56,6 @@ pub use method::{
 };
 pub use methods::{EntityRef, WorldSel};
 pub use module::{EngineModule, Fingerprint, LevelChange, PlaySetup};
-pub use patch::merge_patch;
 pub use resource::{ModuleResource, RESOURCE_SCHEME, ResourceReader, module_resources};
 pub use rpc::refuse_plugin_actor;
 pub use ui_draw::{

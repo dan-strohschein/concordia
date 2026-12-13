@@ -154,7 +154,7 @@ fn transient_op(
         AssetOp::ReplaceMesh(id, m) => update(id, TransientUpdate::Mesh(streams(m).into_mesh())),
         AssetOp::PatchMesh(id, p) => update(id, TransientUpdate::MeshRange(range(p))),
         AssetOp::CreateMaterial { parent, params } => {
-            let parent = parent.parse().map_err(|e: crate::AssetError| {
+            let parent = parent.parse().map_err(|e: crate::AssetRefError| {
                 TransientError::material("parent", e.to_string())
             })?;
             let parameters = overrides(params, false)?;

@@ -13,7 +13,7 @@ use concordia_script_protocol::{
     AppliedSettings, AssetCommand, GameClock, HostWorld, QueryServices, QueuedAsset, QueuedSave,
     SAVE_CACHE, SaveOp, UserSettings, lookup_access, subsystem_access,
 };
-use concordia_script_protocol::{LevelInfo, level};
+use concordia_script_protocol::{LevelInfo, WallClock, level};
 use concordia_terra::{
     CommandBuffer, GamePause, Level, NamedQuery, Pending, Phase, Processor, ProcessorDecl,
     ReflectComponent, SimClock, StreamRequest, SystemCtx, TimeScale, View,
@@ -204,6 +204,7 @@ impl ScriptProcessor {
             paused: view.resource::<GamePause>().is_ok_and(|p| p.paused),
             clock: clock.map(game_clock).unwrap_or_default(),
             level: view.resource::<Level>().map(level_info).unwrap_or_default(),
+            wall_clock: view.resource::<WallClock>().ok().copied(),
         });
         let report = self.shared.module().run_in(name, &tick_ctx, &batch, world);
         self.shared.log(name, tick, report.logs);
@@ -449,6 +450,36 @@ impl ScriptProcessor {
                         false => StreamRequest::Unload(scene.clone()),
                     };
                     buffer.world(move |world| concordia_terra::request_stream(world, request));
+                }
+                Command::Body(op) => {
+                    op.check().map_err(|e| format!("body: {e}"))?;
+                    let op = *op;
+                    buffer.world(move |world| crate::edits::queue_body(world, op));
+                }
+                Command::SetParent { child, parent } => {
+                    let child = resolve(*child, &spawned)?;
+                    match parent {
+                        Some(parent) => {
+                            let parent = resolve(*parent, &spawned)?;
+                            buffer.edit_pair(child, parent, crate::edits::set_parent);
+                        }
+                        None => buffer.remove::<concordia_scene::builtin::Parent>(child),
+                    }
+                }
+                Command::DespawnTree(target) => {
+                    buffer.edit_entity(resolve(*target, &spawned)?, crate::edits::despawn_tree);
+                }
+                Command::Patch {
+                    target,
+                    component,
+                    patch,
+                } => {
+                    let target = resolve(*target, &spawned)?;
+                    let patch = concordia_script_protocol::edit::check_patch(component, patch)?;
+                    let (info, ops) = self.type_of(component)?;
+                    buffer.edit_entity(target, move |world, id| {
+                        crate::edits::patch(world, id, (info, ops), &patch)
+                    });
                 }
             }
         }

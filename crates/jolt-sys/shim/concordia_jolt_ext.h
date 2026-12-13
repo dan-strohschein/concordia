@@ -164,6 +164,9 @@ void cj_body_move_kinematic(CjWorld* world, uint32_t body, const float position[
 void cj_body_add_impulse(CjWorld* world, uint32_t body, const float linear[3], const float angular[3]);
 /// Wakes (true) or puts to sleep (false) a body (M8 8.4b).
 void cj_body_set_active(CjWorld* world, uint32_t body, bool active);
+/* Replaces the pairs of bodies that never touch (`count` pairs, two body ids each; a
+ * character's inner body id makes the character ignore the other body). Call between steps. */
+void cj_world_set_ignored(CjWorld* world, const uint32_t* pairs, size_t count);
 /* Returns Jolt's EPhysicsUpdateError bits (0 = ok). */
 uint32_t cj_world_step(CjWorld* world, float dt, int32_t collision_steps);
 /* Copies up to cap pending begin/end events into out (unordered), removes them, and returns how many were copied. */
@@ -222,6 +225,8 @@ void cj_character_destroy(CjCharacter* character);
 /* A launch > 0 sets the vertical speed to it (a jump, Unreal's LaunchCharacter on Z) and keeps the
  * character airborne until it falls again. */
 void cj_character_move(CjWorld* world, CjCharacter* character, const float velocity[3], float launch, float dt);
+/* The character's inner body id (CJ_NO_BODY for null), for cj_world_set_ignored. */
+uint32_t cj_character_inner_body(const CjCharacter* character);
 void cj_character_position(const CjCharacter* character, float out[3]);
 bool cj_character_on_ground(const CjCharacter* character);
 /* The character's contact state after its last move (M21 21.27). */

@@ -250,13 +250,17 @@ impl<'a> RunCtx<'a> {
 }
 
 mod assets;
+mod body;
+mod edit;
 mod engine;
 mod level;
+mod nav;
 mod queries;
 mod save;
 mod subsystem;
 #[cfg(test)]
 mod tests;
 mod tween;
+pub(crate) mod widget;
 
 pub use subsystem::Lookup;

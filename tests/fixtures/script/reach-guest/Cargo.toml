@@ -1,0 +1,22 @@
+[package]
+name = "reach-guest"
+description = "A test module that builds, edits and removes a widget tree, queries the navmesh, reads the date, sets a camera's field of view and pushes and exempts rigid bodies (M21 21.37)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+concordia-core.workspace = true
+concordia-reflect.workspace = true
+concordia-script-guest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

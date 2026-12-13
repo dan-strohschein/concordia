@@ -6,11 +6,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
+use crate::AssetRef;
 use crate::data::{AlphaMode, DepthWrite, FaceCull};
 use crate::material_light::LightModel;
 use crate::material_m1::M1Material;
 use crate::material_slang::SlangMaterial;
-use crate::reference::AssetRef;
 use concordia_material_graph::slang::SlangBindError;
 use concordia_material_graph::{
     FOG_DENSITY, ParamValue, ShaderDomain, ShaderError, ShaderGraph, ShaderProgram, SlangProblem,

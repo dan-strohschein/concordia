@@ -8,7 +8,7 @@ use concordia_core::transient::TransientId;
 use concordia_reflect::{Primitive, Reflect, Shape, TypeInfo};
 use serde::{Deserialize, Serialize};
 
-use crate::reference::AssetRef;
+use crate::AssetRef;
 
 /// JSON Schema pattern for transient references.
 const PATTERN: &str = "^transient:(mesh|material|texture)/[1-9][0-9]*$";

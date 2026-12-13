@@ -14,6 +14,7 @@ mod assets;
 mod backend;
 mod config;
 mod convert;
+mod edits;
 mod plugin;
 mod queries;
 mod save;

@@ -53,6 +53,18 @@ impl RunCtx<'_> {
         self.change(AssetOp::SetParams(id, params))
     }
 
+    /// Sets one texture parameter of a material instance (M21 21.37; Unreal's Dynamic Material
+    /// Instance `SetTextureParameterValue`): `name` is `<node>.<field>`
+    /// (`surface.normal_texture`; see [`crate::material`]) and `texture` any texture reference.
+    pub fn set_texture_parameter(
+        &mut self,
+        id: TransientId,
+        name: &str,
+        texture: &str,
+    ) -> Result<(), String> {
+        self.set_params(id, vec![Param::texture(name, texture)])
+    }
+
     /// Makes a single-mip texture.
     pub fn create_texture(&mut self, image: TextureImage) -> Result<TransientId, String> {
         self.create(AssetOp::CreateTexture(image))

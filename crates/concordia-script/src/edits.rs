@@ -1,0 +1,79 @@
+//! Applying M21 21.37's script edits at the end of a phase: body changes queued for the physics
+//! step, parenting, subtree despawns and component patches. A failed edit is logged and skipped
+//! (the command buffer counts it), as a command on a vanished entity is.
+
+use concordia_core::id::EntityId;
+use concordia_reflect::TypeInfo;
+use concordia_reflect::wire::WireColumn;
+use concordia_scene::builtin::{Parent, is_self_or_ancestor, subtree};
+use concordia_script_protocol::body::{BodyOp, BodyQueue};
+use concordia_script_protocol::edit::merge_patch;
+use concordia_terra::{EcsError, ReflectComponent, World};
+
+/// Queues a body change for the next physics step.
+pub(crate) fn queue_body(world: &mut World, op: BodyOp) {
+    if world.resource::<BodyQueue>().is_none() {
+        world.insert_resource(BodyQueue::default());
+    }
+    if let Some(queue) = world.resource_mut::<BodyQueue>() {
+        queue.0.push(op);
+    }
+}
+
+/// Parents `child` under `parent`, refusing a cycle (`parent` under `child`).
+pub(crate) fn set_parent(
+    world: &mut World,
+    child: EntityId,
+    parent: EntityId,
+) -> Result<(), EcsError> {
+    if is_self_or_ancestor(world, child, parent) {
+        tracing::warn!(target: "concordia::script", %child, %parent, "set-parent refused: it would make a cycle");
+        return Err(EcsError::InvalidValue {
+            what: "parent",
+            expected: "not the entity or one of its descendants",
+            value: parent.to_string(),
+        });
+    }
+    if !world.contains(parent) {
+        return Err(EcsError::NoSuchEntity(parent));
+    }
+    world.insert(child, Parent(parent)).map(drop)
+}
+
+/// Despawns `root` and every descendant.
+pub(crate) fn despawn_tree(world: &mut World, root: EntityId) -> Result<(), EcsError> {
+    if !world.contains(root) {
+        return Err(EcsError::NoSuchEntity(root));
+    }
+    for id in subtree(world, root) {
+        world.despawn(id)?;
+    }
+    Ok(())
+}
+
+/// Merges `patch` into `id`'s component of type `info` and stores the result, validated as the
+/// type.
+pub(crate) fn patch(
+    world: &mut World,
+    id: EntityId,
+    (info, ops): (&'static TypeInfo, ReflectComponent),
+    patch: &serde_json::Value,
+) -> Result<(), EcsError> {
+    let refuse = |message: String| {
+        tracing::warn!(target: "concordia::script", entity = %id, component = info.name, %message, "patch refused");
+        EcsError::Dynamic {
+            component: info.name.to_owned(),
+            message,
+        }
+    };
+    let mut json = world.get_json(id, info.name)?;
+    merge_patch(&mut json, patch);
+    let value = concordia_reflect::DynamicValue::from_json(info, json)
+        .map_err(|e| refuse(e.to_string()))?;
+    let column = WireColumn::from_bytes(info, 1, value.bytes().to_vec())
+        .map_err(|e| refuse(e.to_string()))?;
+    let built = ops
+        .from_wire(&column, 0)
+        .map_err(|e| refuse(e.to_string()))?;
+    ops.insert(world, id, built).map(drop)
+}

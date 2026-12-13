@@ -7,25 +7,35 @@ use concordia_reflect::TypeDesc;
 use serde::{Deserialize, Serialize};
 
 pub mod asset;
+pub mod body;
 pub mod codec;
 pub mod data;
+pub mod date;
+pub mod edit;
 mod ids;
 pub mod input;
 pub mod input_map;
 pub mod level;
 pub mod log;
 pub mod query;
+pub mod reference;
 pub mod save;
 pub mod subsystem;
 pub mod tween;
+pub mod ui;
 mod validate;
 
 pub use asset::{AssetCommand, AssetOp, AssetQueue, InstanceData, InstanceEdit, QueuedAsset};
+pub use body::{BodyOp, BodyQueue, CollisionExceptions};
+pub use date::{CivilTime, DateTime, WallClock};
 pub use ids::{ID_BYTES, ids_from_bytes, ids_to_bytes};
 pub use input_map::{InputMapEdit, InputMapOp};
 pub use level::LevelInfo;
 pub use log::LogLevel;
-pub use query::{DataService, GameClock, HostWorld, NoWorld, QueryServices, WorldQuery};
+pub use query::{
+    DataService, GameClock, HostWorld, NavRoute, NavService, NoWorld, QueryServices, WorldQuery,
+};
+pub use reference::{AssetRef, AssetRefError};
 pub use save::{AppliedSettings, QueuedSave, SAVE_CACHE, SaveCache, SaveOp, UserSettings};
 pub use subsystem::{Access, SubsystemDesc, SubsystemScope, lookup_access, subsystem_access};
 pub use tween::{Timeline, TimelineTrack, Timelines, TweenBuilder, TweenControl, TweenOp};
@@ -258,6 +268,33 @@ pub enum Command {
         scene: String,
         /// Load (or unload).
         load: bool,
+    },
+    /// Pushes a rigid body or changes what it ignores, at the end of the phase in plan order
+    /// (M21 21.37; Unreal's `AddImpulse`/`AddForce`/`IgnoreActorWhenMoving`). On WASM it crosses
+    /// through the `edits` imports.
+    Body(body::BodyOp),
+    /// Parents `child` under `parent`, or makes it a root (`None`), at the end of the phase (M21
+    /// 21.37; UMG's `AddChild`, Godot's `add_child`/`reparent`). Either may be a pending spawn of
+    /// this run. On WASM it crosses through `edits.set-parent`.
+    SetParent {
+        /// The entity moved.
+        child: Target,
+        /// Its new parent.
+        parent: Option<Target>,
+    },
+    /// Despawns an entity and every descendant (M21 21.37; a widget's `RemoveFromParent`, Godot's
+    /// `queue_free`). On WASM it crosses through `edits.despawn-tree`.
+    DespawnTree(Target),
+    /// Merges a JSON patch (RFC 7396) into a component the entity has, at the end of the phase
+    /// (M21 21.37; property writes on engine components a module has no type for, such as the
+    /// camera's field of view). On WASM it crosses through `edits.patch`.
+    Patch {
+        /// The entity.
+        target: Target,
+        /// The component's registered name.
+        component: String,
+        /// A JSON object.
+        patch: String,
     },
 }
 

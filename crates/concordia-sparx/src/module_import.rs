@@ -94,7 +94,9 @@ pub fn load_project_module(
     db: &mut AssetDb,
     reference: &str,
 ) -> Result<Option<ProjectModule>, String> {
-    let parsed: AssetRef = reference.parse().map_err(|e: AssetError| e.to_string())?;
+    let parsed: AssetRef = reference
+        .parse()
+        .map_err(|e: concordia_assets::AssetRefError| e.to_string())?;
     match db.load::<ProjectModule>(&parsed, AssetKind::VfxModule) {
         Ok(module) => Ok(Some(module)),
         Err(AssetError::NotFound(_)) => Ok(None),

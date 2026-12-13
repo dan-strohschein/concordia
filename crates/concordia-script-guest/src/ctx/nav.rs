@@ -1,0 +1,41 @@
+//! Navigation and the date during a run (M21 21.37). Unreal's
+//! `UNavigationSystemV1::ProjectPointToNavigation` and `FindPathToLocationSynchronously`; Godot's
+//! `NavigationServer3D.map_get_closest_point` and `map_get_path`, and `NavigationAgent3D`'s path
+//! queries. Answers come from the navmeshes built when play started, so they are the same on
+//! every thread count and in a replay. The date is Unreal's `FDateTime::UtcNow` (Godot's
+//! `Time.get_unix_time_from_system`): the session's logged start plus its real time.
+
+use concordia_core::math::Vec3;
+use concordia_script_protocol::date::DateTime;
+use concordia_script_protocol::query::NavRoute;
+
+use super::RunCtx;
+
+impl RunCtx<'_> {
+    /// The nearest navmesh point within the navmesh's search box of `point`; `None` when nothing
+    /// is that close.
+    pub fn project_point_to_navigation(&self, point: Vec3) -> Result<Option<Vec3>, String> {
+        self.world.nav_project(point, None)
+    }
+
+    /// The nearest navmesh point within `extent` (half sizes) of `point`.
+    pub fn project_point_to_navigation_within(
+        &self,
+        point: Vec3,
+        extent: Vec3,
+    ) -> Result<Option<Vec3>, String> {
+        self.world.nav_project(point, Some(extent))
+    }
+
+    /// A path from `from` to `to` on the navmesh under `from` (snapped to it); a `partial` path
+    /// ends at the closest reachable point.
+    pub fn find_path(&self, from: Vec3, to: Vec3) -> Result<NavRoute, String> {
+        self.world.nav_path(from, to)
+    }
+
+    /// The UTC date as the tick began; `None` before the session's first tick or on a backend
+    /// without world queries (native).
+    pub fn date_time(&self) -> Option<DateTime> {
+        self.world.date_time()
+    }
+}

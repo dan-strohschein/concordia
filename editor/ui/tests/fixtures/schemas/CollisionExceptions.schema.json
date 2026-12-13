@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "ignore": []
+  },
+  "description": "The entities whose bodies this body never touches (Unreal's `MoveIgnoreActors`, Godot's\ncollision exceptions), in either direction. Sorted and unique.",
+  "properties": {
+    "ignore": {
+      "description": "The ignored entities.",
+      "items": {
+        "description": "Stable entity id (UUID string).",
+        "format": "uuid",
+        "type": "string"
+      },
+      "type": "array"
+    }
+  },
+  "title": "CollisionExceptions",
+  "type": "object",
+  "x-concordia-category": "Physics",
+  "x-concordia-type": "CollisionExceptions"
+}

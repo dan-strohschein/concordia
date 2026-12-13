@@ -122,7 +122,9 @@ impl EngineModule for NavModule {
                 }
             }
         }
-        world.insert_resource(NavMeshes(Arc::new(meshes)));
+        let meshes = NavMeshes(Arc::new(meshes));
+        crate::script::serve(world, meshes.clone());
+        world.insert_resource(meshes);
         insert_agent_states(world);
         let mut setup = PlaySetup::default();
         add_agent_processors(&mut setup.schedule, self.agents);

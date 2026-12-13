@@ -22,6 +22,7 @@ pub use components::{
     ColliderShape, ContactReports, GroundState, Impulse, PhysicsDisabled, RigidBody, Sleep,
     check_triangle_mesh,
 };
+pub use concordia_script_protocol::body::{BodyOp, BodyQueue, CollisionExceptions};
 pub use error::{MeshError, PhysicsError};
 pub use events::{ContactBegan, ContactEnded, ContactImpact};
 pub use jolt::hull_triangles;

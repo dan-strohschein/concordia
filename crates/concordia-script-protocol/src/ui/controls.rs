@@ -3,13 +3,13 @@
 //! signals gameplay hears. Godot's `BaseButton`, `CheckBox`, `CheckButton`, `HSlider`,
 //! `OptionButton`, `TabContainer`, `ScrollContainer` and WAI-ARIA's patterns, for semantics.
 
-use concordia_assets::AssetRef;
+use crate::reference::AssetRef;
 use concordia_core::id::EntityId;
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
-use crate::error::{UiError, finite, in_range};
-use crate::widgets::Orientation;
+use crate::ui::error::{UiError, finite, in_range};
+use crate::ui::widgets::Orientation;
 
 /// Most dropdown options.
 pub const MAX_OPTIONS: usize = 256;

@@ -1452,6 +1452,7 @@ dependencies = [
  "concordia-physics",
  "concordia-reflect",
  "concordia-scene",
+ "concordia-script-protocol",
  "concordia-terra",
  "rayon",
  "recast-sys",
@@ -2274,6 +2275,7 @@ dependencies = [
  "concordia-rhi",
  "concordia-rhi-metal",
  "concordia-scene",
+ "concordia-script-protocol",
  "concordia-shaders",
  "concordia-terra",
  "concordia-testkit",
@@ -5350,6 +5352,17 @@ checksum = "22e18b0f0062d30d4230b2e85ff77fdfe4326feb054b9783a3460d8435c8ab91"
 dependencies = [
  "crossbeam-deque",
  "crossbeam-utils",
+]
+
+[[package]]
+name = "reach-guest"
+version = "0.0.0"
+dependencies = [
+ "concordia-core",
+ "concordia-reflect",
+ "concordia-script-guest",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

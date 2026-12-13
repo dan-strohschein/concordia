@@ -10,6 +10,7 @@ use concordia_reflect::Reflect;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+use crate::AssetRef;
 use crate::anim_graph_importer::AnimGraphImporter;
 use crate::builtin::{Builtin, BuiltinAsset};
 use crate::data::{MeshData, TextureData};
@@ -21,7 +22,6 @@ use crate::lut::LutData;
 use crate::lut_importer::LutImporter;
 use crate::material::Material;
 use crate::material_importer::MaterialImporter;
-use crate::reference::AssetRef;
 use crate::sidecar::Sidecar;
 use crate::uv_provenance::UvProvenance;
 

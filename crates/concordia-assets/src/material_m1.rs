@@ -4,9 +4,9 @@
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
+use crate::AssetRef;
 use crate::data::AlphaMode;
 use crate::material::{Material, Slab};
-use crate::reference::AssetRef;
 
 /// The fields and defaults of M1's material file.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]

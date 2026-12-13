@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::TransientError;
+use crate::AssetRef;
 use crate::material::Material;
-use crate::reference::AssetRef;
 
 /// Material fields an instance may override directly (the render state, not the structure).
 const MATERIAL_FIELDS: [&str; 5] = ["alpha_mode", "cull", "depth_test", "depth_write", "unlit"];

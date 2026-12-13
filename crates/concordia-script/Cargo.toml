@@ -16,6 +16,7 @@ conformance = []
 blake3.workspace = true
 concordia-core.workspace = true
 concordia-reflect.workspace = true
+concordia-scene.workspace = true
 concordia-script-guest.workspace = true
 concordia-script-protocol.workspace = true
 concordia-terra.workspace = true
@@ -30,7 +31,6 @@ conformance-guest = { path = "../../tests/fixtures/script/conformance-guest" }
 concordia-assets.workspace = true
 concordia-script-guest.workspace = true
 concordia-reflect.workspace = true
-concordia-scene.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tracing-subscriber.workspace = true

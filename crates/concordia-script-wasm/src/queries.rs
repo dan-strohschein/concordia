@@ -1,5 +1,6 @@
 //! The `concordia:game/queries` imports (M21 21.27): world queries answered by the run's
-//! `WorldQuery` (texture reads too, M21 21.29; data documents, as JSON, M21 21.34), and pauses kept with the run's output like asset commands.
+//! `WorldQuery` (texture reads too, M21 21.29; data documents, as JSON, M21 21.34; navigation
+//! and the date, M21 21.37), and pauses kept with the run's output like asset commands.
 
 use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Vec3};
@@ -131,6 +132,31 @@ impl w::Host for crate::backend::RunState {
         self.assets
             .commands
             .push(Command::StreamLevel { scene, load });
+    }
+
+    fn nav_project(
+        &mut self,
+        point: w::Vec3,
+        extent: Option<w::Vec3>,
+    ) -> Result<Option<w::Vec3>, String> {
+        self.count_out();
+        let found = self.world.nav_project(vec3(point), extent.map(vec3))?;
+        Ok(found.map(wit_vec3))
+    }
+
+    fn nav_path(&mut self, start: w::Vec3, end: w::Vec3) -> Result<w::NavRoute, String> {
+        self.count_out();
+        let route = self.world.nav_path(vec3(start), vec3(end))?;
+        Ok(w::NavRoute {
+            points: route.points.into_iter().map(wit_vec3).collect(),
+            partial: route.partial,
+            length: route.length,
+        })
+    }
+
+    fn date_time(&mut self) -> Option<i64> {
+        self.count_out();
+        self.world.date_time().map(|d| d.unix_ms)
     }
 }
 

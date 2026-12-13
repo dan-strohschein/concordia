@@ -29,6 +29,7 @@ mod plugins;
 mod prefab;
 mod procgen_guest;
 mod project;
+mod reach_guest;
 mod replay_ab;
 mod rig;
 mod rig_autokey;
