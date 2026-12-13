@@ -6,7 +6,7 @@ The `[net]` engine module (M22 wave 2, ADR-0460, ADR-0461). It turns the wave 1 
 engine: roles, the Terra replication bridge, RPC dispatch, relevance, the `net.*` tools, network
 replays and world-hash checks.
 
-## Modules (wave 2 step that owns each)
+## Public entry points (modules, by the wave 2 step that owns each)
 - `config`: `[net]` (`NetSection`, `NetRole`) and the channel layout. Shared.
 - `types`: `NetOwner`, `NetEntity`, `NetMap`. Shared.
 - `bridge` (22.2a): property table, `TerraSource`, client apply, presentation check.
@@ -28,6 +28,13 @@ replays and world-hash checks.
 ## How to test
 `cargo nextest run -p concordia-net-engine`. Tests run a server and clients in one process over
 `concordia_net::memory`.
+
+## Don'ts
+- Don't change a standalone world's schedule or hashes.
+- Don't apply an RPC's effects under any actor but `player:<n>`.
+
+## Status
+M22 wave 2 (22.2a–22.2e) built (ADR-0460, ADR-0461 Proposed).
 
 ## References (clean room)
 See ADR-0460 and ADR-0461 and the wave 1 crates' `AGENTS.md`.

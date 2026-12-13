@@ -49,7 +49,8 @@ fn mirrors() -> Vec<&'static TypeInfo> {
     ]
 }
 
-/// What the wire depends on: names, types and variants, without docs, ranges, widgets or defaults.
+/// What the wire depends on: names, types and variants, without docs, ranges, widgets, defaults or
+/// replication rules.
 /// Guests hold an `AssetRef` as its string (the same bytes on the wire).
 fn skeleton(shape: &ShapeDesc) -> Value {
     fn strip(v: &mut Value) {
@@ -62,6 +63,7 @@ fn skeleton(shape: &ShapeDesc) -> Value {
                     "default",
                     "optional",
                     "deny_unknown",
+                    "replicated",
                 ] {
                     map.remove(key);
                 }

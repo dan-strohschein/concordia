@@ -19,6 +19,14 @@ Networking transport for M22 (ADR-0460): a synchronous, tick-driven `Transport` 
 ## How to test
 `cargo nextest run -p concordia-net` (`tests/quic.rs` uses a recording UDP relay on 127.0.0.1; `tests/memory.rs`, `tests/link.rs`, `tests/session.rs` are deterministic)
 
+## Don'ts
+- Don't await or block in a `Transport`; the fixed-step loop polls it.
+- Don't read the wall clock; sessions run on the caller's tick.
+- Don't trust any certificate but the pinned one.
+
+## Status
+M22 22.1a (transport), 22.1c (link simulator) and 22.1e (sessions) built; ADR-0460 Proposed.
+
 ## References
 - Link simulator (22.1c): the Linux netem documentation (tc-netem(8): delay with jitter, loss, duplicate, reorder, rate) and Glenn Fiedler's public "Networking for Game Programmers" articles on testing under simulated latency and loss.
 - Sessions (22.1e): Glenn Fiedler's public netcode.io standard (server-issued connect tokens with expiry, private-key MAC, refusing expired or forged tokens) and the BLAKE3 specification's keyed-hash mode.

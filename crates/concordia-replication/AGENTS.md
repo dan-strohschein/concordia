@@ -96,6 +96,13 @@ self-delimiting so no length).
 ## How to test
 `cargo nextest run -p concordia-replication`
 
+## Don'ts
+- Don't depend on Terra; read the world only through `ReplicationSource`.
+- Don't send unquantized values; every value goes through `round_trip` once per tick.
+
+## Status
+M22 22.1d built; 22.2d added relevance, dormancy, budgets and explain (ADR-0460 Proposed).
+
 ## References (concepts only)
 - Glenn Fiedler, Gaffer On Games: "Snapshot Compression", "State Synchronization" (priority
   accumulator) and "Reliability and Congestion Avoidance over UDP" (sequence numbers and acks).

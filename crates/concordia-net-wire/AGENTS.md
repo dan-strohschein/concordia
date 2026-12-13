@@ -37,6 +37,13 @@ The network wire format (M22 22.1b, ADR-0461). Values travel as `concordia-refle
 ## How to test
 `cargo nextest run -p concordia-net-wire`. Planned tests: `values_round_trip`, `quantized_values_stay_within_their_error`, `a_delta_against_its_baseline_reconstructs_the_value`, `a_mismatched_build_is_refused_with_a_reason`.
 
+## Don'ts
+- Don't add sockets or replication policy here; this crate is bytes only.
+- Don't decode untrusted bytes without `decode_checked`; decoding never panics.
+
+## Status
+M22 22.1b built (ADR-0461 Proposed).
+
 ## References
 - Glenn Fiedler, *Gaffer On Games*: public articles "Snapshot Compression" (smallest-three quaternions, bounded quantization) and "State Synchronization" / "Reading and Writing Packets" (bit packing, deltas against acknowledged baselines). Read for technique only; the code is our own.
 - BLAKE3 specification and `blake3` crate documentation.
