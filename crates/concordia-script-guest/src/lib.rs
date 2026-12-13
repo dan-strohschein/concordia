@@ -45,7 +45,9 @@ pub use concordia_script_protocol::asset::{
     TextureImage, TexturePatch,
 };
 pub use concordia_script_protocol::body::CollisionExceptions;
-pub use concordia_script_protocol::data::{DataDoc, DataDocError, DataObject, DataValue};
+pub use concordia_script_protocol::data::{
+    CLASS_KEY, DataDoc, DataDocError, DataObject, DataValue,
+};
 pub use concordia_script_protocol::date::CivilTime;
 pub use concordia_script_protocol::date::DateTime;
 pub use concordia_script_protocol::input::{
@@ -61,6 +63,7 @@ pub use concordia_script_protocol::query::NavRoute;
 pub use concordia_script_protocol::query::{
     BonePose, BoneSpace, GameClock, OverlapQuery, QueryFilter, QueryShape, TraceHit, TraceQuery,
 };
+pub use concordia_script_protocol::registry::{AssetEntry, AssetQuery, TEXT_CLASS};
 pub use concordia_script_protocol::save::{
     SaveCache, SaveData, SaveFormat, UserSettings, UserSlots, WindowMode,
 };

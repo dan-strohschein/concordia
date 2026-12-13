@@ -1,6 +1,7 @@
 //! The `concordia:game/queries` imports (M21 21.27): world queries answered by the run's
-//! `WorldQuery` (texture reads too, M21 21.29; data documents, as JSON, M21 21.34; navigation
-//! and the date, M21 21.37), and pauses kept with the run's output like asset commands.
+//! `WorldQuery` (texture reads too, M21 21.29; data documents, as JSON, M21 21.34; the asset
+//! registry and text assets, M21 21.36; navigation and the date, M21 21.37), and pauses kept
+//! with the run's output like asset commands.
 
 use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Vec3};
@@ -8,6 +9,7 @@ use concordia_script::protocol::Command;
 use concordia_script::protocol::query::{
     BoneSpace, OverlapQuery, QueryFilter, QueryShape, TraceHit, TraceQuery,
 };
+use concordia_script::protocol::registry::AssetQuery;
 
 use crate::assets::entity_id;
 use crate::bindings::concordia::game::queries as w;
@@ -105,6 +107,35 @@ impl w::Host for crate::backend::RunState {
         self.count_out();
         let doc = self.world.data(&reference)?;
         serde_json::to_string(&doc).map_err(|e| format!("{reference}: {e}"))
+    }
+
+    fn list_assets(
+        &mut self,
+        folder: String,
+        recursive: bool,
+        class: Option<String>,
+    ) -> Result<Vec<w::AssetEntry>, String> {
+        self.count_out();
+        let query = AssetQuery {
+            path: folder,
+            recursive,
+            class,
+        };
+        Ok(self
+            .world
+            .assets(&query)?
+            .into_iter()
+            .map(|e| w::AssetEntry {
+                source: e.source,
+                path: e.path,
+                class: e.class,
+            })
+            .collect())
+    }
+
+    fn text(&mut self, reference: String) -> Result<String, String> {
+        self.count_out();
+        self.world.text(&reference)
     }
 
     fn level(&mut self) -> w::LevelInfo {

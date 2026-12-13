@@ -296,9 +296,10 @@ interface save {
 /// an imported texture's texels from its import artifact (Unreal's `FImage` source data, Godot's
 /// `Texture2D.get_image`), and (M21 21.33) the clocks and the global time dilation (Unreal's
 /// `GetTimeSeconds`/`GetRealTimeSeconds`/`SetGlobalTimeDilation`), and (M21 21.35) the level and
-/// level travel and streaming (`OpenLevel`, `LoadStreamLevel`), and (M21 21.37) navigation
-/// (`ProjectPointToNavigation`, `FindPathToLocationSynchronously`) and the wall-clock date
-/// (`FDateTime::UtcNow`).
+/// level travel and streaming (`OpenLevel`, `LoadStreamLevel`), (M21 21.36) the asset
+/// registry and text assets (`IAssetRegistry::GetAssetsByPath`, `FFileHelper::LoadFileToString`
+/// over project content), and (M21 21.37) navigation (`ProjectPointToNavigation`,
+/// `FindPathToLocationSynchronously`) and the wall-clock date (`FDateTime::UtcNow`).
 interface queries {
     use types.{entity-id};
     use assets.{texture-image};
@@ -412,6 +413,14 @@ interface queries {
         length: f32,
     }
 
+    /// A registered asset (M21 21.36): what it was imported from (`godot:res://a/b.tres`), the
+    /// project file it became, and its class (a data document's type, `Text`, `Scene`, ...).
+    record asset-entry {
+        source: string,
+        path: string,
+        class: string,
+    }
+
     /// A trace's hits.
     trace: func(query: trace-query) -> result<list<hit>, string>;
     /// The entities a shape overlaps, in entity order.
@@ -431,6 +440,12 @@ interface queries {
     /// A data document (`.data.ron`) by its project path or the path it was imported from
     /// (`res://items/sword.tres`), as JSON.
     data: func(reference: string) -> result<string, string>;
+    /// The registered assets imported from folder `folder` (`res://skills`; empty for every
+    /// folder with `recursive`), with its subfolders' when `recursive`, of `class` only when
+    /// given, sorted by source (Unreal's `GetAssetsByPath` and `GetAssetsByClass`).
+    list-assets: func(folder: string, recursive: bool, class: option<string>) -> result<list<asset-entry>, string>;
+    /// Text asset `reference` (`res://quests/a.qst`, or its project path), project content only.
+    text: func(reference: string) -> result<string, string>;
     /// The level as the tick began (M21 21.35).
     level: func() -> level-info;
     /// Travels to `scene` (a project-relative `.scene.ron`, empty for the current level) with

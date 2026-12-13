@@ -19,6 +19,7 @@ pub mod level;
 pub mod log;
 pub mod query;
 pub mod reference;
+pub mod registry;
 pub mod save;
 pub mod subsystem;
 pub mod tween;
@@ -36,6 +37,7 @@ pub use query::{
     DataService, GameClock, HostWorld, NavRoute, NavService, NoWorld, QueryServices, WorldQuery,
 };
 pub use reference::{AssetRef, AssetRefError};
+pub use registry::{AssetEntry, AssetQuery, TEXT_CLASS, source_key};
 pub use save::{AppliedSettings, QueuedSave, SAVE_CACHE, SaveCache, SaveOp, UserSettings};
 pub use subsystem::{Access, SubsystemDesc, SubsystemScope, lookup_access, subsystem_access};
 pub use tween::{Timeline, TimelineTrack, Timelines, TweenBuilder, TweenControl, TweenOp};

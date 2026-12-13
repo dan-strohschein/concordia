@@ -62,6 +62,9 @@ wasm:
     # The reach guest (widget trees, navigation, the date, field of view, impulses, M21 21.37).
     cargo build -p reach-guest --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
     wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/reach_guest.wasm
+    # The content guest (asset registry listings, text assets, sub-resource classes, M21 21.36).
+    cargo build -p content-guest --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
+    wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/content_guest.wasm
     # The sample module (examples/m2-scripting).
     cargo build -p wanderers --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
     wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/wanderers.wasm

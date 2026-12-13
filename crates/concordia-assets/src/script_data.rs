@@ -1,23 +1,29 @@
-//! Data documents for gameplay scripts (M21 21.34): the play world's `DataService`, Unreal's
-//! `UAssetManager` loading a data asset by its soft object path. A script names a `.data.ron`
-//! by its project path, or by the path it was imported from (Godot's `load("res://….tres")`):
-//! the first such lookup indexes every data document's `source` (the asset registry). Documents
-//! are read once per play session and kept; content is fixed during play, so replays read the
-//! same data.
+//! Project content for gameplay scripts (M21 21.34, 21.36): the play world's `DataService`.
+//! Unreal's `UAssetManager` loading a data asset by its soft object path, `IAssetRegistry`
+//! listing assets by path and class, and `FFileHelper::LoadFileToString` over project content.
+//! A script names a document or text file by its project path, or by the path it was imported
+//! from (Godot's `load("res://….tres")`): the first such lookup builds the registry from every
+//! import's `asset-registry.ron` and every data document's `source`. Content is read once per
+//! play session and kept; it is fixed during play, so replays read the same.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use concordia_script_protocol::data::DataDoc;
 use concordia_script_protocol::query::DataService;
+use concordia_script_protocol::registry::{AssetEntry, AssetQuery, TEXT_CLASS, source_key};
 
+use crate::asset_registry::{REGISTRY_FILE, read_registry};
 use crate::data_doc::read_data_doc;
 
 /// The data document file suffix.
 const SUFFIX: &str = ".data.ron";
 
-/// Reads a project's data documents for scripts.
+/// The largest text asset a script may read (16 MiB).
+pub const MAX_TEXT_BYTES: u64 = 16 << 20;
+
+/// Reads a project's data documents, registry and text assets for scripts.
 #[derive(Debug)]
 pub struct ScriptData {
     root: PathBuf,
@@ -29,8 +35,77 @@ pub struct ScriptData {
 struct Loaded {
     /// Documents by project path.
     docs: BTreeMap<String, DataDoc>,
-    /// Source keys → project path (or why the key is ambiguous); built on the first source lookup.
-    sources: Option<BTreeMap<String, Result<String, String>>>,
+    /// Text assets by project path.
+    texts: BTreeMap<String, String>,
+    /// The registry; built on the first lookup by source or listing.
+    registry: Option<Registry>,
+}
+
+/// Every registered asset, sorted, and its indexes by source key.
+#[derive(Debug, Default)]
+struct Registry {
+    entries: Vec<AssetEntry>,
+    by_key: BTreeMap<String, Vec<usize>>,
+}
+
+impl Registry {
+    /// The project's registry files' entries, plus each data document's own `source` (documents
+    /// written by hand or before registries); unreadable files are left out.
+    fn build(root: &Path, docs: &mut BTreeMap<String, DataDoc>) -> Self {
+        let mut entries = Vec::new();
+        for path in crate::files::project_paths(root) {
+            if path == REGISTRY_FILE || path.ends_with(&format!("/{REGISTRY_FILE}")) {
+                let read = std::fs::read_to_string(root.join(&path)).ok();
+                if let Some(doc) = read.and_then(|t| read_registry(&t).ok()) {
+                    entries.extend(doc.entries);
+                }
+            } else if path.ends_with(SUFFIX) {
+                let Ok(doc) = read_doc(root, &path) else {
+                    continue;
+                };
+                if let Some(source) = &doc.source {
+                    entries.push(AssetEntry {
+                        source: source.clone(),
+                        path: path.clone(),
+                        class: doc.r#type.clone(),
+                    });
+                }
+                docs.insert(path, doc);
+            }
+        }
+        entries.sort();
+        entries.dedup();
+        let mut by_key: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+        for (i, e) in entries.iter().enumerate() {
+            by_key.entry(e.key().to_owned()).or_default().push(i);
+        }
+        Self { entries, by_key }
+    }
+
+    /// The one entry with source `reference` that `pick` keeps; `what` names it in errors.
+    fn find(
+        &self,
+        reference: &str,
+        what: &str,
+        pick: impl Fn(&AssetEntry) -> bool,
+    ) -> Option<Result<String, String>> {
+        let found: Vec<&str> = self
+            .by_key
+            .get(source_key(reference))?
+            .iter()
+            .map(|&i| &self.entries[i])
+            .filter(|e| pick(e))
+            .map(|e| e.path.as_str())
+            .collect();
+        match found.as_slice() {
+            [] => None,
+            [one] => Some(Ok((*one).to_owned())),
+            many => Some(Err(format!(
+                "{reference:?} names more than one {what} ({}); name one by its project path",
+                many.join(", ")
+            ))),
+        }
+    }
 }
 
 impl ScriptData {
@@ -42,99 +117,136 @@ impl ScriptData {
         }
     }
 
-    /// The project path `reference` names.
-    fn resolve(&self, loaded: &mut Loaded, reference: &str) -> Result<String, String> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Loaded> {
+        self.state.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// The registry, built on first use.
+    fn registry<'l>(&self, loaded: &'l mut Loaded) -> &'l Registry {
+        let Loaded { docs, registry, .. } = loaded;
+        registry.get_or_insert_with(|| Registry::build(&self.root, docs))
+    }
+
+    /// The project path of the data document `reference` names.
+    fn resolve_data(&self, loaded: &mut Loaded, reference: &str) -> Result<String, String> {
         if reference.ends_with(SUFFIX) {
             concordia_command::check_document_path(reference)?;
             return Ok(reference.to_owned());
         }
-        let Loaded { docs, sources } = loaded;
-        let sources = sources.get_or_insert_with(|| index(&self.root, docs));
-        match sources.get(source_key(reference)) {
-            Some(found) => found.clone(),
-            None => Err(format!(
-                "no data document was imported from {reference:?}; name a `.data.ron` path or \
-                 import the resource"
+        self.registry(loaded)
+            .find(reference, "data document", |e| e.path.ends_with(SUFFIX))
+            .unwrap_or_else(|| {
+                Err(format!(
+                    "no data document was imported from {reference:?}; name a `.data.ron` path \
+                     or import the resource"
+                ))
+            })
+    }
+
+    /// The project path of the text asset `reference` names: a registered source, else a
+    /// project path.
+    fn resolve_text(&self, loaded: &mut Loaded, reference: &str) -> Result<String, String> {
+        let registered = self
+            .registry(loaded)
+            .find(reference, "text asset", |e| e.class == TEXT_CLASS);
+        match registered {
+            Some(found) => found,
+            None if source_key(reference) != reference => Err(format!(
+                "no text asset was imported from {reference:?}; import the file or name its \
+                 project path"
             )),
+            None => {
+                check_content_path(&self.root, reference)?;
+                Ok(reference.to_owned())
+            }
         }
     }
 }
 
 impl DataService for ScriptData {
     fn data(&self, reference: &str) -> Result<DataDoc, String> {
-        let reference = reference.trim();
-        if reference.is_empty() {
-            return Err("a data reference needs a path".into());
-        }
-        let mut loaded = self.state.lock().unwrap_or_else(|p| p.into_inner());
-        let path = self.resolve(&mut loaded, reference)?;
+        let reference = non_empty(reference, "a data reference")?;
+        let mut loaded = self.lock();
+        let path = self.resolve_data(&mut loaded, reference)?;
         if let Some(doc) = loaded.docs.get(&path) {
             return Ok(doc.clone());
         }
-        let doc = read(&self.root, &path)?;
+        let doc = read_doc(&self.root, &path)?;
         loaded.docs.insert(path, doc.clone());
         Ok(doc)
+    }
+
+    fn assets(&self, query: &AssetQuery) -> Result<Vec<AssetEntry>, String> {
+        query.validate()?;
+        let mut loaded = self.lock();
+        Ok(self
+            .registry(&mut loaded)
+            .entries
+            .iter()
+            .filter(|e| query.matches(e))
+            .cloned()
+            .collect())
+    }
+
+    fn text(&self, reference: &str) -> Result<String, String> {
+        let reference = non_empty(reference, "a text reference")?;
+        let mut loaded = self.lock();
+        let path = self.resolve_text(&mut loaded, reference)?;
+        if let Some(text) = loaded.texts.get(&path) {
+            return Ok(text.clone());
+        }
+        let text = read_text(&self.root, &path)?;
+        loaded.texts.insert(path, text.clone());
+        Ok(text)
+    }
+}
+
+fn non_empty<'r>(reference: &'r str, what: &str) -> Result<&'r str, String> {
+    match reference.trim() {
+        "" => Err(format!("{what} needs a path")),
+        r => Ok(r),
     }
 }
 
 /// Reads and validates the data document at project path `path`.
-fn read(root: &std::path::Path, path: &str) -> Result<DataDoc, String> {
+fn read_doc(root: &Path, path: &str) -> Result<DataDoc, String> {
     let text = std::fs::read_to_string(root.join(path))
         .map_err(|e| format!("data document {path}: {e}"))?;
     read_data_doc(&text).map_err(|e| format!("{path}: {e}"))
 }
 
-/// Every readable data document's source key → its project path; a key two documents share
-/// is an error naming both. Unreadable documents are left out (loading them by path says why).
-fn index(
-    root: &std::path::Path,
-    docs: &mut BTreeMap<String, DataDoc>,
-) -> BTreeMap<String, Result<String, String>> {
-    let mut found: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for path in crate::files::project_paths(root) {
-        if !path.ends_with(SUFFIX) {
-            continue;
-        }
-        let Ok(doc) = read(root, &path) else {
-            continue;
-        };
-        if let Some(source) = &doc.source {
-            found
-                .entry(source_key(source).to_owned())
-                .or_default()
-                .push(path.clone());
-        }
-        docs.insert(path, doc);
+/// Reads the text file at project path `path` (checked to be project content).
+fn read_text(root: &Path, path: &str) -> Result<String, String> {
+    let file = check_content_path(root, path)?;
+    let size = std::fs::metadata(&file)
+        .map_err(|e| format!("text asset {path}: {e}"))?
+        .len();
+    if size > MAX_TEXT_BYTES {
+        return Err(format!(
+            "text asset {path} is {size} bytes; scripts read at most {MAX_TEXT_BYTES}"
+        ));
     }
-    found
-        .into_iter()
-        .map(|(key, paths)| {
-            let entry = match paths.as_slice() {
-                [one] => Ok(one.clone()),
-                many => Err(format!(
-                    "{key:?} names more than one data document ({}); load one by its \
-                     `.data.ron` path",
-                    many.join(", ")
-                )),
-            };
-            (key, entry)
-        })
-        .collect()
+    let bytes = std::fs::read(&file).map_err(|e| format!("text asset {path}: {e}"))?;
+    String::from_utf8(bytes).map_err(|_| format!("text asset {path} is not UTF-8 text"))
 }
 
-/// A source path without its schemes: `godot:res://items/sword.tres`, `res://items/sword.tres`
-/// and `items/sword.tres` share the key `items/sword.tres`.
-pub(crate) fn source_key(source: &str) -> &str {
-    let mut s = source.trim();
-    while let Some((scheme, rest)) = s.split_once(':') {
-        let is_scheme = !scheme.is_empty()
-            && scheme
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
-        if !is_scheme {
-            break;
-        }
-        s = rest.trim_start_matches('/');
+/// `path` as a file inside the project: relative, no `..`, no hidden folder (the engine's
+/// `.concordia` data), and not leaving the project through a link.
+fn check_content_path(root: &Path, path: &str) -> Result<PathBuf, String> {
+    concordia_command::check_document_path(path)?;
+    if path.split('/').any(|part| part.starts_with('.')) {
+        return Err(format!(
+            "{path:?} is not project content (a hidden file or folder)"
+        ));
     }
-    s
+    let file = root.join(path);
+    let inside = match (root.canonicalize(), file.canonicalize()) {
+        (Ok(root), Ok(file)) => file.starts_with(root),
+        (_, Err(e)) => return Err(format!("text asset {path}: {e}")),
+        (Err(e), _) => return Err(format!("project folder: {e}")),
+    };
+    match inside {
+        true => Ok(file),
+        false => Err(format!("{path:?} leaves the project")),
+    }
 }

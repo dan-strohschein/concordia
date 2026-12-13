@@ -27,6 +27,7 @@ use crate::asset::TextureImage;
 use crate::data::DataDoc;
 use crate::date::{DateTime, WallClock};
 use crate::level::LevelInfo;
+use crate::registry::{AssetEntry, AssetQuery};
 
 /// A query's shape: a line, or a primitive swept or overlapped.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -155,11 +156,17 @@ pub trait TextureService: Send + Sync {
     fn texture(&self, reference: &str) -> Result<TextureImage, String>;
 }
 
-/// Data documents (M21 21.34): imported or hand-written `.data.ron` files, fixed during play.
+/// Project content for scripts, fixed during play: data documents (M21 21.34; imported or
+/// hand-written `.data.ron` files), the asset registry and text assets (M21 21.36).
 pub trait DataService: Send + Sync {
     /// The data document `reference` names: its project path (`port/data/sword.data.ron`) or the
     /// path it was imported from (`res://items/sword.tres`, with or without the scheme).
     fn data(&self, reference: &str) -> Result<DataDoc, String>;
+    /// The registered assets `query` lists (M21 21.36), sorted by source.
+    fn assets(&self, query: &AssetQuery) -> Result<Vec<AssetEntry>, String>;
+    /// Text asset `reference` (M21 21.36): the path it was imported from (`res://quests/a.qst`)
+    /// or its project path; project content only.
+    fn text(&self, reference: &str) -> Result<String, String>;
 }
 
 /// A path on the navmesh (Unreal's `UNavigationPath`: `PathPoints`, `IsPartial`,
@@ -205,7 +212,7 @@ pub struct QueryServices {
     pub bones: Option<Arc<dyn BoneService>>,
     /// Imported textures' texels (the assets module).
     pub textures: Option<Arc<dyn TextureService>>,
-    /// Data documents (the assets module).
+    /// Data documents, the asset registry and text assets (the assets module).
     pub data: Option<Arc<dyn DataService>>,
     /// Navigation (the nav module).
     pub nav: Option<Arc<dyn NavService>>,
@@ -240,6 +247,10 @@ pub trait WorldQuery: Send + Sync {
     fn clock(&self) -> Option<GameClock>;
     /// A data document.
     fn data(&self, reference: &str) -> Result<DataDoc, String>;
+    /// The registered assets a query lists (M21 21.36).
+    fn assets(&self, query: &AssetQuery) -> Result<Vec<AssetEntry>, String>;
+    /// A text asset (M21 21.36).
+    fn text(&self, reference: &str) -> Result<String, String>;
     /// The play world's level as the tick began (M21 21.35); `None` where the backend can't
     /// carry it.
     fn level(&self) -> Option<LevelInfo>;
@@ -325,6 +336,14 @@ impl WorldQuery for NoWorld {
         Err(NO_WORLD.into())
     }
 
+    fn assets(&self, _: &AssetQuery) -> Result<Vec<AssetEntry>, String> {
+        Err(NO_WORLD.into())
+    }
+
+    fn text(&self, _: &str) -> Result<String, String> {
+        Err(NO_WORLD.into())
+    }
+
     fn level(&self) -> Option<LevelInfo> {
         None
     }
@@ -389,11 +408,17 @@ impl WorldQuery for HostWorld {
     }
 
     fn data(&self, reference: &str) -> Result<DataDoc, String> {
-        match &self.services.data {
-            Some(data) => data.data(reference),
-            None => Err("data reads need the assets module ([assets])".into()),
-        }
+        content(&self.services)?.data(reference)
     }
+
+    fn assets(&self, query: &AssetQuery) -> Result<Vec<AssetEntry>, String> {
+        content(&self.services)?.assets(query)
+    }
+
+    fn text(&self, reference: &str) -> Result<String, String> {
+        content(&self.services)?.text(reference)
+    }
+
     fn level(&self) -> Option<LevelInfo> {
         Some(self.level.clone())
     }
@@ -418,6 +443,13 @@ fn nav(services: &QueryServices) -> Result<&dyn NavService, String> {
         .nav
         .as_deref()
         .ok_or_else(|| "navigation queries need the nav module ([nav]) and a NavMeshVolume".into())
+}
+
+fn content(services: &QueryServices) -> Result<&dyn DataService, String> {
+    services
+        .data
+        .as_deref()
+        .ok_or_else(|| "data, asset and text reads need the assets module ([assets])".into())
 }
 
 fn traces(services: &QueryServices) -> Result<&dyn TraceService, String> {

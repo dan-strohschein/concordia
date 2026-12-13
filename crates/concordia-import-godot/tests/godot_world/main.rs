@@ -11,6 +11,7 @@ mod nova;
 mod particles;
 mod post;
 mod quick_wins;
+mod registry;
 #[path = "../godot_map/support.rs"]
 mod support;
 mod ui;

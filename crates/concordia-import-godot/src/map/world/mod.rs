@@ -12,6 +12,7 @@ mod particles;
 mod post;
 pub(crate) mod res;
 mod style;
+mod text_files;
 mod theme;
 mod ui;
 mod ui_widgets;
@@ -54,5 +55,6 @@ pub(crate) fn project_mappers() -> Vec<Arc<dyn ProjectMapper>> {
         Arc::new(audio::BusLayout),
         Arc::new(theme::Themes),
         Arc::new(data::DataResources),
+        Arc::new(text_files::TextFiles),
     ]
 }

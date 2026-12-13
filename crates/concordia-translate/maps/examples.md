@@ -156,6 +156,38 @@ let item: ItemData = doc.decode().unwrap();
 assert_eq!((item.damage, item.name.as_str()), (12, "Sword"));
 ```
 
+## `list_res_folder`
+
+```rust
+use concordia_script_guest::{AssetEntry, AssetQuery};
+
+// GDScript: for f in DirAccess.get_files_at("res://skills/status"): if f.ends_with(".tres"): effects.append(load("res://skills/status/" + f))
+// In a module: let found = ctx.list_assets(&query)?; then ctx.load_data(&e.res_path())? for each.
+let query = AssetQuery::in_folder("res://skills/status").of_class("StatusEffect");
+let found = vec![AssetEntry {
+    source: "godot:res://skills/status/burn.tres".into(),
+    path: "imported/data/burn.data.ron".into(),
+    class: "StatusEffect".into(),
+}];
+assert!(found.iter().all(|e| query.matches(e)));
+assert_eq!(found[0].file_name(), "burn.tres");
+assert_eq!(found[0].res_path(), "res://skills/status/burn.tres");
+```
+
+## `project_text`
+
+```rust
+use concordia_script_guest::{AssetQuery, TEXT_CLASS};
+
+// GDScript: for f in DirAccess.open(QUEST_DIR).get_files(): if f.get_extension() == "qst":
+//             book.add_text(FileAccess.get_file_as_string(QUEST_DIR.path_join(f)), f)
+// In a module: for e in ctx.list_assets(&quests)? { book.add_text(&ctx.load_text(&e.res_path())?, e.file_name()) }
+let quests = AssetQuery::in_folder("res://story/quests").of_class(TEXT_CLASS);
+assert!(quests.validate().is_ok());
+let text = "=== start\nHello\n"; // ctx.load_text("res://story/quests/a.qst")?
+assert_eq!(text.lines().count(), 2);
+```
+
 ## `tween`
 
 ```rust

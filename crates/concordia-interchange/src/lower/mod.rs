@@ -21,6 +21,7 @@ pub(crate) mod manifest;
 mod material;
 mod meshes;
 mod names;
+mod registry;
 mod script;
 mod skins;
 mod terrain;

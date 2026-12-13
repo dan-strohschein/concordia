@@ -615,3 +615,76 @@ fn scene_change_entries_map_onto_level_travel() {
         assert!(targets.contains(call), "{key}: {targets}");
     }
 }
+
+/// M21 21.36: listing `res://` folders and reading the game's own text files map onto the asset
+/// registry (`queries.list-assets`) and text assets (`queries.text`), and validate.
+#[test]
+fn asset_registry_entries_validate() {
+    let maps = Maps::builtin().unwrap();
+    let (_dir, engine) = engine();
+    let problems = validate(&maps, engine.registry(), &wit());
+    let ours: Vec<_> = problems
+        .iter()
+        .filter(|p| {
+            let text = format!("{p:?}");
+            [
+                "DirAccess.",
+                "FileAccess.",
+                "ResourceLoader.",
+                "list_res_folder",
+                "project_text",
+            ]
+            .iter()
+            .any(|k| text.contains(k))
+        })
+        .collect();
+    assert!(ours.is_empty(), "{ours:#?}");
+    for (key, wit, call) in [
+        (
+            "DirAccess.open",
+            "queries.list-assets",
+            "RunCtx::list_assets",
+        ),
+        (
+            "DirAccess.get_files_at",
+            "queries.list-assets",
+            "RunCtx::list_assets",
+        ),
+        (
+            "DirAccess.get_directories",
+            "queries.list-assets",
+            "RunCtx::list_assets",
+        ),
+        (
+            "ResourceLoader.list_directory",
+            "queries.list-assets",
+            "RunCtx::list_assets",
+        ),
+        (
+            "ResourceLoader.exists",
+            "queries.list-assets",
+            "RunCtx::list_assets",
+        ),
+        (
+            "FileAccess.get_file_as_string",
+            "queries.text",
+            "RunCtx::load_text",
+        ),
+        ("FileAccess.open", "queries.text", "RunCtx::load_text"),
+    ] {
+        let e = maps.api.entry(key).unwrap_or_else(|| panic!("{key}"));
+        let targets = format!("{:?}", e.engine);
+        assert!(targets.contains(wit), "{key}: {targets}");
+        assert!(targets.contains(call), "{key}: {targets}");
+        assert!(e.rule.contains("res://"), "{key}: {}", e.rule);
+    }
+    for idiom in ["list_res_folder", "project_text"] {
+        let i = maps
+            .idioms
+            .idioms
+            .iter()
+            .find(|i| i.key == idiom)
+            .unwrap_or_else(|| panic!("{idiom}"));
+        assert!(i.example.is_some(), "{idiom} has a compiled example");
+    }
+}

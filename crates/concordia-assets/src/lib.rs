@@ -7,6 +7,7 @@ mod anim_graph_edit;
 pub mod anim_graph_expr;
 mod anim_graph_importer;
 mod anim_graph_migrate;
+mod asset_registry;
 mod builtin;
 mod cloth;
 mod cube;
@@ -56,6 +57,10 @@ pub use anim_graph::{
 };
 pub use anim_graph_edit::{AnimGraphEdit, GraphEditError, apply_graph_edits};
 pub use anim_graph_importer::AnimGraphImporter;
+pub use asset_registry::{
+    AssetEntry, AssetQuery, AssetRegistryDoc, REGISTRY_FILE, REGISTRY_VERSION, TEXT_CLASS,
+    read_registry, write_registry,
+};
 pub use builtin::{Builtin, BuiltinAsset};
 pub use cloth::{ClothBinding, ClothRenderer};
 pub use concordia_script_protocol::reference::{AssetRef, AssetRefError};
@@ -116,7 +121,7 @@ pub use property_track::{
     EulerAxis, EulerOrder, Interp, PropertyKey, PropertyTrack, PropertyTrackError, Tangent,
     TrackKind, TrackValue,
 };
-pub use script_data::ScriptData;
+pub use script_data::{MAX_TEXT_BYTES, ScriptData};
 pub use script_textures::ScriptTextures;
 pub use sidecar::{Provenance, Sidecar};
 pub use source::AssetSource;

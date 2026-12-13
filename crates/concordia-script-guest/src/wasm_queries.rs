@@ -10,6 +10,7 @@ use concordia_script_protocol::query::NavRoute;
 use concordia_script_protocol::query::{
     BonePose, BoneSpace, OverlapQuery, QueryFilter, QueryShape, TraceHit, TraceQuery,
 };
+use concordia_script_protocol::registry::{AssetEntry, AssetQuery};
 use concordia_script_protocol::{GameClock, LevelInfo, Target, WorldQuery};
 
 use crate::wasm::bindings::concordia::game::edits as e;
@@ -76,6 +77,22 @@ impl WorldQuery for WasmWorld {
 
     fn data(&self, reference: &str) -> Result<DataDoc, String> {
         serde_json::from_str(&w::data(reference)?).map_err(|e| format!("{reference}: {e}"))
+    }
+
+    fn assets(&self, query: &AssetQuery) -> Result<Vec<AssetEntry>, String> {
+        let entries = w::list_assets(&query.path, query.recursive, query.class.as_deref())?;
+        Ok(entries
+            .into_iter()
+            .map(|e| AssetEntry {
+                source: e.source,
+                path: e.path,
+                class: e.class,
+            })
+            .collect())
+    }
+
+    fn text(&self, reference: &str) -> Result<String, String> {
+        w::text(reference)
     }
 
     fn level(&self) -> Option<LevelInfo> {
