@@ -19,7 +19,9 @@ pub mod uv;
 pub use bsdf::{SSS_SCALE, eval_slab, slab_transmittance};
 pub use budget::{BudgetError, ClosureBudget, ClosureMerge, ClosureReport, MergeKind, fit_budget};
 pub use decal::{DecalChannels, DecalLayer};
-pub use domain::{FogPoint, Sampler, fog_point, sky_radiance, sky_texels, texture_sampler};
+pub use domain::{
+    FogPoint, Sampler, fog_point, sky_radiance, sky_texels, texture_sampler, ui_color,
+};
 pub use film::{WAVELENGTHS_NM, thin_film_reflectance};
 pub use light::{
     LightInputs, LightSample, NoLightInputs, custom_light, toon_bands, toon_highlight,

@@ -21,6 +21,9 @@ pub const SKY_FAMILY: &str = "sky";
 /// The op family reading the fog volume's inputs.
 pub const FOG_FAMILY: &str = "fog";
 
+/// The op family reading a UI widget's inputs (M21 21.40).
+pub const UI_FAMILY: &str = "ui";
+
 /// What a material's graph shades.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum ShaderDomain {
@@ -31,6 +34,9 @@ pub enum ShaderDomain {
     Sky,
     /// Participating media inside a fog volume (Unreal's Volume domain, Godot's `shader_type fog`).
     Fog,
+    /// A UI widget's box (M21 21.40: Unreal's User Interface domain, Godot's
+    /// `shader_type canvas_item`).
+    Ui,
 }
 
 impl ShaderDomain {
@@ -40,6 +46,7 @@ impl ShaderDomain {
             Self::Surface => "surface",
             Self::Sky => "sky",
             Self::Fog => "fog",
+            Self::Ui => "ui",
         }
     }
 
@@ -49,6 +56,10 @@ impl ShaderDomain {
             Self::Surface => "a mesh's surface",
             Self::Sky => "only the view direction, the sun, the camera and the time",
             Self::Fog => "only a point in the volume, the volume and the camera, and the time",
+            Self::Ui => {
+                "only the widget's UV, its size in pixels, its tint, the screen position and the \
+                 time"
+            }
         }
     }
 
@@ -80,6 +91,18 @@ impl ShaderDomain {
                 ("cx.i.model_normal", "an object's normal matrix"),
                 ("cx.d.instance", "per-instance data"),
             ],
+            Self::Ui => &[
+                ("cx.i.uv1", "a second UV set"),
+                ("cx.i.world", "a world position"),
+                ("cx.i.object", "an object position"),
+                ("cx.i.normal", "a normal"),
+                ("cx.i.object_normal", "a normal"),
+                ("cx.i.view", "a surface's view vector"),
+                ("cx.i.random", "an object's random number"),
+                ("cx.i.model", "an object's matrix"),
+                ("cx.i.model_normal", "an object's matrix"),
+                ("cx.d.instance", "per-instance data"),
+            ],
         }
     }
 
@@ -89,6 +112,7 @@ impl ShaderDomain {
         match self {
             Self::Surface => &[],
             Self::Sky | Self::Fog => &[PixelNeed::Derivatives, PixelNeed::Scene],
+            Self::Ui => &[PixelNeed::Scene],
         }
     }
 
@@ -101,6 +125,8 @@ impl ShaderDomain {
     fn has_fallback(self, fallback: Fallback) -> bool {
         match (self, fallback) {
             (Self::Surface, _) => true,
+            (Self::Ui, Fallback::Uv0 | Fallback::ScreenUv) => true,
+            (Self::Ui, Fallback::World | Fallback::Normal) => false,
             (_, Fallback::Uv0 | Fallback::Normal | Fallback::ScreenUv) => false,
             (Self::Sky, Fallback::World) => false,
             _ => true,
@@ -250,6 +276,39 @@ impl FogIn {
                 row(self.size, 0.0),
                 [self.sdf, 0.0, 0.0, 0.0],
             ],
+            ..ShaderIn::default()
+        }
+    }
+}
+
+/// What a UI material sees at one pixel of its widget (`ui.*` ops; `input.uv`, the vertex
+/// colour as the tint, the screen position and the time; M21 21.40).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct UiIn {
+    /// The point in the widget's box, 0..1 from its top left.
+    pub uv: [f32; 2],
+    /// The box's size in pixels.
+    pub size: [f32; 2],
+    /// The widget's tint (linear RGBA; Godot's `COLOR` on entry, its `modulate`).
+    pub tint: [f32; 4],
+    /// The pixel's position on the screen, in pixels from its top left.
+    pub pixel: [f32; 2],
+    /// The screen's size in pixels.
+    pub viewport: [f32; 2],
+    /// Seconds since the world started.
+    pub time: f32,
+}
+
+impl UiIn {
+    /// The shader input at this pixel (every other field its default).
+    pub fn shader_in(&self) -> ShaderIn {
+        ShaderIn {
+            uv0: self.uv,
+            color: self.tint,
+            pixel: self.pixel,
+            viewport: self.viewport,
+            time: self.time,
+            domain: [[self.size[0], self.size[1], 0.0, 0.0], [0.0; 4], [0.0; 4]],
             ..ShaderIn::default()
         }
     }

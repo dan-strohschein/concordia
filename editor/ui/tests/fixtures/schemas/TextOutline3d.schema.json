@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A 3D text's outline: how far it reaches from each glyph's edge and its colour.",
+  "properties": {
+    "color": {
+      "description": "Linear colour.",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 4,
+      "minItems": 4,
+      "type": "array",
+      "x-concordia-widget": "color"
+    },
+    "width": {
+      "description": "Its reach in raster pixels (at the text's `resolution`).",
+      "maximum": 64.0,
+      "minimum": 0.0,
+      "type": "number"
+    }
+  },
+  "required": [
+    "width",
+    "color"
+  ],
+  "title": "TextOutline3d",
+  "type": "object",
+  "x-concordia-type": "TextOutline3d"
+}

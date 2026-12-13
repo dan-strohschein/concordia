@@ -478,6 +478,10 @@
                   ],
                   "description": "The font family (none: the widget's)."
                 },
+                "outline": {
+                  "description": "Above zero, only the glyphs' outline reaching this far (UI pixels) is drawn, in\n`color` (M21 21.40: Godot's `draw_string_outline`; draw the string over it).",
+                  "type": "number"
+                },
                 "position": {
                   "description": "The first line's baseline, left end.",
                   "items": {

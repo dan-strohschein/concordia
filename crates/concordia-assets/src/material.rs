@@ -63,6 +63,10 @@ pub enum MaterialDomain {
     /// albedo and emission the emitted light per metre, with `fog.density` the extinction per
     /// metre at each point of the volume.
     Fog,
+    /// A UI widget's box (M21 21.40; Unreal's User Interface domain, Godot's `canvas_item`
+    /// shaders): one unlit slab whose base colour and alpha (driven by the widget's UV, size,
+    /// tint and the time) are the pixel's straight-alpha colour.
+    Ui,
 }
 
 impl MaterialDomain {
@@ -72,6 +76,7 @@ impl MaterialDomain {
             Self::Surface | Self::Decal => ShaderDomain::Surface,
             Self::Sky => ShaderDomain::Sky,
             Self::Fog => ShaderDomain::Fog,
+            Self::Ui => ShaderDomain::Ui,
         }
     }
 }
@@ -599,6 +604,9 @@ pub const SKY_TARGETS: [(&str, u8); 2] = [("emissive", 3), ("emissive_strength",
 pub const FOG_TARGETS: [(&str, u8); 3] =
     [("base_color", 4), ("emissive", 3), ("emissive_strength", 1)];
 
+/// What a UI material's root slab drives: its base colour and alpha (M21 21.40).
+pub const UI_TARGETS: [(&str, u8); 1] = [("base_color", 4)];
+
 /// The node name a migrated or default material uses for its one slab.
 pub const SURFACE: &str = "surface";
 
@@ -685,7 +693,7 @@ impl Material {
         }
         match self.domain {
             MaterialDomain::Surface => return Ok(()),
-            MaterialDomain::Sky | MaterialDomain::Fog => {
+            MaterialDomain::Sky | MaterialDomain::Fog | MaterialDomain::Ui => {
                 return match single {
                     true => self.check_domain_code(),
                     false => fail(&format!(
@@ -856,6 +864,7 @@ impl Material {
         };
         match self.domain {
             MaterialDomain::Sky => return root(&SKY_TARGETS),
+            MaterialDomain::Ui => return root(&UI_TARGETS),
             MaterialDomain::Fog => {
                 let mut out = root(&FOG_TARGETS);
                 out.insert(FOG_DENSITY.to_owned(), 1);

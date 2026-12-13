@@ -157,6 +157,7 @@ pub(crate) fn home(family: &str) -> Option<Home> {
         crate::ops::LIGHT_FAMILY => Some(Home::Stage(Stage::Light)),
         crate::domain::SKY_FAMILY => Some(Home::Domain(crate::ShaderDomain::Sky)),
         crate::domain::FOG_FAMILY => Some(Home::Domain(crate::ShaderDomain::Fog)),
+        crate::domain::UI_FAMILY => Some(Home::Domain(crate::ShaderDomain::Ui)),
         _ => None,
     }
 }

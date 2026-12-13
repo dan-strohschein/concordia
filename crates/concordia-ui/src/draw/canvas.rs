@@ -8,7 +8,7 @@ use concordia_api::UiPaint;
 use concordia_assets::AssetRef;
 use concordia_core::math::Vec2;
 
-use super::{Base, Drawer, Px, half_texel_inset, region};
+use super::{Base, Drawer, GlyphPass, Px, half_texel_inset, region};
 use crate::canvas::{
     Affine, DrawElement, Tri, UiCanvas, arc_points, band, circle_segments, fill_polygon,
     hairline_width, stroke,
@@ -84,9 +84,11 @@ impl Drawer<'_> {
                 DrawElement::Transform(cols) => {
                     map = Map(to_px * Affine::from_cols_array(cols));
                 }
-                DrawElement::Text { position, .. } => {
+                DrawElement::Text {
+                    position, outline, ..
+                } => {
                     if let Some(block) = blocks.next() {
-                        self.canvas_text(block, *position, &map, &base);
+                        self.canvas_text(block, *position, *outline, &map, &base);
                     }
                 }
                 other => self.element(other, &map, &base),
@@ -305,11 +307,29 @@ impl Drawer<'_> {
         self.triangles(fill_polygon(&pts, &[tint], &uvs), Some(index), base);
     }
 
-    /// A text element's glyphs, its first baseline's left end at `position` (upright glyphs).
-    fn canvas_text(&mut self, block: &TextBlock, position: [f32; 2], map: &Map, base: &Base) {
+    /// A text element's glyphs, its first baseline's left end at `position` (upright glyphs);
+    /// with an `outline` above zero, only their outline (M21 21.40).
+    fn canvas_text(
+        &mut self,
+        block: &TextBlock,
+        position: [f32; 2],
+        outline: f32,
+        map: &Map,
+        base: &Base,
+    ) {
         let baseline = block.lines.first().map_or(0.0, |l| l.baseline);
         let origin = [position[0], position[1] - baseline];
         let place = |p: [f32; 2]| map.point([origin[0] + p[0], origin[1] + p[1]]);
-        self.placed_glyphs(block, &place, map.scale(), base);
+        match outline > 0.0 {
+            true => {
+                let layer = GlyphPass {
+                    offset: [0.0; 2],
+                    outline: outline * map.scale(),
+                    color: None,
+                };
+                self.glyph_pass(block, &place, map.scale(), base, &layer);
+            }
+            false => self.placed_glyphs(block, &place, map.scale(), base),
+        }
     }
 }

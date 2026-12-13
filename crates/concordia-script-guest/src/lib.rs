@@ -26,6 +26,14 @@ pub mod noise;
 pub mod physics;
 pub mod scene;
 
+/// The engine's particle effect types (Sparx's own, M21 21.40): spawn and drive effects with
+/// [`RunCtx::spawn_effect`] and its kin.
+pub mod vfx {
+    pub use concordia_script_protocol::vfx::{
+        AttrType, EffectCull, EffectFinish, ParamValue, Value, VfxBurst, VfxEffect, VfxReset,
+    };
+}
+
 /// The engine's UI components and signals (`concordia-ui`'s own types, M21 21.37): build widget
 /// trees with [`Widget`] and [`RunCtx::create_widget`].
 pub mod ui {
@@ -52,6 +60,7 @@ pub use concordia_script_protocol::anim::{
     AnimEvent, AnimFinished, AnimGraphPlayer, AnimMontage, AnimPlayer, BoneAttachment, BoneOffset,
     ClipLibrary, DEFAULT_SLOT, MontageEnded, QueuedClip,
 };
+pub use concordia_script_protocol::asset::array::{TextureArray, layout_name};
 pub use concordia_script_protocol::asset::{
     InstanceData, InstanceEdit, MeshArrays, MeshPatch, Param, ParamValue, PixelFormat,
     TextureImage, TexturePatch,
@@ -91,7 +100,7 @@ pub use concordia_script_protocol::tween::{
 };
 pub use ctx::prefab::SpawnOptions;
 pub use ctx::widget::{MAX_WIDGETS, Widget};
-pub use ctx::{Lookup, RunCtx, run_module, run_module_in, value};
+pub use ctx::{Lookup, RunCtx, TextureArrayRef, run_module, run_module_in, value};
 pub use describe::{ProcessorBuilder, describe_type, processor};
 pub use mesh::MeshBuilder;
 pub use surfaces::{Surface, SurfaceMesh};

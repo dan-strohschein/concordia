@@ -38,6 +38,7 @@ fn effect(asset: &str) -> VfxEffect {
         params: BTreeMap::new(),
         seed: None,
         cull: EffectCull::Simulate,
+        finish: Default::default(),
     }
 }
 

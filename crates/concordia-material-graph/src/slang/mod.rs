@@ -78,6 +78,61 @@ impl ParamValue {
     pub fn is_finite(&self) -> bool {
         self.slot().is_none_or(|s| s.iter().all(|x| x.is_finite()))
     }
+
+    /// `value` as a value of this one's kind (M21 21.40, Unreal's `Set*ParameterValue` by
+    /// name): a number, 1 to 4 numbers (a colour of 3 takes alpha 1), a texture reference, or
+    /// the tagged form (`{"Float": 1.0}`) of the same kind.
+    pub fn shaped_like(&self, value: &serde_json::Value) -> Result<Self, String> {
+        if value.is_object() {
+            let tagged: Self = serde_json::from_value(value.clone()).map_err(|e| e.to_string())?;
+            return match tagged.kind() == self.kind() {
+                true => Ok(tagged),
+                false => Err(format!(
+                    "a {} parameter, not {}",
+                    self.kind(),
+                    tagged.kind()
+                )),
+            };
+        }
+        if let Self::Texture(_) = self {
+            return value
+                .as_str()
+                .map(|t| Self::Texture(t.to_owned()))
+                .ok_or_else(|| "a Texture parameter takes a texture reference".to_owned());
+        }
+        let numbers = numbers(value)
+            .ok_or_else(|| format!("a {} parameter takes numbers, not {value}", self.kind()))?;
+        let shaped = match (self, numbers.as_slice()) {
+            (Self::Float(_), [x]) => Self::Float(*x),
+            (Self::Vec2(_), [x, y]) => Self::Vec2([*x, *y]),
+            (Self::Vec3(_), [x, y, z]) => Self::Vec3([*x, *y, *z]),
+            (Self::Vec4(_), [x, y, z, w]) => Self::Vec4([*x, *y, *z, *w]),
+            (Self::Color(_), [r, g, b]) => Self::Color([*r, *g, *b, 1.0]),
+            (Self::Color(_), [r, g, b, a]) => Self::Color([*r, *g, *b, *a]),
+            _ => {
+                return Err(format!(
+                    "a {} parameter doesn't take {} numbers",
+                    self.kind(),
+                    numbers.len()
+                ));
+            }
+        };
+        match shaped.is_finite() {
+            true => Ok(shaped),
+            false => Err("numbers must be finite".to_owned()),
+        }
+    }
+}
+
+/// A JSON number or array of numbers as `f32`s.
+fn numbers(value: &serde_json::Value) -> Option<Vec<f32>> {
+    match value {
+        serde_json::Value::Number(n) => Some(vec![n.as_f64()? as f32]),
+        serde_json::Value::Array(items) => {
+            items.iter().map(|v| v.as_f64().map(|x| x as f32)).collect()
+        }
+        _ => None,
+    }
 }
 
 /// A declared parameter: its default and how the editor shows it.

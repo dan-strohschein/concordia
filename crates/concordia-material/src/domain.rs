@@ -2,7 +2,7 @@
 //! pass, its sky captures, its fog-volume injection and the path tracers match.
 
 use concordia_core::math::Vec2;
-use concordia_material_graph::{FOG_DENSITY, FogIn, SkyIn, equirect_dir};
+use concordia_material_graph::{FOG_DENSITY, FogIn, SkyIn, UiIn, equirect_dir};
 
 use crate::program::MaterialProgram;
 use crate::texture::SceneTexture;
@@ -58,6 +58,25 @@ pub fn fog_point(program: &MaterialProgram, input: &FogIn, sample: Sampler<'_>) 
         albedo: [0, 1, 2].map(|i| slab.base_color[i].clamp(0.0, 1.0)),
         emission: slab.emissive.map(|e| finite(e * slab.emissive_strength)),
     }
+}
+
+/// A UI material's straight-alpha linear colour at `input` (M21 21.40): its root slab's base
+/// colour, driven, clamped to 0..1 (transparent without a slab).
+pub fn ui_color(program: &MaterialProgram, input: &UiIn, sample: Sampler<'_>) -> [f32; 4] {
+    let driven = program.driven(&input.shader_in(), sample);
+    driven
+        .program
+        .slabs()
+        .first()
+        .map_or([0.0; 4], |(_, slab)| {
+            slab.base_color.map(|c| {
+                if c.is_finite() {
+                    c.clamp(0.0, 1.0)
+                } else {
+                    0.0
+                }
+            })
+        })
 }
 
 /// `x` when finite and positive, else 0 (as the GPU's `sg_positive`).

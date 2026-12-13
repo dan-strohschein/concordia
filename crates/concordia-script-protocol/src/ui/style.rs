@@ -42,6 +42,18 @@ pub enum Background {
         /// 2–8 ascending stops.
         stops: Vec<GradientStop>,
     },
+    /// A UI-domain material fills the box (M21 21.40: Unreal's widget material brush, Godot's
+    /// `CanvasItem.material`); its parameters are set through a material instance.
+    Material {
+        /// The material (its domain `Ui`).
+        material: AssetRef,
+        /// The picture the material reads as its `ui_texture` parameter (Godot's `TEXTURE`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        texture: Option<AssetRef>,
+        /// The tint the material reads (Godot's `COLOR` on entry, its `modulate`).
+        #[reflect(widget = "color")]
+        tint: [f32; 4],
+    },
 }
 
 impl Background {
@@ -49,6 +61,7 @@ impl Background {
     pub fn check(&self, component: &'static str, field: &str) -> Result<(), UiError> {
         match self {
             Background::Solid(color) => finite(component, field, color),
+            Background::Material { tint, .. } => finite(component, &format!("{field}/tint"), tint),
             Background::Linear { angle_deg, stops } => {
                 finite(component, &format!("{field}/angle_deg"), &[*angle_deg])?;
                 check_stops(component, field, stops)
@@ -166,6 +179,73 @@ pub struct UiStyle {
     pub color: Option<[f32; 4]>,
     /// The pointer's look.
     pub cursor: Option<Cursor>,
+    /// An outline around the text (M21 21.40; Unreal's font `OutlineSettings`, Godot's
+    /// `outline_size` / `font_outline_color`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_outline: Option<TextOutline>,
+    /// A shadow behind the text (Unreal's `ShadowOffset` / `ShadowColorAndOpacity`, Godot's
+    /// `shadow_offset_*` / `font_shadow_color` / `shadow_outline_size`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_shadow: Option<TextShadow>,
+}
+
+/// The largest text outline, in logical pixels.
+pub const MAX_TEXT_OUTLINE: f32 = 64.0;
+
+/// An outline drawn around each glyph, beneath the text (M21 21.40).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct TextOutline {
+    /// How far it reaches out from the glyph's edge, in logical pixels (0: none).
+    #[reflect(range(min = 0.0, max = 64.0))]
+    pub width: f32,
+    /// Linear RGBA.
+    #[reflect(widget = "color")]
+    pub color: [f32; 4],
+}
+
+impl TextOutline {
+    /// Checks the width and colour (`field` names it).
+    pub fn check(&self, component: &'static str, field: &str) -> Result<(), UiError> {
+        in_range(
+            component,
+            &format!("{field}/width"),
+            self.width,
+            0.0,
+            MAX_TEXT_OUTLINE,
+        )?;
+        finite(component, &format!("{field}/color"), &self.color)
+    }
+}
+
+/// A copy of the text drawn offset beneath it, optionally outlined (M21 21.40).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct TextShadow {
+    /// Its offset from the text in logical pixels (+x right, +y down).
+    pub offset: [f32; 2],
+    /// Linear RGBA.
+    #[reflect(widget = "color")]
+    pub color: [f32; 4],
+    /// The shadow's own outline width in logical pixels (0: the glyphs' shape).
+    #[serde(default)]
+    #[reflect(range(min = 0.0, max = 64.0))]
+    pub outline: f32,
+}
+
+impl TextShadow {
+    /// Checks the offset, colour and outline (`field` names it).
+    pub fn check(&self, component: &'static str, field: &str) -> Result<(), UiError> {
+        finite(component, &format!("{field}/offset"), &self.offset)?;
+        finite(component, &format!("{field}/color"), &self.color)?;
+        in_range(
+            component,
+            &format!("{field}/outline"),
+            self.outline,
+            0.0,
+            MAX_TEXT_OUTLINE,
+        )
+    }
 }
 
 impl UiStyle {
@@ -196,6 +276,12 @@ impl UiStyle {
         if let Some(color) = self.color {
             finite(NAME, "color", &color)?;
         }
+        if let Some(outline) = &self.text_outline {
+            outline.check(NAME, "text_outline")?;
+        }
+        if let Some(shadow) = &self.text_shadow {
+            shadow.check(NAME, "text_shadow")?;
+        }
         Ok(())
     }
 
@@ -212,6 +298,8 @@ impl UiStyle {
             italic: self.italic.or(other.italic),
             color: self.color.or(other.color),
             cursor: self.cursor.or(other.cursor),
+            text_outline: self.text_outline.or(other.text_outline),
+            text_shadow: self.text_shadow.or(other.text_shadow),
         }
     }
 }
@@ -276,6 +364,10 @@ pub struct ResolvedStyle {
     pub color: [f32; 4],
     /// The pointer's look.
     pub cursor: Cursor,
+    /// The text outline (inherited like the colour).
+    pub text_outline: Option<TextOutline>,
+    /// The text shadow (inherited like the colour).
+    pub text_shadow: Option<TextShadow>,
 }
 
 /// The built-in sans-serif family's reference.
@@ -299,6 +391,8 @@ impl Default for ResolvedStyle {
             italic: false,
             color: [1.0, 1.0, 1.0, 1.0],
             cursor: Cursor::Arrow,
+            text_outline: None,
+            text_shadow: None,
         }
     }
 }
@@ -322,6 +416,8 @@ impl ResolvedStyle {
             italic: style.italic.unwrap_or(base.italic),
             color: style.color.unwrap_or(base.color),
             cursor: style.cursor.unwrap_or(base.cursor),
+            text_outline: style.text_outline.or(base.text_outline),
+            text_shadow: style.text_shadow.or(base.text_shadow),
         }
     }
 
@@ -336,6 +432,8 @@ impl ResolvedStyle {
                 weight: p.weight,
                 italic: p.italic,
                 color: p.color,
+                text_outline: p.text_outline,
+                text_shadow: p.text_shadow,
                 ..base
             },
         }

@@ -253,7 +253,7 @@ fn equal_looks_share_one_generated_material() {
 struct FakeLayout;
 
 impl TextLayout for FakeLayout {
-    fn layout(&self, text: &str, _: f32, _: HorizontalAlign) -> Result<TextGlyphs, String> {
+    fn layout(&self, text: &str, _: f32, _: HorizontalAlign, _: f32) -> Result<TextGlyphs, String> {
         if text.is_empty() {
             return Err("empty".into());
         }
@@ -376,4 +376,58 @@ fn text_without_a_layout_is_refused() {
         .add(&item, &view(Vec3::Z, Vec3::ZERO), None)
         .unwrap_err();
     assert!(err.contains("layout"), "{err}");
+}
+
+#[test]
+fn an_outlined_text_draws_its_outline_layer_behind_the_fill() {
+    let item = SpriteItem {
+        entity: entity(),
+        world: Mat4::IDENTITY,
+        kind: SpriteKind::Text(TextRender {
+            text: "abc".into(),
+            size: 1.0,
+            resolution: 10.0,
+            facing: Facing::Fixed,
+            outline: Some(concordia_render_types::TextOutline3d {
+                width: 2.0,
+                color: [0.0, 0.0, 0.0, 1.0],
+            }),
+            ..TextRender::default()
+        }),
+    };
+    let mut sprites = Sprites::default();
+    let v = view(Vec3::new(0.0, 0.0, 5.0), Vec3::ZERO);
+    sprites.add(&item, &v, Some(&FakeLayout)).expect("text");
+    assert_eq!(sprites.draws.len(), 4, "outline then fill, per page");
+    let mut source = concordia_render_types::generated::GeneratedSource {
+        generated: &sprites.generated,
+        inner: &mut concordia_assets::Builtin,
+    };
+    let z = |source: &mut concordia_render_types::generated::GeneratedSource<'_>, i: usize| {
+        let mesh = concordia_assets::AssetSource::mesh(source, &sprites.draws[i].mesh).unwrap();
+        mesh.positions[0][2]
+    };
+    let (outline, fill) = (z(&mut source, 0), z(&mut source, 2));
+    assert!(
+        outline < fill,
+        "the outline sits just behind: {outline} vs {fill}"
+    );
+    let colour = |source: &mut concordia_render_types::generated::GeneratedSource<'_>, i: usize| {
+        let m =
+            concordia_assets::AssetSource::material(source, &sprites.draws[i].material).unwrap();
+        match m.node(&m.root) {
+            Some(MaterialNode::Slab(s)) => s.base_color,
+            _ => panic!("a slab"),
+        }
+    };
+    assert_eq!(colour(&mut source, 0), [0.0, 0.0, 0.0, 1.0]);
+    assert_eq!(colour(&mut source, 2), [1.0; 4]);
+    let bad = TextRender {
+        outline: Some(concordia_render_types::TextOutline3d {
+            width: f32::NAN,
+            color: [0.0; 4],
+        }),
+        ..TextRender::default()
+    };
+    assert!(bad.validate().is_err());
 }

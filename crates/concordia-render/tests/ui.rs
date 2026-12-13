@@ -299,3 +299,123 @@ fn ui_triangles_draw_their_vertex_colors_clipped() {
     assert_rgb(&image, 60, 4, [0, 1, 0]);
     assert_rgb(&image, 36, 28, [0, 0, 0]);
 }
+
+/// A 64 × 64 UI world: a white "I" at 40 px with a 3 px red outline at (4, 4), and a 24 × 24
+/// box at (36, 36) filled by a UI material whose colour is (u, v, 1).
+fn effects_ui() -> UiDrawList {
+    use concordia_core::id::DeterministicIdGen;
+    use concordia_scene::builtin::Parent;
+    use concordia_ui::*;
+    let mut world = concordia_terra::World::new();
+    let mut ids = DeterministicIdGen::new(5);
+    let pinned = |l: f32, t: f32, r: f32, b: f32| UiNode {
+        position: Position::Anchored(Anchored {
+            offsets: Edges::new(l, t, r, b),
+            ..Anchored::default()
+        }),
+        ..UiNode::default()
+    };
+    let root = world.spawn(&mut ids).unwrap();
+    world
+        .insert(
+            root,
+            UiRoot {
+                canvas: [64.0, 64.0],
+                ..UiRoot::default()
+            },
+        )
+        .unwrap();
+    world.insert(root, UiNode::default()).unwrap();
+    let label = world.spawn(&mut ids).unwrap();
+    world.insert(label, pinned(4.0, 4.0, 34.0, 60.0)).unwrap();
+    world.insert(label, Parent(root)).unwrap();
+    world.insert(label, UiText::plain("I")).unwrap();
+    let style = UiStyle {
+        font_size: Some(40.0),
+        color: Some([1.0; 4]),
+        text_outline: Some(TextOutline {
+            width: 3.0,
+            color: [1.0, 0.0, 0.0, 1.0],
+        }),
+        ..UiStyle::default()
+    };
+    world.insert(label, style).unwrap();
+    let reference: concordia_assets::AssetRef = "asset:0193c1d4-0000-7000-8000-0000000021a1"
+        .parse()
+        .unwrap();
+    let material = concordia_assets::read_material(
+        r#"(
+    nodes: { "fill": Slab(()) },
+    root: "fill",
+    domain: Ui,
+    shader: (
+        nodes: {
+            "uv": (op: "input.uv0"),
+            "split": (op: "vector.split", inputs: { "v": Link("uv", "out") }),
+            "rgba": (op: "vector.combine", inputs: { "x": Link("split", "x"), "y": Link("split", "y"), "z": Value(Float(1.0)), "w": Value(Float(1.0)) }),
+        },
+        drives: { "fill.base_color": Link("rgba", "xyzw") },
+    ),
+)"#,
+    )
+    .unwrap();
+    let mut assets = MemoryAssets::default();
+    assets.insert_material(&reference, material);
+    let panel = world.spawn(&mut ids).unwrap();
+    world.insert(panel, pinned(36.0, 36.0, 60.0, 60.0)).unwrap();
+    world.insert(panel, Parent(root)).unwrap();
+    let fill = UiStyle {
+        background: Some(Background::Material {
+            material: reference,
+            texture: None,
+            tint: [1.0; 4],
+        }),
+        ..UiStyle::default()
+    };
+    world.insert(panel, fill).unwrap();
+    UiContext::default().draw(&world, &mut assets, &concordia_api::UiFrame::new(64, 64))
+}
+
+/// GPU acceptance (M21 21.40): an outlined label shows its red outline around the white fill,
+/// and a material box shows its bake: blue everywhere, red rising to the right and green
+/// downward (as the CPU's `ui_color` gives it).
+#[test]
+fn ui_outlines_and_material_boxes_draw() {
+    let list = effects_ui();
+    let Some(image) = draw(list) else {
+        return;
+    };
+    let row: Vec<[u8; 4]> = (0..34).map(|x| common::pixel(&image, x, 30)).collect();
+    let red = row
+        .iter()
+        .filter(|p| p[0] > 200 && p[1] < 80 && p[2] < 80)
+        .count();
+    let white = row
+        .iter()
+        .filter(|p| p[0] > 200 && p[1] > 200 && p[2] > 200)
+        .count();
+    assert!(white >= 2, "the stem's fill: {row:?}");
+    assert!(red >= 4, "an outline each side of the stem: {row:?}");
+    let first_ink = row.iter().position(|p| p[0] > 100).unwrap();
+    assert!(
+        row[first_ink][1] < 80,
+        "the outline comes before the fill from the left: {row:?}"
+    );
+
+    let tl = common::pixel(&image, 37, 37);
+    let br = common::pixel(&image, 58, 58);
+    assert!(tl[2] > 240 && br[2] > 240, "blue throughout: {tl:?} {br:?}");
+    assert!(
+        tl[0] < 90 && tl[1] < 90,
+        "dark red and green top left: {tl:?}"
+    );
+    assert!(
+        br[0] > 240 && br[1] > 240,
+        "full red and green bottom right: {br:?}"
+    );
+    let mid = common::pixel(&image, 48, 37);
+    assert!(
+        mid[0] > tl[0] + 60 && mid[1] < 90,
+        "red rises to the right: {mid:?}"
+    );
+}

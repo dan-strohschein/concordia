@@ -424,6 +424,7 @@ fn sprite_room(lighting: &str, blend: &str) -> Scene {
         params: Default::default(),
         seed: Some(3),
         cull: concordia_sparx::engine::EffectCull::Simulate,
+        finish: Default::default(),
     };
     s.world.insert(id, play).unwrap();
     s.world

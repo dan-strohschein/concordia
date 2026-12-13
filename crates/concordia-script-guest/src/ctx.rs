@@ -289,6 +289,8 @@ mod subsystem;
 #[cfg(test)]
 mod tests;
 mod tween;
+mod vfx;
 pub(crate) mod widget;
 
+pub use assets::TextureArrayRef;
 pub use subsystem::Lookup;

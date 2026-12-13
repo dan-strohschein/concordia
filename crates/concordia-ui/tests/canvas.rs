@@ -119,7 +119,8 @@ fn canvas_validation_names_the_element_and_field() {
             size: 0.0,
             color: RED,
             align: TextAlign::Start,
-            width: None
+            width: None,
+            outline: 0.0,
         }),
         "elements/1/size"
     );

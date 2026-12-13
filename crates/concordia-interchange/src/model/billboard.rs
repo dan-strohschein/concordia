@@ -108,6 +108,9 @@ pub struct IxText3d {
     /// Facing, sizing and surface state.
     #[serde(default)]
     pub draw: IxSpriteDraw,
+    /// An outline around each glyph, its reach in raster pixels (since 1.33).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outline: Option<crate::model::ui::IxTextOutline>,
 }
 
 fn centre() -> [f32; 2] {

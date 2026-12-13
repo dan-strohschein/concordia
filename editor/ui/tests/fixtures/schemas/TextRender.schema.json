@@ -89,6 +89,35 @@
       ],
       "title": "HorizontalAlign",
       "x-concordia-type": "HorizontalAlign"
+    },
+    "TextOutline3d": {
+      "additionalProperties": false,
+      "description": "A 3D text's outline: how far it reaches from each glyph's edge and its colour.",
+      "properties": {
+        "color": {
+          "description": "Linear colour.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array",
+          "x-concordia-widget": "color"
+        },
+        "width": {
+          "description": "Its reach in raster pixels (at the text's `resolution`).",
+          "maximum": 64.0,
+          "minimum": 0.0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "width",
+        "color"
+      ],
+      "title": "TextOutline3d",
+      "type": "object",
+      "x-concordia-type": "TextOutline3d"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -164,6 +193,17 @@
       "maxItems": 2,
       "minItems": 2,
       "type": "array"
+    },
+    "outline": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/TextOutline3d"
+        }
+      ],
+      "description": "An outline around each glyph, drawn behind the text (M21 21.40; Godot's `outline_size`\nand `outline_modulate`, Unreal's font outline)."
     },
     "resolution": {
       "description": "Glyphs are rasterized at this many pixels per em (Godot's `font_size`).",

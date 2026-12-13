@@ -116,6 +116,8 @@ pub(crate) fn overlay(into: &mut IxUiStyle, from: &IxUiStyle) {
     into.radius = from.radius.or(into.radius);
     into.font_size = from.font_size.or(into.font_size);
     into.color = from.color.or(into.color);
+    into.text_outline = from.text_outline.or(into.text_outline);
+    into.text_shadow = from.text_shadow.or(into.text_shadow);
 }
 
 fn flat(r: &Res<'_>, unmapped: &mut Vec<(String, String)>) -> IxUiStyle {

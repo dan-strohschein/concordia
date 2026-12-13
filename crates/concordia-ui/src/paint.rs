@@ -255,7 +255,7 @@ pub fn separator_rect(separator: &UiSeparator, rect: Rect) -> Rect {
     }
 }
 
-/// A background's paint over `rect` (pixels).
+/// A background's paint over `rect` (pixels); a material's is drawn from its bake (none here).
 pub fn background_paint(background: &Background, rect: Rect) -> UiPaint {
     let stops = |s: &[crate::style::GradientStop]| -> Vec<UiStop> {
         s.iter()
@@ -290,5 +290,6 @@ pub fn background_paint(background: &Background, rect: Rect) -> UiPaint {
             radius: [radius[0] * rect.w, radius[1] * rect.h],
             stops: stops(s),
         },
+        Background::Material { .. } => UiPaint::None,
     }
 }

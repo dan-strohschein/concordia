@@ -217,6 +217,7 @@ pub fn play(scene: &mut Scene, effect: &AssetRef, at: Vec3, generation: u32) -> 
                 params: Default::default(),
                 seed: Some(7),
                 cull: EffectCull::Simulate,
+                finish: Default::default(),
             },
         )
         .unwrap();

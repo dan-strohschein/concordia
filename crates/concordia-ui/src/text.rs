@@ -7,7 +7,7 @@ use parley::{
 };
 
 use crate::fonts::{FontSource, UiFonts};
-use crate::style::ResolvedStyle;
+use crate::style::{ResolvedStyle, TextOutline, TextShadow};
 use crate::widgets::{Overflow, TextAlign, UiText, Wrap};
 
 /// The ellipsis appended to a truncated line.
@@ -30,6 +30,10 @@ pub struct TextBlock {
     pub width: f32,
     /// All lines' height.
     pub height: f32,
+    /// The outline drawn beneath the glyphs (M21 21.40; presentation only, layout ignores it).
+    pub outline: Option<TextOutline>,
+    /// The shadow drawn beneath the outline (M21 21.40; presentation only).
+    pub shadow: Option<TextShadow>,
 }
 
 /// One line's text and metrics.
@@ -84,12 +88,15 @@ pub fn shape(
     let runs = resolve_runs(fonts, source, text, style);
     let block = layout(fonts, text, &runs, max_width);
     let keep = lines_that_fit(text, &block, max_height);
-    if keep >= block.lines.len() {
-        return block;
-    }
-    match text.overflow {
-        Overflow::Ellipsis => ellipsize(fonts, text, &runs, max_width, &block, keep),
-        Overflow::Clip | Overflow::Visible => truncate(block, keep),
+    let block = match (keep >= block.lines.len(), text.overflow) {
+        (true, _) => block,
+        (false, Overflow::Ellipsis) => ellipsize(fonts, text, &runs, max_width, &block, keep),
+        (false, Overflow::Clip | Overflow::Visible) => truncate(block, keep),
+    };
+    TextBlock {
+        outline: style.text_outline.filter(|o| o.width > 0.0),
+        shadow: style.text_shadow,
+        ..block
     }
 }
 

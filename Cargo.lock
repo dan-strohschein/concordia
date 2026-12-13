@@ -766,6 +766,7 @@ dependencies = [
  "concordia-import-unreal",
  "concordia-input",
  "concordia-interchange",
+ "concordia-material-graph",
  "concordia-nav",
  "concordia-pathtrace",
  "concordia-physics",
@@ -2016,6 +2017,7 @@ dependencies = [
  "concordia-rhi",
  "concordia-rhi-select",
  "concordia-scene",
+ "concordia-script-protocol",
  "concordia-shaders",
  "concordia-terra",
  "concordia-testkit",
@@ -2274,6 +2276,8 @@ dependencies = [
  "concordia-audio",
  "concordia-core",
  "concordia-input",
+ "concordia-material",
+ "concordia-material-graph",
  "concordia-reflect",
  "concordia-render",
  "concordia-render-types",
@@ -2821,6 +2825,16 @@ name = "dyn-clone"
 version = "1.0.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
+
+[[package]]
+name = "effects-guest"
+version = "0.0.0"
+dependencies = [
+ "concordia-core",
+ "concordia-reflect",
+ "concordia-script-guest",
+ "serde",
+]
 
 [[package]]
 name = "either"

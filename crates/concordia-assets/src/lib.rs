@@ -29,6 +29,7 @@ mod material_importer;
 mod material_light;
 mod material_m1;
 mod material_method;
+mod material_parameter;
 mod material_params;
 mod material_slang;
 mod mesh_parts;
@@ -102,7 +103,8 @@ pub use lut_importer::LutImporter;
 pub use material::{
     FOG_TARGETS, Fuzz, Haze, Material, MaterialDomain, MaterialError, MaterialFormat, MaterialNode,
     NormalBlend, ProjectionSpace, SKY_TARGETS, SLAB_TARGETS, SURFACE, Slab, Subsurface, TextureUv,
-    ThinFilm, Triplanar, UvSet, read_material, read_material_with_format, write_material,
+    ThinFilm, Triplanar, UI_TARGETS, UvSet, read_material, read_material_with_format,
+    write_material,
 };
 pub use material_importer::MaterialImporter;
 pub use material_light::{LightDiffuse, LightModel, LightSpecular, Rim};

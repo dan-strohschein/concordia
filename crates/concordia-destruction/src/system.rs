@@ -825,6 +825,7 @@ fn spawn_burst(
             params,
             seed: None,
             cull: concordia_sparx::engine::EffectCull::default(),
+            finish: Default::default(),
         },
     )?;
     world.signal(

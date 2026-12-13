@@ -1,7 +1,7 @@
 //! The sky's and the fog volume's own inputs (M21 21.17, ADR-0441 7), read from
 //! [`ShaderIn::domain`](crate::ShaderIn): each family is refused outside its domain.
 
-use crate::domain::{FOG_FAMILY, SKY_FAMILY, equirect_uv};
+use crate::domain::{FOG_FAMILY, SKY_FAMILY, UI_FAMILY, equirect_uv};
 use crate::spec::{Cx, EvalFn, OpSpec, Res, out};
 use crate::value::Value;
 
@@ -32,6 +32,14 @@ fn row(c: &Cx, r: usize, width: u8) -> Value {
 
 pub(super) fn ops() -> Vec<OpSpec> {
     vec![
+        input(
+            "ui.size",
+            UI_FAMILY,
+            "The widget's box size in pixels (M21 21.40; with `input.uv`, Godot's `UV * size`).",
+            2,
+            |c, _| row(c, 0, 2),
+            "cx.i.domain[0].xy",
+        ),
         input(
             "sky.eye_direction",
             SKY_FAMILY,

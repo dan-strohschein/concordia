@@ -14,6 +14,7 @@ mod clip_layers;
 mod clip_read;
 mod content_guest;
 mod curve_sample;
+mod effects_guest;
 mod engine_guest;
 mod godot_meshes;
 mod godot_props;

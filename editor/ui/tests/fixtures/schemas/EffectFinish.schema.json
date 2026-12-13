@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What a finite effect does once every particle is dead (its duration after it started).",
+  "oneOf": [
+    {
+      "const": "Keep",
+      "description": "Nothing: `playing` stays on (an endless effect never finishes)."
+    },
+    {
+      "const": "Stop",
+      "description": "`playing` turns off (Niagara's deactivation on completion, Godot's `one_shot`)."
+    },
+    {
+      "const": "Despawn",
+      "description": "The entity and its descendants are despawned (Niagara's `bAutoDestroy`)."
+    }
+  ],
+  "title": "EffectFinish",
+  "x-concordia-category": "Effects",
+  "x-concordia-type": "EffectFinish"
+}

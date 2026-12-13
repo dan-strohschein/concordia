@@ -16,6 +16,26 @@
       "x-concordia-category": "Effects",
       "x-concordia-type": "EffectCull"
     },
+    "EffectFinish": {
+      "description": "What a finite effect does once every particle is dead (its duration after it started).",
+      "oneOf": [
+        {
+          "const": "Keep",
+          "description": "Nothing: `playing` stays on (an endless effect never finishes)."
+        },
+        {
+          "const": "Stop",
+          "description": "`playing` turns off (Niagara's deactivation on completion, Godot's `one_shot`)."
+        },
+        {
+          "const": "Despawn",
+          "description": "The entity and its descendants are despawned (Niagara's `bAutoDestroy`)."
+        }
+      ],
+      "title": "EffectFinish",
+      "x-concordia-category": "Effects",
+      "x-concordia-type": "EffectFinish"
+    },
     "ParamValue": {
       "description": "Where a module argument (or a spawn rate) takes its value from.",
       "oneOf": [
@@ -262,6 +282,10 @@
       "description": "The `.vfx.ron` effect.\n\nAsset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
       "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
       "type": "string"
+    },
+    "finish": {
+      "$ref": "#/$defs/EffectFinish",
+      "description": "What happens when a finite effect has finished (M21 21.40: Niagara's completion and\n`bAutoDestroy`, Godot's `one_shot` turning `emitting` off)."
     },
     "params": {
       "additionalProperties": {

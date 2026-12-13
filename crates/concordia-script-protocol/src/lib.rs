@@ -31,6 +31,7 @@ pub mod subsystem;
 pub mod tween;
 pub mod ui;
 mod validate;
+pub mod vfx;
 
 pub use anim::{
     AnimEvent, AnimFinished, AnimGraphPlayer, AnimMontage, AnimPlayer, BoneAttachment, BoneOffset,

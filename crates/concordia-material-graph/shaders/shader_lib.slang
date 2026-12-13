@@ -72,6 +72,21 @@ public struct ShaderCx<D : IShaderData>
     public D d;
 }
 
+// ---- texture arrays (M21 21.40) ----
+
+// Layer `layer` (rounded, clamped) of the texture array packed in texture `k` at `uv`, as
+// `concordia_script_protocol::asset::array::TextureArray` packs it: layers stacked top to bottom,
+// each between one-row gutters holding its wrapped edge rows. `layout` = (layers, rows per layer).
+public float4 sample_layer<D : IShaderData>(D d, uint k, float2 layout, float2 uv, float layer)
+{
+    float layers = max(floor(layout.x), 1.0);
+    float rows = max(floor(layout.y), 1.0);
+    float stride = rows + 2.0;
+    float l = clamp(floor(layer + 0.5), 0.0, layers - 1.0);
+    float v = (l * stride + 1.0 + frac(uv.y) * rows) / (layers * stride);
+    return d.sample(k, float2(uv.x, v));
+}
+
 // ---- safe arithmetic ----
 
 public float sg_sdiv(float a, float b) { return b == 0.0 ? 0.0 : a / b; }

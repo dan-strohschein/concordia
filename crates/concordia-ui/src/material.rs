@@ -1,0 +1,161 @@
+//! UI materials (M21 21.40, ADR-0455): a box filled by a `Ui`-domain material (Unreal's widget
+//! material brush, Godot's `CanvasItem.material`). The material runs once per pixel of the box on
+//! the CPU (`concordia_material::ui_color`, the graph's oracle) into a texture the UI pass draws,
+//! so every backend shows the same pixels; a hand-written Slang material runs its stand-in graph.
+//! Bakes are kept under a key of everything they read, so a still widget is evaluated once.
+
+use std::sync::Arc;
+
+use concordia_assets::{AssetRef, Material, MaterialDomain, TextureData, TextureFormat};
+use concordia_material::{MaterialProgram, SceneTexture, texture_sampler, ui_color};
+use concordia_material_graph::UiIn;
+use concordia_render_types::tonemap::srgb_encode;
+
+use crate::assets::{ImageData, UiAssets};
+
+/// The texture parameter a UI material reads the widget's picture from (Godot's `TEXTURE`).
+pub const UI_TEXTURE: &str = "ui_texture";
+
+/// The most texels a bake has on a side (larger boxes are drawn from it, filtered).
+pub const MAX_BAKE: u32 = 512;
+
+/// What one bake reads besides the material.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BakeIn<'a> {
+    /// The widget's picture (`None`: the material's own `ui_texture`).
+    pub texture: Option<&'a AssetRef>,
+    /// The tint the material reads.
+    pub tint: [f32; 4],
+    /// The box in target pixels, `[x, y, w, h]`.
+    pub rect: [f32; 4],
+    /// The target's size in pixels.
+    pub viewport: [f32; 2],
+    /// Simulated seconds.
+    pub time: f32,
+}
+
+impl BakeIn<'_> {
+    /// The bake's texel counts: the box's pixels, 1..=[`MAX_BAKE`] on each side.
+    pub fn resolution(&self) -> [u32; 2] {
+        [self.rect[2], self.rect[3]].map(|v| {
+            let v = if v.is_finite() { v.ceil() } else { 1.0 };
+            (v.max(1.0) as u32).min(MAX_BAKE)
+        })
+    }
+}
+
+/// The bake's cache key: the material's content, the picture, the tint, the box, the viewport and
+/// (only when the material reads it) the time.
+pub fn bake_key(material: &Material, input: &BakeIn<'_>) -> u64 {
+    let mut h = blake3::Hasher::new();
+    let content = serde_json::to_string(material).unwrap_or_default();
+    h.update(content.as_bytes());
+    h.update(
+        input
+            .texture
+            .map(|t| t.to_string())
+            .unwrap_or_default()
+            .as_bytes(),
+    );
+    for v in input.tint.iter().chain(&input.rect).chain(&input.viewport) {
+        h.update(&v.to_bits().to_le_bytes());
+    }
+    if content.contains("\"input.time\"") {
+        h.update(&input.time.to_bits().to_le_bytes());
+    }
+    let mut id = [0u8; 8];
+    id.copy_from_slice(&h.finalize().as_bytes()[..8]);
+    u64::from_le_bytes(id)
+}
+
+/// The material's pixels over the box (sRGB RGBA8, straight alpha), or why it can't be drawn.
+pub fn bake(
+    material: &Material,
+    input: &BakeIn<'_>,
+    assets: &mut dyn UiAssets,
+) -> Result<ImageData, String> {
+    if material.domain != MaterialDomain::Ui {
+        return Err(format!(
+            "a UI box takes a Ui-domain material, not a {:?} one",
+            material.domain
+        ));
+    }
+    let mut material = material.clone();
+    if let Some(texture) = input.texture
+        && material.parameters().contains_key(UI_TEXTURE)
+    {
+        let value = serde_json::Value::String(texture.to_string());
+        material.set_parameter(UI_TEXTURE, &value)?;
+    }
+    let program = MaterialProgram::compile(&material).map_err(|e| e.to_string())?;
+    let textures: Vec<Option<SceneTexture>> = program
+        .shader_textures()
+        .iter()
+        .map(|r| {
+            assets
+                .image(r)
+                .and_then(|i| SceneTexture::new(&texture_data(&i)).ok())
+        })
+        .collect();
+    let sample = texture_sampler(&textures);
+    let [w, h] = input.resolution();
+    let [x0, y0, rw, rh] = input.rect;
+    let mut pixels = Vec::with_capacity((w * h * 4) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            let uv = [(x as f32 + 0.5) / w as f32, (y as f32 + 0.5) / h as f32];
+            let at = UiIn {
+                uv,
+                size: [rw, rh],
+                tint: input.tint,
+                pixel: [x0 + uv[0] * rw, y0 + uv[1] * rh],
+                viewport: input.viewport,
+                time: input.time,
+            };
+            let c = ui_color(&program, &at, &sample);
+            pixels.extend([c[0], c[1], c[2]].map(|v| (srgb_encode(v) * 255.0).round() as u8));
+            pixels.push((c[3] * 255.0).round() as u8);
+        }
+    }
+    Ok(ImageData {
+        width: w,
+        height: h,
+        srgb: true,
+        pixels: pixels.into(),
+    })
+}
+
+/// A cached bake or a new one (kept for the next frame); `None` when it can't be drawn.
+pub(crate) fn baked(
+    material: &Material,
+    input: &BakeIn<'_>,
+    assets: &mut dyn UiAssets,
+) -> Option<(u64, Arc<ImageData>)> {
+    let key = bake_key(material, input);
+    if let Some(hit) = assets.baked(key) {
+        return Some((key, hit));
+    }
+    match bake(material, input, assets) {
+        Ok(image) => {
+            let image = Arc::new(image);
+            assets.keep_baked(key, image.clone());
+            Some((key, image))
+        }
+        Err(why) => {
+            tracing::warn!(target: "concordia::ui", "UI material not drawn: {why}");
+            None
+        }
+    }
+}
+
+fn texture_data(image: &ImageData) -> TextureData {
+    TextureData {
+        width: image.width,
+        height: image.height,
+        format: match image.srgb {
+            true => TextureFormat::Rgba8Srgb,
+            false => TextureFormat::Rgba8Linear,
+        },
+        mips: vec![image.pixels.to_vec()],
+    }
+}

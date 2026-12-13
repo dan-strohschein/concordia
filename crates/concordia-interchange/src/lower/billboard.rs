@@ -96,6 +96,13 @@ pub(crate) fn text(t: &IxText3d, at: &SourceRef, ctx: &mut Ctx<'_>) -> Lowered {
         double_sided: draw.double_sided,
         depth_test: draw.depth_test,
         cast_shadows: draw.cast_shadows,
+        outline: t.outline.map(|o| concordia_render_types::TextOutline3d {
+            width: o
+                .width
+                .clamp(0.0, f64::from(concordia_render_types::MAX_TEXT_OUTLINE_PX))
+                as f32,
+            color: o.color.map(|c| c.max(0.0) as f32),
+        }),
     })])
 }
 

@@ -227,6 +227,11 @@ export type DrawElement =
          */
         font?: null | string;
         /**
+         * Above zero, only the glyphs' outline reaching this far (UI pixels) is drawn, in
+         * `color` (M21 21.40: Godot's `draw_string_outline`; draw the string over it).
+         */
+        outline?: number;
+        /**
          * The first line's baseline, left end.
          *
          * @minItems 2

@@ -64,6 +64,11 @@ export interface TextRender {
    */
   offset?: [number, number];
   /**
+   * An outline around each glyph, drawn behind the text (M21 21.40; Godot's `outline_size`
+   * and `outline_modulate`, Unreal's font outline).
+   */
+  outline?: null | TextOutline3D;
+  /**
    * Glyphs are rasterized at this many pixels per em (Godot's `font_size`).
    */
   resolution?: number;
@@ -79,4 +84,20 @@ export interface TextRender {
    * The text (lines split at `\n`).
    */
   text?: string;
+}
+/**
+ * A 3D text's outline: how far it reaches from each glyph's edge and its colour.
+ */
+export interface TextOutline3D {
+  /**
+   * Linear colour.
+   *
+   * @minItems 4
+   * @maxItems 4
+   */
+  color: [number, number, number, number];
+  /**
+   * Its reach in raster pixels (at the text's `resolution`).
+   */
+  width: number;
 }

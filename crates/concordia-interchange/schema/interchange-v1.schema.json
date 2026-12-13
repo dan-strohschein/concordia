@@ -7640,6 +7640,17 @@
           "$ref": "#/$defs/IxSpriteDraw",
           "description": "Facing, sizing and surface state."
         },
+        "outline": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxTextOutline"
+            }
+          ],
+          "description": "An outline around each glyph, its reach in raster pixels (since 1.33)."
+        },
         "resolution": {
           "description": "Pixels per em the glyphs are rasterized at.",
           "type": "number"
@@ -7679,6 +7690,67 @@
       ],
       "title": "IxTextAlign",
       "x-concordia-type": "IxTextAlign"
+    },
+    "IxTextOutline": {
+      "additionalProperties": false,
+      "description": "A text outline: its reach from each glyph's edge in pixels and its colour (since 1.33).",
+      "properties": {
+        "color": {
+          "description": "Linear RGBA.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "width": {
+          "description": "Reach in pixels.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "width",
+        "color"
+      ],
+      "title": "IxTextOutline",
+      "type": "object",
+      "x-concordia-type": "IxTextOutline"
+    },
+    "IxTextShadow": {
+      "additionalProperties": false,
+      "description": "A text shadow: its offset in pixels, colour and own outline (since 1.33).",
+      "properties": {
+        "color": {
+          "description": "Linear RGBA.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "offset": {
+          "description": "Offset in pixels (+x right, +y down).",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "outline": {
+          "description": "The shadow's outline reach in pixels.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "offset",
+        "color"
+      ],
+      "title": "IxTextShadow",
+      "type": "object",
+      "x-concordia-type": "IxTextShadow"
     },
     "IxTexture": {
       "additionalProperties": false,
@@ -8573,6 +8645,28 @@
             }
           ],
           "description": "Corner radii `[top left, top right, bottom right, bottom left]`."
+        },
+        "text_outline": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxTextOutline"
+            }
+          ],
+          "description": "An outline around the text (since 1.33)."
+        },
+        "text_shadow": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxTextShadow"
+            }
+          ],
+          "description": "A shadow behind the text (since 1.33)."
         }
       },
       "title": "IxUiStyle",
