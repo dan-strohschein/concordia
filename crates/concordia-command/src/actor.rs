@@ -8,7 +8,7 @@ use concordia_core::id::SessionId;
 
 /// JSON Schema pattern for actor strings (instances above `u32::MAX` are rejected by the parser only).
 pub const ACTOR_PATTERN: &str =
-    "^(human|agent|system|tool|script|plugin):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$";
+    "^(human|agent|system|tool|script|plugin|player):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$";
 
 const GRAMMAR_HINT: &str = "expected <kind>:<name>[#n], e.g. agent:claude-code";
 const MAX_NAME: usize = 64;
@@ -28,16 +28,19 @@ pub enum ActorKind {
     Script,
     /// An Evolve plugin, named by its id (`plugin:acme.hello`); only the plugin host records it.
     Plugin,
+    /// A networked player, by number (`player:3`); only the server's RPC dispatch records it (M22).
+    Player,
 }
 
 impl ActorKind {
-    const ALL: [(Self, &'static str); 6] = [
+    const ALL: [(Self, &'static str); 7] = [
         (Self::Human, "human"),
         (Self::Agent, "agent"),
         (Self::System, "system"),
         (Self::Tool, "tool"),
         (Self::Script, "script"),
         (Self::Plugin, "plugin"),
+        (Self::Player, "player"),
     ];
 
     /// The grammar keyword.
@@ -114,6 +117,20 @@ impl Actor {
     pub fn is_plugin(&self) -> bool {
         self.kind == ActorKind::Plugin
     }
+
+    /// True for `player:*` actors.
+    pub fn is_player(&self) -> bool {
+        self.kind == ActorKind::Player
+    }
+
+    /// `player:<number>`, the actor a networked player's server RPCs run as.
+    pub fn player(number: u32) -> Self {
+        Self {
+            kind: ActorKind::Player,
+            name: number.to_string(),
+            instance: None,
+        }
+    }
 }
 
 impl fmt::Display for Actor {
@@ -136,7 +153,7 @@ impl FromStr for Actor {
         let kind = ActorKind::parse(kind).ok_or_else(|| {
             malformed(
                 s,
-                "kind must be one of human, agent, system, tool, script, plugin",
+                "kind must be one of human, agent, system, tool, script, plugin, player",
             )
         })?;
         let (name, instance) =
@@ -207,7 +224,7 @@ impl concordia_reflect::Reflect for Actor {
         use concordia_reflect::{Primitive, Shape, TypeInfo};
         static INFO: std::sync::OnceLock<TypeInfo> = std::sync::OnceLock::new();
         INFO.get_or_init(|| {
-            let docs = "Who makes a change: <human|agent|system|tool|script|plugin>:<name>[#n], e.g. agent:claude-code.";
+            let docs = "Who makes a change: <human|agent|system|tool|script|plugin|player>:<name>[#n], e.g. agent:claude-code.";
             TypeInfo::named("Actor", "concordia_command::Actor", docs, Shape::Primitive(Primitive::Pattern(ACTOR_PATTERN)))
         })
     }

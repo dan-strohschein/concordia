@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 #[serde(deny_unknown_fields)]
 pub struct AnimGraphState {
     /// Per-node playback.
+    #[reflect(replicated)]
     pub nodes: Vec<NodeState>,
 }
 

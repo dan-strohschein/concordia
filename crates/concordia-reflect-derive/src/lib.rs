@@ -7,6 +7,7 @@ mod expand_enum;
 mod expand_struct;
 mod fields;
 mod graph_node;
+mod net_attrs;
 
 use proc_macro::TokenStream;
 use quote::quote;
@@ -55,7 +56,8 @@ fn extras(container: &attrs::ContainerAttrs) -> proc_macro2::TokenStream {
         .presentation
         .then(|| quote! { .with_presentation() });
     let signal = container.signal.then(|| quote! { .with_signal() });
-    quote! { #category #default #presentation #signal }
+    let rpc = net_attrs::rpc_tokens(container.rpc.as_ref());
+    quote! { #category #default #presentation #signal #rpc }
 }
 
 fn expand(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
@@ -66,6 +68,7 @@ fn expand(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
         ));
     }
     let container = attrs::container(&input.attrs)?;
+    check_net_marks(input, &container)?;
     let shape = match &input.data {
         Data::Struct(data) => expand_struct::shape(data, &container)?,
         Data::Enum(data) => expand_enum::shape(data)?,
@@ -100,4 +103,28 @@ fn expand(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
             }
         }
     })
+}
+
+/// A presentation-only type can't replicate fields or be an RPC (ADR-0063, ADR-0461).
+fn check_net_marks(input: &DeriveInput, container: &attrs::ContainerAttrs) -> syn::Result<()> {
+    if !container.presentation {
+        return Ok(());
+    }
+    if container.rpc.is_some() {
+        return Err(syn::Error::new_spanned(
+            &input.ident,
+            "a presentation-only type can't be an rpc",
+        ));
+    }
+    if let Data::Struct(data) = &input.data {
+        for field in &data.fields {
+            if attrs::field(&field.attrs)?.replicated.is_some() {
+                return Err(syn::Error::new_spanned(
+                    field,
+                    "a presentation-only component can't have replicated fields",
+                ));
+            }
+        }
+    }
+    Ok(())
 }

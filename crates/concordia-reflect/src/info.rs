@@ -29,6 +29,8 @@ pub struct TypeInfo {
     pub presentation: bool,
     /// `#[reflect(signal)]`: raised and received as a signal (M4 4.9's node library).
     pub signal: bool,
+    /// `#[reflect(rpc(..))]`: a signal sent across the network (M22, ADR-0461).
+    pub rpc: Option<crate::Rpc>,
 }
 
 /// A default value as JSON: computed by a function (derived types) or stored (dynamic types).
@@ -75,6 +77,7 @@ impl TypeInfo {
             default: None,
             presentation: false,
             signal: false,
+            rpc: None,
         }
     }
 
@@ -94,6 +97,13 @@ impl TypeInfo {
     /// The same type, marked a signal.
     pub fn with_signal(mut self) -> Self {
         self.signal = true;
+        self
+    }
+
+    /// The same type, sent across the network as an RPC (implies a signal).
+    pub fn with_rpc(mut self, rpc: crate::Rpc) -> Self {
+        self.signal = true;
+        self.rpc = Some(rpc);
         self
     }
 
@@ -122,6 +132,7 @@ impl TypeInfo {
             default: None,
             presentation: false,
             signal: false,
+            rpc: None,
         }
     }
 
@@ -268,6 +279,8 @@ pub struct FieldInfo {
     pub widget: Option<&'static str>,
     /// May be absent on input (`#[serde(default)]`, `skip_serializing_if`, or `Option`).
     pub optional: bool,
+    /// `#[reflect(replicated(..))]`: sent to clients (M22, ADR-0461).
+    pub replicated: Option<crate::Replicated>,
 }
 
 /// Inclusive numeric bounds.

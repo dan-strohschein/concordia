@@ -38,15 +38,19 @@ fn default_slot() -> String {
 #[serde(deny_unknown_fields)]
 pub struct AnimPlayer {
     /// The clip (`asset:<id>#clip/<name>`).
+    #[reflect(replicated)]
     pub clip: AssetRef,
     /// Playback position in seconds.
     #[serde(default)]
+    #[reflect(replicated)]
     pub time: f32,
     /// Playback rate (1 = as authored, negative plays backward).
     #[serde(default = "one")]
+    #[reflect(replicated)]
     pub speed: f32,
     /// Wraps at the end; otherwise holds the last pose.
     #[serde(default = "yes")]
+    #[reflect(replicated)]
     pub looping: bool,
     /// Clips played in turn after this one ends (Godot's `queue`; a looping clip never ends).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -54,6 +58,7 @@ pub struct AnimPlayer {
     /// Set by the engine when a clip that doesn't loop reaches its end with nothing queued
     /// (Godot's `is_playing` false); cleared by a new clip.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[reflect(replicated)]
     pub ended: bool,
 }
 
@@ -103,15 +108,19 @@ pub struct QueuedClip {
 #[serde(deny_unknown_fields)]
 pub struct AnimGraphPlayer {
     /// The graph (`asset:<id>` of an `.animgraph.ron`).
+    #[reflect(replicated)]
     pub graph: AssetRef,
     /// Float parameters (missing ones use the graph's defaults).
     #[serde(default)]
+    #[reflect(replicated)]
     pub floats: BTreeMap<String, f32>,
     /// Int parameters.
     #[serde(default)]
+    #[reflect(replicated)]
     pub ints: BTreeMap<String, i32>,
     /// Bool parameters.
     #[serde(default)]
+    #[reflect(replicated)]
     pub bools: BTreeMap<String, bool>,
     /// Triggers fired for the next evaluation (cleared after it).
     #[serde(default)]
@@ -126,6 +135,7 @@ pub struct AnimGraphPlayer {
     /// Written by the engine: each state machine node's current state after the last
     /// evaluation (Godot's `get_current_node`).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[reflect(replicated)]
     pub states: BTreeMap<String, String>,
 }
 

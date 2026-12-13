@@ -72,6 +72,7 @@ fn field_info(field: &Field, all_optional: bool) -> syn::Result<Option<TokenStre
         Some(w) => quote! { ::std::option::Option::Some(#w) },
         None => quote! { ::std::option::Option::None },
     };
+    let replicated = crate::net_attrs::replicated_tokens(attrs.replicated.as_ref());
     Ok(Some(quote! {
         ::concordia_reflect::FieldInfo {
             name: #name,
@@ -81,6 +82,7 @@ fn field_info(field: &Field, all_optional: bool) -> syn::Result<Option<TokenStre
             range: #range,
             widget: #widget,
             optional: #optional,
+            replicated: #replicated,
         }
     }))
 }

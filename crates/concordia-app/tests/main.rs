@@ -24,6 +24,7 @@ mod input_guest;
 mod keyframe;
 mod nav;
 mod nav_guest;
+mod net_manifest;
 mod obj_plugin;
 mod opaque;
 mod play_guest;

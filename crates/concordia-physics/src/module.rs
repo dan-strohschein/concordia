@@ -149,7 +149,8 @@ impl PhysicsModule {
     }
 }
 
-/// The fixed-step system: sync, step, write back; invalid bodies are logged once each.
+/// The fixed-step system: sync, step, write back; invalid bodies are logged once each. Server-only
+/// in a networked session.
 fn step_system(shared: SharedRuntime) -> impl concordia_terra::System {
     let mut warned: BTreeSet<EntityId> = BTreeSet::new();
     system(
@@ -176,6 +177,8 @@ fn step_system(shared: SharedRuntime) -> impl concordia_terra::System {
             }
         },
     )
+    // The server simulates; clients take transforms from snapshots (M22 22.2c).
+    .server_only()
 }
 
 /// Cast a ray against physics bodies (edit or play world) and return the nearest hit, if any.

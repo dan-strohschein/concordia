@@ -129,14 +129,16 @@ impl<D: QueryData, F: QueryFilter> QueryState<D, F> {
         self.mark_written(world);
     }
 
-    /// A query with `&mut` access counts as changing every entity it visited.
+    /// A query with `&mut` access counts as changing every entity it visited, and marks only the
+    /// columns it wrote.
     fn mark_written(&self, world: &mut World) {
         if !self.elems.iter().any(|e| e.mutable) {
             return;
         }
         let tick = world.changes.bump();
-        for (arch, _) in matched(&mut world.archetypes.list, &self.columns) {
-            arch.changed = tick;
+        let elems = &self.elems;
+        for (arch, cols) in matched(&mut world.archetypes.list, &self.columns) {
+            arch.mark_bulk(tick, written_columns(elems, cols));
         }
     }
 
@@ -169,6 +171,20 @@ impl<D: QueryData, F: QueryFilter> QueryState<D, F> {
             })
             .collect()
     }
+}
+
+/// The dense columns a query's mutable elements write in one archetype.
+fn written_columns<'a>(
+    elems: &'a [ElemAccess],
+    sources: &'a [Source],
+) -> impl Iterator<Item = usize> + 'a {
+    elems
+        .iter()
+        .zip(sources)
+        .filter_map(|(e, s)| match (e.mutable, *s) {
+            (true, Source::Column(i)) => Some(i),
+            _ => None,
+        })
 }
 
 fn matched<'a>(

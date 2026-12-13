@@ -116,6 +116,7 @@ fn vars_desc(name: &str, graph: &Graph, errors: &mut Vec<Diagnostic>) -> TypeDes
             widget: None,
             // Absent on input takes the default, so `{}` attaches the graph.
             optional: true,
+            replicated: None,
         })
         .collect();
     TypeDesc {
@@ -128,6 +129,8 @@ fn vars_desc(name: &str, graph: &Graph, errors: &mut Vec<Diagnostic>) -> TypeDes
         widget: None,
         category: Some("Graphs".into()),
         default: None,
+        presentation: false,
+        rpc: None,
     }
 }
 

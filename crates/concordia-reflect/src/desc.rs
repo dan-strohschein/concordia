@@ -29,6 +29,16 @@ pub struct TypeDesc {
     /// The whole value's default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default: Option<Value>,
+    /// Presentation-only (never hashed, off limits to simulation; ADR-0063).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub presentation: bool,
+    /// Sent across the network as an RPC signal (M22).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rpc: Option<crate::Rpc>,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 /// A shape, as in [`crate::Shape`].
@@ -133,6 +143,9 @@ pub struct FieldDesc {
     /// May be absent on input.
     #[serde(default)]
     pub optional: bool,
+    /// Sent to clients (M22).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replicated: Option<crate::Replicated>,
 }
 
 /// Inclusive numeric bounds.
@@ -180,6 +193,8 @@ impl TypeInfo {
             widget: self.widget.map(str::to_owned),
             category: self.category.map(str::to_owned),
             default: self.default.map(|d| d.get()),
+            presentation: self.presentation,
+            rpc: self.rpc,
         }
     }
 }
@@ -260,6 +275,7 @@ fn field_desc(f: &FieldInfo) -> FieldDesc {
         }),
         widget: f.widget.map(str::to_owned),
         optional: f.optional,
+        replicated: f.replicated,
     }
 }
 
@@ -294,6 +310,10 @@ impl TypeDesc {
         let mut info = TypeInfo::named(leak(&self.name), DYNAMIC_PATH, leak(&self.docs), shape);
         info.widget = self.widget.as_deref().map(leak);
         info.category = self.category.as_deref().map(leak);
+        info.presentation = self.presentation;
+        if let Some(rpc) = self.rpc {
+            info = info.with_rpc(rpc);
+        }
         if let Some(default) = &self.default {
             builder.check_default(default, &info, &self.name)?;
             info.default = Some(DefaultValue::Json(Box::leak(Box::new(default.clone()))));
@@ -443,6 +463,12 @@ impl Builder<'_> {
             }
             None => None,
         };
+        if let Some(replicated) = f.replicated {
+            replicated
+                .quantize
+                .validate()
+                .map_err(|e| self.invalid(format!("field {:?}: {e}", f.name)))?;
+        }
         Ok(FieldInfo {
             name: leak(&f.name),
             ty,
@@ -451,6 +477,7 @@ impl Builder<'_> {
             range,
             widget: f.widget.as_deref().map(leak),
             optional: f.optional,
+            replicated: f.replicated,
         })
     }
 

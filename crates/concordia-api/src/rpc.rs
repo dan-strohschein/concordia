@@ -57,15 +57,23 @@ impl Engine {
     }
 }
 
-/// Refuses a client-sent `plugin:*` actor: only the in-process plugin host records plugin actors.
+/// Refuses a client-sent reserved actor: `plugin:*` (only the in-process plugin host records it)
+/// and `player:*` (only the server's RPC dispatch records it, M22).
 pub fn refuse_plugin_actor(actor: Option<&Value>) -> Result<(), ApiError> {
+    let reserved = |text: &str, why: &str| {
+        ApiError::new(ApiErrorKind::ActorMalformed, format!("{text} is {why}"))
+            .suggest(["omit \"actor\" to use the session's actor, or pass agent:<role>".to_owned()])
+            .at("/actor")
+    };
     match actor.and_then(Value::as_str) {
-        Some(text) if text.starts_with("plugin:") => Err(ApiError::new(
-            ApiErrorKind::ActorMalformed,
-            format!("{text} is a plugin actor; only the plugin host may act as a plugin"),
-        )
-        .suggest(["omit \"actor\" to use the session's actor, or pass agent:<role>".to_owned()])
-        .at("/actor")),
+        Some(text) if text.starts_with("plugin:") => Err(reserved(
+            text,
+            "a plugin actor; only the plugin host may act as a plugin",
+        )),
+        Some(text) if text.starts_with("player:") => Err(reserved(
+            text,
+            "a player actor; only the server's rpc dispatch may act as a player",
+        )),
         _ => Ok(()),
     }
 }

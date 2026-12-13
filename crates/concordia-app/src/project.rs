@@ -150,6 +150,10 @@ impl Project {
         if let Some(physics) = &manifest.physics {
             physics.check().map_err(|m| manifest_error(&path, m))?;
         }
+        if let Some(net) = &manifest.net {
+            net.check()
+                .map_err(|e| manifest_error(&path, e.to_string()))?;
+        }
         if let Some(render) = &manifest.render {
             closure_budget(render).map_err(|m| manifest_error(&path, m))?;
         }
@@ -429,6 +433,12 @@ impl Project {
     /// [`Project::modules`] for `playback`.
     pub fn modules_for(&self, playback: Playback) -> Result<Vec<Arc<dyn EngineModule>>, AppError> {
         let mut modules: Vec<Arc<dyn EngineModule>> = Vec::new();
+        if let Some(net) = &self.manifest.net {
+            // First, so `net.receive` opens each tick's PrePhysics phase (M22 22.2c).
+            let net = concordia_net_engine::NetModule::new(net.clone())
+                .map_err(|e| manifest_error(&self.root.join("concordia.toml"), e.to_string()))?;
+            modules.push(Arc::new(net));
+        }
         // The renderer publishes particle counts that `vfx.stats` reads (both modules on).
         let vfx_telemetry = (self.manifest.vfx.is_some() && self.manifest.render.is_some())
             .then(concordia_render::sparx::SparxTelemetry::new);

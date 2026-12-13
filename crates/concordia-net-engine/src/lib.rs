@@ -1,0 +1,37 @@
+//! The `[net]` engine module (M22 wave 2, ADR-0460): a server-authoritative session over
+//! `concordia-net`, replicating `#[reflect(replicated)]` fields through `concordia-replication`,
+//! dispatching `#[reflect(rpc(..))]` signals as validated commands under `player:<n>`, with
+//! relevance, the `net.*` tools, network replays and world-hash checks. Without `[net]` (or with
+//! `role = "standalone"`) nothing here runs and world hashes are unchanged.
+
+pub mod bridge;
+pub mod checks;
+pub mod config;
+pub mod driver;
+mod error;
+pub mod methods;
+pub mod module;
+pub mod record;
+pub mod relevance;
+pub mod roles;
+pub mod rpc;
+pub mod stats;
+pub mod types;
+
+pub use config::{NetRole, NetSection};
+pub use error::NetEngineError;
+pub use module::NetModule;
+pub use types::{NetEntity, NetMap, NetOwner};
+
+use concordia_reflect::{RegistryError, TypeRegistry};
+
+/// Registers the module's component and signal types.
+pub fn register_types(registry: &mut TypeRegistry) -> Result<(), RegistryError> {
+    concordia_terra::register_component::<NetOwner>(registry)?;
+    concordia_terra::register_component::<NetEntity>(registry)?;
+    concordia_terra::register_component::<relevance::NetViewer>(registry)?;
+    concordia_terra::register_component::<record::NetSession>(registry)?;
+    concordia_terra::register_component::<record::NetPlayerJoined>(registry)?;
+    concordia_terra::register_component::<record::NetPlayerLeft>(registry)?;
+    Ok(())
+}

@@ -32,7 +32,7 @@ export interface TransientInfo {
   /**
    * Who made it.
    *
-   * Who makes a change: <human|agent|system|tool|script|plugin>:<name>[#n], e.g. agent:claude-code.
+   * Who makes a change: <human|agent|system|tool|script|plugin|player>:<name>[#n], e.g. agent:claude-code.
    */
   created_by: string;
   /**

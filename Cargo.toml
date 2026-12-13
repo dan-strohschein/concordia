@@ -75,6 +75,7 @@ concordia-perf = { path = "crates/concordia-perf" }
 concordia-reflect = { path = "crates/concordia-reflect" }
 concordia-uv-metrics = { path = "crates/concordia-uv-metrics" }
 concordia-net = { path = "crates/concordia-net" }
+concordia-net-engine = { path = "crates/concordia-net-engine" }
 concordia-net-wire = { path = "crates/concordia-net-wire" }
 concordia-replication = { path = "crates/concordia-replication" }
 concordia-material = { path = "crates/concordia-material" }

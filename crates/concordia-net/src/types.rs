@@ -77,3 +77,31 @@ pub trait Transport: Send {
     /// The largest message `channel` accepts, in bytes.
     fn max_message_len(&self, channel: ChannelId) -> Option<usize>;
 }
+
+/// A boxed transport is a transport, so sessions can run over `Box<dyn Transport>`.
+impl<T: Transport + ?Sized> Transport for Box<T> {
+    fn send(
+        &mut self,
+        peer: PeerId,
+        channel: ChannelId,
+        bytes: Bytes,
+    ) -> Result<(), crate::NetError> {
+        (**self).send(peer, channel, bytes)
+    }
+
+    fn poll(&mut self) -> Vec<TransportEvent> {
+        (**self).poll()
+    }
+
+    fn disconnect(&mut self, peer: PeerId, reason: &str) -> Result<(), crate::NetError> {
+        (**self).disconnect(peer, reason)
+    }
+
+    fn delivery(&self, channel: ChannelId) -> Option<Delivery> {
+        (**self).delivery(channel)
+    }
+
+    fn max_message_len(&self, channel: ChannelId) -> Option<usize> {
+        (**self).max_message_len(channel)
+    }
+}

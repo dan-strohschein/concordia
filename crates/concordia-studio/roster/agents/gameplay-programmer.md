@@ -5,10 +5,10 @@ description: "Implements and fixes gameplay logic test-first: reproduces each bu
 model: inherit
 harness_tools: ["read", "search", "edit", "write", "bash"]
 bash_allow: ["cargo test *", "cargo nextest *", "cargo build *", "concordia plugin new *", "concordia plugin check *", "concordia plugin build *", "concordia plugin add *", "concordia plugin package *"]
-mcp_tools: ["task_get", "task_claim", "task_comment", "task_update", "scene_open", "schema_get", "script_reload", "script_signal", "graph_list_nodes", "graph_read", "graph_check", "graph_compile", "graph_apply", "graph_trace", "component_set", "sim_step", "sim_stop", "query_run", "log_tail", "input_inject", "replay_record", "replay_run", "assert_eval", "nav_path", "studio_ask", "studio_answer", "studio_questions", "translate_list", "translate_inspect", "translate_map", "translate_scaffold", "translate_verify", "translate_mark", "translate_oracle"]
+mcp_tools: ["task_get", "task_claim", "task_comment", "task_update", "scene_open", "schema_get", "script_reload", "script_signal", "graph_list_nodes", "graph_read", "graph_check", "graph_compile", "graph_apply", "graph_trace", "component_set", "sim_step", "sim_stop", "query_run", "log_tail", "input_inject", "replay_record", "replay_run", "assert_eval", "nav_path", "net_session_start", "net_session_stop", "net_inspect", "net_stats", "studio_ask", "studio_answer", "studio_questions", "translate_list", "translate_inspect", "translate_map", "translate_scaffold", "translate_verify", "translate_mark", "translate_oracle"]
 paths:
   write: ["scripts/**", "graphs/**", "src/**", "plugins/**", "tests/gameplay/**", "tests/oracle_*.rs"]
-skills: ["concordia-task-workflow", "concordia-scripting", "concordia-author-graph", "concordia-author-behavior", "concordia-fix-bug-with-replay", "concordia-nav-agents", "concordia-port-gdscript", "concordia-write-plugin", "concordia-team-comms"]
+skills: ["concordia-task-workflow", "concordia-scripting", "concordia-author-graph", "concordia-author-behavior", "concordia-fix-bug-with-replay", "concordia-nav-agents", "concordia-networking", "concordia-port-gdscript", "concordia-write-plugin", "concordia-team-comms"]
 color: blue
 ---
 # Gameplay Programmer

@@ -37,6 +37,20 @@ The SDK gameplay modules are written with (ADR-0062). One crate for every backen
 - Instance edits (M21 21.11): `RunCtx::add_instances`, `set_instances`, `remove_instances`, `clear_instances` and `set_visible_instances` send `AssetOp::Instances` for an entity's `InstancedMesh` (native: the run's commands; WASM: `assets.edit-instances`); an entity spawned in the same run has no instances to edit until a later run.
 - Tweens (M21 21.30, `ctx/tween.rs`): `RunCtx::create_tween` (a `TweenBuilder` whose handle comes from the run's seed and a counter, non-zero), `play_tween(owner, &builder)` (builds, then raises `TweenControl::Start` on `owner`: it starts next tick and dies with `owner`), `control_tween(owner, id, TweenOp)`, `kill_tween`. Receive `TweenStep`, `TweenCallback` and `TweenFinished`; read `Timelines` for `is_valid`/`is_running`. Re-exports the tween types.
 
+## RPCs (M22 22.2b)
+- **Declare:** derive `Reflect` on a signal type with `#[reflect(rpc(server))]`,
+  `#[reflect(rpc(client))]` or `#[reflect(rpc(multicast))]` (add `unreliable` to allow drops, e.g.
+  `rpc(multicast, unreliable)`); `rpc` implies `signal`. List it in the module's `signals`
+  (`describe_type::<T>()` carries the mark).
+- **Call:** raise it with `ctx.signal(target, value)`. On a client a server RPC is sent to the
+  server and never delivered locally; the server checks that the caller's player owns `target`
+  (`NetOwner`), validates the value and any Rust hook, then delivers it there as a normal signal.
+  Client and multicast RPCs raised on the server are delivered there and on the owning (client) or
+  every relevant (multicast) client.
+- **Handle:** receive it like any signal (`.receives::<T>()`, `ctx.signals::<T>()`). Target an
+  entity that has a network id (one the server replicates); others are logged and dropped.
+- Without `[net]` an RPC type is an ordinary signal.
+
 ## How to test
 `cargo nextest run -p concordia-script-guest` (run-context unit tests). The conformance module (`tests/fixtures/script/conformance-guest`) is written with this SDK and checked on every backend; `just wasm` builds it for `wasm32-wasip2`, and `just lint` runs clippy for that target.
 

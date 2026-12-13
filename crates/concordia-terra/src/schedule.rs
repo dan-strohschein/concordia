@@ -17,6 +17,7 @@ use concordia_core::time::Tick;
 use crate::command::{CommandBuffer, TerraStats};
 use crate::error::ScheduleError;
 use crate::lod::Due;
+use crate::net_side::{NetRunRole, NetSide, ReplicatedComponents, SideAccess};
 use crate::observer::{Observe, TypeKey};
 use crate::processor::{Access, Phase, Processor, ProcessorDecl};
 use crate::query::ViewCol;
@@ -47,6 +48,10 @@ pub trait System: Send {
     fn order_if_present(&self) -> (&[String], &[String]) {
         (&[], &[])
     }
+    /// Which side of a networked session runs it (default: both).
+    fn net_side(&self) -> NetSide {
+        NetSide::Both
+    }
 }
 
 /// A system made from a closure; see [`system`].
@@ -55,9 +60,24 @@ pub struct FnSystem<F> {
     f: F,
     after: Vec<String>,
     before: Vec<String>,
+    side: NetSide,
 }
 
 impl<F> FnSystem<F> {
+    /// Runs on the server (and standalone) only, never on clients.
+    #[must_use]
+    pub fn server_only(mut self) -> Self {
+        self.side = NetSide::Server;
+        self
+    }
+
+    /// Runs on clients (and standalone) only, never on the server.
+    #[must_use]
+    pub fn client_only(mut self) -> Self {
+        self.side = NetSide::Client;
+        self
+    }
+
     /// Runs after `name` (same phase) when it is scheduled.
     pub fn after_if_present(mut self, name: &str) -> Self {
         self.after.push(name.to_owned());
@@ -81,6 +101,7 @@ where
         f,
         after: Vec::new(),
         before: Vec::new(),
+        side: NetSide::Both,
     }
 }
 
@@ -98,6 +119,10 @@ where
 
     fn order_if_present(&self) -> (&[String], &[String]) {
         (&self.after, &self.before)
+    }
+
+    fn net_side(&self) -> NetSide {
+        self.side
     }
 }
 
@@ -182,6 +207,26 @@ impl Node {
         matches!(self, Node::Processor(p) if p.decl().is_observer())
     }
 
+    fn side(&self) -> NetSide {
+        match self {
+            Node::System { system, .. } => system.net_side(),
+            Node::Processor(p) => p.decl().side(),
+        }
+    }
+
+    fn side_access(&self) -> SideAccess<'_> {
+        let (exclusive, writes) = match self {
+            Node::System { .. } => (true, Vec::new()),
+            Node::Processor(p) => (false, p.decl().written_names()),
+        };
+        SideAccess {
+            name: self.name(),
+            side: self.side(),
+            exclusive,
+            writes,
+        }
+    }
+
     /// (`after`, `before`) constraints, and whether their targets must be scheduled.
     fn order(&self) -> (&[String], &[String], bool) {
         match self {
@@ -217,6 +262,10 @@ pub struct Schedule {
     nodes: Vec<Node>,
     plan: Option<Plan>,
     tick_ends: Vec<Box<dyn TickEnd>>,
+    /// Exclusive systems run after every tick, once the clock has advanced (M22 22.2c).
+    tick_end_systems: Vec<Box<dyn System>>,
+    /// The network role it runs as (standalone: everything).
+    role: NetRunRole,
 }
 
 /// The phase an exclusive system added with [`Schedule::add`] runs in.
@@ -254,11 +303,60 @@ impl Schedule {
     }
 
     /// Appends everything in `other`, keeping its order.
+    /// A standalone schedule takes `other`'s network role.
     pub fn append(&mut self, other: Schedule) -> &mut Self {
         self.nodes.extend(other.nodes);
         self.tick_ends.extend(other.tick_ends);
+        self.tick_end_systems.extend(other.tick_end_systems);
+        if self.role == NetRunRole::Standalone {
+            self.role = other.role;
+        }
         self.plan = None;
         self
+    }
+
+    /// Sets the network role: the next plan skips systems tagged for the other side.
+    pub fn set_net_role(&mut self, role: NetRunRole) -> &mut Self {
+        self.role = role;
+        self.plan = None;
+        self
+    }
+
+    /// The network role it runs as.
+    pub fn net_role(&self) -> NetRunRole {
+        self.role
+    }
+
+    /// Every node's role tag and declared writes, in registration order (tick-end systems last).
+    pub fn side_access(&self) -> Vec<SideAccess<'_>> {
+        let late = self.tick_end_systems.iter().map(|s| SideAccess {
+            name: s.name(),
+            side: s.net_side(),
+            exclusive: true,
+            writes: Vec::new(),
+        });
+        self.nodes
+            .iter()
+            .map(Node::side_access)
+            .chain(late)
+            .collect()
+    }
+
+    /// Appends an exclusive system run after every tick, once the clock has advanced and before
+    /// the read-only end-of-tick hooks (e.g. sending a network snapshot).
+    pub fn add_tick_end_system(&mut self, system: impl System + 'static) -> &mut Self {
+        self.tick_end_systems.push(Box::new(system));
+        self
+    }
+
+    /// Runs the tick-end systems this role runs, in registration order.
+    pub(crate) fn run_tick_end_systems(&mut self, world: &mut World, ctx: &SystemCtx<'_>) {
+        let role = self.role;
+        for system in &mut self.tick_end_systems {
+            if system.net_side().runs_as(role) {
+                system.run(world, ctx);
+            }
+        }
     }
 
     /// Appends an end-of-tick hook (it runs after every tick, in registration order).
@@ -270,6 +368,11 @@ impl Schedule {
     /// End-of-tick hook names in registration order.
     pub fn tick_end_names(&self) -> Vec<&str> {
         self.tick_ends.iter().map(|h| h.name()).collect()
+    }
+
+    /// Tick-end system names in registration order.
+    pub fn tick_end_system_names(&self) -> Vec<&str> {
+        self.tick_end_systems.iter().map(|s| s.name()).collect()
     }
 
     /// Runs the end-of-tick hooks.
@@ -317,10 +420,12 @@ impl Schedule {
     pub fn plan(&mut self, world: &mut World) -> Result<(), ScheduleError> {
         self.check_names()?;
         self.check_presentation(&world.presentation)?;
+        self.check_client_writes(world)?;
         let mut phases = Vec::with_capacity(Phase::ALL.len());
         for phase in Phase::ALL {
             let members: Vec<usize> = (0..self.nodes.len())
                 .filter(|&i| self.nodes[i].phase() == phase && !self.nodes[i].is_observer())
+                .filter(|&i| self.runs(i))
                 .collect();
             let order = self.constrained_order(&members)?;
             let waves = self.order_waves(&members, &order)?;
@@ -331,7 +436,7 @@ impl Schedule {
             });
         }
         let observers: Vec<usize> = (0..self.nodes.len())
-            .filter(|&i| self.nodes[i].is_observer())
+            .filter(|&i| self.nodes[i].is_observer() && self.runs(i))
             .collect();
         for node in &self.nodes {
             if let Node::Processor(p) = node {
@@ -402,6 +507,18 @@ impl Schedule {
         self.plan = Some(plan);
     }
 
+    /// True if node `i` runs as this schedule's role.
+    fn runs(&self, i: usize) -> bool {
+        self.nodes[i].side().runs_as(self.role)
+    }
+
+    /// True if a node named `name` exists but this role skips it.
+    fn skipped_by_role(&self, name: &str) -> bool {
+        self.nodes
+            .iter()
+            .any(|n| n.name() == name && !n.side().runs_as(self.role))
+    }
+
     fn check_names(&self) -> Result<(), ScheduleError> {
         let mut seen = HashSet::new();
         for node in &self.nodes {
@@ -454,6 +571,28 @@ impl Schedule {
         Ok(())
     }
 
+    /// With a network role set, refuses client-only processors that write replicated components.
+    fn check_client_writes(&self, world: &World) -> Result<(), ScheduleError> {
+        if self.role == NetRunRole::Standalone {
+            return Ok(());
+        }
+        let Some(replicated) = world.resource::<ReplicatedComponents>() else {
+            return Ok(());
+        };
+        for node in self.side_access() {
+            if node.side != NetSide::Client {
+                continue;
+            }
+            if let Some(component) = node.writes.iter().find(|c| replicated.0.contains(**c)) {
+                return Err(ScheduleError::ClientWritesReplicated {
+                    processor: node.name.to_owned(),
+                    component: (*component).to_owned(),
+                });
+            }
+        }
+        Ok(())
+    }
+
     /// Orders one phase's `members` (already in constrained `order`) into waves of
     /// non-conflicting nodes.
     fn order_waves(
@@ -499,10 +638,12 @@ impl Schedule {
                 .copied()
                 .find(|&m| self.nodes[m].name() == name);
             match (found, required) {
-                (None, true) => Err(ScheduleError::UnknownProcessor {
-                    processor: self.nodes[from].name().to_owned(),
-                    target: name.to_owned(),
-                }),
+                (None, true) if !self.skipped_by_role(name) => {
+                    Err(ScheduleError::UnknownProcessor {
+                        processor: self.nodes[from].name().to_owned(),
+                        target: name.to_owned(),
+                    })
+                }
                 (found, _) => Ok(found),
             }
         };

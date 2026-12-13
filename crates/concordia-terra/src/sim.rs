@@ -152,7 +152,7 @@ impl SimLoop {
 
     /// Runs exactly `ticks` fixed steps; each first delivers the signals raised before it, then
     /// advances simulated time by the step times the clock's time scale, then runs the
-    /// schedule's end-of-tick hooks.
+    /// schedule's tick-end systems and end-of-tick hooks.
     pub fn step(&mut self, world: &mut World, jobs: &JobSystem, ticks: u32) {
         for _ in 0..ticks {
             self.tick(world, jobs, None);
@@ -182,6 +182,7 @@ impl SimLoop {
             None => self.schedule.run(world, &ctx),
         }
         self.clock(world).advance(dt_exact, paused);
+        self.schedule.run_tick_end_systems(world, &ctx);
         self.schedule.run_tick_end(world);
     }
 

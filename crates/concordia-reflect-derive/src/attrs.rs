@@ -26,6 +26,7 @@ pub struct ContainerAttrs {
     pub transparent: bool,
     pub deny_unknown: bool,
     pub serde_default: bool,
+    pub rpc: Option<crate::net_attrs::RpcAttr>,
 }
 
 /// A type-level `#[reflect(default)]` (`Default::default()`) or `#[reflect(default = expr)]`.
@@ -42,6 +43,7 @@ pub struct FieldAttrs {
     pub widget: Option<syn::LitStr>,
     pub skip: bool,
     pub serde_optional: bool,
+    pub replicated: Option<crate::net_attrs::ReplicatedAttr>,
 }
 
 /// Joins `///` lines: each line trimmed, blank lines kept, outer whitespace trimmed.
@@ -130,6 +132,8 @@ fn parse_container_reflect(meta: &ParseNestedMeta, out: &mut ContainerAttrs) -> 
         out.presentation = true;
     } else if meta.path.is_ident("signal") {
         out.signal = true;
+    } else if meta.path.is_ident("rpc") {
+        out.rpc = Some(crate::net_attrs::rpc(meta)?);
     } else if meta.path.is_ident("default") {
         out.default = Some(if meta.input.peek(Token![=]) {
             ContainerDefault::Expr(Box::new(meta.value()?.parse()?))
@@ -138,7 +142,7 @@ fn parse_container_reflect(meta: &ParseNestedMeta, out: &mut ContainerAttrs) -> 
         });
     } else {
         return Err(meta.error(
-            "unknown reflect attribute; expected `name = \"...\"`, `category = \"...\"`, `presentation`, `signal`, `default` or `default = ...`",
+            "unknown reflect attribute; expected `name = \"...\"`, `category = \"...\"`, `presentation`, `signal`, `rpc(..)`, `default` or `default = ...`",
         ));
     }
     Ok(())
@@ -154,9 +158,12 @@ fn parse_field_reflect(meta: &ParseNestedMeta, out: &mut FieldAttrs) -> syn::Res
     } else if meta.path.is_ident("widget") {
         out.widget = Some(meta.value()?.parse()?);
         Ok(())
+    } else if meta.path.is_ident("replicated") {
+        out.replicated = Some(crate::net_attrs::replicated(meta)?);
+        Ok(())
     } else {
         Err(meta.error(
-            "unknown reflect attribute; expected `default = ...`, `range(min = .., max = ..)` or `widget = \"..\"`",
+            "unknown reflect attribute; expected `default = ...`, `range(min = .., max = ..)`, `widget = \"..\"` or `replicated(..)`",
         ))
     }
 }

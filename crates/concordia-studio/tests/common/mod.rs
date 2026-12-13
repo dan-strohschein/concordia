@@ -14,7 +14,7 @@ use concordia_studio::{StudioModule, ToolCatalog};
 use serde_json::{Value, json};
 
 /// Tools a `concordia new` project offers (core + physics, nav, assets, import, translate, anim,
-/// rig, audio, UI, render, fracture, destruction, cloth, VFX and Studio).
+/// rig, audio, UI, render, fracture, destruction, cloth, VFX, net and Studio).
 pub const PROJECT_TOOLS: &[&str] = &[
     "anim_inspect",
     "anim_key_delete",
@@ -84,6 +84,10 @@ pub const PROJECT_TOOLS: &[&str] = &[
     "material_set",
     "nav_build",
     "nav_path",
+    "net_inspect",
+    "net_session_start",
+    "net_session_stop",
+    "net_stats",
     "physics_raycast",
     "prefab_instantiate",
     "project_files",

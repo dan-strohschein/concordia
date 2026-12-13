@@ -768,6 +768,7 @@ dependencies = [
  "concordia-interchange",
  "concordia-material-graph",
  "concordia-nav",
+ "concordia-net-engine",
  "concordia-pathtrace",
  "concordia-physics",
  "concordia-platform",
@@ -1482,6 +1483,29 @@ dependencies = [
  "rustls",
  "thiserror 2.0.21",
  "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "concordia-net-engine"
+version = "0.0.0"
+dependencies = [
+ "bytes",
+ "concordia-api",
+ "concordia-command",
+ "concordia-core",
+ "concordia-net",
+ "concordia-net-wire",
+ "concordia-reflect",
+ "concordia-replication",
+ "concordia-scene",
+ "concordia-script",
+ "concordia-script-guest",
+ "concordia-terra",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
  "tracing",
 ]
 

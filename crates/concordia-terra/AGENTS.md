@@ -113,3 +113,10 @@ These apply to every change, by humans and agents alike.
 8. **Idiomatic code.**
    - Rust: follow the Rust API Guidelines and keep it clippy-clean; `thiserror` in libraries, `anyhow` only in binaries and tests.
    - Editor UI: idiomatic React and TypeScript, with function components, hooks, strict mode, ESLint and Prettier.
+
+## 22.2a (M22): per-column change ticks and dynamic presentation
+- Each archetype keeps one change tick per dense column (never hashed). Mutable queries mark only the columns they write; `get_mut` and dense inserts (Rust and dynamic) mark that component's column. Bulk writes that name no columns (processor waves through `schedule::apply_touches`, migrations) set the archetype's `changed` and count for every column until the next attributed write folds them in.
+- `World::component_change_tick(id, name)` is the later of the entity's slot tick and the column tick (shared and tag components use the archetype tick): conservative, never older than the last write. `World::component_changed_since` wraps it. `changes_since` and the per-entity/per-archetype ticks behave as before.
+- `World::entities_named(name)` scans archetypes by stable name.
+- Runtime-described types carrying `TypeDesc.presentation` become presentation-only when a world first stores them (`insert_dynamic`, `World::note_presentation_type`): unhashed, answered by `is_presentation`, checked by schedules like Rust ones.
+- References: the change-detection ticks of Bevy ECS (MIT/Apache-2.0) and flecs' per-table dirty state (MIT), as design ideas only.

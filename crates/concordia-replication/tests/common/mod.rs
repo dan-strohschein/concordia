@@ -145,12 +145,21 @@ pub enum Rec {
     Despawn {
         id: u32,
     },
+    /// An update that also clears properties the client must drop (kind 4).
+    UpdateClearing {
+        id: u32,
+        cleared: Vec<u16>,
+        props: Vec<(u16, Vec<u8>)>,
+    },
 }
 
 impl Rec {
     pub fn id(&self) -> u32 {
         match self {
-            Rec::Spawn { id, .. } | Rec::Update { id, .. } | Rec::Despawn { id } => *id,
+            Rec::Spawn { id, .. }
+            | Rec::Update { id, .. }
+            | Rec::Despawn { id }
+            | Rec::UpdateClearing { id, .. } => *id,
         }
     }
 }
@@ -192,6 +201,13 @@ pub fn decode(bytes: &[u8]) -> Decoded {
             3 => records.push(Rec::Despawn {
                 id: r.read_varint().unwrap() as u32,
             }),
+            4 => {
+                let id = r.read_varint().unwrap() as u32;
+                let n = r.read_varint().unwrap();
+                let cleared = (0..n).map(|_| r.read_varint().unwrap() as u16).collect();
+                let props = props(&mut r);
+                records.push(Rec::UpdateClearing { id, cleared, props });
+            }
             k => panic!("unknown record kind {k}"),
         }
     }

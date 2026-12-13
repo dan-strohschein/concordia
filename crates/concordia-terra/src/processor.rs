@@ -6,6 +6,7 @@
 use std::any::TypeId;
 
 use crate::component::Component;
+use crate::net_side::NetSide;
 use crate::observer::Observe;
 use crate::resource::Resource;
 use crate::schedule::SystemCtx;
@@ -143,6 +144,8 @@ pub struct ProcessorDecl {
     pub(crate) before: Vec<String>,
     /// For an observer: the component and change it reacts to.
     pub(crate) trigger: Option<(Key, Observe)>,
+    /// Which side of a networked session runs it (M22 22.2c).
+    pub(crate) side: NetSide,
 }
 
 /// Starts a processor named `name` in `phase`.
@@ -154,6 +157,7 @@ pub fn processor(name: &str, phase: Phase) -> ProcessorDecl {
         after: Vec::new(),
         before: Vec::new(),
         trigger: None,
+        side: NetSide::Both,
     }
 }
 
@@ -249,6 +253,30 @@ impl ProcessorDecl {
     pub fn before(mut self, name: &str) -> Self {
         self.before.push(name.to_owned());
         self
+    }
+
+    /// Runs on the server (and standalone) only, never on clients.
+    #[must_use]
+    pub fn server_only(mut self) -> Self {
+        self.side = NetSide::Server;
+        self
+    }
+
+    /// Runs on clients (and standalone) only, never on the server.
+    #[must_use]
+    pub fn client_only(mut self) -> Self {
+        self.side = NetSide::Client;
+        self
+    }
+
+    /// Its network role tag.
+    pub fn side(&self) -> NetSide {
+        self.side
+    }
+
+    /// The simulation components it declares writing, by stable name.
+    pub fn written_names(&self) -> Vec<&'static str> {
+        self.access.writes.iter().map(|k| k.name).collect()
     }
 
     /// The name.

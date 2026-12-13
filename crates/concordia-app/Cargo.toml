@@ -33,6 +33,7 @@ concordia-gen.workspace = true
 concordia-input.workspace = true
 concordia-physics.workspace = true
 concordia-nav.workspace = true
+concordia-net-engine.workspace = true
 concordia-terra-crowd.workspace = true
 concordia-platform.workspace = true
 concordia-render.workspace = true

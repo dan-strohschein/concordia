@@ -74,6 +74,13 @@ impl EntityTable {
         }
     }
 
+    /// `id`'s location and its own change tick (without its archetype's bulk writes).
+    pub(crate) fn slot_tick(&self, id: EntityId) -> Option<(Location, u64)> {
+        let entity = self.ids.get(&id)?;
+        let slot = &self.slots[entity.index as usize];
+        Some((slot.location, slot.changed))
+    }
+
     /// Entities changed after `tick`, in id order; `bulk` gives an archetype's bulk-write tick.
     ///
     /// An entity's change tick is the later of its own and its archetype's: entering an archetype

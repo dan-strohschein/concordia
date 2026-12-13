@@ -1,8 +1,6 @@
 //! RHI enums → Metal enums.
 
-use concordia_rhi::{
-    BlendMode, CompareOp, CullMode, Format, MemoryLocation, RhiError, TextureUsage,
-};
+use concordia_rhi::{CompareOp, CullMode, Format, MemoryLocation, RhiError, TextureUsage};
 use objc2_metal::{
     MTLBlendFactor, MTLCompareFunction, MTLCullMode, MTLPixelFormat, MTLResourceOptions,
     MTLStorageMode, MTLTextureUsage,
