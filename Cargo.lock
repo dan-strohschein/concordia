@@ -5274,6 +5274,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "puppet-guest"
+version = "0.0.0"
+dependencies = [
+ "concordia-core",
+ "concordia-reflect",
+ "concordia-script-guest",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "pxfm"
 version = "0.1.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"

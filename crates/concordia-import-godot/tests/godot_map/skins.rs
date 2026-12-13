@@ -153,7 +153,7 @@ fn autoplay_plays_on_the_instanced_models_skinned_mesh() {
 }
 
 /// Without `autoplay`, `current_animation` starts the player; with neither nothing plays and
-/// nothing is reported.
+/// nothing is reported (its animator only holds the clips for scripts, M21 21.39).
 #[test]
 fn current_animation_starts_the_player_and_none_plays_nothing() {
     let p = hero_project("current_animation = \"wave\"", "");
@@ -166,12 +166,9 @@ fn current_animation_starts_the_player_and_none_plays_nothing() {
     let quiet = hero_project("", "");
     let doc = quiet.read();
     let main = scene(&doc, "scenes/main.tscn");
-    assert!(
-        node(main, "Hero/AnimationPlayer")
-            .components
-            .iter()
-            .all(|c| c.kind() != "Animator")
-    );
+    let idle = animator(node(main, "Hero/AnimationPlayer"));
+    assert!(idle.clip.is_none() && idle.controller.is_none(), "{idle:?}");
+    assert!(idle.clips.contains_key("wave"), "{idle:?}");
     let plan = quiet.lower(&doc);
     assert!(under(&plan.report.entries, "Hero", Severity::NeedsAgent).is_empty());
     let mesh = entity(&plan, "main", "mesh");

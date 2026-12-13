@@ -2,16 +2,17 @@
 
 use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Vec3};
-use concordia_script_protocol::asset::TextureImage;
+use concordia_script_protocol::asset::{MeshArrays, TextureImage};
 use concordia_script_protocol::body::BodyOp;
 use concordia_script_protocol::data::DataDoc;
 use concordia_script_protocol::date::DateTime;
+use concordia_script_protocol::mesh::{MeshInfo, MeshSurface};
 use concordia_script_protocol::query::NavRoute;
 use concordia_script_protocol::query::{
     BonePose, BoneSpace, OverlapQuery, QueryFilter, QueryShape, TraceHit, TraceQuery,
 };
 use concordia_script_protocol::registry::{AssetEntry, AssetQuery};
-use concordia_script_protocol::{GameClock, LevelInfo, Target, WorldQuery};
+use concordia_script_protocol::{AssetRef, GameClock, LevelInfo, Target, WorldQuery};
 
 use crate::wasm::bindings::concordia::game::edits as e;
 use crate::wasm::bindings::concordia::game::queries as w;
@@ -123,6 +124,42 @@ impl WorldQuery for WasmWorld {
     fn date_time(&self) -> Option<DateTime> {
         w::date_time().map(|unix_ms| DateTime { unix_ms })
     }
+
+    fn asset_ref(&self, reference: &str) -> Result<AssetRef, String> {
+        parse_ref(&w::asset_ref(reference)?)
+    }
+
+    fn mesh(&self, reference: &AssetRef) -> Result<MeshInfo, String> {
+        let info = w::mesh(&reference.to_string())?;
+        let surfaces = info
+            .surfaces
+            .into_iter()
+            .map(|s| {
+                Ok(MeshSurface {
+                    mesh: parse_ref(&s.mesh)?,
+                    material: s.material.as_deref().map(parse_ref).transpose()?,
+                    vertices: s.vertices,
+                    indices: s.indices,
+                    min: from_vec3(s.min),
+                    max: from_vec3(s.max),
+                })
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        Ok(MeshInfo {
+            min: from_vec3(info.min),
+            max: from_vec3(info.max),
+            surfaces,
+        })
+    }
+
+    fn mesh_arrays(&self, reference: &AssetRef) -> Result<MeshArrays, String> {
+        crate::wasm_assets::mesh_arrays(w::mesh_streams(&reference.to_string())?)
+    }
+}
+
+/// An asset reference the host sent as text.
+fn parse_ref(text: &str) -> Result<AssetRef, String> {
+    text.parse().map_err(|e| format!("{e}"))
 }
 
 /// Sends a parent change.

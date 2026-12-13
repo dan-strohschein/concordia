@@ -157,9 +157,7 @@ fn world(library: &AnimLibrary) -> (World, Vec<EntityId>) {
         let item = world.spawn(&mut ids).unwrap();
         world.insert(item, Parent(c)).unwrap();
         world.insert(item, Transform::default()).unwrap();
-        world
-            .insert(item, BoneAttachment { bone: "arm".into() })
-            .unwrap();
+        world.insert(item, BoneAttachment::new("arm")).unwrap();
         items.push(item);
     }
     insert_rest_poses(library, &mut world);

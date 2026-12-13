@@ -5,6 +5,7 @@
 mod anim;
 mod anim_props;
 mod assets;
+mod attach;
 mod billboard;
 mod ctx;
 mod decal;

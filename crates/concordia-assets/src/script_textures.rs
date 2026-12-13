@@ -39,15 +39,20 @@ impl ScriptTextures {
         }
     }
 
-    fn load(&self, reference: &AssetRef) -> Result<TextureData, String> {
+    /// Runs `f` on the read handle, opened on first use (M21 21.39: meshes share it).
+    pub(crate) fn with_db<R>(&self, f: impl FnOnce(&mut AssetDb) -> R) -> Result<R, String> {
         let mut db = self.db.lock().unwrap_or_else(|p| p.into_inner());
         if db.is_none() {
             *db = Some(self.module.open_db().map_err(|e| e.to_string())?);
         }
         match db.as_mut() {
-            Some(db) => db.load_texture(reference).map_err(|e| e.to_string()),
+            Some(db) => Ok(f(db)),
             None => Err("the asset database is unavailable".into()),
         }
+    }
+
+    fn load(&self, reference: &AssetRef) -> Result<TextureData, String> {
+        self.with_db(|db| db.load_texture(reference).map_err(|e| e.to_string()))?
     }
 }
 
@@ -84,13 +89,16 @@ fn mip0(reference: &str, texture: TextureData) -> Result<TextureImage, String> {
     })
 }
 
-/// Gives the play world's scripts `textures` and `data` (keeping the other modules' services).
+/// Gives the play world's scripts `textures` (imported textures and, M21 21.39, meshes) and
+/// `data` (keeping the other modules' services).
 pub(crate) fn serve(world: &mut World, textures: ScriptTextures, data: crate::ScriptData) {
     let mut services = world
         .resource::<QueryServices>()
         .cloned()
         .unwrap_or_default();
-    services.textures = Some(Arc::new(textures));
+    let imports = Arc::new(textures);
+    services.meshes = Some(imports.clone());
+    services.textures = Some(imports);
     services.data = Some(Arc::new(data));
     world.insert_resource(services);
 }

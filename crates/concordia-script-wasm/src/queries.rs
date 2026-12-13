@@ -5,6 +5,7 @@
 
 use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Vec3};
+use concordia_script::protocol::AssetRef;
 use concordia_script::protocol::Command;
 use concordia_script::protocol::query::{
     BoneSpace, OverlapQuery, QueryFilter, QueryShape, TraceHit, TraceQuery,
@@ -189,6 +190,43 @@ impl w::Host for crate::backend::RunState {
         self.count_out();
         self.world.date_time().map(|d| d.unix_ms)
     }
+
+    fn asset_ref(&mut self, reference: String) -> Result<String, String> {
+        self.count_out();
+        Ok(self.world.asset_ref(&reference)?.to_string())
+    }
+
+    fn mesh(&mut self, reference: String) -> Result<w::MeshInfo, String> {
+        self.count_out();
+        let info = self.world.mesh(&parse_ref(&reference)?)?;
+        Ok(w::MeshInfo {
+            min: wit_vec3(info.min),
+            max: wit_vec3(info.max),
+            surfaces: info
+                .surfaces
+                .into_iter()
+                .map(|s| w::MeshSurface {
+                    mesh: s.mesh.to_string(),
+                    material: s.material.map(|m| m.to_string()),
+                    vertices: s.vertices,
+                    indices: s.indices,
+                    min: wit_vec3(s.min),
+                    max: wit_vec3(s.max),
+                })
+                .collect(),
+        })
+    }
+
+    fn mesh_streams(&mut self, reference: String) -> Result<w::MeshArrays, String> {
+        self.count_out();
+        let arrays = self.world.mesh_arrays(&parse_ref(&reference)?)?;
+        Ok(crate::assets::wit_mesh_arrays(arrays))
+    }
+}
+
+/// An asset reference sent as text.
+fn parse_ref(reference: &str) -> Result<AssetRef, String> {
+    reference.parse().map_err(|e| format!("{e}"))
 }
 
 fn shape(s: w::QueryShape) -> QueryShape {

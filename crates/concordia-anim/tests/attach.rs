@@ -72,14 +72,7 @@ fn scene() -> Scene {
         world.insert(id, Parent(parent)).unwrap();
         world.insert(id, at(t)).unwrap();
         if let Some(bone) = bone {
-            world
-                .insert(
-                    id,
-                    BoneAttachment {
-                        bone: bone.to_owned(),
-                    },
-                )
-                .unwrap();
+            world.insert(id, BoneAttachment::new(bone)).unwrap();
         }
         id
     };

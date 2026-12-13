@@ -62,7 +62,8 @@ pub use project::{
     IxModifier, IxMouseButton, IxStretch, IxUiScaling,
 };
 pub use scene::{
-    IxComponent, IxComponentRemoval, IxNode, IxOverride, IxPrefab, IxPrefabInstance, IxScene,
+    IxBoneAttachment, IxComponent, IxComponentRemoval, IxNode, IxOverride, IxPrefab,
+    IxPrefabInstance, IxScene,
 };
 pub use script::{
     IxBehaviorTrace, IxScriptLanguage, IxScriptRef, IxTraceFrame, IxTraceSample, NODE_REF,

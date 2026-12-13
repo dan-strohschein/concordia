@@ -1442,6 +1442,13 @@
           ],
           "description": "The clip it plays from the start, without a controller (since 1.12)."
         },
+        "clips": {
+          "additionalProperties": {
+            "$ref": "#/$defs/IxId"
+          },
+          "description": "The clips scripts can play by name (Godot's player libraries; since 1.33).",
+          "type": "object"
+        },
         "controller": {
           "anyOf": [
             {
@@ -1841,6 +1848,33 @@
       ],
       "title": "IxBodyKind",
       "x-concordia-type": "IxBodyKind"
+    },
+    "IxBoneAttachment": {
+      "additionalProperties": false,
+      "description": "A node that follows a bone of a skeleton (since 1.33, M21 21.39).",
+      "properties": {
+        "bone": {
+          "description": "The bone's name.",
+          "type": "string"
+        },
+        "skeleton": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxId"
+            }
+          ],
+          "description": "The skeleton (none: the node's parent's)."
+        }
+      },
+      "required": [
+        "bone"
+      ],
+      "title": "IxBoneAttachment",
+      "type": "object",
+      "x-concordia-type": "IxBoneAttachment"
     },
     "IxBoneRest": {
       "additionalProperties": false,
@@ -2723,6 +2757,42 @@
           },
           "required": [
             "PauseMode"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A material drawn over the node's mesh (Godot's `material_overlay`; since 1.33).",
+          "properties": {
+            "MaterialOverlay": {
+              "additionalProperties": false,
+              "properties": {
+                "material": {
+                  "$ref": "#/$defs/IxId",
+                  "description": "The overlay material."
+                }
+              },
+              "required": [
+                "material"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "MaterialOverlay"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The node follows a bone (Godot's `BoneAttachment3D`; since 1.33).",
+          "properties": {
+            "BoneAttachment": {
+              "$ref": "#/$defs/IxBoneAttachment"
+            }
+          },
+          "required": [
+            "BoneAttachment"
           ],
           "type": "object"
         },

@@ -118,9 +118,7 @@ fn a_script_queries_the_world_and_pauses_the_game() {
     rig.world.insert_resource(QueryServices {
         traces: Some(Arc::new(FakePhysics)),
         bones: Some(Arc::new(FakeBones)),
-        textures: None,
-        data: None,
-        nav: None,
+        ..QueryServices::default()
     });
     rig.step(5);
     assert!(rig.host.faults().is_empty(), "{:?}", rig.host.faults());

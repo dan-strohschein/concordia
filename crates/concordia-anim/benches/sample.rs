@@ -307,12 +307,7 @@ fn events_and_attachments(c: &mut Criterion) {
         world.insert(item, Parent(id)).unwrap();
         world.insert(item, Transform::default()).unwrap();
         world
-            .insert(
-                item,
-                BoneAttachment {
-                    bone: format!("bone{}", BONES - 1),
-                },
-            )
+            .insert(item, BoneAttachment::new(format!("bone{}", BONES - 1)))
             .unwrap();
     }
     concordia_anim::insert_rest_poses(&library, &mut world);

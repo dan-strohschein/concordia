@@ -12,9 +12,11 @@ use crate::clip::BoundClip;
 use crate::error::AnimError;
 use crate::graph::BoundGraph;
 use crate::graph_player::AnimGraphPlayer;
+use crate::montage::AnimMontage;
 use crate::player::AnimPlayer;
 use crate::property::PropertyTarget;
 use crate::skeleton::{Skeleton, skeleton_of};
+use concordia_script_protocol::anim::ClipLibrary;
 
 /// Skeletons by skin, clips and graphs bound to them by (clip or graph, skin), and the targets of
 /// their property tracks by key. Players on entities with no `Skinned` play on an empty skeleton
@@ -92,7 +94,8 @@ impl AnimLibrary {
     }
 
     /// Loads every skin a `Skinned` entity uses; for every `AnimPlayer`, all clips of its clip's
-    /// file; and for every `AnimGraphPlayer`, its graph and the clips it names; all bound to the
+    /// file (and of its queued clips', its `ClipLibrary`' and its montage's, M21 21.39); and for
+    /// every `AnimGraphPlayer`, its graph and the clips it names; all bound to the
     /// entity's skeleton ([`unskinned`]'s empty one without `Skinned`). What fails is reported,
     /// never fatal.
     pub fn load(
@@ -245,6 +248,7 @@ fn references(world: &mut World) -> Result<References, AnimError> {
         .for_each(world, |_, (p, s)| {
             clips.insert((p.clip.clone(), s.skin.clone()));
         });
+    queued_clips(world, &mut clips)?;
     let mut graphs = BTreeSet::new();
     world
         .query::<(&AnimGraphPlayer, &Skinned)>()?
@@ -277,6 +281,34 @@ fn references(world: &mut World) -> Result<References, AnimError> {
         graphs,
         both,
     })
+}
+
+/// Adds the clips skinned entities may switch to in play (M21 21.39): their `ClipLibrary`
+/// libraries, montages and queued clips, each with the entity's skin.
+fn queued_clips(
+    world: &mut World,
+    clips: &mut BTreeSet<(AssetRef, AssetRef)>,
+) -> Result<(), AnimError> {
+    world
+        .query::<(&ClipLibrary, &Skinned)>()?
+        .for_each(world, |_, (lib, s)| {
+            for clip in lib.clips.values() {
+                clips.insert((clip.clone(), s.skin.clone()));
+            }
+        });
+    world
+        .query::<(&AnimMontage, &Skinned)>()?
+        .for_each(world, |_, (m, s)| {
+            clips.insert((m.clip.clone(), s.skin.clone()));
+        });
+    world
+        .query::<(&AnimPlayer, &Skinned)>()?
+        .for_each(world, |_, (p, s)| {
+            for q in &p.queue {
+                clips.insert((q.clip.clone(), s.skin.clone()));
+            }
+        });
+    Ok(())
 }
 
 /// The skeleton of `skin` (an imported skin sub-asset), from its skin data and model.

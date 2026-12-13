@@ -273,12 +273,14 @@ impl<'a> RunCtx<'a> {
     }
 }
 
+mod anim;
 mod assets;
 mod audio;
 mod body;
 mod edit;
 mod engine;
 mod level;
+mod look;
 mod nav;
 mod queries;
 mod save;

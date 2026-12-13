@@ -230,6 +230,7 @@ impl RenderWorld {
         for item in items {
             out.poses.extend(item.pose);
             out.draws.extend(item.draw);
+            out.draws.extend(item.overlay);
             if let Some(mut instanced) = item.instanced {
                 instanced.ensure_placed();
                 out.instanced.push(instanced);
@@ -283,6 +284,8 @@ impl RenderWorld {
 pub struct EntityItems {
     /// Its mesh.
     pub draw: Option<DrawItem>,
+    /// Its mesh again with its overlay material (`MaterialOverlay`, M21 21.39), drawn after it.
+    pub overlay: Option<DrawItem>,
     /// Its directional light.
     pub light: Option<LightView>,
     /// Its point and spot lights.
@@ -616,25 +619,27 @@ impl EntityItems {
                 source_radius: s.source_radius,
             });
         }
+        let draw = cloth_draw(world, entity, matrix, poses).or_else(|| {
+            world.get::<MeshRenderer>(entity).map(|r| DrawItem {
+                entity,
+                world: matrix,
+                mesh: r.mesh.clone(),
+                material: r.material.clone(),
+                cast_shadows: r.cast_shadows,
+                mobility: r.mobility,
+                skin: pose_owner(world, entity, poses),
+                representation: representation_of(world, entity),
+                instanced: false,
+                sim_lod: sim_lod_of(world, entity, poses),
+                cloth: None,
+                params: material_params(world, entity),
+                receives_decals: receives_decals(world, entity),
+                instance: None,
+            })
+        });
         Self {
-            draw: cloth_draw(world, entity, matrix, poses).or_else(|| {
-                world.get::<MeshRenderer>(entity).map(|r| DrawItem {
-                    entity,
-                    world: matrix,
-                    mesh: r.mesh.clone(),
-                    material: r.material.clone(),
-                    cast_shadows: r.cast_shadows,
-                    mobility: r.mobility,
-                    skin: pose_owner(world, entity, poses),
-                    representation: representation_of(world, entity),
-                    instanced: false,
-                    sim_lod: sim_lod_of(world, entity, poses),
-                    cloth: None,
-                    params: material_params(world, entity),
-                    receives_decals: receives_decals(world, entity),
-                    instance: None,
-                })
-            }),
+            overlay: draw.as_ref().and_then(|d| overlay_draw(world, d)),
+            draw,
             instanced: instanced_items(world, entity, matrix),
             light: world
                 .get::<DirectionalLight>(entity)
@@ -668,6 +673,18 @@ impl EntityItems {
             parent: world.get::<Parent>(entity).map(|p| p.0),
         }
     }
+}
+
+/// `draw` again with its entity's overlay material (UE 5.1's Overlay Material): no shadow, no
+/// decals; the entity's `MaterialParams` still feed it.
+fn overlay_draw(world: &World, draw: &DrawItem) -> Option<DrawItem> {
+    let overlay = world.get::<concordia_assets::MaterialOverlay>(draw.entity)?;
+    Some(DrawItem {
+        material: overlay.material.clone(),
+        cast_shadows: false,
+        receives_decals: false,
+        ..draw.clone()
+    })
 }
 
 /// `entity`'s camera at `matrix`, if it has one.

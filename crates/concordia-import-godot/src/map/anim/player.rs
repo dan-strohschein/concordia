@@ -1,7 +1,7 @@
 //! `AnimationPlayer` → its libraries' clips (glTF clips stay in their model; resource clips are
 //! sampled for `.clip.ron`), and an `Animator` playing the clip it starts with on the skeleton
 //! its tracks name (M21 21.5), or on its own node when the clip keys only node properties
-//! (M21 21.20).
+//! (M21 21.20). Its clips by name ride on the animator for scripts to play (M21 21.39).
 
 use concordia_interchange::{IxAnimatorRef, IxComponent, ReportCategory, Severity};
 
@@ -24,7 +24,13 @@ impl NodeMapper for AnimationPlayer {
 
     fn map(&self, node: &NodeView<'_>, out: &mut MappedNode) {
         let found = player_clips(node, out);
-        if let Some(animator) = starting(node, &found, out) {
+        let animator = starting(node, &found, out).or_else(|| library_only(node, &found));
+        if let Some(mut animator) = animator {
+            animator.clips = found
+                .clips
+                .iter()
+                .map(|(name, clip)| (name.clone(), clip.id.clone()))
+                .collect();
             out.components.push(IxComponent::Animator(animator));
         }
         out.assets.extend(found.assets);
@@ -76,6 +82,16 @@ fn starting(
         speed: speed(node, out),
         ..IxAnimatorRef::new(None, skeleton)
     })
+}
+
+/// An animator that starts nothing but holds the player's clips for scripts (M21 21.39), on the
+/// skeleton its tracks name; `None` without clips or a skeleton.
+fn library_only(node: &NodeView<'_>, found: &PlayerClips) -> Option<IxAnimatorRef> {
+    if found.clips.is_empty() {
+        return None;
+    }
+    let path = driven_skeleton(node, &found.track_nodes).ok()?;
+    Some(IxAnimatorRef::new(None, Some(skeleton_id(node, &path))))
 }
 
 /// `speed_scale` (Godot's default 1); a value that isn't finite is reported and plays at 1.

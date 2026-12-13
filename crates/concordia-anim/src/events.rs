@@ -1,26 +1,8 @@
 //! Clip events (M2 phase 2.4.4): which events a playback step crosses, and the `AnimEvent` signal
 //! raised for each, delivered on the next tick (ADR-0069).
 
-use concordia_assets::{AssetRef, ClipEvent};
-use concordia_reflect::Reflect;
-use serde::{Deserialize, Serialize};
-
-/// Raised on a skinned entity when its playback crosses a clip event; delivered next tick.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
-#[reflect(signal, category = "Animation")]
-#[serde(deny_unknown_fields)]
-pub struct AnimEvent {
-    /// The event's name.
-    pub name: String,
-    /// The clip it belongs to.
-    pub clip: AssetRef,
-    /// The graph's clip node that played it (none for an `AnimPlayer`).
-    pub node: Option<String>,
-    /// The event's time in the clip, in seconds.
-    pub time: f32,
-    /// The clip's share of the pose when it fired (1 for an `AnimPlayer`).
-    pub weight: f32,
-}
+use concordia_assets::ClipEvent;
+pub use concordia_script_protocol::anim::{AnimEvent, AnimFinished, MontageEnded};
 
 /// One event a step crossed.
 #[derive(Debug, Clone, Copy, PartialEq)]

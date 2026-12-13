@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use concordia_anim::{AnimGraphPlayer, AnimPlayer};
+use concordia_anim::{AnimGraphPlayer, AnimPlayer, ClipLibrary};
 use concordia_assets::{AssetRef, Skinned};
 
 use super::anim::AnimRefs;
@@ -23,6 +23,8 @@ pub(crate) struct Drivers<'n> {
     by_skeleton: BTreeMap<&'n str, (&'n str, &'n IxAnimatorRef)>,
     /// Skeletons some skinned mesh with a skin follows.
     followed: BTreeSet<&'n str>,
+    /// Skeleton id → the first node whose skinned mesh follows it (where its pose lives).
+    posed: BTreeMap<&'n str, &'n str>,
 }
 
 impl<'n> Drivers<'n> {
@@ -30,6 +32,7 @@ impl<'n> Drivers<'n> {
     pub fn of(nodes: &'n [FlatNode]) -> Self {
         let mut by_skeleton: BTreeMap<&str, (&str, &IxAnimatorRef)> = BTreeMap::new();
         let mut followed = BTreeSet::new();
+        let mut posed = BTreeMap::new();
         for n in nodes {
             for c in &n.node.components {
                 match c {
@@ -50,6 +53,7 @@ impl<'n> Drivers<'n> {
                         ..
                     } => {
                         followed.insert(s.as_str());
+                        posed.entry(s.as_str()).or_insert(n.id.as_str());
                     }
                     _ => {}
                 }
@@ -58,13 +62,24 @@ impl<'n> Drivers<'n> {
         Self {
             by_skeleton,
             followed,
+            posed,
         }
     }
 
-    /// The player the animator driving `skeleton` puts on a skinned entity, if any.
-    fn player(&self, skeleton: Option<&str>, anim: &AnimRefs) -> Option<Named> {
-        let (_, a) = self.by_skeleton.get(skeleton?)?;
+    /// The node whose skinned mesh holds `skeleton`'s pose, if any (M21 21.39).
+    pub fn posed(&self, skeleton: &str) -> Option<&'n str> {
+        self.posed.get(skeleton).copied()
+    }
+
+    /// The player and clip library the animator driving `skeleton` puts on a skinned entity.
+    fn players(&self, skeleton: Option<&str>, anim: &AnimRefs) -> Vec<Named> {
+        let Some((_, a)) = skeleton.and_then(|s| self.by_skeleton.get(s)) else {
+            return Vec::new();
+        };
         player_of(a, anim)
+            .into_iter()
+            .chain(library_of(a, anim))
+            .collect()
     }
 
     /// The animator on node `node`: placed on the skinned entities, or reported. One that drives
@@ -78,9 +93,12 @@ impl<'n> Drivers<'n> {
         at: &SourceRef,
     ) -> Lowered {
         match self.problem(node, a, anim) {
-            None if a.skeleton.is_none() => {
-                Lowered::Mapped(player_of(a, anim).into_iter().collect())
-            }
+            None if a.skeleton.is_none() => Lowered::Mapped(
+                player_of(a, anim)
+                    .into_iter()
+                    .chain(library_of(a, anim))
+                    .collect(),
+            ),
             None => Lowered::Mapped(Vec::new()),
             Some((severity, message)) => not_mapped(entry(
                 severity,
@@ -160,7 +178,7 @@ fn playback_problem(a: &IxAnimatorRef, anim: &AnimRefs) -> Option<(Severity, Str
                 Severity::NeedsAgent,
                 format!("clip {c} was not imported (see its entry); nothing plays"),
             )),
-            (None, None) => Some((
+            (None, None) if a.clips.is_empty() => Some((
                 Severity::Info,
                 "the animator plays nothing from the start; its clips are imported".to_owned(),
             )),
@@ -183,6 +201,17 @@ fn player_of(a: &IxAnimatorRef, anim: &AnimRefs) -> Option<Named> {
         looping: clip.looping,
         ..AnimPlayer::new(clip.asset.clone())
     }))
+}
+
+/// The clips `a` names for scripts, as a `ClipLibrary` (M21 21.39); `None` when it names none
+/// that were imported.
+fn library_of(a: &IxAnimatorRef, anim: &AnimRefs) -> Option<Named> {
+    let clips: BTreeMap<String, AssetRef> = a
+        .clips
+        .iter()
+        .filter_map(|(name, id)| Some((name.clone(), anim.clips.get(id.as_str())?.asset.clone())))
+        .collect();
+    (!clips.is_empty()).then(|| named(ClipLibrary { clips }))
 }
 
 /// Whether what `a` plays keys node properties.
@@ -229,6 +258,6 @@ pub(crate) fn skin_components(
         },
     };
     let mut out = vec![named(skinned)];
-    out.extend(drivers.player(of.skeleton, anim));
+    out.extend(drivers.players(of.skeleton, anim));
     Ok(out)
 }

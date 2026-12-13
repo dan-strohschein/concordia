@@ -6,6 +6,7 @@ use concordia_core::id::EntityId;
 use concordia_reflect::TypeDesc;
 use serde::{Deserialize, Serialize};
 
+pub mod anim;
 pub mod asset;
 pub mod audio;
 pub mod body;
@@ -18,7 +19,9 @@ pub mod input;
 pub mod input_map;
 pub mod level;
 pub mod log;
+pub mod mesh;
 pub mod overlap;
+pub mod overlay;
 pub mod query;
 pub mod reference;
 pub mod registry;
@@ -28,6 +31,10 @@ pub mod tween;
 pub mod ui;
 mod validate;
 
+pub use anim::{
+    AnimEvent, AnimFinished, AnimGraphPlayer, AnimMontage, AnimPlayer, BoneAttachment, BoneOffset,
+    ClipLibrary, MontageEnded, QueuedClip,
+};
 pub use asset::{AssetCommand, AssetOp, AssetQueue, InstanceData, InstanceEdit, QueuedAsset};
 pub use body::{BodyOp, BodyQueue, CollisionExceptions};
 pub use date::{CivilTime, DateTime, WallClock};
@@ -35,9 +42,12 @@ pub use ids::{ID_BYTES, ids_from_bytes, ids_to_bytes, spawn_id};
 pub use input_map::{InputMapEdit, InputMapOp};
 pub use level::LevelInfo;
 pub use log::LogLevel;
+pub use mesh::{MeshInfo, MeshSurface};
 pub use overlap::{OverlapBegan, OverlapEnded, OverlapEvents};
+pub use overlay::MaterialOverlay;
 pub use query::{
-    DataService, GameClock, HostWorld, NavRoute, NavService, NoWorld, QueryServices, WorldQuery,
+    DataService, GameClock, HostWorld, MeshService, NavRoute, NavService, NoWorld, QueryServices,
+    WorldQuery,
 };
 pub use reference::{AssetRef, AssetRefError};
 pub use registry::{AssetEntry, AssetQuery, TEXT_CLASS, source_key};

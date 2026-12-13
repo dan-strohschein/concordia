@@ -299,10 +299,13 @@ interface save {
 /// level travel and streaming (`OpenLevel`, `LoadStreamLevel`), (M21 21.36) the asset
 /// registry and text assets (`IAssetRegistry::GetAssetsByPath`, `FFileHelper::LoadFileToString`
 /// over project content), and (M21 21.37) navigation (`ProjectPointToNavigation`,
-/// `FindPathToLocationSynchronously`) and the wall-clock date (`FDateTime::UtcNow`).
+/// `FindPathToLocationSynchronously`) and the wall-clock date (`FDateTime::UtcNow`), and (M21
+/// 21.39) soft paths resolved to asset references (`FSoftObjectPath` → `TSoftObjectPtr`) and
+/// imported meshes' bounds, surfaces and streams (`UStaticMesh::GetBounds`, `GetNumSections`,
+/// `GetMaterial`).
 interface queries {
     use types.{entity-id};
-    use assets.{texture-image};
+    use assets.{texture-image, mesh-arrays};
 
     /// A point or direction.
     record vec3 {
@@ -421,6 +424,24 @@ interface queries {
         class: string,
     }
 
+    /// One surface of an imported mesh (M21 21.39): its own mesh reference, the material the
+    /// import gave it, its vertex and index counts and its bounds.
+    record mesh-surface {
+        mesh: string,
+        material: option<string>,
+        vertices: u32,
+        indices: u32,
+        min: vec3,
+        max: vec3,
+    }
+
+    /// An imported mesh's bounds and surfaces, in sub-asset order (M21 21.39).
+    record mesh-info {
+        min: vec3,
+        max: vec3,
+        surfaces: list<mesh-surface>,
+    }
+
     /// A trace's hits.
     trace: func(query: trace-query) -> result<list<hit>, string>;
     /// The entities a shape overlaps, in entity order.
@@ -462,6 +483,14 @@ interface queries {
     /// Unix milliseconds as the tick began: the session's start, read from the wall clock once
     /// and logged for replays, plus its real time (M21 21.37); none before the first tick.
     date-time: func() -> option<s64>;
+    /// The asset reference (`asset:<id>[#sub]`) of what `reference` names (M21 21.39): the path
+    /// it was imported from (`res://ui/icon.png`, optionally `#mesh/Body`) or its project path.
+    asset-ref: func(reference: string) -> result<string, string>;
+    /// An imported mesh's bounds and surfaces: a model (`asset:<id>`), one mesh
+    /// (`#mesh/<name>`), one surface (`#mesh/<name>/<part>`) or a built-in (M21 21.39).
+    mesh: func(reference: string) -> result<mesh-info, string>;
+    /// One mesh surface's streams and indices (M21 21.39).
+    mesh-streams: func(reference: string) -> result<mesh-arrays, string>;
 }
 
 /// Edits a module makes besides component commands (M21 21.37), applied at the end of the phase

@@ -4,16 +4,19 @@
 //! `OverlapMultiByChannel`, `GetBoneTransform` and `SetGamePaused`. M21 21.29: an imported
 //! texture's texels (Unreal's `FImage` source data, Godot's `Texture2D.get_image`). M21 21.34:
 //! data documents (Unreal's data assets, Godot's custom `Resource`s). M21 21.36: the asset registry
-//! by folder and class, and text assets.
+//! by folder and class, and text assets. M21 21.39: soft paths resolved to asset references and
+//! imported meshes' bounds, surfaces and streams.
 
 use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Vec3};
 use concordia_script_protocol::Command;
-use concordia_script_protocol::asset::TextureImage;
+use concordia_script_protocol::asset::{MeshArrays, TextureImage};
 use concordia_script_protocol::data::DataDoc;
+use concordia_script_protocol::mesh::MeshInfo;
 use concordia_script_protocol::query::{
     BonePose, BoneSpace, OverlapQuery, QueryFilter, QueryShape, TraceHit, TraceQuery,
 };
+use concordia_script_protocol::reference::AssetRef;
 use concordia_script_protocol::registry::{AssetEntry, AssetQuery};
 
 use super::RunCtx;
@@ -145,6 +148,28 @@ impl RunCtx<'_> {
     /// content only.
     pub fn load_text(&self, reference: &str) -> Result<String, String> {
         self.world.text(reference)
+    }
+
+    /// The asset reference of what `reference` names (M21 21.39; Unreal's `FSoftObjectPath`
+    /// resolved to a `TSoftObjectPtr`, Godot's `load("res://…")` of a texture, mesh, material,
+    /// sound or scene): the path it was imported from (`res://ui/icon.png`, optionally with a
+    /// `#sub-asset` such as `#mesh/Body`) or its project path. Put the result in a component
+    /// (`UiImage`, `MeshRenderer`, `AudioEmitter`, ...).
+    pub fn asset_ref(&self, reference: &str) -> Result<AssetRef, String> {
+        self.world.asset_ref(reference)
+    }
+
+    /// An imported mesh's bounds and surfaces with their materials (M21 21.39; Unreal's
+    /// `GetBounds`, `GetNumSections`, `GetMaterial`; Godot's `get_aabb`, `get_surface_count`,
+    /// `surface_get_material`): a model, one of its meshes (`#mesh/<name>`) or one surface.
+    pub fn mesh_info(&self, mesh: &AssetRef) -> Result<MeshInfo, String> {
+        self.world.mesh(mesh)
+    }
+
+    /// One mesh surface's vertex streams and indices (Godot's `surface_get_arrays`). Read it once
+    /// per run: every call copies the whole surface across.
+    pub fn mesh_arrays(&self, surface: &AssetRef) -> Result<MeshArrays, String> {
+        self.world.mesh_arrays(surface)
     }
 
     /// Pauses or resumes the game at the end of the phase.

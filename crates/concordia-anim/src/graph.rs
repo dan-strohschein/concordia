@@ -268,7 +268,8 @@ impl BoundGraph {
     }
 
     /// Advances the graph by `dt` and writes `pose`; stores the ints it writes back (auto-advance
-    /// writes `select`), then clears the player's triggers and travel, and resets the seek
+    /// writes `select`), then clears the player's triggers, travel and start requests, records
+    /// each state machine's current state in `states`, and resets the seek
     /// requests it used to −1. `seed` seeds its random draws. Returns the clip events crossed, in firing order.
     pub fn evaluate(
         &self,
@@ -332,7 +333,30 @@ impl BoundGraph {
         player.ints.extend(written);
         player.triggers.clear();
         player.travel.clear();
+        player.start.clear();
+        self.write_states(state, player);
         (events, weights)
+    }
+
+    /// Records each state machine's current state in the player (Godot's `get_current_node`).
+    /// Allocates only when a machine's state changes (a warmed-up graph allocates nothing).
+    fn write_states(&self, state: &AnimGraphState, player: &mut AnimGraphPlayer) {
+        for (n, node) in self.nodes.iter().enumerate() {
+            let Node::Machine(m) = node else {
+                continue;
+            };
+            let current = state.nodes.get(n).map(|s| s.current as usize);
+            let Some(name) = current.and_then(|c| m.states.get(c)) else {
+                continue;
+            };
+            match player.states.get_mut(&self.names[n]) {
+                Some(held) if held == name => {}
+                Some(held) => held.clone_from(name),
+                None => {
+                    player.states.insert(self.names[n].clone(), name.clone());
+                }
+            }
+        }
     }
 
     /// The node named `name`.

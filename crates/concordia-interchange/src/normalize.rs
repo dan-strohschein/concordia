@@ -404,6 +404,8 @@ fn component(b: &Basis, c: &mut IxComponent) {
         | IxComponent::MaterialParams(_)
         | IxComponent::Timer(_)
         | IxComponent::PauseMode(_)
+        | IxComponent::MaterialOverlay { .. }
+        | IxComponent::BoneAttachment(_)
         | IxComponent::SignalLinks(_)
         | IxComponent::Unknown { .. } => {}
     }

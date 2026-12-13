@@ -15,11 +15,12 @@ use concordia_core::id::EntityId;
 use concordia_core::rng::SimRng;
 use concordia_terra::{Phase, Schedule, SystemCtx, View, Without, World, processor};
 
-use crate::events::{AnimEvent, crossed_events};
+use crate::events::{AnimEvent, AnimFinished, crossed_events};
 use crate::graph::GraphSeed;
 use crate::graph_player::{AnimGraphPlayer, AnimGraphState};
 use crate::library::{AnimLibrary, unskinned};
-use crate::player::{AnimPlayer, advance};
+use crate::montage::AnimMontage;
+use crate::player::{AnimPlayer, advance, reaches_end};
 use crate::pose::Pose;
 
 /// Entities per parallel piece (fixed, so results never depend on the thread count).
@@ -37,6 +38,13 @@ pub fn insert_rest_poses(library: &AnimLibrary, world: &mut World) {
     let mut poses = Vec::new();
     let mut states = Vec::new();
     if let Ok(mut query) = world.query::<(&AnimPlayer, &Skinned)>() {
+        query.for_each(world, |id, (_, skinned)| {
+            if let Some(skeleton) = library.skeleton(&skinned.skin) {
+                poses.push((id, skeleton.rest_pose()));
+            }
+        });
+    }
+    if let Ok(mut query) = world.query::<(&AnimMontage, &Skinned)>() {
         query.for_each(world, |id, (_, skinned)| {
             if let Some(skeleton) = library.skeleton(&skinned.skin) {
                 poses.push((id, skeleton.rest_pose()));
@@ -79,7 +87,7 @@ pub fn insert_rest_poses(library: &AnimLibrary, world: &mut World) {
     }
 }
 
-/// Adds `anim.pose`, `anim.sample` and then `anim.attach` to `FrameEnd`.
+/// Adds `anim.pose`, `anim.sample`, `anim.montage` and then `anim.attach` to `FrameEnd`.
 pub fn add_processors(schedule: &mut Schedule, library: Arc<AnimLibrary>) {
     let rest = library.clone();
     schedule.add_processor(
@@ -87,6 +95,7 @@ pub fn add_processors(schedule: &mut Schedule, library: Arc<AnimLibrary>) {
             .reads::<AnimPlayer>()
             .reads::<AnimGraphPlayer>()
             .reads::<AnimGraphState>()
+            .reads::<AnimMontage>()
             .reads::<Skinned>()
             .reads::<Pose>()
             .run(move |view: &mut View<'_>, _: &SystemCtx<'_>| give_rest_poses(&rest, view)),
@@ -106,6 +115,7 @@ pub fn add_processors(schedule: &mut Schedule, library: Arc<AnimLibrary>) {
                 move |view: &mut View<'_>, ctx: &SystemCtx<'_>| sample_all(&library, view, ctx)
             }),
     );
+    crate::montage::add_montages(schedule, library.clone());
     crate::attach::add_attach(schedule, library);
 }
 
@@ -123,6 +133,9 @@ fn give_rest_poses(library: &AnimLibrary, view: &mut View<'_>) {
         }
     };
     if let Ok(query) = view.query::<(&AnimPlayer, &Skinned)>() {
+        query.for_each(|id, (_, skinned)| want_pose(id, skinned));
+    }
+    if let Ok(query) = view.query::<(&AnimMontage, &Skinned)>() {
         query.for_each(|id, (_, skinned)| want_pose(id, skinned));
     }
     if let Ok(query) = view.query::<(&AnimGraphPlayer, &Skinned)>() {
@@ -164,7 +177,7 @@ fn give_rest_poses(library: &AnimLibrary, view: &mut View<'_>) {
 }
 
 /// Entities in the view that have `T`, sorted.
-fn ids_with<T: concordia_terra::Component>(view: &mut View<'_>) -> BTreeSet<EntityId> {
+pub(crate) fn ids_with<T: concordia_terra::Component>(view: &mut View<'_>) -> BTreeSet<EntityId> {
     let mut ids = BTreeSet::new();
     if let Ok(query) = view.query::<&T>() {
         query.for_each(|id, _| {
@@ -221,8 +234,7 @@ fn sample_all(library: &AnimLibrary, view: &mut View<'_>, ctx: &SystemCtx<'_>) {
             CHUNK,
             |commands, id, due, (player, skinned, pose)| {
                 if !graphs.contains(&id) {
-                    let events = sample_one(library, due.dt, player, &skinned.skin, pose);
-                    events.into_iter().for_each(|e| commands.signal(id, e));
+                    sample_one(library, due.dt, player, &skinned.skin, pose).raise(commands, id);
                 }
             },
         );
@@ -230,8 +242,7 @@ fn sample_all(library: &AnimLibrary, view: &mut View<'_>, ctx: &SystemCtx<'_>) {
     if let Ok(query) = view.query_filtered::<(&mut AnimPlayer, &mut Pose), Without<Skinned>>() {
         query.par_for_each_deferred_due(ctx.jobs, CHUNK, |commands, id, due, (player, pose)| {
             if !graphs.contains(&id) {
-                let events = sample_one(library, due.dt, player, &none, pose);
-                events.into_iter().for_each(|e| commands.signal(id, e));
+                sample_one(library, due.dt, player, &none, pose).raise(commands, id);
             }
         });
     }
@@ -258,20 +269,40 @@ fn evaluate_one(
     evaluated.unwrap_or_default()
 }
 
-/// One player, returning the events it crossed: unknown skeletons or clips hold the pose (the
-/// library reported them at play start).
+/// What one clip player's step raised: the clip events it crossed and, when its clip ended,
+/// the end.
+#[derive(Default)]
+struct Stepped {
+    events: Vec<AnimEvent>,
+    finished: Option<AnimFinished>,
+}
+
+impl Stepped {
+    /// Raises the step's signals on `id`.
+    fn raise(self, commands: &mut concordia_terra::CommandBuffer, id: EntityId) {
+        self.events.into_iter().for_each(|e| commands.signal(id, e));
+        if let Some(f) = self.finished {
+            commands.signal(id, f);
+        }
+    }
+}
+
+/// One player: unknown skeletons or clips hold the pose (the library reported them at play
+/// start). A clip that doesn't loop and reaches its end raises `AnimFinished`, then the queue's
+/// next clip (if bound) starts; with nothing queued the player is marked `ended`.
 fn sample_one(
     library: &AnimLibrary,
     dt: f32,
     player: &mut AnimPlayer,
     skin: &AssetRef,
     pose: &mut Pose,
-) -> Vec<AnimEvent> {
+) -> Stepped {
     let (Some(skeleton), Some(clip)) = (library.skeleton(skin), library.clip(&player.clip, skin))
     else {
-        return Vec::new();
+        return Stepped::default();
     };
     let delta = dt * player.speed;
+    let ends = !player.looping && reaches_end(player.time, delta, clip.duration());
     let events = crossed_events(
         clip.events(),
         clip.duration(),
@@ -290,8 +321,45 @@ fn sample_one(
     })
     .collect();
     player.time = advance(player.time, delta, clip.duration(), player.looping);
+    let finished = ends.then(|| AnimFinished {
+        clip: player.clip.clone(),
+    });
+    let next = match ends {
+        true => next_queued(library, player, skin),
+        false => None,
+    };
+    let clip = match next {
+        Some(next) => next,
+        None => {
+            player.ended |= ends;
+            clip
+        }
+    };
     skeleton.reset(pose);
     let sampled = clip.sample(player.time, pose);
     debug_assert!(sampled.is_ok(), "the rest pose fits its skeleton");
-    events
+    Stepped { events, finished }
+}
+
+/// Starts the first queued clip bound to `skin` (unbound ones are dropped), from its start (its
+/// end when playing backward).
+fn next_queued<'l>(
+    library: &'l AnimLibrary,
+    player: &mut AnimPlayer,
+    skin: &AssetRef,
+) -> Option<&'l crate::clip::BoundClip> {
+    while !player.queue.is_empty() {
+        let queued = player.queue.remove(0);
+        if let Some(clip) = library.clip(&queued.clip, skin) {
+            player.clip = queued.clip;
+            player.looping = queued.looping;
+            player.ended = false;
+            player.time = match player.speed < 0.0 {
+                true => clip.duration(),
+                false => 0.0,
+            };
+            return Some(clip);
+        }
+    }
+    None
 }

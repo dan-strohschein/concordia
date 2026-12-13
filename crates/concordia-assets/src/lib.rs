@@ -37,6 +37,7 @@ mod prefab_method;
 mod primitive;
 mod property_track;
 mod script_data;
+mod script_meshes;
 mod script_textures;
 pub mod shapes;
 mod sidecar;
@@ -63,6 +64,7 @@ pub use asset_registry::{
 };
 pub use builtin::{Builtin, BuiltinAsset};
 pub use cloth::{ClothBinding, ClothRenderer};
+pub use concordia_script_protocol::overlay::MaterialOverlay;
 pub use concordia_script_protocol::reference::{AssetRef, AssetRefError};
 pub use cube::{CubeError, parse_cube};
 pub use data::{
@@ -143,7 +145,7 @@ pub use uv_stats::{
 pub use weld::{Welded, weld_positions};
 
 /// Registers the asset components (`MeshRenderer`, `Skinned`, `PieceRenderer`, `ClothRenderer`,
-/// `MaterialParams`, `InstancedMesh`) and the `Material`, `AnimGraph` and `DataDoc` types (for `schema.get`).
+/// `MaterialParams`, `MaterialOverlay`, `InstancedMesh`) and the `Material`, `AnimGraph` and `DataDoc` types (for `schema.get`).
 pub fn register_types(
     registry: &mut concordia_reflect::TypeRegistry,
 ) -> Result<(), concordia_reflect::RegistryError> {
@@ -152,6 +154,7 @@ pub fn register_types(
     concordia_terra::register_component::<PieceRenderer>(registry)?;
     concordia_terra::register_component::<ClothRenderer>(registry)?;
     concordia_terra::register_component::<MaterialParams>(registry)?;
+    concordia_terra::register_component::<MaterialOverlay>(registry)?;
     concordia_terra::register_component::<InstancedMesh>(registry)?;
     registry.register::<Material>()?;
     registry.register::<DataDoc>()?;

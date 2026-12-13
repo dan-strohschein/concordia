@@ -3,6 +3,7 @@
 
 mod anim;
 mod anim_tracks;
+mod attachments;
 mod decals;
 mod domains;
 mod edges;

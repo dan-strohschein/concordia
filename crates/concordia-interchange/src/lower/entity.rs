@@ -495,6 +495,12 @@ fn component(
             monitorable: o.monitorable,
             overlapping: Vec::new(),
         })]),
+        IxComponent::MaterialOverlay { material } => {
+            super::attach::overlay(material, refs.materials, at)
+        }
+        IxComponent::BoneAttachment(b) => {
+            super::attach::bone(b, n, scope.drivers, scope.scripts.ids, at)
+        }
         IxComponent::SignalLinks(links) => {
             super::wiring::signal_links(links, n, scope.scripts, at, ctx)
         }

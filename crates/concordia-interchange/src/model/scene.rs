@@ -216,6 +216,13 @@ pub enum IxComponent {
     SignalLinks(Vec<super::wiring::IxSignalLink>),
     /// How the node's subtree ticks while paused (since 1.31).
     PauseMode(super::wiring::IxPauseMode),
+    /// A material drawn over the node's mesh (Godot's `material_overlay`; since 1.33).
+    MaterialOverlay {
+        /// The overlay material.
+        material: IxId,
+    },
+    /// The node follows a bone (Godot's `BoneAttachment3D`; since 1.33).
+    BoneAttachment(IxBoneAttachment),
     /// A component no variant expresses, kept for the report and provenance.
     Unknown {
         /// The source type name, e.g. "GPUParticles3D".
@@ -228,6 +235,17 @@ pub enum IxComponent {
 
 fn one() -> f32 {
     1.0
+}
+
+/// A node that follows a bone of a skeleton (since 1.33, M21 21.39).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxBoneAttachment {
+    /// The skeleton (none: the node's parent's).
+    #[serde(default)]
+    pub skeleton: Option<IxId>,
+    /// The bone's name.
+    pub bone: String,
 }
 
 impl IxComponent {
@@ -278,6 +296,8 @@ impl IxComponent {
             Self::ParticleSystem(_) => "ParticleSystem",
             Self::Timer(_) => "Timer",
             Self::PauseMode(_) => "PauseMode",
+            Self::MaterialOverlay { .. } => "MaterialOverlay",
+            Self::BoneAttachment(_) => "BoneAttachment",
             Self::SignalLinks(_) => "SignalLinks",
             Self::Unknown { .. } => "Unknown",
         }

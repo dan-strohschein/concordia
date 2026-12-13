@@ -188,3 +188,28 @@ fn light_components_register() {
         registry.schema_for("PointLight").is_some() && registry.schema_for("SpotLight").is_some()
     );
 }
+
+/// M21 21.39: a `MaterialOverlay` draws the mesh again with the overlay material, after the
+/// base draw, at the same place, casting no shadow.
+#[test]
+fn an_overlay_material_draws_the_mesh_again_without_shadows() {
+    let (mut world, mut ids) = (World::new(), DeterministicIdGen::new(39));
+    let body = at(&mut world, &mut ids, Vec3::new(2.0, 0.0, 0.0));
+    world.insert(body, cube()).unwrap();
+    let flash: AssetRef = "builtin:material/default_unlit".parse().unwrap();
+    world
+        .insert(body, concordia_assets::MaterialOverlay::new(flash.clone()))
+        .unwrap();
+    let plain = at(&mut world, &mut ids, Vec3::ZERO);
+    world.insert(plain, cube()).unwrap();
+
+    let rw = RenderWorld::extract(&world);
+    let of_body: Vec<_> = rw.draws.iter().filter(|d| d.entity == body).collect();
+    assert_eq!(of_body.len(), 2, "the base and the overlay");
+    assert_eq!(of_body[0].material, cube().material, "the base first");
+    assert_eq!(of_body[1].material, flash);
+    assert!(!of_body[1].cast_shadows && of_body[0].cast_shadows);
+    assert_eq!(of_body[0].world, of_body[1].world);
+    assert_eq!(of_body[0].mesh, of_body[1].mesh);
+    assert_eq!(rw.draws.iter().filter(|d| d.entity == plain).count(), 1);
+}

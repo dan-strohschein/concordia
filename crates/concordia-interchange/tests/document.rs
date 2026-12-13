@@ -314,7 +314,8 @@ fn interchange_version_is_1_33() {
     // 21.17) sky materials and fog volumes; 1.27 (M21 21.22) particles' radial speed, its pivot
     // and curve, speed limits, and particle systems; 1.28 (M21 21.11) instanced meshes' colours, custom data, shadows and visible count; 1.29 (M21 21.25)
     // timers, signal links, picture bars and buttons, scroll boxes and tabs; 1.30 held for
-    // 21.26; 1.31 (M21 21.27) pause modes; 1.32 (M21 21.36) text assets; 1.33 (M21 21.38) overlap events.
+    // 21.26; 1.31 (M21 21.27) pause modes; 1.32 (M21 21.36) text assets; 1.33 (M21 21.38) overlap events, (M21
+    // 21.39) bone attachments, material overlays and animator clip libraries.
     assert_eq!(CURRENT_VERSION, "1.33");
     assert_eq!(version::CURRENT_MINOR, 33);
     assert_eq!(doc().schema_version, "1.33");

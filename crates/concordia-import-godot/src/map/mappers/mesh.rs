@@ -60,6 +60,11 @@ impl NodeMapper for MeshInstance {
         out.components.push(component);
         out.components
             .extend(params.map(IxComponent::MaterialParams));
+        if node.get("material_overlay").is_some() {
+            let overlay = material(node, out, "material_overlay");
+            out.components
+                .extend(overlay.map(|material| IxComponent::MaterialOverlay { material }));
+        }
     }
 }
 
