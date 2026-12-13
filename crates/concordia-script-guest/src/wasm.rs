@@ -97,6 +97,7 @@ pub fn run_gameplay<M: Module>(
             patch,
         } => crate::wasm_queries::patch(target, &component, &patch),
         p::Command::ReserveId { spawn, id } => crate::wasm_queries::reserve_id(spawn, id),
+        p::Command::SpawnPrefab(spawn) => crate::wasm_queries::spawn_prefab(&spawn),
         _ => Ok(()),
     })
 }
@@ -133,7 +134,8 @@ fn run_with<M: Module>(
             | p::Command::SetParent { .. }
             | p::Command::DespawnTree(_)
             | p::Command::Patch { .. }
-            | p::Command::ReserveId { .. } => aside(c)?,
+            | p::Command::ReserveId { .. }
+            | p::Command::SpawnPrefab(_) => aside(c)?,
             other => commands.extend(command(other)),
         }
     }
@@ -249,6 +251,7 @@ fn command(c: p::Command) -> Option<w::Command> {
         | p::Command::SetParent { .. }
         | p::Command::DespawnTree(_)
         | p::Command::Patch { .. }
-        | p::Command::ReserveId { .. } => return None,
+        | p::Command::ReserveId { .. }
+        | p::Command::SpawnPrefab(_) => return None,
     })
 }

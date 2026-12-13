@@ -22,6 +22,7 @@ pub mod log;
 pub mod mesh;
 pub mod overlap;
 pub mod overlay;
+pub mod prefab;
 pub mod query;
 pub mod reference;
 pub mod registry;
@@ -45,6 +46,7 @@ pub use log::LogLevel;
 pub use mesh::{MeshInfo, MeshSurface};
 pub use overlap::{OverlapBegan, OverlapEnded, OverlapEvents};
 pub use overlay::MaterialOverlay;
+pub use prefab::{PrefabOverride, PrefabSpawn, SpawnTransform};
 pub use query::{
     DataService, GameClock, HostWorld, MeshService, NavRoute, NavService, NoWorld, QueryServices,
     WorldQuery,
@@ -320,6 +322,11 @@ pub enum Command {
         /// The id it gets.
         id: EntityId,
     },
+    /// Fills a spawn (or entity) from a prefab or scene named by path and spawns the rest of its
+    /// hierarchy at the end of the phase (M21 21.41; Unreal's deferred `SpawnActor` of a soft
+    /// class path, Godot's `load(path).instantiate()`). On WASM it crosses through
+    /// `edits.spawn-prefab`.
+    SpawnPrefab(Box<PrefabSpawn>),
 }
 
 /// A run's effects: full columns written back to the batch rows, then commands.

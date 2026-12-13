@@ -1087,7 +1087,7 @@ pub fn prefab_doc_with(
     reference: &AssetRef,
     kind: AssetKind,
     bytes: Vec<u8>,
-    registry: &concordia_reflect::TypeRegistry,
+    registry: &(impl concordia_scene::ComponentTypes + ?Sized),
     options: &concordia_scene::ReadOptions,
 ) -> Result<concordia_scene::PrefabDoc, AssetError> {
     if kind != AssetKind::Prefab {

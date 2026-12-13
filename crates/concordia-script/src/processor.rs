@@ -8,6 +8,7 @@ use concordia_core::id::EntityId;
 use concordia_core::transient::TransientId;
 use concordia_reflect::wire::WireColumn;
 use concordia_reflect::{DynReflect, TypeInfo};
+use concordia_scene::PrefabLibrary;
 use concordia_script_protocol::subsystem::pack_rows;
 use concordia_script_protocol::{
     AppliedSettings, AssetCommand, GameClock, HostWorld, QueryServices, QueuedAsset, QueuedSave,
@@ -20,6 +21,7 @@ use concordia_terra::{
 };
 
 use crate::host::{Shared, Templates};
+use crate::prefabs::PrefabFill;
 use crate::saves::PlaySaveCache;
 use crate::{Batch, Column, Command, RunOutput, ScriptFault, SignalColumn, TickContext, Value};
 
@@ -209,8 +211,12 @@ impl ScriptProcessor {
         let report = self.shared.module().run_in(name, &tick_ctx, &batch, world);
         self.shared.log(name, tick, report.logs);
         let output = report.result?;
+        let prefabs = view
+            .resource::<PrefabLibrary>()
+            .cloned()
+            .unwrap_or_default();
         let staged = self
-            .stage(&output, ids.len(), &singles, &tick_ctx)
+            .stage(&output, ids.len(), &singles, &tick_ctx, &prefabs)
             .map_err(ScriptFault::Protocol)?;
         self.apply(view, &ids, staged)
             .map_err(ScriptFault::Protocol)
@@ -296,6 +302,7 @@ impl ScriptProcessor {
         rows: usize,
         singles: &BTreeMap<String, EntityId>,
         tick: &TickContext,
+        prefabs: &PrefabLibrary,
     ) -> Result<Staged, String> {
         let mut writes: Vec<WireColumn> = Vec::with_capacity(output.writes.len());
         let mut single_writes = Vec::new();
@@ -321,7 +328,7 @@ impl ScriptProcessor {
         if self.decl.phase() == Phase::Presentation && !output.commands.is_empty() {
             return Err("presentation processors can't record commands".into());
         }
-        let commands = self.stage_commands(&output.commands, tick)?;
+        let commands = self.stage_commands(&output.commands, tick, prefabs)?;
         let saves = match self.saves {
             SaveAccess::Write => output
                 .commands
@@ -367,6 +374,7 @@ impl ScriptProcessor {
         &self,
         commands: &[Command],
         tick: &TickContext,
+        prefabs: &PrefabLibrary,
     ) -> Result<CommandBuffer, String> {
         let mut buffer = CommandBuffer::new();
         let reserved = reservations(commands, tick.seed)?;
@@ -484,6 +492,21 @@ impl ScriptProcessor {
                     buffer.edit_entity(target, move |world, id| {
                         crate::edits::patch(world, id, (info, ops), &patch)
                     });
+                }
+                Command::SpawnPrefab(spawn) => {
+                    let root = resolve(spawn.root, &spawned)?;
+                    let parent = spawn.parent.map(|p| resolve(p, &spawned)).transpose()?;
+                    let overrides = spawn
+                        .overrides
+                        .iter()
+                        .map(|o| {
+                            let (ops, value) = self.decode(&o.value)?;
+                            Ok((o.node.clone(), ops, value))
+                        })
+                        .collect::<Result<_, String>>()?;
+                    PrefabFill::new(spawn, prefabs, Arc::clone(&self.types), overrides)
+                        .map_err(|e| format!("spawn-prefab: {e}"))?
+                        .record(&mut buffer, root, parent);
                 }
             }
         }

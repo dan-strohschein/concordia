@@ -295,6 +295,10 @@ impl Writer {
                 self.u32(*spawn);
                 self.0.extend_from_slice(id.as_uuid().as_bytes());
             }
+            Command::SpawnPrefab(spawn) => {
+                self.u8(18);
+                self.prefab(spawn);
+            }
         }
     }
 }
@@ -410,6 +414,7 @@ impl<'a> Reader<'a> {
                 spawn: self.u32()?,
                 id: ids_from_bytes(&self.array::<16>()?)?[0],
             },
+            18 => Command::SpawnPrefab(Box::new(self.prefab()?)),
             tag => return Err(invalid(format!("unknown command tag {tag}"))),
         })
     }
@@ -423,6 +428,7 @@ impl<'a> Reader<'a> {
 
 mod asset;
 mod edit;
+mod prefab;
 mod save;
 #[cfg(test)]
 mod tests;

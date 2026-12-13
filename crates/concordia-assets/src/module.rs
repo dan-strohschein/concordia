@@ -136,15 +136,26 @@ impl EngineModule for AssetsModule {
         &self,
         world: &mut concordia_terra::World,
     ) -> Result<concordia_api::PlaySetup, ApiError> {
-        world.insert_resource(crate::transient::TransientSession::default());
-        let mut reader = self.clone();
-        reader.watch = None;
-        let data = crate::ScriptData::new(&self.root);
-        crate::script_textures::serve(
-            world,
-            crate::script_textures::ScriptTextures::new(reader),
+        self.serve_play(world);
+        Ok(concordia_api::PlaySetup::default())
+    }
+
+    /// As `start_play`, plus the project's prefabs, scenes and models for scripts to spawn
+    /// (M21 21.41), read with the engine's component types.
+    fn start_play_in(
+        &self,
+        engine: &mut Engine,
+        world: &mut concordia_terra::World,
+    ) -> Result<concordia_api::PlaySetup, ApiError> {
+        let (db, data) = self.serve_play(world);
+        let prefabs = crate::ScriptPrefabs::new(
+            &self.root,
             data,
+            db,
+            concordia_scene::ComponentCatalog::of(engine.registry()),
+            engine.scene_read_options(),
         );
+        world.insert_resource(concordia_scene::PrefabLibrary(Some(Arc::new(prefabs))));
         Ok(concordia_api::PlaySetup::default())
     }
 
@@ -346,5 +357,26 @@ impl Method for AssetList {
         Ok(AssetListResult {
             assets: db(engine)?.list(),
         })
+    }
+}
+
+impl AssetsModule {
+    /// Starts a play world's transient session and serves scripts textures and data; returns
+    /// the shared lazy database and data registry for the prefab library.
+    fn serve_play(
+        &self,
+        world: &mut concordia_terra::World,
+    ) -> (Arc<crate::lazy_db::LazyDb>, Arc<crate::ScriptData>) {
+        world.insert_resource(crate::transient::TransientSession::default());
+        let mut reader = self.clone();
+        reader.watch = None;
+        let db = Arc::new(crate::lazy_db::LazyDb::new(reader));
+        let data = Arc::new(crate::ScriptData::new(&self.root));
+        crate::script_textures::serve(
+            world,
+            crate::script_textures::ScriptTextures::sharing(Arc::clone(&db)),
+            Arc::clone(&data),
+        );
+        (db, data)
     }
 }

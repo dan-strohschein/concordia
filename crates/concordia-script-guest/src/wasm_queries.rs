@@ -7,6 +7,7 @@ use concordia_script_protocol::body::BodyOp;
 use concordia_script_protocol::data::DataDoc;
 use concordia_script_protocol::date::DateTime;
 use concordia_script_protocol::mesh::{MeshInfo, MeshSurface};
+use concordia_script_protocol::prefab::PrefabSpawn;
 use concordia_script_protocol::query::NavRoute;
 use concordia_script_protocol::query::{
     BonePose, BoneSpace, OverlapQuery, QueryFilter, QueryShape, TraceHit, TraceQuery,
@@ -16,7 +17,9 @@ use concordia_script_protocol::{AssetRef, GameClock, LevelInfo, Target, WorldQue
 
 use crate::wasm::bindings::concordia::game::edits as e;
 use crate::wasm::bindings::concordia::game::queries as w;
-use crate::wasm::bindings::concordia::game::types::{EntityId as WitId, Target as WitTarget};
+use crate::wasm::bindings::concordia::game::types::{
+    EntityId as WitId, Target as WitTarget, Value as WitValue,
+};
 
 /// The host's world, asked through imports.
 pub(crate) struct WasmWorld;
@@ -180,6 +183,33 @@ pub(crate) fn patch(entity: Target, component: &str, patch: &str) -> Result<(), 
 /// Sends a spawn's reserved id (M21 21.38).
 pub(crate) fn reserve_id(spawn: u32, id: EntityId) -> Result<(), String> {
     e::reserve_id(spawn, wit_id(id))
+}
+
+/// Sends a prefab spawn (M21 21.41).
+pub(crate) fn spawn_prefab(spawn: &PrefabSpawn) -> Result<(), String> {
+    let transform = spawn.transform.map(|t| e::SpawnTransform {
+        translation: vec3(t.translation),
+        rotation: quat(t.rotation),
+        scale: vec3(t.scale),
+    });
+    let overrides: Vec<e::PrefabOverride> = spawn
+        .overrides
+        .iter()
+        .map(|o| e::PrefabOverride {
+            node: o.node.clone(),
+            value: WitValue {
+                name: o.value.name.clone(),
+                data: o.value.data.clone(),
+            },
+        })
+        .collect();
+    e::spawn_prefab(
+        target(spawn.root),
+        &spawn.prefab,
+        transform,
+        spawn.parent.map(target),
+        &overrides,
+    )
 }
 
 /// Sends a body change.

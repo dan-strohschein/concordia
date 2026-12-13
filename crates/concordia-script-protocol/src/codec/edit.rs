@@ -44,7 +44,7 @@ impl Writer {
         }
     }
 
-    fn vec3(&mut self, v: Vec3) {
+    pub(super) fn vec3(&mut self, v: Vec3) {
         for c in v.to_array() {
             self.u32(c.to_bits());
         }
@@ -73,7 +73,7 @@ impl Reader<'_> {
         })
     }
 
-    fn vec3(&mut self) -> Result<Vec3, ProtocolError> {
+    pub(super) fn vec3(&mut self) -> Result<Vec3, ProtocolError> {
         Ok(Vec3::new(
             f32::from_bits(self.u32()?),
             f32::from_bits(self.u32()?),

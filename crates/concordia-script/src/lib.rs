@@ -22,6 +22,7 @@ mod edits;
 mod error;
 mod host;
 mod play;
+mod prefabs;
 mod processor;
 mod register;
 mod reload;

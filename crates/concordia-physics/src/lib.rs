@@ -19,8 +19,8 @@ mod solids;
 
 pub use components::{
     BodyKind, CharacterController, CharacterLaunch, CharacterMotion, CharacterState, Collider,
-    ColliderShape, ContactReports, GroundState, Impulse, PhysicsDisabled, RigidBody, Sleep,
-    check_triangle_mesh,
+    ColliderShape, ContactReports, GroundState, HEIGHT_FIELD_MAX, Impulse, PhysicsDisabled,
+    RigidBody, Sleep, check_height_field, check_triangle_mesh, height_field_mesh,
 };
 pub use concordia_script_protocol::body::{BodyOp, BodyQueue, CollisionExceptions};
 pub use concordia_script_protocol::overlap::{OverlapBegan, OverlapEnded, OverlapEvents};

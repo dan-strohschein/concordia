@@ -2,7 +2,7 @@
 //! byte-identical wherever the arithmetic is IEEE).
 
 use concordia_core::math::Vec3;
-use concordia_physics::{ColliderShape, hull_triangles};
+use concordia_physics::{ColliderShape, height_field_mesh, hull_triangles};
 
 /// Steps around a circle.
 pub const SEGMENTS: usize = 16;
@@ -48,14 +48,16 @@ pub(crate) fn triangles(shape: &ColliderShape) -> Vec<[Vec3; 3]> {
         ColliderShape::TriMesh {
             ref vertices,
             ref triangles,
+        } => return mesh_triangles(vertices, triangles),
+        // A height field is the mesh physics collides with (M21 21.41).
+        ColliderShape::HeightField {
+            width,
+            depth,
+            cell_size,
+            ref heights,
         } => {
-            return triangles
-                .iter()
-                .filter_map(|t| {
-                    let [a, b, c] = t.map(|i| vertices.get(i as usize).copied());
-                    Some([a?, b?, c?])
-                })
-                .collect();
+            let (vertices, triangles) = height_field_mesh(width, depth, cell_size, heights);
+            return mesh_triangles(&vertices, &triangles);
         }
         ColliderShape::Box { half_extents } => cuboid(half_extents),
         ColliderShape::Cylinder {
@@ -78,6 +80,17 @@ pub(crate) fn triangles(shape: &ColliderShape) -> Vec<[Vec3; 3]> {
         }
     };
     raw.into_iter().filter_map(outward).collect()
+}
+
+/// Indexed triangles as corner positions (ones with an index out of range left out).
+fn mesh_triangles(vertices: &[Vec3], triangles: &[[u32; 3]]) -> Vec<[Vec3; 3]> {
+    triangles
+        .iter()
+        .filter_map(|t| {
+            let [a, b, c] = t.map(|i| vertices.get(i as usize).copied());
+            Some([a?, b?, c?])
+        })
+        .collect()
 }
 
 /// Profile points (radius, y) from the top down: polar angle πi/8 for each i.

@@ -1,10 +1,11 @@
 //! The `concordia:game/edits` imports (M21 21.37): parenting, subtree despawns, component patches
 //! and body changes, checked here and kept with the run's output like asset commands.
 
-use concordia_core::math::Vec3;
-use concordia_script::protocol::Command;
+use concordia_core::math::{Quat, Vec3};
 use concordia_script::protocol::body::BodyOp;
 use concordia_script::protocol::edit::check_patch;
+use concordia_script::protocol::prefab::{PrefabOverride, PrefabSpawn, SpawnTransform};
+use concordia_script::protocol::{Command, Value};
 
 use crate::assets::entity_id;
 use crate::bindings::concordia::game::edits as w;
@@ -78,6 +79,38 @@ impl w::Host for crate::backend::RunState {
         Ok(())
     }
 
+    fn spawn_prefab(
+        &mut self,
+        root: WitTarget,
+        prefab: String,
+        transform: Option<w::SpawnTransform>,
+        parent: Option<WitTarget>,
+        overrides: Vec<w::PrefabOverride>,
+    ) -> Result<(), String> {
+        self.count_out();
+        let spawn = PrefabSpawn {
+            root: target(root)?,
+            prefab,
+            transform: transform.map(|t| SpawnTransform {
+                translation: vec3(t.translation),
+                rotation: Quat::from_xyzw(t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w),
+                scale: vec3(t.scale),
+            }),
+            parent: parent.map(target).transpose()?,
+            overrides: overrides
+                .into_iter()
+                .map(|o| PrefabOverride {
+                    node: o.node,
+                    value: Value {
+                        name: o.value.name,
+                        data: o.value.data,
+                    },
+                })
+                .collect(),
+        };
+        self.push_prefab(spawn)
+    }
+
     fn ignore_when_moving(
         &mut self,
         entity: WitId,
@@ -94,6 +127,15 @@ impl w::Host for crate::backend::RunState {
 }
 
 impl crate::backend::RunState {
+    /// Keeps a prefab spawn with the run's output (checked here; resolved when staged).
+    pub(crate) fn push_prefab(&mut self, spawn: PrefabSpawn) -> Result<(), String> {
+        spawn.check()?;
+        self.assets
+            .commands
+            .push(Command::SpawnPrefab(Box::new(spawn)));
+        Ok(())
+    }
+
     fn body(&mut self, op: BodyOp) -> Result<(), String> {
         op.check()?;
         self.assets.commands.push(Command::Body(op));

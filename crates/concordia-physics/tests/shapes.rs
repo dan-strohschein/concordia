@@ -1,12 +1,13 @@
 //! Convex hull and compound colliders (M8 8.0a): the shapes fracture pieces need, with the same
-//! hull navigation sees.
+//! hull navigation sees; triangle meshes and height fields (M21 21.41).
 
 mod common;
 
 use common::{DT, Sim};
 use concordia_core::math::Vec3;
 use concordia_physics::{
-    BodyKind, Collider, ColliderShape, MeshError, RigidBody, check_triangle_mesh, hull_triangles,
+    BodyKind, Collider, ColliderShape, HEIGHT_FIELD_MAX, MeshError, RigidBody, check_height_field,
+    check_triangle_mesh, height_field_mesh, hull_triangles,
 };
 
 fn cube(centre: Vec3, half: f32) -> Vec<Vec3> {
@@ -199,4 +200,77 @@ fn dynamic_and_malformed_triangle_meshes_are_rejected() {
         assert!(reason.contains(&expected.to_string()), "{reason}");
     }
     assert_eq!(sim.physics.body_count(), 0);
+}
+
+/// A height field (M21 21.41, Godot's `HeightMapShape3D`): a 3 × 3 grid, 2 m cells, centred, a
+/// 1 m bump in the middle. Its mesh faces up and a ball rests on its height where it lands.
+#[test]
+fn a_static_height_field_holds_bodies_at_its_heights() {
+    let heights = vec![0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0];
+    let (vertices, triangles) = height_field_mesh(3, 3, 2.0, &heights);
+    assert_eq!(vertices.len(), 9);
+    assert_eq!(triangles.len(), 8);
+    assert_eq!(vertices[0], Vec3::new(-2.0, 0.0, -2.0));
+    assert_eq!(vertices[4], Vec3::new(0.0, 1.0, 0.0));
+    for t in &triangles {
+        let [a, b, c] = t.map(|i| vertices[i as usize]);
+        assert!((b - a).cross(c - a).y > 0.0, "{t:?} faces up");
+    }
+    let mut sim = Sim::new();
+    let field = ColliderShape::HeightField {
+        width: 3,
+        depth: 3,
+        cell_size: 2.0,
+        heights,
+    };
+    sim.spawn(Vec3::ZERO, RigidBody::fixed(), Collider::new(field));
+    let ball = sim.spawn(
+        Vec3::new(1.9, 3.0, 1.9),
+        RigidBody::dynamic(),
+        Collider::new(ColliderShape::Sphere { radius: 0.2 }),
+    );
+    sim.step(120);
+    let p = sim.pos(ball);
+    assert!(
+        p.y > 0.1 && p.y < 1.0,
+        "it rests on the slope, not through it: {p}"
+    );
+}
+
+/// Bad height fields are refused: dynamic, sides out of range, a wrong height count, a bad
+/// cell size, a non-finite height.
+#[test]
+fn malformed_height_fields_are_rejected() {
+    let ok = vec![0.0; 4];
+    let check = |w, d, cell, h: &[f32], kind| check_height_field(w, d, cell, h, kind);
+    assert_eq!(check(2, 2, 1.0, &ok, BodyKind::Static), Ok(()));
+    assert_eq!(
+        check(2, 2, 1.0, &ok, BodyKind::Dynamic),
+        Err(MeshError::Dynamic)
+    );
+    let shape = |w, d, n| MeshError::HeightField {
+        width: w,
+        depth: d,
+        heights: n,
+    };
+    assert_eq!(check(1, 4, 1.0, &ok, BodyKind::Static), Err(shape(1, 4, 4)));
+    assert_eq!(check(2, 3, 1.0, &ok, BodyKind::Static), Err(shape(2, 3, 4)));
+    let too_big = HEIGHT_FIELD_MAX + 1;
+    assert_eq!(
+        check(too_big, 2, 1.0, &ok, BodyKind::Static),
+        Err(shape(too_big, 2, 4))
+    );
+    assert_eq!(
+        check(2, 2, 0.0, &ok, BodyKind::Static),
+        Err(MeshError::CellSize)
+    );
+    assert_eq!(
+        check(2, 2, f32::NAN, &ok, BodyKind::Static),
+        Err(MeshError::CellSize)
+    );
+    let nan = vec![0.0, 0.0, f32::INFINITY, 0.0];
+    assert_eq!(
+        check(2, 2, 1.0, &nan, BodyKind::Static),
+        Err(MeshError::NonFinite(2))
+    );
 }

@@ -202,6 +202,32 @@ impl ScriptData {
     }
 }
 
+/// Registry classes a script can spawn, in the order a source's entries are preferred.
+pub(crate) const SPAWNABLE: [&str; 3] = ["Prefab", "Scene", "Model"];
+
+impl ScriptData {
+    /// The registry entry of the prefab, scene or model a script spawns from `reference`, a path
+    /// it was imported from (M21 21.41): a prefab first, then a scene, then a model.
+    pub(crate) fn spawnable(&self, reference: &str) -> Result<AssetEntry, String> {
+        let mut loaded = self.lock();
+        let registry = self.registry(&mut loaded);
+        for class in SPAWNABLE {
+            if let Some(found) = registry.find(reference, class, |e| e.class == class) {
+                let path = found?;
+                return Ok(AssetEntry {
+                    source: reference.to_owned(),
+                    path,
+                    class: class.to_owned(),
+                });
+            }
+        }
+        Err(format!(
+            "nothing spawnable was imported from {reference:?} (a scene, prefab or model); name a \
+             `.scene.ron` or `.prefab.ron` path or import the file"
+        ))
+    }
+}
+
 impl DataService for ScriptData {
     fn data(&self, reference: &str) -> Result<DataDoc, String> {
         let reference = non_empty(reference, "a data reference")?;

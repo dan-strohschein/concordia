@@ -224,17 +224,40 @@ impl InputMap {
 
     /// The map new projects start with: `move` (left click) and `pointer_ray` (the pointer as a
     /// world ray), the actions `ClickToMove` uses by default, plus the in-game UI's `ui_*`
-    /// actions (pointer, click, scroll, viewport, focus and page keys).
+    /// actions ([`InputMap::engine_ui_actions`]).
     pub fn starter() -> Self {
-        use ActionKind::{Axis2d, Button, Ray};
-        let key = |k| Binding::Key(k);
-        let actions = [
-            (
-                "move",
-                Button,
+        let mut map = Self::engine_ui_actions();
+        map.actions.insert(
+            "move".to_owned(),
+            ActionDef::new(
+                ActionKind::Button,
                 vec![Binding::MouseButton(MouseButton::Left)],
             ),
-            ("pointer_ray", Ray, vec![Binding::PointerRay]),
+        );
+        map.actions.insert(
+            "pointer_ray".to_owned(),
+            ActionDef::new(ActionKind::Ray, vec![Binding::PointerRay]),
+        );
+        map
+    }
+
+    /// This map with the engine's built-in UI actions added where it lacks them (M21 21.41,
+    /// ADR-0456): the in-game UI takes clicks, scrolls and focus keys with no project mapping,
+    /// as Slate and Godot's Controls do. The project's own definitions win.
+    pub fn with_engine_ui_actions(mut self) -> Self {
+        for (name, def) in Self::engine_ui_actions().actions {
+            self.actions.entry(name).or_insert(def);
+        }
+        self
+    }
+
+    /// The in-game UI's own actions: `ui_pointer`, `ui_click`, `ui_scroll`, `ui_viewport`, the
+    /// focus keys (`ui_up`/`down`/`left`/`right`, `ui_accept`, `ui_cancel`, `ui_next`,
+    /// `ui_prev`), the page keys and the `ui_shift`/`ui_ctrl` modifiers.
+    pub fn engine_ui_actions() -> Self {
+        use ActionKind::{Axis2d, Button};
+        let key = |k| Binding::Key(k);
+        let actions = [
             ("ui_pointer", Axis2d, vec![Binding::PointerPosition]),
             (
                 "ui_click",

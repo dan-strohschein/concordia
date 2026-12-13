@@ -112,6 +112,24 @@ fn every_command() -> Vec<Command> {
             spawn: 0,
             id: crate::spawn_id(9, 0),
         },
+        Command::SpawnPrefab(Box::new(crate::PrefabSpawn {
+            root: Target::Pending(0),
+            prefab: "res://enemies/bat.tscn".into(),
+            transform: Some(crate::SpawnTransform {
+                translation: concordia_core::math::Vec3::new(1.0, 2.0, 3.0),
+                rotation: concordia_core::math::Quat::from_rotation_y(0.5),
+                scale: concordia_core::math::Vec3::splat(2.0),
+            }),
+            parent: Some(Target::Entity(id)),
+            overrides: vec![crate::PrefabOverride {
+                node: "Body/Mesh".into(),
+                value: value("Name", b"bat"),
+            }],
+        })),
+        Command::SpawnPrefab(Box::new(crate::PrefabSpawn::new(
+            Target::Entity(id),
+            "port/prefabs/x.prefab.ron",
+        ))),
     ]
     .into_iter()
     .chain(asset_commands().into_iter().map(Command::Asset))

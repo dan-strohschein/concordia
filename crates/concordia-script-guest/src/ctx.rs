@@ -282,6 +282,7 @@ mod engine;
 mod level;
 mod look;
 mod nav;
+pub(crate) mod prefab;
 mod queries;
 mod save;
 mod subsystem;

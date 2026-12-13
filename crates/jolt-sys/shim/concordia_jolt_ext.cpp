@@ -560,8 +560,12 @@ void cj_body_remove(CjWorld* world, uint32_t body) {
     BodyInterface& bodies = world->system.GetBodyInterface();
     BodyID id(body);
     if (!bodies.IsAdded(id)) return;
+    // Bodies resting on it wake, as Unreal's and Godot's do (M21 21.41: a rebuilt collider).
+    AABox around = bodies.GetTransformedShape(id).GetWorldSpaceBounds();
+    around.ExpandBy(Vec3::sReplicate(0.1f));
     bodies.RemoveBody(id);
     bodies.DestroyBody(id);
+    bodies.ActivateBodiesInAABox(around, {}, {});
 }
 
 bool cj_body_state(CjWorld* world, uint32_t body, CjBodyState* out) {

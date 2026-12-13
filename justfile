@@ -29,7 +29,7 @@ fmt-check:
 lint: fmt-check
     cargo clippy --workspace --all-targets --all-features -- -D warnings
     cargo clippy --manifest-path {{guest}} --target wasm32-wasip2 -- -D warnings
-    cargo clippy -p concordia-script-guest -p conformance-guest -p nav-guest -p audio-guest -p input-guest -p reach-guest -p play-guest -p puppet-guest -p wanderers -p lamplight-rules -p hello-wasm -p evolve-probe-guest -p evolve-impostor-guest --target wasm32-wasip2 -- -D warnings
+    cargo clippy -p concordia-script-guest -p conformance-guest -p nav-guest -p audio-guest -p input-guest -p reach-guest -p play-guest -p puppet-guest -p spawn-guest -p wanderers -p lamplight-rules -p hello-wasm -p evolve-probe-guest -p evolve-impostor-guest --target wasm32-wasip2 -- -D warnings
 
 # Build and validate WASM guest fixtures
 wasm:
@@ -65,6 +65,9 @@ wasm:
     # The puppet guest (animation, bone attachments, overlays, mesh reads by Godot path, M21 21.39).
     cargo build -p puppet-guest --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
     wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/puppet_guest.wasm
+    # The spawn guest (prefab spawns by res:// path, static collision from scripts, M21 21.41).
+    cargo build -p spawn-guest --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
+    wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/spawn_guest.wasm
     # The content guest (asset registry listings, text assets, sub-resource classes, M21 21.36).
     cargo build -p content-guest --target wasm32-wasip2 --release --target-dir {{wasm_dir}}
     wasm-tools validate {{wasm_dir}}/wasm32-wasip2/release/content_guest.wasm

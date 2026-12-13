@@ -1834,6 +1834,7 @@ version = "0.0.0"
 dependencies = [
  "blake3",
  "concordia-assets",
+ "concordia-command",
  "concordia-core",
  "concordia-reflect",
  "concordia-scene",
@@ -1848,6 +1849,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tracing",
  "tracing-subscriber",
+ "uuid",
 ]
 
 [[package]]
@@ -5991,6 +5993,17 @@ checksum = "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "spawn-guest"
+version = "0.0.0"
+dependencies = [
+ "concordia-core",
+ "concordia-reflect",
+ "concordia-script-guest",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

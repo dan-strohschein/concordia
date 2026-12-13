@@ -42,7 +42,7 @@ pub struct ApplyReport {
 }
 
 type Edit = Box<dyn FnOnce(&mut World, EntityId) -> Result<(), EcsError> + Send>;
-type PairEdit = Box<dyn FnOnce(&mut World, EntityId, EntityId) -> Result<(), EcsError> + Send>;
+type GroupEdit = Box<dyn FnOnce(&mut World, &[EntityId]) -> Result<(), EcsError> + Send>;
 type WorldEdit = Box<dyn FnOnce(&mut World) + Send>;
 
 enum Op {
@@ -50,7 +50,7 @@ enum Op {
     SpawnWith(EntityId),
     Despawn(Target),
     Edit(Target, Edit),
-    Pair(Target, Target, PairEdit),
+    Group(Vec<Target>, GroupEdit),
     World(WorldEdit),
 }
 
@@ -175,7 +175,19 @@ impl CommandBuffer {
         b: impl Into<Target>,
         f: impl FnOnce(&mut World, EntityId, EntityId) -> Result<(), EcsError> + Send + 'static,
     ) {
-        self.ops.push(Op::Pair(a.into(), b.into(), Box::new(f)));
+        self.edit_group(vec![a.into(), b.into()], move |world, ids| {
+            f(world, ids[0], ids[1])
+        });
+    }
+
+    /// Runs `f` on the entities `targets` name, in order, when applied (M21 21.41: filling a
+    /// prefab's spawned hierarchy); skipped if any is gone or `f` fails.
+    pub fn edit_group(
+        &mut self,
+        targets: Vec<Target>,
+        f: impl FnOnce(&mut World, &[EntityId]) -> Result<(), EcsError> + Send + 'static,
+    ) {
+        self.ops.push(Op::Group(targets, Box::new(f)));
     }
 
     /// Records a change to the world itself (e.g. queueing work in a resource), applied in order
@@ -196,7 +208,7 @@ impl CommandBuffer {
             Op::SpawnWith(id) => Op::SpawnWith(id),
             Op::Despawn(t) => Op::Despawn(shift(t)),
             Op::Edit(t, f) => Op::Edit(shift(t), f),
-            Op::Pair(a, b, f) => Op::Pair(shift(a), shift(b), f),
+            Op::Group(targets, f) => Op::Group(targets.into_iter().map(shift).collect(), f),
             Op::World(f) => Op::World(f),
         }));
         self.spawns += other.spawns;
@@ -224,10 +236,11 @@ impl CommandBuffer {
                 }
                 Op::Despawn(t) => resolve(&spawned, t).is_some_and(|id| world.despawn(id).is_ok()),
                 Op::Edit(t, f) => resolve(&spawned, t).is_some_and(|id| f(world, id).is_ok()),
-                Op::Pair(a, b, f) => match (resolve(&spawned, a), resolve(&spawned, b)) {
-                    (Some(a), Some(b)) => f(world, a, b).is_ok(),
-                    _ => false,
-                },
+                Op::Group(targets, f) => {
+                    let ids: Option<Vec<EntityId>> =
+                        targets.into_iter().map(|t| resolve(&spawned, t)).collect();
+                    ids.is_some_and(|ids| f(world, &ids).is_ok())
+                }
                 Op::World(f) => {
                     f(world);
                     true

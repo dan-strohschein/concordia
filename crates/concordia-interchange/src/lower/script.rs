@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use concordia_core::id::EntityId;
 use concordia_reflect::{DynReflect, JsonBuilder, Shape, TypeInfo};
 use concordia_scene::EntityDoc;
-use concordia_scene::builtin::{Name, Transform};
+use concordia_scene::builtin::{Name, Tags, Transform};
 use serde_json::{Map, Value};
 
 use super::ScriptAttachment;
@@ -78,7 +78,12 @@ pub(crate) fn autoload_entities(
         };
         let at = source(target.container, &format!("{AUTOLOAD}{name}"), "");
         let mut components: BTreeMap<String, Box<dyn DynReflect>> = BTreeMap::new();
-        for (k, v) in [named(Name((*name).to_owned())), named(Transform::default())] {
+        let tags = Tags(vec![concordia_scene::builtin::AUTOLOAD_TAG.to_owned()]);
+        for (k, v) in [
+            named(Name((*name).to_owned())),
+            named(Transform::default()),
+            named(tags),
+        ] {
             components.insert(k, v);
         }
         let attachment = ctx.opts.scripts[*unit].clone();

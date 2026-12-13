@@ -23,6 +23,7 @@ mod mesh;
 #[doc(hidden)]
 pub mod native;
 pub mod noise;
+pub mod physics;
 pub mod scene;
 
 /// The engine's UI components and signals (`concordia-ui`'s own types, M21 21.37): build widget
@@ -73,6 +74,7 @@ pub use concordia_script_protocol::log::LogLevel;
 pub use concordia_script_protocol::mesh::{MeshInfo, MeshSurface};
 pub use concordia_script_protocol::overlap::{OverlapBegan, OverlapEnded, OverlapEvents};
 pub use concordia_script_protocol::overlay::MaterialOverlay;
+pub use concordia_script_protocol::prefab::{PrefabOverride, SpawnTransform};
 pub use concordia_script_protocol::query::NavRoute;
 pub use concordia_script_protocol::query::{
     BonePose, BoneSpace, GameClock, OverlapQuery, QueryFilter, QueryShape, TraceHit, TraceQuery,
@@ -87,6 +89,7 @@ pub use concordia_script_protocol::tween::{
     Ease, PropertyTween, Timeline, TimelinePause, Timelines, Transition, TweenBuilder,
     TweenCallback, TweenControl, TweenFinished, TweenOp, TweenStep,
 };
+pub use ctx::prefab::SpawnOptions;
 pub use ctx::widget::{MAX_WIDGETS, Widget};
 pub use ctx::{Lookup, RunCtx, run_module, run_module_in, value};
 pub use describe::{ProcessorBuilder, describe_type, processor};

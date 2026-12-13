@@ -21,6 +21,7 @@ mod image_importer;
 mod importer;
 mod instanced;
 mod key;
+mod lazy_db;
 mod lut;
 mod lut_importer;
 mod material;
@@ -38,6 +39,7 @@ mod primitive;
 mod property_track;
 mod script_data;
 mod script_meshes;
+mod script_prefabs;
 mod script_textures;
 pub mod shapes;
 mod sidecar;
@@ -124,6 +126,7 @@ pub use property_track::{
     TrackKind, TrackValue,
 };
 pub use script_data::{MAX_TEXT_BYTES, ScriptData};
+pub use script_prefabs::ScriptPrefabs;
 pub use script_textures::ScriptTextures;
 pub use sidecar::{Provenance, Sidecar};
 pub use source::AssetSource;

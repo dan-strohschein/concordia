@@ -68,12 +68,26 @@ pub(crate) fn patch(
     };
     let mut json = world.get_json(id, info.name)?;
     merge_patch(&mut json, patch);
+    insert_json(world, id, (info, ops), json).map_err(|e| refuse(e.to_string()))
+}
+
+/// Stores `json`, validated as component type `info`, on `id` (inserting or replacing it).
+pub(crate) fn insert_json(
+    world: &mut World,
+    id: EntityId,
+    (info, ops): (&'static TypeInfo, ReflectComponent),
+    json: serde_json::Value,
+) -> Result<(), EcsError> {
+    let invalid = |message: String| EcsError::Dynamic {
+        component: info.name.to_owned(),
+        message,
+    };
     let value = concordia_reflect::DynamicValue::from_json(info, json)
-        .map_err(|e| refuse(e.to_string()))?;
+        .map_err(|e| invalid(e.to_string()))?;
     let column = WireColumn::from_bytes(info, 1, value.bytes().to_vec())
-        .map_err(|e| refuse(e.to_string()))?;
+        .map_err(|e| invalid(e.to_string()))?;
     let built = ops
         .from_wire(&column, 0)
-        .map_err(|e| refuse(e.to_string()))?;
+        .map_err(|e| invalid(e.to_string()))?;
     ops.insert(world, id, built).map(drop)
 }

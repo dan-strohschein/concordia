@@ -26,6 +26,7 @@ mod prefab;
 mod read;
 mod syntax;
 mod template;
+mod types;
 mod world;
 mod write;
 
@@ -35,11 +36,14 @@ pub use model::{
     EntityDoc, FORMAT_VERSION, OpaqueBody, OpaqueComponent, OpaqueValue, PrefabDoc, SceneDoc,
     SceneMeta, TemplateDoc,
 };
-pub use prefab::{instantiate_prefab, remap};
+pub use prefab::{
+    PrefabLibrary, PrefabSource, instantiate_prefab, instantiate_prefab_mapped, remap,
+};
 pub use read::{
     ReadOptions, read_components, read_prefab, read_prefab_with, read_scene, read_scene_with,
 };
 pub use template::{read_template, write_template};
+pub use types::{ComponentCatalog, ComponentTypes};
 pub use world::{
     load_entities, load_into_world, opaque_components, rehydrate_opaque, snapshot_world,
 };

@@ -15,6 +15,7 @@ Navigation (M2 phase 2.5, ADR-0077): navmeshes built with Recast from the static
 - Crowd agents (2.5c.1): `CrowdAgent` and `CrowdAvoidance` (`validate`): the request that the crowd (`concordia-terra-crowd`) steer this `NavAgent`
 - Agents (2.5b.1): `NavAgent` (gameplay's request; `validate`), `NavAgentState` and `NavStatus` (the engine's, hashed), the signals `NavArrived` and `NavPathFailed` (`NavFailure`); `add_agent_processors(schedule, AgentConfig)` (`nav.plan`, `nav.follow` in `PrePhysics`) and `insert_agent_states` (play start)
 - M21 21.37 (ADR-0452): `NavMesh::nearest_point_within`; the module serves scripts a `NavService` (`ScriptNav`, `src/script.rs`) over the play world's navmeshes, in id order (project: the closest point across meshes; path: the first mesh holding the start).
+- M21 21.41 (ADR-0456): `ColliderShape::HeightField` tessellates as its triangle mesh.
 
 ## Invariants
 - Sources: `concordia_physics::static_solids` (static, non-sensor bodies physics accepts), tessellated from fixed tables (`tessellate.rs`, no trigonometry) at `translation + rotation × (local + offset)`; scale never applies, as in physics. Triangles are kept if they touch the volume.

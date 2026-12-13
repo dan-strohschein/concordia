@@ -232,8 +232,12 @@ fn node_components(
             }
         }
     }
-    if !n.node.tags.is_empty() {
-        let (k, v) = named(Tags(n.node.tags.clone()));
+    let mut tags = n.node.tags.clone();
+    if n.hoisted_from.is_some() {
+        tags.push(concordia_scene::builtin::HOISTED_TAG.to_owned());
+    }
+    if !tags.is_empty() {
+        let (k, v) = named(Tags(tags));
         out.insert(k, v);
     }
     if !n.node.active {

@@ -496,8 +496,22 @@ interface queries {
 /// Edits a module makes besides component commands (M21 21.37), applied at the end of the phase
 /// in plan order after the run's commands; a `pending(n)` target names the run's n-th spawn.
 interface edits {
-    use types.{entity-id, target};
-    use queries.{vec3};
+    use types.{entity-id, target, value};
+    use queries.{vec3, quat};
+
+    /// Where a spawned prefab's root goes, relative to its parent (M21 21.41).
+    record spawn-transform {
+        translation: vec3,
+        rotation: quat,
+        scale: vec3,
+    }
+
+    /// A component value for one node of a spawned prefab: names below the root joined by `/`
+    /// (empty: the root), applied after the prefab's own values (M21 21.41).
+    record prefab-override {
+        node: string,
+        value: value,
+    }
 
     /// Parents `child` under `parent`, or makes it a root (UMG's `AddChild`, Godot's
     /// `add_child`/`reparent`).
@@ -519,6 +533,13 @@ interface edits {
     /// protocol's `spawn_id(seed, spawn)` for the run's seed (M21 21.38; Unreal's `SpawnActor`
     /// returning the actor): the module knows the id in the same run and can keep it.
     reserve-id: func(spawn: u32, id: entity-id) -> result<_, string>;
+    /// Fills `root` (usually the run's own spawn, `pending(n)`) from the prefab, scene or model
+    /// `prefab` names (the path it was imported from, `res://…`, or its project path) and spawns
+    /// the rest of its hierarchy (M21 21.41; Unreal's deferred `SpawnActor` of a soft class
+    /// path, Godot's `load(path).instantiate()` and `add_child`). Components the root already
+    /// has when it applies are kept; `transform` places the root (other top-level entities
+    /// follow), `parent` parents it, `overrides` apply last.
+    spawn-prefab: func(root: target, prefab: string, transform: option<spawn-transform>, parent: option<target>, overrides: list<prefab-override>) -> result<_, string>;
 }
 
 /// A gameplay module.
