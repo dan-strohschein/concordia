@@ -299,10 +299,13 @@ interface save {
 /// level travel and streaming (`OpenLevel`, `LoadStreamLevel`), (M21 21.36) the asset
 /// registry and text assets (`IAssetRegistry::GetAssetsByPath`, `FFileHelper::LoadFileToString`
 /// over project content), and (M21 21.37) navigation (`ProjectPointToNavigation`,
-/// `FindPathToLocationSynchronously`) and the wall-clock date (`FDateTime::UtcNow`).
+/// `FindPathToLocationSynchronously`) and the wall-clock date (`FDateTime::UtcNow`), and (M21
+/// 21.39) soft paths resolved to asset references (`FSoftObjectPath` → `TSoftObjectPtr`) and
+/// imported meshes' bounds, surfaces and streams (`UStaticMesh::GetBounds`, `GetNumSections`,
+/// `GetMaterial`).
 interface queries {
     use types.{entity-id};
-    use assets.{texture-image};
+    use assets.{texture-image, mesh-arrays};
 
     /// A point or direction.
     record vec3 {
@@ -421,6 +424,24 @@ interface queries {
         class: string,
     }
 
+    /// One surface of an imported mesh (M21 21.39): its own mesh reference, the material the
+    /// import gave it, its vertex and index counts and its bounds.
+    record mesh-surface {
+        mesh: string,
+        material: option<string>,
+        vertices: u32,
+        indices: u32,
+        min: vec3,
+        max: vec3,
+    }
+
+    /// An imported mesh's bounds and surfaces, in sub-asset order (M21 21.39).
+    record mesh-info {
+        min: vec3,
+        max: vec3,
+        surfaces: list<mesh-surface>,
+    }
+
     /// A trace's hits.
     trace: func(query: trace-query) -> result<list<hit>, string>;
     /// The entities a shape overlaps, in entity order.
@@ -462,13 +483,35 @@ interface queries {
     /// Unix milliseconds as the tick began: the session's start, read from the wall clock once
     /// and logged for replays, plus its real time (M21 21.37); none before the first tick.
     date-time: func() -> option<s64>;
+    /// The asset reference (`asset:<id>[#sub]`) of what `reference` names (M21 21.39): the path
+    /// it was imported from (`res://ui/icon.png`, optionally `#mesh/Body`) or its project path.
+    asset-ref: func(reference: string) -> result<string, string>;
+    /// An imported mesh's bounds and surfaces: a model (`asset:<id>`), one mesh
+    /// (`#mesh/<name>`), one surface (`#mesh/<name>/<part>`) or a built-in (M21 21.39).
+    mesh: func(reference: string) -> result<mesh-info, string>;
+    /// One mesh surface's streams and indices (M21 21.39).
+    mesh-streams: func(reference: string) -> result<mesh-arrays, string>;
 }
 
 /// Edits a module makes besides component commands (M21 21.37), applied at the end of the phase
 /// in plan order after the run's commands; a `pending(n)` target names the run's n-th spawn.
 interface edits {
-    use types.{entity-id, target};
-    use queries.{vec3};
+    use types.{entity-id, target, value};
+    use queries.{vec3, quat};
+
+    /// Where a spawned prefab's root goes, relative to its parent (M21 21.41).
+    record spawn-transform {
+        translation: vec3,
+        rotation: quat,
+        scale: vec3,
+    }
+
+    /// A component value for one node of a spawned prefab: names below the root joined by `/`
+    /// (empty: the root), applied after the prefab's own values (M21 21.41).
+    record prefab-override {
+        node: string,
+        value: value,
+    }
 
     /// Parents `child` under `parent`, or makes it a root (UMG's `AddChild`, Godot's
     /// `add_child`/`reparent`).
@@ -486,6 +529,17 @@ interface edits {
     add-force: func(entity: entity-id, force: vec3, torque: vec3) -> result<_, string>;
     /// Makes a body ignore (or stop ignoring) another entity's body (`IgnoreActorWhenMoving`).
     ignore-when-moving: func(entity: entity-id, other: entity-id, ignore: bool) -> result<_, string>;
+    /// Gives the run's spawn `spawn` (its `pending` index) the id `id`, which must be the
+    /// protocol's `spawn_id(seed, spawn)` for the run's seed (M21 21.38; Unreal's `SpawnActor`
+    /// returning the actor): the module knows the id in the same run and can keep it.
+    reserve-id: func(spawn: u32, id: entity-id) -> result<_, string>;
+    /// Fills `root` (usually the run's own spawn, `pending(n)`) from the prefab, scene or model
+    /// `prefab` names (the path it was imported from, `res://…`, or its project path) and spawns
+    /// the rest of its hierarchy (M21 21.41; Unreal's deferred `SpawnActor` of a soft class
+    /// path, Godot's `load(path).instantiate()` and `add_child`). Components the root already
+    /// has when it applies are kept; `transform` places the root (other top-level entities
+    /// follow), `parent` parents it, `overrides` apply last.
+    spawn-prefab: func(root: target, prefab: string, transform: option<spawn-transform>, parent: option<target>, overrides: list<prefab-override>) -> result<_, string>;
 }
 
 /// A gameplay module.

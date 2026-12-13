@@ -5,6 +5,11 @@
  */
 export type EffectCull = "Simulate" | "PauseWhenHidden";
 /**
+ * What happens when a finite effect has finished (M21 21.40: Niagara's completion and
+ * `bAutoDestroy`, Godot's `one_shot` turning `emitting` off).
+ */
+export type EffectFinish = "Keep" | "Stop" | "Despawn";
+/**
  * Where a module argument (or a spawn rate) takes its value from.
  */
 export type ParamValue =
@@ -158,6 +163,7 @@ export interface VfxEffect {
    * Asset reference: "asset:<uuid>", "asset:<uuid>#<sub-path>" or "builtin:<kind>/<name>" (see asset.list).
    */
   effect: string;
+  finish?: EffectFinish;
   /**
    * Overrides of the effect's parameters, by name.
    */

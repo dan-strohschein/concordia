@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "An outline drawn around each glyph, beneath the text (M21 21.40).",
+  "properties": {
+    "color": {
+      "description": "Linear RGBA.",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 4,
+      "minItems": 4,
+      "type": "array",
+      "x-concordia-widget": "color"
+    },
+    "width": {
+      "description": "How far it reaches out from the glyph's edge, in logical pixels (0: none).",
+      "maximum": 64.0,
+      "minimum": 0.0,
+      "type": "number"
+    }
+  },
+  "required": [
+    "width",
+    "color"
+  ],
+  "title": "TextOutline",
+  "type": "object",
+  "x-concordia-type": "TextOutline"
+}

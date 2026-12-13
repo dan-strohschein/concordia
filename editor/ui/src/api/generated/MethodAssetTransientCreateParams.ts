@@ -69,7 +69,9 @@ export interface MaterialInstance {
   /**
    * Overrides by name: `<node>.<field>` sets one node's field (e.g. `surface.base_color`,
    * `surface.base_color_texture`, `blend.mix`); a bare name sets a material field
-   * (`alpha_mode`, `cull`, `depth_test`, `depth_write`, `unlit`). Values are the field's JSON.
+   * (`alpha_mode`, `cull`, `depth_test`, `depth_write`, `unlit`) or, otherwise, a named
+   * parameter (M21 21.40: a Slang parameter or a graph `param.*` node, shaped by its kind).
+   * Values are the field's JSON.
    */
   parameters?: {
     /**

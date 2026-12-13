@@ -3,9 +3,9 @@
 //! run after it fill in what the box shows and how it lays out its children.
 
 use concordia_interchange::{
-    IxAssetKind, IxComponent, IxId, IxUiElement, IxUiGrow, IxUiImageMode, IxUiLayout,
-    IxUiNinePatch, IxUiPlacement, IxUiPointer, IxUiStyle, IxUiText, IxUiTextAlign, IxUiTextVAlign,
-    IxUiWidget, ReportCategory, Severity,
+    IxAssetKind, IxComponent, IxId, IxTextOutline, IxTextShadow, IxUiElement, IxUiGrow,
+    IxUiImageMode, IxUiLayout, IxUiNinePatch, IxUiPlacement, IxUiPointer, IxUiStyle, IxUiText,
+    IxUiTextAlign, IxUiTextVAlign, IxUiWidget, ReportCategory, Severity,
 };
 
 use super::bbcode;
@@ -194,11 +194,15 @@ fn overrides(
 ) -> (Option<IxUiStyle>, Option<IxUiNinePatch>) {
     let mut style = IxUiStyle::default();
     let mut nine_patch = None;
+    let mut fx = TextFx::theme();
     let container = node.ctx.is_a(node.type_name, "Container");
     for p in node.properties {
         let Some(item) = p.key.strip_prefix("theme_override_") else {
             continue;
         };
+        if fx.read(item, &p.value) {
+            continue;
+        }
         match item.split_once('/') {
             Some(("colors", "font_color")) => {
                 if let GodotVariant::Color(c) = &p.value {
@@ -215,12 +219,102 @@ fn overrides(
             _ => out.reject(
                 C,
                 &p.key,
-                "this theme override has no inline engine style (a font colour, font size and the \
-                 box's normal look map)",
+                "this theme override has no inline engine style (a font colour, font size, text \
+                 outline and shadow, and the box's normal look map)",
             ),
         }
     }
+    fx.apply(&mut style);
     ((style != IxUiStyle::default()).then_some(style), nine_patch)
+}
+
+/// Godot's text outline and shadow (M21 21.40), from theme overrides or `LabelSettings`: an
+/// `outline_size` is the stroke's full width centred on the glyph's edge, so the outline reaches
+/// half of it out; a shadow draws only when its colour isn't fully transparent.
+#[derive(Debug, Clone, PartialEq)]
+struct TextFx {
+    outline_size: f64,
+    outline_color: [f64; 4],
+    shadow_color: [f64; 4],
+    shadow_offset: [f64; 2],
+    shadow_outline: f64,
+}
+
+impl TextFx {
+    /// The theme's defaults (`outline_size` 0, black outline, transparent shadow at 1, 1).
+    fn theme() -> Self {
+        Self {
+            outline_size: 0.0,
+            outline_color: [0.0, 0.0, 0.0, 1.0],
+            shadow_color: [0.0; 4],
+            shadow_offset: [1.0, 1.0],
+            shadow_outline: 1.0,
+        }
+    }
+
+    /// `LabelSettings`' defaults (a white outline).
+    fn label_settings() -> Self {
+        Self {
+            outline_color: [1.0; 4],
+            ..Self::theme()
+        }
+    }
+
+    /// Reads theme override `item` (`colors/font_outline_color`, ...); whether it was one.
+    fn read(&mut self, item: &str, value: &GodotVariant) -> bool {
+        let number = crate::map::value::number(value);
+        let color = match value {
+            GodotVariant::Color(c) => Some(linear(*c)),
+            _ => None,
+        };
+        match (item, number, color) {
+            ("constants/outline_size", Some(n), _) => self.outline_size = n,
+            ("constants/shadow_offset_x", Some(n), _) => self.shadow_offset[0] = n,
+            ("constants/shadow_offset_y", Some(n), _) => self.shadow_offset[1] = n,
+            ("constants/shadow_outline_size", Some(n), _) => self.shadow_outline = n,
+            ("colors/font_outline_color", _, Some(c)) => self.outline_color = c,
+            ("colors/font_shadow_color", _, Some(c)) => self.shadow_color = c,
+            _ => return false,
+        }
+        true
+    }
+
+    /// Reads `LabelSettings` property `key`; whether it was one.
+    fn read_settings(&mut self, key: &str, value: &GodotVariant) -> bool {
+        match (key, value) {
+            ("outline_size" | "shadow_size", v) => {
+                let Some(n) = crate::map::value::number(v) else {
+                    return false;
+                };
+                match key {
+                    "outline_size" => self.outline_size = n,
+                    _ => self.shadow_outline = n,
+                }
+            }
+            ("outline_color", GodotVariant::Color(c)) => self.outline_color = linear(*c),
+            ("shadow_color", GodotVariant::Color(c)) => self.shadow_color = linear(*c),
+            ("shadow_offset", GodotVariant::Vector2([x, y])) => self.shadow_offset = [*x, *y],
+            _ => return false,
+        }
+        true
+    }
+
+    /// Sets the style's outline and shadow when they draw.
+    fn apply(&self, style: &mut IxUiStyle) {
+        if self.outline_size > 0.0 {
+            style.text_outline = Some(IxTextOutline {
+                width: self.outline_size / 2.0,
+                color: self.outline_color,
+            });
+        }
+        if self.shadow_color[3] > 0.0 {
+            style.text_shadow = Some(IxTextShadow {
+                offset: self.shadow_offset,
+                color: self.shadow_color,
+                outline: (self.shadow_outline / 2.0).max(0.0),
+            });
+        }
+    }
 }
 
 /// Style boxes that are a control's resting look.
@@ -317,8 +411,8 @@ fn rich(text: &mut IxUiText, out: &mut MappedNode) {
     text.runs = parsed.runs;
 }
 
-/// A `LabelSettings` resource's font size and colour as the element's text style; its outline,
-/// shadow and font are reported.
+/// A `LabelSettings` resource's font size, colour, outline and shadow as the element's text
+/// style; its font and spacing are reported.
 fn label_settings(node: &NodeView<'_>, out: &mut MappedNode) {
     if node.get("label_settings").is_none() {
         return;
@@ -332,23 +426,28 @@ fn label_settings(node: &NodeView<'_>, out: &mut MappedNode) {
         Some(GodotVariant::Color(c)) => Some(linear(*c)),
         _ => None,
     };
+    let mut fx = TextFx::label_settings();
     for p in r.properties {
-        if !matches!(p.key.as_str(), "font_size" | "font_color") {
-            let at = format!("label_settings/{}", p.key);
-            out.note(
-                Severity::Dropped,
-                C,
-                "label_settings",
-                &at,
-                "label settings' font size and colour map; outlines, shadows, fonts and line \
-                 spacing have no engine text style",
-            );
+        if matches!(p.key.as_str(), "font_size" | "font_color")
+            || fx.read_settings(&p.key, &p.value)
+        {
+            continue;
         }
+        let at = format!("label_settings/{}", p.key);
+        out.note(
+            Severity::Dropped,
+            C,
+            "label_settings",
+            &at,
+            "label settings' font size, colour, outline and shadow map; fonts and line spacing \
+             have no engine text style",
+        );
     }
     if let Some(e) = element(out) {
         let style = e.style.get_or_insert_with(IxUiStyle::default);
         style.font_size = size.or(style.font_size);
         style.color = color.or(style.color);
+        fx.apply(style);
     }
 }
 

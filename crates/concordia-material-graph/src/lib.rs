@@ -18,7 +18,7 @@ mod stage;
 mod value;
 
 pub use domain::{
-    DOMAIN_ROWS, FOG_DENSITY, FOG_FAMILY, FogIn, SKY_FAMILY, ShaderDomain, SkyIn,
+    DOMAIN_ROWS, FOG_DENSITY, FOG_FAMILY, FogIn, SKY_FAMILY, ShaderDomain, SkyIn, UI_FAMILY, UiIn,
     domain_code_problem, equirect_dir, equirect_uv,
 };
 pub use emit::{EMIT_VERSION, emit_slang, emit_stand_in_slang, slang_type};

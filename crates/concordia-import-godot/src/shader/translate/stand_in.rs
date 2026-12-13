@@ -512,6 +512,7 @@ impl Builder<'_> {
         let UniformKind::Texture {
             param,
             clamp: false,
+            layout: None,
             ..
         } = &info.kind
         else {

@@ -201,7 +201,9 @@ fn guest_sdk_targets_name_real_items() {
             let mut segments = rest.rsplit("::");
             let last = segments.next().unwrap();
             let owner = segments.next();
-            let re_exported = owner.is_some_and(|o| guest.contains(&format!("{o},")));
+            let re_exported = owner.is_some_and(|o| {
+                guest.contains(&format!("{o},")) || guest.contains(&format!("pub mod {o} {{"))
+            });
             let defined = defines(&guest, last) || (re_exported && defines(&protocol, last));
             assert!(
                 defined,

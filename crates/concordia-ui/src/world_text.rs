@@ -18,8 +18,8 @@ use crate::widgets::{TextAlign, TextRun, UiText, Wrap};
 /// The most layouts remembered (cleared past it).
 const MAX_CACHED: usize = 256;
 
-/// A layout's cache key: the text, its resolution's bits and alignment.
-type Key = (String, u32, HorizontalAlign);
+/// A layout's cache key: the text, its resolution's bits, alignment and outline's bits.
+type Key = (String, u32, HorizontalAlign, u32);
 
 /// Shapes and rasterizes 3D text with the built-in fonts; thread-safe.
 #[derive(Debug, Default)]
@@ -48,19 +48,28 @@ impl TextLayout for WorldText {
         text: &str,
         resolution: f32,
         align: HorizontalAlign,
+        outline: f32,
     ) -> Result<TextGlyphs, String> {
         if !(resolution.is_finite() && resolution > 0.0) {
             return Err(format!("text resolution {resolution} must be above 0"));
+        }
+        if !(outline.is_finite() && outline >= 0.0) {
+            return Err(format!("text outline {outline} must be 0 or more"));
         }
         let mut inner = self
             .inner
             .lock()
             .map_err(|_| "the 3D text layout was poisoned".to_owned())?;
-        let key = (text.to_owned(), resolution.to_bits(), align);
+        let key = (
+            text.to_owned(),
+            resolution.to_bits(),
+            align,
+            outline.to_bits(),
+        );
         let mut glyphs = match inner.layouts.get(&key) {
             Some(hit) => hit.clone(),
             None => {
-                let made = inner.shaped(text, resolution, align);
+                let made = inner.shaped(text, resolution, align, outline);
                 if inner.layouts.len() >= MAX_CACHED {
                     inner.layouts.clear();
                 }
@@ -74,8 +83,15 @@ impl TextLayout for WorldText {
 }
 
 impl Inner {
-    /// `text` shaped at `resolution` pixels per em into glyph quads (no pages yet).
-    fn shaped(&mut self, text: &str, resolution: f32, align: HorizontalAlign) -> TextGlyphs {
+    /// `text` shaped at `resolution` pixels per em into glyph quads (no pages yet), each mask
+    /// dilated by `outline` pixels.
+    fn shaped(
+        &mut self,
+        text: &str,
+        resolution: f32,
+        align: HorizontalAlign,
+        outline: f32,
+    ) -> TextGlyphs {
         let ui = UiText {
             runs: vec![TextRun {
                 text: text.to_owned(),
@@ -99,7 +115,9 @@ impl Inner {
             .iter()
             .filter_map(|g| {
                 let font = block.fonts.get(g.font as usize)?;
-                let (slot, rect, uv) = self.atlas.quad(font, g.id, g.size, [g.x, g.y])?;
+                let (slot, rect, uv) =
+                    self.atlas
+                        .outlined_quad(font, g.id, g.size, [g.x, g.y], outline)?;
                 Some(GlyphQuad {
                     rect,
                     uv,

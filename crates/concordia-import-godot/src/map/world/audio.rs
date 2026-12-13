@@ -16,6 +16,7 @@ use crate::map::value::{file_asset, file_id, number};
 use crate::map::view::{MappedNode, NodeView, Resolved};
 use crate::res_path::ResPath;
 use crate::text::GodotVariant;
+use crate::uid::project_files;
 
 const C: ReportCategory = ReportCategory::Audio;
 
@@ -106,6 +107,63 @@ fn distances(node: &NodeView<'_>, out: &mut MappedNode) -> (Option<f64>, Option<
          min_distance and fades to max_distance",
     );
     (Some(unit), (max > 0.0).then_some(max))
+}
+
+/// Imports every audio file in the project as a sound (M21 21.38): Godot imports each one, and
+/// scripts load and play them by path (`preload("res://sfx/hit.ogg")`), so a sound no scene
+/// player names is still an engine sound asset (Unreal's Sound Waves in the content browser).
+/// WAV and Ogg Vorbis are read; an MP3 is reported Dropped (the engine has no MP3 decoder).
+pub(crate) struct AudioFiles;
+
+/// Extensions imported as sounds.
+const SOUND_EXTENSIONS: &[&str] = &["wav", "ogg"];
+
+impl ProjectMapper for AudioFiles {
+    fn name(&self) -> &'static str {
+        "audio_files"
+    }
+
+    fn map(&self, project: &ProjectView<'_>, doc: &mut IxDocument) {
+        let root = project.root;
+        let files: Vec<ResPath> = project_files(root)
+            .files
+            .iter()
+            .filter_map(|f| ResPath::from_fs(root, f))
+            .collect();
+        for path in &files {
+            let rel = path.relative();
+            let ext = rel
+                .rsplit_once('.')
+                .map(|(_, e)| e.to_ascii_lowercase())
+                .unwrap_or_default();
+            if ext == "mp3" {
+                doc.report.push(mp3_dropped(path));
+                continue;
+            }
+            if !SOUND_EXTENSIONS.contains(&ext.as_str()) || doc.assets.iter().any(|a| a.path == rel)
+            {
+                continue;
+            }
+            doc.assets.push(file_asset(path, IxAssetKind::Audio));
+        }
+        doc.assets.sort_by(|a, b| a.id.as_str().cmp(b.id.as_str()));
+    }
+}
+
+/// Why an MP3 isn't imported.
+fn mp3_dropped(path: &ResPath) -> ReportEntry {
+    ReportEntry::new(
+        Severity::Dropped,
+        C,
+        SourceRef {
+            file: file_id(path).to_string(),
+            object: String::new(),
+            property_path: String::new(),
+        },
+        "mp3",
+        "the engine decodes WAV and Ogg Vorbis, not MP3; convert it to Ogg Vorbis to import it"
+            .to_owned(),
+    )
 }
 
 /// Maps the project's bus layout (`audio/buses/default_bus_layout`).

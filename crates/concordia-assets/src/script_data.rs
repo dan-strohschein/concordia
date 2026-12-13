@@ -10,8 +10,10 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use concordia_core::id::AssetId;
 use concordia_script_protocol::data::DataDoc;
 use concordia_script_protocol::query::DataService;
+use concordia_script_protocol::reference::AssetRef;
 use concordia_script_protocol::registry::{AssetEntry, AssetQuery, TEXT_CLASS, source_key};
 
 use crate::asset_registry::{REGISTRY_FILE, read_registry};
@@ -39,6 +41,8 @@ struct Loaded {
     texts: BTreeMap<String, String>,
     /// The registry; built on the first lookup by source or listing.
     registry: Option<Registry>,
+    /// Asset ids by the project path of their source file (M21 21.39).
+    ids: BTreeMap<String, AssetId>,
 }
 
 /// Every registered asset, sorted, and its indexes by source key.
@@ -163,6 +167,67 @@ impl ScriptData {
     }
 }
 
+impl ScriptData {
+    /// The project path of the imported asset `reference` names: a registered source with an
+    /// import sidecar, else a project path.
+    fn resolve_asset(&self, loaded: &mut Loaded, reference: &str) -> Result<String, String> {
+        let root = self.root.clone();
+        let registered = self
+            .registry(loaded)
+            .find(reference, "imported asset", |e| has_sidecar(&root, &e.path));
+        match registered {
+            Some(found) => found,
+            None if source_key(reference) != reference => Err(format!(
+                "no asset was imported from {reference:?}; import the file or name its project \
+                 path"
+            )),
+            None => {
+                concordia_command::check_document_path(reference)?;
+                Ok(reference.to_owned())
+            }
+        }
+    }
+
+    /// The id in the sidecar of the asset at project path `path`, read once per session.
+    fn id_of(&self, loaded: &mut Loaded, path: &str) -> Result<AssetId, String> {
+        if let Some(id) = loaded.ids.get(path) {
+            return Ok(*id);
+        }
+        let sidecar = self.root.join(format!("{path}{}", crate::Sidecar::SUFFIX));
+        let id = crate::Sidecar::read(&sidecar)
+            .map_err(|e| format!("{path} has no readable import sidecar: {e}"))?
+            .id;
+        loaded.ids.insert(path.to_owned(), id);
+        Ok(id)
+    }
+}
+
+/// Registry classes a script can spawn, in the order a source's entries are preferred.
+pub(crate) const SPAWNABLE: [&str; 3] = ["Prefab", "Scene", "Model"];
+
+impl ScriptData {
+    /// The registry entry of the prefab, scene or model a script spawns from `reference`, a path
+    /// it was imported from (M21 21.41): a prefab first, then a scene, then a model.
+    pub(crate) fn spawnable(&self, reference: &str) -> Result<AssetEntry, String> {
+        let mut loaded = self.lock();
+        let registry = self.registry(&mut loaded);
+        for class in SPAWNABLE {
+            if let Some(found) = registry.find(reference, class, |e| e.class == class) {
+                let path = found?;
+                return Ok(AssetEntry {
+                    source: reference.to_owned(),
+                    path,
+                    class: class.to_owned(),
+                });
+            }
+        }
+        Err(format!(
+            "nothing spawnable was imported from {reference:?} (a scene, prefab or model); name a \
+             `.scene.ron` or `.prefab.ron` path or import the file"
+        ))
+    }
+}
+
 impl DataService for ScriptData {
     fn data(&self, reference: &str) -> Result<DataDoc, String> {
         let reference = non_empty(reference, "a data reference")?;
@@ -188,6 +253,22 @@ impl DataService for ScriptData {
             .collect())
     }
 
+    fn asset_ref(&self, reference: &str) -> Result<AssetRef, String> {
+        let reference = non_empty(reference, "an asset reference")?;
+        if reference.starts_with("asset:") || reference.starts_with("builtin:") {
+            return reference.parse().map_err(|e| format!("{e}"));
+        }
+        let (path, sub) = match reference.split_once('#') {
+            Some((path, sub)) if !sub.is_empty() => (path, Some(sub.to_owned())),
+            Some(_) => return Err(format!("{reference:?} names an empty sub-asset")),
+            None => (reference, None),
+        };
+        let mut loaded = self.lock();
+        let file = self.resolve_asset(&mut loaded, path)?;
+        let id = self.id_of(&mut loaded, &file)?;
+        Ok(AssetRef::Asset { id, sub })
+    }
+
     fn text(&self, reference: &str) -> Result<String, String> {
         let reference = non_empty(reference, "a text reference")?;
         let mut loaded = self.lock();
@@ -199,6 +280,12 @@ impl DataService for ScriptData {
         loaded.texts.insert(path, text.clone());
         Ok(text)
     }
+}
+
+/// Whether the project file `path` was imported (it has an `.import.ron` sidecar).
+fn has_sidecar(root: &Path, path: &str) -> bool {
+    root.join(format!("{path}{}", crate::Sidecar::SUFFIX))
+        .is_file()
 }
 
 fn non_empty<'r>(reference: &'r str, what: &str) -> Result<&'r str, String> {

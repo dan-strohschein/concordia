@@ -14,6 +14,7 @@ Engine audio (M2 phase 2.7a, ADR-0066): WAV (`hound`) and Ogg Vorbis (`lewton`) 
 - **Engine (2.7a.2):** `AudioModule::new(AudioSettings { voices, buses, backend })` (`Backend::Offline`, `Device(Arc<dyn AudioDevice>)`, `None`), its `AudioShared` (also `Engine::state::<AudioShared>()`; `lock()` → `AudioCore`: `backend_name`, `handle`, `buses`, `library`, `playing` → `VoiceInfo`, `listener`, `render_stats`, `capture`, `stop_all`), `AudioLibrary`, `Collector` (`audio.collect`), the components and signals (`AudioEmitter`, `AudioListener`, `AnimEventCues`, `PlayCue`, `StopCue`, `SetBusGain`; `register_types`), the methods (`AudioPlay`, `AudioStop`, `AudioBuses`, `AudioRender`, `AudioInspect` and their params and results), `AUDIO_LAYER` and `debug_geometry`, `CpalDevice`, and `importers()` (what projects register).
 
 ## Invariants
+- `audio.playback` (FrameEnd, every backend, M21 21.38) is the only writer of `AudioPlayback`; it uses the collector's draw key so the simulation and the mixer pick the same sound. Imported sounds are one-sound cues kept apart from authored cues (`cues()` counts authored ones).
 - **`Mixer::render` never allocates, frees, locks or blocks** (`audio_callback_never_allocates`). Voices are built and boxed by `MixerHandle::play`. Finished, stolen and dropped voices go back through the retired ring and are dropped in `MixerHandle::collect`, on the engine thread.
 - **Unpositioned voices aren't panned:** mono goes to both channels unchanged and stereo plays as is. A `spatial` stereo voice is averaged to mono before its gains. Gains are never negative.
 - **Stealing:** a free slot, else the lowest priority, oldest first, if the new voice outranks or ties it; otherwise the request is dropped (counted). `max_instances` ramps out the group's oldest counting voice.
@@ -53,6 +54,7 @@ On Linux, building needs ALSA's headers (`libasound2-dev`, found through `pkg-co
 - Don't add an MPL (or other non-permissive) decoder; `symphonia` stays out.
 
 ## References
+- M21 21.38 sounds from scripts and `AudioPlayback` (ADR-0453): Epic's public docs: `UGameplayStatics::PlaySound2D`/`PlaySoundAtLocation`/`SpawnSoundAttached`, `UAudioComponent` (`IsPlaying`, `OnAudioFinished`, `bAutoDestroy`), `SetSoundMixClassOverride`; Godot's class reference: `AudioStreamPlayer`, `AudioStreamPlayer3D`, `AudioServer`.
 - **Formats:** the RIFF/WAVE format (Microsoft/IBM, 1991) and the Vorbis I specification (Xiph.Org), including its granule-position end trim.
 - **Crate documentation:** `hound`, `lewton`, `rtrb` and `allocation-counter`.
 - **cpal** (Apache-2.0): its documentation, for the device, stream and sample-format API.

@@ -22,7 +22,9 @@ pub struct MaterialInstance {
     pub parent: AssetRef,
     /// Overrides by name: `<node>.<field>` sets one node's field (e.g. `surface.base_color`,
     /// `surface.base_color_texture`, `blend.mix`); a bare name sets a material field
-    /// (`alpha_mode`, `cull`, `depth_test`, `depth_write`, `unlit`). Values are the field's JSON.
+    /// (`alpha_mode`, `cull`, `depth_test`, `depth_write`, `unlit`) or, otherwise, a named
+    /// parameter (M21 21.40: a Slang parameter or a graph `param.*` node, shaped by its kind).
+    /// Values are the field's JSON.
     #[serde(default)]
     pub parameters: BTreeMap<String, Value>,
 }
@@ -32,11 +34,18 @@ impl MaterialInstance {
     pub(crate) fn resolve(&self, parent: &Material) -> Result<Material, TransientError> {
         let mut json = serde_json::to_value(parent)
             .map_err(|e| TransientError::material("parent", e.to_string()))?;
-        for (name, value) in &self.parameters {
+        let (fields, named): (Vec<_>, Vec<_>) =
+            self.parameters.iter().partition(|(name, _)| is_field(name));
+        for (name, value) in fields {
             *slot(&mut json, name)? = value.clone();
         }
-        let material: Material = serde_json::from_value(json)
+        let mut material: Material = serde_json::from_value(json)
             .map_err(|e| TransientError::material("parameters", e.to_string()))?;
+        for (name, value) in named {
+            material
+                .set_parameter(name, value)
+                .map_err(|why| TransientError::material(name.clone(), why))?;
+        }
         material
             .validate()
             .map_err(|e| TransientError::material("parameters", e.to_string()))?;
@@ -59,7 +68,13 @@ impl MaterialInstance {
     }
 }
 
-/// The JSON slot parameter `name` overrides in a serialized material.
+/// Whether override `name` sets a field (`<node>.<field>` or a material field) rather than a
+/// named parameter.
+fn is_field(name: &str) -> bool {
+    name.contains('.') || MATERIAL_FIELDS.contains(&name)
+}
+
+/// The JSON slot field override `name` sets in a serialized material.
 fn slot<'a>(material: &'a mut Value, name: &str) -> Result<&'a mut Value, TransientError> {
     let unknown = |why: String| TransientError::material(name, why);
     let Some((node, field)) = name.split_once('.') else {
@@ -68,7 +83,7 @@ fn slot<'a>(material: &'a mut Value, name: &str) -> Result<&'a mut Value, Transi
                 .get_mut(name)
                 .ok_or_else(|| unknown("missing from the parent".into())),
             false => Err(unknown(format!(
-                "not a parameter; use <node>.<field> or one of {}",
+                "not a field; use <node>.<field> or one of {}",
                 MATERIAL_FIELDS.join(", ")
             ))),
         };

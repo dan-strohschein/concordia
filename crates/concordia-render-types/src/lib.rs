@@ -22,7 +22,9 @@ pub mod sprite;
 pub mod tonemap;
 mod units;
 
-pub use billboard::{Billboard, Facing, HorizontalAlign, TextRender};
+pub use billboard::{
+    Billboard, Facing, HorizontalAlign, MAX_TEXT_OUTLINE_PX, TextOutline3d, TextRender,
+};
 pub use bloom::{Bloom, BloomError};
 pub use camera::{ProjectionError, pick_camera, view_matrix};
 pub use components::{

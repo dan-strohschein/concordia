@@ -370,7 +370,7 @@ fn text_render_draws_the_ui_layouts_coverage() {
 
     // The oracle: the same layout from the UI, its glyphs' coverage at each pixel centre.
     let glyphs = concordia_ui::WorldText::new()
-        .layout(text, resolution, HorizontalAlign::Center)
+        .layout(text, resolution, HorizontalAlign::Center, 0.0)
         .unwrap();
     assert!(glyphs.glyphs.len() >= 10, "{} glyphs", glyphs.glyphs.len());
     let (ax, ay) = (glyphs.width / 2.0, glyphs.height / 2.0);

@@ -5,9 +5,10 @@
 use concordia_core::id::EntityId;
 use concordia_core::transient::TransientId;
 use concordia_script_protocol::Command;
+use concordia_script_protocol::asset::array::TextureArray;
 use concordia_script_protocol::asset::{
-    AssetCommand, AssetOp, InstanceData, InstanceEdit, MeshArrays, MeshPatch, Param, TextureImage,
-    TexturePatch,
+    AssetCommand, AssetOp, InstanceData, InstanceEdit, MeshArrays, MeshPatch, Param, ParamValue,
+    TextureImage, TexturePatch,
 };
 
 use super::RunCtx;
@@ -63,6 +64,42 @@ impl RunCtx<'_> {
         texture: &str,
     ) -> Result<(), String> {
         self.set_params(id, vec![Param::texture(name, texture)])
+    }
+
+    /// Sets one named parameter of material instance `id` (M21 21.40; Unreal's
+    /// `SetScalarParameterValue` / `SetVectorParameterValue`, Godot's `set_shader_parameter`):
+    /// `name` is a parameter of the parent's Slang file or a `param.*` node of its graph (a
+    /// translated `.gdshader`'s uniform keeps its name), and `value` is shaped by its kind.
+    pub fn set_parameter(
+        &mut self,
+        id: TransientId,
+        name: &str,
+        value: ParamValue,
+    ) -> Result<(), String> {
+        self.set_params(id, vec![Param::new(name, value)])
+    }
+
+    /// Makes a texture array (M21 21.40; Unreal's `UTexture2DArray`, Godot's
+    /// `Texture2DArray.create_from_images`) from layers of one size and format; bind it with
+    /// [`RunCtx::set_texture_array_parameter`].
+    pub fn create_texture_array(
+        &mut self,
+        layers: &[TextureImage],
+    ) -> Result<TextureArrayRef, String> {
+        let array = TextureArray::pack(layers)?;
+        let id = self.create_texture(array.image.clone())?;
+        Ok(TextureArrayRef { id, array })
+    }
+
+    /// Binds texture array `array` to material instance `id`'s array parameter `name` (a
+    /// translated `sampler2DArray` uniform): the texture and its layout.
+    pub fn set_texture_array_parameter(
+        &mut self,
+        id: TransientId,
+        name: &str,
+        array: &TextureArrayRef,
+    ) -> Result<(), String> {
+        self.set_params(id, array.params(name))
     }
 
     /// Makes a single-mip texture.
@@ -148,5 +185,26 @@ impl RunCtx<'_> {
         self.out
             .commands
             .push(Command::Asset(AssetCommand { op, record }));
+    }
+}
+
+/// A texture array a module made: its transient texture and layout.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextureArrayRef {
+    /// The packed texture.
+    pub id: TransientId,
+    /// How it was packed.
+    pub array: TextureArray,
+}
+
+impl TextureArrayRef {
+    /// How many layers it has.
+    pub fn layers(&self) -> u32 {
+        self.array.layers
+    }
+
+    /// The parameters binding it to array parameter `name`.
+    pub fn params(&self, name: &str) -> Vec<Param> {
+        self.array.params(name, &self.id.to_string())
     }
 }

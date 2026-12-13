@@ -77,6 +77,7 @@ pub(crate) fn system(
         params: BTreeMap::new(),
         seed: None,
         cull: Default::default(),
+        finish: Default::default(),
     })])
 }
 

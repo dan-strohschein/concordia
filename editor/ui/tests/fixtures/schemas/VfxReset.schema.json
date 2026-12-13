@@ -1,0 +1,8 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A signal: restart the target's `VfxEffect` from its beginning, turning it on if it was off\n(M21 21.40: Niagara's `Activate(true)` / `ResetSystem`, Godot's `restart()`). Raised on tick t,\nit restarts the effect on tick t + 1.",
+  "title": "VfxReset",
+  "type": "null",
+  "x-concordia-category": "Effects",
+  "x-concordia-type": "VfxReset"
+}

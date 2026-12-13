@@ -32,7 +32,9 @@ impl Scalar {
 pub enum SamplerKind {
     /// `sampler2D` (also `isampler2D`/`usampler2D`).
     Tex2D,
-    /// Array, 3D, cube and external samplers: no engine equivalent.
+    /// `sampler2DArray` (also integer): a texture array packed as one 2D texture (M21 21.40).
+    Array2D,
+    /// 3D, cube and external samplers: no engine equivalent.
     Other,
 }
 
@@ -89,6 +91,9 @@ impl Ty {
             "mat3" | "mat3x3" => Self::Matrix(3),
             "mat4" | "mat4x4" => Self::Matrix(4),
             "sampler2D" | "isampler2D" | "usampler2D" => Self::Sampler(SamplerKind::Tex2D),
+            "sampler2DArray" | "isampler2DArray" | "usampler2DArray" => {
+                Self::Sampler(SamplerKind::Array2D)
+            }
             n if n.starts_with("sampler")
                 || n.starts_with("isampler")
                 || n.starts_with("usampler") =>

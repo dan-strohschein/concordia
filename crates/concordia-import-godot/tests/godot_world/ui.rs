@@ -581,18 +581,22 @@ fn rich_text_style_boxes_and_cheap_properties_map() {
     assert!(frame.tile_h && !frame.tile_v);
     assert_eq!(frame.tint[3], 0.5);
 
-    // LabelSettings' size and colour; its outline is reported.
+    // LabelSettings' size, colour and outline (M21 21.40: half the stroke reaches out; its
+    // colour defaults to white); no shadow while its colour is transparent.
     let big = ui(level, "Root/Big").style.clone().unwrap();
     assert_eq!(
         (big.font_size, big.color),
         (Some(30.0), Some([1.0, 0.0, 0.0, 1.0]))
     );
-    assert_reported(
+    let outline = big.text_outline.expect("the outline maps");
+    assert_eq!((outline.width, outline.color), (1.0, [1.0; 4]));
+    assert_eq!(big.text_shadow, None);
+    assert!(!reported(
         entries,
         "Root/Big",
         "label_settings/outline_size",
-        Severity::Dropped,
-    );
+        Severity::Dropped
+    ));
 
     // A scaled fixed-size box grows its footprint about its top left.
     let IxUiPlacement::Anchored { offsets, .. } = ui(level, "Root/Scaled").placement else {

@@ -7,12 +7,27 @@
 
 use concordia_core::id::EntityId;
 use concordia_core::math::Vec3;
-use concordia_script_protocol::Command;
+use concordia_script_protocol::{Command, Target};
+
+use crate::physics::{Collider, RigidBody};
 use concordia_script_protocol::body::BodyOp;
 
 use super::RunCtx;
 
 impl RunCtx<'_> {
+    /// Gives `target` static collision (Godot's `StaticBody3D` with a `CollisionShape3D` made in
+    /// code; Unreal's procedural mesh with complex-as-simple collision): a static `RigidBody`
+    /// and `collider`. Call again with a new collider to update it; the body is rebuilt.
+    pub fn set_static_collision(
+        &mut self,
+        target: impl Into<Target>,
+        collider: &Collider,
+    ) -> Result<(), String> {
+        let target = target.into();
+        self.insert(target, &RigidBody::fixed())?;
+        self.insert(target, collider)
+    }
+
     /// Adds an impulse (N·s) at a dynamic body's centre of mass.
     pub fn add_impulse(&mut self, body: EntityId, impulse: Vec3) -> Result<(), String> {
         self.body(BodyOp::Impulse {

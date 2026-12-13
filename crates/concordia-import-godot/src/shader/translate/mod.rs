@@ -155,7 +155,8 @@ fn scaffold(shader: &Shader, notes: &mut Vec<Note>) -> Result<ShaderKind, Unsupp
         }
         "sky" | "fog" => domains::scaffold(shader, &kind, notes).map_err(|why| refuse(&why)),
         "canvas_item" => Err(refuse(
-            "a 2D canvas shader: UI and 2D drawing don't take custom materials",
+            "a 2D canvas shader isn't translated yet: rebuild it as a Ui-domain material graph \
+             and fill the widget with it (Background::Material)",
         )),
         "particles" => Err(refuse(
             "a particle process shader: rewrite it as a Sparx effect's modules",

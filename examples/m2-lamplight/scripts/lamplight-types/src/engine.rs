@@ -118,6 +118,10 @@ pub struct AnimGraphPlayer {
     pub triggers: Vec<String>,
     /// State machine travel requests.
     pub travel: BTreeMap<String, String>,
+    /// State machine start requests.
+    pub start: BTreeMap<String, String>,
+    /// Each state machine's current state (engine-written).
+    pub states: BTreeMap<String, String>,
 }
 
 /// The engine's `AnimEvent` signal.

@@ -685,15 +685,22 @@ impl<'a> Eval<'a> {
         playback
     }
 
-    /// A travel request becomes a path, or a teleport when the target can't be reached.
+    /// A start request teleports (Godot's `start`, M21 21.39); else a travel request becomes a
+    /// path, or a teleport when the target can't be reached.
     fn request_travel(&self, n: usize, m: &Machine, state: &mut [NodeState]) {
-        let Some(target) = self.player.travel.get(&self.graph.names[n]) else {
+        let name = &self.graph.names[n];
+        let index = |target: &String| {
+            let to = m.states.iter().position(|s| s == target)?;
+            Some(u32::try_from(to).unwrap_or(0))
+        };
+        if let Some(to) = self.player.start.get(name).and_then(index) {
+            teleport(to, &mut state[n]);
+            self.reset(m.nodes[to as usize], state);
+            return;
+        }
+        let Some(to) = self.player.travel.get(name).and_then(index) else {
             return;
         };
-        let Some(to) = m.states.iter().position(|s| s == target) else {
-            return;
-        };
-        let to = u32::try_from(to).unwrap_or(0);
         let s = &mut state[n];
         if to == s.current {
             s.path.clear();
@@ -702,12 +709,7 @@ impl<'a> Eval<'a> {
         match travel_path(m, s.current, to) {
             Some(path) => s.path = path,
             None => {
-                s.current = to;
-                s.previous = None;
-                s.via = None;
-                s.path.clear();
-                s.ended = false;
-                s.remaining = None;
+                teleport(to, s);
                 self.reset(m.nodes[to as usize], state);
             }
         }
@@ -891,6 +893,16 @@ impl Node {
             Self::Machine(m) => m.nodes.clone(),
         }
     }
+}
+
+/// Makes `to` a machine's current state at once, with no cross-fade or pending travel.
+fn teleport(to: u32, s: &mut NodeState) {
+    s.current = to;
+    s.previous = None;
+    s.via = None;
+    s.path.clear();
+    s.ended = false;
+    s.remaining = None;
 }
 
 /// The fewest transitions from `from` to `to` that aren't disabled; ties go to the path whose

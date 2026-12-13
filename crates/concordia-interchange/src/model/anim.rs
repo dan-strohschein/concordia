@@ -255,6 +255,9 @@ pub struct IxAnimatorRef {
     /// Playback rate (since 1.12).
     #[serde(default = "one", skip_serializing_if = "is_one")]
     pub speed: f64,
+    /// The clips scripts can play by name (Godot's player libraries; since 1.33).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub clips: BTreeMap<String, IxId>,
 }
 
 fn one() -> f64 {
@@ -273,6 +276,7 @@ impl IxAnimatorRef {
             skeleton,
             clip: None,
             speed: one(),
+            clips: BTreeMap::new(),
         }
     }
 }

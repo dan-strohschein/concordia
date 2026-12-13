@@ -598,7 +598,12 @@ impl Pass<'_> {
                 .elements
                 .iter()
                 .filter_map(|e| e.text_run())
-                .map(|(text, width)| shape(self.fonts, self.assets, &text, &style, width, None))
+                .map(|(text, width)| TextBlock {
+                    // Canvas strings draw no theme outline or shadow (Godot's `draw_string`).
+                    outline: None,
+                    shadow: None,
+                    ..shape(self.fonts, self.assets, &text, &style, width, None)
+                })
                 .collect();
             self.out.canvas_texts.insert(el.entity, blocks);
         }

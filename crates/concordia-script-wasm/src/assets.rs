@@ -7,7 +7,7 @@ use concordia_core::transient::TransientId;
 use concordia_script::protocol::Command;
 use concordia_script::protocol::asset::{
     AssetCommand, AssetOp, InstanceData, InstanceEdit, MeshArrays, MeshPatch, Param, ParamValue,
-    PixelFormat, TextureImage, TexturePatch,
+    PixelFormat, TextureImage, TexturePatch, mesh_items,
 };
 
 use crate::bindings::concordia::game::assets as w;
@@ -180,26 +180,14 @@ fn transient(text: &str) -> Result<TransientId, String> {
     text.parse().map_err(|e| format!("{e}"))
 }
 
-/// `values` as `N`-float items, named `name` in errors.
-fn items<const N: usize>(values: Vec<f32>, name: &str) -> Result<Vec<[f32; N]>, String> {
-    let (items, rest) = values.as_chunks::<N>();
-    match rest.is_empty() {
-        true => Ok(items.to_vec()),
-        false => Err(format!(
-            "mesh {name}: {} floats, not a whole number of {N}-float items",
-            values.len()
-        )),
-    }
-}
-
 fn mesh_arrays(m: w::MeshArrays) -> Result<MeshArrays, String> {
     Ok(MeshArrays {
-        positions: items(m.positions, "positions")?,
-        normals: items(m.normals, "normals")?,
-        tangents: items(m.tangents, "tangents")?,
-        uv0: items(m.uv0, "uv0")?,
-        uv1: items(m.uv1, "uv1")?,
-        colors: items(m.colors, "colors")?,
+        positions: mesh_items(m.positions, "positions")?,
+        normals: mesh_items(m.normals, "normals")?,
+        tangents: mesh_items(m.tangents, "tangents")?,
+        uv0: mesh_items(m.uv0, "uv0")?,
+        uv1: mesh_items(m.uv1, "uv1")?,
+        colors: mesh_items(m.colors, "colors")?,
         indices: m.indices,
     })
 }
@@ -207,12 +195,12 @@ fn mesh_arrays(m: w::MeshArrays) -> Result<MeshArrays, String> {
 fn mesh_patch(p: w::MeshPatch) -> Result<MeshPatch, String> {
     Ok(MeshPatch {
         first_vertex: p.first_vertex,
-        positions: items(p.positions, "positions")?,
-        normals: items(p.normals, "normals")?,
-        tangents: items(p.tangents, "tangents")?,
-        uv0: items(p.uv0, "uv0")?,
-        uv1: items(p.uv1, "uv1")?,
-        colors: items(p.colors, "colors")?,
+        positions: mesh_items(p.positions, "positions")?,
+        normals: mesh_items(p.normals, "normals")?,
+        tangents: mesh_items(p.tangents, "tangents")?,
+        uv0: mesh_items(p.uv0, "uv0")?,
+        uv1: mesh_items(p.uv1, "uv1")?,
+        colors: mesh_items(p.colors, "colors")?,
         first_index: p.first_index,
         indices: p.indices,
     })
@@ -235,6 +223,19 @@ fn format(f: w::PixelFormat) -> PixelFormat {
         w::PixelFormat::Rgba8Linear => PixelFormat::Rgba8Linear,
         w::PixelFormat::Rgba16Float => PixelFormat::Rgba16Float,
         w::PixelFormat::R8 => PixelFormat::R8,
+    }
+}
+
+/// A mesh's arrays as the WIT record, flattened (M21 21.39's `queries.mesh-arrays` answer).
+pub(crate) fn wit_mesh_arrays(m: MeshArrays) -> w::MeshArrays {
+    w::MeshArrays {
+        positions: m.positions.into_flattened(),
+        normals: m.normals.into_flattened(),
+        tangents: m.tangents.into_flattened(),
+        uv0: m.uv0.into_flattened(),
+        uv1: m.uv1.into_flattened(),
+        colors: m.colors.into_flattened(),
+        indices: m.indices,
     }
 }
 

@@ -103,6 +103,8 @@ pub enum UniformKind {
         clamp: bool,
         /// How its image decodes.
         usage: TexUsage,
+        /// A texture array's layout parameter (M21 21.40: `sampler2DArray`).
+        layout: Option<String>,
     },
     /// A scene read (not yet available).
     Scene(SceneTex),
@@ -271,7 +273,8 @@ impl Params {
                 NoteKind::NeedsAgent,
                 u.ty.name.clone(),
                 format!(
-                    "uniform `{}`: materials sample 2D textures only; samples read zero",
+                    "uniform `{}`: materials sample 2D textures and texture arrays only; \
+                     samples read zero",
                     u.name
                 ),
             ));
@@ -289,7 +292,9 @@ impl Params {
                 max: None,
             },
         );
+        let layout = (kind == SamplerKind::Array2D).then(|| self.array_layout(&param));
         Ok(UniformKind::Texture {
+            layout,
             param,
             clamp: u.has_hint("repeat_disable"),
             usage: match (u.has_hint("source_color"), u.has_hint("hint_normal")) {
@@ -298,6 +303,22 @@ impl Params {
                 _ => TexUsage::Data,
             },
         })
+    }
+
+    /// Declares texture array `param`'s layout parameter (layers, rows per layer); its name.
+    fn array_layout(&mut self, param: &str) -> String {
+        let layout = concordia_script_protocol::asset::array::layout_name(param);
+        self.header.insert(
+            layout.clone(),
+            SlangParam {
+                default: ParamValue::Vec2([1.0, 1.0]),
+                label: None,
+                docs: Some("The texture array's layers and rows per layer.".to_owned()),
+                min: None,
+                max: None,
+            },
+        );
+        layout
     }
 
     fn value(

@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "clips": {}
+  },
+  "description": "The clips this entity may play by name (Godot's `AnimationMixer` libraries; the sequences an\nUnreal AnimInstance references): loaded with the play world and bound to the entity's skin,\nso a script can play, queue or montage any of them.",
+  "properties": {
+    "clips": {
+      "additionalProperties": {
+        "description": "Asset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+        "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+        "type": "string"
+      },
+      "description": "Clips by name (`\"attack\"`, or a library's `\"combat/attack\"`).",
+      "type": "object"
+    }
+  },
+  "required": [
+    "clips"
+  ],
+  "title": "ClipLibrary",
+  "type": "object",
+  "x-concordia-category": "Animation",
+  "x-concordia-type": "ClipLibrary"
+}

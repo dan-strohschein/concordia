@@ -11,6 +11,9 @@ use concordia_core::math::Vec3;
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
+/// The most samples a collision height field has along a side (M21 21.41).
+pub const HEIGHT_FIELD_MAX: u32 = 4096;
+
 /// The most entities one body ignores.
 pub const MAX_EXCEPTIONS: usize = 256;
 

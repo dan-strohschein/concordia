@@ -1,6 +1,7 @@
 //! `Sprite3D` → `Billboard` and `Label3D` → `Text3d` (M21 21.19, ADR-0444): Godot's sizing
 //! (pixels × `pixel_size`), facing, colour, regions and frames, depth test and blending map;
-//! what can't (the outline, flips, other axes, fonts) is reported; both lower to components.
+//! what can't (flips, other axes, fonts) is reported; both lower to components. The outline maps
+//! since M21 21.40.
 
 use concordia_interchange::*;
 use concordia_render_types::{Billboard, Facing, HorizontalAlign, TextRender};
@@ -200,21 +201,17 @@ fn labels_map_to_3d_text() {
         "Label3D casts no shadow by default"
     );
     assert_eq!(d.color, [0.0, 1.0, 0.0, 1.0]);
-    assert_eq!(
-        reported(&doc, "Name", "outline"),
-        Some(Severity::Approximated)
-    );
+    // M21 21.40: `outline_size` 4 reaches 2 px out, in `outline_modulate` (black by default).
+    let outline = t.outline.expect("the outline maps");
+    assert_eq!((outline.width, outline.color), (2.0, [0.0, 0.0, 0.0, 1.0]));
+    assert_eq!(reported(&doc, "Name", "outline"), None);
 
     let q = text(node(s, "Quiet"));
     assert_eq!(q.text, "LOW");
     assert!(close(q.size, 0.16), "Godot's defaults: 32 × 0.005");
     assert_eq!(q.align, IxTextAlign::Right);
     assert_eq!(q.draw.alpha, IxAlphaMode::Mask { cutoff: 0.5 });
-    assert_eq!(
-        reported(&doc, "Quiet", "outline"),
-        None,
-        "no outline, nothing lost"
-    );
+    assert_eq!(q.outline, None, "outline_size 0 draws none");
     assert_eq!(
         reported(&doc, "Quiet", "alpha_cut"),
         Some(Severity::Approximated)

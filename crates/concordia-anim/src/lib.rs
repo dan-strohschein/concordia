@@ -24,6 +24,7 @@ mod key_methods;
 mod library;
 mod methods;
 mod module;
+mod montage;
 mod player;
 mod pose;
 mod posing;
@@ -40,7 +41,7 @@ mod source;
 mod timeline;
 mod tween;
 
-pub use attach::{ATTACH, BoneAttachment};
+pub use attach::{ATTACH, BoneAttachment, BoneOffset};
 pub use bones::{BONES, BonePoses, add_bones};
 pub use clip::{BoundClip, PartSample, sample_channel, validate_clip};
 pub use clip_import::{ClipBaker, ClipImporter, importers};
@@ -49,6 +50,7 @@ pub use clip_text::{
     ClipDiagnosticKind, ClipEdit, ControlField, EditError, FIRST_TRACK, Firing, Key, KeyGroup,
     LayerChannel, Notifies, describe as describe_clip, put_key, read_clip, write_clip,
 };
+pub use concordia_script_protocol::anim::ClipLibrary;
 pub use concordia_script_protocol::tween::{
     Timeline, TimelineEvent, TimelinePause, TimelineProperty, TimelineTrack, TimelineValue,
     Timelines, TweenBuilder, TweenCallback, TweenControl, TweenFinished, TweenOp, TweenStep,
@@ -57,7 +59,7 @@ pub use edits::{
     AnimClipApply, AnimClipCopy, ClipApplyParams, ClipApplyResult, ClipCopyParams, ClipCopyResult,
 };
 pub use error::AnimError;
-pub use events::{AnimEvent, Crossing, crossed_events, crossed_times};
+pub use events::{AnimEvent, AnimFinished, Crossing, MontageEnded, crossed_events, crossed_times};
 pub use fade::BoundFade;
 pub use graph::{BoundGraph, GraphSeed};
 pub use graph_edits::{
@@ -83,7 +85,8 @@ pub use methods::{
     InspectResult, NodeReport, ParameterReport, bone_reports, graph_report,
 };
 pub use module::AnimModule;
-pub use player::{AnimPlayer, advance};
+pub use montage::{AnimMontage, MONTAGE};
+pub use player::{AnimPlayer, advance, reaches_end};
 pub use pose::{
     Pose, PoseBlend, add_transform, blend_transform, matrix_transform, transform_matrix,
 };
@@ -114,7 +117,8 @@ pub use source::{PoseSource, PoseSources, SourcedPose};
 pub use tween::{Ease, PropertyTween, TWEEN, Transition, Tweens, add_tweens, ease};
 
 /// Registers the animation components (`Pose`, `PresentedPose`, `AnimPlayer`, `AnimGraphPlayer`,
-/// `AnimGraphState`, `BoneAttachment`, `Tweens`, `Timelines`), the `AnimEvent` and tween signals
+/// `AnimGraphState`, `BoneAttachment`, `Tweens`, `Timelines`, `ClipLibrary`, `AnimMontage`), the
+/// `AnimEvent`, `AnimFinished`, `MontageEnded` and tween signals
 /// and the `Clip` text model.
 pub fn register_types(
     registry: &mut concordia_reflect::TypeRegistry,
@@ -127,6 +131,10 @@ pub fn register_types(
     concordia_terra::register_component::<BoneAttachment>(registry)?;
     concordia_terra::register_component::<Tweens>(registry)?;
     concordia_terra::register_component::<AnimEvent>(registry)?;
+    concordia_terra::register_component::<ClipLibrary>(registry)?;
+    concordia_terra::register_component::<AnimMontage>(registry)?;
+    concordia_terra::register_component::<AnimFinished>(registry)?;
+    concordia_terra::register_component::<MontageEnded>(registry)?;
     concordia_terra::register_component::<Timelines>(registry)?;
     concordia_terra::register_component::<TweenControl>(registry)?;
     concordia_terra::register_component::<TweenStep>(registry)?;

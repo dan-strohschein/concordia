@@ -138,6 +138,7 @@ fn interact_system(
         let mut assets = DbAssets {
             db: None,
             cache: &mut cache,
+            transient: None,
         };
         let viewport = sim_viewport(&scene, &input);
         let seen = lens.as_ref().and_then(|lens| lens(world, viewport));

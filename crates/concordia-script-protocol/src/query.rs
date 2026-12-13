@@ -23,10 +23,12 @@ use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Vec3};
 use serde::{Deserialize, Serialize};
 
-use crate::asset::TextureImage;
+use crate::asset::{MeshArrays, TextureImage};
 use crate::data::DataDoc;
 use crate::date::{DateTime, WallClock};
 use crate::level::LevelInfo;
+use crate::mesh::MeshInfo;
+use crate::reference::AssetRef;
 use crate::registry::{AssetEntry, AssetQuery};
 
 /// A query's shape: a line, or a primitive swept or overlapped.
@@ -167,6 +169,18 @@ pub trait DataService: Send + Sync {
     /// Text asset `reference` (M21 21.36): the path it was imported from (`res://quests/a.qst`)
     /// or its project path; project content only.
     fn text(&self, reference: &str) -> Result<String, String>;
+    /// The asset `reference` names (M21 21.39, a soft object path resolved): the path it was
+    /// imported from (`res://ui/icon.png`) or its project path, with an optional `#sub-asset`.
+    fn asset_ref(&self, reference: &str) -> Result<AssetRef, String>;
+}
+
+/// Imported meshes' bounds, surfaces and streams (M21 21.39), read from import artifacts.
+pub trait MeshService: Send + Sync {
+    /// What `reference` holds: a whole model's mesh surfaces, one mesh's surfaces
+    /// (`#mesh/<name>`), one surface (`#mesh/<name>/<part>`) or a built-in mesh.
+    fn mesh(&self, reference: &AssetRef) -> Result<MeshInfo, String>;
+    /// One surface's vertex streams and indices (`reference` names a single mesh).
+    fn mesh_arrays(&self, reference: &AssetRef) -> Result<MeshArrays, String>;
 }
 
 /// A path on the navmesh (Unreal's `UNavigationPath`: `PathPoints`, `IsPartial`,
@@ -216,6 +230,8 @@ pub struct QueryServices {
     pub data: Option<Arc<dyn DataService>>,
     /// Navigation (the nav module).
     pub nav: Option<Arc<dyn NavService>>,
+    /// Imported meshes (the assets module).
+    pub meshes: Option<Arc<dyn MeshService>>,
 }
 
 impl std::fmt::Debug for QueryServices {
@@ -226,6 +242,7 @@ impl std::fmt::Debug for QueryServices {
             .field("textures", &self.textures.is_some())
             .field("data", &self.data.is_some())
             .field("nav", &self.nav.is_some())
+            .field("meshes", &self.meshes.is_some())
             .finish()
     }
 }
@@ -261,6 +278,12 @@ pub trait WorldQuery: Send + Sync {
     /// The wall-clock date as the tick began (M21 21.37): the session's recorded start plus its
     /// real time; `None` where the backend can't carry it or it isn't seeded yet.
     fn date_time(&self) -> Option<DateTime>;
+    /// The asset a soft path names (M21 21.39).
+    fn asset_ref(&self, reference: &str) -> Result<AssetRef, String>;
+    /// An imported mesh's bounds and surfaces (M21 21.39).
+    fn mesh(&self, reference: &AssetRef) -> Result<MeshInfo, String>;
+    /// One mesh surface's streams (M21 21.39).
+    fn mesh_arrays(&self, reference: &AssetRef) -> Result<MeshArrays, String>;
 }
 
 /// The play world's clocks as a tick began (M21 21.33), Unreal's split: game time is dilated and
@@ -359,6 +382,18 @@ impl WorldQuery for NoWorld {
     fn date_time(&self) -> Option<DateTime> {
         None
     }
+
+    fn asset_ref(&self, _: &str) -> Result<AssetRef, String> {
+        Err(NO_WORLD.into())
+    }
+
+    fn mesh(&self, _: &AssetRef) -> Result<MeshInfo, String> {
+        Err(NO_WORLD.into())
+    }
+
+    fn mesh_arrays(&self, _: &AssetRef) -> Result<MeshArrays, String> {
+        Err(NO_WORLD.into())
+    }
 }
 
 /// The host's answers for one run: the play world's services, its pause state and clocks.
@@ -436,6 +471,25 @@ impl WorldQuery for HostWorld {
     fn date_time(&self) -> Option<DateTime> {
         self.wall_clock.map(|w| w.at(self.clock.real_time))
     }
+
+    fn asset_ref(&self, reference: &str) -> Result<AssetRef, String> {
+        content(&self.services)?.asset_ref(reference)
+    }
+
+    fn mesh(&self, reference: &AssetRef) -> Result<MeshInfo, String> {
+        meshes(&self.services)?.mesh(reference)
+    }
+
+    fn mesh_arrays(&self, reference: &AssetRef) -> Result<MeshArrays, String> {
+        meshes(&self.services)?.mesh_arrays(reference)
+    }
+}
+
+fn meshes(services: &QueryServices) -> Result<&dyn MeshService, String> {
+    services
+        .meshes
+        .as_deref()
+        .ok_or_else(|| "mesh reads need the assets module ([assets])".into())
 }
 
 fn nav(services: &QueryServices) -> Result<&dyn NavService, String> {

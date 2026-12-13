@@ -1,6 +1,5 @@
 ---
 source: tests/integration/../gates/m5_godot_import.rs
-assertion_line: 30
 expression: "gate.read_written(\"import-provenance.ron\")"
 ---
 ImportProvenance(
@@ -183,7 +182,7 @@ ImportProvenance(
             unmapped: [
                 (
                     feature: "Script",
-                    report_key: "d1677291e664192b",
+                    report_key: "eb5aee1334a8f6f8",
                     value: {
                         "Script": {
                             "field_values": {
@@ -380,7 +379,22 @@ ImportProvenance(
             ],
             output: "imported/sample/scenes/grove.scene.ron",
             source: "godot:res://scenes/grove.tscn/Player/Character/AnimationPlayer",
-            unmapped: [],
+            unmapped: [
+                (
+                    feature: "Animator",
+                    report_key: "3c54ad5e05ef1c3c",
+                    value: {
+                        "Animator": {
+                            "clips": {
+                                "idle": "godot:res://assets/mannequin.glb::clip/idle",
+                                "walk": "godot:res://assets/mannequin.glb::clip/walk",
+                            },
+                            "controller": None,
+                            "skeleton": "godot:res://scenes/grove.tscn#Player/Character/Skeleton3D",
+                        },
+                    },
+                ),
+            ],
         ),
         (
             entity: Some("76ddfe2a-e8cb-5383-b2f0-c9a429605f16"),
@@ -462,7 +476,7 @@ ImportProvenance(
             unmapped: [
                 (
                     feature: "Script",
-                    report_key: "a8be2402403fb72d",
+                    report_key: "d4cd292bc7fc6ed0",
                     value: {
                         "Script": {
                             "field_values": {
@@ -518,6 +532,6 @@ ImportProvenance(
             unmapped: [],
         ),
     ],
-    schema_version: "1.32",
+    schema_version: "1.33",
     source: "Godot 4.7",
 )

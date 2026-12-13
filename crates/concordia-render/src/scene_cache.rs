@@ -295,6 +295,10 @@ fn blend(before: &EntityItems, now: &EntityItems, alpha: f32) -> EntityItems {
             *d = d.blended(c, alpha);
         }
     }
+    if let (Some(draw), Some(overlay)) = (&out.draw, &mut out.overlay) {
+        overlay.world = draw.world;
+        overlay.cloth.clone_from(&draw.cloth);
+    }
     if let (Some(a), Some(b)) = (&before.pose, &mut out.pose) {
         b.world = lerp_matrix(a.world, b.world, alpha);
         if let Ok(pose) = a.pose.lerp(&b.pose, alpha) {

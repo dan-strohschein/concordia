@@ -44,6 +44,27 @@ export type Background =
          */
         stops: GradientStop[];
       };
+    }
+  | {
+      Material: {
+        /**
+         * The material (its domain `Ui`).
+         *
+         * Asset reference: "asset:<uuid>", "asset:<uuid>#<sub-path>" or "builtin:<kind>/<name>" (see asset.list).
+         */
+        material: string;
+        /**
+         * The picture the material reads as its `ui_texture` parameter (Godot's `TEXTURE`).
+         */
+        texture?: null | string;
+        /**
+         * The tint the material reads (Godot's `COLOR` on entry, its `modulate`).
+         *
+         * @minItems 4
+         * @maxItems 4
+         */
+        tint: [number, number, number, number];
+      };
     };
 /**
  * How it fills.

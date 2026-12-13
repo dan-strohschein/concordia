@@ -1442,6 +1442,13 @@
           ],
           "description": "The clip it plays from the start, without a controller (since 1.12)."
         },
+        "clips": {
+          "additionalProperties": {
+            "$ref": "#/$defs/IxId"
+          },
+          "description": "The clips scripts can play by name (Godot's player libraries; since 1.33).",
+          "type": "object"
+        },
         "controller": {
           "anyOf": [
             {
@@ -1841,6 +1848,33 @@
       ],
       "title": "IxBodyKind",
       "x-concordia-type": "IxBodyKind"
+    },
+    "IxBoneAttachment": {
+      "additionalProperties": false,
+      "description": "A node that follows a bone of a skeleton (since 1.33, M21 21.39).",
+      "properties": {
+        "bone": {
+          "description": "The bone's name.",
+          "type": "string"
+        },
+        "skeleton": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxId"
+            }
+          ],
+          "description": "The skeleton (none: the node's parent's)."
+        }
+      },
+      "required": [
+        "bone"
+      ],
+      "title": "IxBoneAttachment",
+      "type": "object",
+      "x-concordia-type": "IxBoneAttachment"
     },
     "IxBoneRest": {
       "additionalProperties": false,
@@ -2385,6 +2419,19 @@
         },
         {
           "additionalProperties": false,
+          "description": "Overlap events on the node's trigger shapes (since 1.33).",
+          "properties": {
+            "OverlapEvents": {
+              "$ref": "#/$defs/IxOverlapEvents"
+            }
+          },
+          "required": [
+            "OverlapEvents"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "A sound source.",
           "properties": {
             "AudioSource": {
@@ -2710,6 +2757,42 @@
           },
           "required": [
             "PauseMode"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A material drawn over the node's mesh (Godot's `material_overlay`; since 1.33).",
+          "properties": {
+            "MaterialOverlay": {
+              "additionalProperties": false,
+              "properties": {
+                "material": {
+                  "$ref": "#/$defs/IxId",
+                  "description": "The overlay material."
+                }
+              },
+              "required": [
+                "material"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "MaterialOverlay"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The node follows a bone (Godot's `BoneAttachment3D`; since 1.33).",
+          "properties": {
+            "BoneAttachment": {
+              "$ref": "#/$defs/IxBoneAttachment"
+            }
+          },
+          "required": [
+            "BoneAttachment"
           ],
           "type": "object"
         },
@@ -5134,6 +5217,23 @@
       "type": "object",
       "x-concordia-type": "IxNode"
     },
+    "IxOverlapEvents": {
+      "additionalProperties": false,
+      "description": "A trigger's overlap reporting (since 1.33, M21 21.38): Unreal's Generate Overlap Events on a\ntrigger shape, Godot's `Area3D` `monitoring` and `monitorable`.",
+      "properties": {
+        "monitorable": {
+          "description": "Other monitoring triggers see it.",
+          "type": "boolean"
+        },
+        "monitoring": {
+          "description": "Reports what enters and leaves it.",
+          "type": "boolean"
+        }
+      },
+      "title": "IxOverlapEvents",
+      "type": "object",
+      "x-concordia-type": "IxOverlapEvents"
+    },
     "IxOverride": {
       "additionalProperties": false,
       "description": "One property change. Paths: `name`, `active`, `visible`, `tags`, `layer`, `transform`,\n`transform.translation|rotation|scale`, `components[<index>]`.",
@@ -7540,6 +7640,17 @@
           "$ref": "#/$defs/IxSpriteDraw",
           "description": "Facing, sizing and surface state."
         },
+        "outline": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxTextOutline"
+            }
+          ],
+          "description": "An outline around each glyph, its reach in raster pixels (since 1.33)."
+        },
         "resolution": {
           "description": "Pixels per em the glyphs are rasterized at.",
           "type": "number"
@@ -7579,6 +7690,67 @@
       ],
       "title": "IxTextAlign",
       "x-concordia-type": "IxTextAlign"
+    },
+    "IxTextOutline": {
+      "additionalProperties": false,
+      "description": "A text outline: its reach from each glyph's edge in pixels and its colour (since 1.33).",
+      "properties": {
+        "color": {
+          "description": "Linear RGBA.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "width": {
+          "description": "Reach in pixels.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "width",
+        "color"
+      ],
+      "title": "IxTextOutline",
+      "type": "object",
+      "x-concordia-type": "IxTextOutline"
+    },
+    "IxTextShadow": {
+      "additionalProperties": false,
+      "description": "A text shadow: its offset in pixels, colour and own outline (since 1.33).",
+      "properties": {
+        "color": {
+          "description": "Linear RGBA.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "offset": {
+          "description": "Offset in pixels (+x right, +y down).",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "outline": {
+          "description": "The shadow's outline reach in pixels.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "offset",
+        "color"
+      ],
+      "title": "IxTextShadow",
+      "type": "object",
+      "x-concordia-type": "IxTextShadow"
     },
     "IxTexture": {
       "additionalProperties": false,
@@ -8473,6 +8645,28 @@
             }
           ],
           "description": "Corner radii `[top left, top right, bottom right, bottom left]`."
+        },
+        "text_outline": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxTextOutline"
+            }
+          ],
+          "description": "An outline around the text (since 1.33)."
+        },
+        "text_shadow": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxTextShadow"
+            }
+          ],
+          "description": "A shadow behind the text (since 1.33)."
         }
       },
       "title": "IxUiStyle",
@@ -11999,6 +12193,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.32",
+  "x-concordia-schema-version": "1.33",
   "x-concordia-type": "IxDocument"
 }

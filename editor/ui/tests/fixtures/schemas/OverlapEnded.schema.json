@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Signal: `other` stopped overlapping this sensor, or is gone (Unreal's\n`OnComponentEndOverlap`; Godot's `body_exited`, or `area_exited` when `other_sensor`).",
+  "properties": {
+    "other": {
+      "description": "The entity that left.\n\nStable entity id (UUID string).",
+      "format": "uuid",
+      "type": "string"
+    },
+    "other_sensor": {
+      "description": "It was a sensor (an area).",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "other",
+    "other_sensor"
+  ],
+  "title": "OverlapEnded",
+  "type": "object",
+  "x-concordia-category": "Physics",
+  "x-concordia-type": "OverlapEnded"
+}

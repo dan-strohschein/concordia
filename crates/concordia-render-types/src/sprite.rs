@@ -128,12 +128,15 @@ pub struct TextGlyphs {
 
 /// Shapes and rasterizes 3D text (the UI's fonts and glyph atlas, `concordia-ui`).
 pub trait TextLayout: Send + Sync {
-    /// `text` at `resolution` pixels per em, lines aligned by `align`.
+    /// `text` at `resolution` pixels per em, lines aligned by `align`; with an `outline` above
+    /// zero, each glyph's mask dilated by that many pixels (M21 21.40), the block's size and
+    /// the glyphs' pens unchanged.
     fn layout(
         &self,
         text: &str,
         resolution: f32,
         align: HorizontalAlign,
+        outline: f32,
     ) -> Result<TextGlyphs, String>;
 }
 
@@ -285,7 +288,6 @@ impl Sprites {
         if text.text.is_empty() {
             return Ok(());
         }
-        let glyphs = layout.layout(&text.text, text.resolution, text.align)?;
         let placement = Placement {
             facing: text.facing,
             fixed_size: text.fixed_size,
@@ -293,8 +295,34 @@ impl Sprites {
             offset: text.offset,
         };
         let matrix = sprite_matrix(world, [1.0, 1.0], &placement, view);
+        if let Some(outline) = text.outline.filter(|o| o.width > 0.0) {
+            let glyphs = layout.layout(&text.text, text.resolution, text.align, outline.width)?;
+            let layer = TextLayer {
+                color: outline.color,
+                depth: -text.size * OUTLINE_DEPTH,
+            };
+            self.text_layer(entity, &matrix, text, &glyphs, &layer);
+        }
+        let glyphs = layout.layout(&text.text, text.resolution, text.align, 0.0)?;
+        let layer = TextLayer {
+            color: text.color,
+            depth: 0.0,
+        };
+        self.text_layer(entity, &matrix, text, &glyphs, &layer);
+        Ok(())
+    }
+
+    /// One layer of `text` (its outline or its fill): a draw per atlas page `glyphs` read.
+    fn text_layer(
+        &mut self,
+        entity: EntityId,
+        matrix: &Mat4,
+        text: &TextRender,
+        glyphs: &TextGlyphs,
+        layer: &TextLayer,
+    ) {
         for page in &glyphs.pages {
-            let Some(mesh) = glyph_mesh(&glyphs, page.page, text) else {
+            let Some(mesh) = glyph_mesh(glyphs, page.page, text, layer.depth) else {
                 continue;
             };
             let texture = generated_ref("page", &format!("{}/{}", page.page, page.generation));
@@ -302,16 +330,17 @@ impl Sprites {
                 .texture(texture.clone(), page.texture.clone());
             let mesh_ref = generated_ref("text", &content_key(&mesh));
             self.generated.mesh(mesh_ref.clone(), Arc::new(mesh));
-            let material = self.generated.material(text_material(text, texture));
+            let material = self
+                .generated
+                .material(text_material(text, texture, layer.color));
             self.draws.push(SpriteDraw {
                 entity,
-                world: matrix,
+                world: *matrix,
                 mesh: mesh_ref,
                 material,
                 cast_shadows: text.cast_shadows,
             });
         }
-        Ok(())
     }
 }
 
@@ -331,14 +360,24 @@ fn region_uv([u, v, w, h]: [f32; 4]) -> TextureUv {
     }
 }
 
-/// The sprite material a text's page draws with.
-fn text_material(text: &TextRender, page: AssetRef) -> SpriteMaterial {
+/// How far behind the text its outline lies, as a fraction of the em height (so the fill wins
+/// the depth test and sorts after it).
+const OUTLINE_DEPTH: f32 = 0.002;
+
+/// One layer of 3D text: its colour and its depth along the text's normal (local z).
+struct TextLayer {
+    color: [f32; 4],
+    depth: f32,
+}
+
+/// The sprite material a text's page draws with, tinted `tint`.
+fn text_material(text: &TextRender, page: AssetRef, tint: [f32; 4]) -> SpriteMaterial {
     SpriteMaterial {
         base: None,
         look: SpriteLook {
             texture: Some(page),
             uv: None,
-            tint: text.color,
+            tint,
             alpha_mode: text.alpha_mode,
             unlit: !text.shaded,
             double_sided: text.double_sided,
@@ -347,9 +386,9 @@ fn text_material(text: &TextRender, page: AssetRef) -> SpriteMaterial {
     }
 }
 
-/// The glyphs of `page` as quads in world units on XY facing +Z, the block centred vertically
-/// and anchored across by the alignment; `None` when no glyph reads the page.
-fn glyph_mesh(glyphs: &TextGlyphs, page: u32, text: &TextRender) -> Option<MeshData> {
+/// The glyphs of `page` as quads in world units on XY at local z `depth`, facing +Z, the block
+/// centred vertically and anchored across by the alignment; `None` when no glyph reads the page.
+fn glyph_mesh(glyphs: &TextGlyphs, page: u32, text: &TextRender, depth: f32) -> Option<MeshData> {
     let k = text.size / text.resolution;
     let anchor_x = match text.align {
         HorizontalAlign::Left => 0.0,
@@ -371,7 +410,12 @@ fn glyph_mesh(glyphs: &TextGlyphs, page: u32, text: &TextRender) -> Option<MeshD
             (right, bottom, u1, v1),
             (left, bottom, u0, v1),
         ] {
-            vertices.push(([px, py, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0, 1.0], [u, v]));
+            vertices.push((
+                [px, py, depth],
+                [0.0, 0.0, 1.0],
+                [1.0, 0.0, 0.0, 1.0],
+                [u, v],
+            ));
         }
         indices.extend([base, base + 3, base + 2, base, base + 2, base + 1]);
     }

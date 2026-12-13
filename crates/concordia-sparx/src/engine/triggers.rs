@@ -14,7 +14,7 @@ use concordia_core::id::EntityId;
 use concordia_terra::{InactiveInHierarchy, QueryFilter, SystemCtx, Without, World};
 
 use crate::engine::clock::VfxPlay;
-use crate::engine::component::{PendingBurst, VfxBurst, VfxEffect, VfxRuntime};
+use crate::engine::component::{PendingBurst, VfxBurst, VfxEffect, VfxReset, VfxRuntime};
 use crate::engine::reload::KernelGenerations;
 
 /// The system's name.
@@ -80,6 +80,11 @@ impl Triggers {
             .set_in_play(all.iter().map(|(_, s)| s.effect.clone()).collect());
         self.drop_gone(world, &all);
         let effects = effects::<Without<InactiveInHierarchy>>(world);
+        let resets: std::collections::BTreeSet<EntityId> = world
+            .signals::<VfxReset>()
+            .iter()
+            .map(|(id, _)| *id)
+            .collect();
         let mut bursts: BTreeMap<EntityId, Vec<VfxBurst>> = BTreeMap::new();
         for (id, burst) in world.signals::<VfxBurst>() {
             bursts.entry(*id).or_default().push(burst.clone());
@@ -100,7 +105,8 @@ impl Triggers {
                     ..VfxRuntime::default()
                 });
             let before = self.seen.get(&id);
-            if before.is_some_and(|before| before.restarts(&now)) {
+            let reset = now.playing && resets.contains(&id);
+            if reset || before.is_some_and(|before| before.restarts(&now)) {
                 runtime = VfxRuntime {
                     generation: runtime.generation.wrapping_add(1),
                     session_seed: self.session_seed,

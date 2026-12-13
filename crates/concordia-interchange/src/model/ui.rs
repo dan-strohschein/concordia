@@ -408,6 +408,35 @@ pub struct IxUiStyle {
     pub font_size: Option<f64>,
     /// Text colour.
     pub color: Option<[f64; 4]>,
+    /// An outline around the text (since 1.33).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_outline: Option<IxTextOutline>,
+    /// A shadow behind the text (since 1.33).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_shadow: Option<IxTextShadow>,
+}
+
+/// A text outline: its reach from each glyph's edge in pixels and its colour (since 1.33).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxTextOutline {
+    /// Reach in pixels.
+    pub width: f64,
+    /// Linear RGBA.
+    pub color: [f64; 4],
+}
+
+/// A text shadow: its offset in pixels, colour and own outline (since 1.33).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxTextShadow {
+    /// Offset in pixels (+x right, +y down).
+    pub offset: [f64; 2],
+    /// Linear RGBA.
+    pub color: [f64; 4],
+    /// The shadow's outline reach in pixels.
+    #[serde(default)]
+    pub outline: f64,
 }
 
 /// A theme: looks by class name.

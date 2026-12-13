@@ -48,6 +48,27 @@ export type Background =
          */
         stops: GradientStop[];
       };
+    }
+  | {
+      Material: {
+        /**
+         * The material (its domain `Ui`).
+         *
+         * Asset reference: "asset:<uuid>", "asset:<uuid>#<sub-path>" or "builtin:<kind>/<name>" (see asset.list).
+         */
+        material: string;
+        /**
+         * The picture the material reads as its `ui_texture` parameter (Godot's `TEXTURE`).
+         */
+        texture?: null | string;
+        /**
+         * The tint the material reads (Godot's `COLOR` on entry, its `modulate`).
+         *
+         * @minItems 4
+         * @maxItems 4
+         */
+        tint: [number, number, number, number];
+      };
     };
 /**
  * The pointer's look.
@@ -300,6 +321,14 @@ export interface ResolvedStyle {
    */
   radius: [number, number, number, number];
   /**
+   * The text outline (inherited like the colour).
+   */
+  text_outline?: null | TextOutline;
+  /**
+   * The text shadow (inherited like the colour).
+   */
+  text_shadow?: null | TextShadow;
+  /**
    * The text weight.
    */
   weight: number;
@@ -339,6 +368,45 @@ export interface Border {
    * Width in logical pixels.
    */
   width: number;
+}
+/**
+ * An outline drawn around each glyph, beneath the text (M21 21.40).
+ */
+export interface TextOutline {
+  /**
+   * Linear RGBA.
+   *
+   * @minItems 4
+   * @maxItems 4
+   */
+  color: [number, number, number, number];
+  /**
+   * How far it reaches out from the glyph's edge, in logical pixels (0: none).
+   */
+  width: number;
+}
+/**
+ * A copy of the text drawn offset beneath it, optionally outlined (M21 21.40).
+ */
+export interface TextShadow {
+  /**
+   * Linear RGBA.
+   *
+   * @minItems 4
+   * @maxItems 4
+   */
+  color: [number, number, number, number];
+  /**
+   * Its offset from the text in logical pixels (+x right, +y down).
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  offset: [number, number];
+  /**
+   * The shadow's own outline width in logical pixels (0: the glyphs' shape).
+   */
+  outline?: number;
 }
 /**
  * A component that failed its checks.

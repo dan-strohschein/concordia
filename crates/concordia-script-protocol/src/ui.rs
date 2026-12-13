@@ -32,8 +32,8 @@ pub use node::{
 };
 pub use root::{Aspect, CanvasMap, MAX_CANVAS, RootSpace, Stretch, UiRoot, canvas_map};
 pub use style::{
-    Background, Border, Cursor, GradientStop, MAX_FONT_SIZE, MAX_STOPS, MIN_STOPS, MONO,
-    ResolvedStyle, SANS, UiStyle, UiThemed, WidgetState,
+    Background, Border, Cursor, GradientStop, MAX_FONT_SIZE, MAX_STOPS, MAX_TEXT_OUTLINE,
+    MIN_STOPS, MONO, ResolvedStyle, SANS, TextOutline, TextShadow, UiStyle, UiThemed, WidgetState,
 };
 pub use textbox::{
     EditResult, MASK, MAX_BOX_BYTES, MAX_LEN, MAX_SELECTED, UiClipboard, UiList, UiSpinBox,

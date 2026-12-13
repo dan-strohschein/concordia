@@ -6,7 +6,9 @@ use concordia_core::id::EntityId;
 use concordia_reflect::TypeDesc;
 use serde::{Deserialize, Serialize};
 
+pub mod anim;
 pub mod asset;
+pub mod audio;
 pub mod body;
 pub mod codec;
 pub mod data;
@@ -17,6 +19,10 @@ pub mod input;
 pub mod input_map;
 pub mod level;
 pub mod log;
+pub mod mesh;
+pub mod overlap;
+pub mod overlay;
+pub mod prefab;
 pub mod query;
 pub mod reference;
 pub mod registry;
@@ -25,16 +31,26 @@ pub mod subsystem;
 pub mod tween;
 pub mod ui;
 mod validate;
+pub mod vfx;
 
+pub use anim::{
+    AnimEvent, AnimFinished, AnimGraphPlayer, AnimMontage, AnimPlayer, BoneAttachment, BoneOffset,
+    ClipLibrary, MontageEnded, QueuedClip,
+};
 pub use asset::{AssetCommand, AssetOp, AssetQueue, InstanceData, InstanceEdit, QueuedAsset};
 pub use body::{BodyOp, BodyQueue, CollisionExceptions};
 pub use date::{CivilTime, DateTime, WallClock};
-pub use ids::{ID_BYTES, ids_from_bytes, ids_to_bytes};
+pub use ids::{ID_BYTES, ids_from_bytes, ids_to_bytes, spawn_id};
 pub use input_map::{InputMapEdit, InputMapOp};
 pub use level::LevelInfo;
 pub use log::LogLevel;
+pub use mesh::{MeshInfo, MeshSurface};
+pub use overlap::{OverlapBegan, OverlapEnded, OverlapEvents};
+pub use overlay::MaterialOverlay;
+pub use prefab::{PrefabOverride, PrefabSpawn, SpawnTransform};
 pub use query::{
-    DataService, GameClock, HostWorld, NavRoute, NavService, NoWorld, QueryServices, WorldQuery,
+    DataService, GameClock, HostWorld, MeshService, NavRoute, NavService, NoWorld, QueryServices,
+    WorldQuery,
 };
 pub use reference::{AssetRef, AssetRefError};
 pub use registry::{AssetEntry, AssetQuery, TEXT_CLASS, source_key};
@@ -298,6 +314,20 @@ pub enum Command {
         /// A JSON object.
         patch: String,
     },
+    /// Gives the run's `spawn`-th spawn the id [`spawn_id`]`(seed, spawn)`, which the module
+    /// already uses (M21 21.38; Unreal's `SpawnActor` returning the actor). The host checks the
+    /// id against the run's seed. On WASM it crosses through `edits.reserve-id`.
+    ReserveId {
+        /// Which spawn of the run (its `pending` index).
+        spawn: u32,
+        /// The id it gets.
+        id: EntityId,
+    },
+    /// Fills a spawn (or entity) from a prefab or scene named by path and spawns the rest of its
+    /// hierarchy at the end of the phase (M21 21.41; Unreal's deferred `SpawnActor` of a soft
+    /// class path, Godot's `load(path).instantiate()`). On WASM it crosses through
+    /// `edits.spawn-prefab`.
+    SpawnPrefab(Box<PrefabSpawn>),
 }
 
 /// A run's effects: full columns written back to the batch rows, then commands.

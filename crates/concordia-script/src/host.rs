@@ -367,6 +367,7 @@ impl ScriptHost {
         let mut decl = processor(&p.name, phase(p.phase))
             .reads_resource::<SimClock>()
             .reads_resource::<concordia_script_protocol::QueryServices>()
+            .reads_resource::<concordia_scene::PrefabLibrary>()
             .reads_resource::<concordia_terra::GamePause>()
             .reads_resource::<concordia_terra::Level>()
             .reads_resource::<concordia_script_protocol::WallClock>();

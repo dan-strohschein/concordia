@@ -84,6 +84,8 @@ struct Tracked {
     source: Source,
 }
 
+mod overlaps;
+
 /// Jolt's world for one Terra world. Field order matters: characters drop before the world.
 #[derive(Debug)]
 pub struct PhysicsRuntime {
@@ -97,6 +99,8 @@ pub struct PhysicsRuntime {
     next_user: u64,
     /// The body pairs Jolt was last told to ignore (M21 21.37).
     ignored: Vec<(BodyId, BodyId)>,
+    /// Each layer's collide mask, from the settings (sensors' overlap queries, M21 21.38).
+    collide: [u16; crate::layers::PhysicsLayer::COUNT as usize],
     threads: NonZeroUsize,
     jolt: JoltWorld,
 }
@@ -112,6 +116,7 @@ impl PhysicsRuntime {
             users: BTreeMap::new(),
             next_user: 0,
             ignored: Vec::new(),
+            collide: settings.matrix(),
             threads,
             jolt: JoltWorld::new(&settings, threads)?,
         })
@@ -143,6 +148,7 @@ impl PhysicsRuntime {
         self.move_characters(world, dt);
         self.write_back(world);
         self.raise_contacts(world);
+        self.raise_overlaps(world);
         Ok(TickReport { rejected })
     }
 
@@ -715,8 +721,18 @@ impl Geometry {
                 vertices,
                 triangles,
             } => {
-                g.points = vertices.iter().flat_map(|p| p.to_array()).collect();
-                g.part_ends = triangles.iter().flatten().copied().collect();
+                g.mesh(vertices, triangles);
+                return g;
+            }
+            ColliderShape::HeightField {
+                width,
+                depth,
+                cell_size,
+                heights,
+            } => {
+                let (vertices, triangles) =
+                    crate::components::height_field_mesh(*width, *depth, *cell_size, heights);
+                g.mesh(&vertices, &triangles);
                 return g;
             }
             _ => &[],
@@ -726,6 +742,12 @@ impl Geometry {
             g.part_ends.push((g.points.len() / 3) as u32);
         }
         g
+    }
+
+    /// A triangle mesh: its vertices, and its indices as the parts list.
+    fn mesh(&mut self, vertices: &[Vec3], triangles: &[[u32; 3]]) {
+        self.points = vertices.iter().flat_map(|p| p.to_array()).collect();
+        self.part_ends = triangles.iter().flatten().copied().collect();
     }
 }
 
@@ -761,6 +783,19 @@ pub(crate) fn validate(source: &Source, t: &Transform) -> Result<(), String> {
             triangles,
         } => crate::components::check_triangle_mesh(vertices, triangles, source.body.kind)
             .map_err(|e| e.to_string()),
+        ColliderShape::HeightField {
+            width,
+            depth,
+            cell_size,
+            heights,
+        } => crate::components::check_height_field(
+            *width,
+            *depth,
+            *cell_size,
+            heights,
+            source.body.kind,
+        )
+        .map_err(|e| e.to_string()),
     }?;
     if source.collider.layer.index().is_none() {
         return Err(format!(
@@ -782,7 +817,9 @@ fn body_desc(user: u64, t: &Transform, s: &Source, v: &Velocity, g: &Geometry) -
         ColliderShape::Sphere { radius } => (j::CjShapeKind::CJ_SHAPE_SPHERE, [*radius, 0.0, 0.0]),
         ColliderShape::ConvexHull { .. } => (j::CjShapeKind::CJ_SHAPE_CONVEX_HULL, [0.0; 3]),
         ColliderShape::Compound { .. } => (j::CjShapeKind::CJ_SHAPE_COMPOUND, [0.0; 3]),
-        ColliderShape::TriMesh { .. } => (j::CjShapeKind::CJ_SHAPE_MESH, [0.0; 3]),
+        ColliderShape::TriMesh { .. } | ColliderShape::HeightField { .. } => {
+            (j::CjShapeKind::CJ_SHAPE_MESH, [0.0; 3])
+        }
         ColliderShape::Capsule {
             half_height,
             radius,
@@ -832,13 +869,15 @@ fn body_desc(user: u64, t: &Transform, s: &Source, v: &Velocity, g: &Geometry) -
         points: ptr(&g.points),
         point_count: (g.points.len() / 3) as u32,
         part_ends: match &s.collider.shape {
-            ColliderShape::Compound { .. } | ColliderShape::TriMesh { .. } => g.part_ends.as_ptr(),
+            ColliderShape::Compound { .. }
+            | ColliderShape::TriMesh { .. }
+            | ColliderShape::HeightField { .. } => g.part_ends.as_ptr(),
             _ => std::ptr::null(),
         },
         part_count: match &s.collider.shape {
-            ColliderShape::Compound { .. } | ColliderShape::TriMesh { .. } => {
-                g.part_ends.len() as u32
-            }
+            ColliderShape::Compound { .. }
+            | ColliderShape::TriMesh { .. }
+            | ColliderShape::HeightField { .. } => g.part_ends.len() as u32,
             _ => 0,
         },
     }

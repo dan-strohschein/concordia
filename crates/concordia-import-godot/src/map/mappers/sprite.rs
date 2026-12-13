@@ -5,7 +5,7 @@
 
 use concordia_interchange::{
     IxAlphaMode, IxAssetKind, IxBillboard, IxComponent, IxFacing, IxId, IxSpriteDraw, IxText3d,
-    IxTextAlign, ReportCategory, Severity,
+    IxTextAlign, IxTextOutline, ReportCategory, Severity,
 };
 
 use super::{boolean, float, int};
@@ -105,12 +105,14 @@ impl NodeMapper for Label {
             );
         }
         let align = align(node, out);
+        let outline = label_outline(node, out);
         out.components.push(IxComponent::Text3d(IxText3d {
             text,
             size: font_size * pixel_size,
             resolution: font_size.min(256.0) as f32,
             align,
             draw,
+            outline,
         }));
     }
 }
@@ -154,8 +156,14 @@ fn draw_state(
 
 /// `modulate` (nonlinear sRGB, straight alpha) as linear RGBA.
 fn modulate(node: &NodeView<'_>, out: &mut MappedNode) -> [f32; 4] {
-    match node.get("modulate") {
-        None => [1.0; 4],
+    color(node, out, "modulate", [1.0; 4])
+}
+
+/// Colour property `key` (nonlinear sRGB, straight alpha) as linear RGBA; `default` (linear)
+/// when unset or bad.
+fn color(node: &NodeView<'_>, out: &mut MappedNode, key: &str, default: [f32; 4]) -> [f32; 4] {
+    match node.get(key) {
+        None => default,
         Some(GodotVariant::Color([r, g, b, a])) if [r, g, b, a].iter().all(|c| c.is_finite()) => {
             let [r, g, b] = [*r, *g, *b].map(|c| srgb_to_linear(c) as f32);
             [r, g, b, *a as f32]
@@ -163,12 +171,26 @@ fn modulate(node: &NodeView<'_>, out: &mut MappedNode) -> [f32; 4] {
         Some(_) => {
             out.reject(
                 C,
-                "modulate",
-                "modulate should be a finite Color; white is used",
+                key,
+                format!("{key} should be a finite Color; the default is used"),
             );
-            [1.0; 4]
+            default
         }
     }
+}
+
+/// Label3D's outline (M21 21.40): `outline_size` is the stroke's full width in font pixels,
+/// centred on the glyph's edge, so it reaches half of it out; `outline_modulate` its colour.
+fn label_outline(node: &NodeView<'_>, out: &mut MappedNode) -> Option<IxTextOutline> {
+    let size = float(node, out, C, "outline_size", 12.0);
+    if size <= 0.0 {
+        return None;
+    }
+    let [r, g, b, a] = color(node, out, "outline_modulate", [0.0, 0.0, 0.0, 1.0]);
+    Some(IxTextOutline {
+        width: size / 2.0,
+        color: [r, g, b, a].map(f64::from),
+    })
 }
 
 /// The blending `transparent`, `alpha_cut` and `alpha_scissor_threshold` give.
@@ -329,14 +351,13 @@ fn unmapped_sprite_state(node: &NodeView<'_>, out: &mut MappedNode) {
 
 /// Label state 3D text can't express, reported.
 fn label_notes(node: &NodeView<'_>, out: &mut MappedNode) {
-    if float(node, out, C, "outline_size", 12.0) > 0.0 {
+    if int(node, out, C, "outline_render_priority", -1) != -1 {
         out.note(
             Severity::Approximated,
             C,
-            "outline_size",
+            "outline_render_priority",
             "outline",
-            "the outline is not drawn: the glyph atlas holds coverage only (no second outline \
-             raster)",
+            "the outline always draws just behind its text",
         );
     }
     if node

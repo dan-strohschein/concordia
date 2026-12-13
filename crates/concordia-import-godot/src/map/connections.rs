@@ -26,14 +26,26 @@ const ENGINE_SIGNALS: &[(&str, &str)] = &[
     ("focus_entered", "the UiFocusChanged signal on the emitter"),
     ("focus_exited", "the UiFocusChanged signal on the emitter"),
     ("timeout", "the emitter's Timer firing (Timer::fired)"),
-    ("body_entered", "the ContactBegan signal on the emitter"),
+    (
+        "body_entered",
+        "the OverlapBegan signal on an area emitter (ContactBegan on a body)",
+    ),
     (
         "body_shape_entered",
-        "the ContactBegan signal on the emitter",
+        "the OverlapBegan signal on the emitter",
     ),
-    ("area_entered", "the ContactBegan signal on the emitter"),
-    ("body_exited", "the ContactEnded signal on the emitter"),
-    ("area_exited", "the ContactEnded signal on the emitter"),
+    (
+        "area_entered",
+        "the OverlapBegan signal on the emitter (other_sensor)",
+    ),
+    (
+        "body_exited",
+        "the OverlapEnded signal on an area emitter (ContactEnded on a body)",
+    ),
+    (
+        "area_exited",
+        "the OverlapEnded signal on the emitter (other_sensor)",
+    ),
 ];
 
 /// Adds each connection to its emitter's `SignalLinks` (`nodes` by flattened path in `index`),

@@ -77,7 +77,10 @@ fn typed_values(
                     .first()
                     .map(|s| (*s).to_owned()),
             })?;
-        out.insert(name.clone(), component_value(registration, name, value)?);
+        out.insert(
+            name.clone(),
+            component_value(registration.json_builder(), name, value)?,
+        );
     }
     Ok(out)
 }

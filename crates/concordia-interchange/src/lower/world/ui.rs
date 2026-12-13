@@ -11,6 +11,7 @@ use concordia_ui::{
     TextRun, Theme, ThemeClass, Track, UiButton, UiImage, UiNinePatch, UiNode, UiProgress,
     UiScroll, UiStyle, UiTabs, UiText, UiThemed, VAlign, Wrap, write_theme,
 };
+use concordia_ui::{MAX_TEXT_OUTLINE, TextOutline, TextShadow};
 
 use super::super::assets::Assets;
 use super::super::ctx::{Ctx, entry, source};
@@ -114,6 +115,15 @@ fn style(s: &IxUiStyle) -> UiStyle {
         radius: s.radius.map(|r| r.map(|v| v.max(0.0) as f32)),
         font_size: s.font_size.map(|v| v.clamp(1.0, 1024.0) as f32),
         color: s.color.map(rgba),
+        text_outline: s.text_outline.map(|o| TextOutline {
+            width: o.width.clamp(0.0, f64::from(MAX_TEXT_OUTLINE)) as f32,
+            color: rgba(o.color),
+        }),
+        text_shadow: s.text_shadow.map(|sh| TextShadow {
+            offset: sh.offset.map(|v| v.clamp(-1024.0, 1024.0) as f32),
+            color: rgba(sh.color),
+            outline: sh.outline.clamp(0.0, f64::from(MAX_TEXT_OUTLINE)) as f32,
+        }),
         ..UiStyle::default()
     }
 }

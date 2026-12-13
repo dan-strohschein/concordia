@@ -5,14 +5,14 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use concordia_core::id::EntityId;
 use concordia_core::suggest::did_you_mean;
 use concordia_evolve_api::PluginId;
-use concordia_reflect::{DynReflect, ReflectError, TypeRegistration, TypeRegistry};
-use concordia_terra::ReflectComponent;
+use concordia_reflect::{DynReflect, JsonBuilder, ReflectError, TypeRegistry};
 
 use crate::convert::{ConvertError, Converter, found};
 use crate::error::SceneError;
 use crate::model::{EntityDoc, FORMAT_VERSION, OpaqueComponent, OpaqueValue, PrefabDoc, SceneDoc};
 use crate::opaque::owns;
 use crate::syntax::{Body, Field, Kind, Node, Pos, SyntaxError, parse};
+use crate::types::ComponentTypes;
 
 /// How scenes and prefabs are read: the plugin ids the project knows (default: none).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -65,7 +65,7 @@ pub fn read_scene(text: &str, registry: &TypeRegistry) -> Result<SceneDoc, Scene
 /// [`read_scene`], keeping the components of `options`' known plugins opaque when unregistered.
 pub fn read_scene_with(
     text: &str,
-    registry: &TypeRegistry,
+    registry: &(impl ComponentTypes + ?Sized),
     options: &ReadOptions,
 ) -> Result<SceneDoc, SceneError> {
     let root = parse(text).map_err(syntax)?;
@@ -138,7 +138,7 @@ pub fn read_prefab(text: &str, registry: &TypeRegistry) -> Result<PrefabDoc, Sce
 /// [`read_prefab`], keeping the components of `options`' known plugins opaque when unregistered.
 pub fn read_prefab_with(
     text: &str,
-    registry: &TypeRegistry,
+    registry: &(impl ComponentTypes + ?Sized),
     options: &ReadOptions,
 ) -> Result<PrefabDoc, SceneError> {
     let root = parse(text).map_err(syntax)?;
@@ -258,7 +258,7 @@ impl<'a> Fields<'a> {
 
 fn entities(
     node: &Node,
-    registry: &TypeRegistry,
+    registry: &(impl ComponentTypes + ?Sized),
     options: &ReadOptions,
 ) -> Result<Vec<EntityDoc>, SceneError> {
     let Kind::List(items) = &node.kind else {
@@ -300,7 +300,7 @@ pub(crate) type Components = (
 /// known plugin is kept opaque; any other name is `UnknownComponent`.
 pub(crate) fn components(
     node: &Node,
-    registry: &TypeRegistry,
+    registry: &(impl ComponentTypes + ?Sized),
     options: &ReadOptions,
 ) -> Result<Components, SceneError> {
     let Kind::Map(entries) = &node.kind else {
@@ -323,57 +323,47 @@ pub(crate) fn components(
         }
         if let Some(plugin) = options
             .plugin_of(name)
-            .filter(|p| options.is_inactive(p) || !is_component(registry, name))
+            .filter(|p| options.is_inactive(p) || registry.component(name).is_none())
         {
             let kept = OpaqueComponent::read(name, plugin.clone(), OpaqueValue::from_node(value));
             opaque.insert(name.clone(), kept);
             continue;
         }
-        let registration = component(registry, name, key.pos)?;
-        out.insert(name.clone(), component_value(registration, name, value)?);
+        let builder = component(registry, name, key.pos)?;
+        out.insert(name.clone(), component_value(builder, name, value)?);
     }
     Ok((out, opaque))
 }
 
-/// True when `name` is a registered component.
-pub(crate) fn is_component(registry: &TypeRegistry, name: &str) -> bool {
-    registry
-        .get_by_name(name)
-        .is_some_and(|r| r.data::<ReflectComponent>().is_some())
-}
-
-pub(crate) fn component<'r>(
-    registry: &'r TypeRegistry,
+/// The builder of registered component `name`, or `UnknownComponent` (with a suggestion).
+pub(crate) fn component(
+    registry: &(impl ComponentTypes + ?Sized),
     name: &str,
     pos: Pos,
-) -> Result<&'r TypeRegistration, SceneError> {
-    let is_component = |r: &&TypeRegistration| r.data::<ReflectComponent>().is_some();
-    registry
-        .get_by_name(name)
-        .filter(is_component)
-        .ok_or_else(|| {
-            let names = registry
-                .names()
-                .filter(|n| registry.get_by_name(n).is_some_and(|r| is_component(&r)));
-            SceneError::UnknownComponent {
-                name: name.to_owned(),
-                line: pos.line,
-                col: pos.col,
-                did_you_mean: did_you_mean(name, names).first().map(|s| (*s).to_owned()),
-            }
-        })
+) -> Result<JsonBuilder, SceneError> {
+    registry.component(name).ok_or_else(|| {
+        let names = registry.component_names();
+        SceneError::UnknownComponent {
+            name: name.to_owned(),
+            line: pos.line,
+            col: pos.col,
+            did_you_mean: did_you_mean(name, names.iter().copied())
+                .first()
+                .map(|s| (*s).to_owned()),
+        }
+    })
 }
 
 pub(crate) fn component_value(
-    registration: &TypeRegistration,
+    builder: JsonBuilder,
     name: &str,
     node: &Node,
 ) -> Result<Box<dyn DynReflect>, SceneError> {
     let mut converter = Converter::default();
     let json = converter
-        .value(node, registration.info(), "")
+        .value(node, builder.info(), "")
         .map_err(|e| convert_error(name, e))?;
-    registration
+    builder
         .from_json(json)
         .map_err(|e| reflect_error(name, &e, &converter))
 }

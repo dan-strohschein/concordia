@@ -44,6 +44,27 @@ export type Background =
          */
         stops: GradientStop[];
       };
+    }
+  | {
+      Material: {
+        /**
+         * The material (its domain `Ui`).
+         *
+         * Asset reference: "asset:<uuid>", "asset:<uuid>#<sub-path>" or "builtin:<kind>/<name>" (see asset.list).
+         */
+        material: string;
+        /**
+         * The picture the material reads as its `ui_texture` parameter (Godot's `TEXTURE`).
+         */
+        texture?: null | string;
+        /**
+         * The tint the material reads (Godot's `COLOR` on entry, its `modulate`).
+         *
+         * @minItems 4
+         * @maxItems 4
+         */
+        tint: [number, number, number, number];
+      };
     };
 /**
  * The pointer's look over a widget (a presentation hint).
@@ -112,6 +133,16 @@ export interface UiStyle {
    */
   radius?: null | [number, number, number, number];
   /**
+   * An outline around the text (M21 21.40; Unreal's font `OutlineSettings`, Godot's
+   * `outline_size` / `font_outline_color`).
+   */
+  text_outline?: null | TextOutline;
+  /**
+   * A shadow behind the text (Unreal's `ShadowOffset` / `ShadowColorAndOpacity`, Godot's
+   * `shadow_offset_*` / `font_shadow_color` / `shadow_outline_size`).
+   */
+  text_shadow?: null | TextShadow;
+  /**
    * The text weight (100..900; 400 regular, 700 bold).
    */
   weight?: null | number;
@@ -153,6 +184,45 @@ export interface Border {
   width: number;
 }
 /**
+ * An outline drawn around each glyph, beneath the text (M21 21.40).
+ */
+export interface TextOutline {
+  /**
+   * Linear RGBA.
+   *
+   * @minItems 4
+   * @maxItems 4
+   */
+  color: [number, number, number, number];
+  /**
+   * How far it reaches out from the glyph's edge, in logical pixels (0: none).
+   */
+  width: number;
+}
+/**
+ * A copy of the text drawn offset beneath it, optionally outlined (M21 21.40).
+ */
+export interface TextShadow {
+  /**
+   * Linear RGBA.
+   *
+   * @minItems 4
+   * @maxItems 4
+   */
+  color: [number, number, number, number];
+  /**
+   * Its offset from the text in logical pixels (+x right, +y down).
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  offset: [number, number];
+  /**
+   * The shadow's own outline width in logical pixels (0: the glyphs' shape).
+   */
+  outline?: number;
+}
+/**
  * Disabled.
  */
 export interface UiStyle1 {
@@ -192,6 +262,16 @@ export interface UiStyle1 {
    * Corner radii `[top left, top right, bottom right, bottom left]`.
    */
   radius?: null | [number, number, number, number];
+  /**
+   * An outline around the text (M21 21.40; Unreal's font `OutlineSettings`, Godot's
+   * `outline_size` / `font_outline_color`).
+   */
+  text_outline?: null | TextOutline;
+  /**
+   * A shadow behind the text (Unreal's `ShadowOffset` / `ShadowColorAndOpacity`, Godot's
+   * `shadow_offset_*` / `font_shadow_color` / `shadow_outline_size`).
+   */
+  text_shadow?: null | TextShadow;
   /**
    * The text weight (100..900; 400 regular, 700 bold).
    */
@@ -238,6 +318,16 @@ export interface UiStyle2 {
    */
   radius?: null | [number, number, number, number];
   /**
+   * An outline around the text (M21 21.40; Unreal's font `OutlineSettings`, Godot's
+   * `outline_size` / `font_outline_color`).
+   */
+  text_outline?: null | TextOutline;
+  /**
+   * A shadow behind the text (Unreal's `ShadowOffset` / `ShadowColorAndOpacity`, Godot's
+   * `shadow_offset_*` / `font_shadow_color` / `shadow_outline_size`).
+   */
+  text_shadow?: null | TextShadow;
+  /**
    * The text weight (100..900; 400 regular, 700 bold).
    */
   weight?: null | number;
@@ -283,6 +373,16 @@ export interface UiStyle3 {
    */
   radius?: null | [number, number, number, number];
   /**
+   * An outline around the text (M21 21.40; Unreal's font `OutlineSettings`, Godot's
+   * `outline_size` / `font_outline_color`).
+   */
+  text_outline?: null | TextOutline;
+  /**
+   * A shadow behind the text (Unreal's `ShadowOffset` / `ShadowColorAndOpacity`, Godot's
+   * `shadow_offset_*` / `font_shadow_color` / `shadow_outline_size`).
+   */
+  text_shadow?: null | TextShadow;
+  /**
    * The text weight (100..900; 400 regular, 700 bold).
    */
   weight?: null | number;
@@ -327,6 +427,16 @@ export interface UiStyle4 {
    * Corner radii `[top left, top right, bottom right, bottom left]`.
    */
   radius?: null | [number, number, number, number];
+  /**
+   * An outline around the text (M21 21.40; Unreal's font `OutlineSettings`, Godot's
+   * `outline_size` / `font_outline_color`).
+   */
+  text_outline?: null | TextOutline;
+  /**
+   * A shadow behind the text (Unreal's `ShadowOffset` / `ShadowColorAndOpacity`, Godot's
+   * `shadow_offset_*` / `font_shadow_color` / `shadow_outline_size`).
+   */
+  text_shadow?: null | TextShadow;
   /**
    * The text weight (100..900; 400 regular, 700 bold).
    */

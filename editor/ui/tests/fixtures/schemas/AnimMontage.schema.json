@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A clip played once over the entity's pose, blended in and out (Unreal's Anim Montage in a\nslot, `Montage_Play`; Godot's one-shot over an `AnimationTree`). The engine advances it,\nwrites its `weight` and removes it when it has blended out, raising [`MontageEnded`].\nInserting another montage replaces it. It covers the whole body.",
+  "properties": {
+    "blend_in": {
+      "description": "Seconds to blend in.",
+      "type": "number"
+    },
+    "blend_out": {
+      "description": "Seconds to blend out, ending at the clip's end.",
+      "type": "number"
+    },
+    "clip": {
+      "description": "The clip.\n\nAsset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+      "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+      "type": "string"
+    },
+    "elapsed": {
+      "description": "Seconds played since it started (written by the engine; drives the blend-in).",
+      "type": "number"
+    },
+    "looping": {
+      "description": "Wraps instead of ending (it then ends only when stopped).",
+      "type": "boolean"
+    },
+    "rate": {
+      "description": "Play rate (`InPlayRate`; 0 holds, negative is refused).",
+      "type": "number"
+    },
+    "slot": {
+      "description": "The slot it plays in (informational; every slot is the whole body).",
+      "type": "string"
+    },
+    "stop": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "number"
+        }
+      ],
+      "description": "A stop request: blend out over this many seconds from now (`Montage_Stop`)."
+    },
+    "stopping": {
+      "description": "Seconds since the stop request (written by the engine).",
+      "type": "number"
+    },
+    "time": {
+      "description": "Playback position in seconds (`Montage_GetPosition`).",
+      "type": "number"
+    },
+    "weight": {
+      "description": "Its current share of the pose, 0 to 1 (written by the engine).",
+      "type": "number"
+    }
+  },
+  "required": [
+    "clip"
+  ],
+  "title": "AnimMontage",
+  "type": "object",
+  "x-concordia-category": "Animation",
+  "x-concordia-type": "AnimMontage"
+}

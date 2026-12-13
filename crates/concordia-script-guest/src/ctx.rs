@@ -199,6 +199,30 @@ impl<'a> RunCtx<'a> {
         self.next_pending()
     }
 
+    /// Spawns an entity with `components` and returns its id now (Unreal's `SpawnActor`, M21
+    /// 21.38): the id is reserved from the run's seed, so the module can store it this run (a
+    /// weapon controller keeping its weapon). Use it as a target like the pending one.
+    pub fn spawn_actor(&mut self, components: Vec<Value>) -> EntityId {
+        let target = self.spawn(components);
+        self.reserve(target)
+    }
+
+    /// Spawns an entity from template `name` and returns its id now (as [`Self::spawn_actor`]).
+    pub fn spawn_template_actor(&mut self, name: &str) -> EntityId {
+        let target = self.spawn_template(name);
+        self.reserve(target)
+    }
+
+    /// Reserves the id of this run's spawn `target` (a pending target).
+    fn reserve(&mut self, target: Target) -> EntityId {
+        let Target::Pending(spawn) = target else {
+            unreachable!("spawns return pending targets");
+        };
+        let id = concordia_script_protocol::spawn_id(self.tick.seed, spawn);
+        self.out.commands.push(Command::ReserveId { spawn, id });
+        id
+    }
+
     fn next_pending(&mut self) -> Target {
         let target = Target::Pending(self.spawns);
         self.spawns += 1;
@@ -249,18 +273,24 @@ impl<'a> RunCtx<'a> {
     }
 }
 
+mod anim;
 mod assets;
+mod audio;
 mod body;
 mod edit;
 mod engine;
 mod level;
+mod look;
 mod nav;
+pub(crate) mod prefab;
 mod queries;
 mod save;
 mod subsystem;
 #[cfg(test)]
 mod tests;
 mod tween;
+mod vfx;
 pub(crate) mod widget;
 
+pub use assets::TextureArrayRef;
 pub use subsystem::Lookup;

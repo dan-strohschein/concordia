@@ -60,6 +60,9 @@ Formulas from public papers and textbooks only; node concepts are the common voc
 - Don't copy another engine's node code; record each formula's public source under References.
 - Custom lighting (M21 21.16): Godot's public shading-language docs for the spatial `light()` function (DIFFUSE_LIGHT, SPECULAR_LIGHT, LIGHT, LIGHT_COLOR, ATTENUATION, LIGHT_IS_DIRECTIONAL, ALBEDO, BACKLIGHT; https://docs.godotengine.org/en/stable/tutorials/shaders/shader_reference/spatial_shader.html), wrap lighting after Simon Green's public GPU Gems 1 chapter 16 ("Real-Time Approximations to Subsurface Scattering"), cel bands, ramps and rim light as the public toon-shading concepts (Gooch et al. 1998; the Guilty Gear Xrd GDC 2015 talk), Epic's public Substrate overview for the slab model. No engine code read.
 
+## References (M21 21.40)
+- M21 21.40 (ADR-0455): the Ui domain (`ui.size`, `UiIn`) from Epic's public docs (the User Interface material domain) and Godot's `canvas_item` shader reference; `sample_layer` reads a packed texture array (layers stacked with wrapping gutters).
+
 ## Status
 M18 18.27a: format, library, checker and CPU evaluator. 18.27b: the Slang emitter and `shader_lib.slang`, used by `concordia-render`'s forward shader and the CPU path tracer.
 

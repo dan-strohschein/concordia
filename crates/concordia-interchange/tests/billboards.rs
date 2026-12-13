@@ -95,6 +95,10 @@ fn text_lowers_and_long_text_is_cut_on_a_character() {
                     facing: IxFacing::Camera,
                     ..IxSpriteDraw::default()
                 },
+                outline: Some(concordia_interchange::IxTextOutline {
+                    width: 3.0,
+                    color: [0.0, 0.0, 0.0, 1.0],
+                }),
             }),
         ),
         with(
@@ -105,11 +109,14 @@ fn text_lowers_and_long_text_is_cut_on_a_character() {
                 resolution: 32.0,
                 align: IxTextAlign::Center,
                 draw: IxSpriteDraw::default(),
+                outline: None,
             }),
         ),
     ]);
     let t: TextRender = serde_json::from_value(component(&plan, "Label", "TextRender")).unwrap();
     assert_eq!(t.text, "Gate");
+    let outline = t.outline.expect("the outline lowers");
+    assert_eq!((outline.width, outline.color), (3.0, [0.0, 0.0, 0.0, 1.0]));
     assert_eq!(t.size, 0.25);
     assert_eq!(t.resolution, 48.0);
     assert_eq!(t.align, HorizontalAlign::Right);

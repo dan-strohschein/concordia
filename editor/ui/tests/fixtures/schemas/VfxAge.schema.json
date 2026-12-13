@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "playing": false,
+    "seconds": 0.0
+  },
+  "description": "An effect's simulated age since it (re)started (M21 21.40): the sum of game-time steps while\nit plays, so a finite effect's `finish` happens on the same tick in every run. Simulation\ndata, kept by `vfx.finish` on effects whose `finish` isn't `Keep`.",
+  "properties": {
+    "playing": {
+      "description": "Whether it was playing last tick (a restart begins again from zero).",
+      "type": "boolean"
+    },
+    "seconds": {
+      "description": "Seconds since it (re)started.",
+      "type": "number"
+    }
+  },
+  "title": "VfxAge",
+  "type": "object",
+  "x-concordia-category": "Effects",
+  "x-concordia-type": "VfxAge"
+}

@@ -13,6 +13,7 @@ The engine side of gameplay scripting (ADR-0062), written once against a backend
 - Feature `conformance`: `conformance_suite!(loader)`, `conformance::{Rig, run_all, PROCESSORS, SESSION_SEED, mover_template}` (`Rig::with_loaded` takes a host loaded elsewhere, e.g. by the plugin host)
 - Protocol types re-exported from `concordia-script-protocol` (`protocol`, `Batch`, `RunOutput`, ...)
 - M21 21.35: `OpenLevel`/`StreamLevel` commands are checked and set the play world's `Level` request at the end of the phase; runs see the level through `HostWorld::level`; `carry_subsystems(from, to, registry)` copies game-instance subsystems' values into the new level's holders (ADR-0450).
+- M21 21.41 (ADR-0456): `prefabs::PrefabFill`: a `Command::SpawnPrefab` checked against the play world's `PrefabLibrary` and the component types, recorded as one buffer spawn per further entity plus one `edit_group` running `instantiate_prefab_mapped` (root components it already has are kept; transform, parent and overrides last); processors read `PrefabLibrary`. `edits::insert_json` shared with `patch`.
 
 ## Invariants
 - **One crossing per processor per tick:** `ScriptProcessor::run` builds one batch (reads then writes, every match; received signals by entity then raise order) and makes one `ScriptModule::run` call, whatever the entity count.
@@ -41,6 +42,7 @@ The engine side of gameplay scripting (ADR-0062), written once against a backend
 - Don't put backend-specific logic here (Wasmtime, `libloading`); keep this crate binding-neutral.
 
 ## References
+- M21 21.38 reserved spawn ids (ADR-0453): Epic's public docs: `UWorld::SpawnActor`.
 - Unreal Engine's public Mass documentation on processors, processing phases, deferred commands and signals, concepts only (clean room, ADR-0067); no Unreal source.
 - WebAssembly Component Model documentation (one call per batch to keep boundary crossings flat; ADR-0003).
 - Glenn Fiedler, "Floating Point Determinism" (Gaffer on Games), for per-processor seeds and simulated time only.
@@ -48,6 +50,7 @@ The engine side of gameplay scripting (ADR-0062), written once against a backend
 - M21 21.27: as `concordia-script-protocol` (Epic trace, bone and pause docs).
 - M21 21.32: Epic's public "Programming Subsystems" page (`UGameInstanceSubsystem`, `UWorldSubsystem`, `GetSubsystem<T>()`) and `AGameStateBase` docs; Godot's "Singletons (Autoload)" page and `Engine.get_singleton` reference. No engine source.
 - M21 21.35 (ADR-0450): Epic's public docs on `UGameplayStatics::OpenLevel` and travel URLs (`ParseOption`, `HasOption`, `GetIntOption`), `UGameInstance` and `UGameInstanceSubsystem` lifetime, Level Streaming (`LoadStreamLevel`, `UnloadStreamLevel`) and the `PreLoadMap`/`PostLoadMapWithWorld` delegates; Godot's `SceneTree` class reference. No engine source was read.
+- M21 21.41 (ADR-0456): Epic's public docs (`UWorld::SpawnActor`, `SpawnActorDeferred`/`FinishSpawning`, `FSoftClassPath`, `UProceduralMeshComponent` `bUseComplexAsSimpleCollision`, Landscape collision, Slate input) and Godot's class reference (`PackedScene`, `ResourceLoader`, `Node.add_child`, `StaticBody3D`, `CollisionShape3D`, `ConcavePolygonShape3D`, `HeightMapShape3D`, `ConvexPolygonShape3D`, `MeshInstance3D`).
 
 ## Status
 M2 phase 2.6b complete (2026-11-20); 2.6c added reload migration (ADR-0061); 2.6d added `emit_logs`, `enable_all` and `changed_types`.

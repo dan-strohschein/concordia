@@ -111,6 +111,72 @@ pub fn check_triangle_mesh(
     }
 }
 
+/// The most samples a height field has along a side.
+pub const HEIGHT_FIELD_MAX: u32 = concordia_script_protocol::body::HEIGHT_FIELD_MAX;
+
+/// Checks a `ColliderShape::HeightField` for a body of `kind` (static or kinematic, as a mesh):
+/// 2 to [`HEIGHT_FIELD_MAX`] samples a side, `width × depth` finite heights and a positive cell.
+pub fn check_height_field(
+    width: u32,
+    depth: u32,
+    cell_size: f32,
+    heights: &[f32],
+    kind: BodyKind,
+) -> Result<(), MeshError> {
+    if kind == BodyKind::Dynamic {
+        return Err(MeshError::Dynamic);
+    }
+    let side = 2..=HEIGHT_FIELD_MAX;
+    let fits = side.contains(&width)
+        && side.contains(&depth)
+        && heights.len() == width as usize * depth as usize;
+    if !fits {
+        return Err(MeshError::HeightField {
+            width,
+            depth,
+            heights: heights.len(),
+        });
+    }
+    if !(cell_size.is_finite() && cell_size > 0.0) {
+        return Err(MeshError::CellSize);
+    }
+    match heights.iter().position(|h| !h.is_finite()) {
+        Some(i) => Err(MeshError::NonFinite(i)),
+        None => Ok(()),
+    }
+}
+
+/// A height field's triangle mesh: sample `(x, z)` (height `heights[z * width + x]`) at
+/// `((x - (width - 1) / 2) · cell, h, (z - (depth - 1) / 2) · cell)`, centred on the origin as
+/// Godot's `HeightMapShape3D`; two triangles per cell, wound to face +Y. Call after
+/// [`check_height_field`].
+pub fn height_field_mesh(
+    width: u32,
+    depth: u32,
+    cell_size: f32,
+    heights: &[f32],
+) -> (Vec<Vec3>, Vec<[u32; 3]>) {
+    debug_assert_eq!(heights.len(), width as usize * depth as usize);
+    let half = |n: u32| (n.saturating_sub(1)) as f32 * 0.5;
+    let (hx, hz) = (half(width), half(depth));
+    let vertices = (0..depth)
+        .flat_map(|z| (0..width).map(move |x| (x, z)))
+        .map(|(x, z)| {
+            let h = heights[(z * width + x) as usize];
+            Vec3::new((x as f32 - hx) * cell_size, h, (z as f32 - hz) * cell_size)
+        })
+        .collect();
+    let at = |x: u32, z: u32| z * width + x;
+    let triangles = (0..depth.saturating_sub(1))
+        .flat_map(|z| (0..width.saturating_sub(1)).map(move |x| (x, z)))
+        .flat_map(|(x, z)| {
+            let (a, b, c, d) = (at(x, z), at(x, z + 1), at(x + 1, z), at(x + 1, z + 1));
+            [[a, b, c], [c, b, d]]
+        })
+        .collect();
+    (vertices, triangles)
+}
+
 /// A collision shape, centered on the entity (plus the collider's offset).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 pub enum ColliderShape {
@@ -154,6 +220,19 @@ pub enum ColliderShape {
         vertices: Vec<Vec3>,
         /// Vertex indices, three per triangle, counter-clockwise seen from the front.
         triangles: Vec<[u32; 3]>,
+    },
+    /// A grid of heights (static or kinematic bodies only; M21 21.41): Unreal's landscape
+    /// collision, Godot's `HeightMapShape3D`. Centred on the entity; collides as its triangle
+    /// mesh ([`height_field_mesh`]).
+    HeightField {
+        /// Samples along X (2..=4096).
+        width: u32,
+        /// Samples along Z (2..=4096).
+        depth: u32,
+        /// Metres between samples.
+        cell_size: f32,
+        /// Heights in metres, row by row along X (`heights[z * width + x]`).
+        heights: Vec<f32>,
     },
 }
 

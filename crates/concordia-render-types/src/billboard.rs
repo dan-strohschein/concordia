@@ -144,6 +144,25 @@ pub struct TextRender {
     pub depth_test: bool,
     /// Rendered into shadow maps.
     pub cast_shadows: bool,
+    /// An outline around each glyph, drawn behind the text (M21 21.40; Godot's `outline_size`
+    /// and `outline_modulate`, Unreal's font outline).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub outline: Option<TextOutline3d>,
+}
+
+/// The largest 3D text outline, in raster pixels.
+pub const MAX_TEXT_OUTLINE_PX: f32 = 64.0;
+
+/// A 3D text's outline: how far it reaches from each glyph's edge and its colour.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct TextOutline3d {
+    /// Its reach in raster pixels (at the text's `resolution`).
+    #[reflect(range(min = 0.0, max = 64.0))]
+    pub width: f32,
+    /// Linear colour.
+    #[reflect(widget = "color")]
+    pub color: [f32; 4],
 }
 
 impl Default for TextRender {
@@ -162,6 +181,7 @@ impl Default for TextRender {
             double_sided: true,
             depth_test: true,
             cast_shadows: false,
+            outline: None,
         }
     }
 }
@@ -179,6 +199,15 @@ impl TextRender {
         within("TextRender.resolution", &[self.resolution], 1.0, 256.0)?;
         within("TextRender.color", &self.color, 0.0, f32::MAX)?;
         within("TextRender.offset", &self.offset, -MAX_EXTENT, MAX_EXTENT)?;
+        if let Some(outline) = &self.outline {
+            within(
+                "TextRender.outline.width",
+                &[outline.width],
+                0.0,
+                MAX_TEXT_OUTLINE_PX,
+            )?;
+            within("TextRender.outline.color", &outline.color, 0.0, f32::MAX)?;
+        }
         check_alpha("TextRender.alpha_mode", self.alpha_mode)
     }
 }

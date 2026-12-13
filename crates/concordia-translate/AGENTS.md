@@ -14,6 +14,7 @@ Serves agents porting game logic with structure, not translations (ADR-0123, M5 
 - `trace::{read_godot_trace, convert}` → `Converted { replay, playtest, expectations, unconverted }`.
 - `unit::{TranslationUnit, check_transition, TranslateUnits, slice_of}` (the `UnitWriter` the import module uses; its `slice` gives every script the attached scripts and autoloads reach a unit, M21 21.24), `TranslateModule`.
 - M21 21.35: `SceneTree.change_scene_to_file`, `change_scene_to_packed` and `reload_current_scene` are Mapped onto level travel (`queries.open-level`, `RunCtx::open_level`/`reload_level`).
+- M21 21.41 (ADR-0456): `PackedScene.instantiate`, `load(...).instantiate()` and `add_child` of an instance onto `edits.spawn-prefab`; `StaticBody3D`/`CollisionShape3D` made in code, `ConcavePolygonShape3D.set_faces`, `HeightMapShape3D.map_data`, `create_trimesh_collision`/`create_convex_collision` onto the SDK's physics mirrors and `set_static_collision`.
 
 ## Invariants
 - The structure output is ours and versioned; raw tree-sitter nodes never leave `gdscript/`. Parsing never panics: syntax errors are reported with spans.
@@ -49,6 +50,7 @@ Serves agents porting game logic with structure, not translations (ADR-0123, M5 
 - Don't put the reference port's names or paths in tests or fixtures.
 
 ## References
+- M21 21.38 map entries (ADR-0453): Godot's class reference: `Area3D`, Godot's class reference: `AudioStreamPlayer`, `AudioStreamPlayer3D`, `AudioServer`, `PackedScene`, `Input`, `InputMap`; Epic's public docs: `UPrimitiveComponent::OnComponentBeginOverlap`/`OnComponentEndOverlap`, Generate Overlap Events, `GetOverlappingActors`; Epic's public docs: `UWorld::SpawnActor`; Epic's public docs: `UGameplayStatics::PlaySound2D`/`PlaySoundAtLocation`/`SpawnSoundAttached`, `UAudioComponent` (`IsPlaying`, `OnAudioFinished`, `bAutoDestroy`), `SetSoundMixClassOverride`.
 - tree-sitter (MIT) and tree-sitter-gdscript 6.1 (MIT), from crates.io.
 - Godot docs (stable 4.7): the class reference and "GDScript reference". The fixture runner output was captured from the prebuilt 4.7.2 binary. No Godot source was read.
 - Unreal Engine 5 public docs only (never its source): the Blueprint API reference (KismetMathLibrary, Actor, SceneComponent, PrimitiveComponent events), "Timelines" and "Coordinate System and Spaces". From own knowledge, recorded in plan M5 5.12: a two-key cubic timeline with flat tangents is s²(3 − 2s), and the MakeRotator pitch and roll signs.
@@ -64,6 +66,8 @@ Serves agents porting game logic with structure, not translations (ADR-0123, M5 
 
 - M21 21.34: Epic's public `UPrimaryDataAsset`, `UDataTable`, `UAssetManager` and `FSoftObjectPath` docs; Godot's `load`, `preload`, `ResourceLoader` and `Resource` class reference, behaviour only. No engine code read.
 - M21 21.35 (ADR-0450): Epic's public docs on `UGameplayStatics::OpenLevel` and travel URLs (`ParseOption`, `HasOption`, `GetIntOption`), `UGameInstance` and `UGameInstanceSubsystem` lifetime, Level Streaming (`LoadStreamLevel`, `UnloadStreamLevel`) and the `PreLoadMap`/`PostLoadMapWithWorld` delegates; Godot's `SceneTree` class reference. No engine source was read.
+- M21 21.39 (ADR-0454): the animation, bone attachment, overlay, mesh read and `asset_ref` entries of `godot-api.map.ron`. References: Godot's class reference (`AnimationPlayer`, `AnimationTree`, `AnimationNodeStateMachinePlayback`, `BoneAttachment3D`, `GeometryInstance3D.material_overlay`, `Mesh`); Epic's public docs (`FSoftObjectPath`, `TSoftObjectPtr`, `PlayAnimation`, AnimInstance state machines, `Montage_Play`/`Montage_Stop`/`Montage_IsPlaying`/`Montage_GetPosition`/`OnMontageEnded`, `AttachToComponent` sockets, UE 5.1 Overlay Material, `UStaticMesh::GetBounds`).
+- M21 21.41 (ADR-0456): Epic's public docs (`UWorld::SpawnActor`, `SpawnActorDeferred`/`FinishSpawning`, `FSoftClassPath`, `UProceduralMeshComponent` `bUseComplexAsSimpleCollision`, Landscape collision, Slate input) and Godot's class reference (`PackedScene`, `ResourceLoader`, `Node.add_child`, `StaticBody3D`, `CollisionShape3D`, `ConcavePolygonShape3D`, `HeightMapShape3D`, `ConvexPolygonShape3D`, `MeshInstance3D`).
 
 ## Status
 M21 21.28: input event, joypad, viewport and projection entries (`tests/input_events.rs`). M21 21.11: MultiMesh entries. M21 21.19: `Sprite3D`, `SpriteBase3D` and `Label3D` entries (construction and common properties) onto `Billboard` and `TextRender`. M5 5.7 (crate, methods, maps, scaffolds, oracle and trace conversion); 5.12 (Blueprints, the K2 map, graph skeletons, playtest-verified units, Unreal traces).

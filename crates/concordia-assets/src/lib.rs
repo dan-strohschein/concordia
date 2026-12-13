@@ -21,6 +21,7 @@ mod image_importer;
 mod importer;
 mod instanced;
 mod key;
+mod lazy_db;
 mod lut;
 mod lut_importer;
 mod material;
@@ -28,6 +29,7 @@ mod material_importer;
 mod material_light;
 mod material_m1;
 mod material_method;
+mod material_parameter;
 mod material_params;
 mod material_slang;
 mod mesh_parts;
@@ -37,6 +39,8 @@ mod prefab_method;
 mod primitive;
 mod property_track;
 mod script_data;
+mod script_meshes;
+mod script_prefabs;
 mod script_textures;
 pub mod shapes;
 mod sidecar;
@@ -63,6 +67,7 @@ pub use asset_registry::{
 };
 pub use builtin::{Builtin, BuiltinAsset};
 pub use cloth::{ClothBinding, ClothRenderer};
+pub use concordia_script_protocol::overlay::MaterialOverlay;
 pub use concordia_script_protocol::reference::{AssetRef, AssetRefError};
 pub use cube::{CubeError, parse_cube};
 pub use data::{
@@ -98,7 +103,8 @@ pub use lut_importer::LutImporter;
 pub use material::{
     FOG_TARGETS, Fuzz, Haze, Material, MaterialDomain, MaterialError, MaterialFormat, MaterialNode,
     NormalBlend, ProjectionSpace, SKY_TARGETS, SLAB_TARGETS, SURFACE, Slab, Subsurface, TextureUv,
-    ThinFilm, Triplanar, UvSet, read_material, read_material_with_format, write_material,
+    ThinFilm, Triplanar, UI_TARGETS, UvSet, read_material, read_material_with_format,
+    write_material,
 };
 pub use material_importer::MaterialImporter;
 pub use material_light::{LightDiffuse, LightModel, LightSpecular, Rim};
@@ -122,6 +128,7 @@ pub use property_track::{
     TrackKind, TrackValue,
 };
 pub use script_data::{MAX_TEXT_BYTES, ScriptData};
+pub use script_prefabs::ScriptPrefabs;
 pub use script_textures::ScriptTextures;
 pub use sidecar::{Provenance, Sidecar};
 pub use source::AssetSource;
@@ -143,7 +150,7 @@ pub use uv_stats::{
 pub use weld::{Welded, weld_positions};
 
 /// Registers the asset components (`MeshRenderer`, `Skinned`, `PieceRenderer`, `ClothRenderer`,
-/// `MaterialParams`, `InstancedMesh`) and the `Material`, `AnimGraph` and `DataDoc` types (for `schema.get`).
+/// `MaterialParams`, `MaterialOverlay`, `InstancedMesh`) and the `Material`, `AnimGraph` and `DataDoc` types (for `schema.get`).
 pub fn register_types(
     registry: &mut concordia_reflect::TypeRegistry,
 ) -> Result<(), concordia_reflect::RegistryError> {
@@ -152,6 +159,7 @@ pub fn register_types(
     concordia_terra::register_component::<PieceRenderer>(registry)?;
     concordia_terra::register_component::<ClothRenderer>(registry)?;
     concordia_terra::register_component::<MaterialParams>(registry)?;
+    concordia_terra::register_component::<MaterialOverlay>(registry)?;
     concordia_terra::register_component::<InstancedMesh>(registry)?;
     registry.register::<Material>()?;
     registry.register::<DataDoc>()?;

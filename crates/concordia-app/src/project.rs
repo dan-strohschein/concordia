@@ -228,6 +228,17 @@ impl Project {
         InputMap::parse(&text).map_err(|e| file_error(e.to_string()))
     }
 
+    /// The map play reads: the project's, plus the engine's built-in UI actions it lacks when
+    /// `[ui]` is on (M21 21.41, ADR-0456: widgets take input with no project mapping, as Slate
+    /// and Godot's Controls do; an imported Godot map has no `ui_pointer` or `ui_click`).
+    pub fn play_input_map(&self) -> Result<InputMap, AppError> {
+        let map = self.input_map()?;
+        Ok(match self.manifest.ui {
+            Some(_) => map.with_engine_ui_actions(),
+            None => map,
+        })
+    }
+
     /// The main scene camera's EV100: the default reference exposure for imported emission.
     pub fn main_camera_ev100(&self) -> Option<f32> {
         let main = self.manifest.scene.main.as_ref()?;
@@ -421,9 +432,9 @@ impl Project {
         // The renderer publishes particle counts that `vfx.stats` reads (both modules on).
         let vfx_telemetry = (self.manifest.vfx.is_some() && self.manifest.render.is_some())
             .then(concordia_render::sparx::SparxTelemetry::new);
-        if self.manifest.input.map.is_some() {
+        if self.manifest.input.map.is_some() || self.manifest.ui.is_some() {
             // Gameplay's `ScreenView` projects through the camera the renderer would pick.
-            let input = InputModule::new(self.input_map()?)
+            let input = InputModule::new(self.play_input_map()?)
                 .with_lens(Arc::new(concordia_render::world_ui_lens));
             modules.push(Arc::new(input));
         }

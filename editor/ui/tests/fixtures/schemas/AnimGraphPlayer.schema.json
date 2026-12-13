@@ -31,6 +31,20 @@
       "description": "Int parameters.",
       "type": "object"
     },
+    "start": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Start requests: state machine node → state entered at once, from its start, with no\ncross-fade (Godot's `start`; cleared after the next evaluation, applied before travel).",
+      "type": "object"
+    },
+    "states": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Written by the engine: each state machine node's current state after the last\nevaluation (Godot's `get_current_node`).",
+      "type": "object"
+    },
     "travel": {
       "additionalProperties": {
         "type": "string"

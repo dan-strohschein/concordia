@@ -53,6 +53,7 @@ pub(crate) fn node_mappers() -> Vec<Arc<dyn NodeMapper>> {
 pub(crate) fn project_mappers() -> Vec<Arc<dyn ProjectMapper>> {
     vec![
         Arc::new(audio::BusLayout),
+        Arc::new(audio::AudioFiles),
         Arc::new(theme::Themes),
         Arc::new(data::DataResources),
         Arc::new(text_files::TextFiles),

@@ -8,6 +8,7 @@ use concordia_core::id::EntityId;
 use concordia_core::transient::TransientId;
 use concordia_reflect::wire::WireColumn;
 use concordia_reflect::{DynReflect, TypeInfo};
+use concordia_scene::PrefabLibrary;
 use concordia_script_protocol::subsystem::pack_rows;
 use concordia_script_protocol::{
     AppliedSettings, AssetCommand, GameClock, HostWorld, QueryServices, QueuedAsset, QueuedSave,
@@ -20,6 +21,7 @@ use concordia_terra::{
 };
 
 use crate::host::{Shared, Templates};
+use crate::prefabs::PrefabFill;
 use crate::saves::PlaySaveCache;
 use crate::{Batch, Column, Command, RunOutput, ScriptFault, SignalColumn, TickContext, Value};
 
@@ -209,8 +211,12 @@ impl ScriptProcessor {
         let report = self.shared.module().run_in(name, &tick_ctx, &batch, world);
         self.shared.log(name, tick, report.logs);
         let output = report.result?;
+        let prefabs = view
+            .resource::<PrefabLibrary>()
+            .cloned()
+            .unwrap_or_default();
         let staged = self
-            .stage(&output, ids.len(), &singles, &tick_ctx)
+            .stage(&output, ids.len(), &singles, &tick_ctx, &prefabs)
             .map_err(ScriptFault::Protocol)?;
         self.apply(view, &ids, staged)
             .map_err(ScriptFault::Protocol)
@@ -296,6 +302,7 @@ impl ScriptProcessor {
         rows: usize,
         singles: &BTreeMap<String, EntityId>,
         tick: &TickContext,
+        prefabs: &PrefabLibrary,
     ) -> Result<Staged, String> {
         let mut writes: Vec<WireColumn> = Vec::with_capacity(output.writes.len());
         let mut single_writes = Vec::new();
@@ -321,7 +328,7 @@ impl ScriptProcessor {
         if self.decl.phase() == Phase::Presentation && !output.commands.is_empty() {
             return Err("presentation processors can't record commands".into());
         }
-        let commands = self.stage_commands(&output.commands, tick)?;
+        let commands = self.stage_commands(&output.commands, tick, prefabs)?;
         let saves = match self.saves {
             SaveAccess::Write => output
                 .commands
@@ -367,14 +374,16 @@ impl ScriptProcessor {
         &self,
         commands: &[Command],
         tick: &TickContext,
+        prefabs: &PrefabLibrary,
     ) -> Result<CommandBuffer, String> {
         let mut buffer = CommandBuffer::new();
+        let reserved = reservations(commands, tick.seed)?;
         let mut spawned: Vec<Pending> = Vec::new();
         let mut made = 0;
         for command in commands {
             match command {
                 Command::Spawn(values) => {
-                    let entity = buffer.spawn();
+                    let entity = spawn(&mut buffer, &reserved, spawned.len());
                     for value in values {
                         let (ops, decoded) = self.decode(value)?;
                         buffer.insert_reflect(entity, ops, decoded);
@@ -386,8 +395,11 @@ impl ScriptProcessor {
                         .templates
                         .get(name)
                         .ok_or_else(|| format!("spawn-template: unknown template {name:?}"))?;
-                    spawned.push(template.record(&mut buffer));
+                    let entity = spawn(&mut buffer, &reserved, spawned.len());
+                    template.record_onto(&mut buffer, entity);
+                    spawned.push(entity);
                 }
+                Command::ReserveId { .. } => {}
                 Command::Insert(target, value) => {
                     let target = resolve(*target, &spawned)?;
                     let (ops, decoded) = self.decode(value)?;
@@ -480,6 +492,21 @@ impl ScriptProcessor {
                     buffer.edit_entity(target, move |world, id| {
                         crate::edits::patch(world, id, (info, ops), &patch)
                     });
+                }
+                Command::SpawnPrefab(spawn) => {
+                    let root = resolve(spawn.root, &spawned)?;
+                    let parent = spawn.parent.map(|p| resolve(p, &spawned)).transpose()?;
+                    let overrides = spawn
+                        .overrides
+                        .iter()
+                        .map(|o| {
+                            let (ops, value) = self.decode(&o.value)?;
+                            Ok((o.node.clone(), ops, value))
+                        })
+                        .collect::<Result<_, String>>()?;
+                    PrefabFill::new(spawn, prefabs, Arc::clone(&self.types), overrides)
+                        .map_err(|e| format!("spawn-prefab: {e}"))?
+                        .record(&mut buffer, root, parent);
                 }
             }
         }
@@ -602,6 +629,44 @@ fn save_column(view: &View<'_>) -> Result<Vec<u8>, String> {
     match view.resource::<PlaySaveCache>() {
         Ok(cache) => cache.wire(),
         Err(_) => crate::saves::encode(&concordia_script_protocol::SaveCache::default()),
+    }
+}
+
+/// The run's reserved spawn ids by spawn index (M21 21.38): each must be `spawn_id(seed, n)`
+/// for an `n` the run spawns, reserved once.
+fn reservations(commands: &[Command], seed: u64) -> Result<BTreeMap<usize, EntityId>, String> {
+    let spawns = commands
+        .iter()
+        .filter(|c| matches!(c, Command::Spawn(_) | Command::SpawnTemplate(_)))
+        .count();
+    let mut reserved = BTreeMap::new();
+    for command in commands {
+        let &Command::ReserveId { spawn, id } = command else {
+            continue;
+        };
+        let n = spawn as usize;
+        if n >= spawns {
+            return Err(format!(
+                "reserve-id: spawn {spawn} is not one of the run's {spawns} spawns"
+            ));
+        }
+        if id != concordia_script_protocol::spawn_id(seed, spawn) {
+            return Err(format!(
+                "reserve-id: {id} is not spawn {spawn}'s id for this run (spawn_id(seed, n))"
+            ));
+        }
+        if reserved.insert(n, id).is_some() {
+            return Err(format!("reserve-id: spawn {spawn} reserved twice"));
+        }
+    }
+    Ok(reserved)
+}
+
+/// Records the `n`-th spawn, with its reserved id if it has one.
+fn spawn(buffer: &mut CommandBuffer, reserved: &BTreeMap<usize, EntityId>, n: usize) -> Pending {
+    match reserved.get(&n) {
+        Some(id) => buffer.spawn_with(*id),
+        None => buffer.spawn(),
     }
 }
 

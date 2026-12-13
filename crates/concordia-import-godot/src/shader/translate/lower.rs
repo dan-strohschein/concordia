@@ -291,9 +291,12 @@ impl<'e> Lower<'e> {
                     info.ty.clone(),
                 ))
             }
-            UniformKind::Texture { param, .. } => Ok(Code::new(
+            UniformKind::Texture { param, layout, .. } => Ok(Code::new(
                 format!("gd_p.{param}"),
-                Ty::Sampler(SamplerKind::Tex2D),
+                Ty::Sampler(match layout {
+                    Some(_) => SamplerKind::Array2D,
+                    None => SamplerKind::Tex2D,
+                }),
             )),
             UniformKind::Scene(_) | UniformKind::Unsampled => Err(Unsupported::new(
                 at,
@@ -595,6 +598,9 @@ impl<'e> Lower<'e> {
             .map(|a| self.expr(a))
             .collect::<Result<Vec<_>, _>>()?;
         self.pixel_only(at, "samples a texture");
+        if let Some(layout) = self.array_layout(sampler) {
+            return Ok(Some(self.layer_sample(kind, &s, &layout, &rest, clamp, at)));
+        }
         let uv = |c: &Code| match clamp {
             true => format!("saturate({})", c.text),
             false => c.text.clone(),
@@ -707,6 +713,69 @@ impl<'e> Lower<'e> {
     }
 
     /// A sample of a scene-read or unsupported sampler: its stand-in value, noted.
+    /// The layout parameter of the texture array `sampler` names (M21 21.40).
+    fn array_layout(&self, sampler: &Expr) -> Option<String> {
+        let info = sampler
+            .ident()
+            .filter(|n| self.local(n).is_none())
+            .and_then(|n| self.env.params.uniforms.get(n))?;
+        match &info.kind {
+            UniformKind::Texture { layout, .. } => layout.clone(),
+            _ => None,
+        }
+    }
+
+    /// `kind` over texture array `s` (layout parameter `layout`) with arguments `rest`: layer
+    /// `uv.z` read through the packed array's `sample_layer`.
+    fn layer_sample(
+        &mut self,
+        kind: &str,
+        s: &Code,
+        layout: &str,
+        rest: &[Code],
+        clamp: bool,
+        at: At,
+    ) -> Code {
+        let read = |c: &Code| {
+            let uv = match clamp {
+                true => format!("saturate(({}).xy)", c.text),
+                false => format!("({}).xy", c.text),
+            };
+            Code::new(
+                format!(
+                    "sample_layer(gd_cx.d, {}, gd_p.{layout}, {uv}, ({}).z)",
+                    s.text, c.text
+                ),
+                Ty::vec(4),
+            )
+        };
+        match (kind, rest) {
+            ("texture", [c, ..]) => read(c),
+            ("textureLod" | "textureGrad", [c, ..]) => {
+                self.note(Note::new(
+                    at,
+                    NoteKind::Approximated,
+                    kind,
+                    format!("{kind}: the level of detail is chosen by the hardware"),
+                ));
+                read(c)
+            }
+            ("textureSize", _) => Code::new(
+                format!("int3(1, 1, int(gd_p.{layout}.x))"),
+                Ty::Vector(Scalar::Int, 3),
+            ),
+            _ => {
+                self.note(Note::new(
+                    at,
+                    NoteKind::NeedsAgent,
+                    kind,
+                    format!("{kind}() of a texture array has no engine equivalent; zero stands in"),
+                ));
+                Code::new("float4(0.0)", Ty::vec(4))
+            }
+        }
+    }
+
     fn unsampled(&mut self, kind: &str, sampler: &Expr, at: At) -> Option<Code> {
         let info = sampler
             .ident()

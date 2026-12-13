@@ -63,6 +63,14 @@ pub struct Velocity {
     pub angular: Vec3,
 }
 
+/// The tag an import gives an autoload's entity (one per game, written into every scene); a
+/// scene spawned as a prefab leaves it out (M21 21.41).
+pub const AUTOLOAD_TAG: &str = "concordia.autoload";
+
+/// The tag an import gives a body it lifted out of its parent (engine bodies are roots); a scene
+/// spawned as a prefab keeps it as a further top-level entity (M21 21.41).
+pub const HOISTED_TAG: &str = "concordia.hoisted";
+
 /// Words that label an entity for selectors (e.g. the playtest assertions' `tag("player")`).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
 #[reflect(category = "Core", default)]

@@ -397,12 +397,15 @@ fn component(b: &Basis, c: &mut IxComponent) {
         }
         IxComponent::MeshRenderer { .. }
         | IxComponent::RigidBody(_)
+        | IxComponent::OverlapEvents(_)
         | IxComponent::Animator(_)
         | IxComponent::Script(_)
         | IxComponent::Ui(_)
         | IxComponent::MaterialParams(_)
         | IxComponent::Timer(_)
         | IxComponent::PauseMode(_)
+        | IxComponent::MaterialOverlay { .. }
+        | IxComponent::BoneAttachment(_)
         | IxComponent::SignalLinks(_)
         | IxComponent::Unknown { .. } => {}
     }

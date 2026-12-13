@@ -104,15 +104,6 @@ fn template_components(
         .collect()
 }
 
-/// `world`'s UI scene and the asset database, borrowed together.
-pub(crate) fn scene_and_db(
-    engine: &mut Engine,
-    world: WorldSel,
-) -> Option<(UiScene, Option<&mut AssetDb>)> {
-    let scene = UiScene::gather(engine.world(world).ok()?);
-    Some((scene, engine.state_mut::<AssetDb>()))
-}
-
 impl EngineModule for UiModule {
     fn name(&self) -> &'static str {
         "ui"
@@ -133,6 +124,7 @@ impl EngineModule for UiModule {
         let mut assets = DbAssets {
             db: engine.state_mut::<AssetDb>(),
             cache: &mut cache,
+            transient: None,
         };
         crate::play::preload(world, &mut assets);
         crate::play::preload_templates(&templates, &mut assets);
@@ -150,13 +142,22 @@ impl EngineModule for UiModule {
     }
 
     fn ui_draw(&self, engine: &mut Engine, world: WorldSel, frame: &UiFrame) -> Option<UiDrawList> {
-        let (scene, db) = scene_and_db(engine, world)?;
+        let scene = UiScene::gather(engine.world(world).ok()?);
         if scene.is_empty() {
             return None;
         }
+        let (db, play) = engine.state_and_play_mut::<AssetDb>();
+        let transient = play
+            .filter(|_| world == WorldSel::play)
+            .and_then(|w| w.resource::<concordia_assets::TransientSession>())
+            .map(|s| &s.assets);
         let mut core = self.shared.lock();
         let UiCore { context, cache } = &mut *core;
-        let mut assets = DbAssets { db, cache };
+        let mut assets = DbAssets {
+            db,
+            cache,
+            transient,
+        };
         let list = context.draw_scene(&scene, &mut assets, frame);
         (!list.is_empty()).then_some(list)
     }

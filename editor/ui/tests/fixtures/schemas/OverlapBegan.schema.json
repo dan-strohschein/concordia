@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Signal: `other` began overlapping this sensor (Unreal's `OnComponentBeginOverlap`; Godot's\n`body_entered`, or `area_entered` when `other_sensor`). Delivered the tick after the step.",
+  "properties": {
+    "other": {
+      "description": "The entity that entered.\n\nStable entity id (UUID string).",
+      "format": "uuid",
+      "type": "string"
+    },
+    "other_sensor": {
+      "description": "It is a sensor (an area), not a body or character.",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "other",
+    "other_sensor"
+  ],
+  "title": "OverlapBegan",
+  "type": "object",
+  "x-concordia-category": "Physics",
+  "x-concordia-type": "OverlapBegan"
+}

@@ -2,7 +2,6 @@
 //! parameterize them through `VfxEffect` and `VfxBurst`, and neither the world hash nor a replay's
 //! checkpoints change whether the `vfx` module runs or not. Headless, no GPU.
 
-use std::collections::BTreeMap;
 use std::num::NonZeroUsize;
 use std::path::Path;
 use std::sync::Arc;
@@ -10,6 +9,7 @@ use std::sync::Arc;
 use concordia_api::{Engine, EngineConfig, EngineModule, WorldSel};
 use concordia_core::id::{EntityId, SessionId};
 use concordia_reflect::{Reflect, RegistryError, TypeRegistry};
+use concordia_script_guest::vfx::{ParamValue, Value as Lit, VfxBurst, VfxEffect};
 use concordia_script_guest::{Module, ModuleDesc, Phase, RunCtx, describe_type, processor};
 use concordia_scripting::{ScriptsConfig, ScriptsModule};
 use concordia_sparx::engine::{PendingBurst, VfxModule, VfxRuntime, VfxSettings};
@@ -27,87 +27,6 @@ pub struct Pulse {
     pub emitter: String,
     /// Particles per burst.
     pub count: u32,
-}
-
-/// The engine's `VfxBurst`, mirrored field for field (ADR-0062: resolved by name).
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect)]
-#[reflect(name = "VfxBurst", default)]
-pub struct VfxBurst {
-    /// The emitter.
-    pub emitter: String,
-    /// Particles to spawn.
-    pub count: u32,
-}
-
-/// The engine's `Value`, mirrored.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
-#[reflect(name = "Value")]
-pub enum Lit {
-    /// A number.
-    F32(f32),
-    /// Two numbers.
-    Float2([f32; 2]),
-    /// Three numbers.
-    Float3([f32; 3]),
-    /// Four numbers.
-    Float4([f32; 4]),
-    /// An unsigned integer.
-    U32(u32),
-    /// A signed integer.
-    I32(i32),
-}
-
-/// The engine's `ParamValue`, mirrored.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
-#[reflect(name = "ParamValue")]
-pub enum ParamValue {
-    /// A literal.
-    Lit(Lit),
-    /// An effect parameter.
-    Param {
-        /// Its name.
-        name: String,
-        /// A factor.
-        scale: f32,
-    },
-    /// A curve asset.
-    Curve(String),
-    /// A texture asset.
-    Texture(String),
-    /// A random value.
-    Random {
-        /// Lower end.
-        min: Lit,
-        /// Upper end.
-        max: Lit,
-    },
-}
-
-/// The engine's `EffectCull`, mirrored.
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect)]
-#[reflect(name = "EffectCull")]
-pub enum EffectCull {
-    /// Keep simulating.
-    #[default]
-    Simulate,
-    /// Pause while hidden.
-    PauseWhenHidden,
-}
-
-/// The engine's `VfxEffect`, mirrored.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
-#[reflect(name = "VfxEffect")]
-pub struct VfxEffect {
-    /// The effect asset.
-    pub effect: String,
-    /// Spawning.
-    pub playing: bool,
-    /// Parameter overrides.
-    pub params: BTreeMap<String, ParamValue>,
-    /// A fixed seed.
-    pub seed: Option<u64>,
-    /// Off-screen behaviour.
-    pub cull: EffectCull,
 }
 
 /// A gameplay module driving effects by name only: no WIT change.

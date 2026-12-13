@@ -50,8 +50,8 @@ pub use material::{
 pub use mesh::{IxMesh, IxMeshGeometry, IxMeshSurface};
 pub use nav::{IxNavAgent, IxNavArea, IxNavVolume};
 pub use physics::{
-    IxBody, IxBodyKind, IxCollider, IxCombine, IxPhysicsMaterial, IxPhysicsSettings, IxShape,
-    IxShapeAxis,
+    IxBody, IxBodyKind, IxCollider, IxCombine, IxOverlapEvents, IxPhysicsMaterial,
+    IxPhysicsSettings, IxShape, IxShapeAxis,
 };
 pub use post::{
     IxBloom, IxColorCorrection, IxDepthOfField, IxExposure, IxExposureMode, IxGrading, IxLens,
@@ -62,15 +62,16 @@ pub use project::{
     IxModifier, IxMouseButton, IxStretch, IxUiScaling,
 };
 pub use scene::{
-    IxComponent, IxComponentRemoval, IxNode, IxOverride, IxPrefab, IxPrefabInstance, IxScene,
+    IxBoneAttachment, IxComponent, IxComponentRemoval, IxNode, IxOverride, IxPrefab,
+    IxPrefabInstance, IxScene,
 };
 pub use script::{
     IxBehaviorTrace, IxScriptLanguage, IxScriptRef, IxTraceFrame, IxTraceSample, NODE_REF,
 };
 pub use terrain::{IxTerrain, IxTerrainGrid, IxTerrainLayer};
 pub use ui::{
-    IxUiElement, IxUiFill, IxUiGrow, IxUiImageMode, IxUiLayout, IxUiNinePatch, IxUiPlacement,
-    IxUiPointer, IxUiScrollBar, IxUiStyle, IxUiText, IxUiTextAlign, IxUiTextRun, IxUiTextVAlign,
-    IxUiTextureProgress, IxUiTheme, IxUiThemeClass, IxUiWidget,
+    IxTextOutline, IxTextShadow, IxUiElement, IxUiFill, IxUiGrow, IxUiImageMode, IxUiLayout,
+    IxUiNinePatch, IxUiPlacement, IxUiPointer, IxUiScrollBar, IxUiStyle, IxUiText, IxUiTextAlign,
+    IxUiTextRun, IxUiTextVAlign, IxUiTextureProgress, IxUiTheme, IxUiThemeClass, IxUiWidget,
 };
 pub use wiring::{IxPauseMode, IxSignalLink, IxTimer};

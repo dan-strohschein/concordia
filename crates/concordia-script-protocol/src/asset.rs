@@ -32,6 +32,19 @@ pub struct MeshArrays {
     pub indices: Vec<u32>,
 }
 
+/// Flat `values` as `N`-float items (a mesh stream crossing the WIT boundary), named `name` in
+/// errors.
+pub fn mesh_items<const N: usize>(values: Vec<f32>, name: &str) -> Result<Vec<[f32; N]>, String> {
+    let (items, rest) = values.as_chunks::<N>();
+    match rest.is_empty() {
+        true => Ok(items.to_vec()),
+        false => Err(format!(
+            "mesh {name}: {} floats, not a whole number of {N}-float items",
+            values.len()
+        )),
+    }
+}
+
 /// New values for part of a mesh: the given streams from `first_vertex`, indices from
 /// `first_index`. Empty streams are left alone.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -629,6 +642,8 @@ impl TexturePatch {
         }
     }
 }
+
+pub mod array;
 
 #[cfg(test)]
 mod tests;

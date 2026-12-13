@@ -224,6 +224,51 @@
             "TriMesh"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A grid of heights (static or kinematic bodies only; M21 21.41): Unreal's landscape\ncollision, Godot's `HeightMapShape3D`. Centred on the entity; collides as its triangle\nmesh ([`height_field_mesh`]).",
+          "properties": {
+            "HeightField": {
+              "additionalProperties": false,
+              "properties": {
+                "cell_size": {
+                  "description": "Metres between samples.",
+                  "type": "number"
+                },
+                "depth": {
+                  "description": "Samples along Z (2..=4096).",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "heights": {
+                  "description": "Heights in metres, row by row along X (`heights[z * width + x]`).",
+                  "items": {
+                    "type": "number"
+                  },
+                  "type": "array"
+                },
+                "width": {
+                  "description": "Samples along X (2..=4096).",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "width",
+                "depth",
+                "cell_size",
+                "heights"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "HeightField"
+          ],
+          "type": "object"
         }
       ],
       "title": "ColliderShape",

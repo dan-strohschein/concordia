@@ -54,6 +54,7 @@
                 "material_override": "MeshRenderer.materials (every surface)",
                 "cast_shadow": "MeshRenderer.cast_shadows (SHADOW_CASTING_SETTING_OFF is off)",
                 "instance_shader_parameters/*": "MaterialParams.values: per-instance values of the material's `instance uniform`s (sRGB → linear for `source_color`), M21 21.10",
+                "material_overlay": "MaterialOverlay.material: drawn over every surface, without shadows (UE 5.1's Overlay Material), M21 21.39",
             },
             status: Partial,
             notes: "Binary mesh resources (.res) and .obj meshes are reported; ArrayMesh blend shapes and custom channels are reported.",
@@ -357,7 +358,20 @@
             status: Partial,
             notes: "M21 21.5: the skeleton skinned meshes follow and players drive; its bones are also read by the skeleton modifiers' rigs (M5 5.5). Other settings go to provenance.",
         ),
-        (godot_type: "BoneAttachment3D", inherits: Some("Node3D"), components: [], property_map: {}, status: Unmapped, notes: "Attachments follow skinned skeletons, wired with the playable sample (M5 5.8)."),
+        (
+            godot_type: "BoneAttachment3D",
+            inherits: Some("Node3D"),
+            mapper: Some("bone_attachment"),
+            components: ["BoneAttachment"],
+            property_map: {
+                "bone_name": "BoneAttachment.bone (M21 21.39)",
+                "bone_idx": "BoneAttachment.bone, by the skeleton's bone order when bone_name is empty",
+                "use_external_skeleton": "which skeleton: the parent, or external_skeleton",
+                "external_skeleton": "the skeleton followed; the attachment follows the pose of the first skinned mesh on it (BoneAttachment.target)",
+            },
+            status: Partial,
+            notes: "M21 21.39: the node follows the bone each frame (anim.attach), as Unreal attaches to a socket. override_pose (the node driving the bone) is reported.",
+        ),
         (
             godot_type: "SkeletonModifier3D",
             inherits: Some("Node3D"),
@@ -434,7 +448,7 @@
                 "root_node": "where its tracks' node paths start (default `..`): the skeleton it drives, or the nodes its property tracks key",
             },
             status: Partial,
-            notes: "M21 21.5: the starting clip plays as an AnimPlayer on every skinned mesh following the skeleton its bone tracks name (else the only Skeleton3D under root_node), looping as the clip does. M21 21.20: value tracks and position/rotation/scale tracks on non-bone nodes become the clip's property tracks (transforms, visible, light energy and color, emitting); a clip keying only node properties plays on the player's own node. Unmappable properties, audio, animation, bezier and blend-shape tracks are Dropped and method tracks NeedsAgent, each naming the track.",
+            notes: "M21 21.5: the starting clip plays as an AnimPlayer on every skinned mesh following the skeleton its bone tracks name (else the only Skeleton3D under root_node), looping as the clip does. M21 21.20: value tracks and position/rotation/scale tracks on non-bone nodes become the clip's property tracks (transforms, visible, light energy and color, emitting); a clip keying only node properties plays on the player's own node. Unmappable properties, audio, animation, bezier and blend-shape tracks are Dropped and method tracks NeedsAgent, each naming the track. M21 21.39: every imported clip goes by name into a ClipLibrary on the driven skinned meshes, for scripts to play.",
         ),
         (
             godot_type: "AnimationTree",

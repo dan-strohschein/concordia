@@ -29,8 +29,10 @@ mod geom {
 mod hit;
 mod interact;
 mod layout;
+mod material;
 mod methods;
 mod module;
+mod outline;
 mod node {
     pub use concordia_script_protocol::ui::node::*;
 }
@@ -83,6 +85,7 @@ pub use interact::{
 pub use layout::{
     NodeLayout, RootLayout, UiLayout, compute_layout, compute_layout_seen, widget_state,
 };
+pub use material::{BakeIn, MAX_BAKE, UI_TEXTURE, bake, bake_key};
 pub use methods::{
     LineReport, NodeReport, ProblemReport, RootReport, UiClipboardGet, UiClipboardParams,
     UiClipboardResult, UiHitTest, UiHitTestParams, UiHitTestResult, UiInspect, UiInspectParams,
@@ -93,6 +96,7 @@ pub use node::{
     Align, Anchored, Direction, Flex, Grid, Grow, Justify, Layout, Length, MAX_TRACKS,
     PointerFilter, Position, Track, UiNode,
 };
+pub use outline::{Dilated, MAX_OUTLINE, dilate};
 pub use paint::{
     Piece, background_paint, image_quads, nine_patch_quads, progress_fill, separator_rect,
 };
@@ -106,8 +110,8 @@ pub use play::{INTERACT, add_interact, preload, preload_templates};
 pub use root::{Aspect, CanvasMap, MAX_CANVAS, RootSpace, Stretch, UiRoot, canvas_map};
 pub use scene::{UiElement, UiScene, UiTree};
 pub use style::{
-    Background, Border, Cursor, GradientStop, MAX_FONT_SIZE, MAX_STOPS, MIN_STOPS, MONO,
-    ResolvedStyle, SANS, UiStyle, UiThemed, WidgetState,
+    Background, Border, Cursor, GradientStop, MAX_FONT_SIZE, MAX_STOPS, MAX_TEXT_OUTLINE,
+    MIN_STOPS, MONO, ResolvedStyle, SANS, TextOutline, TextShadow, UiStyle, UiThemed, WidgetState,
 };
 pub use text::{ELLIPSIS, PlacedGlyph, TextBlock, TextLine, byte_at, caret_x, shape};
 pub use textbox::{

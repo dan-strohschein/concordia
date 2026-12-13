@@ -128,6 +128,8 @@ pub struct UiScene {
     pub trees: Vec<UiTree>,
     /// Components that failed their checks (dropped), by entity.
     pub problems: Vec<(EntityId, UiError)>,
+    /// Simulated seconds (the world's `SimClock`; 0 without one): UI materials' time.
+    pub time: f32,
 }
 
 impl UiScene {
@@ -174,6 +176,9 @@ impl UiScene {
         UiScene {
             trees,
             problems: gather.problems,
+            time: world
+                .resource::<concordia_terra::SimClock>()
+                .map_or(0.0, |c| c.time as f32),
         }
     }
 

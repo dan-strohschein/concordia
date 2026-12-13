@@ -3,6 +3,7 @@
 
 mod support;
 
+mod arrays;
 mod builtins;
 mod corpus;
 mod domains;

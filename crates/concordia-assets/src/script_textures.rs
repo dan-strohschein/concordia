@@ -4,7 +4,7 @@
 //! its own read handle on the project's database on first use (a play session that reads no
 //! texture opens none); imported content is fixed during play, so a replay reads the same texels.
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use concordia_script_protocol::QueryServices;
 use concordia_script_protocol::asset::{PixelFormat, TextureImage};
@@ -14,40 +14,33 @@ use concordia_terra::World;
 use crate::AssetRef;
 use crate::data::{TextureData, TextureFormat};
 use crate::db::AssetDb;
+use crate::lazy_db::LazyDb;
 use crate::module::AssetsModule;
 
 /// Reads imported textures for scripts through a database of the module's project.
+#[derive(Debug)]
 pub struct ScriptTextures {
-    module: AssetsModule,
-    db: Mutex<Option<AssetDb>>,
-}
-
-impl std::fmt::Debug for ScriptTextures {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ScriptTextures")
-            .field("module", &self.module)
-            .finish_non_exhaustive()
-    }
+    db: Arc<LazyDb>,
 }
 
 impl ScriptTextures {
     /// A service over `module`'s project (opened on the first read).
     pub fn new(module: AssetsModule) -> Self {
-        Self {
-            module,
-            db: Mutex::new(None),
-        }
+        Self::sharing(Arc::new(LazyDb::new(module)))
+    }
+
+    /// A service reading through `db` (shared with the session's other script services).
+    pub(crate) fn sharing(db: Arc<LazyDb>) -> Self {
+        Self { db }
+    }
+
+    /// Runs `f` on the shared read handle, opened on first use (M21 21.39: meshes share it).
+    pub(crate) fn with_db<R>(&self, f: impl FnOnce(&mut AssetDb) -> R) -> Result<R, String> {
+        self.db.with(|db| Ok(f(db)))
     }
 
     fn load(&self, reference: &AssetRef) -> Result<TextureData, String> {
-        let mut db = self.db.lock().unwrap_or_else(|p| p.into_inner());
-        if db.is_none() {
-            *db = Some(self.module.open_db().map_err(|e| e.to_string())?);
-        }
-        match db.as_mut() {
-            Some(db) => db.load_texture(reference).map_err(|e| e.to_string()),
-            None => Err("the asset database is unavailable".into()),
-        }
+        self.with_db(|db| db.load_texture(reference).map_err(|e| e.to_string()))?
     }
 }
 
@@ -84,13 +77,16 @@ fn mip0(reference: &str, texture: TextureData) -> Result<TextureImage, String> {
     })
 }
 
-/// Gives the play world's scripts `textures` and `data` (keeping the other modules' services).
-pub(crate) fn serve(world: &mut World, textures: ScriptTextures, data: crate::ScriptData) {
+/// Gives the play world's scripts `textures` (imported textures and, M21 21.39, meshes) and
+/// `data` (keeping the other modules' services).
+pub(crate) fn serve(world: &mut World, textures: ScriptTextures, data: Arc<crate::ScriptData>) {
     let mut services = world
         .resource::<QueryServices>()
         .cloned()
         .unwrap_or_default();
-    services.textures = Some(Arc::new(textures));
-    services.data = Some(Arc::new(data));
+    let imports = Arc::new(textures);
+    services.meshes = Some(imports.clone());
+    services.textures = Some(imports);
+    services.data = Some(data);
     world.insert_resource(services);
 }

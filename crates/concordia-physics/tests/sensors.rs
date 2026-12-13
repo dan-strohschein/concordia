@@ -1,4 +1,6 @@
-//! Sensors see moving kinematic bodies and characters (M2 phase 2.10a, gap S2).
+//! Sensors see moving kinematic bodies and characters (M2 phase 2.10a, gap S2), and overlap
+//! events (M21 21.38): a sensor with `OverlapEvents` hears what enters and leaves it, other
+//! areas included.
 //!
 //! Every mover starts at x = −5 and moves +3 m/s along x (0.05 m per tick, applied in
 //! `PrePhysics` before the tick's step, so after tick t it is at −5 + 0.05 (t + 1)). The sensor
@@ -19,19 +21,36 @@ use concordia_core::math::Vec3;
 use concordia_core::time::TickRate;
 use concordia_physics::{
     BodyKind, CharacterController, CharacterMotion, Collider, ColliderShape, ContactBegan,
-    ContactEnded,
+    ContactEnded, OverlapBegan, OverlapEnded, OverlapEvents, PhysicsSettings,
 };
 use concordia_scene::builtin::Transform;
 use concordia_terra::{Phase, Schedule, SimLoop, SystemCtx, View, World, processor, system};
 
+/// One delivered overlap signal: (tick, receiver, began?, other, other is a sensor).
+type Overlap = (u64, EntityId, bool, EntityId, bool);
 /// One delivered contact signal: (tick, receiver, began?, other).
-type Log = Arc<Mutex<Vec<(u64, EntityId, bool, EntityId)>>>;
+type Contact = (u64, EntityId, bool, EntityId);
+
+/// The signals logged so far.
+type Log = Arc<Mutex<Vec<Contact>>>;
 
 const SPEED: f32 = 3.0;
 
 /// Moves `movers` +x at 3 m/s in `PrePhysics`, steps physics, and logs contact signals.
-fn run(sim: Sim, movers: Vec<EntityId>, ticks: u32) -> Vec<(u64, EntityId, bool, EntityId)> {
+fn run(sim: Sim, movers: Vec<EntityId>, ticks: u32) -> Vec<Contact> {
+    run_logs(sim, movers, ticks, 1).0
+}
+
+/// As [`run`] at `threads` job threads, also logging overlap signals (M21 21.38) as
+/// (tick, receiver, began?, other, other is a sensor).
+fn run_logs(
+    sim: Sim,
+    movers: Vec<EntityId>,
+    ticks: u32,
+    threads: usize,
+) -> (Vec<Contact>, Vec<Overlap>) {
     let log = Log::default();
+    let overlaps = Arc::new(Mutex::new(Vec::<Overlap>::new()));
     let Sim {
         mut world,
         mut physics,
@@ -76,10 +95,27 @@ fn run(sim: Sim, movers: Vec<EntityId>, ticks: u32) -> Vec<(u64, EntityId, bool,
                 }
             }),
     );
+    let sink = Arc::clone(&overlaps);
+    schedule.add_processor(
+        processor("test.overlaps", Phase::PostPhysics)
+            .receives::<OverlapBegan>()
+            .receives::<OverlapEnded>()
+            .run(move |view: &mut View<'_>, ctx: &SystemCtx<'_>| {
+                let mut log = sink.lock().unwrap();
+                for (id, o) in view.signals::<OverlapBegan>().unwrap() {
+                    log.push((ctx.tick.0, *id, true, o.other, o.other_sensor));
+                }
+                for (id, o) in view.signals::<OverlapEnded>().unwrap() {
+                    log.push((ctx.tick.0, *id, false, o.other, o.other_sensor));
+                }
+            }),
+    );
     let mut sim = SimLoop::new(TickRate::HZ_60, schedule, &mut world).unwrap();
-    let jobs = JobSystem::new(std::num::NonZeroUsize::MIN).unwrap();
+    let jobs = JobSystem::new(std::num::NonZeroUsize::new(threads).unwrap()).unwrap();
     sim.step(&mut world, &jobs, ticks);
-    log.lock().unwrap().clone()
+    let contacts = log.lock().unwrap().clone();
+    let overlaps = overlaps.lock().unwrap().clone();
+    (contacts, overlaps)
 }
 
 fn sensor(sim: &mut Sim, kind: BodyKind) -> EntityId {
@@ -236,4 +272,174 @@ fn characters_still_pass_through_each_other() {
     sim.step(80);
     assert!((sim.pos(a).x - 2.0).abs() < 0.02, "a at {}", sim.pos(a));
     assert!((sim.pos(b).x + 2.0).abs() < 0.02, "b at {}", sim.pos(b));
+}
+
+/// A sensor box of half extent `half` at `at` with `OverlapEvents` (monitorable as given).
+fn area(sim: &mut Sim, at: Vec3, half: f32, monitorable: bool) -> EntityId {
+    let mut zone = Collider::new(ColliderShape::Box {
+        half_extents: Vec3::splat(half),
+    });
+    zone.is_sensor = true;
+    let id = sim.spawn(at, body(BodyKind::Kinematic), zone);
+    let events = OverlapEvents {
+        monitorable,
+        ..OverlapEvents::default()
+    };
+    sim.world.insert(id, events).unwrap();
+    id
+}
+
+/// The overlap signals `receiver` heard, as (tick, began?, other, other is a sensor).
+fn heard(log: &[Overlap], receiver: EntityId) -> Vec<(u64, bool, EntityId, bool)> {
+    log.iter()
+        .filter(|e| e.1 == receiver)
+        .map(|e| (e.0, e.2, e.3, e.4))
+        .collect()
+}
+
+/// The zone (a 1 m half-extent area at the origin, 1.1 m up), what moves through it and what
+/// stays: a kinematic ball (radius 0.25, overlapping from tick 75 to 124 as in the header), a
+/// second area of half extent 0.5 at z = 0.2 (overlapping while |x| < 1.5: from tick 70 to 129),
+/// a static block inside the zone at z = 0.7 (overlapping from the first step), and a plain
+/// sensor and a non-monitorable area inside it (never reported).
+struct Scene {
+    zone: EntityId,
+    ball: EntityId,
+    visitor: EntityId,
+    block: EntityId,
+    plain: EntityId,
+    hidden: EntityId,
+}
+
+fn scene(threads: usize) -> (Sim, Scene) {
+    let mut sim = Sim::with(PhysicsSettings::default(), threads);
+    let zone = area(&mut sim, Vec3::new(0.0, 1.1, 0.0), 1.0, true);
+    let ball = kinematic_ball(&mut sim, -5.0);
+    let visitor = area(&mut sim, Vec3::new(-5.0, 1.1, 0.2), 0.5, true);
+    let block = sim.spawn(
+        Vec3::new(0.0, 1.1, 0.7),
+        body(BodyKind::Static),
+        Collider::new(ColliderShape::Box {
+            half_extents: Vec3::splat(0.25),
+        }),
+    );
+    let mut plain = Collider::new(ColliderShape::Sphere { radius: 0.2 });
+    plain.is_sensor = true;
+    let plain = sim.spawn(Vec3::new(0.0, 1.1, -0.6), body(BodyKind::Kinematic), plain);
+    let hidden = area(&mut sim, Vec3::new(0.5, 1.1, -0.6), 0.2, false);
+    let ids = Scene {
+        zone,
+        ball,
+        visitor,
+        block,
+        plain,
+        hidden,
+    };
+    (sim, ids)
+}
+
+#[test]
+fn an_area_hears_bodies_and_areas_enter_and_leave_in_order() {
+    let (sim, s) = scene(1);
+    let (_, log) = run_logs(sim, vec![s.ball, s.visitor], 200, 1);
+    let zone = heard(&log, s.zone);
+    let near = |tick: u64, want: u64| tick.abs_diff(want) <= 2;
+    let first = |other: EntityId, began: bool| {
+        zone.iter()
+            .find(|e| e.2 == other && e.1 == began)
+            .copied()
+            .unwrap_or_else(|| panic!("no {began} for {other}: {zone:?}"))
+    };
+    // Signals are raised after the step and delivered a tick later.
+    assert_eq!(
+        first(s.block, true).0,
+        1,
+        "the block overlaps from the first step"
+    );
+    assert!(!first(s.block, true).3, "a block is a body, not an area");
+    let (ball_in, ball_out) = (first(s.ball, true), first(s.ball, false));
+    assert!(near(ball_in.0, 76) && near(ball_out.0, 126), "{zone:?}");
+    let (visitor_in, visitor_out) = (first(s.visitor, true), first(s.visitor, false));
+    assert!(
+        near(visitor_in.0, 71) && near(visitor_out.0, 131),
+        "{zone:?}"
+    );
+    assert!(visitor_in.3 && visitor_out.3, "the visitor is an area");
+    assert_eq!(zone.len(), 5, "each enters once and leaves once: {zone:?}");
+    assert!(
+        zone.iter().all(|e| e.2 != s.plain && e.2 != s.hidden),
+        "a plain sensor and a non-monitorable area aren't reported: {zone:?}"
+    );
+    // The visitor hears the zone (an area) as it passes; nothing hears the plain sensor.
+    let visitor = heard(&log, s.visitor);
+    assert!(
+        visitor.iter().any(|e| e.2 == s.zone && e.1 && e.3),
+        "{visitor:?}"
+    );
+    assert!(log.iter().all(|e| e.3 != s.plain), "{log:?}");
+}
+
+#[test]
+fn the_overlap_list_follows_what_is_inside() {
+    let (mut sim, s) = scene(1);
+    sim.step(1);
+    let list = |sim: &Sim| {
+        sim.world
+            .get::<OverlapEvents>(s.zone)
+            .unwrap()
+            .overlapping
+            .clone()
+    };
+    let mut want = vec![s.block];
+    want.sort();
+    assert_eq!(list(&sim), want, "only the block at first");
+    for _ in 0..99 {
+        for id in [s.ball, s.visitor] {
+            sim.world.get_mut::<Transform>(id).unwrap().translation.x += SPEED * common::DT;
+        }
+        sim.step(1);
+    }
+    // After 100 ticks of moving (99 here, the first step aside): ball at -5 + 99 × 0.05 = -0.05,
+    // the visitor too: both inside.
+    let mut want = vec![s.block, s.ball, s.visitor];
+    want.sort();
+    assert_eq!(list(&sim), want);
+    assert!(
+        sim.world
+            .get::<OverlapEvents>(s.zone)
+            .unwrap()
+            .overlaps(s.ball)
+    );
+}
+
+#[test]
+fn overlap_events_are_the_same_at_1_and_8_threads() {
+    let run_at = |threads: usize| {
+        let (sim, s) = scene(threads);
+        run_logs(sim, vec![s.ball, s.visitor], 200, threads)
+    };
+    assert_eq!(run_at(1), run_at(8));
+}
+
+#[test]
+fn an_area_hears_a_character_walk_through() {
+    // Godot's commonest trigger: the player (a character) walks into an Area3D. The capsule
+    // (radius 0.3) overlaps the 1 m zone from tick 74 to 125, as in
+    // `sensors_report_a_character_controller`.
+    let mut sim = Sim::new();
+    sim.ground();
+    let zone = area(&mut sim, Vec3::new(0.0, 1.1, 0.0), 1.0, true);
+    let walker = character(&mut sim);
+    let (_, log) = run_logs(sim, vec![], 200, 1);
+    let zone = heard(&log, zone);
+    assert_eq!(zone.len(), 2, "{zone:?}");
+    let near = |tick: u64, want: u64| tick.abs_diff(want) <= 3;
+    assert!(
+        zone[0].1 && zone[0].2 == walker && !zone[0].3 && near(zone[0].0, 75),
+        "{zone:?}"
+    );
+    assert!(
+        !zone[1].1 && zone[1].2 == walker && near(zone[1].0, 127),
+        "{zone:?}"
+    );
 }

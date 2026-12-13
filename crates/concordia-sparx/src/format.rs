@@ -2,9 +2,10 @@
 
 use std::collections::BTreeMap;
 
-use concordia_core::id::EntityId;
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
+
+pub use concordia_script_protocol::vfx::{AttrType, ParamValue, Value};
 
 /// The only format version this crate reads and writes.
 pub const FORMAT_VERSION: u32 = 1;
@@ -124,91 +125,6 @@ pub struct ModuleUse {
     /// Arguments by name.
     #[serde(default)]
     pub args: BTreeMap<String, ParamValue>,
-}
-
-/// Where a module argument (or a spawn rate) takes its value from.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
-pub enum ParamValue {
-    /// A literal value.
-    Lit(Value),
-    /// An effect parameter, scaled.
-    Param {
-        /// The parameter's name.
-        name: String,
-        /// A factor applied to the parameter.
-        #[serde(default = "one")]
-        scale: f32,
-    },
-    /// A curve or gradient, sampled over the particle's normalized age: keys as text
-    /// (`"0.0: 1.0, 1.0: 0.0"`) or a curve asset (`asset:<id>`).
-    Curve(String),
-    /// A texture asset, for a `U32` parameter of a module using the `texture` interface.
-    Texture(String),
-    /// In `VfxEffect.params` only: the value of a component field on the effect's entity,
-    /// `"Component/field"` (a JSON Pointer after the component's name), read every tick.
-    Bind(String),
-    /// In `VfxEffect.params` only, for a `U32` parameter: an entity whose transform the
-    /// `transform` interface passes (the parameter holds its index there).
-    Entity(EntityId),
-    /// A value drawn uniformly per particle between two literals.
-    Random {
-        /// The lowest value.
-        min: Value,
-        /// The highest value.
-        max: Value,
-    },
-}
-
-fn one() -> f32 {
-    1.0
-}
-
-/// A typed literal.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
-pub enum Value {
-    /// A number.
-    F32(f32),
-    /// Two numbers.
-    Float2([f32; 2]),
-    /// Three numbers.
-    Float3([f32; 3]),
-    /// Four numbers.
-    Float4([f32; 4]),
-    /// An unsigned integer.
-    U32(u32),
-    /// A signed integer.
-    I32(i32),
-}
-
-impl Value {
-    /// The attribute type of this value.
-    pub fn ty(&self) -> AttrType {
-        match self {
-            Self::F32(_) => AttrType::F32,
-            Self::Float2(_) => AttrType::Float2,
-            Self::Float3(_) => AttrType::Float3,
-            Self::Float4(_) => AttrType::Float4,
-            Self::U32(_) => AttrType::U32,
-            Self::I32(_) => AttrType::I32,
-        }
-    }
-}
-
-/// The type of a particle attribute or parameter.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
-pub enum AttrType {
-    /// A number.
-    F32,
-    /// Two numbers.
-    Float2,
-    /// Three numbers.
-    Float3,
-    /// Four numbers.
-    Float4,
-    /// An unsigned integer.
-    U32,
-    /// A signed integer.
-    I32,
 }
 
 /// How an emitter's particles draw (M11 11.8: sprites and meshes; 11.9: ribbons).

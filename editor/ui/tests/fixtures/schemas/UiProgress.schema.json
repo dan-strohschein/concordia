@@ -97,6 +97,54 @@
             "Radial"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A UI-domain material fills the box (M21 21.40: Unreal's widget material brush, Godot's\n`CanvasItem.material`); its parameters are set through a material instance.",
+          "properties": {
+            "Material": {
+              "additionalProperties": false,
+              "properties": {
+                "material": {
+                  "description": "The material (its domain `Ui`).\n\nAsset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+                  "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+                  "type": "string"
+                },
+                "texture": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "description": "Asset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
+                      "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
+                      "type": "string"
+                    }
+                  ],
+                  "description": "The picture the material reads as its `ui_texture` parameter (Godot's `TEXTURE`)."
+                },
+                "tint": {
+                  "description": "The tint the material reads (Godot's `COLOR` on entry, its `modulate`).",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 4,
+                  "minItems": 4,
+                  "type": "array",
+                  "x-concordia-widget": "color"
+                }
+              },
+              "required": [
+                "material",
+                "tint"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Material"
+          ],
+          "type": "object"
         }
       ],
       "title": "Background",

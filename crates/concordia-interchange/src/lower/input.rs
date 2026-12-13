@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use concordia_input::{
     ActionDef, ActionKind, AxisSide, Binding, DEFAULT_DEAD_ZONE, GamepadAxis, GamepadButton,
-    InputMap, KeyCode, Modifier, MouseButton, is_valid_dead_zone,
+    InputMap, KeyCode, Modifier, MouseButton, engine_action_name, is_valid_dead_zone,
 };
 
 use super::ctx::{Ctx, entry, source};
@@ -53,27 +53,19 @@ pub(crate) fn input_map_path(ctx: &Ctx<'_>) -> String {
     format!("{}/project.input.ron", ctx.opts.dest)
 }
 
-/// The engine's name for an action: lowercase `[a-z][a-z0-9_]*`, reported when it changes.
+/// The engine's name for an action (`engine_action_name`), each rename reported (Info) so a
+/// translator knows the name scripts use.
 fn action_name(action: &IxInputAction, ctx: &mut Ctx<'_>) -> String {
-    let mut name: String = action
-        .name
-        .chars()
-        .map(|c| match c.is_ascii_alphanumeric() {
-            true => c.to_ascii_lowercase(),
-            false => '_',
-        })
-        .collect();
-    if !name.starts_with(|c: char| c.is_ascii_lowercase()) {
-        name.insert_str(0, "action_");
-    }
+    let name = engine_action_name(&action.name);
     if name != action.name {
         ctx.report(entry(
-            Severity::Approximated,
+            Severity::Info,
             ReportCategory::Document,
             source("", &action.name, ""),
             "action_name",
             format!(
-                "engine action names are lowercase letters, digits and _; {} is {name}",
+                "engine action names are lowercase letters, digits and _ \
+                 (concordia_input::engine_action_name); {} is {name}: scripts name it {name}",
                 action.name
             ),
         ));

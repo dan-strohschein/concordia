@@ -211,6 +211,10 @@ size_t cj_cast_shape(CjWorld* world, const CjQueryShape* shape, const float dir_
 /* The user ids of the bodies `shape` overlaps, ascending, up to `cap` into `out`; returns how many
  * there are (0 for an invalid shape). */
 size_t cj_collide_shape(CjWorld* world, const CjQueryShape* shape, const CjQueryFilter* filter, uint64_t* out, size_t cap);
+/* The user ids of the bodies `body`'s own shape overlaps where it is now (M21 21.38: overlap
+ * events), itself left out, ascending, up to `cap` into `out`; returns how many there are (0 for
+ * a missing body). */
+size_t cj_collide_body(CjWorld* world, uint32_t body, const CjQueryFilter* filter, uint64_t* out, size_t cap);
 /* The user ids of the solid bodies on `layer_mask` whose bounds overlap the box from `min` to `max`
  * (no sensors, no characters' inner bodies) into `out` (room for `cap`, in no set order); returns
  * how many there are, or 0 for a null world or an empty or non-finite box. */

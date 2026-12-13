@@ -168,6 +168,10 @@ pub enum DrawElement {
         align: TextAlign,
         /// The width to align within (none: the text's own).
         width: Option<f32>,
+        /// Above zero, only the glyphs' outline reaching this far (UI pixels) is drawn, in
+        /// `color` (M21 21.40: Godot's `draw_string_outline`; draw the string over it).
+        #[serde(default)]
+        outline: f32,
     },
     /// The transform for the elements after it (`draw_set_transform_matrix`): Godot's
     /// `Transform2D` columns `[x.x, x.y, y.x, y.y, origin.x, origin.y]`.
@@ -292,6 +296,29 @@ impl UiCanvas {
             color,
             align: TextAlign::Start,
             width: None,
+            outline: 0.0,
+        })
+    }
+
+    /// Adds a line of text's outline only, reaching `outline` pixels out (Godot's
+    /// `draw_string_outline`; its `size` is the stroke's full width, so pass half of it).
+    pub fn string_outline(
+        &mut self,
+        position: [f32; 2],
+        text: impl Into<String>,
+        size: f32,
+        outline: f32,
+        color: [f32; 4],
+    ) -> &mut Self {
+        self.push(DrawElement::Text {
+            position,
+            text: text.into(),
+            font: None,
+            size,
+            color,
+            align: TextAlign::Start,
+            width: None,
+            outline,
         })
     }
 
@@ -467,6 +494,7 @@ impl DrawElement {
                 size,
                 color,
                 width,
+                outline,
                 ..
             } => {
                 finite(NAME, &f("position"), position)?;
@@ -479,6 +507,13 @@ impl DrawElement {
                 }
                 in_range(NAME, &f("size"), *size, 1.0, MAX_FONT_SIZE)?;
                 finite(NAME, &f("color"), color)?;
+                in_range(
+                    NAME,
+                    &f("outline"),
+                    *outline,
+                    0.0,
+                    crate::ui::style::MAX_TEXT_OUTLINE,
+                )?;
                 match width {
                     Some(w) => in_range(NAME, &f("width"), *w, 0.0, f32::MAX),
                     None => Ok(()),

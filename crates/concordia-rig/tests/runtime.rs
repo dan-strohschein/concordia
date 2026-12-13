@@ -315,14 +315,7 @@ fn bone_attachment_follows_a_simulation_rig() {
         world.spawn_with_id(held).unwrap();
         world.insert(held, Transform::default()).unwrap();
         world.insert(held, Parent(body)).unwrap();
-        world
-            .insert(
-                held,
-                BoneAttachment {
-                    bone: "hand".into(),
-                },
-            )
-            .unwrap();
+        world.insert(held, BoneAttachment::new("hand")).unwrap();
         let mut play = Play::new(world, 1);
         play.step(1);
         let attached = play.world.get::<Transform>(held).unwrap().translation;
