@@ -57,3 +57,28 @@ void fragment() {
         "{notes:#?}"
     );
 }
+
+#[test]
+fn a_vector_uniform_indexed_by_a_variable_keeps_its_index() {
+    let shader = "shader_type spatial;
+uniform vec4 contrast = vec4(1.0);
+void fragment() {
+    float sum = 0.0;
+    for (int k = 0; k < 4; k++) {
+        sum += contrast[k];
+    }
+    ALBEDO = vec3(sum) * contrast[2];
+}
+";
+    let (s, notes) = slang(shader);
+    assert!(
+        s.code.contains("(gd_p.contrast)[k]"),
+        "a vec4 uniform's element is read with its index: {}",
+        s.code
+    );
+    assert!(s.code.contains("(gd_p.contrast)[2]"), "{}", s.code);
+    assert!(
+        notes_of(&notes, NoteKind::NeedsAgent, "contrast").is_empty(),
+        "{notes:#?}"
+    );
+}
