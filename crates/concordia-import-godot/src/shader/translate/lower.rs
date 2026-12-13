@@ -269,7 +269,14 @@ impl<'e> Lower<'e> {
                 read,
                 count,
             } => match (count, index) {
-                (None, _) => Ok(read_element(&params[0], read, &info.ty)),
+                (None, None) => Ok(read_element(&params[0], read, &info.ty)),
+                (None, Some(i)) => {
+                    let whole = read_element(&params[0], read, &info.ty);
+                    Ok(Code::new(
+                        format!("({})[{}]", whole.text, i.text),
+                        whole.ty.element(),
+                    ))
+                }
                 (Some(_), Some(i)) => {
                     self.used.arrays.insert(info.name.clone());
                     let ty = info.ty.element();
