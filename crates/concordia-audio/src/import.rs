@@ -6,7 +6,7 @@ use concordia_assets::{
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
-use crate::decode::{decode_ogg, decode_wav};
+use crate::decode::{decode_ogg, decode_wav, source_downmix};
 use crate::sound::{Sound, SoundBody};
 
 /// Ogg longer than this streams unless the sidecar says otherwise.
@@ -109,6 +109,11 @@ impl Importer for SoundImporter {
             loop_end: settings.loop_end,
         };
         let mut output = ImportOutput::default();
+        output.notes.extend(
+            source_downmix(input.bytes, is_ogg)
+                .ok()
+                .and_then(|d| d.note()),
+        );
         output.artifacts.insert(
             String::new(),
             Artifact {

@@ -4,7 +4,7 @@
 Engine audio (M2 phase 2.7a, ADR-0066): WAV (`hound`) and Ogg Vorbis (`lewton`) decoding, the `sound` and `cue` importers, an own 48 kHz stereo `f32` mixer (buses, voices, stealing, streaming, equal-power spatialization) fed through lock-free `rtrb` rings, and an offline backend whose renders are bit-identical. Audio is presentation-only and never touches a Terra world. `#![forbid(unsafe_code)]`. 2.7a.1 is the library; 2.7a.2 adds the `audio` engine module (`[audio]`), the `cpal` device, the tools and the debug layer.
 
 ## Public entry points
-- **Decoding:** `decode_wav`, `decode_ogg`, `OggStream` (packet by packet; exact length from the last granule position); `SoundData` (rate, `Channels`, interleaved samples).
+- **Decoding:** `decode_wav`, `decode_ogg`, `OggStream` (packet by packet; exact length from the last granule position); `SoundData` (rate, `Channels`, interleaved samples). M21 21.42 (ADR-0457): `Downmix` (`ChannelOrder::Vorbis`/`Wav`, `MAX_SOURCE_CHANNELS` 8) folds 3–8 channel sources to stereo by ITU-R BS.775 (centre and surrounds −3 dB, LFE out, each side normalised by its weights' sum); `source_downmix(bytes, is_ogg)` reads a file's fold from its headers; the sound importer notes a fold.
 - **Assets:** `SoundImporter` (`sound`: `wav`, `ogg`; `SoundSettings { stream, gain_db, loop_start, loop_end }`; Ogg over `STREAM_AFTER_SECONDS` streams) → `Sound` (`SoundBody::Decoded` or `Streamed`) as `AssetKind::Sound`; `LoadedSound` / `LoadedBody` (shared, ready to play).
 - **Cues:** `Cue` (`.cue.ron`: weighted `CueSound`s, `volume_db` and `pitch_semitones` `Span`s, `bus`, `priority`, `looping`, `max_instances`, `spatial`, `seed`), `read_cue` / `write_cue`, `Cue::validate` (`CueError::Field` names the field), `Cue::draw(DrawKey)` → `Draw`; `CueImporter` (`cue`) → `AssetKind::Cue`.
 - **Buses:** `BusLayout` / `BusDef` (`.buses.ron`; `read_buses` / `write_buses`), `BusGraph::new` (validated; `index`, `parent`, `names`), `BusIndex`, `MASTER`.
@@ -54,6 +54,7 @@ On Linux, building needs ALSA's headers (`libasound2-dev`, found through `pkg-co
 - Don't add an MPL (or other non-permissive) decoder; `symphonia` stays out.
 
 ## References
+- M21 21.42 surround downmix (ADR-0457): ITU-R BS.775 (multichannel downmix coefficients), the Vorbis I specification §4.3.9 (channel order) and §4/§6/§8 (the headers the tests write), Microsoft's `WAVEFORMATEXTENSIBLE` speaker order; Unreal's public docs on multichannel sound waves.
 - M21 21.38 sounds from scripts and `AudioPlayback` (ADR-0453): Epic's public docs: `UGameplayStatics::PlaySound2D`/`PlaySoundAtLocation`/`SpawnSoundAttached`, `UAudioComponent` (`IsPlaying`, `OnAudioFinished`, `bAutoDestroy`), `SetSoundMixClassOverride`; Godot's class reference: `AudioStreamPlayer`, `AudioStreamPlayer3D`, `AudioServer`.
 - M21 21.43 (ADR-0458): no engine change; `tests/engine.rs` `gameplay_bus_volume_and_mute_change_the_mixed_output` shows a gameplay `SetBusGain` and `SetBusMute` changing the rendered samples (the rig's `test.Muter`). Epic's public Sound Class and `SetSoundMixClassOverride` docs; Godot's `AudioServer` reference.
 - **Formats:** the RIFF/WAVE format (Microsoft/IBM, 1991) and the Vorbis I specification (Xiph.Org), including its granule-position end trim.

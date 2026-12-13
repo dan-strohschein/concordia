@@ -112,8 +112,13 @@ fn distances(node: &NodeView<'_>, out: &mut MappedNode) -> (Option<f64>, Option<
 /// Imports every audio file in the project as a sound (M21 21.38): Godot imports each one, and
 /// scripts load and play them by path (`preload("res://sfx/hit.ogg")`), so a sound no scene
 /// player names is still an engine sound asset (Unreal's Sound Waves in the content browser).
-/// WAV and Ogg Vorbis are read; an MP3 is reported Dropped (the engine has no MP3 decoder).
+/// WAV and Ogg Vorbis are read; an MP3 is reported Dropped (the engine has no MP3 decoder). A
+/// surround sound (3 to 8 channels) is folded to stereo on import, reported Approximated
+/// (M21 21.42).
 pub(crate) struct AudioFiles;
+
+/// How much of a sound file is read to find its channel count (its headers come first).
+const HEADER_BYTES: u64 = 1 << 20;
 
 /// Extensions imported as sounds.
 const SOUND_EXTENSIONS: &[&str] = &["wav", "ogg"];
@@ -147,7 +152,46 @@ impl ProjectMapper for AudioFiles {
             doc.assets.push(file_asset(path, IxAssetKind::Audio));
         }
         doc.assets.sort_by(|a, b| a.id.as_str().cmp(b.id.as_str()));
+        let folded: Vec<ReportEntry> = doc
+            .assets
+            .iter()
+            .filter(|a| a.kind == IxAssetKind::Audio)
+            .filter_map(|a| surround(root, &a.path))
+            .collect();
+        for e in folded {
+            doc.report.push(e);
+        }
     }
+}
+
+/// The Approximated entry of a sound with more than two channels, which the engine plays
+/// folded to stereo.
+fn surround(root: &std::path::Path, rel: &str) -> Option<ReportEntry> {
+    use std::io::Read as _;
+    let path = ResPath::from_relative(rel).ok()?;
+    let mut bytes = Vec::new();
+    std::fs::File::open(path.to_fs(root))
+        .ok()?
+        .take(HEADER_BYTES)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    let is_ogg = rel.to_ascii_lowercase().ends_with(".ogg");
+    let downmix = concordia_audio::source_downmix(&bytes, is_ogg).ok()?;
+    let note = downmix.note()?;
+    Some(
+        ReportEntry::new(
+            Severity::Approximated,
+            C,
+            SourceRef {
+                file: file_id(&path).to_string(),
+                object: String::new(),
+                property_path: String::new(),
+            },
+            "channels",
+            format!("the engine plays mono and stereo; on import it is {note}"),
+        )
+        .with_fallback("stereo downmix"),
+    )
 }
 
 /// Why an MP3 isn't imported.

@@ -86,6 +86,8 @@ pub(crate) fn entities(
         ids: &ids,
         nodes,
         autoloads: script::autoload_ids(autoloads, target, ctx),
+        materials: refs.materials,
+        assets: refs.assets,
     };
     let drivers = Drivers::of(nodes);
     let mut out = Vec::new();

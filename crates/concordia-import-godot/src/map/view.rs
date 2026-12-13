@@ -186,10 +186,16 @@ impl<'a> NodeView<'a> {
 
     /// The resource `key` names, if it is a reference that resolves.
     pub fn resource(&self, key: &str) -> Option<Resolved<'a>> {
-        let p = self.property(key)?;
-        let GodotVariant::Resource(r) = &p.value else {
+        let GodotVariant::Resource(r) = &self.property(key)?.value else {
             return None;
         };
+        self.resolve_ref(key, r)
+    }
+
+    /// The resource `r` names, written in the file that sets property `key` (an item of an
+    /// array property, say).
+    pub fn resolve_ref(&self, key: &str, r: &ResourceRef) -> Option<Resolved<'a>> {
+        let p = self.property(key)?;
         let file = self.ctx.sources.get(p.source.0)?;
         let doc = self.ctx.library.scenes.get(file)?;
         resolve(doc, file, r, self.ctx)

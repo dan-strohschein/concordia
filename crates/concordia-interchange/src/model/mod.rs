@@ -66,7 +66,8 @@ pub use scene::{
     IxPrefabInstance, IxScene,
 };
 pub use script::{
-    IxBehaviorTrace, IxScriptLanguage, IxScriptRef, IxTraceFrame, IxTraceSample, NODE_REF,
+    ASSET_PATH, ASSET_REF, IxAssetValue, IxBehaviorTrace, IxScriptLanguage, IxScriptRef,
+    IxTraceFrame, IxTraceSample, NODE_REF,
 };
 pub use terrain::{IxTerrain, IxTerrainGrid, IxTerrainLayer};
 pub use ui::{

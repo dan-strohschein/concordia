@@ -502,6 +502,7 @@ impl Project {
                 import_formats()
                     .into_iter()
                     .fold(ImportModule::new(), ImportModule::with_format)
+                    .with_settings(self.manifest.import.clone().unwrap_or_default())
                     .with_units(Arc::new(concordia_translate::unit::TranslateUnits)),
             ));
             modules.push(Arc::new(concordia_translate::TranslateModule::new()));

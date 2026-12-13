@@ -114,15 +114,60 @@ fn parent_path(path: &str) -> Option<&str> {
 }
 
 /// An exported value: a node path relative to the scripted node becomes a reference to the
-/// node it names; anything else is the raw value.
-fn script_value(node: &str, value: &GodotVariant) -> serde_json::Value {
+/// node it names, a resource (or an array of them) a resource reference; anything else is the
+/// raw value.
+fn script_value(
+    view: &NodeView<'_>,
+    key: &str,
+    value: &GodotVariant,
+    extras: &mut SceneExtras,
+) -> serde_json::Value {
     match value {
-        GodotVariant::NodePath(path) => resolve_node_path(node, path).map_or_else(
+        GodotVariant::NodePath(path) => resolve_node_path(view.path, path).map_or_else(
             || raw_json(value),
             |id| IxScriptRef::node_value(&IxId::new(id)),
         ),
+        GodotVariant::Resource(r) => {
+            resource_value(view, key, r, extras).unwrap_or_else(|| raw_json(value))
+        }
+        GodotVariant::Array(items) | GodotVariant::TypedArray { items, .. }
+            if !items.is_empty()
+                && items.iter().all(|i| matches!(i, GodotVariant::Resource(_))) =>
+        {
+            let refs: Option<Vec<serde_json::Value>> = items
+                .iter()
+                .map(|i| match i {
+                    GodotVariant::Resource(r) => resource_value(view, key, r, extras),
+                    _ => None,
+                })
+                .collect();
+            refs.map_or_else(|| raw_json(value), serde_json::Value::Array)
+        }
         _ => raw_json(value),
     }
+}
+
+/// An exported resource (M21 21.42: a `PackedScene`, a material, a texture, a sub-resource) as
+/// a resource reference; a file the engine imports is imported.
+fn resource_value(
+    view: &NodeView<'_>,
+    key: &str,
+    r: &crate::text::ResourceRef,
+    extras: &mut SceneExtras,
+) -> Option<serde_json::Value> {
+    let (id, path) = match view.resolve_ref(key, r)? {
+        Resolved::External { path, .. } => {
+            if let Some(kind) = super::world::referenced::importable_kind(&path, view.ctx.models) {
+                extras.assets.push(super::value::file_asset(&path, kind));
+            }
+            (file_id(&path), path.to_string())
+        }
+        Resolved::Internal { file, resource } => (
+            IxId::new(format!("{}::{}", file_id(file), resource.id)),
+            format!("{file}::{}", resource.id),
+        ),
+    };
+    Some(IxScriptRef::asset_value(&id, &path))
 }
 
 /// The flattened path `path` names from `node` (`.` is the root); `None` for absolute,
@@ -212,7 +257,7 @@ fn map_node(
     if let Some(mut s) = script {
         s.field_values = fields
             .iter()
-            .map(|(k, v)| ((*k).to_owned(), script_value(&n.path, v)))
+            .map(|(k, v)| ((*k).to_owned(), script_value(view, k, v, extras)))
             .collect();
         components.push(IxComponent::Script(s));
     }

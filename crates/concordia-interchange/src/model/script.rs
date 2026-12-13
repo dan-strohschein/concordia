@@ -30,6 +30,24 @@ pub struct IxScriptRef {
 /// node of the same scene (since M5 5.8; lowering binds it to that node's entity).
 pub const NODE_REF: &str = "node";
 
+/// The key of a resource reference in [`IxScriptRef::field_values`] (since 1.34):
+/// `{"asset": "<IxId>", "path": "<source path>"}` names a scene, file or sub-resource an
+/// exported value holds (`@export var weapon: PackedScene`). Lowering fills a text field with the
+/// path and an asset reference field with the asset the id became.
+pub const ASSET_REF: &str = "asset";
+
+/// The source path beside [`ASSET_REF`] (`res://weapons/sword.tscn`).
+pub const ASSET_PATH: &str = "path";
+
+/// A resource an exported value names (see [`ASSET_REF`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IxAssetValue {
+    /// The document id of what it names (an asset, material, scene or data document).
+    pub id: IxId,
+    /// The path the source names it by.
+    pub path: String,
+}
+
 impl IxScriptRef {
     /// A node reference value for `field_values`.
     pub fn node_value(id: &IxId) -> serde_json::Value {
@@ -41,6 +59,22 @@ impl IxScriptRef {
         let object = value.as_object().filter(|o| o.len() == 1)?;
         let id = object.get(NODE_REF)?.as_str().filter(|s| !s.is_empty())?;
         Some(IxId::new(id))
+    }
+
+    /// A resource reference value for `field_values` (since 1.34).
+    pub fn asset_value(id: &IxId, path: &str) -> serde_json::Value {
+        serde_json::json!({ ASSET_REF: id.0, ASSET_PATH: path })
+    }
+
+    /// The resource a `field_values` value references, if it is a resource reference.
+    pub fn asset_ref(value: &serde_json::Value) -> Option<IxAssetValue> {
+        let object = value.as_object().filter(|o| o.len() == 2)?;
+        let id = object.get(ASSET_REF)?.as_str().filter(|s| !s.is_empty())?;
+        let path = object.get(ASSET_PATH)?.as_str().filter(|s| !s.is_empty())?;
+        Some(IxAssetValue {
+            id: IxId::new(id),
+            path: path.to_owned(),
+        })
     }
 }
 
