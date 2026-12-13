@@ -10,7 +10,9 @@ use concordia_core::math::Vec3;
 use concordia_script_protocol::{Command, Target};
 
 use crate::physics::{Collider, RigidBody};
-use concordia_script_protocol::body::BodyOp;
+use concordia_script_protocol::body::{BodyOp, Teleport};
+
+use crate::scene::Transform;
 
 use super::RunCtx;
 
@@ -26,6 +28,51 @@ impl RunCtx<'_> {
         let target = target.into();
         self.insert(target, &RigidBody::fixed())?;
         self.insert(target, collider)
+    }
+
+    /// Teleports `target` to `transform` at the next physics step (M21 21.43; Unreal's
+    /// `SetActorLocationAndRotation(.., bTeleport = true)` / `TeleportTo`, Godot's
+    /// `global_transform = …` on a `CharacterBody3D` or `RigidBody3D`): sets its `Transform`
+    /// and adds a one-shot `Teleport`, so dynamic and kinematic bodies and characters jump there
+    /// without sweeping, keeping their velocity. `transform` is in the parent's space, like
+    /// `Transform` (physics bodies are roots, so world space).
+    pub fn teleport(
+        &mut self,
+        target: impl Into<Target>,
+        transform: &Transform,
+    ) -> Result<(), String> {
+        self.teleport_with(target, transform, Teleport::default())
+    }
+
+    /// [`teleport`](Self::teleport), dropping the velocity (Unreal's `ETeleportType::ResetPhysics`).
+    pub fn teleport_and_stop(
+        &mut self,
+        target: impl Into<Target>,
+        transform: &Transform,
+    ) -> Result<(), String> {
+        let stop = Teleport {
+            reset_velocity: true,
+        };
+        self.teleport_with(target, transform, stop)
+    }
+
+    fn teleport_with(
+        &mut self,
+        target: impl Into<Target>,
+        transform: &Transform,
+        teleport: Teleport,
+    ) -> Result<(), String> {
+        let finite = transform.translation.is_finite()
+            && transform.rotation.is_finite()
+            && transform.scale.is_finite();
+        if !finite || transform.rotation.length_squared() == 0.0 {
+            return Err(format!(
+                "teleport: the transform must be finite with a rotation, got {transform:?}"
+            ));
+        }
+        let target = target.into();
+        self.insert(target, transform)?;
+        self.insert(target, &teleport)
     }
 
     /// Adds an impulse (N·s) at a dynamic body's centre of mass.

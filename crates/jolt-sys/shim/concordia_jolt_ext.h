@@ -164,6 +164,9 @@ void cj_body_move_kinematic(CjWorld* world, uint32_t body, const float position[
 void cj_body_add_impulse(CjWorld* world, uint32_t body, const float linear[3], const float angular[3]);
 /// Wakes (true) or puts to sleep (false) a body (M8 8.4b).
 void cj_body_set_active(CjWorld* world, uint32_t body, bool active);
+/// Teleports a body to a pose and wakes it, keeping its velocity unless `reset_velocity`
+/// (M21 21.43; Unreal's TeleportPhysics / ResetPhysics; non-finite input is ignored).
+void cj_body_teleport(CjWorld* world, uint32_t body, const float position[3], const float rotation[4], bool reset_velocity);
 /* Replaces the pairs of bodies that never touch (`count` pairs, two body ids each; a
  * character's inner body id makes the character ignore the other body). Call between steps. */
 void cj_world_set_ignored(CjWorld* world, const uint32_t* pairs, size_t count);
@@ -232,6 +235,9 @@ void cj_character_move(CjWorld* world, CjCharacter* character, const float veloc
 /* The character's inner body id (CJ_NO_BODY for null), for cj_world_set_ignored. */
 uint32_t cj_character_inner_body(const CjCharacter* character);
 void cj_character_position(const CjCharacter* character, float out[3]);
+/* Teleports the character (and its inner body), keeping its velocity unless `reset_velocity`
+ * (M21 21.43; non-finite input is ignored). */
+void cj_character_teleport(CjCharacter* character, const float position[3], bool reset_velocity);
 bool cj_character_on_ground(const CjCharacter* character);
 /* The character's contact state after its last move (M21 21.27). */
 void cj_character_state(const CjCharacter* character, CjCharacterState* out);

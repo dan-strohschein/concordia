@@ -408,6 +408,19 @@ fn rich(text: &mut IxUiText, out: &mut MappedNode) {
             ),
         );
     }
+    if !parsed.effects.is_empty() {
+        let list: Vec<&str> = parsed.effects.iter().map(String::as_str).collect();
+        out.note(
+            Severity::Approximated,
+            C,
+            "text",
+            "bbcode_effects",
+            format!(
+                "BBCode [{}] became animated text effects with Godot's units converted ([wave] amp/10 px, angular freq/2π Hz; [shake] level/2 px; [rainbow] 100/freq px per hue cycle, speed Hz; [pulse] ease dropped)",
+                list.join("], [")
+            ),
+        );
+    }
     text.runs = parsed.runs;
 }
 

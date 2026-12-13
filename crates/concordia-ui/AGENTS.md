@@ -20,8 +20,10 @@ The in-game UI (M2 phase 2.7b, ADR-0060): retained widgets as ECS components on 
 - **Engine:** `UiModule` (`[ui]`; `UiShared` / `UiCore` as `Engine::state`; `start_play_in` snapshots the play world's UI assets and adds `ui.interact`), `UI_BOUNDS_LAYER`, `UiInspect` (`ui.inspect`, with each node's `state`), `UiHitTest` (`ui.hit_test`), `UiClipboardGet` (`ui.clipboard`), `importers()`.
 - M21 21.37 (ADR-0452): the component types (`geom`, `node`, `root`, `style`, `widgets`, `controls`, `textbox`, `canvas`, `anchor`, `error`) are defined in `concordia-script-protocol::ui` and re-exported here unchanged, so scripts build widgets with the same types; edit them there.
 
+- M21 21.43 (ADR-0458): `UiGeometry` (`local`, `canvas`, `content`, `viewport`; defined in the protocol) with `geometries` / `publish_geometry`; `TextEffect` on `TextRun.effects`, `TextBlock.effects`, and `text_fx` (`glyph_fx`, `GlyphAt`, `GlyphFx`).
+
 ## Invariants
-- **Presentation only:** layout rects, shaped text, the atlas and draw lists are derived and never stored in a world. Only the components are hashed (`ui_never_changes_the_world_hash_at_1_and_8_threads`). Layout is one pure function of the components, the assets' bytes and the viewport.
+- **Presentation only:** layout rects, shaped text, the atlas and draw lists are derived and never stored in a world (the simulation's `UiGeometry` copy aside, M21 21.43). Only the components are hashed (`ui_never_changes_the_world_hash_at_1_and_8_threads`). Layout is one pure function of the components, the assets' bytes and the viewport.
 - **Interaction is simulation:** `ui.interact` (exclusive, `PrePhysics`, after `input.sample` and before `nav.click` when present) reads only actions, so replays reproduce it; it lays out with its own `UiFonts` and the asset snapshot from play start (never the presentation cache), for the `ui_viewport` action's size or the first root's canvas. `UiState`, widget values and signals are hashed.
 - **Typing:** typed text (`TypedText`) goes only to the focused, enabled text box; while one has focus `ui.interact` consumes the keyboard (`ConsumedActions::consume_keys`) and the text box swallows arrows, Accept and Page keys (it edits through typed text). Byte offsets always sit on character boundaries; a password box never copies or cuts.
 - **World roots take input** when the module has a lens (`UiModule::with_lens`, a `UiLens`): the simulation and the query methods lay them out through it; the app injects the renderer's `world_ui_lens`. Without one (no `[render]`), they are skipped as in M2.
@@ -37,6 +39,9 @@ The in-game UI (M2 phase 2.7b, ADR-0060): retained widgets as ECS components on 
 - **Text:** every run's style falls back to the widget's resolved style; an ellipsized block keeps the longest prefix that, with "…", fits its line count.
 - **Nine-patches** shrink their margins by the CSS `border-image` factor when the box is too small; nine-patch and region UVs are pulled in by half a texel.
 
+- **Widget geometry is simulation state** (M21 21.43): `ui.interact` writes each laid-out node's `UiGeometry` after interaction, only where it changed (hashed, replayed). It is the layout at the start of the tick, like Unreal's cached geometry: edits later in a tick show next tick. Drawing and `ui.inspect` never write it.
+- **Text effects are presentation** (M21 21.43): `glyph_fx` is a pure function of the run's effects, the glyph's index in its run, its pen x and `UiScene.time`; layout ignores effects. Shadows and outlines follow the offset and alpha; only the fill takes rainbow and pulse colours.
+
 ## How to test
 `cargo nextest run -p concordia-ui`. Test headers derive every expected value by hand:
 - `tests/validate.rs`: each rule names its field.
@@ -50,6 +55,7 @@ The in-game UI (M2 phase 2.7b, ADR-0060): retained widgets as ECS components on 
 - `tests/text_edit.rs` (editing, validation), `tests/text_widgets.rs` (caret, selection, scroll, password, spin arrows; typing, clicks and drags, the clipboard, spin boxes, lists), `tests/text_draw.rs` (their quads and the text fixture's snapshot), `tests/world_ui.rs` (projection, parents, offset and pixel size, hiding, far-to-near order).
 - `tests/canvas.rs` (M21 21.31): canvas validation, tessellation (strokes, mitres, feathers, arcs, circles, polygons), its draw list (pixels, clipping, paint order, transforms, images, text, perf); `tests/engine.rs`' `ui_canvas_edits_are_commands_undone_drawn_and_hashed`. The GPU's triangles: `concordia-render` `tests/ui.rs`.
 - `tests/golden.rs`: goldens per feature through the renderer (`tests/golden/ui/`; macOS GPU, skipped elsewhere unless `CONCORDIA_REQUIRE_GPU=1`). A missing golden writes its candidate to `target/golden-candidates/ui/`.
+- `tests/text_effects.rs` (M21 21.43): wave, shake, rainbow, pulse and fade in the draw list over time; `text_fx` units.
 
 ## Common tasks
 - **A new widget:** a component with `check()`, registered in `components.rs`, gathered in `scene.rs`, measured in `layout.rs` if it has an intrinsic size, painted in `draw.rs` (pure geometry in `paint.rs`), plus a validation row, a geometry test and a golden.

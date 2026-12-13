@@ -26,6 +26,7 @@ mod fonts;
 mod geom {
     pub use concordia_script_protocol::ui::geom::*;
 }
+mod geometry;
 mod hit;
 mod interact;
 mod layout;
@@ -47,6 +48,10 @@ mod style {
     pub use concordia_script_protocol::ui::style::*;
 }
 mod text;
+mod text_effect {
+    pub use concordia_script_protocol::ui::text_effect::*;
+}
+mod text_fx;
 mod textbox {
     pub use concordia_script_protocol::ui::textbox::*;
 }
@@ -64,6 +69,7 @@ pub use canvas::{
     Tri, UiCanvas, arc_points, band, circle_segments, fill_polygon, hairline_width, stroke,
 };
 pub use components::register_types;
+pub use concordia_script_protocol::ui::UiGeometry;
 pub use context::UiContext;
 pub use controls::{
     ActionOn, Grab, MAX_LABEL_BYTES, MAX_OPTIONS, MAX_TITLES, MAX_TOOLTIP_BYTES, ScrollBar,
@@ -77,6 +83,7 @@ pub use error::UiError;
 pub use focus::{Dir, arrow, focusable, step, tab_order};
 pub use fonts::{Font, FontImporter, FontSource, NoFonts, UiFonts, font_families, read_font};
 pub use geom::{Edges, Rect};
+pub use geometry::{geometries, publish_geometry};
 pub use hit::{Hit, HitPart, Index, hit_test, hit_with, stops};
 pub use interact::{
     CLICK, CTRL, Consumed, KEYS, Keys, POINTER, Press, SCROLL, SHIFT, UiInput, VIEWPORT, interact,
@@ -114,6 +121,8 @@ pub use style::{
     MIN_STOPS, MONO, ResolvedStyle, SANS, TextOutline, TextShadow, UiStyle, UiThemed, WidgetState,
 };
 pub use text::{ELLIPSIS, PlacedGlyph, TextBlock, TextLine, byte_at, caret_x, shape};
+pub use text_effect::{MAX_EFFECT_OFFSET, MAX_EFFECT_RATE, MAX_TEXT_EFFECTS, TextEffect};
+pub use text_fx::{GlyphAt, GlyphFx, glyph_fx};
 pub use textbox::{
     EditResult, MASK, MAX_BOX_BYTES, MAX_LEN, MAX_SELECTED, UiClipboard, UiList, UiSpinBox,
     UiTextBox, UiTextChanged, UiTextSubmitted, edit,

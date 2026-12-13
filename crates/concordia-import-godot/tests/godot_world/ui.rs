@@ -553,7 +553,17 @@ fn rich_text_style_boxes_and_cheap_properties_map() {
     assert!(run("u").underline && run("s").strikethrough);
     assert_eq!(run("big").size, Some(20.0));
     assert_eq!(run("link").link.as_deref(), Some("https://example.com"));
-    assert_reported(entries, "Root/Rich", "bbcode", Severity::Approximated);
+    // [wave] is an animated effect now (M21 21.43), reported with its unit conversion.
+    assert!(matches!(
+        run("w").effects[..],
+        [IxUiTextEffect::Wave { .. }]
+    ));
+    assert_reported(
+        entries,
+        "Root/Rich",
+        "bbcode_effects",
+        Severity::Approximated,
+    );
 
     // StyleBoxFlat border_blend and corner_detail map; StyleBoxTexture is a nine-part picture.
     let soft = ui(level, "Root/Soft").style.clone().unwrap();
@@ -653,4 +663,103 @@ fn rich_text_style_boxes_and_cheap_properties_map() {
         path_of(&plan, &patch.image),
         format!("{DEST}/assets/textures/frame.png")
     );
+}
+
+const EFFECTS: &str = r#"[gd_scene format=3]
+
+[node name="World" type="Node3D"]
+
+[node name="Root" type="Control" parent="."]
+layout_mode = 3
+
+[node name="Fx" type="RichTextLabel" parent="Root"]
+layout_mode = 0
+offset_right = 300.0
+offset_bottom = 40.0
+bbcode_enabled = true
+text = "[wave amp=40 freq=6.2832]a[/wave][tornado radius=6 freq=3.1416]b[/tornado][shake rate=10 level=8]c[/shake][rainbow freq=2 sat=0.5 val=0.9 speed=0.5]d[/rainbow][pulse freq=2 color=#ffffff80 ease=-1]e[/pulse][fade start=2 length=5]f[/fade][wave][rainbow]g[/rainbow][/wave][code]h[/code]"
+"#;
+
+/// M21 21.43: every BBCode effect tag becomes an interchange effect with Godot's units
+/// converted (wave `amp`/10 px and angular `freq`/2π Hz; tornado radius in px; shake level/2 px;
+/// rainbow 100/`freq` px per hue cycle at `speed` Hz; pulse colour linear, `ease` dropped; fade
+/// glyph counts), nested tags stack, defaults fill missing options, and other tags still report.
+#[test]
+fn rich_text_effect_tags_map_to_animated_effects() {
+    let p = Project::new();
+    p.write("scenes/fx.tscn", EFFECTS);
+    let doc = p.read();
+    let level = scene(&doc, "scenes/fx.tscn");
+    let IxUiWidget::Text(rich) = &ui(level, "Root/Fx").widget else {
+        panic!("{:?}", ui(level, "Root/Fx").widget)
+    };
+    let effects = |t: &str| {
+        rich.runs
+            .iter()
+            .find(|r| r.text == t)
+            .unwrap_or_else(|| panic!("{t}: {:#?}", rich.runs))
+            .effects
+            .clone()
+    };
+    let near = |a: f64, b: f64| (a - b).abs() < 1e-3;
+    let IxUiTextEffect::Wave {
+        amplitude,
+        frequency,
+        wavelength,
+    } = effects("a")[0]
+    else {
+        panic!("{:?}", effects("a"))
+    };
+    assert!(near(amplitude, 4.0) && near(frequency, 1.0) && near(wavelength, 100.0));
+    let IxUiTextEffect::Tornado {
+        radius, frequency, ..
+    } = effects("b")[0]
+    else {
+        panic!("{:?}", effects("b"))
+    };
+    assert!(near(radius, 6.0) && near(frequency, 0.5));
+    assert_eq!(
+        effects("c"),
+        vec![IxUiTextEffect::Shake {
+            level: 4.0,
+            rate: 10.0
+        }]
+    );
+    assert_eq!(
+        effects("d"),
+        vec![IxUiTextEffect::Rainbow {
+            frequency: 0.5,
+            wavelength: 50.0,
+            saturation: 0.5,
+            value: 0.9
+        }]
+    );
+    let IxUiTextEffect::Pulse { frequency, color } = effects("e")[0] else {
+        panic!("{:?}", effects("e"))
+    };
+    assert!(near(frequency, 2.0) && near(color[3], 128.0 / 255.0) && near(color[0], 1.0));
+    assert_eq!(
+        effects("f"),
+        vec![IxUiTextEffect::Fade {
+            start: 2,
+            length: 5
+        }]
+    );
+    // Nested tags stack, outermost first, with Godot's defaults.
+    let g = effects("g");
+    assert!(
+        matches!(
+            g[..],
+            [IxUiTextEffect::Wave { .. }, IxUiTextEffect::Rainbow { .. }]
+        ),
+        "{g:?}"
+    );
+    let IxUiTextEffect::Wave { amplitude, .. } = g[0] else {
+        unreachable!()
+    };
+    assert!(near(amplitude, 5.0), "amp=50 by default: {amplitude}");
+    assert!(effects("h").is_empty());
+    let entries = &doc.report.entries;
+    assert_reported(entries, "Root/Fx", "bbcode_effects", Severity::Approximated);
+    assert_reported(entries, "Root/Fx", "bbcode", Severity::Approximated);
 }

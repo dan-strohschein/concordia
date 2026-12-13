@@ -189,6 +189,13 @@ impl JoltWorld {
         unsafe { j::cj_body_add_impulse(self.0, body.0, l.as_ptr(), a.as_ptr()) };
     }
 
+    /// Moves a body to a pose at once (woken), keeping its velocity unless `reset_velocity`.
+    pub(crate) fn teleport(&mut self, body: BodyId, position: Vec3, rotation: Quat, reset: bool) {
+        let (p, r) = (position.to_array(), rotation.to_array());
+        // SAFETY: valid world; arrays live for the call; the shim ignores non-finite input.
+        unsafe { j::cj_body_teleport(self.0, body.0, p.as_ptr(), r.as_ptr(), reset) };
+    }
+
     pub(crate) fn set_active(&mut self, body: BodyId, active: bool) {
         // SAFETY: valid world.
         unsafe { j::cj_body_set_active(self.0, body.0, active) };
@@ -368,6 +375,13 @@ impl JoltCharacter {
     pub(crate) fn inner_body(&self) -> BodyId {
         // SAFETY: valid character.
         BodyId(unsafe { j::cj_character_inner_body(self.0) })
+    }
+
+    /// Moves the character (and its inner body) at once, keeping its velocity unless `reset`.
+    pub(crate) fn teleport(&mut self, position: Vec3, reset: bool) {
+        let p = position.to_array();
+        // SAFETY: valid character; the array lives for the call.
+        unsafe { j::cj_character_teleport(self.0, p.as_ptr(), reset) };
     }
 
     pub(crate) fn position(&self) -> Vec3 {

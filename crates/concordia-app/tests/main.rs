@@ -39,6 +39,7 @@ mod replay_ab;
 mod rig;
 mod rig_autokey;
 mod rig_overlay;
+mod runtime_guest;
 mod save_guest;
 mod sfx_plugin;
 mod shared_engine;

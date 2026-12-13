@@ -1,0 +1,86 @@
+{
+  "$defs": {
+    "Rect": {
+      "additionalProperties": false,
+      "description": "A rectangle.",
+      "properties": {
+        "h": {
+          "description": "Height.",
+          "type": "number"
+        },
+        "w": {
+          "description": "Width.",
+          "type": "number"
+        },
+        "x": {
+          "description": "Left.",
+          "type": "number"
+        },
+        "y": {
+          "description": "Top.",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "w",
+        "h"
+      ],
+      "title": "Rect",
+      "type": "object",
+      "x-concordia-type": "Rect"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "canvas": {
+      "h": 0.0,
+      "w": 0.0,
+      "x": 0.0,
+      "y": 0.0
+    },
+    "content": {
+      "h": 0.0,
+      "w": 0.0,
+      "x": 0.0,
+      "y": 0.0
+    },
+    "local": {
+      "h": 0.0,
+      "w": 0.0,
+      "x": 0.0,
+      "y": 0.0
+    },
+    "viewport": {
+      "h": 0.0,
+      "w": 0.0,
+      "x": 0.0,
+      "y": 0.0
+    }
+  },
+  "description": "Where layout last placed a widget, written by the UI's simulation (`ui.interact`, at the start\nof each tick, `PrePhysics`) for every laid-out node, and only when it changed. Like Unreal's\ncached geometry it is the last layout's: edits made later in a tick show the next tick. Engine\nwritten; a script's write is replaced at the next layout.",
+  "properties": {
+    "canvas": {
+      "$ref": "#/$defs/Rect",
+      "description": "Its box in its root's canvas space, in UI pixels (Godot's `global_position`,\n`get_global_rect`)."
+    },
+    "content": {
+      "$ref": "#/$defs/Rect",
+      "description": "Its box less padding, in canvas space."
+    },
+    "local": {
+      "$ref": "#/$defs/Rect",
+      "description": "Its box relative to its parent widget's box (a root's is its canvas), in UI pixels\n(Godot's `position` and `size`, `get_rect`)."
+    },
+    "viewport": {
+      "$ref": "#/$defs/Rect",
+      "description": "Its box on the viewport, in logical pixels, after the root's stretch (Unreal's absolute\nposition and size)."
+    }
+  },
+  "title": "UiGeometry",
+  "type": "object",
+  "x-concordia-category": "UI",
+  "x-concordia-type": "UiGeometry"
+}

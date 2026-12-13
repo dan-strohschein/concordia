@@ -8731,6 +8731,210 @@
       "title": "IxUiTextAlign",
       "x-concordia-type": "IxUiTextAlign"
     },
+    "IxUiTextEffect": {
+      "description": "An animated per-glyph text effect (since 1.34; Unreal's rich-text decorators, Godot's\n`RichTextLabel` effect tags). Rates in hertz, lengths in logical pixels.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Up and down along a sine wave.",
+          "properties": {
+            "Wave": {
+              "additionalProperties": false,
+              "properties": {
+                "amplitude": {
+                  "description": "Peak offset.",
+                  "type": "number"
+                },
+                "frequency": {
+                  "description": "Cycles per second.",
+                  "type": "number"
+                },
+                "wavelength": {
+                  "description": "Distance along the line for one cycle.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "amplitude",
+                "frequency",
+                "wavelength"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Wave"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Round a circle.",
+          "properties": {
+            "Tornado": {
+              "additionalProperties": false,
+              "properties": {
+                "frequency": {
+                  "description": "Turns per second.",
+                  "type": "number"
+                },
+                "radius": {
+                  "description": "Radius.",
+                  "type": "number"
+                },
+                "wavelength": {
+                  "description": "Distance along the line for one turn.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "radius",
+                "frequency",
+                "wavelength"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Tornado"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Jitter.",
+          "properties": {
+            "Shake": {
+              "additionalProperties": false,
+              "properties": {
+                "level": {
+                  "description": "Largest offset per axis.",
+                  "type": "number"
+                },
+                "rate": {
+                  "description": "New offsets per second.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "level",
+                "rate"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Shake"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Hue cycling.",
+          "properties": {
+            "Rainbow": {
+              "additionalProperties": false,
+              "properties": {
+                "frequency": {
+                  "description": "Hue cycles per second.",
+                  "type": "number"
+                },
+                "saturation": {
+                  "description": "Saturation, 0..=1.",
+                  "type": "number"
+                },
+                "value": {
+                  "description": "Value, 0..=1.",
+                  "type": "number"
+                },
+                "wavelength": {
+                  "description": "Distance along the line for one hue cycle.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "frequency",
+                "wavelength",
+                "saturation",
+                "value"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Rainbow"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A colour multiplier eased in and out.",
+          "properties": {
+            "Pulse": {
+              "additionalProperties": false,
+              "properties": {
+                "color": {
+                  "description": "The multiplier at the peak (linear RGBA).",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 4,
+                  "minItems": 4,
+                  "type": "array"
+                },
+                "frequency": {
+                  "description": "Pulses per second.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "frequency",
+                "color"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Pulse"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Alpha falling to zero along the run.",
+          "properties": {
+            "Fade": {
+              "additionalProperties": false,
+              "properties": {
+                "length": {
+                  "description": "Glyphs over which it fades.",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "start": {
+                  "description": "The first fading glyph in the run.",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "start",
+                "length"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Fade"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "IxUiTextEffect",
+      "x-concordia-type": "IxUiTextEffect"
+    },
     "IxUiTextRun": {
       "additionalProperties": false,
       "description": "A run of text with its own look (since 1.21); unset fields come from the element's style.",
@@ -8754,6 +8958,13 @@
             }
           ],
           "description": "Colour."
+        },
+        "effects": {
+          "description": "Animated glyph effects, in order (since 1.34).",
+          "items": {
+            "$ref": "#/$defs/IxUiTextEffect"
+          },
+          "type": "array"
         },
         "italic": {
           "description": "Italic.",
@@ -12193,6 +12404,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.33",
+  "x-concordia-schema-version": "1.34",
   "x-concordia-type": "IxDocument"
 }

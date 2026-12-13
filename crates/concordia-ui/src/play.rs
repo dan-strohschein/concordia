@@ -144,6 +144,7 @@ fn interact_system(
         let seen = lens.as_ref().and_then(|lens| lens(world, viewport));
         let layout = compute_layout_seen(&scene, &mut fonts, &mut assets, viewport, seen);
         let consumed = interact(world, &scene, &layout, &input);
+        crate::geometry::publish_geometry(world, &scene, &layout);
         if let Some(c) = world.resource_mut::<ConsumedActions>() {
             if consumed.pointer {
                 c.consume_pointer();

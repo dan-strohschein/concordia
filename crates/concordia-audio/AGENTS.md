@@ -55,6 +55,7 @@ On Linux, building needs ALSA's headers (`libasound2-dev`, found through `pkg-co
 
 ## References
 - M21 21.38 sounds from scripts and `AudioPlayback` (ADR-0453): Epic's public docs: `UGameplayStatics::PlaySound2D`/`PlaySoundAtLocation`/`SpawnSoundAttached`, `UAudioComponent` (`IsPlaying`, `OnAudioFinished`, `bAutoDestroy`), `SetSoundMixClassOverride`; Godot's class reference: `AudioStreamPlayer`, `AudioStreamPlayer3D`, `AudioServer`.
+- M21 21.43 (ADR-0458): no engine change; `tests/engine.rs` `gameplay_bus_volume_and_mute_change_the_mixed_output` shows a gameplay `SetBusGain` and `SetBusMute` changing the rendered samples (the rig's `test.Muter`). Epic's public Sound Class and `SetSoundMixClassOverride` docs; Godot's `AudioServer` reference.
 - **Formats:** the RIFF/WAVE format (Microsoft/IBM, 1991) and the Vorbis I specification (Xiph.Org), including its granule-position end trim.
 - **Crate documentation:** `hound`, `lewton`, `rtrb` and `allocation-counter`.
 - **cpal** (Apache-2.0): its documentation, for the device, stream and sample-format API.

@@ -8,9 +8,11 @@ pub mod canvas;
 pub mod controls;
 pub mod error;
 pub mod geom;
+pub mod geometry;
 pub mod node;
 pub mod root;
 pub mod style;
+pub mod text_effect;
 pub mod textbox;
 pub mod widgets;
 
@@ -26,6 +28,7 @@ pub use controls::{
 };
 pub use error::UiError;
 pub use geom::{Edges, Rect};
+pub use geometry::UiGeometry;
 pub use node::{
     Align, Anchored, Direction, Flex, Grid, Grow, Justify, Layout, Length, MAX_TRACKS,
     PointerFilter, Position, Track, UiNode,
@@ -34,6 +37,9 @@ pub use root::{Aspect, CanvasMap, MAX_CANVAS, RootSpace, Stretch, UiRoot, canvas
 pub use style::{
     Background, Border, Cursor, GradientStop, MAX_FONT_SIZE, MAX_STOPS, MAX_TEXT_OUTLINE,
     MIN_STOPS, MONO, ResolvedStyle, SANS, TextOutline, TextShadow, UiStyle, UiThemed, WidgetState,
+};
+pub use text_effect::{
+    MAX_EFFECT_OFFSET, MAX_EFFECT_RATE, MAX_TEXT_EFFECTS, TextEffect, check_effects,
 };
 pub use textbox::{
     EditResult, MASK, MAX_BOX_BYTES, MAX_LEN, MAX_SELECTED, UiClipboard, UiList, UiSpinBox,

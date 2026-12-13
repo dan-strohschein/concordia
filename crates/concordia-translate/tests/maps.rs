@@ -688,3 +688,57 @@ fn asset_registry_entries_validate() {
         assert!(i.example.is_some(), "{idiom} has a compiled example");
     }
 }
+
+/// M21 21.43: teleports, widgets' laid-out geometry, bus mute read-back and rich-text effects
+/// map onto `RunCtx::teleport`, `UiGeometry` and `TextRun.effects`, and validate.
+#[test]
+fn teleport_geometry_bus_and_text_effect_entries_validate() {
+    let maps = Maps::builtin().unwrap();
+    let (_dir, engine) = engine();
+    let problems = validate(&maps, engine.registry(), &wit());
+    let ours: Vec<_> = problems
+        .iter()
+        .filter(|p| {
+            let text = format!("{p:?}");
+            [
+                "PhysicsBody3D.",
+                "Control.",
+                "AudioServer.",
+                "RichText",
+                "UiGeometry",
+                "Teleport",
+            ]
+            .iter()
+            .any(|k| text.contains(k))
+        })
+        .collect();
+    assert!(ours.is_empty(), "{ours:#?}");
+    for key in [
+        "PhysicsBody3D.global_position",
+        "PhysicsBody3D.global_transform",
+        "PhysicsBody3D.position",
+        "Control.size",
+        "Control.get_size",
+        "Control.get_rect",
+        "Control.get_global_rect",
+    ] {
+        let e = maps.api.entry(key).unwrap_or_else(|| panic!("{key}"));
+        assert_eq!(e.status, ApiStatus::Mapped, "{key}");
+    }
+    for key in [
+        "Control.global_position",
+        "AudioServer.is_bus_mute",
+        "RichTextLabel.text",
+    ] {
+        let e = maps.api.entry(key).unwrap_or_else(|| panic!("{key}"));
+        assert_eq!(e.status, ApiStatus::Partial, "{key}");
+    }
+    let custom = maps.api.entry("RichTextLabel.install_effect").unwrap();
+    assert_eq!(custom.status, ApiStatus::Unmapped);
+    // A CharacterBody3D's `global_position` resolves to the body entry, not Node3D's.
+    let resolved = maps
+        .api
+        .resolve_member("CharacterBody3D", "global_position")
+        .expect("resolves through ancestors");
+    assert_eq!(resolved.godot, "PhysicsBody3D.global_position");
+}

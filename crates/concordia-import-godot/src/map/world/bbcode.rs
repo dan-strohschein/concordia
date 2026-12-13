@@ -1,16 +1,18 @@
 //! `RichTextLabel` BBCode (Godot's documented tags) → styled interchange runs: `[b]`, `[i]`,
 //! `[u]`, `[s]`, `[color]`, `[font_size]` and `[url]` style runs, `[center]` centres the label,
-//! `[lb]`/`[rb]` are brackets. Other Godot tags keep their text and are listed as unmapped;
+//! `[lb]`/`[rb]` are brackets, and the effect tags `[wave]`, `[tornado]`, `[shake]`,
+//! `[rainbow]`, `[pulse]` and `[fade]` (with their documented options and defaults) become
+//! animated run effects (M21 21.43). Other Godot tags keep their text and are listed as unmapped;
 //! anything else in brackets is text, as Godot shows it.
 
 use std::collections::BTreeSet;
 
-use concordia_interchange::IxUiTextRun;
+use concordia_interchange::{IxUiTextEffect, IxUiTextRun};
 
 use super::style::linear;
 
 /// Godot's tags with no engine text style: their text stays, their effect is dropped.
-const UNMAPPED_TAGS: [&str; 24] = [
+const UNMAPPED_TAGS: [&str; 18] = [
     "left",
     "right",
     "fill",
@@ -24,18 +26,15 @@ const UNMAPPED_TAGS: [&str; 24] = [
     "outline_color",
     "bgcolor",
     "fgcolor",
-    "wave",
-    "tornado",
-    "shake",
-    "fade",
-    "rainbow",
-    "pulse",
     "hint",
     "table",
     "cell",
     "dropcap",
     "opentype_features",
 ];
+
+/// Godot's effect tags, mapped onto `IxUiTextEffect`s.
+const EFFECT_TAGS: [&str; 6] = ["wave", "tornado", "shake", "rainbow", "pulse", "fade"];
 
 /// Tags Godot draws as an image or object (no text to keep).
 const OBJECT_TAGS: [&str; 1] = ["img"];
@@ -51,6 +50,8 @@ pub(crate) struct Rich {
     pub partly_centered: bool,
     /// Godot tags whose effect is dropped, and colours that don't parse.
     pub unmapped: BTreeSet<String>,
+    /// Effect tags mapped with Godot's units converted (approximately).
+    pub effects: BTreeSet<String>,
 }
 
 /// One open tag.
@@ -58,6 +59,8 @@ pub(crate) struct Rich {
 struct Open {
     name: String,
     value: Option<String>,
+    /// Space-separated `key=value` options (`[wave amp=50 freq=5]`).
+    options: Vec<(String, String)>,
 }
 
 /// Parses BBCode `text` into runs.
@@ -77,16 +80,20 @@ pub(crate) fn parse(text: &str) -> Rich {
             close(&mut stack, name.trim());
             continue;
         }
-        let (name, value) = split_tag(tag);
-        match name.as_str() {
+        let open = split_tag(tag);
+        match open.name.as_str() {
             "lb" => push_text(&mut rich, &stack, "[", &mut inside, &mut outside),
             "rb" => push_text(&mut rich, &stack, "]", &mut inside, &mut outside),
             "b" | "i" | "u" | "s" | "color" | "font_size" | "url" | "center" => {
-                stack.push(Open { name, value });
+                stack.push(open);
+            }
+            n if EFFECT_TAGS.contains(&n) => {
+                rich.effects.insert(n.to_owned());
+                stack.push(open);
             }
             n if UNMAPPED_TAGS.contains(&n) || OBJECT_TAGS.contains(&n) => {
                 rich.unmapped.insert(n.to_owned());
-                stack.push(Open { name, value });
+                stack.push(open);
             }
             _ => push_text(
                 &mut rich,
@@ -116,13 +123,29 @@ fn next_tag(s: &str) -> (&str, Option<&str>, &str) {
     }
 }
 
-/// A tag's name and `=value` (quotes removed).
-fn split_tag(tag: &str) -> (String, Option<String>) {
-    let (name, value) = match tag.split_once('=') {
-        Some((n, v)) => (n, Some(v.trim().trim_matches('"').to_owned())),
-        None => (tag.split_whitespace().next().unwrap_or(tag), None),
+/// A tag's name, its `=value` and its space-separated `key=value` options (quotes removed).
+fn split_tag(tag: &str) -> Open {
+    let unquote = |v: &str| v.trim().trim_matches('"').to_owned();
+    let head = tag.split_whitespace().next().unwrap_or(tag);
+    let (name, value, rest) = match (head.split_once('='), tag.find(char::is_whitespace)) {
+        // `[color=red]`, `[url="a b"]`: the value is the rest of the tag.
+        (Some((n, _)), _) if !EFFECT_TAGS.contains(&n.trim().to_ascii_lowercase().as_str()) => {
+            let (n, v) = tag.split_once('=').unwrap_or((tag, ""));
+            (n, Some(unquote(v)), "")
+        }
+        (_, Some(at)) => (&tag[..at], None, &tag[at..]),
+        (_, None) => (tag, None, ""),
     };
-    (name.trim().to_ascii_lowercase(), value)
+    let options = rest
+        .split_whitespace()
+        .filter_map(|kv| kv.split_once('='))
+        .map(|(k, v)| (k.trim().to_ascii_lowercase(), unquote(v)))
+        .collect();
+    Open {
+        name: name.trim().to_ascii_lowercase(),
+        value,
+        options,
+    }
 }
 
 /// Closes the innermost open tag named `name` (and any opened inside it).
@@ -179,8 +202,88 @@ fn style(run: &mut IxUiTextRun, o: &Open, unmapped: &mut BTreeSet<String>) {
             }
         },
         "url" => run.link = Some(o.value.clone().unwrap_or_default()),
+        n if EFFECT_TAGS.contains(&n) => {
+            if let Some(effect) = effect(o)
+                && run.effects.len() < concordia_script_protocol::ui::MAX_TEXT_EFFECTS
+            {
+                run.effects.push(effect);
+            }
+        }
         _ => {}
     }
+}
+
+/// A number option, else Godot's documented default.
+fn option(o: &Open, key: &str, default: f64) -> f64 {
+    o.options
+        .iter()
+        .find(|(k, _)| k == key)
+        .and_then(|(_, v)| v.parse::<f64>().ok())
+        .filter(|v| v.is_finite())
+        .unwrap_or(default)
+}
+
+/// Godot's per-second angular `freq` as hertz.
+fn hertz(angular: f64) -> f64 {
+    rate(angular / std::f64::consts::TAU)
+}
+
+fn rate(v: f64) -> f64 {
+    v.abs()
+        .min(f64::from(concordia_script_protocol::ui::MAX_EFFECT_RATE))
+}
+
+fn pixels(v: f64) -> f64 {
+    v.abs()
+        .min(f64::from(concordia_script_protocol::ui::MAX_EFFECT_OFFSET))
+}
+
+/// Pixels along the line per cycle (one cycle per this many pixels when Godot's spatial
+/// frequency is 1).
+const CYCLE_PX: f64 = 100.0;
+
+/// An effect tag as an interchange effect, converting Godot's units: `[wave]`'s `amp` is about
+/// ten times its offset in pixels and its `freq` (like `[tornado]`'s) is angular; `[rainbow]`'s
+/// `freq` is spatial (cycles per [`CYCLE_PX`]) and its `speed` temporal (hertz); `[pulse]`'s
+/// `ease` is dropped; `connected` is ignored (glyphs always move one by one).
+fn effect(o: &Open) -> Option<IxUiTextEffect> {
+    let wavelength = |freq: f64| (CYCLE_PX / freq.abs().max(1e-3)).clamp(1.0, 1e6);
+    Some(match o.name.as_str() {
+        "wave" => IxUiTextEffect::Wave {
+            amplitude: pixels(option(o, "amp", 50.0) / 10.0),
+            frequency: hertz(option(o, "freq", 5.0)),
+            wavelength: CYCLE_PX,
+        },
+        "tornado" => IxUiTextEffect::Tornado {
+            radius: pixels(option(o, "radius", 10.0)),
+            frequency: hertz(option(o, "freq", 1.0)),
+            wavelength: CYCLE_PX,
+        },
+        "shake" => IxUiTextEffect::Shake {
+            level: pixels(option(o, "level", 5.0) / 2.0),
+            rate: rate(option(o, "rate", 20.0)),
+        },
+        "rainbow" => IxUiTextEffect::Rainbow {
+            frequency: rate(option(o, "speed", 1.0)),
+            wavelength: wavelength(option(o, "freq", 1.0)),
+            saturation: option(o, "sat", 0.8).clamp(0.0, 1.0),
+            value: option(o, "val", 0.8).clamp(0.0, 1.0),
+        },
+        "pulse" => IxUiTextEffect::Pulse {
+            frequency: rate(option(o, "freq", 1.0)),
+            color: o
+                .options
+                .iter()
+                .find(|(k, _)| k == "color")
+                .and_then(|(_, v)| color(v))
+                .unwrap_or_else(|| linear([1.0, 1.0, 1.0, 0.25])),
+        },
+        "fade" => IxUiTextEffect::Fade {
+            start: option(o, "start", 4.0).clamp(0.0, f64::from(u32::MAX)) as u32,
+            length: option(o, "length", 14.0).clamp(1.0, f64::from(u32::MAX)) as u32,
+        },
+        _ => return None,
+    })
 }
 
 fn same_style(a: &IxUiTextRun, b: &IxUiTextRun) -> bool {

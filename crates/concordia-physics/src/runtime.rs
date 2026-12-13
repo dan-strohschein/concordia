@@ -7,7 +7,7 @@ use std::num::NonZeroUsize;
 use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Ray, Vec3};
 use concordia_scene::builtin::{Transform, Velocity};
-use concordia_script_protocol::body::{BodyOp, BodyQueue, CollisionExceptions};
+use concordia_script_protocol::body::{BodyOp, BodyQueue, CollisionExceptions, Teleport};
 use concordia_terra::{InactiveInHierarchy, World};
 use jolt_sys as j;
 
@@ -85,6 +85,7 @@ struct Tracked {
 }
 
 mod overlaps;
+mod teleport;
 
 /// Jolt's world for one Terra world. Field order matters: characters drop before the world.
 #[derive(Debug)]
@@ -339,7 +340,10 @@ impl PhysicsRuntime {
         let mut rejected = Vec::new();
         for (entity, (transform, source)) in wanted {
             match self.bodies.get(&entity) {
-                Some(tracked) => self.drive_kinematic(tracked.id, &source, &transform, dt),
+                Some(tracked) => {
+                    let teleport = world.get::<Teleport>(entity).copied();
+                    self.follow(tracked.id, &source, &transform, teleport, dt);
+                }
                 None => match self.create_body(world, entity, &transform, source) {
                     Ok(()) => {}
                     Err(reason) => rejected.push((entity, reason)),
@@ -436,18 +440,15 @@ impl PhysicsRuntime {
                 }
                 let _ = world.remove::<CharacterLaunch>(entity);
             }
+            if world.get::<Teleport>(entity).is_some() {
+                let _ = world.remove::<Teleport>(entity);
+            }
             if world.get::<Sleep>(entity).is_some() {
                 if let Some(tracked) = self.bodies.get(&entity) {
                     self.jolt.set_active(tracked.id, false);
                 }
                 let _ = world.remove::<Sleep>(entity);
             }
-        }
-    }
-
-    fn drive_kinematic(&mut self, id: BodyId, source: &Source, t: &Transform, dt: Option<f32>) {
-        if let (BodyKind::Kinematic, Some(dt)) = (source.body.kind, dt) {
-            self.jolt.move_kinematic(id, t.translation, t.rotation, dt);
         }
     }
 
@@ -478,21 +479,24 @@ impl PhysicsRuntime {
     }
 
     fn sync_characters(&mut self, world: &World) -> Vec<(EntityId, String)> {
-        let wanted: BTreeMap<EntityId, (Vec3, CharacterController)> = world
+        type Wanted = (Vec3, CharacterController, Option<Teleport>);
+        let wanted: BTreeMap<EntityId, Wanted> = world
             .entity_ids_sorted()
             .into_iter()
             .filter(|&id| in_physics(world, id))
             .filter_map(|id| {
                 let t = world.get::<Transform>(id)?;
                 let c = world.get::<CharacterController>(id)?;
-                Some((id, (t.translation, c.clone())))
+                let teleport = world.get::<Teleport>(id).copied();
+                Some((id, (t.translation, c.clone(), teleport)))
             })
             .collect();
         self.characters.retain(|id, _| wanted.contains_key(id));
         self.character_users.retain(|id, _| wanted.contains_key(id));
         let mut rejected = Vec::new();
-        for (entity, (at, controller)) in wanted {
-            if self.characters.contains_key(&entity) {
+        for (entity, (at, controller, teleport)) in wanted {
+            if let Some(character) = self.characters.get_mut(&entity) {
+                teleport::character(character, at, teleport);
                 continue;
             }
             match self.create_character(entity, at, &controller) {
@@ -555,7 +559,9 @@ impl PhysicsRuntime {
             .iter()
             .filter(|(_, t)| t.source.body.kind == BodyKind::Dynamic)
             .map(|(entity, _)| *entity);
-        world.insert_resource(concordia_scene::builtin::Driven::new(dynamic));
+        // Characters' positions are Jolt's too: integrating a `Velocity` would read as a teleport.
+        let driven = dynamic.chain(self.characters.keys().copied());
+        world.insert_resource(concordia_scene::builtin::Driven::new(driven));
         for (entity, tracked) in &self.bodies {
             if tracked.source.body.kind != BodyKind::Dynamic {
                 continue;

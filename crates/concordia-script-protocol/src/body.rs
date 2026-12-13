@@ -88,6 +88,20 @@ impl BodyOp {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct BodyQueue(pub Vec<BodyOp>);
 
+/// Teleports a physics-driven entity to its `Transform` at the next physics step, then is removed
+/// (M21 21.43; Unreal's `SetActorLocation(.., bTeleport)` / `TeleportTo`, Godot's
+/// `global_position = …` on a body). Dynamic bodies and characters already teleport whenever
+/// their `Transform` is changed from outside the step; this one-shot also teleports a kinematic
+/// body (which otherwise sweeps to its `Transform`) and can drop the velocity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(category = "Physics", default)]
+#[serde(default, deny_unknown_fields)]
+pub struct Teleport {
+    /// Zero the linear and angular velocity (Unreal's `ETeleportType::ResetPhysics`); otherwise
+    /// it is kept (`TeleportPhysics`).
+    pub reset_velocity: bool,
+}
+
 /// The entities whose bodies this body never touches (Unreal's `MoveIgnoreActors`, Godot's
 /// collision exceptions), in either direction. Sorted and unique.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]

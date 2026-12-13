@@ -349,6 +349,8 @@ pub struct TextRun {
     pub underline: bool,
     /// Struck through.
     pub strikethrough: bool,
+    /// Animated glyph effects (the engine's own type).
+    pub effects: Vec<concordia_script_guest::ui::TextEffect>,
 }
 
 /// The engine's `UiText`.

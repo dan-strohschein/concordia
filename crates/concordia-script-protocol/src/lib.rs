@@ -38,7 +38,7 @@ pub use anim::{
     ClipLibrary, MontageEnded, QueuedClip,
 };
 pub use asset::{AssetCommand, AssetOp, AssetQueue, InstanceData, InstanceEdit, QueuedAsset};
-pub use body::{BodyOp, BodyQueue, CollisionExceptions};
+pub use body::{BodyOp, BodyQueue, CollisionExceptions, Teleport};
 pub use date::{CivilTime, DateTime, WallClock};
 pub use ids::{ID_BYTES, ids_from_bytes, ids_to_bytes, spawn_id};
 pub use input_map::{InputMapEdit, InputMapOp};
