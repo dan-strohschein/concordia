@@ -125,7 +125,7 @@ pub fn compute_layout_seen(
             rects: BTreeMap::new(),
         };
         pass.resolve(&tree.element, None);
-        pass.island(&tree.element, Rect::new(0.0, 0.0, map.size[0], map.size[1]));
+        pass.island(&tree.element, root_rect(&tree.element, map.size));
         pass.finish(&tree.element, UNBOUNDED, 1.0);
     }
     out
@@ -194,6 +194,22 @@ fn project(clip_from_world: Mat4, p: Vec3, viewport: [f32; 2]) -> Option<([f32; 
         ],
         ndc.z,
     ))
+}
+
+/// A root's box: its anchored rect in the canvas when it is anchored (a widget is hit only
+/// inside its own geometry), else the whole canvas.
+fn root_rect(el: &UiElement, canvas: [f32; 2]) -> Rect {
+    let whole = Rect::new(0.0, 0.0, canvas[0], canvas[1]);
+    match &el.node.position {
+        Position::Anchored(a) => {
+            let min = [
+                el.node.min_width.px().unwrap_or(0.0),
+                el.node.min_height.px().unwrap_or(0.0),
+            ];
+            anchored_rect(whole, a, min)
+        }
+        _ => whole,
+    }
 }
 
 /// What a taffy leaf measures.

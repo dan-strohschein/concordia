@@ -156,6 +156,14 @@ impl GodotFormat {
         }
         report.append(&mut extras.entries);
         let mut materials = materials(&ix_scenes, &ctx);
+        // Shaders scripts preload for materials they build (M21 21.45).
+        let res_files: Vec<ResPath> = files
+            .iter()
+            .filter_map(|f| ResPath::from_fs(source, f))
+            .collect();
+        for shader in super::world::referenced::script_shaders(source, &res_files) {
+            materials.shader_file(&shader, &ctx);
+        }
         for d in &extras.decals {
             materials.decal(d);
         }

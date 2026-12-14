@@ -25,6 +25,7 @@ mod lazy_db;
 mod lut;
 mod lut_importer;
 mod material;
+mod material_decal;
 mod material_importer;
 mod material_light;
 mod material_m1;
@@ -107,6 +108,7 @@ pub use material::{
     ThinFilm, Triplanar, UI_TARGETS, UvSet, read_material, read_material_with_format,
     write_material,
 };
+pub use material_decal::{DECAL_ALBEDO, DECAL_TEXTURES};
 pub use material_importer::MaterialImporter;
 pub use material_light::{LightDiffuse, LightModel, LightSpecular, Rim};
 pub use material_method::{

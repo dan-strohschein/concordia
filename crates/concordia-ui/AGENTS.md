@@ -83,6 +83,7 @@ The in-game UI (M2 phase 2.7b, ADR-0060): retained widgets as ECS components on 
 
 ## Status
 M21 21.31: custom painting (`UiCanvas`, triangles in the UI pass). M21 21.19 (ADR-0444): `WorldText`, the `TextLayout` the renderers draw 3D text with: the same `shape` and `GlyphAtlas` (`GlyphAtlas::quad`, shared with the draw list), pages handed out as RGBA8 coverage textures. M2 phase 2.7b.1 (display widgets, layout, text, themes, the draw list and its renderer pass, `ui.inspect`, the `ui_bounds` layer; the UI/UX role) and 2.7b.2 (controls, `ui.interact`, focus, scrolling, tooltips, sounds, pointer consumption, `ui.hit_test`, cursors). and 2.7b.3 (text boxes, spin boxes, lists, typed text, the clipboard, world-space roots). M3 phase 3.0c: text sizes its box; world roots take input through an injected lens; the play asset snapshot covers templates.
+- M21 21.45 (ADR-0480): an `Anchored` root lays out (and is hit) in its anchored rect in the canvas (`layout.rs` `root_rect`); roots in flow still fill the canvas. References: Epic's public docs (`AActor::Destroy` and actor components, soft object references and cooking, `FGeometry` and widget hit testing, decal materials, `CreateDynamicMaterialInstance`, `SetTextureParameterValue`) and Godot's class reference (`Node.queue_free`, `PhysicsBody3D`, `ShaderMaterial`, `Shader`, `ResourceLoader`, `Control` anchors and offsets, `Decal`); no engine source was read.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

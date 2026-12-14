@@ -153,6 +153,36 @@ impl Materials {
         }
     }
 
+    /// The material a script makes from the `.gdshader` at `path` (M21 21.45: `ShaderMaterial.new()`
+    /// with `shader = preload(path)`), mapped as a `ShaderMaterial` naming it with no values set,
+    /// under the shader's own id so scripts resolve it by the shader's path.
+    pub(crate) fn shader_file(&mut self, path: &ResPath, ctx: &MapContext<'_>) {
+        let id = file_id(path);
+        if self.materials.contains_key(id.as_str()) {
+            return;
+        }
+        let text = format!(
+            "[gd_resource type=\"ShaderMaterial\" load_steps=2 format=3]\n\n\
+             [ext_resource type=\"Shader\" path=\"{path}\" id=\"1\"]\n\n\
+             [resource]\nshader = ExtResource(\"1\")\n"
+        );
+        let Ok(doc) = crate::document::ResourceDocument::parse(&text) else {
+            return;
+        };
+        let Some(main) = doc.resource.as_ref() else {
+            return;
+        };
+        let view = ResourceView {
+            file: path,
+            doc: &doc,
+            sub_id: None,
+            type_name: "ShaderMaterial",
+            properties: &main.properties,
+        };
+        let material = self.shader(&view, ctx);
+        self.materials.insert(id.to_string(), material);
+    }
+
     /// The material a `Decal`'s textures make (M21 21.18): white, its albedo's alpha as
     /// coverage, its ORM as occlusion, roughness and metallic, emissive when it has an emission
     /// texture. Interchange lowers it in the Decal domain.

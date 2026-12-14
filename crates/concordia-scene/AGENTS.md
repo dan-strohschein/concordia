@@ -50,6 +50,7 @@ The text source of truth: canonical RON scenes and prefabs (ADR-0009) with stabl
 M0 phase 0.5 complete. M2 phase 2.4b.1: `lod_position` and `terra.lod` in the core schedule. M3 phase 3.2a: the built-in `Tags` component (a list of words; `Tags::has`), which the playtest assertions' `tag(…)` selects on.
 
 M21 21.27: `PauseMode { mode: PauseTick }` (Pausable, Always, WhenPaused), inherited by the subtree from the nearest ancestor that has one; `derive_pause` (run first by `scene.activity`) sets terra's pause tags; `asleep(world)` lists what doesn't tick now, and `integrate_velocity` skips it. Tests: `tests/pause.rs`.
+- M21 21.45 (ADR-0480): `OwnedBy` (registered core component; despawned with the entity it names), `owned_by` (what a plain despawn takes), `orphaned`/`despawn_orphaned` and the `scene.owned` system (first in `PrePhysics` of `headless_schedule`); `subtree` follows ownership; `PrefabDoc::from_scene` owns hoisted bodies that name no owner by the root. Invariant: ownership never carries `Hidden`/`Inactive`. References: Epic's public docs (`AActor::Destroy` and actor components, soft object references and cooking, `FGeometry` and widget hit testing, decal materials, `CreateDynamicMaterialInstance`, `SetTextureParameterValue`) and Godot's class reference (`Node.queue_free`, `PhysicsBody3D`, `ShaderMaterial`, `Shader`, `ResourceLoader`, `Control` anchors and offsets, `Decal`); no engine source was read.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

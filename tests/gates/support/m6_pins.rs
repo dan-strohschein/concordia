@@ -142,6 +142,11 @@ pub(super) const DELIBERATE: &[Deliberate] = &[
         pr: "M22 22.2b",
         apply: player_actor_kind,
     },
+    Deliberate {
+        what: "ownership: core component `OwnedBy` (despawned with its owner; hoisted bodies)",
+        pr: "M21 21.45",
+        apply: owned_by,
+    },
 ];
 
 /// Field lines a deliberate change adds to every canonical scene, at their default; a scene's pin
@@ -263,6 +268,11 @@ fn input_events(pins: &mut Pins, now: &Pins) {
 /// schema index (`UserSettings` is added as it is now, so its new field needs nothing here).
 fn input_map_edits(pins: &mut Pins, now: &Pins) {
     add_schema_entries(pins, now, &["Any", "InputMapEdit", "InputMapOp"]);
+}
+
+/// M21 21.45: `OwnedBy` joins the core components, as it is now.
+fn owned_by(pins: &mut Pins, now: &Pins) {
+    add_schema_entries(pins, now, &["OwnedBy"]);
 }
 
 /// Adds the schema index's components and types a change named, as they are now, in name order

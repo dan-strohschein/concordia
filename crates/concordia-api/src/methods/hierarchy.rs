@@ -188,6 +188,9 @@ impl Method for EntityDuplicate {
         for root in &roots {
             plan.extend(subtree(&children, *root));
         }
+        // What the copied entities own is copied with them (M21 21.45, ADR-0480).
+        let owned = concordia_scene::builtin::owned_by(world, &plan);
+        plan.extend(owned);
         let mut mapping = HashMap::new();
         for old in &plan {
             mapping.insert(old.to_string(), engine.ids.next_id().map_err(internal)?);

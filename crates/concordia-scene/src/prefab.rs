@@ -5,9 +5,10 @@ use std::sync::Arc;
 
 use concordia_command::EditOp;
 use concordia_core::id::{EntityId, IdSource, PrefabId};
+use concordia_reflect::Reflect;
 use serde_json::Value;
 
-use crate::builtin::{AUTOLOAD_TAG, HOISTED_TAG, Name, Parent, Tags};
+use crate::builtin::{AUTOLOAD_TAG, HOISTED_TAG, Name, OwnedBy, Parent, Tags};
 use crate::error::SceneError;
 use crate::model::{EntityDoc, PrefabDoc, SceneDoc};
 
@@ -133,7 +134,7 @@ impl PrefabDoc {
                 id: PrefabId::try_from(scene.id.as_uuid()).map_err(|e| e.to_string())?,
                 name: scene.name,
                 root: *root,
-                entities,
+                entities: owned_hoisted(entities, *root),
             }),
             _ => Err(format!(
                 "scene {} has {} top-level entities that aren't autoloads or hoisted bodies; a \
@@ -156,6 +157,20 @@ impl PrefabDoc {
         }
         Some(at)
     }
+}
+
+/// `entities` with each hoisted body that names no owner (imported before M21 21.45) owned by
+/// the instance `root`, so despawning an instance takes its bodies (ADR-0480).
+fn owned_hoisted(mut entities: Vec<EntityDoc>, root: EntityId) -> Vec<EntityDoc> {
+    let name = OwnedBy::type_info().name;
+    for e in entities
+        .iter_mut()
+        .filter(|e| tagged(e, HOISTED_TAG) && !e.components.contains_key(name))
+    {
+        e.components
+            .insert(name.to_owned(), Box::new(OwnedBy(root)));
+    }
+    entities
 }
 
 /// An entity document's component `name` as `T`, if it has one that reads as `T`.

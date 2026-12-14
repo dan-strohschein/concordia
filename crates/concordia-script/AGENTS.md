@@ -56,6 +56,7 @@ The engine side of gameplay scripting (ADR-0062), written once against a backend
 M2 phase 2.6b complete (2026-11-20); 2.6c added reload migration (ADR-0061); 2.6d added `emit_logs`, `enable_all` and `changed_types`.
 
 M21 21.27: `ScriptModule::run_in` gives a run a `WorldQuery` (the default ignores it); script processors read `QueryServices` and `GamePause` and stage `Command::SetPaused` as a `GamePause` change at the end of the phase. Tests: `tests/queries.rs`.
+- M21 21.45 (ADR-0480): a script's `Command::Despawn` also despawns what the entity owned (`edits::despawn_owned`, same phase); `despawn_tree` takes owned entities through `subtree`. References: Epic's public docs (`AActor::Destroy` and actor components, soft object references and cooking, `FGeometry` and widget hit testing, decal materials, `CreateDynamicMaterialInstance`, `SetTextureParameterValue`) and Godot's class reference (`Node.queue_free`, `PhysicsBody3D`, `ShaderMaterial`, `Shader`, `ResourceLoader`, `Control` anchors and offsets, `Decal`); no engine source was read.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

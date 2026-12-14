@@ -5,7 +5,7 @@
 use concordia_core::id::EntityId;
 use concordia_reflect::TypeInfo;
 use concordia_reflect::wire::WireColumn;
-use concordia_scene::builtin::{Parent, is_self_or_ancestor, subtree};
+use concordia_scene::builtin::{Parent, is_self_or_ancestor, owned_by, subtree};
 use concordia_script_protocol::body::{BodyOp, BodyQueue};
 use concordia_script_protocol::edit::merge_patch;
 use concordia_terra::{EcsError, ReflectComponent, World};
@@ -40,7 +40,15 @@ pub(crate) fn set_parent(
     world.insert(child, Parent(parent)).map(drop)
 }
 
-/// Despawns `root` and every descendant.
+/// Despawns what `owner` owned (`OwnedBy`, M21 21.45) after `owner` itself went (a plain despawn
+/// takes its owned entities, not its children).
+pub(crate) fn despawn_owned(world: &mut World, owner: EntityId) {
+    for id in owned_by(world, &[owner]) {
+        let _ = world.despawn(id);
+    }
+}
+
+/// Despawns `root`, every descendant and what they own.
 pub(crate) fn despawn_tree(world: &mut World, root: EntityId) -> Result<(), EcsError> {
     if !world.contains(root) {
         return Err(EcsError::NoSuchEntity(root));

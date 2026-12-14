@@ -241,6 +241,91 @@ fn assets_named_by_data_resources_and_scripts_are_imported_and_resolve_by_path()
     assert!(data.asset_ref("res://stray/unused.png").is_err());
 }
 
+const GLOW: &str = "shader_type spatial;
+uniform vec4 glow : source_color = vec4(1.0, 0.5, 0.0, 1.0);
+uniform float strength = 2.0;
+void fragment() { ALBEDO = glow.rgb; EMISSION = glow.rgb * strength; }
+";
+
+const FX: &str = r#"extends Node3D
+
+const GLOW := preload("res://shaders/glow.gdshader")
+
+func make() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = GLOW
+	m.set_shader_parameter("strength", 4.0)
+	return m
+
+func stray() -> Shader:
+	return load("res://shaders/missing.gdshader")
+"#;
+
+/// M21 21.45 (gap 47): a `.gdshader` only a script preloads (for a `ShaderMaterial` it builds)
+/// is translated to a Slang material under the shader's own path, reported Info naming the
+/// script, registered as a Material and resolved by `asset_ref`, as Unreal cooks a soft
+/// reference's asset. A shader nothing names stays out.
+#[test]
+fn a_shader_only_a_script_preloads_becomes_a_material_under_its_path() {
+    let p = Project::new();
+    p.write("fx/fx.gd", FX);
+    p.write("shaders/glow.gdshader", GLOW);
+    p.write("shaders/unused.gdshader", GLOW);
+    let doc = p.read();
+    let glow = doc
+        .materials
+        .iter()
+        .find(|m| m.id.as_str() == "godot:res://shaders/glow.gdshader")
+        .unwrap_or_else(|| panic!("{:#?}", doc.materials));
+    let slang = glow.slang.as_ref().expect("translated to Slang");
+    assert!(slang.code.contains("strength"), "{}", slang.code);
+    assert!(
+        !doc.materials
+            .iter()
+            .any(|m| m.id.as_str().contains("unused") || m.id.as_str().contains("missing")),
+        "a shader nothing names (or that doesn't exist) isn't imported"
+    );
+    let e = doc
+        .report
+        .entries
+        .iter()
+        .find(|e| {
+            e.source_ref.object == "godot:res://shaders/glow.gdshader"
+                && e.feature == "referenced_asset"
+        })
+        .expect("reported");
+    assert_eq!(e.severity, Severity::Info);
+    assert_eq!(e.source_ref.file, "godot:res://fx/fx.gd");
+
+    let plan = p.lower(&doc);
+    let registry = read_registry(text(
+        &plan,
+        &format!("{DEST}/{}", concordia_assets::REGISTRY_FILE),
+    ))
+    .unwrap();
+    let entry = registry
+        .entries
+        .iter()
+        .find(|e| e.source == "godot:res://shaders/glow.gdshader")
+        .unwrap_or_else(|| panic!("{:#?}", registry.entries));
+    assert_eq!(entry.class, "Material");
+
+    let out = materialize(&plan);
+    let mut db = db(out.path());
+    let id = db.import(Path::new(&entry.path)).unwrap().id;
+    let material = db
+        .load_material(&AssetRef::Asset { id, sub: None })
+        .unwrap();
+    assert!(material.slang.is_some());
+    assert!(material.parameters().contains_key("strength"));
+    drop(db);
+    let data = ScriptData::new(out.path());
+    assert_eq!(
+        data.asset_ref("res://shaders/glow.gdshader").unwrap(),
+        AssetRef::Asset { id, sub: None }
+    );
+}
+
 #[test]
 fn without_the_setting_always_import_folders_stay_out_and_bad_settings_are_refused() {
     let p = project();

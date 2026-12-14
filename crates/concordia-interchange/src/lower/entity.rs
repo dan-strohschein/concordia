@@ -11,7 +11,7 @@ use concordia_physics::{
 };
 use concordia_reflect::{DynReflect, Reflect};
 use concordia_scene::EntityDoc;
-use concordia_scene::builtin::{Hidden, Inactive, Name, Parent, Tags, Transform};
+use concordia_scene::builtin::{Hidden, Inactive, Name, OwnedBy, Parent, Tags, Transform};
 
 use super::CoverageOutcome;
 use super::anim::AnimRefs;
@@ -187,7 +187,7 @@ fn cyclic_parents(nodes: &[FlatNode]) -> BTreeSet<String> {
     out
 }
 
-/// Name, Transform, Parent and Tags.
+/// Name, Transform, Parent (or, for a hoisted body, `OwnedBy` its source parent) and Tags.
 fn node_components(
     n: &FlatNode,
     target: &Target<'_>,
@@ -235,8 +235,13 @@ fn node_components(
         }
     }
     let mut tags = n.node.tags.clone();
-    if n.hoisted_from.is_some() {
+    if let Some(from) = &n.hoisted_from {
         tags.push(concordia_scene::builtin::HOISTED_TAG.to_owned());
+        // Despawned with the parent it was lifted out of (Unreal: components go with their actor).
+        if let Some(&owner) = ids.get(from.as_str()) {
+            let (k, v) = named(OwnedBy(owner));
+            out.insert(k, v);
+        }
     }
     if !tags.is_empty() {
         let (k, v) = named(Tags(tags));

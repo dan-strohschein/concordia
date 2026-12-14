@@ -12,11 +12,13 @@ use concordia_terra::{
 use serde::{Deserialize, Serialize};
 
 mod activity;
+mod owned;
 mod pause;
 
 pub use activity::{
     ACTIVITY, Activity, is_drawn, is_self_or_ancestor, is_simulated, propagate_activity, subtree,
 };
+pub use owned::{OWNED, OwnedBy, despawn_orphaned, despawn_owned, orphaned, owned_by};
 pub use pause::{PauseMode, PauseTick, asleep, derive_pause};
 
 /// Human-readable entity name. Not required to be unique.
@@ -147,6 +149,7 @@ pub fn register(registry: &mut TypeRegistry) -> Result<(), RegistryError> {
     register_component::<Tags>(registry)?;
     register_component::<Transform>(registry)?;
     register_component::<Parent>(registry)?;
+    register_component::<OwnedBy>(registry)?;
     register_component::<Hidden>(registry)?;
     register_component::<Inactive>(registry)?;
     register_component::<InactiveInHierarchy>(registry)?;
@@ -200,10 +203,11 @@ pub fn integrate_velocity(world: &mut World, ctx: &SystemCtx<'_>) {
     });
 }
 
-/// The default headless schedule: `scene.activity` and `terra.lod` (first in `PrePhysics`, from
-/// world positions) and `integrate_velocity`.
+/// The default headless schedule: `scene.owned`, `scene.activity` and `terra.lod` (first in
+/// `PrePhysics`, from world positions) and `integrate_velocity`.
 pub fn headless_schedule() -> Schedule {
     let mut schedule = Schedule::new();
+    schedule.add_in(Phase::PrePhysics, system(OWNED, despawn_owned));
     schedule.add_in(Phase::PrePhysics, system(ACTIVITY, propagate_activity));
     schedule.add_in(Phase::PrePhysics, lod_system(lod_position));
     schedule.add(system("integrate_velocity", integrate_velocity));

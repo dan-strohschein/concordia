@@ -133,11 +133,18 @@ impl Method for EntityDespawn {
     fn call(engine: &mut Engine, ctx: &CallCtx, p: EntityDespawnParams) -> Result<Empty, ApiError> {
         let world = &engine.scene()?.world;
         let id = resolve(world, &p.id)?;
-        if !p.recursive.unwrap_or(false) {
+        let mut plan = match p.recursive.unwrap_or(false) {
+            true => super::hierarchy::subtree(&super::hierarchy::children_of(world), id),
+            false => vec![id],
+        };
+        // What the despawned entities own goes with them (M21 21.45, ADR-0480).
+        plan.extend(concordia_scene::builtin::owned_by(world, &plan));
+        if let [only] = plan.as_slice() {
+            let id = *only;
             edit(engine, ctx, Self::NAME, EditOp::Despawn { id }, None)?;
             return Ok(Empty {});
         }
-        let ops = super::hierarchy::subtree(&super::hierarchy::children_of(world), id)
+        let ops = plan
             .into_iter()
             .rev()
             .map(|id| EditOp::Despawn { id })

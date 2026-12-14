@@ -86,6 +86,9 @@ impl ProjectMapper for ReferencedAssets {
                     doc.assets.push(file_asset(&path, kind));
                     doc.report.push(imported(&path, &reason));
                 }
+                None if is_shader(rel) && has_material(doc, &path) => {
+                    doc.report.push(imported(&path, &reason));
+                }
                 None if is_unsupported(rel) => doc.report.push(unsupported(&path, &reason)),
                 None => {}
             }
@@ -135,6 +138,33 @@ fn wanted(
         }
     }
     out
+}
+
+/// The `.gdshader` files among `files` that a script names in a `"res://…"` literal (M21 21.45:
+/// `preload`/`load` for a `ShaderMaterial` built at run time), each translated to a material
+/// under its own path, as a soft reference cooks its asset.
+pub(crate) fn script_shaders(root: &std::path::Path, files: &[ResPath]) -> Vec<ResPath> {
+    let by_rel: BTreeMap<&str, &ResPath> = files.iter().map(|f| (f.relative(), f)).collect();
+    let mut out: Vec<ResPath> = project_literals(root, files)
+        .into_iter()
+        .flat_map(|(_, literals)| literals)
+        .filter(|lit| !lit.dynamic && is_shader(&lit.path))
+        .filter_map(|lit| by_rel.get(lit.path.as_str()).map(|f| (*f).clone()))
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// Whether the shader at `path` was translated to a material of its own ([`script_shaders`]).
+fn has_material(doc: &IxDocument, path: &ResPath) -> bool {
+    let id = file_id(path);
+    doc.materials.iter().any(|m| m.id == id)
+}
+
+/// Whether project path `rel` is a Godot shader file.
+fn is_shader(rel: &str) -> bool {
+    extension(rel).as_deref() == Some("gdshader")
 }
 
 /// The project-relative files `values` link to, nested values included.

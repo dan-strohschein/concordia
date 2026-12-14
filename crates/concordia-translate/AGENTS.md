@@ -79,6 +79,7 @@ M21 21.27: map entries for space-state queries (`intersect_ray`, `intersect_shap
 M21 21.30: tween entries onto `Timelines`, the tween signals and the SDK's `TweenBuilder` (`tests/tweens.rs`); the tweener classes inherit `Tweener` (so `set_delay` has one entry), and `set_ease`/`set_trans` keep one entry each (on `Tween`) so chained calls resolve by name; the `tween` idiom covers both plain tweens and sequences.
 
 M21 21.32: autoloads onto subsystems (`tests/autoloads.rs`): the `autoload` idiom with a compiled example, `Engine` singleton entries, `/root/<Autoload>` lookups resolved to the autoload's script, K2 subsystem nodes listed.
+- M21 21.45 (ADR-0480): `ShaderMaterial.new`/`shader` name a preloaded shader's own material (`asset_ref` of its path); `Decal.texture_*` instance `builtin:material/decal_textured` by Godot's parameter names. References: Epic's public docs (`AActor::Destroy` and actor components, soft object references and cooking, `FGeometry` and widget hit testing, decal materials, `CreateDynamicMaterialInstance`, `SetTextureParameterValue`) and Godot's class reference (`Node.queue_free`, `PhysicsBody3D`, `ShaderMaterial`, `Shader`, `ResourceLoader`, `Control` anchors and offsets, `Decal`); no engine source was read.
 
 ## Engineering rules
 These apply to every change, by humans and agents alike.

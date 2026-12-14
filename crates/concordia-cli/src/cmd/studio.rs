@@ -23,7 +23,7 @@ pub(crate) struct StudioArgs {
 
 #[derive(Debug, clap::Subcommand)]
 enum StudioCommand {
-    /// Add the default Agent Studio files and a [studio] section (and [scripts], [replay], [gen], [anim], [rig], [audio], [ui], [render], [physics], [nav], [fracture], [destruction], [cloth] and [vfx], if missing) to this project, then sync.
+    /// Add the default Agent Studio files and a [studio] section (and [scripts], [replay], [gen], [anim], [rig], [audio], [ui], [render], [physics], [nav], [fracture], [destruction], [cloth], [vfx] and [net], if missing) to this project, then sync.
     Init {
         /// Skip generating the Claude Code files.
         #[arg(long)]
@@ -266,7 +266,7 @@ fn studio_project(root: &Path) -> Result<Project, Failure> {
 
 /// Writes the default Studio files and adds `[studio]` to `concordia.toml`, plus `[scripts]`,
 /// `[replay]`, `[gen]`, `[anim]` (with `[assets]`), `[rig]` (with its folders), `[audio]`, `[ui]`, `[render]`, `[physics]`,
-/// `[nav]`, `[fracture]`, `[destruction]`, `[cloth]`, `[vfx]` and an input map if missing: the default
+/// `[nav]`, `[fracture]`, `[destruction]`, `[cloth]`, `[vfx]`, `[net]` (standalone) and an input map if missing: the default
 /// gameplay programmer reloads scripts, QA replays and injects input, the content roles generate
 /// assets, the animator inspects poses, the sound designer and composer render audio, the UI/UX
 /// designer inspects layouts, several roles take screenshots, the level designer casts rays,
@@ -325,6 +325,10 @@ fn init(project: &Path) -> Result<(), Failure> {
     }
     if manifest.vfx.is_none() {
         sections.push("[vfx]".to_owned());
+    }
+    if manifest.net.is_none() {
+        // Standalone by default: the net tools the roster names, with no network.
+        sections.push("[net]".to_owned());
     }
     if manifest.studio.is_none() {
         sections.push("[studio]".to_owned());

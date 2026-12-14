@@ -410,7 +410,14 @@ impl ScriptProcessor {
                     let (info, _) = self.type_of(name)?;
                     buffer.remove_named(target, info.name);
                 }
-                Command::Despawn(target) => buffer.despawn(resolve(*target, &spawned)?),
+                Command::Despawn(target) => {
+                    let target = resolve(*target, &spawned)?;
+                    buffer.despawn(target);
+                    buffer.edit_entity(target, |world, owner| {
+                        crate::edits::despawn_owned(world, owner);
+                        Ok(())
+                    });
+                }
                 Command::Signal(target, value) => {
                     let target = resolve(*target, &spawned)?;
                     let (ops, decoded) = self.decode(value)?;

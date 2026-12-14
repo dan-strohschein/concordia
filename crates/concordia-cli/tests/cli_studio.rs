@@ -406,6 +406,23 @@ fn studio_init_adds_ui_when_missing_for_the_ui_designer() {
 }
 
 #[test]
+fn studio_init_adds_a_standalone_net_section_for_the_net_tools() {
+    let dir = tempfile::tempdir().unwrap();
+    // A project without [net] (M22): the roster names the net tools, which need the module.
+    let root = new_project(dir.path(), &["--no-studio"]);
+    let manifest_path = root.join("concordia.toml");
+    let manifest = std::fs::read_to_string(&manifest_path).unwrap();
+    std::fs::write(&manifest_path, manifest.replace("[net]\n", "")).unwrap();
+    let output = run(&["studio", "init"], &root);
+    assert!(output.status.success(), "{}", stderr(&output));
+    let manifest = std::fs::read_to_string(&manifest_path).unwrap();
+    assert_eq!(manifest.matches("[net]").count(), 1, "{manifest}");
+    let agent =
+        std::fs::read_to_string(root.join(".claude/agents/gameplay-programmer.md")).unwrap();
+    assert!(agent.contains("mcp__concordia__net_stats"), "{agent}");
+}
+
+#[test]
 fn studio_init_adds_vfx_when_missing_for_the_vfx_artist() {
     let dir = tempfile::tempdir().unwrap();
     // A project made before M11's [vfx] (11.12 enables the VFX artist, whose tools need it).

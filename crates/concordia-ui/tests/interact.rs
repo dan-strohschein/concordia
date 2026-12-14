@@ -616,3 +616,62 @@ fn ui_hit_test_returns_topmost_widget_path() {
         .unwrap_err();
     assert_eq!(err.kind, concordia_api::ApiErrorKind::InvalidParams);
 }
+
+/// `ui.hit_test` (M21 21.45, gap 46b): a scene-root node anchored near the bottom centre of a
+/// 2800 × 1400 canvas scaled into 1280 × 720 is hit only inside its own box, as a widget is in
+/// Unreal. Zero-sized (anchors (0.5, 1, 0.5, 1), offsets (−322, −261) on every side) it takes
+/// no point; 100 × 100 (right and bottom offsets −222, −161) it takes its centre, mapped through
+/// the canvas (`canvas_map`), and nothing else on screen.
+#[test]
+fn a_root_node_is_hit_only_inside_its_anchored_box() {
+    let canvas = [2800.0_f32, 1400.0];
+    let root_of = |right: f32, bottom: f32| {
+        json!({
+            "UiRoot": {"canvas": canvas, "stretch": "Scale"},
+            "UiNode": {"pointer": "Stop", "position": {"Anchored": {
+                "anchors": {"left": 0.5, "top": 1.0, "right": 0.5, "bottom": 1.0},
+                "offsets": {"left": -322.0, "top": -261.0, "right": right, "bottom": bottom},
+            }}},
+        })
+    };
+    let hit = |play: &mut Play, x: f32, y: f32| {
+        play.ok("ui.hit_test", json!({"x": x, "y": y, "world": "play"}))["node"].clone()
+    };
+    let points = [[10.0, 10.0], [640.0, 360.0], [1270.0, 700.0]];
+
+    let mut play = Play::new(1);
+    play.spawn(root_of(-322.0, -261.0));
+    play.tick(vec![viewport(1280.0, 720.0)]);
+    for [x, y] in points {
+        assert_eq!(
+            hit(&mut play, x, y),
+            Value::Null,
+            "a zero-size root at ({x}, {y})"
+        );
+    }
+
+    let mut play = Play::new(1);
+    let root = play.spawn(root_of(-222.0, -161.0));
+    play.tick(vec![viewport(1280.0, 720.0)]);
+    for [x, y] in points {
+        assert_eq!(
+            hit(&mut play, x, y),
+            Value::Null,
+            "outside the root at ({x}, {y})"
+        );
+    }
+    let map = canvas_map(
+        &UiRoot {
+            canvas,
+            stretch: Stretch::Scale,
+            ..UiRoot::default()
+        },
+        [1280.0, 720.0],
+    );
+    let [cx, cy] = map.apply([1400.0 - 272.0, 1400.0 - 211.0]);
+    assert_eq!(
+        hit(&mut play, cx, cy),
+        json!(root),
+        "the root's centre ({cx}, {cy})"
+    );
+}

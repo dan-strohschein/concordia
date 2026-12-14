@@ -742,3 +742,43 @@ fn teleport_geometry_bus_and_text_effect_entries_validate() {
         .expect("resolves through ancestors");
     assert_eq!(resolved.godot, "PhysicsBody3D.global_position");
 }
+
+/// M21 21.45: a script-preloaded shader is its own material (`asset_ref` of its path), and a
+/// decal's textures are parameters of the engine's white decal material, by Godot's names.
+#[test]
+fn script_shader_and_decal_texture_entries_validate() {
+    let maps = Maps::builtin().unwrap();
+    let (_dir, engine) = engine();
+    let problems = validate(&maps, engine.registry(), &wit());
+    let ours: Vec<_> = problems
+        .iter()
+        .filter(|p| {
+            let text = format!("{p:?}");
+            ["ShaderMaterial.", "Decal."]
+                .iter()
+                .any(|k| text.contains(k))
+        })
+        .collect();
+    assert!(ours.is_empty(), "{ours:#?}");
+    for key in ["ShaderMaterial.new", "ShaderMaterial.shader"] {
+        let e = maps.api.entry(key).unwrap_or_else(|| panic!("{key}"));
+        assert_eq!(e.status, ApiStatus::Mapped, "{key}");
+        assert!(e.rule.contains("asset_ref"), "{key}: {}", e.rule);
+    }
+    let albedo = maps.api.entry("Decal.texture_albedo").unwrap();
+    assert!(
+        albedo.rule.contains("builtin:material/decal_textured")
+            && albedo.rule.contains("texture_albedo"),
+        "{}",
+        albedo.rule
+    );
+    for (key, param) in [
+        ("Decal.texture_normal", "texture_normal"),
+        ("Decal.texture_orm", "texture_orm"),
+        ("Decal.texture_emission", "texture_emission"),
+    ] {
+        let e = maps.api.entry(key).unwrap_or_else(|| panic!("{key}"));
+        assert_eq!(e.status, ApiStatus::Mapped, "{key}");
+        assert!(e.rule.contains(param), "{key}: {}", e.rule);
+    }
+}
