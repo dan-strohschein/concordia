@@ -263,7 +263,7 @@
     },
     {
       "additionalProperties": false,
-      "description": "A fixed count at one moment.",
+      "description": "A fixed count at one moment, repeating every `every` seconds when set (Niagara's Spawn\nBurst Instantaneous in a looping emitter).",
       "properties": {
         "Burst": {
           "additionalProperties": false,
@@ -277,6 +277,17 @@
               "maximum": 4294967295,
               "minimum": 0,
               "type": "integer"
+            },
+            "every": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "description": "Seconds between repeats (finite, > 0; none: once), while the emitter spawns."
             }
           },
           "required": [

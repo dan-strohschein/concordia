@@ -114,7 +114,8 @@ impl Importer for MaterialImporter {
         // 5 (M21 21.12): additive and premultiplied blending, cull and depth state.
         // 6 (M21 21.13 + 21.14a): the World Position Offset bound; the Slang material.
         // 7 (M21 21.18): the material domain (decals).
-        7
+        // 8 (M21 21.48): fog and shadow receiving per material.
+        8
     }
 
     fn extensions(&self) -> &'static [&'static str] {

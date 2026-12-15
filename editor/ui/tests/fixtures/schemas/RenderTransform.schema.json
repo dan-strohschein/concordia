@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "angle": 0.0,
+    "pivot": [
+      0.5,
+      0.5
+    ],
+    "pivot_offset": [
+      0.0,
+      0.0
+    ],
+    "scale": [
+      1.0,
+      1.0
+    ],
+    "shear": [
+      0.0,
+      0.0
+    ],
+    "translate": [
+      0.0,
+      0.0
+    ]
+  },
+  "description": "How a laid-out box is drawn: scaled, sheared and turned about its pivot, then moved. The\nsubtree follows (transforms compose down the tree), and hit testing follows the drawing.",
+  "properties": {
+    "angle": {
+      "description": "Clockwise turn in degrees (Unreal's `Angle`; Godot's `rotation_degrees`, y down).",
+      "type": "number"
+    },
+    "pivot": {
+      "description": "The pivot as a fraction of the box (Unreal's render transform pivot; 0.5, 0.5 the center).",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 2,
+      "minItems": 2,
+      "type": "array"
+    },
+    "pivot_offset": {
+      "description": "Added to the pivot, in UI pixels (Godot's `pivot_offset`, with `pivot` 0, 0).",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 2,
+      "minItems": 2,
+      "type": "array"
+    },
+    "scale": {
+      "description": "Scale per axis (Godot's `scale`; negative mirrors).",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 2,
+      "minItems": 2,
+      "type": "array"
+    },
+    "shear": {
+      "description": "Shear in degrees per axis (Unreal's `Shear`).",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 2,
+      "minItems": 2,
+      "type": "array"
+    },
+    "translate": {
+      "description": "Offset in UI pixels, after the rest (Unreal's `Translation`).",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 2,
+      "minItems": 2,
+      "type": "array"
+    }
+  },
+  "title": "RenderTransform",
+  "type": "object",
+  "x-concordia-category": "UI",
+  "x-concordia-type": "RenderTransform"
+}

@@ -141,7 +141,10 @@ impl Reader {
         id: EntityId,
         world: Mat4,
     ) -> Result<(), PathTraceError> {
-        if let Some(draw) = w.get::<MeshRenderer>(id) {
+        if let Some(draw) = w
+            .get::<MeshRenderer>(id)
+            .filter(|d| !concordia_assets::is_no_mesh(&d.mesh))
+        {
             let mesh = self.mesh(assets, id, &draw.mesh)?;
             let material = self.material(assets, id, &draw.material)?;
             let random = concordia_material_graph::noise::object_random(id.as_uuid().as_u128());

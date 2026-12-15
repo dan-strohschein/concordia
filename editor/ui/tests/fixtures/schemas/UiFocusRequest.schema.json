@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "A signal: give the target widget keyboard focus (`focus: true`; `SetFocus`, `grab_focus`) or\ntake it away if it has it (`false`; `release_focus`). Raised on tick t, `ui.interact` applies\nit on tick t + 1, before that tick's input, with `UiFocusChanged` as for any move. A widget\nthat can't take focus (not interactive, disabled or not laid out) ignores it.",
+  "properties": {
+    "focus": {
+      "description": "Take focus (else give it up).",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "focus"
+  ],
+  "title": "UiFocusRequest",
+  "type": "object",
+  "x-concordia-category": "UI",
+  "x-concordia-type": "UiFocusRequest"
+}

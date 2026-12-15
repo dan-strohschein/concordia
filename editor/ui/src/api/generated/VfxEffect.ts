@@ -175,6 +175,11 @@ export interface VfxEffect {
    */
   playing?: boolean;
   /**
+   * Runs the effect's warmup when it starts, so it begins mid-play (default true; Niagara's
+   * Warmup Time, Godot's `preprocess`; M21 21.47).
+   */
+  prewarm?: boolean;
+  /**
    * A fixed random seed (none: derived from the session seed and the entity).
    */
   seed?: null | number;

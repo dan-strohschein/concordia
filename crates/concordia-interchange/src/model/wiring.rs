@@ -14,6 +14,9 @@ pub enum IxPauseMode {
     Always,
     /// Ticks only while paused.
     WhenPaused,
+    /// Never ticks, staying visible (since 1.37, M21 21.48): Godot's `PROCESS_MODE_DISABLED`,
+    /// Unreal's `SetActorTickEnabled(false)`.
+    Disabled,
 }
 
 /// A countdown timer (Godot's `Timer`; Unreal's `FTimerManager` timers).

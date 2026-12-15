@@ -10,6 +10,7 @@
 use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Vec3};
 use concordia_script_protocol::Command;
+use concordia_script_protocol::asset::values::MaterialValues;
 use concordia_script_protocol::asset::{MeshArrays, TextureImage};
 use concordia_script_protocol::data::DataDoc;
 use concordia_script_protocol::mesh::MeshInfo;
@@ -170,6 +171,27 @@ impl RunCtx<'_> {
     /// per run: every call copies the whole surface across.
     pub fn mesh_arrays(&self, surface: &AssetRef) -> Result<MeshArrays, String> {
         self.world.mesh_arrays(surface)
+    }
+
+    /// Material `material`'s parameters with their current values (M21 21.49; Unreal's
+    /// `GetScalarParameterValue`, `GetVectorParameterValue`, `GetTextureParameterValue`; Godot's
+    /// `get_shader_parameter`, `albedo_color`, `albedo_texture`): an imported or built-in
+    /// material, or an instance this module made (`transient:material/…`) as of the asset
+    /// commands applied before this tick (a value set this run reads next tick). Names are the
+    /// named parameters (a translated `.gdshader`'s uniforms) and `<node>.<field>`
+    /// (`surface.base_color`, `surface.base_color_texture`).
+    pub fn material_values(&self, material: &AssetRef) -> Result<MaterialValues, String> {
+        self.world.material_values(material)
+    }
+
+    /// The parameters of the material `entity` draws with (its `MeshRenderer`'s, the effective
+    /// instance a script gave it included); declare `looks_up::<MeshRenderer>()`.
+    pub fn entity_material_values(&self, entity: EntityId) -> Result<MaterialValues, String> {
+        let renderer = self
+            .find_component::<crate::scene::MeshRenderer>(entity)?
+            .ok_or_else(|| format!("{entity} has no MeshRenderer"))?;
+        let material: AssetRef = renderer.material.parse().map_err(|e| format!("{e}"))?;
+        self.material_values(&material)
     }
 
     /// Pauses or resumes the game at the end of the phase.

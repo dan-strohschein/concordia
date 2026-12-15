@@ -16,4 +16,5 @@ ModuleDescriptor(
     writes: {
         "alive": U32,
     },
+    zeroed: [],
 )

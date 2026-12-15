@@ -1,6 +1,5 @@
 ---
 source: crates/concordia-sparx/tests/format.rs
-assertion_line: 17
 expression: text
 ---
 Effect(
@@ -26,9 +25,12 @@ Effect(
                     flipbook: None,
                     lighting: Unlit,
                     material: "asset:0193c1d4-0000-7000-8000-000000000001",
+                    param_attr: "dynamic_param",
+                    pivot: (0.5, 0.5),
                     size_attr: "size",
                     soft_fade: None,
                     sort: None,
+                    sort_order: 0,
                 ),
             ],
             sim_space: World,
@@ -42,6 +44,7 @@ Effect(
                 Burst(
                     at: 0.0,
                     count: 40,
+                    every: None,
                 ),
             ],
             spawn_stack: [
@@ -97,4 +100,5 @@ Effect(
         "tint": Float4((1.0, 0.55, 0.2, 1.0)),
     },
     version: 1,
+    warmup: None,
 )

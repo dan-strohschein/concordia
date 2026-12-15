@@ -16,7 +16,7 @@ use super::render_mode;
 use super::scene::entry;
 use super::shader_material::{self, ShaderSource};
 use super::value::{file_asset, file_id, number};
-use super::view::{MapContext, Resolved, ResourceView};
+use super::view::{MapContext, Resolved, ResourceView, SpriteTexture};
 use crate::res_path::ResPath;
 use crate::shader::translate::{AlphaUse, Nearest, Outcome, Translation};
 use crate::text::GodotVariant;
@@ -192,34 +192,7 @@ impl Materials {
         }
         let mut slot = |k: usize| {
             let path = d.slots[k].clone()?;
-            let r = Resolved::External {
-                path: path.clone(),
-                type_name: "Texture2D",
-            };
-            match self.texture(&r) {
-                Ok(texture) => Some(IxTextureRef {
-                    texture,
-                    uv_set: 0,
-                    transform: IxUvTransform::default(),
-                    channels: ChannelMap::IDENTITY,
-                }),
-                Err(why) => {
-                    let at = SourceRef {
-                        file: path.to_string(),
-                        object: d.id.to_string(),
-                        property_path: String::new(),
-                    };
-                    let e = entry(
-                        Severity::Dropped,
-                        ReportCategory::Material,
-                        at,
-                        "texture",
-                        why,
-                    );
-                    self.entries.push(e);
-                    None
-                }
-            }
+            self.image_ref(&path, &d.id)
         };
         let [albedo, normal, orm, emission] = [0, 1, 2, 3].map(&mut slot);
         let pbr = IxPbr {
@@ -263,6 +236,67 @@ impl Materials {
             instance_parameters: Vec::new(),
         };
         self.materials.insert(d.id.to_string(), material);
+    }
+
+    /// The engine's textured sprite material for a particle texture drawn without a material
+    /// (M21 21.47): white, unlit, blended, the image as its colour and coverage; the particles'
+    /// own blend and shading override it. Niagara's default sprite material with its texture.
+    pub(crate) fn sprite_texture(&mut self, t: &SpriteTexture) {
+        if self.materials.contains_key(t.id.as_str()) {
+            return;
+        }
+        let pbr = IxPbr {
+            base_color: [1.0; 4],
+            base_color_texture: self.image_ref(&t.path, &t.id),
+            alpha_mode: IxAlphaMode::Blend,
+            unlit: true,
+            ..IxPbr::default()
+        };
+        let file = t.path.relative().rsplit('/').next().unwrap_or("sprite");
+        let material = IxMaterial {
+            id: t.id.clone(),
+            name: format!("sprite-{}", file.split('.').next().unwrap_or("sprite")),
+            model: Some(pbr),
+            fallback: None,
+            source_shader: "ParticleSprite".to_owned(),
+            from_model: None,
+            slang: None,
+            instance_parameters: Vec::new(),
+        };
+        self.materials.insert(t.id.to_string(), material);
+    }
+
+    /// The image file `path` as a texture slot of material `owner`; `None` (reported Dropped)
+    /// when it isn't an image.
+    fn image_ref(&mut self, path: &ResPath, owner: &IxId) -> Option<IxTextureRef> {
+        let r = Resolved::External {
+            path: path.clone(),
+            type_name: "Texture2D",
+        };
+        match self.texture(&r) {
+            Ok(texture) => Some(IxTextureRef {
+                texture,
+                uv_set: 0,
+                transform: IxUvTransform::default(),
+                channels: ChannelMap::IDENTITY,
+            }),
+            Err(why) => {
+                let at = SourceRef {
+                    file: path.to_string(),
+                    object: owner.to_string(),
+                    property_path: String::new(),
+                };
+                let e = entry(
+                    Severity::Dropped,
+                    ReportCategory::Material,
+                    at,
+                    "texture",
+                    why,
+                );
+                self.entries.push(e);
+                None
+            }
+        }
     }
 
     /// The translation of `source`, translated (and its notes reported) the first time.
@@ -687,8 +721,9 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
         self.read.extend(["clearcoat", "clearcoat_roughness"]);
     }
 
-    /// Blend mode, culling and depth (`blend_mode`, `cull_mode`, `depth_draw_mode`,
-    /// `no_depth_test`), mapped as their shader render modes are.
+    /// Blend mode, culling, depth, fog and shadow receiving (`blend_mode`, `cull_mode`,
+    /// `depth_draw_mode`, `no_depth_test`, `disable_fog`, `disable_receive_shadows`), mapped as
+    /// their shader render modes are.
     fn render_state(&mut self, pbr: &mut IxPbr) {
         let modes = [
             (
@@ -703,6 +738,15 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
             (
                 "no_depth_test",
                 self.flag("no_depth_test").then_some("depth_test_disabled"),
+            ),
+            (
+                "disable_fog",
+                self.flag("disable_fog").then_some("fog_disabled"),
+            ),
+            (
+                "disable_receive_shadows",
+                self.flag("disable_receive_shadows")
+                    .then_some("shadows_disabled"),
             ),
         ];
         for (property, mode) in modes {

@@ -13,6 +13,10 @@
     {
       "const": "WhenPaused",
       "description": "Ticks only while paused (Godot's `PROCESS_MODE_WHEN_PAUSED`)."
+    },
+    {
+      "const": "Disabled",
+      "description": "Never ticks, paused or not, while it stays visible and its physics bodies and sounds carry\non (M21 21.48; Unreal's `SetActorTickEnabled(false)`, Godot's `PROCESS_MODE_DISABLED`)."
     }
   ],
   "title": "PauseTick",

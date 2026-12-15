@@ -66,7 +66,9 @@ pub use named::{Batch, NamedQuery};
 pub use net_side::{NetRunRole, NetSide, ReplicatedComponents, SideAccess};
 pub use observer::{Observe, observer};
 pub use opaque::OpaqueTable;
-pub use pause::{GamePause, TicksOnlyWhenPaused, TicksWhenPaused, is_paused, ticks_now};
+pub use pause::{
+    GamePause, TicksNever, TicksOnlyWhenPaused, TicksWhenPaused, is_paused, ticks_now,
+};
 pub use processor::{FnProcessor, Phase, Processor, ProcessorDecl, processor};
 pub use query::{
     ElemAccess, QueryData, QueryElem, QueryFilter, QueryState, ReadSlice, With, Without,

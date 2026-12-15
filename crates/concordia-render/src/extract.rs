@@ -633,22 +633,25 @@ impl EntityItems {
             });
         }
         let draw = cloth_draw(world, entity, matrix, poses).or_else(|| {
-            world.get::<MeshRenderer>(entity).map(|r| DrawItem {
-                entity,
-                world: matrix,
-                mesh: r.mesh.clone(),
-                material: r.material.clone(),
-                cast_shadows: r.cast_shadows,
-                mobility: r.mobility,
-                skin: pose_owner(world, entity, poses),
-                representation: representation_of(world, entity),
-                instanced: false,
-                sim_lod: sim_lod_of(world, entity, poses),
-                cloth: None,
-                params: material_params(world, entity),
-                receives_decals: receives_decals(world, entity),
-                instance: None,
-            })
+            world
+                .get::<MeshRenderer>(entity)
+                .filter(|r| !concordia_assets::is_no_mesh(&r.mesh))
+                .map(|r| DrawItem {
+                    entity,
+                    world: matrix,
+                    mesh: r.mesh.clone(),
+                    material: r.material.clone(),
+                    cast_shadows: r.cast_shadows,
+                    mobility: r.mobility,
+                    skin: pose_owner(world, entity, poses),
+                    representation: representation_of(world, entity),
+                    instanced: false,
+                    sim_lod: sim_lod_of(world, entity, poses),
+                    cloth: None,
+                    params: material_params(world, entity),
+                    receives_decals: receives_decals(world, entity),
+                    instance: None,
+                })
         });
         Self {
             overlay: draw.as_ref().and_then(|d| overlay_draw(world, d)),

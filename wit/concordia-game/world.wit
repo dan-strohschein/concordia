@@ -236,6 +236,9 @@ interface assets {
     patch-texture: func(id: string, patch: texture-patch, %record: bool) -> result<_, string>;
     /// Releases an asset.
     release: func(id: string, %record: bool) -> result<_, string>;
+    /// Draws Ui-domain material `material` over the whole of transient texture `target` (a render
+    /// target), replacing its texels (M21 21.49; `DrawMaterialToRenderTarget`).
+    draw-material: func(target: string, material: string, %record: bool) -> result<_, string>;
 
     /// An edit of an entity's `InstancedMesh` instances (M21 21.11). Instances are flattened, 18
     /// floats each: translation (3), rotation quaternion x, y, z, w (4), scale (3), linear colour
@@ -308,7 +311,7 @@ interface save {
 /// `GetMaterial`).
 interface queries {
     use types.{entity-id};
-    use assets.{texture-image, mesh-arrays};
+    use assets.{texture-image, mesh-arrays, param};
 
     /// A point or direction.
     record vec3 {
@@ -494,6 +497,11 @@ interface queries {
     mesh: func(reference: string) -> result<mesh-info, string>;
     /// One mesh surface's streams and indices (M21 21.39).
     mesh-streams: func(reference: string) -> result<mesh-arrays, string>;
+    /// A material's parameters with their current values (M21 21.49; Unreal's
+    /// `GetScalarParameterValue`, `GetVectorParameterValue`, `GetTextureParameterValue`): named
+    /// parameters and each node's `<node>.<field>` numbers, colours and textures, sorted by name.
+    /// An imported or built-in material, or a transient instance as of the last applied commands.
+    material-values: func(reference: string) -> result<list<param>, string>;
 }
 
 /// Edits a module makes besides component commands (M21 21.37), applied at the end of the phase

@@ -2,6 +2,7 @@
 //! makes at run time. They live in the play world's `TransientSession`, are read through
 //! `AssetSource` like any asset, change through `TransientOp` commands, and are never saved.
 
+mod draw;
 mod error;
 mod material;
 mod mesh;
@@ -12,6 +13,7 @@ mod registry;
 mod script;
 mod texture;
 
+pub use draw::{MAX_DRAW_SIZE, MaterialPainter, Painter};
 pub use error::TransientError;
 pub use material::MaterialInstance;
 pub use mesh::{MAX_TRANSIENT_VERTICES, MeshChanges, MeshRange};

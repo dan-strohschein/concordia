@@ -358,6 +358,88 @@
       "title": "Position",
       "x-concordia-type": "Position"
     },
+    "RenderTransform": {
+      "additionalProperties": false,
+      "default": {
+        "angle": 0.0,
+        "pivot": [
+          0.5,
+          0.5
+        ],
+        "pivot_offset": [
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "shear": [
+          0.0,
+          0.0
+        ],
+        "translate": [
+          0.0,
+          0.0
+        ]
+      },
+      "description": "How a laid-out box is drawn: scaled, sheared and turned about its pivot, then moved. The\nsubtree follows (transforms compose down the tree), and hit testing follows the drawing.",
+      "properties": {
+        "angle": {
+          "description": "Clockwise turn in degrees (Unreal's `Angle`; Godot's `rotation_degrees`, y down).",
+          "type": "number"
+        },
+        "pivot": {
+          "description": "The pivot as a fraction of the box (Unreal's render transform pivot; 0.5, 0.5 the center).",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "pivot_offset": {
+          "description": "Added to the pivot, in UI pixels (Godot's `pivot_offset`, with `pivot` 0, 0).",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "scale": {
+          "description": "Scale per axis (Godot's `scale`; negative mirrors).",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "shear": {
+          "description": "Shear in degrees per axis (Unreal's `Shear`).",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "translate": {
+          "description": "Offset in UI pixels, after the rest (Unreal's `Translation`).",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      },
+      "title": "RenderTransform",
+      "type": "object",
+      "x-concordia-category": "UI",
+      "x-concordia-type": "RenderTransform"
+    },
     "Track": {
       "description": "A grid track's size.",
       "oneOf": [
@@ -438,6 +520,12 @@
     "max_width": "Auto",
     "min_height": "Auto",
     "min_width": "Auto",
+    "modulate": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
     "order": 0,
     "padding": {
       "bottom": 0.0,
@@ -447,6 +535,35 @@
     },
     "pointer": "Auto",
     "position": "InFlow",
+    "render": {
+      "angle": 0.0,
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "pivot_offset": [
+        0.0,
+        0.0
+      ],
+      "scale": [
+        1.0,
+        1.0
+      ],
+      "shear": [
+        0.0,
+        0.0
+      ],
+      "translate": [
+        0.0,
+        0.0
+      ]
+    },
+    "self_modulate": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
     "shrink": 1.0,
     "visible": true,
     "width": "Auto",
@@ -501,6 +618,15 @@
       "$ref": "#/$defs/Length",
       "description": "Minimum width."
     },
+    "modulate": {
+      "description": "Multiplies the colour of this node and its subtree (M21 21.49; Unreal's\n`SetColorAndOpacity` and render opacity, Godot's `modulate`), linear RGBA.",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 4,
+      "minItems": 4,
+      "type": "array"
+    },
     "order": {
       "description": "Sibling order (then entity id).",
       "maximum": 2147483647,
@@ -518,6 +644,19 @@
     "position": {
       "$ref": "#/$defs/Position",
       "description": "In flow, or anchored."
+    },
+    "render": {
+      "$ref": "#/$defs/RenderTransform",
+      "description": "How the laid-out box and its subtree are drawn and hit (M21 21.49; layout ignores it)."
+    },
+    "self_modulate": {
+      "description": "Multiplies this node's own colour only (Godot's `self_modulate`), linear RGBA.",
+      "items": {
+        "type": "number"
+      },
+      "maxItems": 4,
+      "minItems": 4,
+      "type": "array"
     },
     "shrink": {
       "description": "Flex shrink factor.",

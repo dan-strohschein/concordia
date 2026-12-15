@@ -127,7 +127,9 @@ fn gpu_particles_map_to_vfx_effect() {
         sparkles.emission,
         IxEmission::Sphere {
             offset: [0.0; 3],
-            radius: 0.3
+            radius: 0.3,
+            surface: false,
+            coverage: None
         }
     );
     assert_eq!(sparkles.bounds, Some([-1.0, -1.0, -1.0, 1.0, 1.5, 1.0]));
@@ -228,7 +230,14 @@ fn gpu_particles_map_to_vfx_effect() {
     // A one-shot, fully explosive emitter is one burst, simulated in the node's space.
     let (_, burst) = effect_of(&plan, &s, "Burst");
     let e = burst.emitters.values().next().unwrap();
-    assert_eq!(e.spawn, [SpawnRule::Burst { at: 0.0, count: 10 }]);
+    assert_eq!(
+        e.spawn,
+        [SpawnRule::Burst {
+            at: 0.0,
+            count: 10,
+            every: None
+        }]
+    );
     assert_eq!(e.sim_space, SimSpace::Local);
 
     // CPUParticles3D carries the same parameters on the node.

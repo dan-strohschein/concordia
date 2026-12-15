@@ -1,0 +1,25 @@
+ModuleDescriptor(
+    doc: "Sets each particle's velocity to its base velocity (keep_velocity) times a factor, a curve over its life, say; it never compounds and replaces earlier ticks' forces (Niagara's Scale Velocity).",
+    interfaces: [],
+    params: {
+        "factor": (
+            default: Float3((1.0, 1.0, 1.0)),
+            doc: "The per-axis multiplier.",
+            range: Some((
+                max: 1000.0,
+                min: -1000.0,
+            )),
+            ty: Float3,
+        ),
+    },
+    reads: {
+        "base_velocity": Float3,
+    },
+    stages: [
+        Update,
+    ],
+    writes: {
+        "velocity": Float3,
+    },
+    zeroed: [],
+)

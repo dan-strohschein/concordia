@@ -174,6 +174,13 @@ pub fn normalize(doc: IxDocument) -> Result<IxDocument, IxError> {
     for rest in doc.skeletons.iter_mut().flat_map(|s| s.rests.iter_mut()) {
         rest.transform = b.trs(&rest.transform);
     }
+    for effect in &mut doc.effects {
+        effect
+            .system
+            .emitters
+            .iter_mut()
+            .for_each(|p| particles(&b, p));
+    }
     report_rigs(&mut doc);
     doc.coordinate_system = IxCoordSys::ENGINE;
     Ok(doc)
@@ -442,7 +449,7 @@ fn particles(b: &Basis, p: &mut IxParticles) {
     }
     match &mut p.emission {
         IxEmission::Point { offset } => *offset = b.point(*offset),
-        IxEmission::Sphere { offset, radius } => {
+        IxEmission::Sphere { offset, radius, .. } => {
             *offset = b.point(*offset);
             *radius = b.length(*radius);
         }
@@ -504,6 +511,28 @@ fn nova_lengths(b: &Basis, p: &mut IxParticles) {
     p.soft_fade = b.length(p.soft_fade);
     for f in &mut p.forces {
         force(b, f);
+    }
+    pose_lengths(b, p);
+}
+
+/// The 1.36 additions: custom facing, mesh pose, velocity scale and orbit.
+fn pose_lengths(b: &Basis, p: &mut IxParticles) {
+    if let Some([up, normal]) = &mut p.facing_custom {
+        (*up, *normal) = (direction(b, *up), direction(b, *normal));
+    }
+    if let Some(pose) = &mut p.mesh_pose {
+        pose.rotation = b.rotation(pose.rotation);
+        pose.scale = b.sizes(pose.scale);
+        pose.spin_axis = direction(b, pose.spin_axis);
+    }
+    if let Some(v) = &mut p.velocity_scale {
+        v.scale = b.sizes(v.scale);
+    }
+    if let Some(o) = &mut p.orbit {
+        o.center = b.point(o.center);
+        o.radius = b.length(o.radius);
+        o.x_axis = direction(b, o.x_axis);
+        o.y_axis = direction(b, o.y_axis);
     }
 }
 

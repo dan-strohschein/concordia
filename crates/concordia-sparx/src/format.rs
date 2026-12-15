@@ -25,6 +25,24 @@ pub struct Effect {
     pub params: BTreeMap<String, Value>,
     /// Emitters by name.
     pub emitters: BTreeMap<String, Emitter>,
+    /// Seconds simulated at once when an instance starts, so it begins mid-play (Niagara's
+    /// Warmup Time; none: it starts empty). Run in [`WARMUP_TICK`] steps, at most
+    /// [`MAX_WARMUP_STEPS`].
+    #[serde(default)]
+    pub warmup: Option<f32>,
+}
+
+/// The step a warmup simulates in, in seconds (Niagara's Warmup Tick Delta).
+pub const WARMUP_TICK: f32 = 1.0 / 30.0;
+
+/// The most steps one warmup runs; a longer warmup takes longer steps.
+pub const MAX_WARMUP_STEPS: u32 = 300;
+
+/// A warmup's steps: their count and seconds each (none for no warmup).
+pub fn warmup_steps(seconds: Option<f32>) -> Option<(u32, f32)> {
+    let s = seconds.filter(|s| s.is_finite() && *s > 0.0)?;
+    let n = ((s / WARMUP_TICK).ceil() as u32).clamp(1, MAX_WARMUP_STEPS);
+    Some((n, s / n as f32))
 }
 
 /// One emitter: a particle pool, how particles spawn, the module stacks and the renderers.
@@ -102,12 +120,16 @@ pub enum SpawnRule {
         /// Particles per second (finite, ≥ 0).
         per_second: ParamValue,
     },
-    /// A fixed count at one moment.
+    /// A fixed count at one moment, repeating every `every` seconds when set (Niagara's Spawn
+    /// Burst Instantaneous in a looping emitter).
     Burst {
         /// Seconds after the emitter starts (finite, ≥ 0).
         at: f32,
         /// Particles spawned.
         count: u32,
+        /// Seconds between repeats (finite, > 0; none: once), while the emitter spawns.
+        #[serde(default)]
+        every: Option<f32>,
     },
     /// A count per metre the emitter travels.
     PerDistance {
@@ -158,6 +180,19 @@ pub enum RendererDesc {
         /// behind it from a light (M10 10.3b; off by default; never with `Additive`).
         #[serde(default)]
         cast_shadows: bool,
+        /// The point of the quad on the particle, which it turns about, in texture coordinates
+        /// (0..1, v down; Niagara's Pivot Offset; default the centre).
+        #[serde(default = "centre")]
+        pivot: [f32; 2],
+        /// Draw order among the effect's emitters: higher draws on top (Niagara's Sort Order
+        /// Hint; default 0).
+        #[serde(default)]
+        sort_order: i32,
+        /// The `Float4` attribute passed to the material as each particle's dynamic parameters
+        /// (Niagara's Dynamic Material Parameters; the graph's `input.instance_custom`;
+        /// unwritten: zero).
+        #[serde(default = "param_attr")]
+        param_attr: String,
     },
     /// A strip joining each ribbon's particles (by `ribbon_id`) in spawn order (`spawn_index`).
     Ribbon {
@@ -183,6 +218,9 @@ pub enum RendererDesc {
         /// Neighbours farther apart than this (metres) are not joined, so the ribbon breaks there.
         #[reflect(range(min = 0.0, max = 100000.0))]
         max_gap: f32,
+        /// Draw order among the effect's emitters: higher draws on top (default 0).
+        #[serde(default)]
+        sort_order: i32,
     },
     /// A mesh per particle, one indexed indirect draw per pool.
     Mesh {
@@ -197,7 +235,44 @@ pub enum RendererDesc {
         orient: Orient,
         /// How particles are ordered within the emitter.
         sort: SortMode,
+        /// The mesh's own turn before the particle's, a unit quaternion (x, y, z, w) (Niagara's
+        /// mesh Rotation; default none).
+        #[serde(default = "no_turn")]
+        rotation: [f32; 4],
+        /// The mesh's own scale per axis before it turns (Niagara's mesh Scale; default 1).
+        #[serde(default = "unit3")]
+        scale: [f32; 3],
+        /// The axis `rotation` spins the mesh about (`Orient::Rotation` and `Camera`; default
+        /// +Y).
+        #[serde(default = "up3")]
+        spin_axis: [f32; 3],
     },
+}
+
+/// The sprite pivot's default: the quad's centre.
+pub const CENTRE: [f32; 2] = [0.5, 0.5];
+
+/// The default dynamic-parameter attribute.
+pub const PARAM_ATTR: &str = "dynamic_param";
+
+fn centre() -> [f32; 2] {
+    CENTRE
+}
+
+fn param_attr() -> String {
+    PARAM_ATTR.to_owned()
+}
+
+fn no_turn() -> [f32; 4] {
+    [0.0, 0.0, 0.0, 1.0]
+}
+
+fn unit3() -> [f32; 3] {
+    [1.0; 3]
+}
+
+fn up3() -> [f32; 3] {
+    [0.0, 1.0, 0.0]
 }
 
 fn size_attr() -> String {
@@ -237,6 +312,14 @@ pub enum Facing {
     Velocity,
     /// Its height along a fixed world axis, its width across the view.
     Axis([f32; 3]),
+    /// Fixed in the world: its height along `up` and its face toward `normal`, turned by the
+    /// `rotation` attribute (Niagara's Custom Alignment with a Custom Facing Vector).
+    Custom {
+        /// The quad's up.
+        up: [f32; 3],
+        /// The way its face looks.
+        normal: [f32; 3],
+    },
 }
 
 /// How a ribbon's texture u runs along it (v runs across, 0 to 1).
@@ -276,8 +359,11 @@ pub enum Orient {
     None,
     /// Its +Y along the particle's velocity.
     Velocity,
-    /// By the `rotation` attribute about +Y.
+    /// By the `rotation` attribute about the renderer's spin axis.
     Rotation,
+    /// Its +Z toward the camera, spun by the `rotation` attribute about the view (Niagara's
+    /// Mesh Renderer facing the camera).
+    Camera,
 }
 
 /// How particles are ordered within an emitter.

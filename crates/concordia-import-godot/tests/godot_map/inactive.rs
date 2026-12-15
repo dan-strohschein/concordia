@@ -1,5 +1,6 @@
-//! `visible` and `process_mode` onto the inactive state (M21 21.6, ADR-0442): a hidden node gets
-//! `Hidden`, a disabled one `Inactive`; INHERIT follows the parent through the hierarchy.
+//! `visible` and `process_mode` (M21 21.6, ADR-0442): a hidden node gets `Hidden`; a disabled one
+//! `PauseMode { mode: Disabled }`, ticks off and still visible (M21 21.48, ADR-0483; it was
+//! `Inactive`); INHERIT follows the parent through the hierarchy.
 
 use concordia_interchange::*;
 
@@ -51,12 +52,22 @@ fn visible_and_process_mode_map_to_the_node() {
     let ghost = node(s, "Ghost");
     assert!(!ghost.visible && ghost.active, "hidden, still processed");
     let sleeper = node(s, "Sleeper");
-    assert!(!sleeper.active && sleeper.visible);
+    assert!(sleeper.active && sleeper.visible, "ticks off, not inactive");
+    assert!(
+        sleeper
+            .components
+            .contains(&IxComponent::PauseMode(IxPauseMode::Disabled))
+    );
     assert!(
         node(s, "Sleeper/Child").active,
         "INHERIT: the hierarchy decides at run time"
     );
-    assert!(!node(s, "Logic").active, "any Node, not only Node3D");
+    assert!(
+        node(s, "Logic")
+            .components
+            .contains(&IxComponent::PauseMode(IxPauseMode::Disabled)),
+        "any Node, not only Node3D"
+    );
     assert!(node(s, "Plain").active, "PAUSABLE processes normally");
     assert!(node(s, "Always").active);
     // M21 21.27: the pause modes map to `PauseMode` (they were Approximated before).
@@ -98,10 +109,14 @@ fn importing_hidden_and_disabled_nodes_gives_the_components() {
     };
     let has = |name: &str, c: &str| components(name).iter().any(|k| k == c);
     assert!(has("Ghost", "Hidden") && !has("Ghost", "Inactive"));
-    assert!(has("Sleeper", "Inactive") && !has("Sleeper", "Hidden"));
-    assert!(has("Logic", "Inactive"));
+    assert!(has("Sleeper", "PauseMode") && !has("Sleeper", "Hidden"));
     assert!(
-        !has("Child", "Inactive"),
+        !has("Sleeper", "Inactive"),
+        "M21 21.48: disabled is ticks off, not inactive"
+    );
+    assert!(has("Logic", "PauseMode"));
+    assert!(
+        !has("Child", "PauseMode"),
         "inherited through Parent, not copied"
     );
     assert!(!has("Plain", "Inactive") && !has("Plain", "Hidden"));

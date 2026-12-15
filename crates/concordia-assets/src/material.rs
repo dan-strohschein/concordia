@@ -35,6 +35,12 @@ pub struct Material {
     pub depth_write: DepthWrite,
     /// Ignore lighting: the root's base color plus emission.
     pub unlit: bool,
+    /// Seen through the fog: height fog, the froxel fog and fog volumes (M21 21.48; Unreal's
+    /// translucent "Apply Fogging"; Godot's `fog_disabled` turns it off).
+    pub fog: bool,
+    /// Shadows darken it (M21 21.48; Unreal's primitive "Receives Shadows"-style setting per
+    /// material; Godot's `shadows_disabled` turns it off). Casting stays the mesh's.
+    pub receive_shadows: bool,
     /// The longest World Position Offset in metres: `vertex.world_position_offset` is clamped to
     /// it and culling bounds grow by it.
     #[reflect(range(min = 0.0, max = 1000.0))]
@@ -513,6 +519,8 @@ impl Default for Material {
             depth_test: true,
             depth_write: DepthWrite::Auto,
             unlit: false,
+            fog: true,
+            receive_shadows: true,
             max_world_position_offset: Material::DEFAULT_MAX_WORLD_POSITION_OFFSET,
             shader: None,
             slang: None,
@@ -1330,6 +1338,11 @@ fn omit_state_defaults(fields: &mut serde_json::Map<String, serde_json::Value>) 
         ("cull", serde_json::to_value(defaults.cull)),
         ("depth_test", serde_json::to_value(defaults.depth_test)),
         ("depth_write", serde_json::to_value(defaults.depth_write)),
+        ("fog", serde_json::to_value(defaults.fog)),
+        (
+            "receive_shadows",
+            serde_json::to_value(defaults.receive_shadows),
+        ),
         (
             "max_world_position_offset",
             serde_json::to_value(defaults.max_world_position_offset),

@@ -50,8 +50,8 @@ pub use overlap::{OverlapBegan, OverlapEnded, OverlapEvents};
 pub use overlay::MaterialOverlay;
 pub use prefab::{PrefabOverride, PrefabSpawn, SpawnTransform};
 pub use query::{
-    DataService, GameClock, HostWorld, MeshService, NavRoute, NavService, NoWorld, QueryServices,
-    WorldQuery,
+    DataService, GameClock, HostWorld, MaterialService, MeshService, NavRoute, NavService, NoWorld,
+    QueryServices, WorldQuery,
 };
 pub use reference::{AssetRef, AssetRefError};
 pub use registry::{AssetEntry, AssetQuery, TEXT_CLASS, source_key};

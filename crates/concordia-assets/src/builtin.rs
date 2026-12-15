@@ -6,6 +6,17 @@ use crate::lut::{IDENTITY_LUT_SIZE, LutData};
 use crate::material::{Material, MaterialDomain, Slab};
 use crate::shapes;
 
+/// The empty mesh (M21 21.49): a `MeshRenderer` holding a material before a script gives it a
+/// mesh (Unreal's mesh component with no mesh set). Nothing draws it.
+pub const NO_MESH: &str = "builtin:mesh/none";
+
+const NO_MESH_NAME: &str = "none";
+
+/// Whether `reference` is [`NO_MESH`].
+pub fn is_no_mesh(reference: &AssetRef) -> bool {
+    matches!(reference, AssetRef::Builtin { kind, name } if kind == "mesh" && name == NO_MESH_NAME)
+}
+
 /// A built-in asset's data.
 #[derive(Debug, Clone, PartialEq)]
 pub enum BuiltinAsset {
@@ -74,8 +85,8 @@ impl Builtin {
         }
     }
 
-    /// `cube` (1 m), `plane` (1 m, +Y up), `quad` (1 m on XY facing +Z, v down; billboards) or
-    /// `sphere` (radius 0.5).
+    /// `cube` (1 m), `plane` (1 m, +Y up), `quad` (1 m on XY facing +Z, v down; billboards),
+    /// `sphere` (radius 0.5) or `none` (empty, [`NO_MESH`]).
     pub fn mesh(name: &str) -> Option<MeshData> {
         match name {
             "cube" => Some(shapes::cube([1.0; 3])),
@@ -89,6 +100,7 @@ impl Builtin {
             .build()
             .ok(),
             "sphere" => Some(shapes::sphere(0.5, 32, 16)),
+            NO_MESH_NAME => Some(MeshData::default()),
             _ => None,
         }
     }

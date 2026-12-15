@@ -57,7 +57,9 @@ pub fn effect_duration(
             reason: reason.to_owned(),
         };
         let Some(spawn_end) = last_spawn(emitter) else {
-            return Ok(endless("it spawns at a rate with no duration"));
+            return Ok(endless(
+                "it spawns at a rate or repeats a burst with no duration",
+            ));
         };
         let Some(spawn_end) = spawn_end else {
             continue;
@@ -85,9 +87,15 @@ fn last_spawn(emitter: &Emitter) -> Option<Option<f64>> {
     for rule in &emitter.spawn {
         let at = match rule {
             SpawnRule::Rate { .. } | SpawnRule::PerDistance { .. } => Some(window?),
-            SpawnRule::Burst { at, .. } => {
+            SpawnRule::Burst { at, every, .. } => {
                 let at = f64::from(*at);
-                window.is_none_or(|w| at <= w).then_some(at)
+                match every.map(f64::from) {
+                    Some(every) => {
+                        let w = window?;
+                        (at <= w).then(|| at + ((w - at) / every).floor() * every)
+                    }
+                    None => window.is_none_or(|w| at <= w).then_some(at),
+                }
             }
         };
         last = match (last, at) {

@@ -203,6 +203,10 @@ fn asset_commands() -> Vec<AssetCommand> {
             },
         ),
         AssetOp::Release(id(TransientKind::Texture)),
+        AssetOp::DrawMaterial {
+            target: id(TransientKind::Texture),
+            material: "transient:material/3".to_owned(),
+        },
     ];
     ops.into_iter()
         .enumerate()

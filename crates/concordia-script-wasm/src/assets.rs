@@ -160,6 +160,17 @@ impl w::Host for crate::backend::RunState {
             .change(transient(&id).map(AssetOp::Release), record)
     }
 
+    fn draw_material(
+        &mut self,
+        target: String,
+        material: String,
+        record: bool,
+    ) -> Result<(), String> {
+        self.count_out();
+        let op = transient(&target).map(|target| AssetOp::DrawMaterial { target, material });
+        self.assets.change(op, record)
+    }
+
     fn edit_instances(
         &mut self,
         entity: w::EntityId,
@@ -234,6 +245,23 @@ fn param(p: w::Param) -> Param {
         w::ParamValue::Clear => ParamValue::Clear,
     };
     Param::new(p.name, value)
+}
+
+/// Parameters back to the guest (M21 21.49's material values).
+pub(crate) fn wit_params(params: Vec<Param>) -> Vec<w::Param> {
+    params
+        .into_iter()
+        .map(|p| w::Param {
+            name: p.name,
+            value: match p.value {
+                ParamValue::Scalar(v) => w::ParamValue::Scalar(v),
+                ParamValue::Vector(v) => w::ParamValue::Vector(v),
+                ParamValue::Texture(t) => w::ParamValue::Texture(t),
+                ParamValue::Json(j) => w::ParamValue::Json(j),
+                ParamValue::Clear => w::ParamValue::Clear,
+            },
+        })
+        .collect()
 }
 
 fn format(f: w::PixelFormat) -> PixelFormat {

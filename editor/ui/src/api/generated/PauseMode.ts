@@ -3,7 +3,7 @@
 /**
  * How it ticks while paused.
  */
-export type PauseTick = "Pausable" | "Always" | "WhenPaused";
+export type PauseTick = "Pausable" | "Always" | "WhenPaused" | "Disabled";
 
 /**
  * The entity's and its subtree's pause behaviour, until a descendant sets its own.

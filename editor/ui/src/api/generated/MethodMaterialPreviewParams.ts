@@ -362,6 +362,11 @@ export interface Material {
   depth_write?: DepthWrite;
   domain?: MaterialDomain;
   /**
+   * Seen through the fog: height fog, the froxel fog and fog volumes (M21 21.48; Unreal's
+   * translucent "Apply Fogging"; Godot's `fog_disabled` turns it off).
+   */
+  fog?: boolean;
+  /**
    * The longest World Position Offset in metres: `vertex.world_position_offset` is clamped to
    * it and culling bounds grow by it.
    */
@@ -372,6 +377,11 @@ export interface Material {
   nodes?: {
     [k: string]: MaterialNode;
   };
+  /**
+   * Shadows darken it (M21 21.48; Unreal's primitive "Receives Shadows"-style setting per
+   * material; Godot's `shadows_disabled` turns it off). Casting stays the mesh's.
+   */
+  receive_shadows?: boolean;
   /**
    * The node whose result is the surface.
    */

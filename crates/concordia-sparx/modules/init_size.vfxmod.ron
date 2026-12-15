@@ -38,4 +38,5 @@ ModuleDescriptor(
         "base_size": Float2,
         "size": Float2,
     },
+    zeroed: [],
 )

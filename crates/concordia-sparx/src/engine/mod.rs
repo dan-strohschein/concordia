@@ -35,7 +35,7 @@ pub use component::{
 };
 pub use duration::{DurationError, EffectDuration, effect_duration};
 pub use extract::EffectInstance;
-pub use finish::{EffectLibrary, FINISH, finishing_effects};
+pub use finish::{EffectLibrary, FINISH, finishing_effects, warmup_seconds};
 pub use methods::{EmitterReport, KernelKeys, VfxValidate, VfxValidateParams, VfxValidateResult};
 pub use params::{check_effect_params, instance_inputs, resolve_params};
 pub use reload::{

@@ -27,6 +27,44 @@
         "Axis"
       ],
       "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "description": "Fixed in the world: its height along `up` and its face toward `normal`, turned by the\n`rotation` attribute (Niagara's Custom Alignment with a Custom Facing Vector).",
+      "properties": {
+        "Custom": {
+          "additionalProperties": false,
+          "properties": {
+            "normal": {
+              "description": "The way its face looks.",
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            "up": {
+              "description": "The quad's up.",
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            }
+          },
+          "required": [
+            "up",
+            "normal"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "Custom"
+      ],
+      "type": "object"
     }
   ],
   "title": "Facing",

@@ -12,7 +12,11 @@
     },
     {
       "const": "Rotation",
-      "description": "By the `rotation` attribute about +Y."
+      "description": "By the `rotation` attribute about the renderer's spin axis."
+    },
+    {
+      "const": "Camera",
+      "description": "Its +Z toward the camera, spun by the `rotation` attribute about the view (Niagara's\nMesh Renderer facing the camera)."
     }
   ],
   "title": "Orient",

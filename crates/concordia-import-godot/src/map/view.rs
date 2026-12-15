@@ -348,6 +348,29 @@ pub struct MappedNode {
     pub animated_params: Vec<super::animated_params::AnimatedParam>,
     /// Decals' textures, made into their materials once every scene is mapped (M21 21.18).
     pub decals: Vec<super::mappers::DecalTextures>,
+    /// Particle textures without a material, made into sprite materials once every scene is
+    /// mapped (M21 21.47).
+    pub sprite_textures: Vec<SpriteTexture>,
+}
+
+/// A particle renderer's texture drawn without a material of its own: the engine's textured
+/// sprite material takes it (Niagara's default sprite material with its texture parameter).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SpriteTexture {
+    /// The material's id (one per texture).
+    pub id: concordia_interchange::IxId,
+    /// The image file.
+    pub path: crate::res_path::ResPath,
+}
+
+impl SpriteTexture {
+    /// The sprite material of the image at `path`.
+    pub fn of(path: crate::res_path::ResPath) -> Self {
+        Self {
+            id: concordia_interchange::IxId::new(format!("godot-sprite:{path}")),
+            path,
+        }
+    }
 }
 
 impl MappedNode {

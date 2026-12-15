@@ -218,6 +218,7 @@ pub fn play(scene: &mut Scene, effect: &AssetRef, at: Vec3, generation: u32) -> 
                 seed: Some(7),
                 cull: EffectCull::Simulate,
                 finish: Default::default(),
+                prewarm: true,
             },
         )
         .unwrap();

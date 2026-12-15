@@ -6,7 +6,9 @@
 
 use std::sync::Arc;
 
-use concordia_assets::{AssetRef, Material, MaterialDomain, TextureData, TextureFormat};
+use concordia_assets::{
+    AssetRef, AssetSource, Material, MaterialDomain, MaterialPainter, TextureData, TextureFormat,
+};
 use concordia_material::{MaterialProgram, SceneTexture, texture_sampler, ui_color};
 use concordia_material_graph::UiIn;
 use concordia_render_types::tonemap::srgb_encode;
@@ -74,6 +76,24 @@ pub fn bake(
     input: &BakeIn<'_>,
     assets: &mut dyn UiAssets,
 ) -> Result<ImageData, String> {
+    let mut image = |r: &AssetRef| assets.image(r).map(|i| texture_data(&i));
+    let [width, height] = input.resolution();
+    Ok(ImageData {
+        width,
+        height,
+        srgb: true,
+        pixels: run(material, input, &mut image, true)?.into(),
+    })
+}
+
+/// Runs a `Ui` material over `input`'s resolution, reading its textures through `image`: RGBA8
+/// rows from the top, sRGB-encoded when `srgb` (alpha straight, never encoded).
+fn run(
+    material: &Material,
+    input: &BakeIn<'_>,
+    image: &mut dyn FnMut(&AssetRef) -> Option<TextureData>,
+    srgb: bool,
+) -> Result<Vec<u8>, String> {
     if material.domain != MaterialDomain::Ui {
         return Err(format!(
             "a UI box takes a Ui-domain material, not a {:?} one",
@@ -91,13 +111,13 @@ pub fn bake(
     let textures: Vec<Option<SceneTexture>> = program
         .shader_textures()
         .iter()
-        .map(|r| {
-            assets
-                .image(r)
-                .and_then(|i| SceneTexture::new(&texture_data(&i)).ok())
-        })
+        .map(|r| image(r).and_then(|t| SceneTexture::new(&t).ok()))
         .collect();
     let sample = texture_sampler(&textures);
+    let encode = |v: f32| match srgb {
+        true => srgb_encode(v),
+        false => v.clamp(0.0, 1.0),
+    };
     let [w, h] = input.resolution();
     let [x0, y0, rw, rh] = input.rect;
     let mut pixels = Vec::with_capacity((w * h * 4) as usize);
@@ -113,16 +133,58 @@ pub fn bake(
                 time: input.time,
             };
             let c = ui_color(&program, &at, &sample);
-            pixels.extend([c[0], c[1], c[2]].map(|v| (srgb_encode(v) * 255.0).round() as u8));
-            pixels.push((c[3] * 255.0).round() as u8);
+            pixels.extend([c[0], c[1], c[2]].map(|v| (encode(v) * 255.0).round() as u8));
+            pixels.push((c[3].clamp(0.0, 1.0) * 255.0).round() as u8);
         }
     }
-    Ok(ImageData {
-        width: w,
-        height: h,
-        srgb: true,
-        pixels: pixels.into(),
-    })
+    Ok(pixels)
+}
+
+/// Draws `Ui` materials into render targets (M21 21.49; Unreal's
+/// `DrawMaterialToRenderTarget`): the bake's CPU evaluation over the whole target, its UV
+/// spanning the texture and its size the texture's. The UI module gives the play world one.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct UiPainter;
+
+impl MaterialPainter for UiPainter {
+    fn paint(
+        &self,
+        material: &Material,
+        size: [u32; 2],
+        format: TextureFormat,
+        time: f32,
+        textures: &mut dyn AssetSource,
+    ) -> Result<TextureData, String> {
+        let srgb = match format {
+            TextureFormat::Rgba8Srgb => true,
+            TextureFormat::Rgba8Linear => false,
+            other => {
+                return Err(format!(
+                    "a material draws into RGBA8 render targets, not {other:?}"
+                ));
+            }
+        };
+        if size.iter().any(|s| *s == 0 || *s > MAX_BAKE) {
+            return Err(format!(
+                "a render target is 1..={MAX_BAKE} texels a side, got {size:?}"
+            ));
+        }
+        let [w, h] = size.map(|v| v as f32);
+        let input = BakeIn {
+            texture: None,
+            tint: [1.0; 4],
+            rect: [0.0, 0.0, w, h],
+            viewport: [w, h],
+            time,
+        };
+        let mut image = |r: &AssetRef| textures.texture(r).ok();
+        Ok(TextureData {
+            width: size[0],
+            height: size[1],
+            format,
+            mips: vec![run(material, &input, &mut image, srgb)?],
+        })
+    }
 }
 
 /// A cached bake or a new one (kept for the next frame); `None` when it can't be drawn.

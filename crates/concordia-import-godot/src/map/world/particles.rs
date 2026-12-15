@@ -237,6 +237,7 @@ fn emitter(
         radial_curve: curve_param(p, "radial_velocity_curve", out),
         velocity_pivot: p.vec3("velocity_pivot", [0.0; 3]),
         speed_limit: curve_param(p, "velocity_limit_curve", out),
+        warmup: float(node, out, C, "preprocess", 0.0).clamp(0.0, 60.0),
         ..IxParticles::default()
     }
 }
@@ -413,9 +414,16 @@ fn emission(p: &Params<'_, '_>, out: &mut MappedNode) -> IxEmission {
 /// A point, sphere or ring grown evenly by `s`.
 fn scale_shape(shape: IxEmission, s: f64) -> IxEmission {
     match shape {
-        IxEmission::Sphere { offset, radius } => IxEmission::Sphere {
+        IxEmission::Sphere {
+            offset,
+            radius,
+            surface,
+            coverage,
+        } => IxEmission::Sphere {
             offset,
             radius: radius * s,
+            surface,
+            coverage,
         },
         IxEmission::Ring {
             offset,
@@ -453,18 +461,12 @@ fn unscaled(p: &Params<'_, '_>, out: &mut MappedNode) -> IxEmission {
     };
     match shape {
         0 => IxEmission::Point { offset },
-        1 | 2 => {
-            if shape == 2 {
-                approx(
-                    out,
-                    "a sphere's surface emits from the whole sphere in Sparx",
-                );
-            }
-            IxEmission::Sphere {
-                offset,
-                radius: p.float("emission_sphere_radius", 1.0).max(0.0),
-            }
-        }
+        1 | 2 => IxEmission::Sphere {
+            offset,
+            radius: p.float("emission_sphere_radius", 1.0).max(0.0),
+            surface: shape == 2,
+            coverage: None,
+        },
         3 => IxEmission::Box {
             offset,
             half_extents: p.vec3("emission_box_extents", [1.0; 3]).map(f64::abs),

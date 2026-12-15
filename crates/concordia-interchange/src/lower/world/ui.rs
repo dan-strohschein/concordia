@@ -11,7 +11,9 @@ use concordia_ui::{
     TextRun, Theme, ThemeClass, Track, UiButton, UiImage, UiNinePatch, UiNode, UiProgress,
     UiScroll, UiStyle, UiTabs, UiText, UiThemed, VAlign, Wrap, write_theme,
 };
-use concordia_ui::{MAX_TEXT_OUTLINE, TextEffect, TextOutline, TextShadow};
+use concordia_ui::{
+    MAX_MODULATE, MAX_TEXT_OUTLINE, RenderTransform, TextEffect, TextOutline, TextShadow, WHITE,
+};
 
 use super::super::assets::Assets;
 use super::super::ctx::{Ctx, entry, source};
@@ -21,8 +23,9 @@ use super::super::{PlannedAsset, PlannedContent, PlannedFile};
 use crate::IxId;
 use crate::model::{
     IxDocument, IxUiElement, IxUiFill, IxUiGrow, IxUiImageMode, IxUiLayout, IxUiNinePatch,
-    IxUiPlacement, IxUiPointer, IxUiScrollBar, IxUiStyle, IxUiText, IxUiTextAlign, IxUiTextEffect,
-    IxUiTextRun, IxUiTextVAlign, IxUiTextureProgress, IxUiTheme, IxUiThemeClass, IxUiWidget,
+    IxUiPlacement, IxUiPointer, IxUiRender, IxUiScrollBar, IxUiStyle, IxUiText, IxUiTextAlign,
+    IxUiTextEffect, IxUiTextRun, IxUiTextVAlign, IxUiTextureProgress, IxUiTheme, IxUiThemeClass,
+    IxUiWidget,
 };
 use crate::report::{ReportCategory, Severity, SourceRef};
 
@@ -170,6 +173,9 @@ fn node(e: &IxUiElement, scope: UiScope<'_>) -> UiNode {
         clip: e.clip,
         z: e.z,
         pointer: pointer(e.pointer),
+        render: e.render.map(render).unwrap_or_default(),
+        modulate: e.modulate.map_or(WHITE, multiply),
+        self_modulate: e.self_modulate.map_or(WHITE, multiply),
         ..UiNode::default()
     };
     match &e.placement {
@@ -247,6 +253,22 @@ fn layout(l: &IxUiLayout) -> (Layout, [f32; 2]) {
 }
 
 /// Godot's pass (handle, then let the parent see it too) is the engine's Auto.
+/// An element's render transform, its pivot in pixels (Godot's `pivot_offset`).
+fn render(r: IxUiRender) -> RenderTransform {
+    RenderTransform {
+        scale: r.scale.map(|v| v as f32),
+        angle: r.angle as f32,
+        pivot: [0.0; 2],
+        pivot_offset: r.pivot_offset.map(|v| v as f32),
+        ..RenderTransform::default()
+    }
+}
+
+/// A colour multiply, clamped to what `UiNode` takes.
+fn multiply(c: [f64; 4]) -> [f32; 4] {
+    c.map(|v| (v as f32).clamp(0.0, MAX_MODULATE))
+}
+
 fn pointer(p: IxUiPointer) -> PointerFilter {
     match p {
         IxUiPointer::Stop => PointerFilter::Stop,

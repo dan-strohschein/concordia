@@ -618,6 +618,9 @@ pub fn validate(effect: &Effect) -> Vec<VfxDiagnostic> {
     for name in effect.params.keys() {
         check_name(name, &pointer(&["params", name]), &mut out);
     }
+    if let Some(warmup) = effect.warmup {
+        check_positive(warmup, "/warmup", "a warmup", &mut out);
+    }
     for (name, emitter) in &effect.emitters {
         let at = pointer(&["emitters", name]);
         check_name(name, &at, &mut out);
@@ -687,9 +690,23 @@ fn check_renderer(
             soft_fade,
             blend,
             cast_shadows,
+            pivot,
+            param_attr,
             ..
         } => {
             let at = format!("{at}/Sprite");
+            if !pivot.iter().all(|c| c.is_finite()) {
+                out.push(VfxDiagnostic::schema(
+                    format!("{at}/pivot"),
+                    format!("a sprite pivot must be finite, found {pivot:?}"),
+                ));
+            }
+            if param_attr != crate::format::PARAM_ATTR
+                || emitter.attributes.contains_key(param_attr)
+            {
+                let here = format!("{at}/param_attr");
+                check_drawn_attribute(emitter, param_attr, &[AttrType::Float4], &here, out);
+            }
             if *cast_shadows && *blend == Blend::Additive {
                 out.push(VfxDiagnostic::schema(
                     format!("{at}/cast_shadows"),
@@ -704,8 +721,13 @@ fn check_renderer(
                 let here = format!("{at}/soft_fade");
                 check_positive(*fade, &here, "a soft fade distance", out);
             }
-            if let Facing::Axis(axis) = facing {
-                check_axis(axis, &format!("{at}/facing/Axis"), out);
+            match facing {
+                Facing::Axis(axis) => check_axis(axis, &format!("{at}/facing/Axis"), out),
+                Facing::Custom { up, normal } => {
+                    check_axis(up, &format!("{at}/facing/Custom/up"), out);
+                    check_axis(normal, &format!("{at}/facing/Custom/normal"), out);
+                }
+                Facing::Camera | Facing::Velocity => {}
             }
         }
         RendererDesc::Ribbon {
@@ -730,7 +752,28 @@ fn check_renderer(
             }
             check_positive(*max_gap, &format!("{at}/max_gap"), "a ribbon's gap", out);
         }
-        RendererDesc::Mesh { .. } => {}
+        RendererDesc::Mesh {
+            rotation,
+            scale,
+            spin_axis,
+            ..
+        } => {
+            let at = format!("{at}/Mesh");
+            let length = rotation.iter().map(|c| c * c).sum::<f32>().sqrt();
+            if !rotation.iter().all(|c| c.is_finite()) || (length - 1.0).abs() > 1e-3 {
+                out.push(VfxDiagnostic::schema(
+                    format!("{at}/rotation"),
+                    format!("a mesh rotation must be a unit quaternion, found {rotation:?}"),
+                ));
+            }
+            if !scale.iter().all(|c| c.is_finite()) {
+                out.push(VfxDiagnostic::schema(
+                    format!("{at}/scale"),
+                    format!("a mesh scale must be finite, found {scale:?}"),
+                ));
+            }
+            check_axis(spin_axis, &format!("{at}/spin_axis"), out);
+        }
     }
 }
 
@@ -825,12 +868,17 @@ fn check_spawn(effect: &Effect, rule: &SpawnRule, at: &str, out: &mut Vec<VfxDia
                 out,
             );
         }
-        SpawnRule::Burst { at: time, .. } => {
+        SpawnRule::Burst {
+            at: time, every, ..
+        } => {
             if !(time.is_finite() && *time >= 0.0) {
                 out.push(VfxDiagnostic::schema(
                     format!("{at}/Burst/at"),
                     format!("a burst time must be finite and at least 0, found {time}"),
                 ));
+            }
+            if let Some(every) = every {
+                check_positive(*every, &format!("{at}/Burst/every"), "a burst period", out);
             }
         }
     }

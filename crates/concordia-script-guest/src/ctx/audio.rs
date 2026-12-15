@@ -9,7 +9,8 @@
 use concordia_core::id::EntityId;
 use concordia_core::math::Vec3;
 use concordia_script_protocol::audio::{
-    AudioEmitter, AudioPlayback, PlayCue, SetBusGain, SetBusMute, StopCue, check_gain_db,
+    AudioEmitter, AudioPlayback, BusEffectSet, PlayCue, SetBusEffect, SetBusGain, SetBusMute,
+    StopCue, check_gain_db,
 };
 use concordia_script_protocol::{AssetRef, Target};
 
@@ -123,6 +124,24 @@ impl RunCtx<'_> {
         let set = SetBusMute {
             bus: bus.to_owned(),
             mute,
+        };
+        self.signal(context, &set)
+    }
+
+    /// Changes one slot of bus `bus`'s effect chain (M21 21.48; Unreal's submix effect chain and
+    /// presets, Godot's `AudioServer.add_bus_effect`/`set_bus_effect_enabled`/
+    /// `remove_bus_effect`): put an effect (a parameter change when the slot holds the same
+    /// kind), bypass it, or remove it; applied the next tick.
+    pub fn set_bus_effect(
+        &mut self,
+        context: impl Into<Target>,
+        bus: &str,
+        set: BusEffectSet,
+    ) -> Result<(), String> {
+        set.check()?;
+        let set = SetBusEffect {
+            bus: bus.to_owned(),
+            set,
         };
         self.signal(context, &set)
     }

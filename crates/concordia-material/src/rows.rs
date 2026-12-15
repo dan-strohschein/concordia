@@ -32,6 +32,10 @@ pub const FLAG_ADDITIVE: u32 = 16;
 /// Header flag: modulating, so the colour multiplies what is behind (with `FLAG_BLEND`,
 /// `FLAG_PREMUL` and `FLAG_UNLIT`: shaded unlit, not scaled by coverage).
 pub const FLAG_MODULATE: u32 = 32;
+/// Header flag: not fogged (M21 21.48; Unreal's "Apply Fogging" off, Godot's `fog_disabled`).
+pub const FLAG_NO_FOG: u32 = 64;
+/// Header flag: receives no shadows (M21 21.48; Godot's `shadows_disabled`).
+pub const FLAG_NO_SHADOWS: u32 = 128;
 
 /// Op: push a slab.
 pub const OP_SLAB: u32 = 0;
@@ -322,6 +326,12 @@ fn flags(material: &Material) -> (u32, f32) {
         AlphaMode::Additive => flags |= FLAG_BLEND | FLAG_ADDITIVE,
         AlphaMode::Premultiplied => flags |= FLAG_BLEND | FLAG_PREMUL,
         AlphaMode::Modulate => flags |= FLAG_BLEND | FLAG_PREMUL | FLAG_MODULATE | FLAG_UNLIT,
+    }
+    if !material.fog {
+        flags |= FLAG_NO_FOG;
+    }
+    if !material.receive_shadows {
+        flags |= FLAG_NO_SHADOWS;
     }
     (flags, cutoff)
 }
@@ -746,5 +756,21 @@ mod tests {
         let program = MaterialProgram::compile(&m).unwrap();
         let err = material_rows(&m, &program, &|_| None).unwrap_err();
         assert!(err.contains("65 operations"), "{err}");
+    }
+
+    /// M21 21.48: fog and shadow receiving off set their header flags; the defaults set none.
+    #[test]
+    fn fog_and_shadow_receiving_flags() {
+        assert_eq!(
+            flags(&Material::default()).0 & (FLAG_NO_FOG | FLAG_NO_SHADOWS),
+            0
+        );
+        let off = Material {
+            fog: false,
+            receive_shadows: false,
+            alpha_mode: AlphaMode::Blend,
+            ..Material::default()
+        };
+        assert_eq!(flags(&off).0, FLAG_BLEND | FLAG_NO_FOG | FLAG_NO_SHADOWS);
     }
 }

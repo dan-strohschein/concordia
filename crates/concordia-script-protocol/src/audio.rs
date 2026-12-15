@@ -125,6 +125,120 @@ pub struct SetBusMute {
     pub mute: bool,
 }
 
+/// Effect slots on one bus (M21 21.48; Unreal's submix effect chain, Godot's bus effects).
+pub const MAX_BUS_EFFECTS: usize = 8;
+
+/// One effect on a bus's chain (M21 21.48): Unreal's submix effect presets (`Submix Effect
+/// Filter`: low pass and high pass with a cutoff and Q) and source pitch shifter; Godot's
+/// `AudioEffectLowPassFilter`, `AudioEffectHighPassFilter` and `AudioEffectPitchShift`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+pub enum BusEffect {
+    /// A 12 dB/octave low-pass filter (RBJ biquad).
+    LowPass {
+        /// Cutoff in hertz, in [10, 20000].
+        cutoff_hz: f32,
+        /// Resonance Q, in [0.1, 20] (0.7071 is flat, Butterworth).
+        q: f32,
+    },
+    /// A 12 dB/octave high-pass filter (RBJ biquad).
+    HighPass {
+        /// Cutoff in hertz, in [10, 20000].
+        cutoff_hz: f32,
+        /// Resonance Q, in [0.1, 20] (0.7071 is flat, Butterworth).
+        q: f32,
+    },
+    /// Shifts pitch, keeping time, by a ratio in [0.01, 16] (2 is an octave up).
+    PitchShift {
+        /// The pitch ratio.
+        pitch_scale: f32,
+    },
+}
+
+impl BusEffect {
+    /// Refuses parameters outside their ranges.
+    pub fn check(&self) -> Result<(), String> {
+        let within =
+            |name: &str, v: f32, lo: f32, hi: f32| match v.is_finite() && (lo..=hi).contains(&v) {
+                true => Ok(()),
+                false => Err(format!("{name} {v} must be in [{lo}, {hi}]")),
+            };
+        match *self {
+            Self::LowPass { cutoff_hz, q } | Self::HighPass { cutoff_hz, q } => {
+                within("cutoff_hz", cutoff_hz, 10.0, 20_000.0)?;
+                within("q", q, 0.1, 20.0)
+            }
+            Self::PitchShift { pitch_scale } => within("pitch_scale", pitch_scale, 0.01, 16.0),
+        }
+    }
+
+    /// Whether `other` is the same kind of effect (its state carries over a parameter change).
+    pub fn same_kind(&self, other: &Self) -> bool {
+        std::mem::discriminant(self) == std::mem::discriminant(other)
+    }
+}
+
+/// An effect in a bus's chain and whether it is bypassed (Unreal's submix chain entry with
+/// `bBypass`; Godot's `set_bus_effect_enabled(.., false)`).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct BusEffectDef {
+    /// The effect.
+    pub effect: BusEffect,
+    /// Passes the sound through unchanged, keeping the effect's state.
+    #[serde(default)]
+    pub bypass: bool,
+}
+
+/// A change to one slot of a bus's effect chain: put `effect` there (keeping its state when
+/// the kind is the same: a parameter change), set `bypass`, or `remove` it.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[serde(default, deny_unknown_fields)]
+pub struct BusEffectSet {
+    /// The slot, in [0, 8).
+    pub slot: u32,
+    /// The effect to put in the slot.
+    pub effect: Option<BusEffect>,
+    /// Bypass the slot's effect (none keeps it; a new effect starts active).
+    pub bypass: Option<bool>,
+    /// Empties the slot.
+    pub remove: bool,
+}
+
+impl BusEffectSet {
+    /// Refuses a slot out of range, bad parameters, or a change that does nothing.
+    pub fn check(&self) -> Result<(), String> {
+        if self.slot as usize >= MAX_BUS_EFFECTS {
+            return Err(format!(
+                "slot {} must be below {MAX_BUS_EFFECTS}",
+                self.slot
+            ));
+        }
+        if let Some(effect) = &self.effect {
+            effect.check()?;
+        }
+        match (self.remove, self.effect.is_some() || self.bypass.is_some()) {
+            (true, true) => Err("remove takes no effect or bypass".into()),
+            (false, false) => Err("set an effect, a bypass, or remove".into()),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// A signal: change one slot of bus `bus`'s effect chain from gameplay (M21 21.48; Unreal's
+/// `AddSubmixEffect`/`RemoveSubmixEffect`/`SetSubmixEffectChainOverride` and preset settings,
+/// Godot's `AudioServer.add_bus_effect`/`remove_bus_effect`/`set_bus_effect_enabled` and effect
+/// properties); applied the tick it is delivered and kept until the engine closes. A bad change
+/// is warned about once and ignored. Any entity may carry it.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(signal, category = "Audio", default)]
+#[serde(default, deny_unknown_fields)]
+pub struct SetBusEffect {
+    /// The bus.
+    pub bus: String,
+    /// The change.
+    pub set: BusEffectSet,
+}
+
 /// Follows what the entity's emitter or `PlayCue` started last (M21 21.38): Unreal's
 /// `UAudioComponent::IsPlaying`, `OnAudioFinished` and `bAutoDestroy`; Godot's `playing`,
 /// `get_playback_position` and `finished`. The `audio.playback` processor keeps it from the

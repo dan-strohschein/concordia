@@ -8,6 +8,7 @@ use std::sync::Arc;
 use concordia_api::{UiDrawList, UiFrame, UiMask, UiPaint, UiQuad, UiTexture, UiTextureFormat};
 use concordia_assets::AssetRef;
 use concordia_core::id::EntityId;
+use concordia_core::math::{Affine2, Vec2};
 
 use crate::assets::{ImageData, UiAssets};
 use crate::atlas::GlyphAtlas;
@@ -65,6 +66,7 @@ pub fn draw_list(
             .filter(|id| layout.nodes[*id].root == root.entity)
         {
             if let Some(el) = elements.get(id) {
+                let start = d.list.quads.len();
                 d.node(el, &layout.nodes[id], layout.texts.get(id), &px);
                 let base = Base {
                     clip: px.clip(layout.nodes[id].clip),
@@ -75,6 +77,9 @@ pub fn draw_list(
                     d.canvas(canvas, &layout.nodes[id], texts, &base, &px);
                 }
                 d.controls(el, &layout.nodes[id], layout.parts.get(id), &base, &px);
+                d.list.quads[start..]
+                    .iter_mut()
+                    .for_each(|q| look_through(q, &layout.nodes[id], &base, &px));
             }
         }
         d.bars(layout, &elements, root.entity, &px);
@@ -126,6 +131,70 @@ impl Px {
         }
         let [x, y, w, h] = self.rect(r);
         [x, y, x + w, y + h]
+    }
+}
+
+impl Px {
+    /// UI-space affine `a` as a map of target pixels.
+    fn affine(&self, a: Affine2) -> Affine2 {
+        let to_px = Affine2::from_scale_angle_translation(
+            Vec2::from(self.map.scale) * self.scale,
+            0.0,
+            Vec2::from(self.map.offset) * self.scale,
+        );
+        to_px * a * to_px.inverse()
+    }
+}
+
+/// Puts a node's quad through its colour multiply and render transform (M21 21.49): its own
+/// boxes through the node's transform, clips set above it through theirs (a turned clip is
+/// clipped to its bounding box).
+fn look_through(q: &mut UiQuad, node: &NodeLayout, base: &Base, px: &Px) {
+    if node.tint != [1.0; 4] {
+        tint(q, node.tint);
+    }
+    let own = px.affine(node.transform);
+    if own != Affine2::IDENTITY {
+        q.transform = own.to_cols_array();
+    }
+    if q.clip == unbounded() {
+        return;
+    }
+    let by = match q.clip == base.clip {
+        true => px.affine(node.clip_transform),
+        false => own,
+    };
+    if by != Affine2::IDENTITY {
+        q.clip = bounds_of(by, q.clip);
+    }
+}
+
+/// The bounding box of `clip` (`[x0, y0, x1, y1]`) mapped by `a`.
+fn bounds_of(a: Affine2, [x0, y0, x1, y1]: [f32; 4]) -> [f32; 4] {
+    let corners =
+        [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(|c| a.transform_point2(Vec2::from(c)));
+    let lo = corners.iter().fold(Vec2::splat(f32::MAX), |m, c| m.min(*c));
+    let hi = corners.iter().fold(Vec2::splat(f32::MIN), |m, c| m.max(*c));
+    [lo.x, lo.y, hi.x, hi.y]
+}
+
+/// Multiplies every colour `q` draws by `by` (linear RGBA).
+fn tint(q: &mut UiQuad, by: [f32; 4]) {
+    let mul = |c: &mut [f32; 4]| {
+        for (c, b) in c.iter_mut().zip(by) {
+            *c *= b;
+        }
+    };
+    mul(&mut q.border_color);
+    match &mut q.paint {
+        UiPaint::None => {}
+        UiPaint::Solid(c) => mul(c),
+        UiPaint::Linear { stops, .. } | UiPaint::Radial { stops, .. } => {
+            stops.iter_mut().for_each(|s| mul(&mut s.color));
+        }
+        UiPaint::Texture { tint, .. } => mul(tint),
+        UiPaint::Glyph { color, .. } => mul(color),
+        UiPaint::Triangle { colors, .. } => colors.iter_mut().for_each(mul),
     }
 }
 

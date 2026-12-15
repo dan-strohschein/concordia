@@ -42,6 +42,10 @@ pub(crate) struct SceneExtras {
     pub animated_params: Vec<super::animated_params::SceneParam>,
     /// Decals' textures (M21 21.18).
     pub decals: Vec<super::mappers::DecalTextures>,
+    /// Particle textures drawn without a material (M21 21.47).
+    pub sprite_textures: Vec<super::view::SpriteTexture>,
+    /// Particle systems saved as resources (M21 21.47).
+    pub effects: Vec<concordia_interchange::IxEffect>,
 }
 
 /// Maps `flat` (the scene at `path`).
@@ -224,6 +228,7 @@ fn map_node(
     extras.rigs.append(&mut out.rigs);
     extras.skeletons.append(&mut out.skeletons);
     extras.decals.append(&mut out.decals);
+    extras.sprite_textures.append(&mut out.sprite_textures);
     let scene = IxId::new(at("").file);
     extras
         .animated_params

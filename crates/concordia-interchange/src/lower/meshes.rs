@@ -38,7 +38,7 @@ pub(crate) fn glb_bytes(mesh: &MeshData) -> Result<Vec<u8>, String> {
 }
 
 /// Plans every mesh's surfaces as generated GLBs (registered with `assets`) and points the
-/// components naming a mesh at them.
+/// components and effects naming a mesh at them.
 pub(crate) fn expand(doc: &mut IxDocument, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) {
     if doc.meshes.is_empty() {
         return;
@@ -62,6 +62,15 @@ pub(crate) fn expand(doc: &mut IxDocument, assets: &mut Assets<'_>, ctx: &mut Ct
         let container = prefab.id.as_str().to_owned();
         draw.surfaces(&container, &mut prefab.nodes, ctx);
         draw.surfaces(&container, &mut prefab.added_nodes, ctx);
+    }
+    // Effects saved as resources draw their mesh particles the same way (M21 21.47).
+    for effect in &mut doc.effects {
+        effect
+            .system
+            .emitters
+            .iter_mut()
+            .filter_map(|p| p.mesh.as_mut())
+            .for_each(|m| draw.first_surface(m));
     }
 }
 

@@ -1,11 +1,15 @@
 //! Keyboard focus: Tab order and arrow moves (WAI-ARIA's keyboard patterns, Godot's focus
 //! neighbours, for semantics).
 
+use std::collections::BTreeMap;
+
 use concordia_core::id::EntityId;
+use concordia_script_protocol::ui::UiNavigation;
+use concordia_terra::World;
 
 use crate::hit::Index;
 use crate::layout::UiLayout;
-use crate::scene::UiElement;
+use crate::scene::{UiElement, UiScene};
 
 /// An arrow direction.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -118,4 +122,43 @@ fn center(layout: &UiLayout, id: EntityId) -> Option<[f32; 2]> {
     let map = layout.roots.iter().find(|r| r.entity == node.root)?.map;
     let r = node.rect;
     Some(map.apply([r.x + r.w / 2.0, r.y + r.h / 2.0]))
+}
+
+/// Every focusable laid-out widget's resolved navigation (M21 21.49): arrows as [`arrow`], next
+/// and previous as [`step`].
+pub fn navigations(index: &Index<'_>, layout: &UiLayout) -> BTreeMap<EntityId, UiNavigation> {
+    tab_order(index, layout)
+        .into_iter()
+        .map(|id| {
+            let nav = UiNavigation {
+                up: arrow(index, layout, id, Dir::Up),
+                down: arrow(index, layout, id, Dir::Down),
+                left: arrow(index, layout, id, Dir::Left),
+                right: arrow(index, layout, id, Dir::Right),
+                next: step(index, layout, Some(id), false),
+                prev: step(index, layout, Some(id), true),
+            };
+            (id, nav)
+        })
+        .collect()
+}
+
+/// Writes each focusable widget's [`UiNavigation`] where it changed, and drops it from widgets
+/// that can no longer take focus (simulation state, beside `UiGeometry`).
+pub fn publish_navigation(world: &mut World, scene: &UiScene, layout: &UiLayout) {
+    let index = Index::new(scene);
+    let navs = navigations(&index, layout);
+    for id in index.elements.keys() {
+        match (navs.get(id), world.get_mut::<UiNavigation>(*id)) {
+            (Some(new), Some(old)) if old == new => {}
+            (Some(new), Some(old)) => *old = *new,
+            (Some(new), None) => {
+                let _ = world.insert(*id, *new);
+            }
+            (None, Some(_)) => {
+                let _ = world.remove::<UiNavigation>(*id);
+            }
+            (None, None) => {}
+        }
+    }
 }

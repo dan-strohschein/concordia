@@ -147,6 +147,12 @@ pub(super) const DELIBERATE: &[Deliberate] = &[
         pr: "M21 21.45",
         apply: owned_by,
     },
+    Deliberate {
+        what: "ticks off and bus effects: the derived `TicksNever` marker, the `SetBusEffect` \
+               signal and its `BusEffect`, `BusEffectDef` and `BusEffectSet` types (ADR-0483)",
+        pr: "M21 21.48",
+        apply: ticks_off_and_bus_effects,
+    },
 ];
 
 /// Field lines a deliberate change adds to every canonical scene, at their default; a scene's pin
@@ -273,6 +279,22 @@ fn input_map_edits(pins: &mut Pins, now: &Pins) {
 /// M21 21.45: `OwnedBy` joins the core components, as it is now.
 fn owned_by(pins: &mut Pins, now: &Pins) {
     add_schema_entries(pins, now, &["OwnedBy"]);
+}
+
+/// M21 21.48: `TicksNever` and the bus-effect signal and types join the schema index, as they are
+/// now (those the pinned project registers).
+fn ticks_off_and_bus_effects(pins: &mut Pins, now: &Pins) {
+    add_schema_entries(
+        pins,
+        now,
+        &[
+            "BusEffect",
+            "BusEffectDef",
+            "BusEffectSet",
+            "SetBusEffect",
+            "TicksNever",
+        ],
+    );
 }
 
 /// Adds the schema index's components and types a change named, as they are now, in name order

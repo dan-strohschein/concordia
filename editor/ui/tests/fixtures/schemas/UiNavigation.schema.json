@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "default": {
+    "down": null,
+    "left": null,
+    "next": null,
+    "prev": null,
+    "right": null,
+    "up": null
+  },
+  "description": "Where the UI's navigation goes from a focusable widget, as the last layout found it (engine\nwritten by `ui.interact` beside `UiGeometry`, only when it changed): the explicit `UiFocus`\nneighbours, else the nearest focusable widget that way (arrows) or the Tab order (next and\nprevious, wrapping). Unreal's navigation rules resolved; Godot's `find_valid_focus_neighbor`\nand `find_next_valid_focus` / `find_prev_valid_focus`.",
+  "properties": {
+    "down": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "description": "Stable entity id (UUID string).",
+          "format": "uuid",
+          "type": "string"
+        }
+      ],
+      "description": "Down goes here."
+    },
+    "left": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "description": "Stable entity id (UUID string).",
+          "format": "uuid",
+          "type": "string"
+        }
+      ],
+      "description": "Left goes here."
+    },
+    "next": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "description": "Stable entity id (UUID string).",
+          "format": "uuid",
+          "type": "string"
+        }
+      ],
+      "description": "Tab goes here."
+    },
+    "prev": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "description": "Stable entity id (UUID string).",
+          "format": "uuid",
+          "type": "string"
+        }
+      ],
+      "description": "Shift-Tab goes here."
+    },
+    "right": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "description": "Stable entity id (UUID string).",
+          "format": "uuid",
+          "type": "string"
+        }
+      ],
+      "description": "Right goes here."
+    },
+    "up": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "description": "Stable entity id (UUID string).",
+          "format": "uuid",
+          "type": "string"
+        }
+      ],
+      "description": "Up arrow / d-pad up goes here."
+    }
+  },
+  "title": "UiNavigation",
+  "type": "object",
+  "x-concordia-category": "UI",
+  "x-concordia-type": "UiNavigation"
+}

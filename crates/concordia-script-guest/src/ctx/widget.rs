@@ -7,7 +7,9 @@
 use concordia_core::id::EntityId;
 use concordia_script_protocol::Target;
 use concordia_script_protocol::Value;
-use concordia_script_protocol::ui::{UiComponent, UiGeometry, UiNode, UiRoot};
+use concordia_script_protocol::ui::{
+    NavDir, UiComponent, UiFocusRequest, UiGeometry, UiNavigation, UiNode, UiRoot, UiState,
+};
 
 use super::{RunCtx, value};
 
@@ -85,6 +87,52 @@ impl RunCtx<'_> {
     /// instead. It is the layout at the start of this tick: edits made this tick show next tick.
     pub fn cached_geometry(&self, id: EntityId) -> Result<Option<UiGeometry>, String> {
         self.find_component::<UiGeometry>(id)
+    }
+
+    /// Gives `widget` keyboard focus next tick (M21 21.49; Unreal's `SetFocus` /
+    /// `SetUserFocus`, Godot's `grab_focus`); a widget that can't take focus ignores it.
+    pub fn set_focus(&mut self, widget: impl Into<Target>) -> Result<(), String> {
+        self.signal(widget, &UiFocusRequest { focus: true })
+    }
+
+    /// Takes keyboard focus from `widget` next tick if it has it (Godot's `release_focus`).
+    pub fn clear_focus(&mut self, widget: impl Into<Target>) -> Result<(), String> {
+        self.signal(widget, &UiFocusRequest { focus: false })
+    }
+
+    /// The widget with keyboard focus as this tick began, if any (Unreal's
+    /// `HasKeyboardFocus` asked the other way, Godot's `gui_get_focus_owner`); declare
+    /// `looks_up::<UiState>()`.
+    pub fn focused_widget(&self) -> Result<Option<EntityId>, String> {
+        let states = self.lookup::<UiState>()?;
+        for id in states.ids() {
+            if states.get(*id)?.is_some_and(|s| s.focused) {
+                return Ok(Some(*id));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Whether `widget` has keyboard focus as this tick began (`HasKeyboardFocus`, Godot's
+    /// `has_focus`); declare `looks_up::<UiState>()`.
+    pub fn has_focus(&self, widget: EntityId) -> Result<bool, String> {
+        Ok(self
+            .find_component::<UiState>(widget)?
+            .is_some_and(|s| s.focused))
+    }
+
+    /// Where the UI's navigation goes from `widget` toward `dir`, as the last layout found it
+    /// (M21 21.49; Unreal's navigation rules, Godot's `find_valid_focus_neighbor`,
+    /// `find_next_valid_focus`, `find_prev_valid_focus`): `None` when nothing is that way or
+    /// `widget` can't take focus. Declare `looks_up::<UiNavigation>()`.
+    pub fn focus_neighbor(
+        &self,
+        widget: EntityId,
+        dir: NavDir,
+    ) -> Result<Option<EntityId>, String> {
+        Ok(self
+            .find_component::<UiNavigation>(widget)?
+            .and_then(|n| n.toward(dir)))
     }
 
     /// Removes a widget and everything under it (`RemoveFromParent`).

@@ -32,4 +32,5 @@ ModuleDescriptor(
     writes: {
         "rotation": F32,
     },
+    zeroed: [],
 )

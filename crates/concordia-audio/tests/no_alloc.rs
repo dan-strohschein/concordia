@@ -2,7 +2,8 @@
 //! test-only crate, counts this thread's allocations, so no unsafe in our code).
 //!
 //! 32 voices (memory, looping, pitched, spatial and a stream), 200 queued commands that steal,
-//! stop, re-gain and re-bus, all applied and mixed inside `measure`: zero allocations, and the
+//! stop, re-gain and re-bus, plus bus effects retuned and swapped (M21 21.48), all applied and
+//! mixed inside `measure`: zero allocations, and the
 //! net count and bytes stay zero (nothing freed either, since frees would go negative).
 
 mod common;
@@ -10,7 +11,7 @@ mod common;
 use std::num::NonZeroU16;
 
 use common::*;
-use concordia_audio::{LoadedBody, LoadedSound, MASTER, PlayRequest};
+use concordia_audio::{BusEffect, BusEffectDef, LoadedBody, LoadedSound, MASTER, PlayRequest};
 
 #[test]
 fn audio_callback_never_allocates() {
@@ -66,6 +67,43 @@ fn audio_callback_never_allocates() {
         })
         .unwrap();
     }
+    // M21 21.48: effect chains run, retune and swap units without allocating.
+    let def = |effect| BusEffectDef {
+        effect,
+        bypass: false,
+    };
+    let low = BusEffect::LowPass {
+        cutoff_hz: 900.0,
+        q: 0.7,
+    };
+    h.set_effect(sfx, 0, Some(def(low))).unwrap();
+    h.set_effect(
+        sfx,
+        1,
+        Some(def(BusEffect::PitchShift { pitch_scale: 1.5 })),
+    )
+    .unwrap();
+    h.set_effect(
+        music,
+        0,
+        Some(def(BusEffect::HighPass {
+            cutoff_hz: 200.0,
+            q: 2.0,
+        })),
+    )
+    .unwrap();
+    m.render(&mut out);
+    h.tune_effect(
+        sfx,
+        0,
+        def(BusEffect::LowPass {
+            cutoff_hz: 300.0,
+            q: 1.0,
+        }),
+    )
+    .unwrap();
+    h.set_effect(sfx, 1, Some(def(low))).unwrap();
+    h.set_effect(music, 0, None).unwrap();
     h.stop_all().unwrap();
     let info = allocation_counter::measure(|| {
         for _ in 0..8 {

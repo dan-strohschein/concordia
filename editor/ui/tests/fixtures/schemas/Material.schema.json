@@ -1577,6 +1577,7 @@
     "depth_test": true,
     "depth_write": "Auto",
     "domain": "Surface",
+    "fog": true,
     "max_world_position_offset": 1.0,
     "nodes": {
       "surface": {
@@ -1677,6 +1678,7 @@
         }
       }
     },
+    "receive_shadows": true,
     "root": "surface",
     "shader": null,
     "slang": null,
@@ -1704,6 +1706,10 @@
       "$ref": "#/$defs/MaterialDomain",
       "description": "What the material shades: a surface (the default) or a decal projected onto surfaces."
     },
+    "fog": {
+      "description": "Seen through the fog: height fog, the froxel fog and fog volumes (M21 21.48; Unreal's\ntranslucent \"Apply Fogging\"; Godot's `fog_disabled` turns it off).",
+      "type": "boolean"
+    },
     "max_world_position_offset": {
       "description": "The longest World Position Offset in metres: `vertex.world_position_offset` is clamped to\nit and culling bounds grow by it.",
       "maximum": 1000.0,
@@ -1716,6 +1722,10 @@
       },
       "description": "Slabs and the operators combining them, by name.",
       "type": "object"
+    },
+    "receive_shadows": {
+      "description": "Shadows darken it (M21 21.48; Unreal's primitive \"Receives Shadows\"-style setting per\nmaterial; Godot's `shadows_disabled` turns it off). Casting stays the mesh's.",
+      "type": "boolean"
     },
     "root": {
       "description": "The node whose result is the surface.",

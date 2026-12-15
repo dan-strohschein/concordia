@@ -14,6 +14,10 @@ use crate::gamepad::{
 };
 use crate::trigger::Trigger;
 
+/// The left stick's dead zone for the UI's moves: a firm push, so a resting stick never drifts
+/// focus.
+const UI_STICK_DEAD_ZONE: f32 = 0.5;
+
 pub use concordia_script_protocol::input::ActionKind;
 
 /// A device input that drives an action.
@@ -253,10 +257,23 @@ impl InputMap {
 
     /// The in-game UI's own actions: `ui_pointer`, `ui_click`, `ui_scroll`, `ui_viewport`, the
     /// focus keys (`ui_up`/`down`/`left`/`right`, `ui_accept`, `ui_cancel`, `ui_next`,
-    /// `ui_prev`), the page keys and the `ui_shift`/`ui_ctrl` modifiers.
+    /// `ui_prev`), the page keys and the `ui_shift`/`ui_ctrl` modifiers. Since M21 21.49 the
+    /// moves also read the gamepad's d-pad and left stick, accept its bottom face button and
+    /// cancel its right one (Unreal's default UI navigation keys).
     pub fn engine_ui_actions() -> Self {
         use ActionKind::{Axis2d, Button};
         let key = |k| Binding::Key(k);
+        let nav = |k, button, axis, side| {
+            vec![
+                Binding::Key(k),
+                Binding::GamepadButton(button),
+                Binding::GamepadAxis {
+                    axis,
+                    side,
+                    dead_zone: UI_STICK_DEAD_ZONE,
+                },
+            ]
+        };
         let actions = [
             ("ui_pointer", Axis2d, vec![Binding::PointerPosition]),
             (
@@ -266,16 +283,63 @@ impl InputMap {
             ),
             ("ui_scroll", Axis2d, vec![Binding::Scroll]),
             ("ui_viewport", Axis2d, vec![Binding::Viewport]),
-            ("ui_up", Button, vec![key(KeyCode::ArrowUp)]),
-            ("ui_down", Button, vec![key(KeyCode::ArrowDown)]),
-            ("ui_left", Button, vec![key(KeyCode::ArrowLeft)]),
-            ("ui_right", Button, vec![key(KeyCode::ArrowRight)]),
+            (
+                "ui_up",
+                Button,
+                nav(
+                    KeyCode::ArrowUp,
+                    GamepadButton::DPadUp,
+                    GamepadAxis::LeftY,
+                    AxisSide::Positive,
+                ),
+            ),
+            (
+                "ui_down",
+                Button,
+                nav(
+                    KeyCode::ArrowDown,
+                    GamepadButton::DPadDown,
+                    GamepadAxis::LeftY,
+                    AxisSide::Negative,
+                ),
+            ),
+            (
+                "ui_left",
+                Button,
+                nav(
+                    KeyCode::ArrowLeft,
+                    GamepadButton::DPadLeft,
+                    GamepadAxis::LeftX,
+                    AxisSide::Negative,
+                ),
+            ),
+            (
+                "ui_right",
+                Button,
+                nav(
+                    KeyCode::ArrowRight,
+                    GamepadButton::DPadRight,
+                    GamepadAxis::LeftX,
+                    AxisSide::Positive,
+                ),
+            ),
             (
                 "ui_accept",
                 Button,
-                vec![key(KeyCode::Enter), key(KeyCode::Space)],
+                vec![
+                    key(KeyCode::Enter),
+                    key(KeyCode::Space),
+                    Binding::GamepadButton(GamepadButton::South),
+                ],
             ),
-            ("ui_cancel", Button, vec![key(KeyCode::Escape)]),
+            (
+                "ui_cancel",
+                Button,
+                vec![
+                    key(KeyCode::Escape),
+                    Binding::GamepadButton(GamepadButton::East),
+                ],
+            ),
             ("ui_next", Button, vec![key(KeyCode::Tab)]),
             (
                 "ui_prev",
@@ -309,6 +373,30 @@ impl InputMap {
                 .map(|(name, kind, bindings)| (name.to_owned(), ActionDef::new(kind, bindings)))
                 .collect(),
         }
+    }
+
+    /// Gives each of the engine's `ui_*` actions this map has, but binds to no gamepad input, the
+    /// engine's gamepad bindings (M21 21.49: an imported project that binds its UI actions to keys
+    /// only still navigates with a gamepad).
+    pub fn with_engine_ui_gamepad(mut self) -> Self {
+        for (name, def) in Self::engine_ui_actions().actions {
+            let pads: Vec<Binding> = def.bindings.into_iter().filter(Self::is_gamepad).collect();
+            if let Some(own) = self.actions.get_mut(&name)
+                && !pads.is_empty()
+                && !own.bindings.iter().any(Self::is_gamepad)
+            {
+                own.bindings.extend(pads);
+            }
+        }
+        self
+    }
+
+    /// Whether `binding` reads a gamepad.
+    pub fn is_gamepad(binding: &Binding) -> bool {
+        matches!(
+            binding,
+            Binding::GamepadButton(_) | Binding::GamepadAxis { .. } | Binding::GamepadStick { .. }
+        )
     }
 
     /// Whether `binding` reads the keyboard.

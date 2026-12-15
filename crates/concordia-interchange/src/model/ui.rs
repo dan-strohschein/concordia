@@ -47,6 +47,28 @@ pub struct IxUiElement {
     /// The class its theme look comes from (e.g. "Button").
     #[serde(default)]
     pub class: String,
+    /// How the laid-out box and its subtree are drawn (since 1.38; layout ignores it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub render: Option<IxUiRender>,
+    /// Multiplies the colour of the box and its subtree, linear RGBA (since 1.38).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modulate: Option<[f64; 4]>,
+    /// Multiplies the box's own colour only, linear RGBA (since 1.38).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub self_modulate: Option<[f64; 4]>,
+}
+
+/// A box's render transform (since 1.38): scaled and turned about a pivot given in pixels from
+/// its top left.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxUiRender {
+    /// Scale per axis (negative mirrors).
+    pub scale: [f64; 2],
+    /// Clockwise turn on screen, in degrees.
+    pub angle: f64,
+    /// The pivot, in pixels from the box's top left.
+    pub pivot_offset: [f64; 2],
 }
 
 fn yes() -> bool {

@@ -59,6 +59,9 @@ pub(crate) fn send(asset: AssetCommand, seed: u64, made: &mut u32) -> Result<(),
             none(w::patch_texture(&id.to_string(), &patch, record))?
         }
         AssetOp::Release(id) => none(w::release(&id.to_string(), record))?,
+        AssetOp::DrawMaterial { target, material } => {
+            none(w::draw_material(&target.to_string(), &material, record))?
+        }
         AssetOp::Instances { entity, edit } => none(w::edit_instances(
             entity_id(entity),
             &instance_edit(edit),
@@ -121,6 +124,23 @@ fn patch(p: MeshPatch) -> w::MeshPatch {
         first_index: p.first_index,
         indices: p.indices,
     }
+}
+
+/// Parameters the host sent (M21 21.49's material values).
+pub(crate) fn from_list(params: Vec<w::Param>) -> Vec<Param> {
+    params
+        .into_iter()
+        .map(|p| {
+            let value = match p.value {
+                w::ParamValue::Scalar(v) => ParamValue::Scalar(v),
+                w::ParamValue::Vector(v) => ParamValue::Vector(v),
+                w::ParamValue::Texture(t) => ParamValue::Texture(t),
+                w::ParamValue::Json(j) => ParamValue::Json(j),
+                w::ParamValue::Clear => ParamValue::Clear,
+            };
+            Param::new(p.name, value)
+        })
+        .collect()
 }
 
 fn list(params: Vec<Param>) -> Vec<w::Param> {

@@ -1,10 +1,13 @@
 //! Pause modes through the hierarchy (M21 21.27): the nearest `PauseMode` on an entity or its
 //! ancestors decides whether it ticks while the game is paused, as Godot's inherited
-//! `process_mode` does; Unreal's `bTickEvenWhenPaused` is `PauseTick::Always`. Public docs only.
+//! `process_mode` does; Unreal's `bTickEvenWhenPaused` is `PauseTick::Always`, and
+//! `SetActorTickEnabled(false)` is `PauseTick::Disabled` (M21 21.48). Public docs only.
 
 use concordia_core::id::EntityId;
 use concordia_reflect::Reflect;
-use concordia_terra::{TicksOnlyWhenPaused, TicksWhenPaused, World, is_paused, set_tagged};
+use concordia_terra::{
+    TicksNever, TicksOnlyWhenPaused, TicksWhenPaused, World, is_paused, set_tagged,
+};
 use serde::{Deserialize, Serialize};
 
 use super::activity::{Tree, ancestry, links, marked, stores};
@@ -19,6 +22,9 @@ pub enum PauseTick {
     Always,
     /// Ticks only while paused (Godot's `PROCESS_MODE_WHEN_PAUSED`).
     WhenPaused,
+    /// Never ticks, paused or not, while it stays visible and its physics bodies and sounds carry
+    /// on (M21 21.48; Unreal's `SetActorTickEnabled(false)`, Godot's `PROCESS_MODE_DISABLED`).
+    Disabled,
 }
 
 /// The entity's and its subtree's pause behaviour, until a descendant sets its own.
@@ -37,8 +43,8 @@ struct Inputs {
     links: Vec<(EntityId, EntityId)>,
 }
 
-/// Tags entities that tick while paused (`TicksWhenPaused`) or only then
-/// (`TicksOnlyWhenPaused`) from the nearest `PauseMode`; runs inside `scene.activity`, and walks
+/// Tags entities that tick while paused (`TicksWhenPaused`), only then (`TicksOnlyWhenPaused`)
+/// or never (`TicksNever`) from the nearest `PauseMode`; runs inside `scene.activity`, and walks
 /// the hierarchy only when the modes or the parent links changed.
 pub fn derive_pause(world: &mut World) {
     if !stores::<PauseMode>(world) {
@@ -46,6 +52,7 @@ pub fn derive_pause(world: &mut World) {
             world.remove_resource::<Inputs>();
             set_tagged::<TicksWhenPaused>(world, Vec::new());
             set_tagged::<TicksOnlyWhenPaused>(world, Vec::new());
+            set_tagged::<TicksNever>(world, Vec::new());
         }
         return;
     }
@@ -57,16 +64,18 @@ pub fn derive_pause(world: &mut World) {
         return;
     }
     let roots = marked::<PauseMode>(world);
-    let (mut always, mut only) = (Vec::new(), Vec::new());
+    let (mut always, mut only, mut never) = (Vec::new(), Vec::new(), Vec::new());
     for id in Tree::of(world).subtrees(roots) {
         match nearest(world, id) {
             PauseTick::Always => always.push(id),
             PauseTick::WhenPaused => only.push(id),
+            PauseTick::Disabled => never.push(id),
             PauseTick::Pausable => {}
         }
     }
     set_tagged::<TicksWhenPaused>(world, always);
     set_tagged::<TicksOnlyWhenPaused>(world, only);
+    set_tagged::<TicksNever>(world, never);
     world.insert_resource(inputs);
 }
 
@@ -88,7 +97,7 @@ fn nearest(world: &World, id: EntityId) -> PauseTick {
 }
 
 /// The entities that don't tick now, sorted, for exclusive systems over many entities: none
-/// unless paused or some entity ticks only while paused.
+/// unless paused or some entity ticks only while paused or never.
 pub fn asleep(world: &World) -> Vec<EntityId> {
     if is_paused(world) {
         return world
@@ -97,7 +106,11 @@ pub fn asleep(world: &World) -> Vec<EntityId> {
             .filter(|id| !concordia_terra::ticks_now(world, *id))
             .collect();
     }
-    let mut only: Vec<EntityId> = world.entities_with::<TicksOnlyWhenPaused>().collect();
-    only.sort_unstable();
-    only
+    let mut out: Vec<EntityId> = world
+        .entities_with::<TicksOnlyWhenPaused>()
+        .chain(world.entities_with::<TicksNever>())
+        .collect();
+    out.sort_unstable();
+    out.dedup();
+    out
 }

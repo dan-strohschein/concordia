@@ -130,6 +130,9 @@ impl EngineModule for UiModule {
         crate::play::preload_templates(&templates, &mut assets);
         let mut setup = PlaySetup::default();
         crate::play::add_interact(&mut setup.schedule, cache, self.shared.lens());
+        world.insert_resource(concordia_assets::Painter(std::sync::Arc::new(
+            crate::material::UiPainter,
+        )));
         Ok(setup)
     }
 

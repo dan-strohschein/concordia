@@ -1,5 +1,5 @@
 ModuleDescriptor(
-    doc: "Places each new particle uniformly inside a sphere.",
+    doc: "Places each new particle uniformly inside a sphere, or on its surface, over all of it or part (Niagara's Sphere Location with its hemisphere distribution).",
     interfaces: [],
     params: {
         "center": (
@@ -7,6 +7,15 @@ ModuleDescriptor(
             doc: "The sphere's centre in emitter space, in metres.",
             range: None,
             ty: Float3,
+        ),
+        "coverage": (
+            default: Float2((1.0, 1.0)),
+            doc: "The part covered: the share of a turn around +Y, then the share from the top (+Y) down; (1, 0.5) is the upper hemisphere.",
+            range: Some((
+                max: 1.0,
+                min: 0.0,
+            )),
+            ty: Float2,
         ),
         "radius": (
             default: F32(1.0),
@@ -17,6 +26,15 @@ ModuleDescriptor(
             )),
             ty: F32,
         ),
+        "surface": (
+            default: U32(0),
+            doc: "1: on the surface only; 0: through the volume.",
+            range: Some((
+                max: 1.0,
+                min: 0.0,
+            )),
+            ty: U32,
+        ),
     },
     reads: {},
     stages: [
@@ -25,4 +43,5 @@ ModuleDescriptor(
     writes: {
         "position": Float3,
     },
+    zeroed: [],
 )

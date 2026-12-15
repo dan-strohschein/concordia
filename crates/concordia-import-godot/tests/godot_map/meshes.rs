@@ -478,15 +478,15 @@ fn primitives_and_array_meshes_lower_to_generated_glbs() {
     assert_eq!(plan.files, again.files, "a re-import writes the same bytes");
 }
 
-/// M21 21.6: a hidden or disabled `MeshInstance3D` with a two-surface `ArrayMesh` hides (or
-/// switches off) every surface: the surface child inherits through `Parent`, and shows again
-/// with its node.
+/// M21 21.6: a hidden `MeshInstance3D` with a two-surface `ArrayMesh` hides every surface: the
+/// surface child inherits through `Parent`, and shows again with its node. A disabled one (M21
+/// 21.48) stops ticking and stays drawn.
 #[test]
 fn a_hidden_multi_surface_mesh_hides_every_surface() {
     use concordia_scene::builtin::{Hidden, Inactive, Name, is_drawn, is_simulated};
     for (property, marker) in [
         ("visible = false", "Hidden"),
-        ("process_mode = 4", "Inactive"),
+        ("process_mode = 4", "PauseMode"),
     ] {
         let p = Project::new();
         p.write(
@@ -510,16 +510,21 @@ fn a_hidden_multi_surface_mesh_hides_every_surface() {
         let (ground, surface) = (named("Ground"), named("Ground_surface_1"));
         assert!(text.contains(marker), "{text}");
         assert!(world.get::<Hidden>(surface).is_none() && world.get::<Inactive>(surface).is_none());
+        if marker == "PauseMode" {
+            assert!(!text.contains("Inactive"), "{text}");
+            for id in [ground, surface] {
+                assert!(
+                    is_drawn(&world, id) && is_simulated(&world, id),
+                    "{property}"
+                );
+            }
+            continue;
+        }
         for id in [ground, surface] {
             assert!(!is_drawn(&world, id), "{property}: {id:?} is drawn");
         }
-        let inactive = marker == "Inactive";
-        assert_eq!(is_simulated(&world, surface), !inactive, "{property}");
-        if inactive {
-            world.remove::<Inactive>(ground).unwrap();
-        } else {
-            world.remove::<Hidden>(ground).unwrap();
-        }
+        assert!(is_simulated(&world, surface), "{property}");
+        world.remove::<Hidden>(ground).unwrap();
         assert!(
             is_drawn(&world, surface),
             "{property}: the surface shows with its node"
@@ -703,4 +708,45 @@ fn an_instanced_models_mesh_draws_every_part() {
         text.contains("_surface_1"),
         "a child draws the second part: {text}"
     );
+}
+
+/// M21 21.49: a `MeshInstance3D` with no mesh keeps its `material_override` (Unreal's mesh
+/// component keeps `OverrideMaterials` with no mesh set): a renderer of the engine's empty mesh
+/// with that material, so a script that builds the mesh later sets only `MeshRenderer.mesh`. One
+/// with neither stays a plain node.
+#[test]
+fn a_meshless_instance_keeps_its_material_override() {
+    let p = Project::new();
+    p.write(
+        "scenes/trail.tscn",
+        "[gd_scene load_steps=2 format=3]\n\n[sub_resource type=\"StandardMaterial3D\" id=\"Glow\"]\nalbedo_color = Color(1, 0, 0, 1)\n\n[node name=\"Root\" type=\"Node3D\"]\n\n[node name=\"Trail\" type=\"MeshInstance3D\" parent=\".\"]\nmaterial_override = SubResource(\"Glow\")\n\n[node name=\"Bare\" type=\"MeshInstance3D\" parent=\".\"]\n",
+    );
+    let doc = p.read();
+    let level = scene(&doc, "scenes/trail.tscn");
+    let IxComponent::MeshRenderer {
+        mesh, materials, ..
+    } = crate::support::component(node(level, "Trail"), "MeshRenderer")
+    else {
+        panic!()
+    };
+    assert_eq!(mesh.asset.as_str(), concordia_assets::NO_MESH);
+    assert_eq!(materials.len(), 1);
+    assert!(materials[0].as_str().ends_with("Glow"), "{materials:?}");
+    assert!(
+        !crate::support::kinds(node(level, "Bare")).contains(&"MeshRenderer"),
+        "no mesh and no override: nothing drawn"
+    );
+    let plan = p.lower(&doc);
+    assert_no_silent_drop(&doc, &plan);
+    let text = plan
+        .files
+        .iter()
+        .find_map(
+            |f| match (&f.content, f.path.ends_with("trail.scene.ron")) {
+                (PlannedContent::Text(t), true) => Some(t.clone()),
+                _ => None,
+            },
+        )
+        .expect("the scene");
+    assert!(text.contains("builtin:mesh/none"), "{text}");
 }

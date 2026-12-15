@@ -14,6 +14,7 @@ mod debug;
 mod decode;
 mod device;
 mod downmix;
+mod effect;
 mod error;
 mod gain;
 mod import;
@@ -44,6 +45,9 @@ pub use debug::{CIRCLE_SEGMENTS, geometry as debug_geometry};
 pub use decode::{OggStream, decode_ogg, decode_wav, source_downmix};
 pub use device::CpalDevice;
 pub use downmix::{ChannelOrder, Downmix, MAX_SOURCE_CHANNELS};
+pub use effect::{
+    BusEffect, BusEffectDef, BusEffectSet, MAX_BUS_EFFECTS, PITCH_WINDOW_FRAMES, SetBusEffect,
+};
 pub use error::{AudioError, CueError};
 pub use gain::{SILENCE_DB, db_to_gain, gain_to_db, semitones_to_ratio};
 pub use import::{STREAM_AFTER_SECONDS, SoundImporter, SoundSettings};

@@ -429,6 +429,7 @@ fn game_param_binding_follows_a_component_field() {
                 seed: Some(1),
                 cull: EffectCull::Simulate,
                 finish: Default::default(),
+                prewarm: true,
             },
         )
         .unwrap();
@@ -588,6 +589,8 @@ fn worst_with_interfaces(
         },
     )
     .unwrap();
+    // A fresh instance warms up first on both (none without a warmup).
+    cpu.warm_up().unwrap();
     let params = BTreeMap::new();
     let none = FrameData::default();
     let textures = BTreeMap::new();
@@ -711,6 +714,83 @@ fn gpu_matches_cpu_reference_for_base_attributes_and_added_velocities() {
     ));
     let worst = worst_with_interfaces(&mut rig, &file, &standing(Mat4::IDENTITY), 120);
     eprintln!("base attributes and added velocities: worst relative error {worst:.2e}");
+    assert!(worst <= 1e-4, "{worst}");
+}
+
+/// M21 21.47: a warmup, a repeating burst, a partial sphere surface, the spawn velocity kept and
+/// rescaled over life, a plane bouncing particles by their size, the dynamic material parameter
+/// and a circle following a moving World emitter, on the GPU, match their CPU mirrors.
+#[test]
+fn gpu_matches_cpu_reference_for_niagara_parity_modules() {
+    let Some(mut rig) = rig() else {
+        return;
+    };
+    let file = effect(&format!(
+        r#"Effect(version: 1, warmup: Some(0.3), emitters: {{
+           "a": (capacity: 1024, sim_space: World,
+             bounds: (min: (-2.0, -2.0, -2.0), max: (2.0, 2.0, 2.0)),
+             spawn: [Rate(per_second: Lit(F32(120.0))), Burst(at: 0.05, count: 20, every: Some(0.25))],
+             attributes: {{ "base_velocity": Float3, "dynamic_param": Float4 }},
+             spawn_stack: [{}, {}, {}, {}, {}, {}],
+             update_stack: [{}, {}, {}, {}, {}]),
+           "b": (capacity: 1024, sim_space: World,
+             bounds: (min: (-2.0, -2.0, -2.0), max: (2.0, 2.0, 2.0)),
+             spawn: [Rate(per_second: Lit(F32(60.0)))],
+             spawn_stack: [{}],
+             update_stack: [{}, {}]) }})"#,
+        module(
+            "spawn_sphere",
+            "\"radius\": Lit(F32(0.4)), \"surface\": Lit(U32(1)), \"coverage\": Lit(Float2((0.75, 0.4)))"
+        ),
+        module(
+            "init_lifetime",
+            "\"shortest\": Lit(F32(0.6)), \"longest\": Lit(F32(1.2))"
+        ),
+        module(
+            "init_size",
+            "\"smallest\": Lit(Float2((0.1, 0.1))), \"largest\": Lit(Float2((0.4, 0.4)))"
+        ),
+        module(
+            "init_rotation",
+            "\"smallest\": Lit(F32(-1.0)), \"largest\": Lit(F32(1.0))"
+        ),
+        module(
+            "init_velocity_cone",
+            "\"slowest\": Lit(F32(1.0)), \"fastest\": Lit(F32(3.0))"
+        ),
+        module("keep_velocity", "\"world\": Lit(U32(1))"),
+        module(
+            "scale_velocity",
+            "\"factor\": Curve(\"0.0: (1.0, 1.0, 1.0), 1.0: (0.2, -0.5, 0.2)\")"
+        ),
+        module("gravity", ""),
+        module(
+            "collide_plane",
+            "\"origin\": Lit(Float3((0.0, 0.2, 0.0))), \"size_reach\": Lit(F32(0.5)), \"restitution\": Lit(F32(0.6))"
+        ),
+        module(
+            "dynamic_parameter",
+            "\"life_channels\": Lit(U32(1)), \"value\": Curve(\"0.0: (0.0, 0.0, 1.0, 2.0), 1.0: (0.0, 0.0, 3.0, -1.0)\")"
+        ),
+        module("kill_by_age", ""),
+        module(
+            "init_lifetime",
+            "\"shortest\": Lit(F32(0.5)), \"longest\": Lit(F32(1.0))"
+        ),
+        module(
+            "orbit",
+            "\"follow\": Lit(U32(1)), \"radius\": Lit(F32(0.7)), \"rate\": Lit(F32(0.8)), \"phase\": Random(min: F32(0.0), max: F32(1.0)), \"x_axis\": Lit(Float3((1.0, 0.0, 0.0))), \"y_axis\": Lit(Float3((0.0, 0.0, 1.0)))"
+        ),
+        module("kill_by_age", ""),
+    ));
+    let inputs = InstanceInputs {
+        world: Mat4::from_translation(Vec3::new(1.0, 0.5, -0.5)),
+        previous_world: Mat4::from_translation(Vec3::new(0.97, 0.5, -0.5)),
+        tick_dt: DT,
+        ..InstanceInputs::default()
+    };
+    let worst = worst_with_interfaces(&mut rig, &file, &inputs, 120);
+    eprintln!("niagara parity modules: worst relative error {worst:.2e}");
     assert!(worst <= 1e-4, "{worst}");
 }
 

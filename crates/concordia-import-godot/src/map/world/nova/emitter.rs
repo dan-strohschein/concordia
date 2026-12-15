@@ -85,15 +85,7 @@ fn unsupported_spawner(s: &Part<'_>) -> Option<String> {
 fn settings(e: &mut Part<'_>, d: &mut Draft, out: &mut MappedNode) {
     d.p.local_coords = e.b("local_space", false);
     d.p.delay = e.f("start_delay", 0.0).max(0.0);
-    let warmup = e.f("warmup", 0.0);
-    if warmup > 0.0 {
-        e.note(
-            out,
-            Severity::Approximated,
-            "warmup",
-            format!("Sparx has no warm-up; the effect starts empty rather than {warmup} s in"),
-        );
-    }
+    d.p.warmup = e.f("warmup", 0.0).clamp(0.0, 60.0);
     let speed = e.f("speed_scale", 1.0);
     if (speed - 1.0).abs() > 1e-6 {
         e.note(

@@ -41,6 +41,7 @@ mod prefab_method;
 mod primitive;
 mod property_track;
 mod script_data;
+mod script_materials;
 mod script_meshes;
 mod script_prefabs;
 mod script_textures;
@@ -67,7 +68,7 @@ pub use asset_registry::{
     AssetEntry, AssetQuery, AssetRegistryDoc, REGISTRY_FILE, REGISTRY_VERSION, TEXT_CLASS,
     read_registry, write_registry,
 };
-pub use builtin::{Builtin, BuiltinAsset};
+pub use builtin::{Builtin, BuiltinAsset, NO_MESH, is_no_mesh};
 pub use cloth::{ClothBinding, ClothRenderer};
 pub use concordia_script_protocol::overlay::MaterialOverlay;
 pub use concordia_script_protocol::reference::{AssetRef, AssetRefError};
@@ -131,14 +132,16 @@ pub use property_track::{
     TrackKind, TrackValue,
 };
 pub use script_data::{MAX_TEXT_BYTES, ScriptData};
+pub use script_materials::ScriptMaterials;
 pub use script_prefabs::ScriptPrefabs;
 pub use script_textures::ScriptTextures;
 pub use sidecar::{Provenance, Sidecar};
 pub use source::AssetSource;
 pub use tangent::generate_tangents;
 pub use transient::{
-    MaterialInstance, MeshRange, ScriptAssetRefusal, TextureRegion, TransientAssets,
-    TransientError, TransientOp, TransientRef, TransientSession, apply_queued_script_assets,
+    MAX_DRAW_SIZE, MaterialInstance, MaterialPainter, MeshRange, Painter, ScriptAssetRefusal,
+    TextureRegion, TransientAssets, TransientError, TransientOp, TransientRef, TransientSession,
+    apply_queued_script_assets,
 };
 pub use unwrap_method::{AssetUnwrap, AssetUnwrapParams, AssetUnwrapResult};
 pub use uv_layout::{

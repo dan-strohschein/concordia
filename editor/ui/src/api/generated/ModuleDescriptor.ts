@@ -81,6 +81,10 @@ export interface ModuleDescriptor {
   writes?: {
     [k: string]: AttrType1;
   };
+  /**
+   * Attributes among `reads` it reads as zero when no module writes them (M21 21.47).
+   */
+  zeroed?: string[];
 }
 /**
  * One parameter of a module: its type, default, range and doc.

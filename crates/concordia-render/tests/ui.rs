@@ -1,11 +1,12 @@
 //! The UI pass (ADR-0060): draw-list encoding (no GPU), the push constants' layout against
 //! `ui.slang`, and goldens per feature (macOS GPU; skipped elsewhere unless required).
 //!
-//! Each quad is 40 floats: rect 0–3, clip 4–7, radii 8–11, border color 12–15, color/tint
+//! Each quad is 48 floats: rect 0–3, clip 4–7, radii 8–11, border color 12–15, color/tint
 //! 16–19, uv 20–23, gradient 24–27 (from, to | center, radius), mask 28–31 (center, start, cw),
 //! 32 ccw, 33 border width, 34 opacity, 35 paint kind (0 none, 1 solid, 2 linear, 3 radial,
 //! 4 texture, 5 glyph), 36 bindless texture, 37 first stop, 38 stop count, 39 flags (1 the
-//! angular mask, 2 a border blended into the fill). Each stop is 8 floats: offset, three unused, then linear RGBA.
+//! angular mask, 2 a border blended into the fill), 40–45 the render transform's columns (M21
+//! 21.49; identity by default), 46–47 unused. Each stop is 8 floats: offset, three unused, then linear RGBA.
 //! A triangle (kind 6, M21 21.31) packs corners 8–13, colors 14–25 and uvs 26–31 (36 its
 //! texture, 37 set when textured); its six vertices are the three corners and a degenerate
 //! repeat, and `ui_triangles_draw_their_vertex_colors_clipped` checks its pixels on the GPU.
@@ -28,13 +29,14 @@ fn texture(format: UiTextureFormat) -> UiTexture {
 }
 
 #[test]
-fn ui_quads_encode_to_forty_floats_and_stops_to_eight() {
+fn ui_quads_encode_to_forty_eight_floats_and_stops_to_eight() {
     let mut solid = UiQuad::new([1.0, 2.0, 3.0, 4.0], UiPaint::Solid([0.1, 0.2, 0.3, 0.4]));
     solid.clip = [5.0, 6.0, 7.0, 8.0];
     solid.radius = [1.0, 2.0, 3.0, 4.0];
     solid.border = 2.0;
     solid.border_color = [0.5, 0.6, 0.7, 0.8];
     solid.opacity = 0.75;
+    solid.transform = [2.0, 0.0, 0.0, 2.0, -5.0, -6.0];
     let stops = vec![
         UiStop {
             offset: 0.0,
@@ -103,6 +105,12 @@ fn ui_quads_encode_to_forty_floats_and_stops_to_eight() {
         ]
     );
     assert_eq!(&q(0)[33..40], &[2.0, 0.75, 1.0, 0.0, 0.0, 0.0, 0.0]);
+    assert_eq!(&q(0)[40..46], &[2.0, 0.0, 0.0, 2.0, -5.0, -6.0]);
+    assert_eq!(
+        &q(1)[40..46],
+        &concordia_api::UI_IDENTITY,
+        "identity by default"
+    );
     assert_eq!(&q(1)[24..28], &[1.0, 2.0, 3.0, 4.0]);
     assert_eq!(&q(1)[35..39], &[2.0, 0.0, 0.0, 2.0]);
     assert_eq!(&q(2)[24..28], &[5.0, 6.0, 7.0, 8.0]);
@@ -418,4 +426,29 @@ fn ui_outlines_and_material_boxes_draw() {
         mid[0] > tl[0] + 60 && mid[1] < 90,
         "red rises to the right: {mid:?}"
     );
+}
+
+/// GPU acceptance (M21 21.49): a red 16 × 16 box at (8, 8) scaled 2 about its centre (16, 16)
+/// covers 0..32 (transform columns [2, 0, 0, 2, −16, −16]); an untransformed green one at (40, 8)
+/// stays 16 wide.
+#[test]
+fn ui_render_transforms_move_the_drawn_quad() {
+    let mut scaled = UiQuad::new([8.0, 8.0, 16.0, 16.0], UiPaint::Solid([1.0, 0.0, 0.0, 1.0]));
+    scaled.transform = [2.0, 0.0, 0.0, 2.0, -16.0, -16.0];
+    let plain = UiQuad::new(
+        [40.0, 8.0, 16.0, 16.0],
+        UiPaint::Solid([0.0, 1.0, 0.0, 1.0]),
+    );
+    let list = UiDrawList {
+        quads: vec![scaled, plain],
+        textures: Vec::new(),
+    };
+    let Some(image) = draw(list) else {
+        return;
+    };
+    assert_rgb(&image, 2, 2, [1, 0, 0]);
+    assert_rgb(&image, 30, 30, [1, 0, 0]);
+    assert_rgb(&image, 34, 34, [0, 0, 0]);
+    assert_rgb(&image, 41, 9, [0, 1, 0]);
+    assert_rgb(&image, 58, 9, [0, 0, 0]);
 }

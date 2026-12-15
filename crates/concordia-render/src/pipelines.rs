@@ -467,6 +467,8 @@ pub(crate) struct Pipelines {
     skies: BTreeMap<(Fullscreen, u8), Pipeline>,
     /// Sky materials' full-screen pipelines (M21 21.17) by sample count and graph.
     sky_materials: BTreeMap<(u8, Option<ShaderShape>), Pipeline>,
+    /// The particles' fragment stage per material graph (M21 21.47).
+    sprite_fragments: BTreeMap<ShaderShape, crate::sparx::draw::ShadedFragment>,
     /// Material-specialized kernels (M21 21.17: fog volumes) by entry, graph and extra defines.
     material_kernels: MaterialKernels,
     grid: (ShaderSource, ShaderSource),
@@ -618,6 +620,7 @@ impl Pipelines {
             capture_clear: None,
             skies: BTreeMap::new(),
             sky_materials: BTreeMap::new(),
+            sprite_fragments: BTreeMap::new(),
             material_kernels: BTreeMap::new(),
             overlay,
             overlays: BTreeMap::new(),
@@ -844,6 +847,30 @@ impl Pipelines {
             self.fullscreen_pipeline(device, samples, fragment.source(), "sky material")?;
         self.sky_materials.insert(key, pipeline);
         Ok(pipeline)
+    }
+
+    /// The particles' fragment stage (`sparx_draw.slang`'s `sparx_sprite_fs`) running `shader`, a
+    /// particle material's graph (M21 21.47), compiled on first use.
+    pub(crate) fn sprite_fragment(
+        &mut self,
+        device: &dyn Device,
+        shader: &ShaderShape,
+    ) -> Result<crate::sparx::draw::ShadedFragment, RenderError> {
+        if let Some(f) = self.sprite_fragments.get(shader) {
+            return Ok(f.clone());
+        }
+        let module = self.material_stage(
+            device,
+            ("sparx_draw.slang", "sparx_sprite_fs", Stage::Fragment),
+            Some(shader),
+            BTreeMap::new(),
+        )?;
+        let f = crate::sparx::draw::ShadedFragment {
+            name: format!("{}-{}", shader.name(), self.sprite_fragments.len()),
+            fragment: module.source(),
+        };
+        self.sprite_fragments.insert(shader.clone(), f.clone());
+        Ok(f)
     }
 
     /// Compute kernel `entry` of `file` specialized to a material's graph plus `defines`,

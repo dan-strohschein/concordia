@@ -5,10 +5,8 @@
 
 use concordia_interchange::testing::assert_no_silent_drop;
 use concordia_interchange::*;
-use concordia_sparx::format::{
-    Blend, Facing, ParamValue, RendererDesc, SimSpace, SpawnRule, Value,
-};
-use concordia_sparx::reference::{ReferenceRun, simulate};
+use concordia_sparx::format::{Blend, Facing, Orient, RendererDesc, SimSpace, SpawnRule, Value};
+use concordia_sparx::reference::{ReferenceRun, ReferenceSim, simulate};
 
 use crate::engine::*;
 use crate::support::*;
@@ -402,7 +400,7 @@ fn nova_spawn_modules_and_sprite_renderer_map() {
 }
 
 /// A delayed, local rate; per-axis sizes and curves; a per-axis velocity box; noise, a vortex
-/// and the colour multiplier; the free material parameter is reported.
+/// and the colour multiplier; the free material parameter becomes custom data.
 #[test]
 fn nova_rate_noise_vortex_and_per_axis_scale_map() {
     let doc = nova_project().read();
@@ -446,16 +444,15 @@ fn nova_rate_noise_vortex_and_per_axis_scale_map() {
     assert_eq!(e.color_ramp[0].color, [3.0, 3.0, 3.0, 1.0]);
     assert!(e.align_velocity);
     assert_eq!(e.blend, Some(IxAlphaMode::Additive));
-    assert_reported(
-        &doc.report.entries,
-        "Burst",
-        "dynamic_material_parameters.write_param_1",
-        Severity::Dropped,
-    );
+    // Parameter 1 reaches the material as custom data .z (M21 21.47); .w keeps the default.
+    let params = e.material_params.as_ref().expect("the parameters are kept");
+    assert_eq!(params.channels[2], [[0.0, 0.5]]);
+    assert_eq!(params.channels[3], [[0.0, 0.0]]);
+    assert!(params.life_channels);
 }
 
-/// A looping single burst, a cylinder, speed from a point, an attractor and a plane, and a
-/// primitive mesh scaled up; the velocity rescaling is reported.
+/// A looping single burst, a cylinder, speed from a point, an attractor and a plane, a
+/// primitive mesh scaled up and the velocity rescaled.
 #[test]
 fn nova_looping_burst_forces_and_mesh_renderer_map() {
     let doc = nova_project().read();
@@ -497,19 +494,28 @@ fn nova_looping_burst_forces_and_mesh_renderer_map() {
                 origin: [0.0, -0.5, 0.0],
                 normal: [0.0, 1.0, 0.0],
                 restitution: 0.5,
-                friction: 0.5
+                friction: 0.5,
+                size_reach: 0.0
             }
         ]
     );
     assert!(e.mesh.is_some(), "the box mesh is data the importer reads");
     assert_eq!(e.blend, Some(IxAlphaMode::Opaque));
-    assert_eq!(e.scale, [0.2, 0.2], "0.1 times the mesh scale");
-    assert_reported(
-        &doc.report.entries,
-        "Burst",
-        "scale_velocity.script",
-        Severity::Dropped,
+    assert_eq!(
+        e.scale,
+        [0.1, 0.1],
+        "the mesh scale is the pose's (M21 21.47)"
     );
+    let pose = e.mesh_pose.as_ref().expect("a mesh pose");
+    assert_eq!(pose.scale, [2.0; 3]);
+    assert_eq!(pose.rotation, [0.0, 0.0, 0.0, 1.0]);
+    assert_eq!(pose.spin_axis, [0.0, 0.0, 1.0]);
+    let v = e
+        .velocity_scale
+        .as_ref()
+        .expect("the velocity rescaling maps");
+    assert_eq!(v.scale, [1.0, 0.5, 1.0]);
+    assert!(v.curve.is_empty());
 }
 
 /// End to end: the system lowers to one effect with three emitters built from Sparx's
@@ -527,7 +533,14 @@ fn nova_effect_lowers_and_simulates() {
     assert_eq!(names, ["Debris", "Smoke", "Sparks"]);
 
     let sparks = &effect.emitters["Sparks"];
-    assert_eq!(sparks.spawn, [SpawnRule::Burst { at: 0.0, count: 12 }]);
+    assert_eq!(
+        sparks.spawn,
+        [SpawnRule::Burst {
+            at: 0.0,
+            count: 12,
+            every: None
+        }]
+    );
     for m in ["init_color", "init_size", "init_frame", "init_rotation"] {
         has_module(&sparks.spawn_stack, m);
     }
@@ -566,16 +579,15 @@ fn nova_effect_lowers_and_simulates() {
     }
 
     let debris = &effect.emitters["Debris"];
-    let [
-        SpawnRule::Burst { at: 0.0, count: 1 },
-        SpawnRule::Rate {
-            per_second: ParamValue::Lit(Value::F32(rate)),
-        },
-    ] = debris.spawn.as_slice()
-    else {
-        panic!("{:?}", debris.spawn)
-    };
-    assert_eq!(*rate, 1.0, "one particle a period after the first");
+    assert_eq!(
+        debris.spawn,
+        [SpawnRule::Burst {
+            at: 0.0,
+            count: 1,
+            every: Some(1.0)
+        }],
+        "the burst repeats each period (M21 21.47)"
+    );
     assert_eq!(
         debris.sim_space,
         SimSpace::Local,
@@ -629,4 +641,301 @@ fn linear_channel(c: f64) -> f64 {
     } else {
         ((c + 0.055) / 1.055).powf(2.4)
     }
+}
+
+/// M21 21.47: a system with what Sparx newly expresses: a warmup, a partial sphere surface,
+/// the velocity rescaled, a circle, a material parameter and a sized plane, a textured sprite
+/// with a custom facing, a pivot and a sort order, and meshes turned, scaled and facing the
+/// camera.
+const PARITY: &str = r#"[gd_resource type="Resource" script_class="NovaSystem" load_steps=20 format=3]
+
+[ext_resource type="Script" path="res://addons/nova/core/nova_system.gd" id="1_sys"]
+[ext_resource type="Script" path="res://addons/nova/core/nova_emitter.gd" id="2_em"]
+[ext_resource type="Script" path="res://addons/nova/spawners/spawn_rate.gd" id="3_rate"]
+[ext_resource type="Script" path="res://addons/nova/spawners/spawn_burst.gd" id="4_burst"]
+[ext_resource type="Script" path="res://addons/nova/modules/spawn/shape_location.gd" id="5_shape"]
+[ext_resource type="Script" path="res://addons/nova/modules/update/scale_velocity.gd" id="6_svel"]
+[ext_resource type="Script" path="res://addons/nova/modules/update/rotate_around_point.gd" id="7_orbit"]
+[ext_resource type="Script" path="res://addons/nova/modules/update/dynamic_material_parameters.gd" id="8_dyn"]
+[ext_resource type="Script" path="res://addons/nova/modules/update/collision_plane.gd" id="9_plane"]
+[ext_resource type="Script" path="res://addons/nova/renderers/sprite_renderer.gd" id="10_sprite"]
+[ext_resource type="Script" path="res://addons/nova/renderers/mesh_renderer.gd" id="11_mesh"]
+[ext_resource type="Texture2D" path="res://vfx/dot.png" id="12_dot"]
+
+[sub_resource type="Resource" id="Resource_glow_spawner"]
+script = ExtResource("3_rate")
+rate = 10.0
+
+[sub_resource type="Resource" id="Resource_glow_shape"]
+script = ExtResource("5_shape")
+shape = 1
+radius = 1.0
+surface_only = true
+sphere_coverage = Vector2(0.5, 0.25)
+
+[sub_resource type="Curve" id="Curve_slow"]
+_data = [Vector2(0, 1), 0.0, 0.0, 0, 0, Vector2(1, 0), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="Resource" id="Resource_glow_svel"]
+script = ExtResource("6_svel")
+scale = Vector3(2, 2, 2)
+curve = SubResource("Curve_slow")
+
+[sub_resource type="Resource" id="Resource_glow_orbit"]
+script = ExtResource("7_orbit")
+radius = 2.0
+rate = 0.5
+phase = 0.25
+x_axis = Vector3(2, 0, 0)
+y_axis = Vector3(0, 0, 1)
+
+[sub_resource type="Resource" id="Resource_glow_dyn"]
+script = ExtResource("8_dyn")
+write_param_2 = true
+param_2 = 3.0
+
+[sub_resource type="Resource" id="Resource_glow_plane"]
+script = ExtResource("9_plane")
+radius_scale = 0.5
+
+[sub_resource type="Resource" id="Resource_glow_draw"]
+script = ExtResource("10_sprite")
+texture = ExtResource("12_dot")
+facing = 2
+alignment_vector = Vector3(0, 1, 0)
+facing_vector = Vector3(1, 0, 0)
+pivot = Vector2(0.5, 1)
+sort_order = 3
+dynamic_param_defaults = Vector2(0.25, 0.5)
+
+[sub_resource type="Resource" id="Resource_glow"]
+script = ExtResource("2_em")
+emitter_name = "Glow"
+warmup = 0.5
+spawner = SubResource("Resource_glow_spawner")
+spawn_modules = Array[Resource]([SubResource("Resource_glow_shape")])
+update_modules = Array[Resource]([SubResource("Resource_glow_svel"), SubResource("Resource_glow_orbit"), SubResource("Resource_glow_dyn"), SubResource("Resource_glow_plane")])
+renderer = SubResource("Resource_glow_draw")
+
+[sub_resource type="Resource" id="Resource_shard_spawner"]
+script = ExtResource("4_burst")
+count = 4
+
+[sub_resource type="BoxMesh" id="BoxMesh_shard"]
+size = Vector3(0.1, 0.1, 0.1)
+
+[sub_resource type="Resource" id="Resource_shard_draw"]
+script = ExtResource("11_mesh")
+mesh = SubResource("BoxMesh_shard")
+facing = 1
+mesh_rotation_degrees = Vector3(0, 90, 0)
+mesh_scale = Vector3(1, 2, 3)
+spin_axis = Vector3(0, 2, 0)
+
+[sub_resource type="Resource" id="Resource_shard"]
+script = ExtResource("2_em")
+emitter_name = "Shard"
+spawner = SubResource("Resource_shard_spawner")
+renderer = SubResource("Resource_shard_draw")
+
+[sub_resource type="Resource" id="Resource_card_draw"]
+script = ExtResource("11_mesh")
+mesh = SubResource("BoxMesh_shard")
+facing = 2
+
+[sub_resource type="Resource" id="Resource_card"]
+script = ExtResource("2_em")
+emitter_name = "Card"
+spawner = SubResource("Resource_shard_spawner")
+renderer = SubResource("Resource_card_draw")
+
+[resource]
+script = ExtResource("1_sys")
+emitters = Array[ExtResource("2_em")]([SubResource("Resource_glow"), SubResource("Resource_shard"), SubResource("Resource_card")])
+"#;
+
+fn parity_project() -> Project {
+    let p = Project::new();
+    p.write("vfx/parity.tres", PARITY);
+    p.bytes("vfx/dot.png", &crate::referenced::png());
+    p
+}
+
+/// The effect a system resource became.
+fn effect_res<'d>(doc: &'d IxDocument, path: &str) -> &'d IxEffect {
+    doc.effects
+        .iter()
+        .find(|e| e.id.as_str() == format!("godot:res://{path}"))
+        .unwrap_or_else(|| panic!("no effect {path}: {:?}", doc.effects))
+}
+
+/// M21 21.47: what Sparx newly expresses maps from the addon's settings, without the old
+/// shortfall reports.
+#[test]
+fn nova_parity_settings_map_onto_sparx() {
+    let doc = parity_project().read();
+    let fx = effect_res(&doc, "vfx/parity.tres");
+    assert_eq!(fx.name, "parity");
+    let glow = emitter(&fx.system, "Glow");
+    assert_eq!(glow.warmup, 0.5);
+    assert_eq!(
+        glow.emission,
+        IxEmission::Sphere {
+            offset: [0.0; 3],
+            radius: 1.0,
+            surface: true,
+            coverage: Some([0.5, 0.25]),
+        }
+    );
+    let v = glow.velocity_scale.as_ref().unwrap();
+    assert_eq!(v.scale, [2.0; 3]);
+    assert_eq!(v.curve.first(), Some(&[0.0, 1.0]));
+    let o = glow.orbit.as_ref().unwrap();
+    assert_eq!((o.radius, o.rate, o.phase), (2.0, 0.5, 0.25));
+    assert_eq!((o.x_axis, o.y_axis), ([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]));
+    let m = glow.material_params.as_ref().unwrap();
+    assert_eq!(m.channels[2], [[0.0, 0.25]], "the renderer's default");
+    assert_eq!(m.channels[3], [[0.0, 3.0]]);
+    assert!(matches!(
+        glow.forces.as_slice(),
+        [IxParticleForce::Plane { size_reach, .. }] if *size_reach == 0.5
+    ));
+    assert_eq!(glow.facing_custom, Some([[0.0, 1.0, 0.0], [1.0, 0.0, 0.0]]));
+    assert_eq!(glow.pivot, Some([0.5, 1.0]));
+    assert_eq!(glow.sort_order, 3);
+    let material = glow.material.as_ref().expect("a textured sprite material");
+    assert_eq!(material.as_str(), "godot-sprite:res://vfx/dot.png");
+    let made = doc
+        .materials
+        .iter()
+        .find(|m| m.id == *material)
+        .expect("the material is in the document");
+    let pbr = made.model.as_ref().unwrap();
+    assert!(pbr.unlit && pbr.base_color_texture.is_some());
+
+    let shard = emitter(&fx.system, "Shard");
+    assert!(shard.align_velocity);
+    let pose = shard.mesh_pose.as_ref().unwrap();
+    assert_eq!(pose.scale, [1.0, 2.0, 3.0]);
+    assert!(!pose.face_camera);
+    // −Z along the velocity is +Y turned 90° about X; the spin axis turns with it.
+    let q = glam::DQuat::from_array(pose.rotation);
+    let want = glam::DQuat::from_rotation_x(std::f64::consts::FRAC_PI_2)
+        * glam::DQuat::from_rotation_y(std::f64::consts::FRAC_PI_2);
+    assert!(
+        q.abs_diff_eq(want, 1e-9) || q.abs_diff_eq(-want, 1e-9),
+        "{q:?}"
+    );
+    let axis = glam::DVec3::from_array(pose.spin_axis);
+    assert!(axis.abs_diff_eq(glam::DVec3::Z, 1e-9), "{axis:?}");
+    let card = emitter(&fx.system, "Card").mesh_pose.as_ref().unwrap();
+    assert!(card.face_camera);
+    assert_eq!(card.spin_axis, [0.0, 0.0, 1.0]);
+
+    for gone in [
+        "warmup",
+        "sort_order",
+        "texture",
+        "facing",
+        "pivot",
+        "mesh_rotation_degrees",
+        "mesh_scale",
+        "sphere_coverage",
+        "surface_only",
+        "radius_scale",
+        "write_param_2",
+        "script",
+    ] {
+        let found: Vec<_> = doc
+            .report
+            .entries
+            .iter()
+            .filter(|e| e.source_ref.file.ends_with("parity.tres"))
+            .filter(|e| e.source_ref.property_path.ends_with(gone))
+            .filter(|e| e.severity != Severity::Info)
+            .collect();
+        assert!(found.is_empty(), "{gone}: {found:#?}");
+    }
+}
+
+/// M21 21.47 (gap 49): a system resource lowers to an effect asset registered under its
+/// path, which a script resolves by that path and which validates and simulates its warmup.
+#[test]
+fn a_nova_system_resource_is_an_effect_addressed_by_its_path() {
+    let p = parity_project();
+    let doc = p.read();
+    let plan = p.lower(&doc);
+    assert_no_silent_drop(&doc, &plan);
+    let written = concordia_assets::read_registry(text(
+        &plan,
+        &format!("{DEST}/{}", concordia_assets::REGISTRY_FILE),
+    ))
+    .unwrap();
+    let entry = written
+        .entries
+        .iter()
+        .find(|e| e.source == "godot:res://vfx/parity.tres" && e.class == "VfxEffect")
+        .unwrap_or_else(|| panic!("{:#?}", written.entries));
+    assert_eq!(entry.path, format!("{DEST}/effects/parity.vfx.ron"));
+    let effect = concordia_sparx::read_effect_with(
+        text(&plan, &entry.path),
+        &concordia_sparx::NoAssetModules,
+    )
+    .unwrap_or_else(|d| panic!("{d:#?}"));
+    assert_eq!(effect.warmup, Some(0.5));
+    let glow = &effect.emitters["Glow"];
+    for m in ["spawn_sphere", "keep_velocity"] {
+        has_module(&glow.spawn_stack, m);
+    }
+    for m in [
+        "scale_velocity",
+        "orbit",
+        "dynamic_parameter",
+        "collide_plane",
+    ] {
+        has_module(&glow.update_stack, m);
+    }
+    let RendererDesc::Sprite {
+        facing,
+        pivot,
+        sort_order,
+        ..
+    } = &glow.renderers[0]
+    else {
+        panic!("{:?}", glow.renderers)
+    };
+    assert_eq!(
+        *facing,
+        Facing::Custom {
+            up: [0.0, 1.0, 0.0],
+            normal: [1.0, 0.0, 0.0]
+        }
+    );
+    assert_eq!((*pivot, *sort_order), ([0.5, 1.0], 3));
+    let RendererDesc::Mesh { orient, scale, .. } = &effect.emitters["Shard"].renderers[0] else {
+        panic!()
+    };
+    assert_eq!((*orient, *scale), (Orient::Velocity, [1.0, 2.0, 3.0]));
+    assert!(matches!(
+        effect.emitters["Card"].renderers[0],
+        RendererDesc::Mesh {
+            orient: Orient::Camera,
+            ..
+        }
+    ));
+
+    let mut sim = ReferenceSim::new(&effect, &ReferenceRun::new(1)).unwrap();
+    sim.warm_up().unwrap();
+    assert_eq!(
+        sim.particles().emitters["Glow"].counters.alive,
+        5,
+        "half a second of 10/s"
+    );
+
+    let out = crate::referenced::materialize(&plan);
+    let data = concordia_assets::ScriptData::new(out.path());
+    use concordia_script_protocol::query::DataService;
+    let got = data.asset_ref("res://vfx/parity.tres").unwrap();
+    assert_eq!(path_of(&plan, &got), entry.path);
 }

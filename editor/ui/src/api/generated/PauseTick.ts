@@ -3,4 +3,4 @@
 /**
  * How an entity ticks while paused.
  */
-export type PauseTick = "Pausable" | "Always" | "WhenPaused";
+export type PauseTick = "Pausable" | "Always" | "WhenPaused" | "Disabled";

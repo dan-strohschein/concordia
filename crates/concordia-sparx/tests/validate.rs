@@ -733,3 +733,57 @@ fn ribbon_renderer_settings_are_checked() {
         ["/emitters/e/renderers/0/Ribbon/facing/Axis"]
     );
 }
+
+/// M21 21.47: a warmup and a burst period are positive, a sprite pivot is finite, a custom
+/// facing's vectors are directions, a dynamic parameter attribute is a Float4, and a mesh pose
+/// has a unit rotation, a finite scale and a spin direction.
+#[test]
+fn parity_settings_are_checked() {
+    let sprite = |fields: &str| {
+        format!(
+            r#"attributes: {{ "dynamic_param": Float4, "big": F32 }},
+            renderers: [Sprite(material: "asset:0193c1d4-0000-7000-8000-000000000001",
+                blend: PremultipliedAlpha, lighting: Unlit, sort: None{fields})]"#
+        )
+    };
+    let mesh = |fields: &str| {
+        format!(
+            r#"renderers: [Mesh(mesh: "builtin:mesh/cube", lighting: Unlit, orient: Rotation,
+                sort: None{fields})]"#
+        )
+    };
+    let bad = |emitter: &str| paths(&errors(&effect("", emitter))).join(" ");
+    let good = |emitter: &str| read_effect(&effect("", emitter)).map(|_| ()).unwrap();
+    good(&sprite(
+        ", facing: Custom(up: (0.0, 1.0, 0.0), normal: (0.0, 0.0, 1.0)), pivot: (0.5, 1.0), \
+         sort_order: 2",
+    ));
+    good(&mesh(
+        ", rotation: (0.0, 0.0, 0.70710677, 0.70710677), scale: (1.0, 2.0, 0.5), \
+         spin_axis: (0.0, 0.0, 1.0)",
+    ));
+    assert_eq!(
+        bad(&sprite(
+            ", facing: Custom(up: (0.0, 0.0, 0.0), normal: (0.0, 0.0, 1.0))"
+        )),
+        "/emitters/e/renderers/0/Sprite/facing/Custom/up"
+    );
+    assert_eq!(
+        bad(&sprite(r#", facing: Camera, param_attr: "big""#)),
+        "/emitters/e/renderers/0/Sprite/param_attr"
+    );
+    assert_eq!(
+        bad(&mesh(", rotation: (0.0, 0.0, 1.0, 1.0)")),
+        "/emitters/e/renderers/0/Mesh/rotation"
+    );
+    assert_eq!(
+        bad(&mesh(", spin_axis: (0.0, 0.0, 0.0)")),
+        "/emitters/e/renderers/0/Mesh/spin_axis"
+    );
+    assert_eq!(
+        bad("spawn: [Burst(at: 0.0, count: 1, every: Some(0.0))]"),
+        "/emitters/e/spawn/0/Burst/every"
+    );
+    let warm = r#"Effect(version: 1, warmup: Some(-1.0), emitters: {})"#;
+    assert_eq!(paths(&errors(warm)), ["/warmup"]);
+}

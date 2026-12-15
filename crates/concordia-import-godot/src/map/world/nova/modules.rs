@@ -1,7 +1,8 @@
 //! Spawn and update modules onto the emitter being built, each by its script's file name.
 
 use concordia_interchange::{
-    IxEmission, IxFrames, IxParticleForce, IxPointVelocity, IxTurbulence, Severity,
+    IxEmission, IxFrames, IxOrbit, IxParticleForce, IxPointVelocity, IxTurbulence, IxVelocityScale,
+    Severity,
 };
 use glam::{DQuat, DVec3, EulerRot};
 
@@ -51,7 +52,7 @@ pub(super) fn update(mut m: Part<'_>, d: &mut Draft, out: &mut MappedNode) {
             pull: m.f("pull", 0.0),
         }),
         "point_attraction_force" => attraction(&mut m, d, out),
-        "collision_plane" => plane(&mut m, d, out),
+        "collision_plane" => plane(&mut m, d),
         "color_over_life" => color_over_life(&mut m, d, out),
         "scale_color" => scale_color(&mut m, d, out),
         "dynamic_material_parameters" => material_parameters(&mut m, d, out),
@@ -63,6 +64,26 @@ pub(super) fn update(mut m: Part<'_>, d: &mut Draft, out: &mut MappedNode) {
             ];
         }
         "sub_uv_animation" => cells(&mut m, d, out),
+        "scale_velocity" => {
+            d.p.velocity_scale = Some(IxVelocityScale {
+                scale: m.v3("scale", [1.0; 3]),
+                curve: m.curve("curve", out),
+            });
+        }
+        "rotate_around_point" => {
+            let unit = |v: [f64; 3], or: [f64; 3]| match DVec3::from_array(v).try_normalize() {
+                Some(n) => n.to_array(),
+                None => or,
+            };
+            d.p.orbit = Some(IxOrbit {
+                center: m.v3("center", [0.0; 3]),
+                radius: m.f("radius", 0.5).max(0.0),
+                rate: m.f("rate", 1.0),
+                phase: m.f("phase", 0.0),
+                x_axis: unit(m.v3("x_axis", [1.0, 0.0, 0.0]), [1.0, 0.0, 0.0]),
+                y_axis: unit(m.v3("y_axis", UP), UP),
+            });
+        }
         other => {
             let why = unmapped_update(other);
             m.note(out, Severity::Dropped, "script", why.clone());
@@ -75,12 +96,6 @@ pub(super) fn update(mut m: Part<'_>, d: &mut Draft, out: &mut MappedNode) {
 /// Why an update module with no Sparx counterpart is dropped.
 fn unmapped_update(kind: &str) -> String {
     match kind {
-        "scale_velocity" => "Sparx has no module rescaling each particle's spawn velocity over \
-                             its life"
-            .to_owned(),
-        "rotate_around_point" => {
-            "Sparx has no module placing particles on a circle over time".to_owned()
-        }
         "generate_location_event" | "follow_emitter" => {
             "location events feed trail emitters, which are not imported".to_owned()
         }
@@ -208,22 +223,12 @@ fn shape(m: &mut Part<'_>, d: &mut Draft, out: &mut MappedNode) {
         }
         _ => {
             let coverage = m.v2("sphere_coverage", [1.0; 2]);
-            let partial = coverage != [1.0; 2];
-            approximated_if(
-                m,
-                out,
-                partial,
-                "sphere_coverage",
-                "Sparx spawns over the whole sphere, not part of it",
-            );
-            approximated_if(
-                m,
-                out,
+            IxEmission::Sphere {
+                offset,
+                radius,
                 surface,
-                "surface_only",
-                "the sphere spawns through its volume, not on its surface",
-            );
-            IxEmission::Sphere { offset, radius }
+                coverage: (coverage != [1.0; 2]).then(|| coverage.map(|c| c.clamp(0.0, 1.0))),
+            }
         }
     };
     m.consider(&SHAPE_KEYS);
@@ -373,20 +378,13 @@ fn attraction(m: &mut Part<'_>, d: &mut Draft, out: &mut MappedNode) {
     });
 }
 
-fn plane(m: &mut Part<'_>, d: &mut Draft, out: &mut MappedNode) {
-    let reach = m.f("radius_scale", 0.5);
-    approximated_if(
-        m,
-        out,
-        reach > 0.0,
-        "radius_scale",
-        "Sparx's plane bounces particle centres, not their size",
-    );
+fn plane(m: &mut Part<'_>, d: &mut Draft) {
     d.p.forces.push(IxParticleForce::Plane {
         origin: [0.0, m.f("height", 0.0), 0.0],
         normal: UP,
         restitution: m.f("restitution", 0.3).clamp(0.0, 1.0),
         friction: m.f("friction", 0.5).clamp(0.0, 1.0),
+        size_reach: m.f("radius_scale", 0.5).max(0.0),
     });
 }
 
@@ -427,18 +425,16 @@ fn scale_color(m: &mut Part<'_>, d: &mut Draft, out: &mut MappedNode) {
     ));
 }
 
-/// The colour multiplier scales RGB; the two free material parameters have no Sparx slot.
+/// The colour multiplier scales RGB; parameters 1 and 2 reach the material as the particle's
+/// custom data (`value`, times a curve over life when set).
 fn material_parameters(m: &mut Part<'_>, d: &mut Draft, out: &mut MappedNode) {
-    for n in [1, 2] {
+    for (i, n) in [1, 2].into_iter().enumerate() {
         let keys = [format!("param_{n}"), format!("param_{n}_curve")];
         m.consider(&[keys[0].as_str(), keys[1].as_str()]);
         if m.b(&format!("write_param_{n}"), false) {
-            m.note(
-                out,
-                Severity::Dropped,
-                &format!("write_param_{n}"),
-                "Sparx particles pass no per-particle parameters to their material",
-            );
+            let value = m.f(&keys[0], 0.0);
+            let curve = curve_or_one(m.curve(&keys[1], out));
+            d.params[i] = Some(curve.into_iter().map(|[t, f]| [t, f * value]).collect());
         }
     }
     m.consider(&["color_multiplier", "color_multiplier_curve"]);
@@ -509,7 +505,7 @@ fn curve_or_one(keys: Vec<[f64; 2]>) -> Vec<[f64; 2]> {
 }
 
 /// The rotation Godot's `Basis.from_euler` builds from degrees (YXZ order).
-fn euler(deg: [f64; 3]) -> DQuat {
+pub(super) fn euler(deg: [f64; 3]) -> DQuat {
     let [x, y, z] = deg.map(f64::to_radians);
     DQuat::from_euler(EulerRot::YXZ, y, x, z)
 }

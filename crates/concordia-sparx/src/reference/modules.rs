@@ -228,6 +228,10 @@ pub const MODULE_MIRRORS: &[ModuleMirror] = &[
         run: drag,
     },
     ModuleMirror {
+        name: "dynamic_parameter",
+        run: dynamic_parameter,
+    },
+    ModuleMirror {
         name: "flipbook_frame",
         run: flipbook_frame,
     },
@@ -276,6 +280,10 @@ pub const MODULE_MIRRORS: &[ModuleMirror] = &[
         run: init_velocity_from_point,
     },
     ModuleMirror {
+        name: "keep_velocity",
+        run: keep_velocity,
+    },
+    ModuleMirror {
         name: "kill_by_age",
         run: kill_by_age,
     },
@@ -286,6 +294,10 @@ pub const MODULE_MIRRORS: &[ModuleMirror] = &[
     ModuleMirror {
         name: "limit_speed",
         run: limit_speed,
+    },
+    ModuleMirror {
+        name: "orbit",
+        run: orbit,
     },
     ModuleMirror {
         name: "point_attractor",
@@ -306,6 +318,10 @@ pub const MODULE_MIRRORS: &[ModuleMirror] = &[
     ModuleMirror {
         name: "scale_size",
         run: scale_size,
+    },
+    ModuleMirror {
+        name: "scale_velocity",
+        run: scale_velocity,
     },
     ModuleMirror {
         name: "size_over_life",
@@ -528,12 +544,30 @@ fn spawn_sphere(
     p: &Slots,
     ctx: &MirrorCtx,
 ) -> Result<(), ReferenceError> {
-    let z = 2.0 * ctx.random(0) - 1.0;
-    let phi = TWO_PI * ctx.random(1);
-    let ring = (1.0 - z * z).max(0.0).sqrt();
-    let reach = p.f32("radius")? * ctx.random(2).powf(1.0 / 3.0);
-    let offset = scale([ring * phi.cos(), ring * phi.sin(), z], reach);
-    w.set("position", Value::Float3(add(p.float3("center")?, offset)))
+    let radius = p.f32("radius")?;
+    let reach = match p.u32("surface")? != 0 {
+        true => radius,
+        false => radius * ctx.random(2).powf(1.0 / 3.0),
+    };
+    let coverage = p.float2("coverage")?;
+    let direction = match coverage[0] >= 1.0 && coverage[1] >= 1.0 {
+        true => {
+            let z = 2.0 * ctx.random(0) - 1.0;
+            let phi = TWO_PI * ctx.random(1);
+            let ring = (1.0 - z * z).max(0.0).sqrt();
+            [ring * phi.cos(), ring * phi.sin(), z]
+        }
+        false => {
+            let h = 1.0 - 2.0 * coverage[1] * ctx.random(0);
+            let a = coverage[0] * ctx.random(1) * TWO_PI;
+            let ring = (1.0 - h * h).max(0.0).sqrt();
+            [a.cos() * ring, h, a.sin() * ring]
+        }
+    };
+    w.set(
+        "position",
+        Value::Float3(add(p.float3("center")?, scale(direction, reach))),
+    )
 }
 
 fn spawn_ring(_: &Slots, w: &mut Slots, p: &Slots, ctx: &MirrorCtx) -> Result<(), ReferenceError> {
@@ -812,7 +846,9 @@ fn kill_in_box(r: &Slots, w: &mut Slots, p: &Slots, _: &MirrorCtx) -> Result<(),
 fn collide_plane(r: &Slots, w: &mut Slots, p: &Slots, _: &MirrorCtx) -> Result<(), ReferenceError> {
     let n = unit_or_up(p.float3("normal")?);
     let position = r.float3("position")?;
-    let depth = dot(sub(position, p.float3("origin")?), n);
+    let size = r.float2("size")?;
+    let reach = p.f32("size_reach")? * size[0].max(size[1]);
+    let depth = dot(sub(position, p.float3("origin")?), n) - reach;
     if depth >= 0.0 {
         return Ok(());
     }
@@ -935,6 +971,69 @@ fn scale_size(r: &Slots, w: &mut Slots, p: &Slots, _: &MirrorCtx) -> Result<(), 
         "size",
         Value::Float2([base[0] * factor[0], base[1] * factor[1]]),
     )
+}
+
+fn keep_velocity(
+    r: &Slots,
+    w: &mut Slots,
+    p: &Slots,
+    ctx: &MirrorCtx,
+) -> Result<(), ReferenceError> {
+    let velocity = r.float3("velocity")?;
+    let kept = match p.u32("world")? != 0 {
+        true => ctx
+            .interface::<TransformMirror>(TransformInterface::NAME)?
+            .vector(velocity),
+        false => velocity,
+    };
+    w.set("base_velocity", Value::Float3(kept))
+}
+
+fn scale_velocity(
+    r: &Slots,
+    w: &mut Slots,
+    p: &Slots,
+    _: &MirrorCtx,
+) -> Result<(), ReferenceError> {
+    let (base, factor) = (r.float3("base_velocity")?, p.float3("factor")?);
+    w.set(
+        "velocity",
+        Value::Float3(std::array::from_fn(|i| base[i] * factor[i])),
+    )
+}
+
+fn orbit(r: &Slots, w: &mut Slots, p: &Slots, ctx: &MirrorCtx) -> Result<(), ReferenceError> {
+    let x = unit_or(p.float3("x_axis")?, [1.0, 0.0, 0.0]);
+    let y = unit_or(p.float3("y_axis")?, [0.0, 1.0, 0.0]);
+    let a = (p.f32("phase")? + p.f32("rate")? * r.f32("age")?) * TWO_PI;
+    let ring = scale(add(scale(x, a.cos()), scale(y, a.sin())), p.f32("radius")?);
+    let at = add(p.float3("center")?, ring);
+    let at = match p.u32("follow")? != 0 {
+        true => ctx
+            .interface::<TransformMirror>(TransformInterface::NAME)?
+            .point(at),
+        false => at,
+    };
+    w.set("position", Value::Float3(at))?;
+    w.set("velocity", Value::Float3([0.0; 3]))
+}
+
+fn dynamic_parameter(
+    r: &Slots,
+    w: &mut Slots,
+    p: &Slots,
+    _: &MirrorCtx,
+) -> Result<(), ReferenceError> {
+    let mut v = p.float4("value")?;
+    if p.u32("life_channels")? != 0 {
+        let life = r.f32("lifetime")?;
+        v[0] = r.f32("rotation")?;
+        v[1] = match life > 0.0 {
+            true => (r.f32("age")? / life).clamp(0.0, 1.0),
+            false => 0.0,
+        };
+    }
+    w.set("dynamic_param", Value::Float4(v))
 }
 
 fn init_velocity_box(

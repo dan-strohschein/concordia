@@ -19,6 +19,7 @@ pub fn register_types(registry: &mut TypeRegistry) -> Result<(), RegistryError> 
     register_component::<StopCue>(registry)?;
     register_component::<SetBusGain>(registry)?;
     register_component::<SetBusMute>(registry)?;
+    register_component::<crate::effect::SetBusEffect>(registry)?;
     register_component::<AudioPlayback>(registry)?;
     register_component::<AudioFinished>(registry)?;
     registry.register::<crate::Cue>()?;

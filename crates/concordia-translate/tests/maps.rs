@@ -470,6 +470,14 @@ fn the_map_covers_existing_engine_features() {
         ("ProgressBar.value", ApiStatus::Mapped),
         ("SceneTree.paused", ApiStatus::Mapped),
         ("PopupMenu.new", ApiStatus::Unmapped),
+        // Mapped by 21.49 (material read-back, script focus, render transforms, modulate).
+        ("ShaderMaterial.get_shader_parameter", ApiStatus::Mapped),
+        ("Control.grab_focus", ApiStatus::Mapped),
+        ("Control.release_focus", ApiStatus::Mapped),
+        ("Control.find_valid_focus_neighbor", ApiStatus::Mapped),
+        ("Control.scale", ApiStatus::Mapped),
+        ("Control.modulate", ApiStatus::Mapped),
+        ("Viewport.get_texture", ApiStatus::Partial),
     ] {
         let (class, member) = key.rsplit_once('.').unwrap();
         let e = maps

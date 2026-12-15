@@ -152,12 +152,22 @@ fn aged(before: &VfxAge, playing: bool, dt: f64) -> VfxAge {
     }
 }
 
-/// Whether `effect`, `seconds` old, is past its finite duration (unknown or endless: never).
+/// Whether `effect`, `seconds` old, is past its finite duration (unknown or endless: never); a
+/// prewarmed effect started its warmup's seconds in.
 fn is_finished(effect: &VfxEffect, seconds: f64, library: &EffectLibrary) -> bool {
     let Some(asset) = library.get(&effect.effect) else {
         return false;
     };
-    matches!(effect_duration(&asset, &effect.params), Ok(EffectDuration::Finite(d)) if seconds >= d)
+    let warmed = match effect.prewarm {
+        true => warmup_seconds(&asset),
+        false => 0.0,
+    };
+    matches!(effect_duration(&asset, &effect.params), Ok(EffectDuration::Finite(d)) if seconds + warmed >= d)
+}
+
+/// The seconds an effect's warmup simulates (its steps times their length).
+pub fn warmup_seconds(effect: &Effect) -> f64 {
+    crate::format::warmup_steps(effect.warmup).map_or(0.0, |(n, dt)| f64::from(n) * f64::from(dt))
 }
 
 /// Writes `age` when it changed (an unchanged component isn't rewritten).

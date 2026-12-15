@@ -160,9 +160,11 @@ fn m21_port_gaps_imports_with_no_blocked_entries() {
     // 21.5: the player and the tree play.
     named(&mut gate, "CratePlayer", "AnimPlayer");
     named(&mut gate, "FanTree", "AnimGraphPlayer");
-    // 21.6 and 21.27: hidden, disabled and always-ticking nodes.
+    // 21.6 and 21.27: hidden, disabled and always-ticking nodes (21.48: a disabled node's ticks
+    // stop while it stays visible: `PauseMode` Disabled, no longer `Inactive`).
     named(&mut gate, "Ghost", "Hidden");
-    named(&mut gate, "Sleeper", "Inactive");
+    let sleeper = named(&mut gate, "Sleeper", "PauseMode");
+    assert_eq!(sleeper["mode"], "Disabled", "{sleeper}");
     let watcher = named(&mut gate, "Watcher", "PauseMode");
     assert_eq!(watcher["mode"], "Always", "{watcher}");
     // 21.10 and 21.11: per-instance parameters and instanced scatter.

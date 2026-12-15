@@ -350,3 +350,51 @@ fn gameplay_bus_volume_and_mute_change_the_mixed_output() {
     );
     assert_eq!(rig.right(), left, "unpositioned: both channels");
 }
+
+#[test]
+fn gameplay_and_the_engine_api_change_a_bus_effect_chain() {
+    // M21 21.48 (Unreal's submix effect chain, Godot's `AudioServer.add_bus_effect` /
+    // `set_bus_effect_enabled`): the looping DC cue (0.5) plays on SFX. A 1 kHz high-pass raised
+    // on tick 1 runs from tick 2 and takes DC to silence within a tick (the RBJ high-pass rejects
+    // DC); a bypass raised on tick 4 brings back the dry 0.5 for all of tick 5. `audio.buses`
+    // reports the chain and removes the slot.
+    let mut rig = Rig::new(1, Backend::Offline);
+    let cue = rig.cues.looped.clone();
+    rig.spawn(json!({"AudioEmitter": {"cue": cue}}));
+    let filter = json!({"HighPass": {"cutoff_hz": 1000.0, "q": 0.5}});
+    rig.spawn(
+        json!({"test.Effector": {"bus": "SFX", "set": {"slot": 0, "effect": filter}, "at": 1}}),
+    );
+    rig.spawn(
+        json!({"test.Effector": {"bus": "SFX", "set": {"slot": 0, "bypass": true}, "at": 4}}),
+    );
+    rig.spawn(
+        json!({"test.Effector": {"bus": "Nope", "set": {"slot": 0, "remove": true}, "at": 4}}),
+    );
+    rig.steps(6);
+    let left = rig.left();
+    let level = |tick: usize| {
+        left[tick * 800 + 400..(tick + 1) * 800]
+            .iter()
+            .fold(0.0f32, |p, v| p.max(v.abs()))
+    };
+    assert!((level(1) - 0.5).abs() < 1e-5, "tick 1 is dry: {}", level(1));
+    assert!(level(3) < 1e-3, "the high-pass rejects DC: {}", level(3));
+    close(&left[4000..4800], &[0.5; 800]);
+    let buses = rig.ok("audio.buses", json!({}));
+    let sfx = buses["buses"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|b| b["name"] == "SFX")
+        .unwrap()
+        .clone();
+    assert_eq!(sfx["effects"][0]["effect"], filter, "{sfx}");
+    assert_eq!(sfx["effects"][0]["bypass"], true);
+    assert!(sfx["effects"][1].is_null());
+    let set = json!({"set": [{"name": "SFX", "effects": [{"slot": 0, "remove": true}]}]});
+    let after = rig.ok("audio.buses", set);
+    assert!(after["buses"][1]["effects"][0].is_null(), "{after}");
+    let bad = json!({"set": [{"name": "SFX", "effects": [{"slot": 9, "remove": true}]}]});
+    assert!(rig.call("audio.buses", bad).is_err());
+}

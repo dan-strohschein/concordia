@@ -27,6 +27,20 @@ export type RendererDesc =
          */
         material: string;
         /**
+         * The `Float4` attribute passed to the material as each particle's dynamic parameters
+         * (Niagara's Dynamic Material Parameters; the graph's `input.instance_custom`;
+         * unwritten: zero).
+         */
+        param_attr?: string;
+        /**
+         * The point of the quad on the particle, which it turns about, in texture coordinates
+         * (0..1, v down; Niagara's Pivot Offset; default the centre).
+         *
+         * @minItems 2
+         * @maxItems 2
+         */
+        pivot?: [number, number];
+        /**
          * The `Float2` attribute holding width and height in metres (unwritten: 0.1 × 0.1).
          */
         size_attr?: string;
@@ -35,6 +49,11 @@ export type RendererDesc =
          */
         soft_fade?: null | number;
         sort: SortMode;
+        /**
+         * Draw order among the effect's emitters: higher draws on top (Niagara's Sort Order
+         * Hint; default 0).
+         */
+        sort_order?: number;
       };
     }
   | {
@@ -58,6 +77,10 @@ export type RendererDesc =
          * The most segments drawn per ribbon (the newest ones).
          */
         max_segments: number;
+        /**
+         * Draw order among the effect's emitters: higher draws on top (default 0).
+         */
+        sort_order?: number;
         uv: RibbonUv;
         /**
          * The `F32` (or `Float2`: its x) attribute holding the width in metres (unwritten: 0.1).
@@ -77,7 +100,30 @@ export type RendererDesc =
          */
         mesh: string;
         orient: Orient;
+        /**
+         * The mesh's own turn before the particle's, a unit quaternion (x, y, z, w) (Niagara's
+         * mesh Rotation; default none).
+         *
+         * @minItems 4
+         * @maxItems 4
+         */
+        rotation?: [number, number, number, number];
+        /**
+         * The mesh's own scale per axis before it turns (Niagara's mesh Scale; default 1).
+         *
+         * @minItems 3
+         * @maxItems 3
+         */
+        scale?: [number, number, number];
         sort: SortMode1;
+        /**
+         * The axis `rotation` spins the mesh about (`Orient::Rotation` and `Camera`; default
+         * +Y).
+         *
+         * @minItems 3
+         * @maxItems 3
+         */
+        spin_axis?: [number, number, number];
       };
     };
 /**
@@ -96,6 +142,24 @@ export type Facing =
        * @maxItems 3
        */
       Axis: [number, number, number];
+    }
+  | {
+      Custom: {
+        /**
+         * The way its face looks.
+         *
+         * @minItems 3
+         * @maxItems 3
+         */
+        normal: [number, number, number];
+        /**
+         * The quad's up.
+         *
+         * @minItems 3
+         * @maxItems 3
+         */
+        up: [number, number, number];
+      };
     };
 /**
  * Lit by the scene's lights or unlit (no default: every emitter chooses).
@@ -140,7 +204,7 @@ export type Lighting2 = "Unlit" | "Lit";
 /**
  * How each mesh turns.
  */
-export type Orient = "None" | "Velocity" | "Rotation";
+export type Orient = "None" | "Velocity" | "Rotation" | "Camera";
 /**
  * How particles are ordered within the emitter.
  */

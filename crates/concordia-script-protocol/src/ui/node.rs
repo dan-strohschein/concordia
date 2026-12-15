@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ui::error::{UiError, finite, in_range};
 use crate::ui::geom::Edges;
+use crate::ui::transform::{Modulate, RenderTransform, WHITE, check_modulate};
 
 const NAME: &str = "UiNode";
 /// The most tracks a grid may declare per axis.
@@ -229,6 +230,13 @@ pub struct UiNode {
     pub z: i32,
     /// Whether the pointer stops here or passes to what is below.
     pub pointer: PointerFilter,
+    /// How the laid-out box and its subtree are drawn and hit (M21 21.49; layout ignores it).
+    pub render: RenderTransform,
+    /// Multiplies the colour of this node and its subtree (M21 21.49; Unreal's
+    /// `SetColorAndOpacity` and render opacity, Godot's `modulate`), linear RGBA.
+    pub modulate: Modulate,
+    /// Multiplies this node's own colour only (Godot's `self_modulate`), linear RGBA.
+    pub self_modulate: Modulate,
 }
 
 /// Whether a node takes the pointer (Godot's `mouse_filter`, for semantics).
@@ -264,6 +272,9 @@ impl Default for UiNode {
             clip: false,
             z: 0,
             pointer: PointerFilter::Auto,
+            render: RenderTransform::default(),
+            modulate: WHITE,
+            self_modulate: WHITE,
         }
     }
 }
@@ -286,6 +297,9 @@ impl UiNode {
         in_range(NAME, "grow", self.grow, 0.0, 1000.0)?;
         in_range(NAME, "shrink", self.shrink, 0.0, 1000.0)?;
         check_layout(&self.layout)?;
+        self.render.check(NAME)?;
+        check_modulate(NAME, "modulate", &self.modulate)?;
+        check_modulate(NAME, "self_modulate", &self.self_modulate)?;
         match &self.position {
             Position::InFlow => Ok(()),
             Position::Anchored(a) => self.check_anchored(a),

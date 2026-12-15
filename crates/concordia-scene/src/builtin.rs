@@ -156,6 +156,7 @@ pub fn register(registry: &mut TypeRegistry) -> Result<(), RegistryError> {
     register_component::<PauseMode>(registry)?;
     register_component::<concordia_terra::TicksWhenPaused>(registry)?;
     register_component::<concordia_terra::TicksOnlyWhenPaused>(registry)?;
+    register_component::<concordia_terra::TicksNever>(registry)?;
     register_component::<Velocity>(registry)?;
     register_component::<concordia_terra::Timer>(registry)?;
     register_component::<SignalLinks>(registry)

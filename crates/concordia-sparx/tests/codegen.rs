@@ -412,6 +412,8 @@ fn every_builtin_module_compiles_in_a_generated_kernel() {
             ("frame", AttrType::U32),
             ("base_color", AttrType::Float4),
             ("base_size", AttrType::Float2),
+            ("base_velocity", AttrType::Float3),
+            ("dynamic_param", AttrType::Float4),
         ],
     );
     let inputs = KernelInputs::builtins();
@@ -844,6 +846,7 @@ fn probe_module(name: &str, writes: &[&str], body: &str) -> ModuleCode {
                 .iter()
                 .map(|w| ((*w).to_owned(), AttrType::F32))
                 .collect(),
+            zeroed: Vec::new(),
             params: BTreeMap::from([("a".to_owned(), param("A.")), ("b".to_owned(), param("B."))]),
             interfaces: Vec::new(),
             doc: "A probe.".to_owned(),

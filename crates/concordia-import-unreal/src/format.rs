@@ -146,6 +146,7 @@ fn document(
         audio_buses: Vec::new(),
         ui_themes: Vec::new(),
         data: Vec::new(),
+        effects: Vec::new(),
         report,
     }
 }

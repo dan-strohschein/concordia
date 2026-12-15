@@ -16,6 +16,7 @@ use crate::components::{
 };
 use crate::core::{AudioCore, AudioShared, Output, Start};
 use crate::cue::DrawKey;
+use crate::effect::SetBusEffect;
 use crate::mixer::VoiceId;
 use crate::spatial::Listener;
 
@@ -42,6 +43,7 @@ struct Gathered {
     stops: Vec<(EntityId, StopCue)>,
     gains: Vec<(EntityId, SetBusGain)>,
     mutes: Vec<(EntityId, SetBusMute)>,
+    effects: Vec<(EntityId, SetBusEffect)>,
     events: Vec<(EntityId, String)>,
 }
 
@@ -90,7 +92,8 @@ impl Collector {
             .receives::<PlayCue>()
             .receives::<StopCue>()
             .receives::<SetBusGain>()
-            .receives::<SetBusMute>();
+            .receives::<SetBusMute>()
+            .receives::<SetBusEffect>();
         if anim_events {
             decl = decl.receives::<concordia_anim::AnimEvent>();
         }
@@ -147,6 +150,10 @@ impl Collector {
             .signals::<SetBusMute>()
             .map(<[_]>::to_vec)
             .unwrap_or_default();
+        g.effects = view
+            .signals::<SetBusEffect>()
+            .map(<[_]>::to_vec)
+            .unwrap_or_default();
         if self.anim_events {
             g.events = view
                 .signals::<concordia_anim::AnimEvent>()
@@ -174,7 +181,8 @@ impl Collector {
         }
     }
 
-    /// Applies gameplay's `SetBusGain`s in delivery order, warning once per bad request.
+    /// Applies gameplay's `SetBusGain`s, `SetBusMute`s and `SetBusEffect`s in delivery order,
+    /// warning once per bad request.
     fn gains(&mut self, g: &Gathered, core: &mut AudioCore) {
         for (_, set) in &g.gains {
             let valid = set.gain_db.is_finite() && (-80.0..=24.0).contains(&set.gain_db);
@@ -198,6 +206,20 @@ impl Collector {
             let problem = format!("SetBusMute {{ bus: {:?} }}", set.bus);
             if !applied && self.warned.insert(problem.clone()) {
                 tracing::warn!(target: "concordia::audio", "{problem} ignored: no such bus");
+            }
+        }
+        for (_, set) in &g.effects {
+            let result = match core.buses().index(&set.bus) {
+                Some(bus) => core
+                    .set_bus_effect(bus, &set.set)
+                    .map_err(|e| e.to_string()),
+                None => Err("no such bus".to_owned()),
+            };
+            if let Err(why) = result {
+                let problem = format!("SetBusEffect {{ bus: {:?}, {:?} }}", set.bus, set.set);
+                if self.warned.insert(problem.clone()) {
+                    tracing::warn!(target: "concordia::audio", "{problem} ignored: {why}");
+                }
             }
         }
     }

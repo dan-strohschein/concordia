@@ -270,19 +270,31 @@ struct SpawnSphereWrites
 struct SpawnSphereParams
 {
     float3 center;
+    float2 coverage;
     float radius;
+    uint surface;
 };
 #line 1 "crates/concordia-sparx/modules/spawn_sphere.slang"
-// Places each new particle uniformly inside a sphere (random direction, cube-root radius).
+// Places each new particle uniformly inside a sphere (cube-root radius), or on it with `surface`.
+// The whole sphere draws a random direction with z uniform; a part of it (`coverage` below 1)
+// draws its height uniform from the top (+Y) down and its angle over its share of a turn.
 void spawn_sphere(in SpawnSphereReads r, inout SpawnSphereWrites w, SpawnSphereParams p, SparxCtx ctx)
 {
-    float z = 2.0 * sparx_random(ctx, 0u) - 1.0;
-    float phi = 6.28318530718 * sparx_random(ctx, 1u);
-    float ring = sqrt(max(0.0, 1.0 - z * z));
-    float reach = p.radius * pow(sparx_random(ctx, 2u), 1.0 / 3.0);
-    w.position = p.center + reach * float3(ring * cos(phi), ring * sin(phi), z);
+    float reach = p.surface != 0u ? p.radius : p.radius * pow(sparx_random(ctx, 2u), 1.0 / 3.0);
+    if (all(p.coverage >= float2(1.0)))
+    {
+        float z = 2.0 * sparx_random(ctx, 0u) - 1.0;
+        float phi = 6.28318530718 * sparx_random(ctx, 1u);
+        float ring = sqrt(max(0.0, 1.0 - z * z));
+        w.position = p.center + reach * float3(ring * cos(phi), ring * sin(phi), z);
+        return;
+    }
+    float h = 1.0 - 2.0 * p.coverage.y * sparx_random(ctx, 0u);
+    float a = p.coverage.x * sparx_random(ctx, 1u) * 6.28318530718;
+    float ring = sqrt(max(0.0, 1.0 - h * h));
+    w.position = p.center + reach * float3(cos(a) * ring, h, sin(a) * ring);
 }
-#line 282 "assets/vfx/based.vfx.ron#based"
+#line 294 "assets/vfx/based.vfx.ron#based"
 
 // Module `builtin:vfx-module/init_lifetime`.
 struct InitLifetimeReads
@@ -304,7 +316,7 @@ void init_lifetime(in InitLifetimeReads r, inout InitLifetimeWrites w, InitLifet
 {
     w.lifetime = lerp(p.shortest, p.longest, sparx_random(ctx, 3u));
 }
-#line 304 "assets/vfx/based.vfx.ron#based"
+#line 316 "assets/vfx/based.vfx.ron#based"
 
 // Module `builtin:vfx-module/init_velocity_box`.
 struct InitVelocityBoxReads
@@ -328,7 +340,7 @@ void init_velocity_box(in InitVelocityBoxReads r, inout InitVelocityBoxWrites w,
     float3 u = float3(sparx_random(ctx, 0u), sparx_random(ctx, 1u), sparx_random(ctx, 2u));
     w.velocity = r.velocity + lerp(p.low, p.high, u);
 }
-#line 328 "assets/vfx/based.vfx.ron#based"
+#line 340 "assets/vfx/based.vfx.ron#based"
 
 // Module `builtin:vfx-module/init_velocity_from_point`.
 struct InitVelocityFromPointReads
@@ -359,7 +371,7 @@ void init_velocity_from_point(in InitVelocityFromPointReads r, inout InitVelocit
     float3 dir = d > 1e-5 ? away / d : float3(ring * cos(phi), ring * sin(phi), z);
     w.velocity = r.velocity + lerp(p.slowest, p.fastest, sparx_random(ctx, 2u)) * dir;
 }
-#line 359 "assets/vfx/based.vfx.ron#based"
+#line 371 "assets/vfx/based.vfx.ron#based"
 
 // Module `builtin:vfx-module/init_color`.
 struct InitColorReads
@@ -385,7 +397,7 @@ void init_color(in InitColorReads r, inout InitColorWrites w, InitColorParams p,
     w.color = c;
     w.base_color = c;
 }
-#line 385 "assets/vfx/based.vfx.ron#based"
+#line 397 "assets/vfx/based.vfx.ron#based"
 
 // Module `builtin:vfx-module/init_size`.
 struct InitSizeReads
@@ -414,7 +426,7 @@ void init_size(in InitSizeReads r, inout InitSizeWrites w, InitSizeParams p, Spa
     w.size = s;
     w.base_size = s;
 }
-#line 414 "assets/vfx/based.vfx.ron#based"
+#line 426 "assets/vfx/based.vfx.ron#based"
 
 // Module `builtin:vfx-module/init_frame`.
 struct InitFrameReads
@@ -436,7 +448,7 @@ void init_frame(in InitFrameReads r, inout InitFrameWrites w, InitFrameParams p,
     uint frames = max(p.frames, 1u);
     w.frame = min(uint(floor(sparx_random(ctx, 0u) * float(frames))), frames - 1u);
 }
-#line 436 "assets/vfx/based.vfx.ron#based"
+#line 448 "assets/vfx/based.vfx.ron#based"
 
 // The Spawn stack.
 uint sparx_spawn_particle(uint* pool, uint instance, uint slot, SparxEffectParams e, SparxCtx ctx, float sparx_place)
@@ -460,7 +472,9 @@ uint sparx_spawn_particle(uint* pool, uint instance, uint slot, SparxEffectParam
         w.position = a_position;
         SpawnSphereParams p = {};
         p.center = float3(0.0, 0.0, 0.0);
+        p.coverage = float2(1.0, 1.0);
         p.radius = 0.5;
+        p.surface = 0u;
         spawn_sphere(r, w, p, ctx);
         a_position = w.position;
     }

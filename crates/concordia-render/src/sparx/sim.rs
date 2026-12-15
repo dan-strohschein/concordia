@@ -33,7 +33,7 @@ use concordia_sparx::codegen::{
     layout_for, param_stride, param_words,
 };
 use concordia_sparx::engine::{EffectCull, ParticleStep};
-use concordia_sparx::format::{Emitter, Value};
+use concordia_sparx::format::{Emitter, Value, warmup_steps};
 use concordia_sparx::interface::{FrameInputs, InstanceInputs, InterfaceBinding, TransformMirror};
 use concordia_sparx::layout::AttributeLayout;
 use concordia_sparx::module::Stage;
@@ -260,6 +260,8 @@ pub struct DefinitionId(pub usize);
 struct InstanceClock {
     time: f64,
     travelled: f64,
+    /// Its warmup runs with its first steps (a new instance whose effect warms and asks to).
+    warm: bool,
 }
 
 /// One emitter definition: its kernels, layout, pool and instances.
@@ -351,6 +353,8 @@ pub struct SimInstance<'a> {
     /// Its data interface inputs this frame (`engine::instance_inputs`; none: its world matrix
     /// both ticks, no entities, `params`).
     pub inputs: Option<&'a InstanceInputs>,
+    /// Runs its effect's warmup with its first steps (`VfxEffect::prewarm`).
+    pub prewarm: bool,
 }
 
 /// What a frame simulates.
@@ -633,7 +637,11 @@ impl Recorder<'_> {
             }
             if got.new {
                 fresh.push((got.slice, instance.first_id));
-                d.clocks.insert(instance.key, InstanceClock::default());
+                let clock = InstanceClock {
+                    warm: instance.prewarm,
+                    ..InstanceClock::default()
+                };
+                d.clocks.insert(instance.key, clock);
             }
         }
         for (slice, first_id) in fresh {
@@ -652,9 +660,19 @@ impl Recorder<'_> {
             return Ok(visible.iter().filter(|v| !**v).count());
         }
         let slices = d.allocator.slices();
-        let mut records = vec![0u32; steps.len() * (slices * RECORD_WORDS) as usize];
+        let warmup = warmup_steps(d.effect.warmup);
+        let warming: Vec<bool> = instances
+            .iter()
+            .map(|i| warmup.is_some() && d.clocks.get(&i.key).is_some_and(|c| c.warm))
+            .collect();
+        let warm_steps = match warming.iter().any(|w| *w) {
+            true => warmup.map_or(0, |(n, _)| n as usize),
+            false => 0,
+        };
+        let total = warm_steps + steps.len();
+        let mut records = vec![0u32; total * (slices * RECORD_WORDS) as usize];
         let mut params = vec![0u32; (slices * d.param_words) as usize];
-        for (instance, &seen) in instances.iter().zip(&visible) {
+        for ((instance, &seen), &warms) in instances.iter().zip(&visible).zip(&warming) {
             let slice = d.allocator.slice_of(instance.key).unwrap_or(0);
             let block = param_words(&d.effect, instance.params);
             let at = (slice * d.param_words) as usize;
@@ -663,26 +681,44 @@ impl Recorder<'_> {
             let moved = f64::from(moved(instance));
             let frame_dt: f64 = steps.iter().map(|s| f64::from(s.dt)).sum();
             let clock = d.clocks.entry(instance.key).or_default();
-            for (k, step) in steps.iter().enumerate() {
+            clock.warm = false;
+            let warm_dt = warmup.map_or(0.0, |(_, dt)| dt);
+            let first_tick = steps[0].tick;
+            for k in 0..total {
+                let (step, share, hold) = match k.checked_sub(warm_steps) {
+                    Some(f) => {
+                        let step = steps[f];
+                        let share = match frame_dt > 0.0 {
+                            true => moved * f64::from(step.dt) / frame_dt,
+                            false => 0.0,
+                        };
+                        (step, share, paused)
+                    }
+                    // A warmup step: still, and held (no spawn, no update) unless it warms.
+                    None => {
+                        let back = (warm_steps - k) as u64;
+                        let step = ParticleStep {
+                            step: 0,
+                            tick: first_tick.wrapping_sub(back),
+                            dt: warm_dt,
+                        };
+                        (step, 0.0, !warms)
+                    }
+                };
                 let window = StepWindow {
                     start: clock.time,
                     end: clock.time + f64::from(step.dt),
-                };
-                let share = match frame_dt > 0.0 {
-                    true => moved * f64::from(step.dt) / frame_dt,
-                    false => 0.0,
                 };
                 let travelled = StepWindow {
                     start: clock.travelled,
                     end: clock.travelled + share,
                 };
-                let requested = match paused {
+                let requested = match hold {
                     true => 0,
-                    false => requested(&d.emitter, instance, step, window, travelled)?,
+                    false => requested(&d.emitter, instance, &step, window, travelled)?,
                 };
                 let place = placement(&d.emitter, instance, window, travelled)?;
-                let flags =
-                    ACTIVE | if paused { PAUSED } else { 0 } | if seen { VISIBLE } else { 0 };
+                let flags = ACTIVE | if hold { PAUSED } else { 0 } | if seen { VISIBLE } else { 0 };
                 let record = [
                     flags,
                     requested,
@@ -699,7 +735,7 @@ impl Recorder<'_> {
                 ];
                 let at = ((k as u32 * slices + slice) * RECORD_WORDS) as usize;
                 records[at..at + RECORD_WORDS as usize].copy_from_slice(&record);
-                if !paused {
+                if !hold {
                     clock.time = window.end;
                     clock.travelled = travelled.end;
                 }
@@ -717,7 +753,7 @@ impl Recorder<'_> {
             [Stage::Spawn, Stage::Update].map(|stage| self.interfaces(d, instances, stage));
         let [spawn, update] = tables;
         let tables = [spawn?, update?];
-        for k in 0..steps.len() as u32 {
+        for k in 0..total as u32 {
             self.step(d, records, params, k * slices, tables)?;
         }
         Ok(visible.iter().filter(|v| !**v).count())

@@ -21,6 +21,8 @@ mod ui_widgets;
 
 use std::sync::Arc;
 
+pub(crate) use nova::resources as nova_resources;
+
 use super::project_mapper::ProjectMapper;
 use super::registry::NodeMapper;
 

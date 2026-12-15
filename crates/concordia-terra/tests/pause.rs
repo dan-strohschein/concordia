@@ -11,7 +11,7 @@ use concordia_core::id::EntityId;
 use concordia_core::jobs::JobSystem;
 use concordia_core::time::TickRate;
 use concordia_terra::{
-    GamePause, NamedQuery, Phase, Schedule, SimLoop, SystemCtx, TicksOnlyWhenPaused,
+    GamePause, NamedQuery, Phase, Schedule, SimLoop, SystemCtx, TicksNever, TicksOnlyWhenPaused,
     TicksWhenPaused, View, World, is_paused, processor, set_tagged, ticks_now,
 };
 
@@ -165,4 +165,48 @@ fn paused_entities_stay_readable_by_name_when_asked() {
         [(3, 4, 3), (2, 4, 2)],
         "unpaused: all but only-while-paused; paused: Always and WhenPaused, yet all four by name"
     );
+}
+
+/// M21 21.48 (Unreal's `SetActorTickEnabled(false)`, Godot's `PROCESS_MODE_DISABLED`): an entity
+/// tagged `TicksNever` is skipped by simulation processors paused or not, even when it would tick
+/// while paused, while presentation still sees it; untagging resumes it exactly.
+#[test]
+fn tick_disabled_entities_skip_simulation_but_not_presentation() {
+    let (mut world, ids) = tagged();
+    set_tagged::<TicksNever>(&mut world, [ids[1], ids[3]]);
+    let seen = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = seen.clone();
+    let mut schedule = mover(Phase::PostPhysics);
+    schedule.add_processor(processor("look", Phase::Presentation).reads::<Pos>().run(
+        move |view: &mut View<'_>, _: &SystemCtx<'_>| {
+            let mut n = 0;
+            view.query::<&Pos>().unwrap().for_each(|_, _| n += 1);
+            count.store(n, std::sync::atomic::Ordering::Relaxed);
+        },
+    ));
+    let mut sim = SimLoop::new(TickRate::HZ_60, schedule, &mut world).unwrap();
+    let start: Vec<f32> = ids.iter().map(|&id| x(&world, id)).collect();
+    sim.step(&mut world, &jobs(1), 2);
+    assert_eq!(
+        moved(&world, &ids, &start),
+        [true, false, false, false],
+        "unpaused: the disabled ones hold"
+    );
+    let now = |w: &World| ids.iter().map(|&id| ticks_now(w, id)).collect::<Vec<_>>();
+    assert_eq!(now(&world), [true, false, false, false]);
+    pause(&mut world, true);
+    let held: Vec<f32> = ids.iter().map(|&id| x(&world, id)).collect();
+    sim.step(&mut world, &jobs(1), 2);
+    assert_eq!(
+        moved(&world, &ids, &held),
+        [false, false, true, false],
+        "paused: Always doesn't beat disabled"
+    );
+    assert_eq!(seen.load(std::sync::atomic::Ordering::Relaxed), ids.len());
+    pause(&mut world, false);
+    set_tagged::<TicksNever>(&mut world, []);
+    let before = x(&world, ids[3]);
+    sim.step(&mut world, &jobs(1), 1);
+    let speed = world.get::<Vel>(ids[3]).unwrap().x;
+    assert_eq!(x(&world, ids[3]), before + speed, "re-enabled, it resumes");
 }

@@ -30,15 +30,16 @@ pub use anim::{
     IxMotion, IxPropertyKey, IxPropertyTrack, IxPropertyValue, IxRig, IxSampledClip, IxSkeleton,
     IxSkinBind, IxTrackInterpolation,
 };
-pub use audio::IxAudioBus;
+pub use audio::{IxAudioBus, IxAudioBusEffect, IxBusEffect};
 pub use billboard::{IxBillboard, IxFacing, IxSpriteDraw, IxText3d, IxTextAlign};
 pub use coords::{Axis, Handedness, IxCoordSys, IxTrs};
 pub use data::{IxDataDoc, IxDataValue};
 pub use decal::IxDecal;
 pub use document::{IxAsset, IxAssetKind, IxDocument, IxMeshRef, IxSource};
 pub use effects::{
-    IxEmission, IxFlipbook, IxFrames, IxGradientStop, IxParticleForce, IxParticleSystem,
-    IxParticles, IxPointVelocity, IxSpawn, IxTurbulence,
+    IxEffect, IxEmission, IxFlipbook, IxFrames, IxGradientStop, IxMaterialParams, IxMeshPose,
+    IxOrbit, IxParticleForce, IxParticleSystem, IxParticles, IxPointVelocity, IxSpawn,
+    IxTurbulence, IxVelocityScale,
 };
 pub use environment::{IxAmbient, IxAmbientSource, IxEnvironment, IxFog, IxHeightFog, IxSky};
 pub use fog_volume::{IxFogShape, IxFogVolume};
@@ -74,8 +75,8 @@ pub use script::{
 pub use terrain::{IxTerrain, IxTerrainGrid, IxTerrainLayer};
 pub use ui::{
     IxTextOutline, IxTextShadow, IxUiElement, IxUiFill, IxUiGrow, IxUiImageMode, IxUiLayout,
-    IxUiNinePatch, IxUiPlacement, IxUiPointer, IxUiScrollBar, IxUiStyle, IxUiText, IxUiTextAlign,
-    IxUiTextEffect, IxUiTextRun, IxUiTextVAlign, IxUiTextureProgress, IxUiTheme, IxUiThemeClass,
-    IxUiWidget,
+    IxUiNinePatch, IxUiPlacement, IxUiPointer, IxUiRender, IxUiScrollBar, IxUiStyle, IxUiText,
+    IxUiTextAlign, IxUiTextEffect, IxUiTextRun, IxUiTextVAlign, IxUiTextureProgress, IxUiTheme,
+    IxUiThemeClass, IxUiWidget,
 };
 pub use wiring::{IxPauseMode, IxSignalLink, IxTimer};

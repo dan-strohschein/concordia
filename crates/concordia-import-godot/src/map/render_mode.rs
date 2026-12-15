@@ -1,5 +1,6 @@
 //! The material state a Godot shader's `render_mode` names (read by `crate::shader`) and
-//! `BaseMaterial3D`'s blend, cull and depth properties set (M21 21.12).
+//! `BaseMaterial3D`'s blend, cull and depth properties set (M21 21.12), and the fog and shadow
+//! receiving flags (M21 21.48).
 
 use concordia_assets::{DepthWrite, FaceCull};
 use concordia_interchange::{IxAlphaMode, IxPbr, Severity};
@@ -30,6 +31,8 @@ pub(crate) fn apply(mode: &str, pbr: &mut IxPbr) -> Applied {
         "depth_draw_never" => pbr.depth_write = DepthWrite::Off,
         "depth_test_disabled" => pbr.depth_test = false,
         "unshaded" => pbr.unlit = true,
+        "fog_disabled" => pbr.fog = false,
+        "shadows_disabled" => pbr.receive_shadows = false,
         _ => return Applied::Other,
     }
     Applied::Mapped
@@ -163,5 +166,16 @@ mod tests {
         assert_eq!(apply("blend_mul", &mut pbr), Applied::Mapped);
         assert_eq!(pbr.alpha_mode, IxAlphaMode::Modulate);
         assert_eq!(apply("specular_toon", &mut pbr), Applied::Other);
+    }
+
+    /// M21 21.48: fog and shadow receiving are kept; the alpha depth pre-pass isn't yet.
+    #[test]
+    fn fog_and_shadow_modes_set_the_flags() {
+        let mut pbr = IxPbr::default();
+        assert!(pbr.fog && pbr.receive_shadows);
+        assert_eq!(apply("fog_disabled", &mut pbr), Applied::Mapped);
+        assert_eq!(apply("shadows_disabled", &mut pbr), Applied::Mapped);
+        assert!(!pbr.fog && !pbr.receive_shadows);
+        assert_eq!(apply("depth_prepass_alpha", &mut pbr), Applied::Other);
     }
 }

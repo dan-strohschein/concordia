@@ -421,6 +421,7 @@ fn sprite_room(lighting: &str, blend: &str) -> Scene {
     let play = concordia_sparx::engine::VfxEffect {
         effect,
         playing: true,
+        prewarm: true,
         params: Default::default(),
         seed: Some(3),
         cull: concordia_sparx::engine::EffectCull::Simulate,

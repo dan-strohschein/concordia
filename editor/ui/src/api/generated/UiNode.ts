@@ -163,12 +163,28 @@ export interface UiNode {
   min_height?: Length3;
   min_width?: Length4;
   /**
+   * Multiplies the colour of this node and its subtree (M21 21.49; Unreal's
+   * `SetColorAndOpacity` and render opacity, Godot's `modulate`), linear RGBA.
+   *
+   * @minItems 4
+   * @maxItems 4
+   */
+  modulate?: [number, number, number, number];
+  /**
    * Sibling order (then entity id).
    */
   order?: number;
   padding?: Edges1;
   pointer?: PointerFilter;
   position?: Position;
+  render?: RenderTransform;
+  /**
+   * Multiplies this node's own colour only (Godot's `self_modulate`), linear RGBA.
+   *
+   * @minItems 4
+   * @maxItems 4
+   */
+  self_modulate?: [number, number, number, number];
   /**
    * Flex shrink factor.
    */
@@ -303,4 +319,48 @@ export interface Edges3 {
    * Top.
    */
   top?: number;
+}
+/**
+ * How the laid-out box and its subtree are drawn and hit (M21 21.49; layout ignores it).
+ */
+export interface RenderTransform {
+  /**
+   * Clockwise turn in degrees (Unreal's `Angle`; Godot's `rotation_degrees`, y down).
+   */
+  angle?: number;
+  /**
+   * The pivot as a fraction of the box (Unreal's render transform pivot; 0.5, 0.5 the center).
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  pivot?: [number, number];
+  /**
+   * Added to the pivot, in UI pixels (Godot's `pivot_offset`, with `pivot` 0, 0).
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  pivot_offset?: [number, number];
+  /**
+   * Scale per axis (Godot's `scale`; negative mirrors).
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  scale?: [number, number];
+  /**
+   * Shear in degrees per axis (Unreal's `Shear`).
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  shear?: [number, number];
+  /**
+   * Offset in UI pixels, after the rest (Unreal's `Translation`).
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  translate?: [number, number];
 }

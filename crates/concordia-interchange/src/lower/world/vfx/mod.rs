@@ -13,9 +13,13 @@ use concordia_sparx::engine::VfxEffect;
 use concordia_sparx::format::{Bounds, Emitter, ParamValue, SimSpace, SpawnRule, Value};
 use concordia_sparx::{Effect, write_effect};
 
-use super::super::ctx::{Ctx, entry};
+use concordia_core::id::AssetId;
+
+use super::super::ctx::{Ctx, entry, source};
 use super::super::entity::{Lowered, Refs, named, not_mapped};
-use crate::model::{IxParticles, IxSpawn};
+use super::super::names::unique_slugs;
+use super::super::{PlannedAsset, PlannedContent, PlannedFile};
+use crate::model::{IxEffect, IxParticles, IxSpawn};
 use crate::report::{ReportCategory, Severity, SourceRef};
 
 const C: ReportCategory = ReportCategory::Effects;
@@ -40,16 +44,7 @@ pub(crate) fn system(
     at: &SourceRef,
     ctx: &mut Ctx<'_>,
 ) -> Lowered {
-    let mut lowered = BTreeMap::new();
-    for (index, p) in emitters.iter().enumerate() {
-        let key = emitter_key(p, index, &lowered);
-        lowered.insert(key, emitter(p, refs, at, ctx));
-    }
-    let effect = Effect {
-        version: 1,
-        params: BTreeMap::new(),
-        emitters: lowered,
-    };
+    let effect = effect_of(emitters, refs, at, ctx);
     let id = match write_effect(&effect) {
         Ok(text) => ctx.generate("vfx", name, "vfx.ron", text),
         Err(e) => {
@@ -78,7 +73,79 @@ pub(crate) fn system(
         seed: None,
         cull: Default::default(),
         finish: Default::default(),
+        prewarm: true,
     })])
+}
+
+/// The Sparx effect holding every emitter of `emitters`; it warms up for the longest warmup
+/// any emitter asks for (Niagara's warmup is the system's).
+fn effect_of(
+    emitters: &[IxParticles],
+    refs: &Refs<'_, '_>,
+    at: &SourceRef,
+    ctx: &mut Ctx<'_>,
+) -> Effect {
+    let mut lowered = BTreeMap::new();
+    for (index, p) in emitters.iter().enumerate() {
+        let key = emitter_key(p, index, &lowered);
+        lowered.insert(key, emitter(p, refs, at, ctx));
+    }
+    let warmup = emitters.iter().map(|p| p.warmup).fold(0.0, f64::max);
+    if emitters.iter().any(|p| (p.warmup - warmup).abs() > 1e-6) {
+        ctx.report(entry(
+            Severity::Approximated,
+            C,
+            at.clone(),
+            "warmup",
+            format!(
+                "the effect warms up for its longest emitter warmup, {warmup} s, as one system"
+            ),
+        ));
+    }
+    Effect {
+        version: 1,
+        params: BTreeMap::new(),
+        emitters: lowered,
+        warmup: (warmup > 0.0).then(|| ctx.clamp(C, at, "warmup", warmup, (1e-3, 60.0))),
+    }
+}
+
+/// Each particle system saved as its own resource → `<dest>/effects/<name>.vfx.ron`, an
+/// imported effect registered under the resource's path, so scripts play it by that path
+/// (Niagara's `SpawnSystemAtLocation` of a system asset).
+pub(crate) fn effect_files(
+    effects: &[IxEffect],
+    refs: &Refs<'_, '_>,
+    ctx: &mut Ctx<'_>,
+) -> Vec<PlannedFile> {
+    let names = unique_slugs(effects.iter().map(|e| e.name.as_str()));
+    let mut out = Vec::new();
+    for (e, name) in effects.iter().zip(names) {
+        let at = source("", e.id.as_str(), "");
+        let effect = effect_of(&e.system.emitters, refs, &at, ctx);
+        let written = write_effect(&effect).map_err(|err| err.to_string());
+        let id = ctx
+            .id::<AssetId>("asset", e.id.as_str())
+            .map_err(|err| err.to_string());
+        match (written, id) {
+            (Ok(text), Ok(id)) => out.push(PlannedFile {
+                path: format!("{}/effects/{name}.vfx.ron", ctx.opts.dest),
+                content: PlannedContent::Text(text),
+                asset: Some(PlannedAsset { id, settings: None }),
+                origin: Some(e.id.as_str().to_owned()),
+            }),
+            (Err(why), _) | (_, Err(why)) => {
+                ctx.report(entry(
+                    Severity::Blocked,
+                    C,
+                    at,
+                    "effect",
+                    format!("the effect is not written ({why})"),
+                ));
+            }
+        }
+    }
+    out
 }
 
 /// The emitter's Sparx name: its own made valid (`[A-Za-z0-9_-]`), else `main` for the first
@@ -121,7 +188,7 @@ fn emitter(p: &IxParticles, refs: &Refs<'_, '_>, at: &SourceRef, ctx: &mut Ctx<'
         bounds: bounds(p),
         spawn,
         attributes: stacks::attributes(p),
-        spawn_stack: stacks::spawn_stack(p, lifetime),
+        spawn_stack: stacks::spawn_stack(p, lifetime, sim_space),
         update_stack: stacks::update_stack(p, sim_space, at, ctx),
         renderers: vec![draw::renderer(p, refs, at, ctx)],
         duration,
@@ -184,8 +251,7 @@ fn spawn(
     )
 }
 
-/// An explicit spawn rule: a repeating burst is one burst then a steady rate of the same count
-/// per period (exact for one particle a burst; larger bursts spread out, reported).
+/// An explicit spawn rule; a repeating burst repeats in Sparx too (Niagara's looping burst).
 fn spawn_rule(rule: &IxSpawn, at: &SourceRef, ctx: &mut Ctx<'_>) -> (Vec<SpawnRule>, Option<f32>) {
     match rule {
         IxSpawn::Burst { count, every: None } => (vec![burst(*count)], None),
@@ -194,19 +260,12 @@ fn spawn_rule(rule: &IxSpawn, at: &SourceRef, ctx: &mut Ctx<'_>) -> (Vec<SpawnRu
             every: Some(every),
         } => {
             let period = ctx.clamp(C, at, "spawn_every", *every, (1e-3, 3600.0));
-            if *count > 1 {
-                ctx.report(entry(
-                    Severity::Approximated,
-                    C,
-                    at.clone(),
-                    "spawn_every",
-                    format!(
-                        "Sparx has no repeating burst: after the first, each {period} s burst's \
-                         {count} particles spawn evenly over the period"
-                    ),
-                ));
-            }
-            (vec![burst(*count), rate(*count as f32 / period)], None)
+            let rule = SpawnRule::Burst {
+                at: 0.0,
+                count: *count,
+                every: Some(period),
+            };
+            (vec![rule], None)
         }
         IxSpawn::Rate {
             per_second,
@@ -220,7 +279,11 @@ fn spawn_rule(rule: &IxSpawn, at: &SourceRef, ctx: &mut Ctx<'_>) -> (Vec<SpawnRu
 }
 
 fn burst(count: u32) -> SpawnRule {
-    SpawnRule::Burst { at: 0.0, count }
+    SpawnRule::Burst {
+        at: 0.0,
+        count,
+        every: None,
+    }
 }
 
 fn rate(per_second: f32) -> SpawnRule {

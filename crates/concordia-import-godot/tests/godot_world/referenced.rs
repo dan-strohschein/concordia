@@ -56,7 +56,7 @@ func odd() -> Texture2D:
 "#;
 
 /// A 4 × 4 picture.
-fn png() -> Vec<u8> {
+pub fn png() -> Vec<u8> {
     let mut out = Vec::new();
     image::RgbaImage::from_pixel(4, 4, image::Rgba([200, 100, 50, 255]))
         .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
@@ -102,7 +102,7 @@ fn read_with(p: &Project, settings: &serde_json::Value) -> IxDocument {
 
 /// Every planned file under a fresh project folder, with each planned asset's sidecar (as
 /// `import.run` writes them).
-fn materialize(plan: &ImportPlan) -> tempfile::TempDir {
+pub fn materialize(plan: &ImportPlan) -> tempfile::TempDir {
     let out = tempfile::tempdir().unwrap();
     let db = db(out.path());
     for f in &plan.files {
@@ -135,6 +135,7 @@ fn db(root: &Path) -> AssetDb {
     let mut db = AssetDb::new(root, Box::new(DeterministicIdGen::new(3))).unwrap();
     db.register(Arc::new(concordia_ui::FontImporter));
     db.register(Arc::new(concordia_audio::SoundImporter));
+    db.register(Arc::new(concordia_sparx::EffectImporter::default()));
     db
 }
 

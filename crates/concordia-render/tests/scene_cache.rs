@@ -232,6 +232,7 @@ fn effect_instances_reach_the_renderer_through_the_scene_cache() {
                 seed: None,
                 cull: EffectCull::Simulate,
                 finish: Default::default(),
+                prewarm: true,
             },
         )
         .unwrap();
