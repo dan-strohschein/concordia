@@ -238,6 +238,8 @@ fn emitter(
         velocity_pivot: p.vec3("velocity_pivot", [0.0; 3]),
         speed_limit: curve_param(p, "velocity_limit_curve", out),
         warmup: float(node, out, C, "preprocess", 0.0).clamp(0.0, 60.0),
+        time_scale: Some(float(node, out, C, "speed_scale", 1.0))
+            .filter(|s| s.is_finite() && *s > 0.0 && (s - 1.0).abs() > 1e-9),
         ..IxParticles::default()
     }
 }

@@ -806,3 +806,54 @@ fn rich_text_effect_tags_map_to_animated_effects() {
     assert_reported(entries, "Root/Fx", "bbcode_effects", Severity::Approximated);
     assert_reported(entries, "Root/Fx", "bbcode", Severity::Approximated);
 }
+
+/// M21 21.51 (gap 64): a control's `focus_mode` becomes its `UiFocus.mode` (Unreal's
+/// `SetIsFocusable`); unset, the engine's default focuses an interactive widget every way.
+#[test]
+fn control_focus_mode_maps_to_the_widgets_focus_mode() {
+    let p = Project::new();
+    p.write(
+        "scenes/menu.tscn",
+        r#"[gd_scene format=3]
+
+[node name="Root" type="Control"]
+
+[node name="Never" type="Button" parent="."]
+focus_mode = 0
+text = "a"
+
+[node name="Click" type="Button" parent="."]
+focus_mode = 1
+text = "b"
+
+[node name="All" type="Button" parent="."]
+focus_mode = 2
+text = "c"
+
+[node name="Plain" type="Button" parent="."]
+text = "d"
+"#,
+    );
+    let doc = p.read();
+    let level = scene(&doc, "scenes/menu.tscn");
+    assert_eq!(ui(level, "Root/Never").focus, Some(IxUiFocusMode::None));
+    assert_eq!(ui(level, "Root/Click").focus, Some(IxUiFocusMode::Click));
+    assert_eq!(ui(level, "Root/All").focus, Some(IxUiFocusMode::All));
+    assert_eq!(ui(level, "Root/Plain").focus, None);
+    assert!(
+        !doc.report
+            .entries
+            .iter()
+            .any(|e| e.source_ref.property_path.ends_with("focus_mode")),
+        "{:#?}",
+        doc.report.entries
+    );
+    let plan = p.lower(&doc);
+    assert_no_silent_drop(&doc, &plan);
+    let s = read_scene(&plan, "menu");
+    let mode = |name: &str| get::<concordia_ui::UiFocus>(entity(&s, name), "UiFocus").mode;
+    assert_eq!(mode("Never"), concordia_ui::FocusMode::None);
+    assert_eq!(mode("Click"), concordia_ui::FocusMode::Click);
+    assert_eq!(mode("All"), concordia_ui::FocusMode::All);
+    assert!(!has(entity(&s, "Plain"), "UiFocus"));
+}

@@ -56,6 +56,22 @@ pub struct IxUiElement {
     /// Multiplies the box's own colour only, linear RGBA (since 1.38).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub self_modulate: Option<[f64; 4]>,
+    /// How an interactive widget takes keyboard focus (none: the engine's default, every way;
+    /// since 1.40).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus: Option<IxUiFocusMode>,
+}
+
+/// How a widget takes keyboard focus (since 1.40): Godot's `focus_mode`, Unreal's
+/// `IsFocusable`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect)]
+pub enum IxUiFocusMode {
+    /// By click, Tab, arrows and scripts.
+    All,
+    /// By click and scripts only.
+    Click,
+    /// Never.
+    None,
 }
 
 /// A box's render transform (since 1.38): scaled and turned about a pivot given in pixels from

@@ -38,7 +38,19 @@ public static const uint SPARX_RECORD_PLACE_FIRST = 8;
 public static const uint SPARX_RECORD_PLACE_SPACING = 9;
 public static const uint SPARX_RECORD_PLACE_TRAIL = 10;
 public static const uint SPARX_RECORD_PLACE_REST = 11;
-public static const uint SPARX_RECORD_WORDS = 12;
+// The source of an emitter spawning at another's particles (`SpawnRule::FromParticles`): `each`
+// spawns per source particle (0: no source), the source pool's counters, current alive list and
+// attributes (bindless indices), its slice and capacity, and the byte addresses of the slice's
+// `position` and `Id` regions.
+public static const uint SPARX_RECORD_SOURCE_EACH = 12;
+public static const uint SPARX_RECORD_SOURCE_COUNTERS = 13;
+public static const uint SPARX_RECORD_SOURCE_ALIVE = 14;
+public static const uint SPARX_RECORD_SOURCE_ATTRIBUTES = 15;
+public static const uint SPARX_RECORD_SOURCE_SLICE = 16;
+public static const uint SPARX_RECORD_SOURCE_CAPACITY = 17;
+public static const uint SPARX_RECORD_SOURCE_POSITION = 18;
+public static const uint SPARX_RECORD_SOURCE_ID = 19;
+public static const uint SPARX_RECORD_WORDS = 20;
 
 // Record flags.
 public static const uint SPARX_ACTIVE = 1; // an instance owns the slice

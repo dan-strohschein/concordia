@@ -85,10 +85,36 @@ fn effect_of(
     at: &SourceRef,
     ctx: &mut Ctx<'_>,
 ) -> Effect {
+    let mut keys: Vec<String> = Vec::new();
+    for (index, p) in emitters.iter().enumerate() {
+        let taken: BTreeMap<String, ()> = keys.iter().map(|k| (k.clone(), ())).collect();
+        keys.push(emitter_key(p, index, &taken));
+    }
+    // A source by its emitter name: its Sparx key and position in `emitters`.
+    let sources: BTreeMap<&str, usize> = emitters
+        .iter()
+        .enumerate()
+        .rev()
+        .map(|(i, p)| (p.name.as_str(), i))
+        .collect();
+    let source_of = |p: &IxParticles| match &p.spawn {
+        Some(IxSpawn::FromEmitter { emitter, .. }) => sources.get(emitter.as_str()).copied(),
+        _ => None,
+    };
+    let mut spaces = Vec::new();
+    for p in emitters {
+        spaces.push(sim_space(p, at, ctx));
+    }
     let mut lowered = BTreeMap::new();
     for (index, p) in emitters.iter().enumerate() {
-        let key = emitter_key(p, index, &lowered);
-        lowered.insert(key, emitter(p, refs, at, ctx));
+        // Spawning at another emitter's particles: in that emitter's space.
+        let source = source_of(p).filter(|s| *s != index);
+        let space = source.map_or(spaces[index], |s| spaces[s]);
+        let source = source.map(|s| keys[s].as_str());
+        lowered.insert(
+            keys[index].clone(),
+            emitter(p, space, source, refs, at, ctx),
+        );
     }
     let warmup = emitters.iter().map(|p| p.warmup).fold(0.0, f64::max);
     if emitters.iter().any(|p| (p.warmup - warmup).abs() > 1e-6) {
@@ -150,7 +176,7 @@ pub(crate) fn effect_files(
 
 /// The emitter's Sparx name: its own made valid (`[A-Za-z0-9_-]`), else `main` for the first
 /// and `emitter_<n>` after; a taken name gets a `_<n>` suffix.
-fn emitter_key(p: &IxParticles, index: usize, taken: &BTreeMap<String, Emitter>) -> String {
+fn emitter_key<V>(p: &IxParticles, index: usize, taken: &BTreeMap<String, V>) -> String {
     let own: String = p
         .name
         .chars()
@@ -175,13 +201,21 @@ fn emitter_key(p: &IxParticles, index: usize, taken: &BTreeMap<String, Emitter>)
     key
 }
 
-fn emitter(p: &IxParticles, refs: &Refs<'_, '_>, at: &SourceRef, ctx: &mut Ctx<'_>) -> Emitter {
+/// The emitter `p` in `sim_space`; `source` is the Sparx key of the emitter it spawns at
+/// (`IxSpawn::FromEmitter`, found in the system).
+fn emitter(
+    p: &IxParticles,
+    sim_space: SimSpace,
+    source: Option<&str>,
+    refs: &Refs<'_, '_>,
+    at: &SourceRef,
+    ctx: &mut Ctx<'_>,
+) -> Emitter {
     let lifetime = ctx.clamp(C, at, "lifetime", p.lifetime, (1e-3, 3600.0));
     let (spawn, duration) = match &p.spawn {
-        Some(rule) => spawn_rule(rule, at, ctx),
+        Some(rule) => spawn_rule(rule, source, at, ctx),
         None => spawn(p, lifetime, at, ctx),
     };
-    let sim_space = sim_space(p, at, ctx);
     Emitter {
         capacity: p.amount.clamp(1, 4_194_304),
         sim_space,
@@ -194,6 +228,10 @@ fn emitter(p: &IxParticles, refs: &Refs<'_, '_>, at: &SourceRef, ctx: &mut Ctx<'
         duration,
         delay: (p.delay > 0.0).then(|| ctx.clamp(C, at, "delay", p.delay, (0.0, 3600.0))),
         cull: None,
+        time_scale: p
+            .time_scale
+            .filter(|s| (s - 1.0).abs() > 1e-9)
+            .map(|s| ctx.clamp(C, at, "time_scale", s, (1e-3, 1000.0))),
     }
 }
 
@@ -251,22 +289,47 @@ fn spawn(
     )
 }
 
-/// An explicit spawn rule; a repeating burst repeats in Sparx too (Niagara's looping burst).
-fn spawn_rule(rule: &IxSpawn, at: &SourceRef, ctx: &mut Ctx<'_>) -> (Vec<SpawnRule>, Option<f32>) {
+/// An explicit spawn rule; a repeating burst repeats in Sparx too (Niagara's looping burst), a
+/// random count draws per firing, and spawning at another emitter's particles needs `source`,
+/// its Sparx key (none: it spawns nothing, reported).
+fn spawn_rule(
+    rule: &IxSpawn,
+    source: Option<&str>,
+    at: &SourceRef,
+    ctx: &mut Ctx<'_>,
+) -> (Vec<SpawnRule>, Option<f32>) {
     match rule {
-        IxSpawn::Burst { count, every: None } => (vec![burst(*count)], None),
-        IxSpawn::Burst {
-            count,
-            every: Some(every),
-        } => {
-            let period = ctx.clamp(C, at, "spawn_every", *every, (1e-3, 3600.0));
+        IxSpawn::Burst { count, every, most } => {
+            let every = every.map(|e| ctx.clamp(C, at, "spawn_every", e, (1e-3, 3600.0)));
             let rule = SpawnRule::Burst {
                 at: 0.0,
                 count: *count,
-                every: Some(period),
+                every,
+                most: most.filter(|m| m > count),
             };
             (vec![rule], None)
         }
+        IxSpawn::FromEmitter { emitter, count } => match source {
+            Some(source) => {
+                let rule = SpawnRule::FromParticles {
+                    emitter: source.to_owned(),
+                    count: (*count).clamp(1, 64),
+                };
+                (vec![rule], None)
+            }
+            None => {
+                ctx.report(entry(
+                    Severity::Dropped,
+                    C,
+                    at.clone(),
+                    "spawn_source",
+                    format!(
+                        "the system has no emitter `{emitter}` to spawn from; it spawns nothing"
+                    ),
+                ));
+                (Vec::new(), None)
+            }
+        },
         IxSpawn::Rate {
             per_second,
             duration,
@@ -283,6 +346,7 @@ fn burst(count: u32) -> SpawnRule {
         at: 0.0,
         count,
         every: None,
+        most: None,
     }
 }
 

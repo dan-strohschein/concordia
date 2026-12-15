@@ -745,3 +745,159 @@ fn a_warmup_starts_the_effect_its_seconds_in() {
     assert_eq!(sim.time(), 0.0);
     assert_eq!(sim.particles().emitters["e"].counters.alive, 0);
 }
+
+/// The particles one step of `e` asks for at emitter time `[start, end)` with `seed`.
+fn requested(e: &Effect, seed: u64, start: f64, end: f64) -> u32 {
+    spawn_count(
+        &e.emitters["e"],
+        &SpawnInputs {
+            params: None,
+            instance_seed: seed,
+            window: StepWindow { start, end },
+            travelled: StepWindow::default(),
+        },
+    )
+    .unwrap()
+}
+
+#[test]
+fn random_burst_counts_draw_per_firing_inside_their_range_by_seed() {
+    // Niagara's Spawn Burst Instantaneous with a random count: each firing draws 2..=9.
+    let e = effect(
+        64,
+        "Burst(at: 0.0, count: 2, every: Some(0.5), most: Some(9))",
+        "",
+        "",
+    );
+    let firings = |seed: u64| -> Vec<u32> {
+        (0..64)
+            .map(|k| requested(&e, seed, f64::from(k) * 0.5, f64::from(k) * 0.5 + 0.1))
+            .collect()
+    };
+    let a = firings(7);
+    assert!(a.iter().all(|n| (2..=9).contains(n)), "{a:?}");
+    let distinct: BTreeSet<u32> = a.iter().copied().collect();
+    assert!(distinct.len() >= 5, "counts vary between firings: {a:?}");
+    assert_eq!(a, firings(7), "the same seed draws the same counts");
+    assert_ne!(a, firings(8), "another instance draws its own");
+    // Two firings in one step draw both counts; between firings nothing spawns.
+    let both = requested(&e, 7, 0.0, 0.6);
+    assert_eq!(both, a[0] + a[1]);
+    assert_eq!(requested(&e, 7, 0.1, 0.4), 0);
+    // A range of one is the fixed count.
+    let fixed = effect(64, "Burst(at: 0.0, count: 4, most: Some(4))", "", "");
+    assert_eq!(requested(&fixed, 3, 0.0, 0.1), 4);
+    // The reference spawns what the rule asks for.
+    let set = simulate(
+        &e,
+        &ReferenceRun {
+            seed: 11,
+            ..run(1, 0.1)
+        },
+    )
+    .unwrap();
+    let seed = fixed_seed(11, "e");
+    assert_eq!(
+        set.emitters["e"].counters.spawned,
+        requested(&e, seed, 0.0, 0.1)
+    );
+}
+
+#[test]
+fn a_time_scale_runs_the_emitters_clock_faster() {
+    // Godot's speed_scale 2: the emitter's rules, ages and motion run twice as fast.
+    let text = r#"Effect(version: 1, emitters: { "e": (capacity: 64, time_scale: Some(2.0),
+        bounds: (min: (-1.0, -1.0, -1.0), max: (1.0, 1.0, 1.0)),
+        spawn: [Rate(per_second: Lit(F32(10.0)))], duration: Some(1.0),
+        spawn_stack: [(module: "builtin:vfx-module/init_velocity_box", args: {
+            "min": Lit(Float3((1.0, 0.0, 0.0))), "max": Lit(Float3((1.0, 0.0, 0.0))) })]) })"#;
+    let e = concordia_sparx::read_effect_with(text, &concordia_sparx::NoAssetModules).unwrap();
+    let dt = 1.0 / 60.0;
+    // Half a second of play is a second of the emitter's time: its 10 particles.
+    let set = simulate(&e, &run(30, dt)).unwrap();
+    let em = &set.emitters["e"];
+    assert_eq!(em.counters.spawned, 10);
+    let first = &em.particles[0];
+    let age = f1(&first.attributes["age"]);
+    let steps = age / (2.0 * dt);
+    assert!(
+        (steps - steps.round()).abs() < 1e-3,
+        "it ages 2 dt a step: {age}"
+    );
+    assert!(age > 30.0 * dt, "older than half a second of play: {age}");
+    let x = f3(&first.attributes["position"])[0];
+    assert!(
+        (x - age).abs() < 1e-4,
+        "it moved at 1 m/s of its own time: {x} vs {age}"
+    );
+}
+
+#[test]
+fn time_scaled_and_sourced_emitters_end_by_their_own_clocks() {
+    let text = r#"Effect(version: 1, emitters: {
+        "src": (capacity: 8, time_scale: Some(2.0), bounds: (min: (-1.0, -1.0, -1.0), max: (1.0, 1.0, 1.0)),
+            spawn: [Burst(at: 1.0, count: 2)],
+            spawn_stack: [(module: "builtin:vfx-module/init_lifetime", args: { "shortest": Lit(F32(1.0)), "longest": Lit(F32(1.0)) })],
+            update_stack: [(module: "builtin:vfx-module/kill_by_age", args: {})]),
+        "trail": (capacity: 64, bounds: (min: (-1.0, -1.0, -1.0), max: (1.0, 1.0, 1.0)),
+            spawn: [FromParticles(emitter: "src", count: 1)],
+            spawn_stack: [(module: "builtin:vfx-module/init_lifetime", args: { "shortest": Lit(F32(0.5)), "longest": Lit(F32(0.5)) })],
+            update_stack: [(module: "builtin:vfx-module/kill_by_age", args: {})]),
+    })"#;
+    let e = concordia_sparx::read_effect_with(text, &concordia_sparx::NoAssetModules).unwrap();
+    // The source bursts at its 1 s (0.5 s of play) and its particles live its 1 s (0.5 s); the
+    // trail spawns while they live and its own last lives 0.5 s more.
+    let EffectDuration::Finite(d) = effect_duration(&e, &BTreeMap::new()).unwrap() else {
+        panic!("finite");
+    };
+    assert!((d - 1.5).abs() < 1e-9, "{d}");
+}
+
+#[test]
+fn sourced_emitters_spawn_at_each_source_particle_with_its_id_as_their_ribbon() {
+    // Niagara's location events feeding a ribbon emitter: one trail per source particle.
+    let text = r#"Effect(version: 1, emitters: {
+        "src": (capacity: 8, bounds: (min: (-9.0, -9.0, -9.0), max: (9.0, 9.0, 9.0)),
+            spawn: [Burst(at: 0.0, count: 3)],
+            spawn_stack: [
+                (module: "builtin:vfx-module/spawn_sphere", args: { "radius": Lit(F32(1.0)) }),
+                (module: "builtin:vfx-module/init_velocity_box", args: {
+                    "min": Lit(Float3((-2.0, -2.0, -2.0))), "max": Lit(Float3((2.0, 2.0, 2.0))) }),
+            ]),
+        "trail": (capacity: 64, bounds: (min: (-9.0, -9.0, -9.0), max: (9.0, 9.0, 9.0)),
+            spawn: [FromParticles(emitter: "src", count: 2)],
+            renderers: [Ribbon(material: "asset:0193c1d4-0000-7000-8000-000000000001",
+                blend: PremultipliedAlpha, lighting: Unlit, uv: Stretch, facing: Camera,
+                max_segments: 64, max_gap: 10.0)]),
+    })"#;
+    let e = concordia_sparx::read_effect_with(text, &concordia_sparx::NoAssetModules).unwrap();
+    let mut sim = ReferenceSim::new(&e, &run(0, 0.1)).unwrap();
+    let u32_of = |v: &Value| match v {
+        Value::U32(x) => *x,
+        other => panic!("{other:?}"),
+    };
+    for step in 1..=4u32 {
+        sim.step(&BTreeMap::new()).unwrap();
+        let set = sim.particles();
+        let (src, trail) = (&set.emitters["src"], &set.emitters["trail"]);
+        assert_eq!(
+            trail.counters.spawned,
+            2 * 3 * step,
+            "two per source particle per step"
+        );
+        // This step's trail points sit on the source particles (after the source's step), two
+        // each, in the source's alive-list order, each ribbon named by its source's Id.
+        let newest = &trail.particles[trail.particles.len() - 6..];
+        for (k, p) in newest.iter().enumerate() {
+            let s = &src.particles[k / 2];
+            assert_eq!(u32_of(&p.attributes["ribbon_id"]), s.id());
+            assert_eq!(f3(&p.attributes["position"]), f3(&s.attributes["position"]));
+        }
+    }
+    let ribbons: BTreeSet<u32> = sim.particles().emitters["trail"]
+        .particles
+        .iter()
+        .map(|p| u32_of(&p.attributes["ribbon_id"]))
+        .collect();
+    assert_eq!(ribbons, (0..3).collect(), "one trail per source particle");
+}

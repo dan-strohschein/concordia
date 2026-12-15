@@ -340,6 +340,7 @@ fn emitter(spawn: Vec<SpawnRule>, spawn_stack: Vec<ModuleUse>, kill: bool) -> Em
         duration: None,
         delay: None,
         cull: None,
+        time_scale: None,
     }
 }
 
@@ -367,6 +368,7 @@ fn effect_duration_matches_its_emitters() {
             at: 0.5,
             count: 10,
             every: None,
+            most: None,
         }],
         vec![lifetime(
             lit(1.0),
@@ -404,6 +406,7 @@ fn effect_duration_matches_its_emitters() {
         at: 9.0,
         count: 1,
         every: None,
+        most: None,
     });
     late.duration = Some(1.0);
     assert_eq!(
@@ -417,6 +420,7 @@ fn effect_duration_matches_its_emitters() {
             at: 0.0,
             count: 1,
             every: None,
+            most: None,
         }],
         vec![lifetime(
             lit(0.5),
@@ -450,6 +454,7 @@ fn effect_duration_matches_its_emitters() {
             at: 0.0,
             count: 1,
             every: None,
+            most: None,
         }],
         vec![lifetime(lit(1.0), lit(2.0))],
         false,

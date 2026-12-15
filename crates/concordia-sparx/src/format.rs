@@ -82,6 +82,36 @@ pub struct Emitter {
     /// When the emitter stops simulating (none: never culled).
     #[serde(default)]
     pub cull: Option<Cull>,
+    /// How fast the emitter's time runs: each step simulates `dt * time_scale` seconds
+    /// (Niagara's time dilation per emitter; Godot's `speed_scale`; none: 1).
+    #[serde(default)]
+    pub time_scale: Option<f32>,
+}
+
+impl Emitter {
+    /// The emitter's time scale (1 when unset).
+    pub fn time_scale(&self) -> f32 {
+        self.time_scale.unwrap_or(1.0)
+    }
+
+    /// The emitter whose particles it spawns from (`SpawnRule::FromParticles`), if any.
+    pub fn source(&self) -> Option<&str> {
+        self.spawn.iter().find_map(|s| match s {
+            SpawnRule::FromParticles { emitter, .. } => Some(emitter.as_str()),
+            _ => None,
+        })
+    }
+
+    /// Particles it spawns per source particle per step (0 when it has no source).
+    pub fn per_source(&self) -> u32 {
+        self.spawn
+            .iter()
+            .find_map(|s| match s {
+                SpawnRule::FromParticles { count, .. } => Some(*count),
+                _ => None,
+            })
+            .unwrap_or(0)
+    }
 }
 
 /// The space an emitter's particles simulate in.
@@ -120,16 +150,33 @@ pub enum SpawnRule {
         /// Particles per second (finite, ≥ 0).
         per_second: ParamValue,
     },
-    /// A fixed count at one moment, repeating every `every` seconds when set (Niagara's Spawn
-    /// Burst Instantaneous in a looping emitter).
+    /// A count at one moment, repeating every `every` seconds when set (Niagara's Spawn Burst
+    /// Instantaneous in a looping emitter).
     Burst {
         /// Seconds after the emitter starts (finite, ≥ 0).
         at: f32,
-        /// Particles spawned.
+        /// Particles spawned (the least, when `most` is set).
         count: u32,
         /// Seconds between repeats (finite, > 0; none: once), while the emitter spawns.
         #[serde(default)]
         every: Option<f32>,
+        /// The most particles a burst spawns: each firing draws its count from `count..=most`
+        /// by the instance seed (Niagara's random Spawn Count; none: always `count`).
+        #[serde(default)]
+        most: Option<u32>,
+    },
+    /// `count` particles per step at each live particle of another emitter of the effect, in
+    /// that emitter's alive-list order (Niagara's location event handler, Spawn Particles from
+    /// Other Emitter): each new particle's spawn position is offset by its source particle's
+    /// and its `ribbon_id` starts as the source's `Id`, so a ribbon draws one trail per source
+    /// particle. The source is read after its own step; it must share this emitter's space
+    /// and spawn from no other emitter.
+    FromParticles {
+        /// The source emitter's name.
+        emitter: String,
+        /// Particles per source particle per step (1..=64).
+        #[reflect(range(min = 1.0, max = 64.0))]
+        count: u32,
     },
     /// A count per metre the emitter travels.
     PerDistance {

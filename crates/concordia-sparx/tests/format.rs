@@ -101,6 +101,7 @@ fn apply(effect: &mut Effect, edit: &Edit) {
             at: *at,
             count: *count,
             every: None,
+            most: None,
         }),
     }
 }

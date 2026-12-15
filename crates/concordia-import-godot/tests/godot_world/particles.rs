@@ -235,7 +235,8 @@ fn gpu_particles_map_to_vfx_effect() {
         [SpawnRule::Burst {
             at: 0.0,
             count: 10,
-            every: None
+            every: None,
+            most: None
         }]
     );
     assert_eq!(e.sim_space, SimSpace::Local);
@@ -741,4 +742,52 @@ fn radial_velocity_speed_limits_explosiveness_and_sprite_look_map() {
     };
     assert_eq!(*blend, concordia_sparx::format::Blend::AlphaClip);
     assert_eq!(*lighting, concordia_sparx::format::Lighting::Lit);
+}
+
+/// M21 21.51: a particle node's `speed_scale` runs its effect's clock (Niagara's time
+/// dilation), unreported; 1 is no scale.
+#[test]
+fn particle_speed_scale_maps_to_the_emitters_time_scale() {
+    let p = Project::new();
+    p.write(
+        "scenes/fast.tscn",
+        r#"[gd_scene format=3]
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_p"]
+gravity = Vector3(0, -1, 0)
+
+[node name="Fx" type="Node3D"]
+
+[node name="Fast" type="GPUParticles3D" parent="."]
+speed_scale = 1.5
+process_material = SubResource("ParticleProcessMaterial_p")
+
+[node name="Plain" type="CPUParticles3D" parent="."]
+speed_scale = 1.0
+"#,
+    );
+    let doc = p.read();
+    let fx = scene(&doc, "scenes/fast.tscn");
+    let scale = |name: &str| match component(node(fx, name), "Particles") {
+        IxComponent::Particles(p) => p.time_scale,
+        _ => unreachable!(),
+    };
+    assert_eq!(scale("Fast"), Some(1.5));
+    assert_eq!(scale("Plain"), None);
+    assert!(
+        !doc.report
+            .entries
+            .iter()
+            .any(|e| e.source_ref.property_path.ends_with("speed_scale")),
+        "{:#?}",
+        doc.report.entries
+    );
+    let plan = p.lower(&doc);
+    assert_no_silent_drop(&doc, &plan);
+    let s = read_scene(&plan, "fast");
+    let (_, effect) = effect_of(&plan, &s, "Fast");
+    assert_eq!(
+        effect.emitters.values().next().unwrap().time_scale,
+        Some(1.5)
+    );
 }

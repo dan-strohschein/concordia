@@ -1046,3 +1046,42 @@ fn random_arguments_are_fixed_for_a_particles_life() {
         "every particle draws its own value"
     );
 }
+
+#[test]
+fn emitters_spawning_at_another_emitters_particles_compile_in_both_spaces() {
+    // M21 21.51: a sourced emitter's Spawn kernel reads the source pool through its record and
+    // starts each ribbon at the source particle's Id.
+    let (compiler, store) = shared();
+    for space in ["World", "Local"] {
+        let text = format!(
+            r#"Effect(version: 1, emitters: {{
+            "src": (capacity: 8, sim_space: {space}, bounds: (min: (-1.0, -1.0, -1.0), max: (1.0, 1.0, 1.0)),
+                spawn: [Burst(at: 0.0, count: 3)]),
+            "trail": (capacity: 64, sim_space: {space}, bounds: (min: (-1.0, -1.0, -1.0), max: (1.0, 1.0, 1.0)),
+                spawn: [FromParticles(emitter: "src", count: 2)],
+                renderers: [Ribbon(material: "asset:0193c1d4-0000-7000-8000-000000000001",
+                    blend: PremultipliedAlpha, lighting: Unlit, uv: Stretch, facing: Camera,
+                    max_segments: 64, max_gap: 10.0)]),
+        }})"#
+        );
+        let effect = read_effect(&text).expect("a valid effect");
+        let inputs = KernelInputs::builtins();
+        let kernels = generate(&effect, "assets/vfx/trail.vfx.ron", "trail", &inputs);
+        let spawn = &kernels.spawn.source;
+        assert!(spawn.contains("SPARX_RECORD_SOURCE_EACH"), "{spawn}");
+        assert!(
+            spawn.contains("uint a_ribbon_id = sparx_sourced != 0u ? sparx_source_id : 0u;"),
+            "{spawn}"
+        );
+        let own = generate(&effect, "assets/vfx/trail.vfx.ron", "src", &inputs);
+        assert!(
+            !own.spawn.source.contains("SPARX_RECORD_SOURCE_EACH"),
+            "an emitter with no source keeps the plain entry"
+        );
+        for target in [KernelTarget::Msl, KernelTarget::SpirV] {
+            if let Err(e) = compile_kernels(&kernels, target, &store, &compiler) {
+                panic!("{space} {target:?}: {e:#?}");
+            }
+        }
+    }
+}

@@ -166,6 +166,25 @@ pub struct IxParticles {
     /// (since 1.36).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub material_params: Option<IxMaterialParams>,
+    /// How fast the emitter's time runs (Godot's `speed_scale`, Niagara's time dilation; none:
+    /// 1; since 1.40).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_scale: Option<f64>,
+    /// The particles draw as trails: a strip joining the particles spawned at each source
+    /// particle (Niagara's Ribbon renderer; since 1.40).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trail: Option<IxTrail>,
+}
+
+/// A trail drawn through an emitter's particles (since 1.40).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxTrail {
+    /// The most segments drawn per trail (the newest).
+    pub segments: u32,
+    /// Its width along a fixed axis rather than across the view (none: facing the camera).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub axis: Option<[f64; 3]>,
 }
 
 /// How a mesh sits on its particle (since 1.36).
@@ -293,6 +312,8 @@ impl Default for IxParticles {
             velocity_scale: None,
             orbit: None,
             material_params: None,
+            time_scale: None,
+            trail: None,
         }
     }
 }
@@ -307,6 +328,18 @@ pub enum IxSpawn {
         /// Seconds between bursts (none: one burst).
         #[serde(default)]
         every: Option<f64>,
+        /// The most particles per burst: each draws its count from `count..=most` (none: always
+        /// `count`; since 1.40).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        most: Option<u32>,
+    },
+    /// `count` particles per step at each live particle of another emitter of the same system
+    /// (Niagara's location event handler; since 1.40).
+    FromEmitter {
+        /// The source emitter's `name`.
+        emitter: String,
+        /// Particles per source particle per step.
+        count: u32,
     },
     /// A steady rate.
     Rate {

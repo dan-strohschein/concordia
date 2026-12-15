@@ -341,6 +341,7 @@ impl NodeMapper for Sprite2dInUi {
             render: None,
             modulate: None,
             self_modulate: None,
+            focus: None,
         };
         out.components.push(IxComponent::Ui(element));
     }

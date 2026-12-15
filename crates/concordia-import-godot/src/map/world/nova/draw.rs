@@ -1,7 +1,7 @@
 //! Renderers: sprites (with flipbook cells and facing), meshes and ribbon trails, plus what
 //! every renderer shares (its material and draw order).
 
-use concordia_interchange::{IxAlphaMode, IxMeshPose, Severity};
+use concordia_interchange::{IxAlphaMode, IxMeshPose, IxTrail, Severity};
 use glam::{DQuat, DVec3};
 
 use super::draft::Draft;
@@ -17,12 +17,7 @@ pub(super) fn renderer(mut r: Part<'_>, d: &mut Draft, out: &mut MappedNode) {
     match r.kind().as_str() {
         "sprite_renderer" => sprite(&mut r, d, out),
         "mesh_renderer" => mesh(&mut r, d, out),
-        "ribbon_renderer" => {
-            let why = "Sparx ribbons join an emitter's particles in spawn order; trails behind \
-                       each particle aren't one, so the particles draw as sprites";
-            r.note(out, Severity::Approximated, "script", why);
-            return r.finish(out, why);
-        }
+        "ribbon_renderer" => ribbon(&mut r, d, out),
         other => {
             let why = format!("renderer {other} has no Sparx mapping; particles draw as sprites");
             r.note(out, Severity::Approximated, "script", why.clone());
@@ -100,6 +95,39 @@ fn sprite(r: &mut Part<'_>, d: &mut Draft, out: &mut MappedNode) {
     let pivot = r.v2("pivot", [0.5; 2]);
     d.p.pivot = (pivot != [0.5; 2]).then_some(pivot);
     d.p.soft_fade = r.f("soft_particle_distance", 0.0).max(0.0);
+}
+
+/// A trail through the emitter's particles (a Sparx ribbon per source particle when it spawns
+/// at another emitter's): its points live `trail_lifetime`, its width follows `width_curve`
+/// over their age, `sections` is the most segments drawn.
+fn ribbon(r: &mut Part<'_>, d: &mut Draft, out: &mut MappedNode) {
+    texture(r, d, out);
+    shading(r, d);
+    d.p.blend = Some(match r.i("blend_mode", 0) {
+        1 => IxAlphaMode::Blend,
+        _ => IxAlphaMode::Additive,
+    });
+    let life = r.f("trail_lifetime", 0.0);
+    if life > 0.0 {
+        d.p.lifetime = life;
+        d.p.lifetime_randomness = 0.0;
+    }
+    let width = r.curve("width_curve", out);
+    if !width.is_empty() {
+        d.sizes
+            .push(keys::spread(&width, [true, true, true, false]));
+    }
+    let sections = r.i("sections", 32).clamp(1, 65536) as u32;
+    let segments = r.i("section_segments", 1).clamp(1, 64) as u32;
+    let axis = match r.i("facing", 0) {
+        0 => None,
+        _ => Some(or(r.v3("alignment_vector", UP), UP)),
+    };
+    r.consider(&["alignment_vector"]);
+    d.p.trail = Some(IxTrail {
+        segments: sections * segments,
+        axis,
+    });
 }
 
 fn mesh(r: &mut Part<'_>, d: &mut Draft, out: &mut MappedNode) {

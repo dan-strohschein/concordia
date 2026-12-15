@@ -3,9 +3,9 @@
 //! run after it fill in what the box shows and how it lays out its children.
 
 use concordia_interchange::{
-    IxAssetKind, IxComponent, IxId, IxTextOutline, IxTextShadow, IxUiElement, IxUiGrow,
-    IxUiImageMode, IxUiLayout, IxUiNinePatch, IxUiPlacement, IxUiPointer, IxUiRender, IxUiStyle,
-    IxUiText, IxUiTextAlign, IxUiTextVAlign, IxUiWidget, ReportCategory, Severity,
+    IxAssetKind, IxComponent, IxId, IxTextOutline, IxTextShadow, IxUiElement, IxUiFocusMode,
+    IxUiGrow, IxUiImageMode, IxUiLayout, IxUiNinePatch, IxUiPlacement, IxUiPointer, IxUiRender,
+    IxUiStyle, IxUiText, IxUiTextAlign, IxUiTextVAlign, IxUiWidget, ReportCategory, Severity,
 };
 
 use super::bbcode;
@@ -80,9 +80,21 @@ impl NodeMapper for Control {
             render: render(node, out),
             modulate: modulate(node, "modulate"),
             self_modulate: modulate(node, "self_modulate"),
+            focus: focus_mode(node, out),
         };
         out.components.push(IxComponent::Ui(element));
     }
+}
+
+/// The node's `focus_mode` when set (Godot's `FOCUS_NONE`, `FOCUS_CLICK`, `FOCUS_ALL`; unset: the
+/// engine's default, which focuses interactive widgets every way as Godot's buttons do).
+fn focus_mode(node: &NodeView<'_>, out: &mut MappedNode) -> Option<IxUiFocusMode> {
+    node.get("focus_mode")?;
+    Some(match int(node, out, C, "focus_mode", 2) {
+        0 => IxUiFocusMode::None,
+        1 => IxUiFocusMode::Click,
+        _ => IxUiFocusMode::All,
+    })
 }
 
 /// A child of a container: laid out by it, with its minimum size and expand flags.

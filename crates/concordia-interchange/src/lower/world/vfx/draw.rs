@@ -4,13 +4,14 @@ use std::collections::BTreeMap;
 
 use concordia_assets::AssetRef;
 use concordia_sparx::format::{
-    Blend, CENTRE, Facing, Flipbook, Lighting, Orient, PARAM_ATTR, RendererDesc, SortMode,
+    Blend, CENTRE, Facing, Flipbook, Lighting, Orient, PARAM_ATTR, RendererDesc, RibbonFacing,
+    RibbonUv, SortMode,
 };
 
 use super::super::super::ctx::{Ctx, entry};
 use super::super::super::entity::{Refs, builtin};
 use super::C;
-use crate::model::{IxAlphaMode, IxMeshRef, IxParticles, IxPbr};
+use crate::model::{IxAlphaMode, IxMeshRef, IxParticles, IxPbr, IxTrail};
 use crate::report::{ReportCategory, Severity, SourceRef};
 
 /// The sprite material when the particles name none the document lowers.
@@ -35,7 +36,31 @@ pub(super) fn renderer(
         return drawn;
     }
     let material = sprite_material(p, refs.materials, at, ctx);
-    sprite(p, material, look)
+    match &p.trail {
+        Some(trail) => ribbon(p, trail, material, look),
+        None => sprite(p, material, look),
+    }
+}
+
+/// A trail: a ribbon through the particles of each `ribbon_id` (a sourced emitter's are its
+/// source particle's), as wide as the sprites would be.
+fn ribbon(p: &IxParticles, trail: &IxTrail, material: String, look: Look) -> RendererDesc {
+    let facing = match trail.axis {
+        Some(axis) if axis.iter().any(|c| *c != 0.0) => RibbonFacing::Axis(axis.map(|c| c as f32)),
+        _ => RibbonFacing::Camera,
+    };
+    RendererDesc::Ribbon {
+        material,
+        blend: look.blend,
+        lighting: look.lighting,
+        width_attr: "size".to_owned(),
+        color_attr: "color".to_owned(),
+        uv: RibbonUv::Stretch,
+        facing,
+        max_segments: trail.segments.clamp(1, 65536),
+        max_gap: 100_000.0,
+        sort_order: p.sort_order,
+    }
 }
 
 fn sprite(p: &IxParticles, material: String, look: Look) -> RendererDesc {

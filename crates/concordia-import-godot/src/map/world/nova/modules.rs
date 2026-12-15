@@ -36,6 +36,8 @@ pub(super) fn spawn(mut m: Part<'_>, d: &mut Draft, out: &mut MappedNode) {
 pub(super) fn update(mut m: Part<'_>, d: &mut Draft, out: &mut MappedNode) {
     let kind = m.kind();
     match kind.as_str() {
+        // Location events need no module: the emitters spawning at them read the particles.
+        "generate_location_event" => {}
         "gravity_force" => {
             let g = m.v3("gravity", [0.0, -9.8, 0.0]);
             d.p.gravity = std::array::from_fn(|i| d.p.gravity[i] + g[i]);
@@ -96,11 +98,15 @@ pub(super) fn update(mut m: Part<'_>, d: &mut Draft, out: &mut MappedNode) {
 /// Why an update module with no Sparx counterpart is dropped.
 fn unmapped_update(kind: &str) -> String {
     match kind {
-        "generate_location_event" | "follow_emitter" => {
-            "location events feed trail emitters, which are not imported".to_owned()
+        "follow_emitter" => {
+            "Sparx emitters don't follow another emitter's particles after they spawn; trail \
+             emitters spawn at them (`spawn_from_location_events`)"
+                .to_owned()
         }
         "sub_emitter_event" => {
-            "Sparx emitters don't spawn from another emitter's particle events".to_owned()
+            "Sparx emitters spawn at another emitter's live particles, not on its death or \
+             collision events"
+                .to_owned()
         }
         other => format!("update module {other} has no Sparx mapping"),
     }
