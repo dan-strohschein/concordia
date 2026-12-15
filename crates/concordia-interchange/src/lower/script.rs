@@ -366,11 +366,7 @@ fn resource_value(
     match form {
         Some(RefForm::Path) => Ok(Value::String(r.path.clone())),
         Some(RefForm::Asset) => {
-            let asset = scope.materials.get(r.id.as_str()).cloned().or_else(|| {
-                let id = scope.assets.plain(ctx, r.id.as_str())?;
-                Some(AssetRef::Asset { id, sub: None })
-            });
-            let asset = asset.ok_or_else(|| {
+            let asset = lowered_asset(r, scope, ctx).ok_or_else(|| {
                 format!(
                     "{} is not an imported asset or material (scenes and data documents are \
                      named by path: make the field a String)",
@@ -383,6 +379,69 @@ fn resource_value(
             "{} is a resource reference; only a String (its path) or an AssetRef field holds one",
             r.path
         )),
+    }
+}
+
+/// The material or copied asset resource `r` became, if any.
+fn lowered_asset(r: &IxAssetValue, scope: &ScriptScope<'_>, ctx: &Ctx<'_>) -> Option<AssetRef> {
+    scope.materials.get(r.id.as_str()).cloned().or_else(|| {
+        let id = scope.assets.plain(ctx, r.id.as_str())?;
+        Some(AssetRef::Asset { id, sub: None })
+    })
+}
+
+/// A node's metadata (M21 21.50) as its `NodeMeta`: node references become entity ids,
+/// resource references `{asset, path}` (`asset` left out for what became no asset), arrays item
+/// by item; a value no engine form holds is reported and left out.
+pub(crate) fn meta(
+    values: &BTreeMap<String, Value>,
+    scope: &ScriptScope<'_>,
+    at: &SourceRef,
+    ctx: &mut Ctx<'_>,
+) -> Lowered {
+    let mut out = concordia_scene::builtin::NodeMeta::default();
+    for (name, value) in values {
+        let lowered = meta_value(value, scope, ctx).and_then(|v| out.set(name, v));
+        if let Err(why) = lowered {
+            ctx.report(entry(
+                Severity::Dropped,
+                ReportCategory::Component,
+                at.clone(),
+                "meta_value",
+                format!("metadata {name:?}: {why}"),
+            ));
+        }
+    }
+    match out.0.is_empty() {
+        true => Lowered::Mapped(Vec::new()),
+        false => Lowered::Mapped(vec![named(out)]),
+    }
+}
+
+/// One metadata value in its engine form.
+fn meta_value(value: &Value, scope: &ScriptScope<'_>, ctx: &Ctx<'_>) -> Result<Value, String> {
+    if let Some(node) = IxScriptRef::node_ref(value) {
+        return scope
+            .ids
+            .get(node.as_str())
+            .map(|id| Value::String(id.to_string()))
+            .ok_or_else(|| format!("node {} is not in this scene", node.as_str()));
+    }
+    if let Some(r) = IxScriptRef::asset_ref(value) {
+        let asset = lowered_asset(&r, scope, ctx);
+        return Ok(concordia_scene::builtin::meta::resource_value(
+            asset.as_ref(),
+            &r.path,
+        ));
+    }
+    match value {
+        Value::Array(items) => items
+            .iter()
+            .map(|i| meta_value(i, scope, ctx))
+            .collect::<Result<Vec<_>, _>>()
+            .map(Value::Array),
+        Value::Object(_) => Err(format!("{value} has no engine value")),
+        v => Ok(v.clone()),
     }
 }
 

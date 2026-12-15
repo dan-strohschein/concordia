@@ -74,9 +74,22 @@ pub(crate) fn patch(
             message,
         }
     };
-    let mut json = world.get_json(id, info.name)?;
+    let mut json = match world.get_json(id, info.name) {
+        Err(EcsError::ComponentMissing { .. }) if is_map(info) => serde_json::json!({}),
+        other => other?,
+    };
     merge_patch(&mut json, patch);
     insert_json(world, id, (info, ops), json).map_err(|e| refuse(e.to_string()))
+}
+
+/// Whether `info` is a map (through a newtype): a patch of one an entity lacks starts empty,
+/// as Godot's `set_meta` on a node without metadata (M21 21.50).
+fn is_map(info: &'static TypeInfo) -> bool {
+    match &info.shape {
+        concordia_reflect::Shape::Map { .. } => true,
+        concordia_reflect::Shape::Newtype { inner, .. } => is_map(inner.info()),
+        _ => false,
+    }
 }
 
 /// Stores `json`, validated as component type `info`, on `id` (inserting or replacing it).
@@ -98,4 +111,41 @@ pub(crate) fn insert_json(
         .from_wire(&column, 0)
         .map_err(|e| invalid(e.to_string()))?;
     ops.insert(world, id, built).map(drop)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use concordia_core::id::DeterministicIdGen;
+    use concordia_reflect::TypeRegistry;
+    use concordia_scene::builtin::NodeMeta;
+    use serde_json::json;
+
+    /// A patch of a map component an entity lacks starts empty and inserts it; a non-map one is
+    /// still refused as missing (M21 21.50, `set_meta` on a node without metadata).
+    #[test]
+    fn a_patch_of_a_missing_map_component_inserts_it() {
+        let mut registry = TypeRegistry::new();
+        concordia_scene::builtin::register(&mut registry).unwrap();
+        let of = |name: &str| {
+            let reg = registry.get_by_name(name).unwrap();
+            (reg.info(), *reg.data::<ReflectComponent>().unwrap())
+        };
+        let mut world = World::new();
+        let id = world.spawn(&mut DeterministicIdGen::new(1)).unwrap();
+        patch(&mut world, id, of("NodeMeta"), &json!({"hp": 3})).unwrap();
+        let meta = world.get::<NodeMeta>(id).unwrap();
+        assert_eq!(meta.get("hp"), Some(&json!(3)));
+        patch(
+            &mut world,
+            id,
+            of("NodeMeta"),
+            &json!({"hp": null, "k": "v"}),
+        )
+        .unwrap();
+        let names: Vec<&str> = world.get::<NodeMeta>(id).unwrap().names().collect();
+        assert_eq!(names, ["k"], "null removes a value");
+        let missing = patch(&mut world, id, of("Parent"), &json!(null));
+        assert!(matches!(missing, Err(EcsError::ComponentMissing { .. })));
+    }
 }

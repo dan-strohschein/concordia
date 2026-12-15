@@ -320,6 +320,7 @@ fn component_list(
                 character(capsule, n.node.layer, &at, ctx)
             }
             IxComponent::Script(s) => script::lower(s, n, scope.scripts, &at, ctx),
+            IxComponent::Meta(values) => script::meta(values, scope.scripts, &at, ctx),
             other => component(other, n, refs, scope, &at, ctx),
         };
         match lowered {
@@ -516,6 +517,7 @@ fn component(
             super::wiring::signal_links(links, n, scope.scripts, at, ctx)
         }
         IxComponent::Script(_) => unreachable!("scripts are lowered by script::lower"),
+        IxComponent::Meta(_) => unreachable!("metadata is lowered by script::meta"),
         IxComponent::Unknown { source_type, .. } => not_mapped(entry(
             Severity::Dropped,
             ReportCategory::Component,

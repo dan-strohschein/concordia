@@ -220,3 +220,64 @@ fn root_script_node_paths_resolve_from_the_root() {
     );
     node(scene, "Door/Hinge");
 }
+
+const META: &str = r#"[gd_scene format=3]
+
+[ext_resource type="Material" path="res://materials/skin.tres" id="2_skin"]
+
+[node name="Root" type="Node3D"]
+
+[node name="Hero" type="Node3D" parent="."]
+metadata/hp = 3
+metadata/title = "front"
+metadata/target = NodePath("../Other")
+metadata/skins = [ExtResource("2_skin")]
+metadata/_edit_lock_ = true
+
+[node name="Other" type="Node3D" parent="."]
+"#;
+
+/// M21 21.50 (gap 61): a node's `metadata/<name>` values become a `Meta` component in the
+/// exported-value form (node paths are node references, resources asset references; the
+/// editor's `_edit_*` state is left out), lowered to a `NodeMeta` whose resource values name the
+/// imported material.
+#[test]
+fn node_metadata_becomes_node_meta() {
+    let p = Project::new();
+    p.write(
+        "materials/skin.tres",
+        "[gd_resource type=\"StandardMaterial3D\" format=3]\n\n[resource]\nalbedo_color = Color(1, 0, 0, 1)\n",
+    );
+    p.write("scenes/meta.tscn", META);
+    let doc = p.read();
+    let hero = node(scene(&doc, "scenes/meta.tscn"), "Hero");
+    assert_eq!(kinds(hero), ["Meta"], "metadata isn't unknown");
+    let IxComponent::Meta(values) = component(hero, "Meta") else {
+        unreachable!()
+    };
+    assert_eq!(
+        values.keys().collect::<Vec<_>>(),
+        ["hp", "skins", "target", "title"]
+    );
+    assert_eq!(values["hp"], json!(3));
+    assert_eq!(values["target"], json!({"node": "Other"}));
+    let skin = &values["skins"][0];
+    assert!(
+        IxScriptRef::asset_ref(skin).is_some(),
+        "an array of resources is asset references: {skin}"
+    );
+    let plan = p.lower(&doc);
+    let path = format!("{DEST}/scenes/meta.scene.ron");
+    use concordia_interchange::lower::PlannedContent;
+    let text = match &plan.files.iter().find(|f| f.path == path).unwrap().content {
+        PlannedContent::Text(t) => t.clone(),
+        other => panic!("{other:?}"),
+    };
+    assert!(text.contains("NodeMeta"), "{text}");
+    assert!(text.contains("\"hp\""), "{text}");
+    assert!(
+        text.contains("skin"),
+        "the material reference is kept: {text}"
+    );
+    assert!(!text.contains("_edit_lock_"), "{text}");
+}

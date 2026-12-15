@@ -62,6 +62,10 @@ export interface MeshStreams {
    */
   colors?: [number, number, number, number][];
   /**
+   * Custom vertex data, four floats a vertex (optional; M21 21.50, Godot's `ARRAY_CUSTOM0`).
+   */
+  custom0?: [number, number, number, number][];
+  /**
    * Triangle-list indices.
    */
   indices: number[];

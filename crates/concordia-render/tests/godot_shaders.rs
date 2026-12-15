@@ -219,3 +219,57 @@ fn a_translated_instance_uniform_draws_each_instances_value() {
         "the other keeps the default red: {right:?}"
     );
 }
+
+/// M21 21.50 (gap 63): `CUSTOM0` reads the mesh's custom vertex stream (a script mesh's
+/// `custom0`, Godot's `ARRAY_CUSTOM0`) through a varying, and zero on a mesh without one: green
+/// (custom alpha 1) on the left tile, blue (zero) on the right.
+#[test]
+fn custom0_reads_the_mesh_s_custom_stream() {
+    let Some(mut r) = renderer() else { return };
+    let code = "shader_type spatial;\nrender_mode unshaded;\nvarying vec4 c;\n\
+        void vertex() { c = CUSTOM0; }\n\
+        void fragment() { ALBEDO = c.rgb + vec3(0.0, 0.0, 1.0 - c.a); }\n";
+    let t = translate(
+        code,
+        "res://custom0.gdshader",
+        &|_| None,
+        &Nearest::default(),
+    );
+    let Outcome::Slang(shader) = t.outcome else {
+        panic!("{:?}", t.outcome)
+    };
+    let mut s = common::Scene::new();
+    let custom = s.material("custom", material("custom0", &shader, true));
+    let mut mesh = common::grid(2);
+    mesh.custom0 = vec![[0.0, 1.0, 0.0, 1.0]; mesh.positions.len()];
+    let with = s.assets.insert_mesh("with", mesh);
+    let without = s.assets.insert_mesh("without", common::grid(2));
+    let face_up = Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2);
+    for (x, mesh) in [(-0.9, with), (0.9, without)] {
+        let id = s.entity(Vec3::new(x, 0.0, 0.0), face_up, Vec3::splat(1.2));
+        let renderer = MeshRenderer {
+            mesh,
+            material: custom.clone(),
+            cast_shadows: false,
+            ..Default::default()
+        };
+        s.world.insert(id, renderer).unwrap();
+    }
+    common::slang::at_time(&mut s, 0.0);
+    common::slang::look(&mut s, Vec3::new(0.0, 4.0, 0.01));
+    let image = render(&mut r, s);
+    screenshot("21.50", "custom0", &image);
+    let count = |left: bool, keep: fn([u8; 4]) -> bool| {
+        (0..image.height)
+            .flat_map(|y| (0..image.width).map(move |x| (x, y)))
+            .filter(|&(x, _)| (x < image.width / 2) == left)
+            .filter(|&(x, y)| keep(common::pixel(&image, x, y)))
+            .count()
+    };
+    let green: fn([u8; 4]) -> bool = |p| p[1] > 200 && p[0] < 40 && p[2] < 40;
+    let blue: fn([u8; 4]) -> bool = |p| p[2] > 200 && p[0] < 40 && p[1] < 40;
+    assert!(count(true, green) > 500, "the custom stream draws green");
+    assert_eq!(count(true, blue), 0, "the stream is read everywhere");
+    assert!(count(false, blue) > 500, "zero without a stream");
+    assert_eq!(count(false, green), 0);
+}

@@ -27,7 +27,7 @@ pub use methods::{
 pub use op::{TransientAsset, TransientOp, TransientSession, TransientTarget, TransientUpdate};
 pub use reference::TransientRef;
 pub use registry::{TransientAssets, TransientInfo, WithTransient};
-pub use script::{ScriptAssetRefusal, apply_script_assets};
+pub use script::{EffectBuilder, ScriptAssetRefusal, ScriptEffects, apply_script_assets};
 pub use texture::{MAX_TRANSIENT_TEXTURE_SIZE, TextureChanges, TextureRegion};
 
 /// The last stopped play session's leak report (engine state; `asset.transient_list` shows it).

@@ -103,6 +103,18 @@ impl Importer for EffectImporter {
     }
 }
 
+/// Builds scripts' effects (M21 21.50): a description is read and checked as an effect file
+/// with the built-in modules, and encoded as the importer encodes one.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ScriptEffectBuilder;
+
+impl concordia_assets::EffectBuilder for ScriptEffectBuilder {
+    fn build(&self, description: &str) -> Result<Vec<u8>, String> {
+        let effect = read_effect(description).map_err(|problems| describe(&problems))?;
+        encode(&effect).map_err(|e| e.to_string())
+    }
+}
+
 /// The imported assets an effect names: `asset:` modules, and `asset:` textures and curves in
 /// module arguments, each once, in first-use order.
 pub fn effect_assets(effect: &Effect) -> Vec<AssetRef> {

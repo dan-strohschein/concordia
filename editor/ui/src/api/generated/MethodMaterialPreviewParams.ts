@@ -32,7 +32,7 @@ export type FaceCull = "Back" | "Front" | "Disabled";
 /**
  * Whether it writes depth (`Auto`: as its alpha mode does).
  */
-export type DepthWrite = "Auto" | "On" | "Off";
+export type DepthWrite = "Auto" | "On" | "Off" | "Prepass";
 /**
  * What the material shades: a surface (the default) or a decal projected onto surfaces.
  */

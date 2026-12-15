@@ -2304,6 +2304,8 @@ impl Renderer {
                 weights: mesh.weights,
                 uv1s: mesh.uv1s,
                 colors: mesh.colors,
+                custom0: mesh.custom0,
+                prepass: 0,
             };
             if capturing {
                 capture_sources[item] = Some(CaptureSource {
@@ -2406,18 +2408,45 @@ impl Renderer {
                 Geometry::Mesh,
             )?;
             let batch = (pipeline, material_index, mesh.indices, mesh.positions);
+            // The blended draws' sort key (`instance_data`), for placing particles.
+            let depth_key = {
+                let (lo, hi) = placed.bounds;
+                view_m
+                    .transform_point3(placed.world.transform_point3((lo + hi) / 2.0))
+                    .z
+            };
+            // A translucent surface's own depth pre-pass goes just before it (M21 21.50).
+            let shaded_view = !matches!(
+                view_mode,
+                crate::ViewMode::wireframe
+                    | crate::ViewMode::overdraw
+                    | crate::ViewMode::vfx_overdraw
+            );
+            if let Some(depth_state) = state.depth_prepass().filter(|_| shaded_view) {
+                let depth_pipeline = self.pipelines.forward(
+                    device,
+                    (samples, depth_state),
+                    shape.as_ref(),
+                    Geometry::Mesh,
+                )?;
+                draw_depths.push(depth_key);
+                draws.push(Draw {
+                    pipeline: depth_pipeline,
+                    push: DrawPush { prepass: 1, ..push }.bytes(),
+                    vertices: mesh.count,
+                    instances: 1,
+                    batch: (depth_pipeline, material_index, mesh.indices, mesh.positions),
+                    first: instance,
+                    blend: true,
+                    command: None,
+                });
+            }
             match draws.last_mut() {
                 Some(d) if d.batch == batch && d.first + d.instances == instance => {
                     d.instances += 1
                 }
                 _ => draws.push({
-                    // The blended draws' sort key (`instance_data`), for placing particles.
-                    let (lo, hi) = placed.bounds;
-                    draw_depths.push(
-                        view_m
-                            .transform_point3(placed.world.transform_point3((lo + hi) / 2.0))
-                            .z,
-                    );
+                    draw_depths.push(depth_key);
                     Draw {
                         pipeline,
                         push: push.bytes(),

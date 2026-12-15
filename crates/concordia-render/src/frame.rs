@@ -38,6 +38,10 @@ pub struct DrawPush {
     pub uv1s: u32,
     /// Vertex colour stream (`float4` per vertex), or `u32::MAX` for a mesh without one (M21 21.13).
     pub colors: u32,
+    /// Custom vertex data stream (`float4` per vertex), or `u32::MAX` (M21 21.50).
+    pub custom0: u32,
+    /// 1 for a translucent material's depth pre-pass draw (M21 21.50), else 0.
+    pub prepass: u32,
 }
 
 concordia_shaders::shader_struct!(DrawPush {
@@ -54,7 +58,9 @@ concordia_shaders::shader_struct!(DrawPush {
     joints,
     weights,
     uv1s,
-    colors
+    colors,
+    custom0,
+    prepass
 });
 
 impl DrawPush {
@@ -75,6 +81,8 @@ impl DrawPush {
             self.weights,
             self.uv1s,
             self.colors,
+            self.custom0,
+            self.prepass,
         ]
         .iter()
         .flat_map(|w| w.to_le_bytes())

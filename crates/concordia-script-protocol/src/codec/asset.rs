@@ -57,6 +57,10 @@ impl Writer {
                     self.bytes(&t.bytes);
                 }
             }
+            AssetOp::CreateEffect(text) => {
+                self.u8(11);
+                self.str(text);
+            }
             AssetOp::PatchTexture(id, p) => {
                 self.u8(6);
                 self.id(*id);
@@ -137,6 +141,15 @@ impl Writer {
         self.floats(&m.uv1);
         self.floats(&m.colors);
         self.indices(&m.indices);
+        self.floats(&m.custom0);
+        let joints: Vec<u32> = m
+            .joints
+            .as_flattened()
+            .iter()
+            .map(|&j| u32::from(j))
+            .collect();
+        self.indices(&joints);
+        self.floats(&m.weights);
     }
 
     fn patch(&mut self, p: &MeshPatch) {
@@ -242,6 +255,7 @@ impl Reader<'_> {
                 target: self.id()?,
                 material: self.string()?,
             },
+            11 => AssetOp::CreateEffect(self.string()?),
             8 => AssetOp::Instances {
                 entity: self.entity()?,
                 edit: self.instance_edit()?,
@@ -340,7 +354,25 @@ impl Reader<'_> {
             uv1: self.floats()?,
             colors: self.floats()?,
             indices: self.indices()?,
+            custom0: self.floats()?,
+            joints: self.joints()?,
+            weights: self.floats()?,
         })
+    }
+
+    /// Joint indices: `u32`s in groups of four, each below 65536.
+    fn joints(&mut self) -> Result<Vec<[u16; 4]>, ProtocolError> {
+        let flat = self
+            .indices()?
+            .into_iter()
+            .map(u16::try_from)
+            .collect::<Result<Vec<u16>, _>>()
+            .map_err(|_| invalid("a joint index past 65535".into()))?;
+        let (items, rest) = flat.as_chunks::<4>();
+        match rest.is_empty() {
+            true => Ok(items.to_vec()),
+            false => Err(invalid("joint indices not in fours".into())),
+        }
     }
 
     fn patch(&mut self) -> Result<MeshPatch, ProtocolError> {

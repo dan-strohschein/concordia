@@ -20,18 +20,22 @@ pub enum TransientKind {
     Material,
     /// A 2D texture.
     Texture,
+    /// A particle effect built at run time (M21 21.50: a Sparx effect from a script's
+    /// description, Niagara's system spawned with user parameters).
+    Effect,
 }
 
 impl TransientKind {
     /// Every kind, in id-text order.
-    pub const ALL: [Self; 3] = [Self::Mesh, Self::Material, Self::Texture];
+    pub const ALL: [Self; 4] = [Self::Mesh, Self::Material, Self::Texture, Self::Effect];
 
-    /// The kind's name in reference text (`mesh`, `material`, `texture`).
+    /// The kind's name in reference text (`mesh`, `material`, `texture`, `effect`).
     pub fn name(self) -> &'static str {
         match self {
             Self::Mesh => "mesh",
             Self::Material => "material",
             Self::Texture => "texture",
+            Self::Effect => "effect",
         }
     }
 }
@@ -116,7 +120,7 @@ impl<'de> serde::Deserialize<'de> for TransientId {
 /// Why text is not a transient reference.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
-    "invalid transient reference {input:?}: expected transient:<mesh|material|texture>/<serial ≥ 1>"
+    "invalid transient reference {input:?}: expected transient:<mesh|material|texture|effect>/<serial ≥ 1>"
 )]
 pub struct TransientIdError {
     /// The rejected text.

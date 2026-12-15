@@ -117,6 +117,9 @@ fn parent_path(path: &str) -> Option<&str> {
     }
 }
 
+/// The prefix of a node metadata property (`metadata/<name>`, M21 21.50).
+const METADATA: &str = "metadata/";
+
 /// An exported value: a node path relative to the scripted node becomes a reference to the
 /// node it names, a resource (or an array of them) a resource reference; anything else is the
 /// raw value.
@@ -251,7 +254,27 @@ fn map_node(
         .filter(|p| rejected.contains(p.key.as_str()) || !plan.reads(&p.key))
         .map(|p| (p.key.as_str(), &p.value))
         .collect();
+    let (meta, leftovers): (Vec<_>, Vec<_>) = leftovers
+        .into_iter()
+        .partition(|(k, _)| k.starts_with(METADATA));
+    // The editor's own state (`_edit_lock_`, `_edit_group_`) is not the game's.
+    let meta: Vec<_> = meta
+        .into_iter()
+        .filter(|(k, _)| !k[METADATA.len()..].starts_with("_edit_"))
+        .collect();
     let mut components = out.components;
+    if !meta.is_empty() {
+        components.push(IxComponent::Meta(
+            meta.iter()
+                .map(|(k, v)| {
+                    (
+                        k[METADATA.len()..].to_owned(),
+                        script_value(view, k, v, extras),
+                    )
+                })
+                .collect(),
+        ));
+    }
     let script = match plan.scripted {
         true => None,
         false => script(view, extras, at),

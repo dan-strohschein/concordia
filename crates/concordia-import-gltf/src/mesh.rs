@@ -94,6 +94,7 @@ fn primitive_data(
         indices,
         meshlets: Vec::new(),
         aabb: Default::default(),
+        custom0: Vec::new(),
     };
     Ok(mesh)
 }

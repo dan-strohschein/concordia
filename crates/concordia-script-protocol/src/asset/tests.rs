@@ -140,3 +140,45 @@ fn indexed_remaps_given_indices_and_is_idempotent() {
     );
     assert_eq!(once.clone().indexed(), once);
 }
+
+/// Custom data must cover every vertex; joints and weights are read only; an effect needs text
+/// (M21 21.50).
+#[test]
+fn custom_data_skins_and_effects_are_checked() {
+    let custom = MeshArrays {
+        custom0: vec![[1.0, 2.0, 3.0, 4.0]; 3],
+        ..tri()
+    };
+    assert_eq!(AssetOp::CreateMesh(custom).check(), Ok(()));
+    let short = MeshArrays {
+        custom0: vec![[0.0; 4]; 2],
+        ..tri()
+    };
+    let err = AssetOp::CreateMesh(short).check().unwrap_err();
+    assert!(err.contains("custom0"), "{err}");
+    let skinned = MeshArrays {
+        joints: vec![[0; 4]; 3],
+        weights: vec![[1.0, 0.0, 0.0, 0.0]; 3],
+        ..tri()
+    };
+    let err = AssetOp::CreateMesh(skinned).check().unwrap_err();
+    assert!(err.contains("aren't skinned"), "{err}");
+    assert!(AssetOp::CreateEffect(String::new()).check().is_err());
+    assert_eq!(
+        AssetOp::CreateEffect("(emitters: [])".into()).creates(),
+        Some(TransientKind::Effect)
+    );
+}
+
+/// Merging vertices keeps custom data apart (M21 21.50).
+#[test]
+fn indexed_keeps_vertices_whose_custom_data_differs() {
+    let mut m = quad_corners(false);
+    m.custom0 = (0..m.positions.len())
+        .map(|i| [i as f32, 0.0, 0.0, 0.0])
+        .collect();
+    let n = m.positions.len();
+    let indexed = m.indexed();
+    assert_eq!(indexed.positions.len(), n);
+    assert_eq!(indexed.custom0.len(), n);
+}

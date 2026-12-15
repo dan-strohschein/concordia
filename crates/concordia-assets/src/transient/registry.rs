@@ -55,6 +55,8 @@ enum Content {
     Mesh(Arc<MeshData>),
     Material(Arc<(MaterialInstance, Material)>),
     Texture(Arc<TextureData>),
+    /// An effect artifact's bytes (M21 21.50).
+    Effect(Arc<Vec<u8>>),
 }
 
 impl Content {
@@ -63,6 +65,7 @@ impl Content {
             Self::Mesh(_) => TransientKind::Mesh,
             Self::Material(_) => TransientKind::Material,
             Self::Texture(_) => TransientKind::Texture,
+            Self::Effect(_) => TransientKind::Effect,
         }
     }
 
@@ -75,9 +78,11 @@ impl Content {
                     + size(m.tangents.len() + m.colors.len() + m.weights.len(), 16)
                     + size(m.uv0.len() + m.uv1.len() + m.joints.len(), 8)
                     + size(m.indices.len(), 4)
+                    + size(m.custom0.len(), 16)
             }
             Self::Material(_) => 0,
             Self::Texture(t) => t.mips.iter().map(|m| m.len() as u64).sum(),
+            Self::Effect(e) => e.len() as u64,
         }
     }
 }
@@ -116,6 +121,15 @@ impl TransientAssets {
     ) -> Result<TransientId, TransientError> {
         let texture = checked_texture(texture)?;
         self.insert(Content::Texture(Arc::new(texture)), stamp)
+    }
+
+    /// Adds an effect artifact (M21 21.50; `bytes` as the effect importer writes them).
+    pub fn create_effect(
+        &mut self,
+        bytes: Vec<u8>,
+        stamp: &PlayStamp,
+    ) -> Result<TransientId, TransientError> {
+        self.insert(Content::Effect(Arc::new(checked_effect(bytes)?)), stamp)
     }
 
     /// Adds a material instance, resolved against its parent (looked up here when transient,
@@ -298,9 +312,19 @@ impl TransientAssets {
         for (id, entry) in &self.entries {
             hasher.update(id.to_string().as_bytes());
             let bytes = match &entry.content {
-                Content::Mesh(m) => postcard::to_allocvec(m.as_ref()),
+                Content::Mesh(m) => postcard::to_allocvec(m.as_ref()).map(|mut b| {
+                    // Run-time custom data isn't in the artifact encoding.
+                    b.extend(
+                        m.custom0
+                            .as_flattened()
+                            .iter()
+                            .flat_map(|v| v.to_le_bytes()),
+                    );
+                    b
+                }),
                 Content::Material(m) => postcard::to_allocvec(&m.1),
                 Content::Texture(t) => postcard::to_allocvec(t.as_ref()),
+                Content::Effect(e) => Ok(e.to_vec()),
             };
             hasher.update(&bytes.unwrap_or_default());
         }
@@ -354,6 +378,14 @@ impl TransientAssets {
     /// (releases).
     pub(crate) fn version(&self) -> (u64, usize) {
         (self.clock, self.entries.len())
+    }
+
+    /// Effect `id`'s artifact bytes (M21 21.50).
+    pub fn effect_of(&self, id: TransientId) -> Result<&[u8], TransientError> {
+        match self.content(id, TransientKind::Effect)? {
+            Content::Effect(e) => Ok(e),
+            _ => Err(TransientError::Unknown(id)),
+        }
     }
 
     /// This registry in front of `rest`: transient references are read here, others there.
@@ -431,6 +463,7 @@ impl TransientAssets {
         let content = match asset {
             TransientAsset::Mesh(m) => Content::Mesh(Arc::new(checked_mesh(m)?)),
             TransientAsset::Texture(t) => Content::Texture(Arc::new(checked_texture(t)?)),
+            TransientAsset::Effect(e) => Content::Effect(Arc::new(checked_effect(e)?)),
             TransientAsset::Material(instance) => {
                 let resolved = self.resolve(&instance, parents)?;
                 Content::Material(Arc::new((instance, resolved)))
@@ -530,7 +563,15 @@ impl AssetSource for WithTransient<'_> {
         reference: &AssetRef,
         kind: crate::importer::AssetKind,
     ) -> Result<Vec<u8>, String> {
-        self.rest.artifact(reference, kind)
+        match (reference.transient(), kind) {
+            (Some(id), crate::importer::AssetKind::VfxEffect) => self
+                .assets
+                .effect_of(id)
+                .map(<[u8]>::to_vec)
+                .map_err(|e| e.to_string()),
+            (Some(_), other) => Err(format!("{reference}: transient assets hold no {other:?}")),
+            (None, _) => self.rest.artifact(reference, kind),
+        }
     }
 
     fn mesh(&mut self, reference: &AssetRef) -> Result<MeshData, String> {
@@ -564,5 +605,19 @@ impl AssetSource for WithTransient<'_> {
 
     fn lut(&mut self, reference: &AssetRef) -> Result<crate::lut::LutData, String> {
         self.rest.lut(reference)
+    }
+}
+
+/// The most bytes a transient effect's artifact may hold.
+pub const MAX_TRANSIENT_EFFECT_BYTES: usize = 1 << 20;
+
+/// Refuses an empty or over-large effect artifact.
+fn checked_effect(bytes: Vec<u8>) -> Result<Vec<u8>, TransientError> {
+    match bytes.len() {
+        0 => Err(TransientError::effect("an empty effect")),
+        n if n > MAX_TRANSIENT_EFFECT_BYTES => Err(TransientError::effect(format!(
+            "{n} bytes; at most {MAX_TRANSIENT_EFFECT_BYTES}"
+        ))),
+        _ => Ok(bytes),
     }
 }

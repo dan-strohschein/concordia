@@ -78,3 +78,13 @@ impl MeshRenderer {
         }
     }
 }
+
+/// The engine's `Skinned` (M21 21.50): the skin deforming the entity's mesh, which
+/// [`RunCtx::mesh_skin`](crate::RunCtx::mesh_skin) reads.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[reflect(name = "Skinned")]
+#[serde(deny_unknown_fields)]
+pub struct Skinned {
+    /// The skin sub-asset (`asset:<id>#skin/<index>`).
+    pub skin: concordia_script_protocol::AssetRef,
+}

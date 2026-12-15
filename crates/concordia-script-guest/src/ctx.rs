@@ -281,6 +281,7 @@ mod edit;
 mod engine;
 mod level;
 mod look;
+mod meta;
 mod nav;
 pub(crate) mod prefab;
 mod queries;

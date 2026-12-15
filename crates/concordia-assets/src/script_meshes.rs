@@ -10,11 +10,12 @@ use std::collections::BTreeMap;
 
 use concordia_core::math::Vec3;
 use concordia_script_protocol::asset::MeshArrays;
-use concordia_script_protocol::mesh::{MeshInfo, MeshSurface};
+use concordia_script_protocol::mesh::{MeshInfo, MeshSurface, SkinBind, SkinInfo};
 use concordia_script_protocol::query::MeshService;
 
-use crate::data::MeshData;
+use crate::data::{MeshData, SkinData};
 use crate::db::AssetDb;
+use crate::importer::AssetKind;
 use crate::{AssetRef, MeshRenderer, ScriptTextures};
 
 impl MeshService for ScriptTextures {
@@ -50,6 +51,28 @@ impl MeshService for ScriptTextures {
                     many.first().map(AssetRef::to_string).unwrap_or_default()
                 )),
             }
+        })?
+    }
+
+    fn skin(&self, reference: &AssetRef) -> Result<SkinInfo, String> {
+        self.with_db(|db| {
+            let data: SkinData = db
+                .load(reference, AssetKind::Skin)
+                .map_err(|e| format!("{reference} is not an imported skin: {e}"))?;
+            if data.joint_names.len() != data.inverse_bind.len() {
+                return Err(format!(
+                    "{reference}: {} joint names for {} binds",
+                    data.joint_names.len(),
+                    data.inverse_bind.len()
+                ));
+            }
+            let binds = data
+                .joint_names
+                .into_iter()
+                .zip(data.inverse_bind)
+                .map(|(name, inverse_bind)| SkinBind { name, inverse_bind })
+                .collect();
+            Ok(SkinInfo { binds })
         })?
     }
 }
@@ -134,9 +157,12 @@ fn surface(mesh: AssetRef, material: Option<AssetRef>, data: &MeshData) -> MeshS
     }
 }
 
-/// A mesh's streams as the protocol's arrays (skin streams stay in the asset).
+/// A mesh's streams as the protocol's arrays, skin streams included (M21 21.50).
 fn arrays(m: MeshData) -> MeshArrays {
     MeshArrays {
+        custom0: m.custom0,
+        joints: m.joints,
+        weights: m.weights,
         positions: m.positions,
         normals: m.normals,
         tangents: m.tangents,

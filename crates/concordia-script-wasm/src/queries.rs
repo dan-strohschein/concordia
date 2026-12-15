@@ -228,6 +228,19 @@ impl w::Host for crate::backend::RunState {
         let values = self.world.material_values(&parse_ref(&reference)?)?;
         Ok(crate::assets::wit_params(values.params))
     }
+
+    fn mesh_skin(&mut self, reference: String) -> Result<Vec<w::SkinBind>, String> {
+        self.count_out();
+        let skin = self.world.skin(&parse_ref(&reference)?)?;
+        Ok(skin
+            .binds
+            .into_iter()
+            .map(|b| w::SkinBind {
+                name: b.name,
+                inverse_bind: b.inverse_bind.to_vec(),
+            })
+            .collect())
+    }
 }
 
 /// An asset reference sent as text.

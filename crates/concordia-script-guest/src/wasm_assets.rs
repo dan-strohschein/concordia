@@ -48,6 +48,7 @@ pub(crate) fn send(asset: AssetCommand, seed: u64, made: &mut u32) -> Result<(),
                 .collect();
             Some(w::create_texture_array(&images, record)?)
         }
+        AssetOp::CreateEffect(text) => Some(w::create_effect(&text, record)?),
         AssetOp::PatchTexture(id, t) => {
             let patch = w::TexturePatch {
                 x: t.x,
@@ -109,6 +110,9 @@ fn mesh(m: MeshArrays) -> w::MeshArrays {
         uv1: m.uv1.into_flattened(),
         colors: m.colors.into_flattened(),
         indices: m.indices,
+        custom0: m.custom0.into_flattened(),
+        joints: m.joints.into_flattened(),
+        weights: m.weights.into_flattened(),
     }
 }
 
@@ -178,6 +182,9 @@ pub(crate) fn mesh_arrays(m: w::MeshArrays) -> Result<MeshArrays, String> {
         uv1: mesh_items(m.uv1, "uv1")?,
         colors: mesh_items(m.colors, "colors")?,
         indices: m.indices,
+        custom0: mesh_items(m.custom0, "custom0")?,
+        joints: mesh_items(m.joints, "joints")?,
+        weights: mesh_items(m.weights, "weights")?,
     })
 }
 

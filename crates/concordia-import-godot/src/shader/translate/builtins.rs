@@ -264,7 +264,9 @@ fn vertex(name: &str) -> Option<Builtin> {
             ..value("int", "0")
         },
         "INSTANCE_CUSTOM" => value("vec4", "gd_cx.d.instance(0u)"),
-        "CUSTOM0" | "CUSTOM1" | "CUSTOM2" | "CUSTOM3" => Builtin {
+        // The mesh's custom vertex stream (M21 21.50: script meshes' `custom0`, ARRAY_CUSTOM0).
+        "CUSTOM0" => value("vec4", "gd_cx.i.custom0"),
+        "CUSTOM1" | "CUSTOM2" | "CUSTOM3" => Builtin {
             on_use: NOT_IN_CONTEXT,
             ..value("vec4", "float4(0.0)")
         },

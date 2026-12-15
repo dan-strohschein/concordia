@@ -70,6 +70,10 @@ expression: schema
         {
           "const": "Off",
           "description": "Never."
+        },
+        {
+          "const": "Prepass",
+          "description": "A translucent surface's pixels at least [`PREPASS_ALPHA`] opaque write depth in a pass of\ntheir own just before it blends, so it sorts against itself (M21 21.50; Unreal's\ntranslucent \"Output Depth and Velocity\", Godot's `depth_prepass_alpha`); the blended\ndraw writes none. An opaque or masked surface writes as `Auto`."
         }
       ],
       "title": "DepthWrite",
