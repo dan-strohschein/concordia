@@ -515,7 +515,7 @@ fn nova_lengths(b: &Basis, p: &mut IxParticles) {
     pose_lengths(b, p);
 }
 
-/// The 1.35 additions: custom facing, mesh pose, velocity scale and orbit.
+/// The 1.36 additions: custom facing, mesh pose, velocity scale and orbit.
 fn pose_lengths(b: &Basis, p: &mut IxParticles) {
     if let Some([up, normal]) = &mut p.facing_custom {
         (*up, *normal) = (direction(b, *up), direction(b, *normal));

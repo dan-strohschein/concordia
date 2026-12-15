@@ -8,7 +8,7 @@ use common::{Scene, pixel, renderer, unlit};
 use concordia_assets::{AlphaMode, AssetRef, TextureData, TextureFormat};
 use concordia_core::math::{Mat4, Quat, Vec3, Vec4};
 use concordia_render::sparx::SpriteDraws;
-use concordia_render::sparx::draw::sprite_corners;
+use concordia_render::sparx::draw::{MeshPose, mesh_vertex, sprite_corners};
 use concordia_render::vsm::ShadowTechnique;
 use concordia_render::{Camera, Image, Msaa, Projection, Renderer, Tonemap};
 use concordia_sparx::format::Facing;
@@ -92,17 +92,37 @@ fn inside(q: &[[f32; 2]; 4], p: [f32; 2]) -> f32 {
 }
 
 /// A sprite's silhouette matches its corners projected on the CPU (`sprite_corners`) facing the
-/// camera, along its velocity and along a fixed axis: no pixel more than 1.5 px from the edge
-/// disagrees.
+/// camera, along its velocity, along a fixed axis and fixed in space (a custom facing, M21
+/// 21.47), about its centre or a pivot: no pixel more than 1.5 px from the edge disagrees.
 #[test]
 fn sprite_faces_the_camera_and_velocity() {
     let Some(mut r) = renderer() else { return };
     let eye = Vec3::new(3.0, 2.0, 6.0);
     let velocity = Vec3::new(1.0, 1.0, 0.0);
-    for (facing, text) in [
-        (Facing::Camera, "Camera"),
-        (Facing::Velocity, "Velocity"),
-        (Facing::Axis([0.0, 0.0, 1.0]), "Axis((0.0, 0.0, 1.0))"),
+    let centre = concordia_sparx::format::CENTRE;
+    let custom = Facing::Custom {
+        up: [0.0, 1.0, 0.0],
+        normal: [1.0, 0.0, 1.0],
+    };
+    for (facing, pivot, text) in [
+        (Facing::Camera, centre, "Camera"),
+        (Facing::Velocity, centre, "Velocity"),
+        (
+            Facing::Axis([0.0, 0.0, 1.0]),
+            centre,
+            "Axis((0.0, 0.0, 1.0))",
+        ),
+        (
+            custom,
+            centre,
+            "Custom(up: (0.0, 1.0, 0.0), normal: (1.0, 0.0, 1.0))",
+        ),
+        (Facing::Camera, [0.2, 1.0], "Camera, pivot: (0.2, 1.0)"),
+        (
+            custom,
+            [0.0, 0.0],
+            "Custom(up: (0.0, 1.0, 0.0), normal: (1.0, 0.0, 1.0)), pivot: (0.0, 0.0)",
+        ),
     ] {
         let mut scene = scene_from(eye);
         let material = white(&mut scene);
@@ -122,7 +142,7 @@ fn sprite_faces_the_camera_and_velocity() {
         let center = at + sprites.position(0, 1);
         let corners = sprite_corners(
             (center, sprites.size, 0.0),
-            (facing, concordia_sparx::format::CENTRE),
+            (facing, pivot),
             velocity,
             (eye, camera_axes(eye)),
         )
@@ -1392,6 +1412,170 @@ fn mesh_particles_draw_indexed_indirect() {
         "the size scales the cube"
     );
     assert_ne!(before.rgba, image.rgba);
+}
+
+/// M21 21.47: a mesh particle's pose (its own turn and per-axis scale) and camera facing place it
+/// where the CPU mirror (`mesh_vertex`) says: a bar 2 × 0.25 × 0.25 turned 90° about Z stands
+/// upright; facing the camera, it lies along the camera's right whatever the view.
+#[test]
+fn mesh_particles_take_their_pose_and_face_the_camera() {
+    let Some(mut r) = renderer() else { return };
+    let quarter = std::f32::consts::FRAC_1_SQRT_2;
+    for (eye, orient, rotation) in [
+        (
+            Vec3::new(0.0, 0.0, 6.0),
+            "None",
+            [0.0, 0.0, quarter, quarter],
+        ),
+        (Vec3::new(3.0, 2.0, 5.0), "Camera", [0.0, 0.0, 0.0, 1.0]),
+    ] {
+        let mut scene = scene_from(eye);
+        let material = white(&mut scene);
+        let sprites = Sprites {
+            size: [1.0, 1.0],
+            raw_renderer: Some(format!(
+                r#"Mesh(mesh: "builtin:mesh/cube", material: Some("{{material}}"), lighting: Unlit, orient: {orient}, sort: None, rotation: ({}, {}, {}, {}), scale: (2.0, 0.25, 0.25))"#,
+                rotation[0], rotation[1], rotation[2], rotation[3]
+            )),
+            ..Sprites::default()
+        };
+        let effect = sprites.add(&mut scene, &material, "bar");
+        play(&mut scene, &effect, Vec3::ZERO, 0);
+        let image = render_after(&mut r, &mut scene, 1);
+        let [right, up] = camera_axes(eye);
+        let camera = [right, up, right.cross(up)];
+        let orient = match orient {
+            "Camera" => concordia_sparx::format::Orient::Camera,
+            _ => concordia_sparx::format::Orient::None,
+        };
+        let pose = MeshPose::new(rotation, [2.0, 0.25, 0.25], [0.0, 1.0, 0.0]);
+        let center = sprites.position(0, 1);
+        let at = |v: Vec3| {
+            let w = mesh_vertex((center, 1.0, 0.0), (orient, pose), Vec3::ZERO, camera, v);
+            let [x, y] = project(eye, w);
+            pixel(&image, x as u32, y as u32)
+        };
+        // Along the bar's length (its local X), near both ends: white.
+        for x in [-0.4, 0.4] {
+            let p = at(Vec3::new(x, 0.0, 0.5));
+            assert!(p[0] > 200, "{orient:?}: the bar reaches local x {x}: {p:?}");
+        }
+        // Across it, where an unscaled cube would still be: not drawn.
+        let w = mesh_vertex(
+            (center, 1.0, 0.0),
+            (orient, pose),
+            Vec3::ZERO,
+            camera,
+            Vec3::ZERO,
+        );
+        let side = match orient {
+            concordia_sparx::format::Orient::Camera => up,
+            _ => Vec3::X,
+        };
+        let [x, y] = project(eye, w + side * 0.4);
+        let p = pixel(&image, x as u32, y as u32);
+        assert!(p[0] < 50, "{orient:?}: the bar is thin across: {p:?}");
+    }
+}
+
+/// M21 21.47: an effect's emitters draw in their renderers' sort order (Niagara's Sort Order
+/// Hint): of two overlapping sprites, the higher order shows on top whichever is nearer.
+#[test]
+fn an_effects_emitters_draw_in_their_sort_order() {
+    let Some(mut r) = renderer() else { return };
+    let eye = Vec3::new(0.0, 0.0, 6.0);
+    for (near_order, far_order, want_red) in [(1, 0, true), (0, 1, false)] {
+        let mut scene = scene_from(eye);
+        let material = white(&mut scene);
+        let near = Sprites {
+            start: Vec3::new(0.0, 0.0, 1.0),
+            size: [1.5, 1.5],
+            even: [1.0, 0.0, 0.0, 1.0],
+            renderer: format!(
+                "blend: PremultipliedAlpha, lighting: Unlit, facing: Camera, sort: None, \
+                 sort_order: {near_order}"
+            ),
+            ..Sprites::default()
+        };
+        let effect = near.add_edited(&mut scene, &material, "ordered", |text| {
+            let open = text.find("\"e\": ").unwrap() + 5;
+            let close = text.rfind(" })").unwrap();
+            let body = &text[open..close];
+            let far = body
+                .replace("Float3((0.0, 0.0, 1.0))", "Float3((0.0, 0.0, -1.0))")
+                .replace(
+                    "Float4((1.0, 0.0, 0.0, 1.0))",
+                    "Float4((0.0, 1.0, 0.0, 1.0))",
+                )
+                .replace(
+                    &format!("sort_order: {near_order}"),
+                    &format!("sort_order: {far_order}"),
+                );
+            format!("{} \"a\": {body}, \"b\": {far} }})", &text[..open - 5])
+        });
+        play(&mut scene, &effect, Vec3::ZERO, 0);
+        let image = render_after(&mut r, &mut scene, 1);
+        let p = pixel(&image, SIZE / 2, SIZE / 2);
+        match want_red {
+            true => assert!(p[0] > 200 && p[1] < 50, "the near sprite on top: {p:?}"),
+            false => assert!(p[1] > 200 && p[0] < 50, "the far sprite on top: {p:?}"),
+        }
+    }
+}
+
+/// An unlit white slab whose colour and alpha are the instance's custom data.
+const CUSTOM_COLOURED: &str = r#"(
+    nodes: { "surface": Slab((base_color: (1.0, 1.0, 1.0, 1.0))) },
+    root: "surface",
+    unlit: true,
+    shader: (
+        nodes: { "k": (op: "input.instance_custom") },
+        drives: { "surface.base_color": Link("k", "out") },
+    ),
+)"#;
+
+/// M21 21.47: a particle material's graph runs on sprites and mesh particles, and its instance
+/// custom data is the particle's dynamic parameter (Niagara's Dynamic Material Parameters).
+#[test]
+fn particle_materials_read_the_dynamic_parameter_as_custom_data() {
+    let Some(mut r) = renderer() else { return };
+    let eye = Vec3::new(0.0, 0.0, 6.0);
+    let mesh = r#"Mesh(mesh: "builtin:mesh/cube", material: Some("{material}"), lighting: Unlit, orient: None, sort: None)"#;
+    for (raw, value) in [
+        (None, [0.0, 1.0, 0.0, 1.0]),
+        (None, [1.0, 0.0, 0.0, 1.0]),
+        (Some(mesh.to_owned()), [0.0, 0.0, 1.0, 1.0]),
+    ] {
+        let mut scene = scene_from(eye);
+        let material = scene.material(
+            "custom",
+            concordia_assets::read_material(CUSTOM_COLOURED).unwrap(),
+        );
+        let sprites = Sprites {
+            size: [1.5, 1.5],
+            update_more: format!(
+                r#"(module: "builtin:vfx-module/dynamic_parameter", args: {{ "value": Lit(Float4(({:?}, {:?}, {:?}, {:?}))) }})"#,
+                value[0], value[1], value[2], value[3]
+            ),
+            raw_renderer: raw,
+            ..Sprites::default()
+        };
+        let effect = sprites.add_edited(&mut scene, &material, "custom", |t| {
+            t.replacen(
+                "spawn_stack: [",
+                r#"attributes: { "dynamic_param": Float4 }, spawn_stack: ["#,
+                1,
+            )
+        });
+        play(&mut scene, &effect, Vec3::ZERO, 0);
+        let image = render_after(&mut r, &mut scene, 2);
+        let p = pixel(&image, SIZE / 2, SIZE / 2);
+        for c in 0..3 {
+            let want = value[c] > 0.5;
+            assert_eq!(p[c] > 200, want, "channel {c} of {value:?}: {p:?}");
+            assert_eq!(p[c] < 50, !want, "channel {c} of {value:?}: {p:?}");
+        }
+    }
 }
 
 /// A two-closure material on particles is fitted to their closure budget of 1 by ADR-0068's

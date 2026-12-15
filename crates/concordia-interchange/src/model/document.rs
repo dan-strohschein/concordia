@@ -86,7 +86,7 @@ pub struct IxDocument {
     /// Typed data documents (since 1.3).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub data: Vec<IxDataDoc>,
-    /// Particle systems saved as their own resources, played by path (since 1.35).
+    /// Particle systems saved as their own resources, played by path (since 1.36).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<super::effects::IxEffect>,
     /// What the format importer itself could not express (merged into the import report).

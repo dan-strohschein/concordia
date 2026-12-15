@@ -670,3 +670,67 @@ fn a_burst_inherits_the_motion_its_parameters_pass() {
         assert!(v[2] < 0.0, "along the blow: {v:?}");
     }
 }
+
+/// M21 21.47: a repeating burst fires at `at` and every period after, inside the duration
+/// (Niagara's looping burst); an emitter repeating one with no duration never ends.
+#[test]
+fn a_repeating_burst_fires_every_period_inside_the_duration() {
+    let mut emitter =
+        effect(64, "Burst(at: 0.5, count: 2, every: Some(1.0))", "", "").emitters["e"].clone();
+    let count = |start: f64, end: f64, emitter: &concordia_sparx::Emitter| {
+        spawn_count(
+            emitter,
+            &SpawnInputs {
+                window: StepWindow { start, end },
+                ..SpawnInputs::default()
+            },
+        )
+        .unwrap()
+    };
+    assert_eq!(count(0.4, 0.5, &emitter), 0);
+    assert_eq!(count(0.5, 0.6, &emitter), 2);
+    assert_eq!(count(0.6, 1.5, &emitter), 0, "the next is at 1.5");
+    assert_eq!(count(1.45, 1.55, &emitter), 2);
+    assert_eq!(count(0.0, 3.0, &emitter), 6, "0.5, 1.5 and 2.5");
+    let mut endless = effect(64, "Burst(at: 0.5, count: 2, every: Some(1.0))", "", "");
+    assert!(matches!(
+        effect_duration(&endless, &BTreeMap::new()),
+        Ok(EffectDuration::Endless { .. })
+    ));
+    emitter.duration = Some(2.0);
+    assert_eq!(count(0.0, 3.0, &emitter), 4, "2.5 is past the duration");
+    endless.emitters.get_mut("e").unwrap().duration = Some(2.0);
+    assert!(matches!(
+        effect_duration(&endless, &BTreeMap::new()),
+        Ok(EffectDuration::Finite(_))
+    ));
+}
+
+/// M21 21.47: a warmup runs in 1/30 s steps (at most 300, longer then), and the reference
+/// simulates them before the first step, so the effect starts that far in.
+#[test]
+fn a_warmup_starts_the_effect_its_seconds_in() {
+    use concordia_sparx::format::{MAX_WARMUP_STEPS, warmup_steps};
+    assert_eq!(warmup_steps(None), None);
+    assert_eq!(warmup_steps(Some(0.0)), None);
+    let (n, dt) = warmup_steps(Some(0.5)).unwrap();
+    assert_eq!(n, 15);
+    assert!((dt - 0.5 / 15.0).abs() < 1e-7);
+    let (n, dt) = warmup_steps(Some(20.0)).unwrap();
+    assert_eq!(n, MAX_WARMUP_STEPS);
+    assert!((dt - 20.0 / 300.0).abs() < 1e-6);
+
+    let mut warm = effect(64, "Rate(per_second: Lit(F32(10.0)))", "", "");
+    warm.warmup = Some(1.0);
+    assert!((concordia_sparx::engine::warmup_seconds(&warm) - 1.0).abs() < 1e-6);
+    let mut sim = ReferenceSim::new(&warm, &run(1, 1.0 / 60.0)).unwrap();
+    sim.warm_up().unwrap();
+    assert!((sim.time() - 1.0).abs() < 1e-5, "{}", sim.time());
+    assert_eq!(sim.particles().emitters["e"].counters.alive, 10);
+    // Without a warmup it does nothing.
+    let cold = effect(64, "Rate(per_second: Lit(F32(10.0)))", "", "");
+    let mut sim = ReferenceSim::new(&cold, &run(1, 1.0 / 60.0)).unwrap();
+    sim.warm_up().unwrap();
+    assert_eq!(sim.time(), 0.0);
+    assert_eq!(sim.particles().emitters["e"].counters.alive, 0);
+}

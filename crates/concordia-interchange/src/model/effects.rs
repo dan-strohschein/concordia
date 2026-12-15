@@ -138,37 +138,37 @@ pub struct IxParticles {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mesh: Option<super::document::IxMeshRef>,
     /// Seconds simulated at once when it starts (Godot's `preprocess`, Niagara's Warmup Time;
-    /// since 1.35).
+    /// since 1.36).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub warmup: f64,
     /// The point of a sprite on its particle, which it turns about, in texture coordinates
-    /// (0..1, v down; none: the centre; since 1.35).
+    /// (0..1, v down; none: the centre; since 1.36).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pivot: Option<[f64; 2]>,
-    /// Draw order among a system's emitters: higher draws on top (since 1.35).
+    /// Draw order among a system's emitters: higher draws on top (since 1.36).
     #[serde(default, skip_serializing_if = "is_zero_i32")]
     pub sort_order: i32,
     /// Sprites fixed in space: `[up, normal]`, their height along `up` and their face toward
-    /// `normal` (since 1.35).
+    /// `normal` (since 1.36).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub facing_custom: Option<[[f64; 3]; 2]>,
-    /// How a drawn mesh is placed on its particle (since 1.35).
+    /// How a drawn mesh is placed on its particle (since 1.36).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mesh_pose: Option<IxMeshPose>,
     /// Each particle's velocity set to its spawn velocity times a factor over its life (since
-    /// 1.35).
+    /// 1.36).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub velocity_scale: Option<IxVelocityScale>,
-    /// Particles placed on a turning circle (since 1.35).
+    /// Particles placed on a turning circle (since 1.36).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub orbit: Option<IxOrbit>,
     /// Per-particle values the material reads as its instance custom data, channel by channel
-    /// (since 1.35).
+    /// (since 1.36).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub material_params: Option<IxMaterialParams>,
 }
 
-/// How a mesh sits on its particle (since 1.35).
+/// How a mesh sits on its particle (since 1.36).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
 pub struct IxMeshPose {
@@ -183,7 +183,7 @@ pub struct IxMeshPose {
     pub face_camera: bool,
 }
 
-/// A velocity rescaled over life (since 1.35).
+/// A velocity rescaled over life (since 1.36).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
 pub struct IxVelocityScale {
@@ -194,7 +194,7 @@ pub struct IxVelocityScale {
     pub curve: Vec<[f64; 2]>,
 }
 
-/// A circle particles ride (since 1.35).
+/// A circle particles ride (since 1.36).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
 pub struct IxOrbit {
@@ -213,7 +213,7 @@ pub struct IxOrbit {
 }
 
 /// Per-particle material values: four channels, each a constant or a curve over normalized
-/// age (since 1.35).
+/// age (since 1.36).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
 pub struct IxMaterialParams {
@@ -225,7 +225,7 @@ pub struct IxMaterialParams {
     pub life_channels: bool,
 }
 
-/// A particle system saved as its own resource, which scripts play by path (since 1.35).
+/// A particle system saved as its own resource, which scripts play by path (since 1.36).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
 pub struct IxEffect {
@@ -364,7 +364,7 @@ pub enum IxParticleForce {
         /// Tangential speed lost on a bounce (0..1).
         friction: f64,
         /// A particle touches the plane this share of its size from its centre (0: its centre;
-        /// since 1.35).
+        /// since 1.36).
         #[serde(default, skip_serializing_if = "is_zero")]
         size_reach: f64,
     },
@@ -459,11 +459,11 @@ pub enum IxEmission {
         offset: [f64; 3],
         /// Its radius.
         radius: f64,
-        /// On its surface only (since 1.35).
+        /// On its surface only (since 1.36).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         surface: bool,
         /// The part covered: the share of a turn around +Y and the share from the top (+Y)
-        /// down (none: all of it; since 1.35).
+        /// down (none: all of it; since 1.36).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         coverage: Option<[f64; 2]>,
     },

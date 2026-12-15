@@ -1117,3 +1117,158 @@ fn flipbook_frame_plays_over_life_or_at_a_rate() {
     assert_eq!(frame(0.25, &looping), 2);
     assert_eq!(frame(0.55, &looping), 1, "frame 5 wraps to 1");
 }
+
+/// M21 21.47: `spawn_sphere` on part of the sphere draws its height from the top down and its
+/// angle over its share of a turn; `surface` puts it on the sphere.
+#[test]
+fn spawn_sphere_covers_part_of_the_sphere_and_its_surface() {
+    let c = ctx(0.0);
+    let u = |s| c.random(s);
+    let mut p = particle(&[]);
+    let a = [
+        ("center", Value::Float3([0.0, 1.0, 0.0])),
+        ("radius", Value::F32(2.0)),
+        ("surface", Value::U32(1)),
+        ("coverage", Value::Float2([0.5, 0.25])),
+    ];
+    run("spawn_sphere", &mut p, &a, &c);
+    let h = 1.0 - 0.5 * u(0);
+    let angle = 0.5 * u(1) * TAU;
+    let ring = (1.0 - h * h).sqrt();
+    let want = [
+        2.0 * angle.cos() * ring,
+        1.0 + 2.0 * h,
+        2.0 * angle.sin() * ring,
+    ];
+    assert_close3(f3(&p, "position"), want, "partial surface");
+    let got = f3(&p, "position");
+    let r = (got[0].powi(2) + (got[1] - 1.0).powi(2) + got[2].powi(2)).sqrt();
+    assert!(close(r, 2.0), "on the surface: {r}");
+    assert!(got[1] - 1.0 >= 1.0 - 1e-4, "the top quarter: {got:?}");
+
+    // The whole sphere's surface: the volume's direction at the full radius.
+    let mut p = particle(&[]);
+    let a = [("radius", Value::F32(2.0)), ("surface", Value::U32(1))];
+    run("spawn_sphere", &mut p, &a, &c);
+    let (z, phi) = (2.0 * u(0) - 1.0, TAU * u(1));
+    let ring = (1.0f32 - z * z).sqrt();
+    let want = [2.0 * ring * phi.cos(), 2.0 * ring * phi.sin(), 2.0 * z];
+    assert_close3(f3(&p, "position"), want, "whole surface");
+}
+
+/// M21 21.47: `collide_plane` with a size reach keeps the particle's edge above the plane.
+#[test]
+fn collide_plane_bounces_the_particles_edge_by_its_size_reach() {
+    let a = [
+        ("restitution", Value::F32(0.5)),
+        ("friction", Value::F32(0.0)),
+        ("size_reach", Value::F32(0.5)),
+    ];
+    let mut p = particle(&[
+        ("position", Value::Float3([0.0, 0.1, 0.0])),
+        ("velocity", Value::Float3([1.0, -1.0, 0.0])),
+        ("size", Value::Float2([0.4, 0.2])),
+    ]);
+    run("collide_plane", &mut p, &a, &ctx(0.0));
+    // Its reach is 0.5 × 0.4 = 0.2: the centre goes to 0.2 above the plane.
+    assert_close3(f3(&p, "position"), [0.0, 0.2, 0.0], "pushed by its reach");
+    assert_close3(f3(&p, "velocity"), [1.0, 0.5, 0.0], "reflected");
+    // Above its reach, it is untouched.
+    let mut p = particle(&[
+        ("position", Value::Float3([0.0, 0.3, 0.0])),
+        ("velocity", Value::Float3([0.0, -1.0, 0.0])),
+        ("size", Value::Float2([0.4, 0.2])),
+    ]);
+    run("collide_plane", &mut p, &a, &ctx(0.0));
+    assert_eq!(f3(&p, "velocity"), [0.0, -1.0, 0.0]);
+}
+
+fn moved_by(world: Mat4) -> MirrorSet {
+    let mut set = MirrorSet::default();
+    set.insert(
+        "transform",
+        Box::new(TransformMirror {
+            world,
+            previous: world,
+            dt: 0.5,
+            entities: Vec::new(),
+        }),
+    );
+    set
+}
+
+/// M21 21.47: `keep_velocity` keeps the spawn velocity (placed in the world when asked) and
+/// `scale_velocity` sets the velocity to it times a factor, not compounding (Niagara's Scale
+/// Velocity).
+#[test]
+fn keep_and_scale_velocity_rescale_the_spawn_velocity() {
+    let set = moved_by(Mat4::from_scale(Vec3::splat(2.0)));
+    let mut c = ctx(0.0);
+    c.interfaces = Some(&set);
+    let mut p = particle(&[("velocity", Value::Float3([1.0, 2.0, 3.0]))]);
+    run("keep_velocity", &mut p, &[], &c);
+    assert_eq!(f3(&p, "base_velocity"), [1.0, 2.0, 3.0]);
+    run("keep_velocity", &mut p, &[("world", Value::U32(1))], &c);
+    assert_eq!(f3(&p, "base_velocity"), [2.0, 4.0, 6.0]);
+
+    let mut p = particle(&[
+        ("velocity", Value::Float3([9.0, 9.0, 9.0])),
+        ("base_velocity", Value::Float3([1.0, 2.0, 3.0])),
+    ]);
+    let a = [("factor", Value::Float3([1.0, 0.5, 2.0]))];
+    run("scale_velocity", &mut p, &a, &ctx(0.1));
+    assert_eq!(f3(&p, "velocity"), [1.0, 1.0, 6.0]);
+    run("scale_velocity", &mut p, &a, &ctx(0.1));
+    assert_eq!(f3(&p, "velocity"), [1.0, 1.0, 6.0], "it does not compound");
+}
+
+/// M21 21.47: `orbit` places a particle on its circle at (phase + rate × age) turns, stopped,
+/// and with `follow` moves the circle with the emitter (Niagara's Rotate Around Point).
+#[test]
+fn orbit_places_particles_on_a_turning_circle() {
+    let set = moved_by(Mat4::from_translation(Vec3::new(0.0, 5.0, 0.0)));
+    let mut c = ctx(0.0);
+    c.interfaces = Some(&set);
+    let a = [
+        ("center", Value::Float3([1.0, 0.0, 0.0])),
+        ("radius", Value::F32(2.0)),
+        ("rate", Value::F32(1.0)),
+        ("phase", Value::F32(0.0)),
+        ("x_axis", Value::Float3([2.0, 0.0, 0.0])),
+        ("y_axis", Value::Float3([0.0, 0.0, 1.0])),
+    ];
+    let mut p = particle(&[
+        ("age", Value::F32(0.25)),
+        ("velocity", Value::Float3([1.0, 1.0, 1.0])),
+    ]);
+    run("orbit", &mut p, &a, &c);
+    assert_close3(f3(&p, "position"), [1.0, 0.0, 2.0], "a quarter turn");
+    assert_eq!(f3(&p, "velocity"), [0.0; 3]);
+    let mut follow = a.to_vec();
+    follow.push(("follow", Value::U32(1)));
+    follow.push(("phase", Value::F32(0.5)));
+    let mut p = particle(&[("age", Value::F32(0.0))]);
+    run("orbit", &mut p, &follow, &c);
+    assert_close3(f3(&p, "position"), [-1.0, 5.0, 0.0], "half a turn, moved");
+}
+
+/// M21 21.47: `dynamic_parameter` writes its value; with life channels x is the rotation and
+/// y the share of life gone (the material's instance custom data).
+#[test]
+fn dynamic_parameter_writes_the_materials_custom_data() {
+    let mut p = particle(&[
+        ("age", Value::F32(0.5)),
+        ("lifetime", Value::F32(2.0)),
+        ("rotation", Value::F32(0.7)),
+    ]);
+    let value = ("value", Value::Float4([1.0, 2.0, 3.0, 4.0]));
+    run("dynamic_parameter", &mut p, &[value], &ctx(0.0));
+    assert_eq!(f4(&p, "dynamic_param"), [1.0, 2.0, 3.0, 4.0]);
+    run(
+        "dynamic_parameter",
+        &mut p,
+        &[value, ("life_channels", Value::U32(1))],
+        &ctx(0.0),
+    );
+    assert_eq!(f4(&p, "dynamic_param"), [0.7, 0.25, 3.0, 4.0]);
+}
