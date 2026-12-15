@@ -88,6 +88,7 @@
       "type": "string"
     },
     "delay": {
+      "default": 0.0,
       "description": "Seconds to wait before starting.",
       "maximum": 1000000.0,
       "minimum": 0.0,
@@ -101,9 +102,11 @@
     },
     "ease": {
       "$ref": "#/$defs/Ease",
+      "default": "InOut",
       "description": "Which end the shape applies to (default in-out)."
     },
     "elapsed": {
+      "default": 0.0,
       "description": "Seconds since the tween was added (delay included).",
       "type": "number"
     },
@@ -134,6 +137,7 @@
     },
     "transition": {
       "$ref": "#/$defs/Transition",
+      "default": "Linear",
       "description": "The curve's shape (default linear)."
     }
   },

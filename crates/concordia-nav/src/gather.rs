@@ -80,24 +80,8 @@ impl NavInput {
 
     /// The cache key of this input (format, Recast version, settings, geometry and marks).
     pub fn key(&self) -> DdcKey {
-        let c = &self.settings.config;
         let floats = |xs: &[f32]| xs.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>();
-        let config = floats(&[
-            c.cell_size,
-            c.cell_height,
-            c.agent_height,
-            c.agent_radius,
-            c.agent_max_climb,
-            c.agent_max_slope_deg,
-            c.tile_size as f32,
-            c.region_min_size as f32,
-            c.region_merge_size as f32,
-            c.edge_max_len,
-            c.edge_max_error,
-            c.verts_per_poly as f32,
-            c.detail_sample_dist,
-            c.detail_sample_max_error,
-        ]);
+        let config = self.config_bytes();
         let bounds = floats(&[self.min.to_array(), self.max.to_array()].concat());
         let vertices = floats(self.vertices.as_flattened());
         let triangles: Vec<u8> = self
@@ -130,6 +114,30 @@ impl NavInput {
             &marks,
             &costs,
         ])
+    }
+
+    /// The build settings as bytes, for keys.
+    pub(crate) fn config_bytes(&self) -> Vec<u8> {
+        let c = &self.settings.config;
+        [
+            c.cell_size,
+            c.cell_height,
+            c.agent_height,
+            c.agent_radius,
+            c.agent_max_climb,
+            c.agent_max_slope_deg,
+            c.tile_size as f32,
+            c.region_min_size as f32,
+            c.region_merge_size as f32,
+            c.edge_max_len,
+            c.edge_max_error,
+            c.verts_per_poly as f32,
+            c.detail_sample_dist,
+            c.detail_sample_max_error,
+        ]
+        .iter()
+        .flat_map(|x| x.to_le_bytes())
+        .collect()
     }
 
     fn add_solids(&mut self, world: &World) {

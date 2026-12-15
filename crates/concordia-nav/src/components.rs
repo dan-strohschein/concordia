@@ -123,5 +123,6 @@ pub fn register_types(registry: &mut TypeRegistry) -> Result<(), RegistryError> 
     register_component::<crate::click::ClickToMove>(registry)?;
     register_component::<crate::agent::NavAgentState>(registry)?;
     register_component::<crate::agent::NavArrived>(registry)?;
-    register_component::<crate::agent::NavPathFailed>(registry)
+    register_component::<crate::agent::NavPathFailed>(registry)?;
+    register_component::<concordia_script_protocol::nav::RebuildNavigation>(registry)
 }

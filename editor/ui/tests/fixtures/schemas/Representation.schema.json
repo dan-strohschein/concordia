@@ -11,6 +11,7 @@
       "description": "Draws an imported or built-in mesh with a material (read by the renderer).",
       "properties": {
         "cast_shadows": {
+          "default": true,
           "description": "Casts shadows.",
           "type": "boolean"
         },
@@ -26,6 +27,7 @@
         },
         "mobility": {
           "$ref": "#/$defs/Mobility",
+          "default": "Auto",
           "description": "Whether it moves, as a hint for the shadow cache (M4 4.7b); `Auto` watches it move."
         }
       },

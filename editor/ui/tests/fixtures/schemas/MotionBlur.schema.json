@@ -1,6 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
+  "default": {
+    "amount": 0.0,
+    "max": 0.05000000074505806,
+    "target_fps": null
+  },
   "description": "Motion blur on a camera (off while `amount` is 0, the default).",
   "properties": {
     "amount": {

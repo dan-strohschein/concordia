@@ -136,6 +136,7 @@
       "additionalProperties": {
         "$ref": "#/$defs/ActionState"
       },
+      "default": {},
       "description": "Their states this tick (consumed actions read as released).",
       "type": "object"
     },

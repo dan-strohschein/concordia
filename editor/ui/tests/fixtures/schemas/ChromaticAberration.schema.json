@@ -1,6 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
+  "default": {
+    "intensity": 0.0,
+    "start_offset": 0.0
+  },
   "description": "Per-channel radial offsets, growing towards the corners.",
   "properties": {
     "intensity": {

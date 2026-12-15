@@ -218,6 +218,7 @@
       "type": "string"
     },
     "interfaces": {
+      "default": [],
       "description": "Data interfaces it needs, by name.",
       "items": {
         "type": "string"
@@ -228,6 +229,7 @@
       "additionalProperties": {
         "$ref": "#/$defs/ModuleParam"
       },
+      "default": {},
       "description": "Parameters by name.",
       "type": "object"
     },
@@ -235,6 +237,7 @@
       "additionalProperties": {
         "$ref": "#/$defs/AttrType"
       },
+      "default": {},
       "description": "Attributes it reads, with their types.",
       "type": "object"
     },
@@ -249,6 +252,7 @@
       "additionalProperties": {
         "$ref": "#/$defs/AttrType"
       },
+      "default": {},
       "description": "Attributes it writes, with their types.",
       "type": "object"
     }

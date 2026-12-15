@@ -1134,6 +1134,7 @@
   "description": "An entity that hears input events (Godot's `_input` family; Unreal's input component with\nits mapping contexts), filled by `input.actions` every tick.",
   "properties": {
     "actions": {
+      "default": [],
       "description": "Actions whose trigger events it hears.",
       "items": {
         "type": "string"
@@ -1141,6 +1142,7 @@
       "type": "array"
     },
     "consume": {
+      "default": [],
       "description": "What it consumes of what it hears.",
       "items": {
         "$ref": "#/$defs/ConsumeRule"
@@ -1149,9 +1151,11 @@
     },
     "devices": {
       "$ref": "#/$defs/DeviceFilter",
+      "default": "All",
       "description": "Which device events it hears."
     },
     "events": {
+      "default": [],
       "description": "This tick's events, in order (written by the engine).",
       "items": {
         "$ref": "#/$defs/InputMessage"
@@ -1159,6 +1163,7 @@
       "type": "array"
     },
     "priority": {
+      "default": 0,
       "description": "Higher hears first within its stage (ties: lowest entity id first).",
       "maximum": 2147483647,
       "minimum": -2147483648,
@@ -1166,6 +1171,7 @@
     },
     "stage": {
       "$ref": "#/$defs/ListenerStage",
+      "default": "Gameplay",
       "description": "Before or after the UI."
     }
   },

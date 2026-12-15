@@ -5,6 +5,12 @@
       "description": "One copy of the mesh.",
       "properties": {
         "color": {
+          "default": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
           "description": "Linear colour multiplying the vertex colour (Godot's instance colour).",
           "items": {
             "type": "number"
@@ -14,6 +20,12 @@
           "type": "array"
         },
         "custom": {
+          "default": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
           "description": "Custom data the material reads with `input.instance_custom`.",
           "items": {
             "type": "number"
@@ -129,10 +141,12 @@
   "description": "Draws its mesh once per instance with one material (read by the renderer and the path\ntracers; culled per instance and per cluster of instances).",
   "properties": {
     "cast_shadows": {
+      "default": true,
       "description": "Casts shadows.",
       "type": "boolean"
     },
     "instances": {
+      "default": [],
       "description": "The instances.",
       "items": {
         "$ref": "#/$defs/MeshInstance"
@@ -151,6 +165,7 @@
     },
     "mobility": {
       "$ref": "#/$defs/Mobility",
+      "default": "Auto",
       "description": "The shadow cache's hint."
     },
     "visible": {

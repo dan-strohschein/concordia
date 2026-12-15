@@ -23,6 +23,7 @@
       "type": "array"
     },
     "outline": {
+      "default": 0.0,
       "description": "The shadow's own outline width in logical pixels (0: the glyphs' shape).",
       "maximum": 64.0,
       "minimum": 0.0,

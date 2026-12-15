@@ -29,6 +29,7 @@ mod handle;
 mod image;
 mod level;
 mod link;
+mod load_errors;
 mod map;
 mod method;
 mod methods;

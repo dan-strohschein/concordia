@@ -69,6 +69,12 @@
   "description": "One copy of the mesh.",
   "properties": {
     "color": {
+      "default": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
       "description": "Linear colour multiplying the vertex colour (Godot's instance colour).",
       "items": {
         "type": "number"
@@ -78,6 +84,12 @@
       "type": "array"
     },
     "custom": {
+      "default": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
       "description": "Custom data the material reads with `input.instance_custom`.",
       "items": {
         "type": "number"

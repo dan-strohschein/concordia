@@ -4,10 +4,12 @@
   "description": "One input of a transition node.",
   "properties": {
     "auto_advance": {
+      "default": false,
       "description": "After playing once, move to the next input (after the last, the first), writing its index\nto `select` (Godot's auto-advance).",
       "type": "boolean"
     },
     "break_loop_at_end": {
+      "default": true,
       "description": "A looping input's wrap counts as its end (for auto-advance). Default true (Unreal's);\nfalse is Godot's default.",
       "type": "boolean"
     },
@@ -16,6 +18,7 @@
       "type": "string"
     },
     "reset": {
+      "default": true,
       "description": "Restart the input when switching to it.",
       "type": "boolean"
     }

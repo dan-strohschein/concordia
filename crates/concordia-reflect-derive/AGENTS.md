@@ -11,6 +11,7 @@ The `#[derive(Reflect)]` procedural macro. It turns a struct or enum's shape, do
 - Rejected with a clear error: generics, unions, disallowed serde attributes (the list lives in `src/attrs.rs` and `concordia-reflect/AGENTS.md`), `range` with `min > max` or non-literal bounds, `#[reflect]` on variants.
 - `#[serde(skip)]` fields are omitted; `default`, `skip_serializing_if` and `Option<..>` fields are optional.
 - Generated code only names `::concordia_reflect` and `::std` paths.
+- M21 21.46 (ADR-0481): a field's `#[serde(default = "path")]` is its reflected default (`path()`), a bare `#[serde(default)]` is `Default::default()` (not on `Option` fields, whose absence is `None`); `#[reflect(default = ..)]` wins. So values built from JSON without the field (merge patches, dynamic values, wire encodes) get serde's value, never zero.
 
 ## How to test
 Through `concordia-reflect`: `cargo nextest run -p concordia-reflect` (derive tests plus `tests/ui` trybuild cases).
@@ -25,6 +26,7 @@ Through `concordia-reflect`: `cargo nextest run -p concordia-reflect` (derive te
 
 ## References
 - The Rust Reference (procedural macros); `syn` 3, `quote` and `proc-macro2` documentation.
+- M21 21.46: Clean room (ADR-0481): Epic's public docs on the Unreal Header Tool and reflection system (every reflected type gathered before references resolve) and the Navigation System's runtime generation (`Dynamic`, dirty areas, tile rebuilds, `UNavigationSystemV1::Build`); Godot's class reference (`NavigationRegion3D.bake_navigation_mesh`), behaviour only. No engine code read.
 
 ## Status
 M0 phase 0.2 complete.

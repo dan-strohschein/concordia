@@ -4,6 +4,7 @@
   "description": "A border drawn inside the box.",
   "properties": {
     "blend": {
+      "default": false,
       "description": "Fades from `color` at the box's edge into the fill at the border's inner side.",
       "type": "boolean"
     },

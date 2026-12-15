@@ -67,10 +67,12 @@ expression: result_schema(&method)
         },
         "interp": {
           "$ref": "#/$defs/Interp",
+          "default": "Cubic",
           "description": "How the segment after this key is interpolated."
         },
         "tangent": {
           "$ref": "#/$defs/Tangent",
+          "default": "Auto",
           "description": "Its tangents, as slopes in value units per frame."
         },
         "value": {

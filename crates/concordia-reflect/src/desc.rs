@@ -298,6 +298,17 @@ fn variant_desc(v: &VariantInfo) -> VariantDesc {
 pub(crate) const DYNAMIC_PATH: &str = "<dynamic>";
 
 impl TypeDesc {
+    /// The named types this description refers to, sorted, each once.
+    pub fn named_refs(&self) -> Vec<String> {
+        let mut names = Vec::new();
+        if let Ok(json) = serde_json::to_value(self) {
+            crate::registry::named_refs(&json, &mut names);
+        }
+        names.sort();
+        names.dedup();
+        names
+    }
+
     /// Builds a `TypeInfo` (leaked: types live as long as the process), resolving named
     /// references in `registry`. Nothing is registered.
     pub fn to_info(&self, registry: &TypeRegistry) -> Result<&'static TypeInfo, RegistryError> {

@@ -239,12 +239,16 @@ pub struct UiSection {}
 pub struct NavSection {
     /// Most agent path plans per tick (at least 1; default 32).
     pub plans_per_tick: std::num::NonZeroU32,
+    /// Most navmesh tiles rebuilt per tick when navigation geometry changes in play (at least 1;
+    /// default 4; M21 21.46).
+    pub rebuild_tiles_per_tick: std::num::NonZeroU32,
 }
 
 impl Default for NavSection {
     fn default() -> Self {
         Self {
             plans_per_tick: concordia_nav::AgentConfig::default().plans_per_tick,
+            rebuild_tiles_per_tick: concordia_nav::DEFAULT_REBUILD_TILES_PER_TICK,
         }
     }
 }

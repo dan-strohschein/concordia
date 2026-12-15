@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use concordia_reflect::{DynamicValue, TypeDesc, TypeInfo, TypeRegistry, migrate};
-use concordia_terra::{EcsError, World, register_dynamic_component};
+use concordia_terra::{EcsError, World};
 use concordia_terra_sim::{DynamicTrait, register_dynamic_trait};
 
 use crate::host::TypeMigration;
@@ -39,27 +39,22 @@ pub fn changed_types<'a>(old: &ModuleDesc, new: &'a ModuleDesc) -> Vec<&'a TypeD
     changed(old, new).into_iter().map(|(_, now)| now).collect()
 }
 
-/// Registers helper `types` and component/signal `descs`; returns the latter's new infos.
+/// Registers helper `types` and component/signal `descs` in dependency order; returns the
+/// latter's new infos. On failure the types are put back as they were.
 fn register(
     registry: &mut TypeRegistry,
     module: &str,
     types: &[TypeDesc],
     descs: &[&TypeDesc],
 ) -> Result<Vec<&'static TypeInfo>, ScriptError> {
-    let fail = |name: &str, reason: String| ScriptError::Type {
-        module: module.to_owned(),
-        name: name.to_owned(),
-        reason,
-    };
-    for ty in types {
-        registry
-            .register_dynamic(ty)
-            .map_err(|e| fail(&ty.name, e.to_string()))?;
+    let helpers: Vec<&TypeDesc> = types.iter().collect();
+    let names = helpers.iter().chain(descs).map(|t| t.name.as_str());
+    let snapshot = registry.dynamic_snapshot(names);
+    let registered = crate::register::register_types(registry, module, &helpers, descs);
+    if registered.is_err() {
+        registry.restore_dynamic(snapshot);
     }
-    descs
-        .iter()
-        .map(|d| register_dynamic_component(registry, d).map_err(|e| fail(&d.name, e.to_string())))
-        .collect()
+    registered
 }
 
 /// Moves the world to `new`'s types; returns what was migrated. On failure nothing changes.

@@ -171,17 +171,20 @@
       "additionalProperties": {
         "$ref": "#/$defs/RigValue"
       },
+      "default": {},
       "description": "Control values by name, in each control's space (unset controls keep their initial value).",
       "type": "object"
     },
     "mode": {
       "$ref": "#/$defs/RigMode",
+      "default": "Presentation",
       "description": "Presentation (default) or Simulation."
     },
     "params": {
       "additionalProperties": {
         "$ref": "#/$defs/RigValue"
       },
+      "default": {},
       "description": "Parameter values by name (unset parameters keep their default).",
       "type": "object"
     },
@@ -191,6 +194,7 @@
       "type": "string"
     },
     "weight": {
+      "default": 1.0,
       "description": "How much of the solved pose replaces the input pose (0: none, 1: all).",
       "maximum": 1.0,
       "minimum": 0.0,

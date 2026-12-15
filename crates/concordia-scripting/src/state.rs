@@ -35,6 +35,14 @@ impl Source {
             Self::Linked(_) => "linked",
         }
     }
+
+    /// Where it comes from: the file, or the linked module's name.
+    pub(crate) fn label(&self) -> String {
+        match self {
+            Self::File(entry) => entry.file().display().to_string(),
+            Self::Linked(name) => name.clone(),
+        }
+    }
 }
 
 /// One loaded module.

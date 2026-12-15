@@ -74,6 +74,7 @@
       "description": "One key of a property track.",
       "properties": {
         "tangents": {
+          "default": [],
           "description": "Each number's tangents (cubic tracks; empty: all `Auto`), in value units per second.",
           "items": {
             "$ref": "#/$defs/Tangent"
@@ -251,11 +252,13 @@
       "type": "string"
     },
     "field": {
+      "default": "",
       "description": "JSON pointer to the field, e.g. `/translation` or `/translation/1`; empty with bool keys:\nthe component's presence.",
       "type": "string"
     },
     "interp": {
       "$ref": "#/$defs/Interp",
+      "default": "Cubic",
       "description": "How numbers between keys are found (discrete tracks always hold)."
     },
     "keys": {
@@ -267,13 +270,16 @@
     },
     "kind": {
       "$ref": "#/$defs/TrackKind",
+      "default": "Numbers",
       "description": "What the values are."
     },
     "path": {
+      "default": "",
       "description": "The entity, by `Name`s from the animated one (`/`-separated, `..` goes up; empty: itself).",
       "type": "string"
     },
     "wrap": {
+      "default": false,
       "description": "The numbers are angles in degrees, interpolated the short way round.",
       "type": "boolean"
     }

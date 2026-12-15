@@ -49,6 +49,13 @@ pub trait EngineModule: Send + Sync + fmt::Debug {
         Vec::new()
     }
 
+    /// Why parts of the module failed to load (e.g. a project's script module), each naming
+    /// the file or module; requests whose errors these could explain (an unknown component or
+    /// type) report them as the cause.
+    fn load_errors(&self) -> Vec<String> {
+        Vec::new()
+    }
+
     /// Called once on the engine thread when the engine is built (every module's types, methods
     /// and state exist), e.g. to load plugins into the registries.
     fn started(&self, _engine: &mut crate::Engine) {}

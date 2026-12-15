@@ -32,6 +32,7 @@
           "type": "string"
         },
         "delay": {
+          "default": 0.0,
           "description": "Seconds to wait before starting.",
           "maximum": 1000000.0,
           "minimum": 0.0,
@@ -45,9 +46,11 @@
         },
         "ease": {
           "$ref": "#/$defs/Ease",
+          "default": "InOut",
           "description": "Which end the shape applies to (default in-out)."
         },
         "elapsed": {
+          "default": 0.0,
           "description": "Seconds since the tween was added (delay included).",
           "type": "number"
         },
@@ -78,6 +81,7 @@
         },
         "transition": {
           "$ref": "#/$defs/Transition",
+          "default": "Linear",
           "description": "The curve's shape (default linear)."
         }
       },
@@ -96,6 +100,7 @@
       "description": "An event track key: [`TweenCallback`] when the timeline crosses `time`.",
       "properties": {
         "args": {
+          "default": "",
           "description": "Bound arguments, as the script wrote them (Godot's `Callable.bind`; JSON by convention).",
           "type": "string"
         },
@@ -166,10 +171,12 @@
           "description": "The entity whose field it writes (none: the timeline's own)."
         },
         "keep_from": {
+          "default": false,
           "description": "Keep the start value across laps (Godot's `from`); otherwise each lap captures it anew.",
           "type": "boolean"
         },
         "relative": {
+          "default": false,
           "description": "`to` is an offset from the start value (Godot's `as_relative`).",
           "type": "boolean"
         },
@@ -241,6 +248,7 @@
         },
         "ease": {
           "$ref": "#/$defs/Ease",
+          "default": "InOut",
           "description": "Which end the shape applies to."
         },
         "entity": {
@@ -280,6 +288,7 @@
         },
         "transition": {
           "$ref": "#/$defs/Transition",
+          "default": "Linear",
           "description": "The curve's shape."
         }
       },

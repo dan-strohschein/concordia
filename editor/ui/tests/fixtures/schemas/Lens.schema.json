@@ -2,6 +2,10 @@
   "$defs": {
     "ChromaticAberration": {
       "additionalProperties": false,
+      "default": {
+        "intensity": 0.0,
+        "start_offset": 0.0
+      },
       "description": "Per-channel radial offsets, growing towards the corners.",
       "properties": {
         "intensity": {
@@ -23,6 +27,11 @@
     },
     "Grain": {
       "additionalProperties": false,
+      "default": {
+        "intensity": 0.0,
+        "response": 0.0,
+        "size": 1
+      },
       "description": "Film grain on display values, deterministic per frame index.",
       "properties": {
         "intensity": {
@@ -50,6 +59,10 @@
     },
     "LensDirt": {
       "additionalProperties": false,
+      "default": {
+        "intensity": 0.0,
+        "texture": null
+      },
       "description": "A dirt texture lit by bloom's glow.",
       "properties": {
         "intensity": {
@@ -78,6 +91,9 @@
     },
     "Vignette": {
       "additionalProperties": false,
+      "default": {
+        "intensity": 0.0
+      },
       "description": "Radial darkening towards the corners.",
       "properties": {
         "intensity": {
@@ -94,6 +110,24 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
+  "default": {
+    "chromatic_aberration": {
+      "intensity": 0.0,
+      "start_offset": 0.0
+    },
+    "dirt": {
+      "intensity": 0.0,
+      "texture": null
+    },
+    "grain": {
+      "intensity": 0.0,
+      "response": 0.0,
+      "size": 1
+    },
+    "vignette": {
+      "intensity": 0.0
+    }
+  },
   "description": "Lens effects on a camera (all off by default).",
   "properties": {
     "chromatic_aberration": {

@@ -204,6 +204,11 @@ impl Engine {
         Ok(engine)
     }
 
+    /// Every module's load failures, in module order (e.g. a script module that didn't load).
+    pub fn load_errors(&self) -> Vec<String> {
+        self.modules.iter().flat_map(|m| m.load_errors()).collect()
+    }
+
     /// Every module's debug layers, sorted.
     pub fn debug_layers(&self) -> Vec<&'static str> {
         let mut layers: Vec<&'static str> =
@@ -627,7 +632,8 @@ impl Engine {
     ) -> Result<Value, ApiError> {
         self.poll(Instant::now());
         let before = crate::events::Marker::of(self, method);
-        let result = crate::method::dispatch(self, session, method, params);
+        let result = crate::method::dispatch(self, session, method, params)
+            .map_err(|e| crate::load_errors::explain(self, e));
         self.notify_documents();
         if let Ok(value) = &result {
             crate::events::publish_after(self, method, &before, value);

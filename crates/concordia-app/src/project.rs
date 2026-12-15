@@ -452,7 +452,9 @@ impl Project {
             modules.push(Arc::new(PhysicsModule::new(physics.settings())));
         }
         if let Some(nav) = &self.manifest.nav {
-            modules.push(Arc::new(NavModule::with_plans_per_tick(nav.plans_per_tick)));
+            let module = NavModule::with_plans_per_tick(nav.plans_per_tick)
+                .with_rebuild_tiles_per_tick(nav.rebuild_tiles_per_tick);
+            modules.push(Arc::new(module));
             modules.push(Arc::new(CrowdModule::new()));
         }
         // Built first: `[assets]` takes its importer and the renderer its edit-world pose source.

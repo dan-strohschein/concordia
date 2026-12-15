@@ -2,6 +2,38 @@
   "$defs": {
     "ColorCorrection": {
       "additionalProperties": false,
+      "default": {
+        "contrast": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "gain": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "gamma": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "offset": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "saturation": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
       "description": "One correction set: each value is RGB plus a luminance channel (`w`) applied to all three.",
       "properties": {
         "contrast": {
@@ -56,6 +88,10 @@
     },
     "WhiteBalance": {
       "additionalProperties": false,
+      "default": {
+        "temperature": 6500.0,
+        "tint": 0.0
+      },
       "description": "White balance: the scene light's colour temperature and its green–magenta tint.",
       "properties": {
         "temperature": {
@@ -78,6 +114,144 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
+  "default": {
+    "global": {
+      "contrast": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "gain": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "gamma": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "offset": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "saturation": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "highlights": {
+      "contrast": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "gain": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "gamma": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "offset": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "saturation": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "highlights_min": 0.5,
+    "lut": null,
+    "lut_intensity": 1.0,
+    "midtones": {
+      "contrast": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "gain": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "gamma": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "offset": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "saturation": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "shadows": {
+      "contrast": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "gain": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "gamma": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "offset": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "saturation": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "shadows_max": 0.09000000357627869,
+    "white_balance": {
+      "temperature": 6500.0,
+      "tint": 0.0
+    }
+  },
   "description": "Colour grading on a camera (the identity by default).",
   "properties": {
     "global": {
