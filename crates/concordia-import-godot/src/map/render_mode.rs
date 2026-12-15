@@ -29,6 +29,7 @@ pub(crate) fn apply(mode: &str, pbr: &mut IxPbr) -> Applied {
         "depth_draw_opaque" => pbr.depth_write = DepthWrite::Auto,
         "depth_draw_always" => pbr.depth_write = DepthWrite::On,
         "depth_draw_never" => pbr.depth_write = DepthWrite::Off,
+        "depth_prepass_alpha" => pbr.depth_write = DepthWrite::Prepass,
         "depth_test_disabled" => pbr.depth_test = false,
         "unshaded" => pbr.unlit = true,
         "fog_disabled" => pbr.fog = false,

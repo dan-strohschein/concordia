@@ -21,7 +21,7 @@ use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use concordia_api::{ApiError, Engine, EngineModule, MethodInfo, PlaySetup, WorldSel};
-use concordia_assets::{AssetDb, AssetRef, Importer};
+use concordia_assets::{AssetDb, AssetRef, Importer, ScriptEffects};
 use concordia_reflect::{RegistryError, TypeRegistry};
 use concordia_terra::{Phase, Schedule, SystemCtx, World, register_component, system};
 use serde::{Deserialize, Serialize};
@@ -109,6 +109,9 @@ pub fn play_setup_with(
     library: EffectLibrary,
 ) -> PlaySetup {
     world.register_presentation::<VfxRuntime>();
+    world.insert_resource(ScriptEffects(Arc::new(
+        crate::effect_import::ScriptEffectBuilder,
+    )));
     let play = VfxPlay::new(settings.max_catch_up_ticks);
     let mut triggers = triggers::Triggers::new(play.clone(), session_seed, kernels);
     let mut schedule = Schedule::new();
@@ -258,8 +261,13 @@ pub fn load_finishing_effects(engine: &mut Engine) {
     if wanted.is_empty() {
         return;
     }
-    if let Some(db) = engine.state_mut::<AssetDb>() {
-        library.load_missing(&wanted, db);
+    let (db, play) = engine.state_and_play_mut::<AssetDb>();
+    let Some(db) = db else {
+        return;
+    };
+    match play.and_then(|w| w.resource::<concordia_assets::TransientSession>()) {
+        Some(session) => library.load_missing(&wanted, &mut session.assets.over(db)),
+        None => library.load_missing(&wanted, db),
     }
 }
 

@@ -30,16 +30,30 @@ pub struct MeshArrays {
     pub colors: Vec<[f32; 4]>,
     /// Triangle-list indices.
     pub indices: Vec<u32>,
+    /// Custom vertex data, four floats a vertex (Godot's `ARRAY_CUSTOM0`, read as `CUSTOM0`;
+    /// Unreal's extra UV channels, `TexCoord[2..3]`), or empty (M21 21.50).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custom0: Vec<[f32; 4]>,
+    /// Skin joint indices, four a vertex (an imported skinned mesh's, in its skin's bind order;
+    /// Unreal's `FSkinWeightVertexBuffer`), or empty. Read only: script meshes aren't skinned.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub joints: Vec<[u16; 4]>,
+    /// Skin weights, four a vertex, beside `joints`, or empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub weights: Vec<[f32; 4]>,
 }
 
 /// Flat `values` as `N`-float items (a mesh stream crossing the WIT boundary), named `name` in
 /// errors.
-pub fn mesh_items<const N: usize>(values: Vec<f32>, name: &str) -> Result<Vec<[f32; N]>, String> {
+pub fn mesh_items<T: Copy, const N: usize>(
+    values: Vec<T>,
+    name: &str,
+) -> Result<Vec<[T; N]>, String> {
     let (items, rest) = values.as_chunks::<N>();
     match rest.is_empty() {
         true => Ok(items.to_vec()),
         false => Err(format!(
-            "mesh {name}: {} floats, not a whole number of {N}-float items",
+            "mesh {name}: {} values, not a whole number of {N}-value items",
             values.len()
         )),
     }
@@ -169,6 +183,12 @@ pub enum AssetOp {
     /// Make a texture array from layers of one size and format, packed with a mip chain (M21
     /// 21.44; [`array::TextureArray`]); the host packs it and makes the mips.
     CreateTextureArray(Vec<TextureImage>),
+    /// Build a particle effect from its description (M21 21.50): `.vfx.ron` text, the effect
+    /// file format (emitters, their module stacks and arguments, user parameters). The host
+    /// checks it as the effect importer does; spawn it with a `VfxEffect` naming the new
+    /// `transient:effect/…` and set its user parameters (Niagara's `SpawnSystemAtLocation` and
+    /// `SetVariable*`).
+    CreateEffect(String),
     /// Write a rectangle of a texture.
     PatchTexture(TransientId, TexturePatch),
     /// Release an asset.
@@ -369,6 +389,7 @@ impl AssetOp {
             Self::CreateMesh(_) => Some(TransientKind::Mesh),
             Self::CreateMaterial { .. } => Some(TransientKind::Material),
             Self::CreateTexture(_) | Self::CreateTextureArray(_) => Some(TransientKind::Texture),
+            Self::CreateEffect(_) => Some(TransientKind::Effect),
             _ => None,
         }
     }
@@ -395,6 +416,7 @@ impl AssetOp {
                 layers.iter().try_for_each(TextureImage::check)?;
                 array::ArrayLayout::of(layers).map(|_| ())
             }
+            Self::CreateEffect(text) => check_effect_text(text),
             Self::PatchTexture(id, patch) => kind(*id, TransientKind::Texture).and(patch.check()),
             Self::Release(_) => Ok(()),
             Self::DrawMaterial { target, material } => {
@@ -406,6 +428,20 @@ impl AssetOp {
             }
             Self::Instances { edit, .. } => edit.check(),
         }
+    }
+}
+
+/// The longest effect description a script may send.
+pub const MAX_EFFECT_TEXT: usize = 256 * 1024;
+
+/// Refuses an empty or over-long effect description (its content is the host's to check).
+fn check_effect_text(text: &str) -> Result<(), String> {
+    match text.len() {
+        0 => Err("an effect needs a description (`.vfx.ron` text)".to_owned()),
+        n if n > MAX_EFFECT_TEXT => Err(format!(
+            "an effect description of {n} bytes; at most {MAX_EFFECT_TEXT}"
+        )),
+        _ => Ok(()),
     }
 }
 
@@ -433,6 +469,11 @@ impl MeshArrays {
                     "mesh {name}: {len} entries for {n} positions (give one per vertex, or none)"
                 ));
             }
+        }
+        if !self.joints.is_empty() || !self.weights.is_empty() {
+            return Err(
+                "mesh: script meshes aren't skinned (joints and weights are read only)".to_owned(),
+            );
         }
         indices_below(&self.indices, n)?;
         finite_streams(&self.streams(), 0)
@@ -470,6 +511,9 @@ impl MeshArrays {
             uv0: pick(self.uv0.len()).map(|v| self.uv0[v]).collect(),
             uv1: pick(self.uv1.len()).map(|v| self.uv1[v]).collect(),
             colors: pick(self.colors.len()).map(|v| self.colors[v]).collect(),
+            custom0: pick(self.custom0.len()).map(|v| self.custom0[v]).collect(),
+            joints: pick(self.joints.len()).map(|v| self.joints[v]).collect(),
+            weights: pick(self.weights.len()).map(|v| self.weights[v]).collect(),
             indices: corners
                 .iter()
                 .map(|&i| remap.get(i as usize).copied().unwrap_or(i))
@@ -491,20 +535,28 @@ impl MeshArrays {
         add(&mut key, &self.uv0, v);
         add(&mut key, &self.uv1, v);
         add(&mut key, &self.colors, v);
+        add(&mut key, &self.custom0, v);
+        add(&mut key, &self.weights, v);
+        if let Some(joints) = self.joints.get(v) {
+            key.extend(joints.iter().map(|&j| u32::from(j)));
+        }
         key
     }
 
-    fn stream_lens(&self) -> [(&'static str, usize); 5] {
+    fn stream_lens(&self) -> [(&'static str, usize); 8] {
         [
             ("normals", self.normals.len()),
             ("tangents", self.tangents.len()),
             ("uv0", self.uv0.len()),
             ("uv1", self.uv1.len()),
             ("colors", self.colors.len()),
+            ("custom0", self.custom0.len()),
+            ("joints", self.joints.len()),
+            ("weights", self.weights.len()),
         ]
     }
 
-    fn streams(&self) -> [(&'static str, &[f32], usize); 6] {
+    fn streams(&self) -> [(&'static str, &[f32], usize); 7] {
         [
             ("positions", self.positions.as_flattened(), 3),
             ("normals", self.normals.as_flattened(), 3),
@@ -512,6 +564,7 @@ impl MeshArrays {
             ("uv0", self.uv0.as_flattened(), 2),
             ("uv1", self.uv1.as_flattened(), 2),
             ("colors", self.colors.as_flattened(), 4),
+            ("custom0", self.custom0.as_flattened(), 4),
         ]
     }
 }

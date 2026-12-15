@@ -21,6 +21,9 @@ pub use activity::{
 pub use owned::{OWNED, OwnedBy, despawn_orphaned, despawn_owned, orphaned, owned_by};
 pub use pause::{PauseMode, PauseTick, asleep, derive_pause};
 
+/// Node metadata (M21 21.50): named values outside any typed component.
+pub use concordia_script_protocol::meta::{self, NodeMeta};
+
 /// Human-readable entity name. Not required to be unique.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect)]
 #[reflect(category = "Core", default = Name("Entity".into()))]
@@ -150,6 +153,7 @@ pub fn register(registry: &mut TypeRegistry) -> Result<(), RegistryError> {
     register_component::<Transform>(registry)?;
     register_component::<Parent>(registry)?;
     register_component::<OwnedBy>(registry)?;
+    register_component::<NodeMeta>(registry)?;
     register_component::<Hidden>(registry)?;
     register_component::<Inactive>(registry)?;
     register_component::<InactiveInHierarchy>(registry)?;

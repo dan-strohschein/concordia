@@ -405,6 +405,8 @@ pub(crate) struct GpuMesh {
     pub(crate) uv1s: u32,
     /// Vertex colours (`float4` per vertex), or [`NO_BUFFER`] for a mesh without them (M21 21.13).
     pub(crate) colors: u32,
+    /// Custom vertex data (`float4` per vertex), or [`NO_BUFFER`] (M21 21.50).
+    pub(crate) custom0: u32,
     /// Joint indices (`uint4` per vertex), or [`NO_BUFFER`].
     pub(crate) joints: u32,
     /// Joint weights (`float4` per vertex), or [`NO_BUFFER`].
@@ -421,7 +423,7 @@ pub(crate) struct GpuMesh {
     pub(crate) caster_aabb: (Vec3, Vec3),
     /// The `MeshletBlob` v1 buffer's bindless index and counts, when the mesh has valid meshlets.
     pub(crate) meshlets: Option<(u32, crate::meshlet::MeshletInfo)>,
-    buffers: [Option<Buffer>; 10],
+    buffers: [Option<Buffer>; 11],
 }
 
 impl GpuMesh {
@@ -460,6 +462,10 @@ impl GpuMesh {
             true => Some(up.buffer(device, &bytes(mesh.colors.as_flattened()), label)?),
             false => None,
         };
+        let custom0 = match has_custom0(mesh) {
+            true => Some(up.buffer(device, &bytes(mesh.custom0.as_flattened()), label)?),
+            false => None,
+        };
         let skin = match skinnable(mesh) {
             true => Some((
                 up.buffer(device, &joint_words(mesh), label)?,
@@ -491,6 +497,7 @@ impl GpuMesh {
             uvs: index(uvs)?,
             uv1s: index(uv1s.unwrap_or(uvs))?,
             colors: colors.map_or(Ok(NO_BUFFER), index)?,
+            custom0: custom0.map_or(Ok(NO_BUFFER), index)?,
             joints: skin.map_or(Ok(NO_BUFFER), |(j, _)| index(j))?,
             weights: skin.map_or(Ok(NO_BUFFER), |(_, w)| index(w))?,
             joint_count,
@@ -513,6 +520,7 @@ impl GpuMesh {
                 skin.map(|(_, w)| w),
                 blob.map(|(b, _)| b),
                 colors,
+                custom0,
             ],
         })
     }
@@ -589,6 +597,11 @@ fn has_uv1(mesh: &MeshData) -> bool {
 /// A mesh with a vertex colour for every vertex.
 fn has_colors(mesh: &MeshData) -> bool {
     !mesh.colors.is_empty() && mesh.colors.len() == mesh.positions.len()
+}
+
+/// A mesh with custom data for every vertex (M21 21.50).
+fn has_custom0(mesh: &MeshData) -> bool {
+    !mesh.custom0.is_empty() && mesh.custom0.len() == mesh.positions.len()
 }
 
 /// A mesh with one joint and one weight row per vertex.

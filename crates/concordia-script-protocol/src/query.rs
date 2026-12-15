@@ -28,7 +28,7 @@ use crate::asset::{MeshArrays, TextureImage};
 use crate::data::DataDoc;
 use crate::date::{DateTime, WallClock};
 use crate::level::LevelInfo;
-use crate::mesh::MeshInfo;
+use crate::mesh::{MeshInfo, SkinInfo};
 use crate::reference::AssetRef;
 use crate::registry::{AssetEntry, AssetQuery};
 
@@ -182,6 +182,8 @@ pub trait MeshService: Send + Sync {
     fn mesh(&self, reference: &AssetRef) -> Result<MeshInfo, String>;
     /// One surface's vertex streams and indices (`reference` names a single mesh).
     fn mesh_arrays(&self, reference: &AssetRef) -> Result<MeshArrays, String>;
+    /// A skin's binds (M21 21.50; `reference` is a `Skinned` entity's skin).
+    fn skin(&self, reference: &AssetRef) -> Result<SkinInfo, String>;
 }
 
 /// Materials' parameter values (M21 21.49): imported and built-in materials from their
@@ -297,6 +299,10 @@ pub trait WorldQuery: Send + Sync {
     fn mesh_arrays(&self, reference: &AssetRef) -> Result<MeshArrays, String>;
     /// A material's parameter values (M21 21.49).
     fn material_values(&self, reference: &AssetRef) -> Result<MaterialValues, String>;
+    /// A skin's binds (M21 21.50).
+    fn skin(&self, reference: &AssetRef) -> Result<SkinInfo, String> {
+        Err(format!("{reference}: skin reads aren't available here"))
+    }
 }
 
 /// The play world's clocks as a tick began (M21 21.33), Unreal's split: game time is dilated and
@@ -411,6 +417,10 @@ impl WorldQuery for NoWorld {
     fn material_values(&self, _: &AssetRef) -> Result<MaterialValues, String> {
         Err(NO_WORLD.into())
     }
+
+    fn skin(&self, _: &AssetRef) -> Result<SkinInfo, String> {
+        Err(NO_WORLD.into())
+    }
 }
 
 /// The host's answers for one run: the play world's services, its pause state and clocks.
@@ -506,6 +516,10 @@ impl WorldQuery for HostWorld {
             Some(materials) => materials.values(reference),
             None => Err("material reads need the assets module ([assets])".into()),
         }
+    }
+
+    fn skin(&self, reference: &AssetRef) -> Result<SkinInfo, String> {
+        meshes(&self.services)?.skin(reference)
     }
 }
 

@@ -49,6 +49,9 @@ pub struct MeshStreams {
     pub colors: Vec<[f32; 4]>,
     /// Triangle-list indices.
     pub indices: Vec<u32>,
+    /// Custom vertex data, four floats a vertex (optional; M21 21.50, Godot's `ARRAY_CUSTOM0`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub custom0: Vec<[f32; 4]>,
 }
 
 impl MeshStreams {
@@ -63,6 +66,7 @@ impl MeshStreams {
             uv0: filled(self.uv0, [0.0; 2], n),
             uv1: self.uv1,
             colors: self.colors,
+            custom0: self.custom0,
             normals,
             positions: self.positions,
             indices: self.indices,
@@ -446,6 +450,7 @@ pub(crate) fn api_error(e: TransientError) -> ApiError {
         | TransientError::Material { field, .. } => {
             ApiError::new(ApiErrorKind::ValueInvalid, message).with("field", json!(field))
         }
+        TransientError::Effect(_) => ApiError::new(ApiErrorKind::ValueInvalid, message),
         TransientError::Exhausted => ApiError::new(ApiErrorKind::Internal, message),
     }
 }

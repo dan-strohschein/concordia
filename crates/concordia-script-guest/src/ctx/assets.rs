@@ -4,6 +4,7 @@
 
 use concordia_core::id::EntityId;
 use concordia_core::transient::TransientId;
+use concordia_script_protocol::AssetRef;
 use concordia_script_protocol::Command;
 use concordia_script_protocol::asset::array::ArrayLayout;
 use concordia_script_protocol::asset::{
@@ -24,6 +25,17 @@ impl RunCtx<'_> {
     /// Makes a mesh; returns its reference, usable at once in component values.
     pub fn create_mesh(&mut self, mesh: MeshArrays) -> Result<TransientId, String> {
         self.create(AssetOp::CreateMesh(mesh))
+    }
+
+    /// Builds a particle effect from `description`, `.vfx.ron` text (M21 21.50; Godot's
+    /// `GPUParticles3D.new()` with a `ParticleProcessMaterial` and draw passes set in code,
+    /// Niagara's system with user parameters). Play it with
+    /// `spawn_effect(&VfxEffect::new(reference), at)` and change its user parameters with
+    /// `set_effect_parameter`. The host checks the description as the effect importer does
+    /// (built-in modules only); a refused one is logged and plays nothing.
+    pub fn create_effect(&mut self, description: &str) -> Result<AssetRef, String> {
+        self.create(AssetOp::CreateEffect(description.to_owned()))
+            .map(AssetRef::Transient)
     }
 
     /// Replaces mesh `id` whole.

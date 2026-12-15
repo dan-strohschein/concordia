@@ -75,8 +75,8 @@ pub use concordia_script_protocol::reference::{AssetRef, AssetRefError};
 pub use cube::{CubeError, parse_cube};
 pub use data::{
     AlphaMode, CameraData, Channel, ChannelPath, ClipData, ClipEvent, DepthWrite, FaceCull,
-    Interpolation, LightData, MeshData, MeshRenderer, Mobility, NotifyLayout, PieceRenderer,
-    SkinData, Skinned, TextureData, TextureFormat, validate_events,
+    Interpolation, LightData, MeshData, MeshRenderer, Mobility, NotifyLayout, PREPASS_ALPHA,
+    PieceRenderer, SkinData, Skinned, TextureData, TextureFormat, validate_events,
 };
 pub use data_doc::{
     DATA_DOC_VERSION, DataDoc, DataDocError, DataObject, DataValue, read_data_doc, write_data_doc,
@@ -139,8 +139,9 @@ pub use sidecar::{Provenance, Sidecar};
 pub use source::AssetSource;
 pub use tangent::generate_tangents;
 pub use transient::{
-    MAX_DRAW_SIZE, MaterialInstance, MaterialPainter, MeshRange, Painter, ScriptAssetRefusal,
-    TextureRegion, TransientAssets, TransientError, TransientOp, TransientRef, TransientSession,
+    EffectBuilder, MAX_DRAW_SIZE, MaterialInstance, MaterialPainter, MeshRange, Painter,
+    ScriptAssetRefusal, ScriptEffects, TextureRegion, TransientAssets, TransientError, TransientOp,
+    TransientRef, TransientSession,
     apply_queued_script_assets,
 };
 pub use unwrap_method::{AssetUnwrap, AssetUnwrapParams, AssetUnwrapResult};

@@ -22,6 +22,9 @@ pub enum TransientAsset {
     Material(MaterialInstance),
     /// A texture.
     Texture(TextureData),
+    /// A particle effect: its artifact bytes, as an imported effect's (M21 21.50; built from a
+    /// script's description by the `ScriptEffects` builder).
+    Effect(Vec<u8>),
 }
 
 /// A change to a transient asset.
@@ -89,6 +92,9 @@ impl PlayOp<TransientTarget<'_>> for TransientOp {
             Self::Create(TransientAsset::Texture(t)) => assets.create_texture(t.clone(), stamp),
             Self::Create(TransientAsset::Material(m)) => {
                 assets.create_material(m.clone(), target.parents, stamp)
+            }
+            Self::Create(TransientAsset::Effect(bytes)) => {
+                assets.create_effect(bytes.clone(), stamp)
             }
             Self::CreateNamed { id, asset } => {
                 assets.create_named(*id, asset.clone(), target.parents, stamp)

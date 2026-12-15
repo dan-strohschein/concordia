@@ -13,7 +13,7 @@ use concordia_script_protocol::Command;
 use concordia_script_protocol::asset::values::MaterialValues;
 use concordia_script_protocol::asset::{MeshArrays, TextureImage};
 use concordia_script_protocol::data::DataDoc;
-use concordia_script_protocol::mesh::MeshInfo;
+use concordia_script_protocol::mesh::{MeshInfo, SkinInfo};
 use concordia_script_protocol::query::{
     BonePose, BoneSpace, OverlapQuery, QueryFilter, QueryShape, TraceHit, TraceQuery,
 };
@@ -192,6 +192,28 @@ impl RunCtx<'_> {
             .ok_or_else(|| format!("{entity} has no MeshRenderer"))?;
         let material: AssetRef = renderer.material.parse().map_err(|e| format!("{e}"))?;
         self.material_values(&material)
+    }
+
+    /// A skin's binds, in the joint order of its mesh's `joints` stream (M21 21.50; Godot's
+    /// `Skin.get_bind_count` / `get_bind_name` / `get_bind_pose`, Unreal's reference pose):
+    /// `reference` is a `Skinned` entity's `skin`.
+    pub fn mesh_skin(&self, reference: &AssetRef) -> Result<SkinInfo, String> {
+        self.world.skin(reference)
+    }
+
+    /// Each bind's posed bone transform on `entity` in `space`, in bind order (M21 21.50;
+    /// Unreal's `GetBoneTransform` per bone, Godot's `get_bone_global_pose` per bind), as of the
+    /// last published pose. With the binds' `bind_pose()` this is a skinning palette.
+    pub fn skin_pose(
+        &self,
+        entity: EntityId,
+        skin: &SkinInfo,
+        space: BoneSpace,
+    ) -> Result<Vec<BonePose>, String> {
+        skin.binds
+            .iter()
+            .map(|b| self.bone_transform(entity, &b.name, space))
+            .collect()
     }
 
     /// Pauses or resumes the game at the end of the phase.

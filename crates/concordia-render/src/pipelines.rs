@@ -1472,9 +1472,10 @@ impl Pipelines {
             samples,
             cull: state.cull,
             blend: state.blend,
-            color_writes: match state.blended() {
-                true => color_only(),
-                false => ColorWrites::ALL,
+            color_writes: match (state.blended(), state.writes_color()) {
+                (true, _) => color_only(),
+                (false, true) => ColorWrites::ALL,
+                (false, false) => ColorWrites::only(&[]).expect("no targets"),
             },
             label: forward_label(samples, state, shape.is_some(), geometry),
         };
@@ -1508,6 +1509,9 @@ fn forward_label(
             true => " depth-written",
             false => " depth-unwritten",
         });
+    }
+    if state.alpha_prepass {
+        label.push_str(" alpha-prepass");
     }
     if layered {
         label.push_str(" layered");

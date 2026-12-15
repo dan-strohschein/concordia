@@ -155,6 +155,12 @@ interface assets {
         colors: list<f32>,
         /// Triangle-list indices.
         indices: list<u32>,
+        /// Custom vertex data, 4 floats per vertex (Godot's `ARRAY_CUSTOM0`), or empty.
+        custom0: list<f32>,
+        /// Skin joint indices, 4 per vertex (read only: imported skinned meshes), or empty.
+        joints: list<u16>,
+        /// Skin weights, 4 per vertex, beside `joints`, or empty.
+        weights: list<f32>,
     }
 
     /// New values for part of a mesh: the given streams from `first-vertex`, indices from
@@ -232,6 +238,9 @@ interface assets {
     /// Makes a texture array from layers of one size and format, packed with a mip chain (M21
     /// 21.44).
     create-texture-array: func(layers: list<texture-image>, %record: bool) -> result<string, string>;
+    /// Builds a particle effect from its description (`.vfx.ron` text; M21 21.50): a
+    /// `transient:effect/<n>` a `VfxEffect` can play.
+    create-effect: func(description: string, %record: bool) -> result<string, string>;
     /// Writes a rectangle of a texture.
     patch-texture: func(id: string, patch: texture-patch, %record: bool) -> result<_, string>;
     /// Releases an asset.
@@ -448,6 +457,13 @@ interface queries {
         surfaces: list<mesh-surface>,
     }
 
+    /// One bind of a skin (M21 21.50): the joint's name and its inverse bind matrix
+    /// (16 floats, column-major; Godot's bind pose).
+    record skin-bind {
+        name: string,
+        inverse-bind: list<f32>,
+    }
+
     /// A trace's hits.
     trace: func(query: trace-query) -> result<list<hit>, string>;
     /// The entities a shape overlaps, in entity order.
@@ -502,6 +518,8 @@ interface queries {
     /// parameters and each node's `<node>.<field>` numbers, colours and textures, sorted by name.
     /// An imported or built-in material, or a transient instance as of the last applied commands.
     material-values: func(reference: string) -> result<list<param>, string>;
+    /// A skin's binds in joint-index order (M21 21.50; a `Skinned` entity's `skin`).
+    mesh-skin: func(reference: string) -> result<list<skin-bind>, string>;
 }
 
 /// Edits a module makes besides component commands (M21 21.37), applied at the end of the phase

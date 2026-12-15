@@ -133,6 +133,10 @@ pub struct MeshData {
     pub aabb: ([f32; 3], [f32; 3]),
     /// Meshlets for virtualized geometry (empty until M4).
     pub meshlets: Vec<u8>,
+    /// Custom vertex data, four floats a vertex (Godot's `ARRAY_CUSTOM0`, Unreal's extra UV
+    /// channels; M21 21.50), or empty. Run-time meshes only: import artifacts don't carry it.
+    #[serde(skip)]
+    pub custom0: Vec<[f32; 4]>,
 }
 
 impl MeshData {
@@ -157,6 +161,7 @@ impl MeshData {
             ("colors", self.colors.len()),
             ("joints", self.joints.len()),
             ("weights", self.weights.len()),
+            ("custom0", self.custom0.len()),
         ] {
             if len != 0 && len != n {
                 return bad(&format!("{name} has {len} entries for {n} positions"));
@@ -287,7 +292,16 @@ pub enum DepthWrite {
     On,
     /// Never.
     Off,
+    /// A translucent surface's pixels at least [`PREPASS_ALPHA`] opaque write depth in a pass of
+    /// their own just before it blends, so it sorts against itself (M21 21.50; Unreal's
+    /// translucent "Output Depth and Velocity", Godot's `depth_prepass_alpha`); the blended
+    /// draw writes none. An opaque or masked surface writes as `Auto`.
+    Prepass,
 }
+
+/// How opaque a translucent pixel must be to write depth in its material's pre-pass
+/// ([`DepthWrite::Prepass`]).
+pub const PREPASS_ALPHA: f32 = 0.99;
 
 /// Draws an imported or built-in mesh with a material (read by the renderer).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]

@@ -7,7 +7,7 @@ use concordia_script_protocol::asset::{MeshArrays, TextureImage};
 use concordia_script_protocol::body::BodyOp;
 use concordia_script_protocol::data::DataDoc;
 use concordia_script_protocol::date::DateTime;
-use concordia_script_protocol::mesh::{MeshInfo, MeshSurface};
+use concordia_script_protocol::mesh::{MeshInfo, MeshSurface, SkinBind, SkinInfo};
 use concordia_script_protocol::prefab::PrefabSpawn;
 use concordia_script_protocol::query::NavRoute;
 use concordia_script_protocol::query::{
@@ -163,6 +163,21 @@ impl WorldQuery for WasmWorld {
     fn material_values(&self, reference: &AssetRef) -> Result<MaterialValues, String> {
         let params = w::material_values(&reference.to_string())?;
         Ok(MaterialValues::new(crate::wasm_assets::from_list(params)))
+    }
+
+    fn skin(&self, reference: &AssetRef) -> Result<SkinInfo, String> {
+        let binds = w::mesh_skin(&reference.to_string())?
+            .into_iter()
+            .map(|b| {
+                let inverse_bind = <[f32; 16]>::try_from(b.inverse_bind.as_slice())
+                    .map_err(|_| format!("bind {}: not 16 floats", b.name))?;
+                Ok(SkinBind {
+                    name: b.name,
+                    inverse_bind,
+                })
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        Ok(SkinInfo { binds })
     }
 }
 

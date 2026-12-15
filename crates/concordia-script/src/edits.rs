@@ -74,9 +74,22 @@ pub(crate) fn patch(
             message,
         }
     };
-    let mut json = world.get_json(id, info.name)?;
+    let mut json = match world.get_json(id, info.name) {
+        Err(EcsError::ComponentMissing { .. }) if is_map(info) => serde_json::json!({}),
+        other => other?,
+    };
     merge_patch(&mut json, patch);
     insert_json(world, id, (info, ops), json).map_err(|e| refuse(e.to_string()))
+}
+
+/// Whether `info` is a map (through a newtype): a patch of one an entity lacks starts empty,
+/// as Godot's `set_meta` on a node without metadata (M21 21.50).
+fn is_map(info: &'static TypeInfo) -> bool {
+    match &info.shape {
+        concordia_reflect::Shape::Map { .. } => true,
+        concordia_reflect::Shape::Newtype { inner, .. } => is_map(inner.info()),
+        _ => false,
+    }
 }
 
 /// Stores `json`, validated as component type `info`, on `id` (inserting or replacing it).

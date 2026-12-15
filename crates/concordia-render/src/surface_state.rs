@@ -15,6 +15,9 @@ pub(crate) struct SurfaceState {
     pub(crate) depth_test: bool,
     /// Depth written.
     pub(crate) depth_write: bool,
+    /// A translucent surface drawn after a depth pre-pass of its own (M21 21.50): the blended
+    /// draw's state, or (not blended, depth written) the pre-pass draw's.
+    pub(crate) alpha_prepass: bool,
 }
 
 impl SurfaceState {
@@ -24,6 +27,7 @@ impl SurfaceState {
         blend: BlendMode::Opaque,
         depth_test: true,
         depth_write: true,
+        alpha_prepass: false,
     };
 
     /// The state `material` draws with.
@@ -33,7 +37,23 @@ impl SurfaceState {
             blend: blend_mode(material.alpha_mode),
             depth_test: material.depth_test,
             depth_write: material.writes_depth(),
+            alpha_prepass: material.depth_prepass(),
         }
+    }
+
+    /// The state of a translucent surface's depth pre-pass draw (M21 21.50): opaque, depth
+    /// tested and written, no colour; `None` without one.
+    pub(crate) fn depth_prepass(self) -> Option<Self> {
+        (self.alpha_prepass && self.blended()).then_some(Self {
+            blend: BlendMode::Opaque,
+            depth_write: true,
+            ..self
+        })
+    }
+
+    /// Writes colour (all but a depth pre-pass draw).
+    pub(crate) fn writes_color(self) -> bool {
+        self.blended() || !self.alpha_prepass
     }
 
     /// Blended over what is behind: drawn after the opaque surfaces, back to front.
@@ -43,7 +63,7 @@ impl SurfaceState {
 
     /// Drawn into the depth prepass: opaque, depth tested and written.
     pub(crate) fn prepass(self) -> bool {
-        !self.blended() && self.depth_test && self.depth_write
+        !self.blended() && self.depth_test && self.depth_write && !self.alpha_prepass
     }
 }
 

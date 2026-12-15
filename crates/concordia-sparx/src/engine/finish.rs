@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use concordia_assets::{AssetDb, AssetKind, AssetRef};
+use concordia_assets::{AssetKind, AssetRef, AssetSource, decode};
 use concordia_core::id::EntityId;
 use concordia_terra::{InactiveInHierarchy, SystemCtx, Without, World};
 
@@ -42,15 +42,17 @@ impl EffectLibrary {
         self.lock().insert(reference, Some(Arc::new(effect)));
     }
 
-    /// Loads, from `db`, every effect in `wanted` not tried before.
-    pub fn load_missing(&self, wanted: &[AssetRef], db: &mut AssetDb) {
+    /// Loads, from `source` (the asset database, with the play world's transient effects in
+    /// front), every effect in `wanted` not tried before.
+    pub fn load_missing(&self, wanted: &[AssetRef], source: &mut dyn AssetSource) {
         let mut known = self.lock();
         for reference in wanted {
             if known.contains_key(reference) {
                 continue;
             }
-            let effect = db
-                .load::<Effect>(reference, AssetKind::VfxEffect)
+            let effect = source
+                .artifact(reference, AssetKind::VfxEffect)
+                .and_then(|bytes| decode::<Effect>(&bytes).map_err(|e| e.to_string()))
                 .inspect_err(|e| {
                     tracing::warn!(target: "concordia::vfx", effect = %reference, error = %e, "an effect with a finish couldn't be loaded; it won't finish");
                 })

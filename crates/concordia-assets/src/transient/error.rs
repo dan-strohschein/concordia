@@ -9,7 +9,7 @@ pub enum TransientError {
     #[error("{0} is not a live transient asset (never made in this play session, or released)")]
     Unknown(TransientId),
     /// The reference does not name a transient asset at all.
-    #[error("{0} is not a transient reference (transient:<mesh|material|texture>/<n>)")]
+    #[error("{0} is not a transient reference (transient:<mesh|material|texture|effect>/<n>)")]
     NotTransient(String),
     /// The id names an asset of another kind.
     #[error("{id} is a {found}, not a {expected}")]
@@ -45,6 +45,9 @@ pub enum TransientError {
         /// Why.
         reason: String,
     },
+    /// The effect is invalid (M21 21.50).
+    #[error("effect: {0}")]
+    Effect(String),
     /// A script run's name for a new asset can't be used.
     #[error("{0} can't name a new transient asset: {1}")]
     BadName(TransientId, String),
@@ -68,6 +71,11 @@ impl TransientError {
             field: field.into(),
             reason: reason.into(),
         }
+    }
+
+    /// An effect error.
+    pub(crate) fn effect(reason: impl Into<String>) -> Self {
+        Self::Effect(reason.into())
     }
 
     /// A material error at `field`.

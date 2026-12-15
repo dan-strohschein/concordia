@@ -414,6 +414,7 @@ fn component(b: &Basis, c: &mut IxComponent) {
         | IxComponent::MaterialOverlay { .. }
         | IxComponent::BoneAttachment(_)
         | IxComponent::SignalLinks(_)
+        | IxComponent::Meta(_)
         | IxComponent::Unknown { .. } => {}
     }
 }

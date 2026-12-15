@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use concordia_assets::{ChannelMap, ChannelSource};
+use concordia_assets::{ChannelMap, ChannelSource, DepthWrite};
 use concordia_interchange::{
     IxAlphaMode, IxAsset, IxAssetKind, IxClearcoat, IxFallback, IxId, IxMaterial, IxPbr, IxTexture,
     IxTextureRef, IxTriplanar, IxUvTransform, ReportCategory, ReportEntry, Severity, SourceRef,
@@ -680,21 +680,19 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
             0 => IxAlphaMode::Opaque,
             1 => IxAlphaMode::Blend,
             2 => IxAlphaMode::Mask { cutoff },
-            mode => {
-                let (alpha, what) = match mode {
-                    3 => (
-                        IxAlphaMode::Mask { cutoff: 0.5 },
-                        "alpha hash is alpha-tested at 0.5",
-                    ),
-                    _ => (IxAlphaMode::Blend, "depth pre-pass transparency is blended"),
-                };
+            3 => {
                 self.report(
                     Severity::Approximated,
                     "transparency",
                     "transparency",
-                    what.to_owned(),
+                    "alpha hash is alpha-tested at 0.5".to_owned(),
                 );
-                alpha
+                IxAlphaMode::Mask { cutoff: 0.5 }
+            }
+            // Depth pre-pass transparency (M21 21.50).
+            _ => {
+                pbr.depth_write = DepthWrite::Prepass;
+                IxAlphaMode::Blend
             }
         };
         self.read.insert("alpha_hash_scale");

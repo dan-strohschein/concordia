@@ -857,7 +857,14 @@ impl Material {
             DepthWrite::Auto => !self.alpha_mode.is_translucent(),
             DepthWrite::On => true,
             DepthWrite::Off => false,
+            DepthWrite::Prepass => !self.alpha_mode.is_translucent(),
         }
+    }
+
+    /// Whether its opaque-enough pixels write depth in a pass before it blends
+    /// ([`DepthWrite::Prepass`] on a translucent surface; M21 21.50).
+    pub fn depth_prepass(&self) -> bool {
+        self.depth_write == DepthWrite::Prepass && self.alpha_mode.is_translucent()
     }
 
     /// The inputs a shader graph may drive, as `<node>.<field>`, with their widths: a surface's

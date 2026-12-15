@@ -223,6 +223,10 @@ pub enum IxComponent {
     },
     /// The node follows a bone (Godot's `BoneAttachment3D`; since 1.33).
     BoneAttachment(IxBoneAttachment),
+    /// Named values on the node (Godot's `metadata/<name>`, Unreal's asset user data; since
+    /// 1.39). Values are in [`super::IxScriptRef::field_values`]' form: node and resource
+    /// references, arrays of them, or plain values.
+    Meta(std::collections::BTreeMap<String, serde_json::Value>),
     /// A component no variant expresses, kept for the report and provenance.
     Unknown {
         /// The source type name, e.g. "GPUParticles3D".
@@ -299,6 +303,7 @@ impl IxComponent {
             Self::MaterialOverlay { .. } => "MaterialOverlay",
             Self::BoneAttachment(_) => "BoneAttachment",
             Self::SignalLinks(_) => "SignalLinks",
+            Self::Meta(_) => "Meta",
             Self::Unknown { .. } => "Unknown",
         }
     }

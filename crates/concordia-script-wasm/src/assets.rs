@@ -117,6 +117,12 @@ impl w::Host for crate::backend::RunState {
         self.assets.create(Ok(op), record)
     }
 
+    fn create_effect(&mut self, description: String, record: bool) -> Result<String, String> {
+        self.count_out();
+        self.assets
+            .create(Ok(AssetOp::CreateEffect(description)), record)
+    }
+
     fn create_texture_array(
         &mut self,
         layers: Vec<w::TextureImage>,
@@ -219,6 +225,9 @@ fn mesh_arrays(m: w::MeshArrays) -> Result<MeshArrays, String> {
         uv1: mesh_items(m.uv1, "uv1")?,
         colors: mesh_items(m.colors, "colors")?,
         indices: m.indices,
+        custom0: mesh_items(m.custom0, "custom0")?,
+        joints: mesh_items(m.joints, "joints")?,
+        weights: mesh_items(m.weights, "weights")?,
     })
 }
 
@@ -283,6 +292,9 @@ pub(crate) fn wit_mesh_arrays(m: MeshArrays) -> w::MeshArrays {
         uv1: m.uv1.into_flattened(),
         colors: m.colors.into_flattened(),
         indices: m.indices,
+        custom0: m.custom0.into_flattened(),
+        joints: m.joints.into_flattened(),
+        weights: m.weights.into_flattened(),
     }
 }
 

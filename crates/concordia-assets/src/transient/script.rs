@@ -35,6 +35,24 @@ pub struct ScriptAssetRefusal {
     pub error: String,
 }
 
+/// Builds an effect artifact from a script's description (`.vfx.ron` text, M21 21.50), checked
+/// as the effect importer checks a file; the vfx module provides it.
+pub trait EffectBuilder: Send + Sync {
+    /// The artifact bytes for `description`, or why it is refused.
+    fn build(&self, description: &str) -> Result<Vec<u8>, String>;
+}
+
+/// The play world's effect builder (a resource the vfx module inserts; without one, scripts'
+/// effects are refused).
+#[derive(Clone)]
+pub struct ScriptEffects(pub std::sync::Arc<dyn EffectBuilder>);
+
+impl std::fmt::Debug for ScriptEffects {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ScriptEffects")
+    }
+}
+
 /// Applies the world's queued script asset commands, oldest first, reading non-transient
 /// parent materials from `parents`; returns (and logs) the ones refused. Does nothing without
 /// a transient session (not a play world).
@@ -88,8 +106,9 @@ fn apply_queued(
         ),
         _ => None,
     };
+    let effects = world.resource::<ScriptEffects>().cloned();
     match world.resource_mut::<TransientSession>() {
-        Some(session) => apply_one(session, queued, drawn, parents),
+        Some(session) => apply_one(session, queued, drawn, parents, effects.as_ref()),
         None => Ok(()),
     }
 }
@@ -140,6 +159,7 @@ fn apply_one(
     queued: QueuedAsset,
     drawn: Option<TransientOp>,
     parents: &mut dyn AssetSource,
+    effects: Option<&ScriptEffects>,
 ) -> Result<(), ScriptAssetRefusal> {
     let refuse = |error: String| ScriptAssetRefusal {
         actor: queued.actor.clone(),
@@ -154,7 +174,7 @@ fn apply_one(
     let op = match drawn {
         Some(op) => op,
         None => {
-            transient_op(queued.command.op, queued.created).map_err(|e| refuse(e.to_string()))?
+            transient_op(queued.command.op, queued.created, effects).map_err(|e| refuse(e.to_string()))?
         }
     };
     session
@@ -167,6 +187,7 @@ fn apply_one(
 fn transient_op(
     op: AssetOp,
     created: Option<concordia_core::transient::TransientId>,
+    effects: Option<&ScriptEffects>,
 ) -> Result<TransientOp, TransientError> {
     let create = |asset| match created {
         Some(id) => Ok(TransientOp::CreateNamed { id, asset }),
@@ -193,6 +214,13 @@ fn transient_op(
         AssetOp::CreateTexture(t) => create(TransientAsset::Texture(texture(t))),
         AssetOp::CreateTextureArray(layers) => create(TransientAsset::Texture(array(&layers)?)),
         AssetOp::PatchTexture(id, p) => update(id, TransientUpdate::TextureRegion(region(p))),
+        AssetOp::CreateEffect(text) => {
+            let builder = effects.ok_or_else(|| {
+                TransientError::effect("effects need the vfx module in the play world")
+            })?;
+            let bytes = builder.0.build(&text).map_err(TransientError::effect)?;
+            create(TransientAsset::Effect(bytes))
+        }
         AssetOp::Release(id) => Ok(TransientOp::Release { id }),
         AssetOp::Instances { .. } => Err(TransientError::material(
             "op",
@@ -215,6 +243,7 @@ fn streams(m: MeshArrays) -> MeshStreams {
         uv1: m.uv1,
         colors: m.colors,
         indices: m.indices,
+        custom0: m.custom0,
     }
 }
 
