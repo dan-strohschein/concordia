@@ -774,7 +774,7 @@
         },
         {
           "additionalProperties": false,
-          "description": "A fixed count at one moment, repeating every `every` seconds when set (Niagara's Spawn\nBurst Instantaneous in a looping emitter).",
+          "description": "A count at one moment, repeating every `every` seconds when set (Niagara's Spawn Burst\nInstantaneous in a looping emitter).",
           "properties": {
             "Burst": {
               "additionalProperties": false,
@@ -784,7 +784,7 @@
                   "type": "number"
                 },
                 "count": {
-                  "description": "Particles spawned.",
+                  "description": "Particles spawned (the least, when `most` is set).",
                   "maximum": 4294967295,
                   "minimum": 0,
                   "type": "integer"
@@ -799,6 +799,19 @@
                     }
                   ],
                   "description": "Seconds between repeats (finite, > 0; none: once), while the emitter spawns."
+                },
+                "most": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "maximum": 4294967295,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  ],
+                  "description": "The most particles a burst spawns: each firing draws its count from `count..=most`\nby the instance seed (Niagara's random Spawn Count; none: always `count`)."
                 }
               },
               "required": [
@@ -810,6 +823,36 @@
           },
           "required": [
             "Burst"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`count` particles per step at each live particle of another emitter of the effect, in\nthat emitter's alive-list order (Niagara's location event handler, Spawn Particles from\nOther Emitter): each new particle's spawn position is offset by its source particle's\nand its `ribbon_id` starts as the source's `Id`, so a ribbon draws one trail per source\nparticle. The source is read after its own step; it must share this emitter's space\nand spawn from no other emitter.",
+          "properties": {
+            "FromParticles": {
+              "additionalProperties": false,
+              "properties": {
+                "count": {
+                  "description": "Particles per source particle per step (1..=64).",
+                  "maximum": 64.0,
+                  "minimum": 1.0,
+                  "type": "integer"
+                },
+                "emitter": {
+                  "description": "The source emitter's name.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "emitter",
+                "count"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "FromParticles"
           ],
           "type": "object"
         },
@@ -1028,6 +1071,17 @@
         "$ref": "#/$defs/ModuleUse"
       },
       "type": "array"
+    },
+    "time_scale": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "number"
+        }
+      ],
+      "description": "How fast the emitter's time runs: each step simulates `dt * time_scale` seconds\n(Niagara's time dilation per emitter; Godot's `speed_scale`; none: 1)."
     },
     "update_stack": {
       "default": [],

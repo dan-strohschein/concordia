@@ -6647,6 +6647,28 @@
           "description": "Half-angle around `direction`, degrees.",
           "type": "number"
         },
+        "time_scale": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "description": "How fast the emitter's time runs (Godot's `speed_scale`, Niagara's time dilation; none:\n1; since 1.40)."
+        },
+        "trail": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxTrail"
+            }
+          ],
+          "description": "The particles draw as trails: a strip joining the particles spawned at each source\nparticle (Niagara's Ribbon renderer; since 1.40)."
+        },
         "turbulence": {
           "anyOf": [
             {
@@ -8393,6 +8415,19 @@
                     }
                   ],
                   "description": "Seconds between bursts (none: one burst)."
+                },
+                "most": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "maximum": 4294967295,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  ],
+                  "description": "The most particles per burst: each draws its count from `count..=most` (none: always\n`count`; since 1.40)."
                 }
               },
               "required": [
@@ -8403,6 +8438,36 @@
           },
           "required": [
             "Burst"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`count` particles per step at each live particle of another emitter of the same system\n(Niagara's location event handler; since 1.40).",
+          "properties": {
+            "FromEmitter": {
+              "additionalProperties": false,
+              "properties": {
+                "count": {
+                  "description": "Particles per source particle per step.",
+                  "maximum": 4294967295,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "emitter": {
+                  "description": "The source emitter's `name`.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "emitter",
+                "count"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "FromEmitter"
           ],
           "type": "object"
         },
@@ -9132,6 +9197,40 @@
       "title": "IxTrackInterpolation",
       "x-concordia-type": "IxTrackInterpolation"
     },
+    "IxTrail": {
+      "additionalProperties": false,
+      "description": "A trail drawn through an emitter's particles (since 1.40).",
+      "properties": {
+        "axis": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            }
+          ],
+          "description": "Its width along a fixed axis rather than across the view (none: facing the camera)."
+        },
+        "segments": {
+          "description": "The most segments drawn per trail (the newest).",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "segments"
+      ],
+      "title": "IxTrail",
+      "type": "object",
+      "x-concordia-type": "IxTrail"
+    },
     "IxTriplanar": {
       "additionalProperties": false,
       "description": "Triplanar projection: textures tile in space along each axis, blended by the normal.",
@@ -9252,6 +9351,17 @@
           "default": false,
           "description": "Clips the children to the box.",
           "type": "boolean"
+        },
+        "focus": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxUiFocusMode"
+            }
+          ],
+          "description": "How an interactive widget takes keyboard focus (none: the engine's default, every way;\nsince 1.40)."
         },
         "layout": {
           "$ref": "#/$defs/IxUiLayout",
@@ -9419,6 +9529,25 @@
       ],
       "title": "IxUiFill",
       "x-concordia-type": "IxUiFill"
+    },
+    "IxUiFocusMode": {
+      "description": "How a widget takes keyboard focus (since 1.40): Godot's `focus_mode`, Unreal's\n`IsFocusable`.",
+      "oneOf": [
+        {
+          "const": "All",
+          "description": "By click, Tab, arrows and scripts."
+        },
+        {
+          "const": "Click",
+          "description": "By click and scripts only."
+        },
+        {
+          "const": "None",
+          "description": "Never."
+        }
+      ],
+      "title": "IxUiFocusMode",
+      "x-concordia-type": "IxUiFocusMode"
     },
     "IxUiGrow": {
       "description": "Which way a too-small anchored box grows.",
@@ -13805,7 +13934,7 @@
       "default": {
         "entries": [],
         "importer": "",
-        "schema_version": "1.39",
+        "schema_version": "1.40",
         "source": "",
         "summary": {
           "approximated": 0,
@@ -13900,6 +14029,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.39",
+  "x-concordia-schema-version": "1.40",
   "x-concordia-type": "IxDocument"
 }
