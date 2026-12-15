@@ -111,6 +111,9 @@ pub(crate) fn resources(ctx: &MapContext<'_>, extras: &mut SceneExtras) {
                 note.message,
             ));
         }
+        // The meshes and model files the emitters' mesh renderers draw.
+        extras.assets.append(&mut out.assets);
+        extras.meshes.append(&mut out.meshes);
         extras.sprite_textures.append(&mut out.sprite_textures);
         if let Some(emitters) = mapped {
             let name = super::theme::stem(path);

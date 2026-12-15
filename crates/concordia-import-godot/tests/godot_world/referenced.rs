@@ -135,6 +135,7 @@ fn db(root: &Path) -> AssetDb {
     let mut db = AssetDb::new(root, Box::new(DeterministicIdGen::new(3))).unwrap();
     db.register(Arc::new(concordia_ui::FontImporter));
     db.register(Arc::new(concordia_audio::SoundImporter));
+    db.register(Arc::new(concordia_sparx::EffectImporter::default()));
     db
 }
 

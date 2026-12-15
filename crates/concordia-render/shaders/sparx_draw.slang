@@ -9,6 +9,11 @@ import forward;
 import material;
 import gi;
 import vsm;
+// A particle material's graph (M21 21.47): `forward`'s imports of it aren't re-exported.
+#ifdef SHAPE_SHADER
+import shader_lib;
+import shader_graph;
+#endif
 
 // One sprite draw's description, `SPARX_ROW_WORDS` words (`draw::SpriteRow`).
 // buffers = (attributes, list, instance matrices, scene depth texture + 1 (0: no soft fade));

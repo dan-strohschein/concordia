@@ -137,7 +137,9 @@ fn sprite_faces_the_camera_and_velocity() {
         };
         let effect = sprites.add(&mut scene, &material, "facing");
         let at = Vec3::new(0.0, 0.5, 0.0);
-        play(&mut scene, &effect, at, 0);
+        // Each variant is a new instance: a reload would keep (and step on) the last one's
+        // particles, moving the sprite off the one-step position the corners are computed at.
+        play(&mut scene, &effect, at, common::sparx::fresh_generation());
         let image = render_after(&mut r, &mut scene, 1);
         let center = at + sprites.position(0, 1);
         let corners = sprite_corners(
