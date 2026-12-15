@@ -82,6 +82,7 @@ expression: "params_schema(&MethodInfo::of::<CaptureScreenshot>())"
       "description": "The rig overlay: rig controls and the rig debug view, over the skeletons.",
       "properties": {
         "entities": {
+          "default": [],
           "description": "The characters whose rigs are drawn (empty: every rigged character).",
           "items": {
             "description": "Stable entity id (UUID string).",
@@ -91,6 +92,9 @@ expression: "params_schema(&MethodInfo::of::<CaptureScreenshot>())"
           "type": "array"
         },
         "show": {
+          "default": [
+            "controls"
+          ],
           "description": "What is drawn (default: the controls).",
           "items": {
             "$ref": "#/$defs/RigPart"

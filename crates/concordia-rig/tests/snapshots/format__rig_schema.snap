@@ -40,6 +40,7 @@ expression: "schema_for(Rig::type_info())"
       "description": "A control: a named value an animator or gameplay sets, drawn as a shape.",
       "properties": {
         "animatable": {
+          "default": true,
           "description": "Whether clips may key it.",
           "type": "boolean"
         },
@@ -78,6 +79,7 @@ expression: "schema_for(Rig::type_info())"
         },
         "space": {
           "$ref": "#/$defs/Space",
+          "default": "Root",
           "description": "The space its value is in."
         },
         "value": {
@@ -1255,6 +1257,7 @@ expression: "schema_for(Rig::type_info())"
                   "type": "array"
                 },
                 "max_iterations": {
+                  "default": 16,
                   "description": "The most iterations per evaluation (default 16; what's left shows in the reach error).",
                   "maximum": 1000.0,
                   "minimum": 1.0,
@@ -1310,6 +1313,7 @@ expression: "schema_for(Rig::type_info())"
                   "type": "number"
                 },
                 "max_iterations": {
+                  "default": 16,
                   "description": "The most iterations per evaluation (default 16; what's left shows in the reach error).",
                   "maximum": 1000.0,
                   "minimum": 1.0,
@@ -1721,6 +1725,7 @@ expression: "schema_for(Rig::type_info())"
                   "additionalProperties": {
                     "$ref": "#/$defs/Input"
                   },
+                  "default": {},
                   "description": "Its inputs by name.",
                   "type": "object"
                 },
@@ -1750,6 +1755,7 @@ expression: "schema_for(Rig::type_info())"
   "description": "A procedural rig: controls, parameters and named units, run by three ordered event lists.",
   "properties": {
     "backward": {
+      "default": [],
       "description": "Mutating units that turn a pose back into control values (bones → controls), in order.",
       "items": {
         "type": "string"
@@ -1760,10 +1766,12 @@ expression: "schema_for(Rig::type_info())"
       "additionalProperties": {
         "$ref": "#/$defs/Control"
       },
+      "default": {},
       "description": "Controls by name.",
       "type": "object"
     },
     "forward": {
+      "default": [],
       "description": "Mutating units run every evaluation (controls → bones), in order.",
       "items": {
         "type": "string"
@@ -1774,10 +1782,12 @@ expression: "schema_for(Rig::type_info())"
       "additionalProperties": {
         "$ref": "#/$defs/RigValue"
       },
+      "default": {},
       "description": "Parameters by name, with their default values.",
       "type": "object"
     },
     "setup": {
+      "default": [],
       "description": "Mutating units run once when the rig binds to a skeleton, in order.",
       "items": {
         "type": "string"
@@ -1804,6 +1814,7 @@ expression: "schema_for(Rig::type_info())"
       "additionalProperties": {
         "$ref": "#/$defs/Unit"
       },
+      "default": {},
       "description": "Units by name; `Input::Out` names another unit's output.",
       "type": "object"
     },

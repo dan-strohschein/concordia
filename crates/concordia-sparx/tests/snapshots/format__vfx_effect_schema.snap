@@ -109,6 +109,7 @@ expression: "schema_for(Effect::type_info())"
           "additionalProperties": {
             "$ref": "#/$defs/AttrType"
           },
+          "default": {},
           "description": "Attributes beyond the built-in ones, by name.",
           "type": "object"
         },
@@ -156,6 +157,7 @@ expression: "schema_for(Effect::type_info())"
           "description": "Seconds the emitter spawns for (none: until stopped)."
         },
         "renderers": {
+          "default": [],
           "description": "How particles draw.",
           "items": {
             "$ref": "#/$defs/RendererDesc"
@@ -164,9 +166,11 @@ expression: "schema_for(Effect::type_info())"
         },
         "sim_space": {
           "$ref": "#/$defs/SimSpace",
+          "default": "World",
           "description": "The space particles simulate in."
         },
         "spawn": {
+          "default": [],
           "description": "When particles spawn.",
           "items": {
             "$ref": "#/$defs/SpawnRule"
@@ -174,6 +178,7 @@ expression: "schema_for(Effect::type_info())"
           "type": "array"
         },
         "spawn_stack": {
+          "default": [],
           "description": "Modules run once per new particle, in order.",
           "items": {
             "$ref": "#/$defs/ModuleUse"
@@ -181,6 +186,7 @@ expression: "schema_for(Effect::type_info())"
           "type": "array"
         },
         "update_stack": {
+          "default": [],
           "description": "Modules run every tick per live particle, in order.",
           "items": {
             "$ref": "#/$defs/ModuleUse"
@@ -277,6 +283,7 @@ expression: "schema_for(Effect::type_info())"
           "additionalProperties": {
             "$ref": "#/$defs/ParamValue"
           },
+          "default": {},
           "description": "Arguments by name.",
           "type": "object"
         },
@@ -339,6 +346,7 @@ expression: "schema_for(Effect::type_info())"
                   "type": "string"
                 },
                 "scale": {
+                  "default": 1.0,
                   "description": "A factor applied to the parameter.",
                   "type": "number"
                 }
@@ -455,10 +463,12 @@ expression: "schema_for(Effect::type_info())"
                   "description": "How it blends."
                 },
                 "cast_shadows": {
+                  "default": false,
                   "description": "Writes its coverage into the lights' transmittance layers, so it shades what lies\nbehind it from a light (M10 10.3b; off by default; never with `Additive`).",
                   "type": "boolean"
                 },
                 "color_attr": {
+                  "default": "color",
                   "description": "The `Float4` attribute multiplying the material's color and alpha (unwritten: white).",
                   "type": "string"
                 },
@@ -486,6 +496,7 @@ expression: "schema_for(Effect::type_info())"
                   "type": "string"
                 },
                 "size_attr": {
+                  "default": "size",
                   "description": "The `Float2` attribute holding width and height in metres (unwritten: 0.1 × 0.1).",
                   "type": "string"
                 },
@@ -532,6 +543,7 @@ expression: "schema_for(Effect::type_info())"
                   "description": "How it blends."
                 },
                 "color_attr": {
+                  "default": "color",
                   "description": "The `Float4` attribute multiplying the material's color and alpha (unwritten: white).",
                   "type": "string"
                 },
@@ -564,6 +576,7 @@ expression: "schema_for(Effect::type_info())"
                   "description": "How the texture's u runs along the strip."
                 },
                 "width_attr": {
+                  "default": "size",
                   "description": "The `F32` (or `Float2`: its x) attribute holding the width in metres (unwritten: 0.1).",
                   "type": "string"
                 }
@@ -924,6 +937,7 @@ expression: "schema_for(Effect::type_info())"
       "additionalProperties": {
         "$ref": "#/$defs/Value"
       },
+      "default": {},
       "description": "Parameters by name, with their types and defaults.",
       "type": "object"
     },
