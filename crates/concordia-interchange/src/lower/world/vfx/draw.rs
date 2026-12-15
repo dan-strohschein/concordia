@@ -3,7 +3,9 @@
 use std::collections::BTreeMap;
 
 use concordia_assets::AssetRef;
-use concordia_sparx::format::{Blend, Facing, Flipbook, Lighting, Orient, RendererDesc, SortMode};
+use concordia_sparx::format::{
+    Blend, CENTRE, Facing, Flipbook, Lighting, Orient, PARAM_ATTR, RendererDesc, SortMode,
+};
 
 use super::super::super::ctx::{Ctx, entry};
 use super::super::super::entity::{Refs, builtin};
@@ -37,9 +39,14 @@ pub(super) fn renderer(
 }
 
 fn sprite(p: &IxParticles, material: String, look: Look) -> RendererDesc {
-    let facing = match (p.facing_axis, p.align_velocity) {
-        (Some(axis), _) if axis.iter().any(|c| *c != 0.0) => Facing::Axis(axis.map(|c| c as f32)),
-        (_, true) => Facing::Velocity,
+    let nonzero = |v: &[f64; 3]| v.iter().any(|c| *c != 0.0);
+    let facing = match (p.facing_custom, p.facing_axis, p.align_velocity) {
+        (Some([up, normal]), _, _) if nonzero(&up) && nonzero(&normal) => Facing::Custom {
+            up: up.map(|c| c as f32),
+            normal: normal.map(|c| c as f32),
+        },
+        (_, Some(axis), _) if nonzero(&axis) => Facing::Axis(axis.map(|c| c as f32)),
+        (_, _, true) => Facing::Velocity,
         _ => Facing::Camera,
     };
     RendererDesc::Sprite {
@@ -56,6 +63,11 @@ fn sprite(p: &IxParticles, material: String, look: Look) -> RendererDesc {
         }),
         soft_fade: (p.soft_fade > 0.0).then(|| p.soft_fade.min(1000.0) as f32),
         cast_shadows: look.cast_shadows,
+        pivot: p
+            .pivot
+            .map_or(CENTRE, |v| v.map(|c| c.clamp(-100.0, 100.0) as f32)),
+        sort_order: p.sort_order,
+        param_attr: PARAM_ATTR.to_owned(),
     }
 }
 
@@ -107,13 +119,27 @@ fn mesh_renderer(
         .as_ref()
         .and_then(|m| refs.materials.get(m.as_str()))
         .map(ToString::to_string);
+    let pose = p.mesh_pose.as_ref();
     let orient = match (
+        pose.is_some_and(|m| m.face_camera),
         p.align_velocity,
         p.angle_deg != [0.0; 2] || p.spin_deg != [0.0; 2],
     ) {
-        (true, _) => Orient::Velocity,
-        (false, true) => Orient::Rotation,
-        (false, false) => Orient::None,
+        (true, _, _) => Orient::Camera,
+        (false, true, _) => Orient::Velocity,
+        (false, false, true) => Orient::Rotation,
+        (false, false, false) => Orient::None,
+    };
+    let unit = |q: [f64; 4]| {
+        let n = q.iter().map(|c| c * c).sum::<f64>().sqrt();
+        match n > 1e-9 && n.is_finite() {
+            true => q.map(|c| (c / n) as f32),
+            false => [0.0, 0.0, 0.0, 1.0],
+        }
+    };
+    let axis = |a: [f64; 3]| match a.iter().any(|c| *c != 0.0) {
+        true => a.map(|c| c as f32),
+        false => [0.0, 1.0, 0.0],
     };
     Some(RendererDesc::Mesh {
         mesh: lowered.to_string(),
@@ -121,6 +147,11 @@ fn mesh_renderer(
         lighting: look.lighting,
         orient,
         sort: SortMode::None,
+        rotation: pose.map_or([0.0, 0.0, 0.0, 1.0], |m| unit(m.rotation)),
+        scale: pose.map_or([1.0; 3], |m| {
+            m.scale.map(|c| c.clamp(-1000.0, 1000.0) as f32)
+        }),
+        spin_axis: pose.map_or([0.0, 1.0, 0.0], |m| axis(m.spin_axis)),
     })
 }
 

@@ -2,11 +2,13 @@
 
 use std::collections::BTreeMap;
 
-use concordia_sparx::format::{AttrType, ModuleUse, ParamValue, SimSpace, Value};
+use concordia_sparx::format::{AttrType, ModuleUse, PARAM_ATTR, ParamValue, SimSpace, Value};
 
 use super::super::super::ctx::{Ctx, entry};
 use super::C;
-use crate::model::{IxEmission, IxFrames, IxParticleForce, IxParticles};
+use crate::model::{
+    IxEmission, IxFrames, IxMaterialParams, IxOrbit, IxParticleForce, IxParticles, IxVelocityScale,
+};
 use crate::report::{Severity, SourceRef};
 
 /// The attributes the stacks write beyond Sparx's built-ins.
@@ -21,10 +23,16 @@ pub(super) fn attributes(p: &IxParticles) -> BTreeMap<String, AttrType> {
     if p.flipbook.is_some() {
         out.insert("frame".to_owned(), AttrType::U32);
     }
+    if p.velocity_scale.is_some() {
+        out.insert("base_velocity".to_owned(), AttrType::Float3);
+    }
+    if p.material_params.is_some() {
+        out.insert(PARAM_ATTR.to_owned(), AttrType::Float4);
+    }
     out
 }
 
-pub(super) fn spawn_stack(p: &IxParticles, lifetime: f32) -> Vec<ModuleUse> {
+pub(super) fn spawn_stack(p: &IxParticles, lifetime: f32, space: SimSpace) -> Vec<ModuleUse> {
     let shortest = lifetime * (1.0 - p.lifetime_randomness.clamp(0.0, 1.0) as f32);
     let speed = |v: f64| Value::F32(v.clamp(0.0, 1000.0) as f32);
     let mut stack = vec![
@@ -91,17 +99,36 @@ pub(super) fn spawn_stack(p: &IxParticles, lifetime: f32) -> Vec<ModuleUse> {
             &[("frames", frames(f.columns, f.rows))],
         ));
     }
+    // Last, so it keeps the velocity every module above added up to.
+    if p.velocity_scale.is_some() {
+        let world = Value::U32(u32::from(space == SimSpace::World));
+        stack.push(module("keep_velocity", &[("world", world)]));
+    }
     stack
 }
 
 fn position(emission: &IxEmission) -> ModuleUse {
     match emission {
         IxEmission::Point { offset } => module("spawn_point", &[("location", f3(*offset))]),
-        IxEmission::Sphere { offset, radius } => module(
+        IxEmission::Sphere {
+            offset,
+            radius,
+            surface,
+            coverage,
+        } => module(
             "spawn_sphere",
             &[
                 ("center", f3(*offset)),
                 ("radius", Value::F32(radius.clamp(0.0, 1000.0) as f32)),
+                ("surface", Value::U32(u32::from(*surface))),
+                (
+                    "coverage",
+                    Value::Float2(
+                        coverage
+                            .unwrap_or([1.0; 2])
+                            .map(|c| c.clamp(0.0, 1.0) as f32),
+                    ),
+                ),
             ],
         ),
         IxEmission::Box {
@@ -157,7 +184,12 @@ pub(super) fn update_stack(
     at: &SourceRef,
     ctx: &mut Ctx<'_>,
 ) -> Vec<ModuleUse> {
-    let mut out = vec![module("gravity", &[("acceleration", f3(p.gravity))])];
+    let mut out = Vec::new();
+    // First: it sets the velocity from the spawn velocity, which this tick's forces then add to.
+    if let Some(v) = &p.velocity_scale {
+        out.push(scale_velocity(v));
+    }
+    out.push(module("gravity", &[("acceleration", f3(p.gravity))]));
     if let Some(t) = &p.turbulence {
         let frequency = 1.0 / t.scale.max(1e-3);
         out.push(module(
@@ -189,11 +221,84 @@ pub(super) fn update_stack(
     if p.spin_deg != [0.0; 2] {
         out.push(spin(p.spin_deg));
     }
+    if let Some(o) = &p.orbit {
+        out.push(orbit(o, space));
+    }
     out.extend(color(p));
     out.extend(size(p));
     out.extend(flipbook_frame(p, at, ctx));
+    if let Some(m) = &p.material_params {
+        out.push(material_params(m));
+    }
     out.push(module("kill_by_age", &[]));
     out
+}
+
+/// `scale_velocity` by the per-axis factor times the curve.
+fn scale_velocity(v: &IxVelocityScale) -> ModuleUse {
+    let at = |f: f64| Value::Float3(v.scale.map(|s| (s * f).clamp(-1000.0, 1000.0) as f32));
+    let keys: Vec<(f64, Value)> = match v.curve.is_empty() {
+        true => vec![(0.0, at(1.0))],
+        false => v.curve.iter().map(|[t, f]| (*t, at(*f))).collect(),
+    };
+    keyed_module("scale_velocity", vec![("factor", keyed(&keys))])
+}
+
+/// `orbit` round the circle, which moves with the emitter when particles are in the world.
+fn orbit(o: &IxOrbit, space: SimSpace) -> ModuleUse {
+    module(
+        "orbit",
+        &[
+            ("center", f3(o.center)),
+            ("radius", length(o.radius)),
+            ("rate", signed(o.rate)),
+            ("phase", signed(o.phase)),
+            ("x_axis", f3(o.x_axis)),
+            ("y_axis", f3(o.y_axis)),
+            ("follow", Value::U32(u32::from(space == SimSpace::World))),
+        ],
+    )
+}
+
+/// `dynamic_parameter` following the four channels' keys (a curve at their union of times).
+fn material_params(m: &IxMaterialParams) -> ModuleUse {
+    let mut times: Vec<f64> = m.channels.iter().flatten().map(|[t, _]| *t).collect();
+    times.sort_by(f64::total_cmp);
+    times.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
+    let value = |t: f64| {
+        Value::Float4(std::array::from_fn(|i| {
+            sample(&m.channels[i], t).clamp(-100_000.0, 100_000.0) as f32
+        }))
+    };
+    let keys: Vec<(f64, Value)> = match times.as_slice() {
+        [] => vec![(0.0, value(0.0))],
+        _ => times.iter().map(|t| (*t, value(*t))).collect(),
+    };
+    keyed_module(
+        "dynamic_parameter",
+        vec![
+            ("value", keyed(&keys)),
+            ("life_channels", lit(Value::U32(u32::from(m.life_channels)))),
+        ],
+    )
+}
+
+/// `(age, value)` keys at `t`: linear between keys, the end values beyond them (none: 0).
+fn sample(keys: &[[f64; 2]], t: f64) -> f64 {
+    let (Some(first), Some(last)) = (keys.first(), keys.last()) else {
+        return 0.0;
+    };
+    if t <= first[0] {
+        return first[1];
+    }
+    for pair in keys.windows(2) {
+        let ([a, va], [b, vb]) = (pair[0], pair[1]);
+        if t <= b {
+            let f = if b > a { (t - a) / (b - a) } else { 1.0 };
+            return va + (vb - va) * f;
+        }
+    }
+    last[1]
 }
 
 fn force(f: &IxParticleForce) -> ModuleUse {
@@ -229,6 +334,7 @@ fn force(f: &IxParticleForce) -> ModuleUse {
             normal,
             restitution,
             friction,
+            size_reach,
         } => module(
             "collide_plane",
             &[
@@ -236,6 +342,10 @@ fn force(f: &IxParticleForce) -> ModuleUse {
                 ("normal", f3(*normal)),
                 ("restitution", unit(*restitution)),
                 ("friction", unit(*friction)),
+                (
+                    "size_reach",
+                    Value::F32(size_reach.clamp(0.0, 100.0) as f32),
+                ),
             ],
         ),
     }

@@ -77,6 +77,11 @@ pub(crate) fn lower_document(
     files.extend(prefabs(doc, &flattener, &refs, &mut ctx, counts)?);
     let counts = (&mut summary, &mut entity_counts);
     files.extend(scenes(doc, &flattener, &refs, &mut ctx, counts)?);
+    files.extend(super::world::vfx::effect_files(
+        &doc.effects,
+        &refs,
+        &mut ctx,
+    ));
     files.extend(anim_files);
     files.extend(theme_files);
     files.extend(audio::buses(&doc.audio_buses, &mut ctx));

@@ -40,6 +40,8 @@ pub struct EffectInstance {
     pub cull: EffectCull,
     /// Local time, bursts and generation.
     pub runtime: VfxRuntime,
+    /// Runs the effect's warmup when the instance starts.
+    pub prewarm: bool,
 }
 
 impl EffectInstance {
@@ -78,6 +80,7 @@ impl EffectInstance {
             seed: effect.seed,
             cull: effect.cull,
             runtime: runtime.clone(),
+            prewarm: effect.prewarm,
         })
     }
 

@@ -260,10 +260,35 @@ impl ReferenceSim {
         };
         for (name, sim) in &mut self.emitters {
             let extra = bursts.get(name).copied().unwrap_or(0);
-            sim.step(&step, extra)?;
+            sim.step(&step, extra, true)?;
         }
         self.time = window.end;
         self.tick = self.tick.wrapping_add(1);
+        Ok(())
+    }
+
+    /// The effect's warmup (`Effect::warmup`), as the GPU runs it before an instance's first
+    /// step: `format::warmup_steps` still steps whose ticks count back from the next step's.
+    pub fn warm_up(&mut self) -> Result<(), ReferenceError> {
+        let Some((n, dt)) = crate::format::warmup_steps(self.effect.warmup) else {
+            return Ok(());
+        };
+        for k in 0..n {
+            let window = StepWindow {
+                start: self.time,
+                end: self.time + f64::from(dt),
+            };
+            let step = Step {
+                dt,
+                tick: self.tick.wrapping_sub(n - k),
+                window,
+                params: &self.params,
+            };
+            for sim in self.emitters.values_mut() {
+                sim.step(&step, 0, false)?;
+            }
+            self.time = window.end;
+        }
         Ok(())
     }
 
@@ -293,17 +318,19 @@ struct Step<'a> {
 }
 
 impl EmitterSim {
-    fn step(&mut self, step: &Step, bursts: u32) -> Result<(), ReferenceError> {
+    /// One step; the instance moves its stride when `moving` (a warmup step stands still).
+    fn step(&mut self, step: &Step, bursts: u32, moving: bool) -> Result<(), ReferenceError> {
+        let stride = if moving { self.stride } else { 0.0 };
         let inputs = SpawnInputs {
             params: Some(step.params),
             instance_seed: self.seed,
             window: step.window,
             travelled: StepWindow {
                 start: self.travelled,
-                end: self.travelled + self.stride,
+                end: self.travelled + stride,
             },
         };
-        self.travelled += self.stride;
+        self.travelled += stride;
         let requested = spawn_count(&self.emitter, &inputs)
             .map_err(|e| unsupported(e.to_string()))?
             .saturating_add(bursts);

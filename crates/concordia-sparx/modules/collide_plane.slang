@@ -1,11 +1,11 @@
-// Bounces particles off the plane through `origin` facing `normal`: a particle behind it is pushed
-// back onto it, and if it is still moving in, its normal speed reflects scaled by `restitution`
-// and its tangential speed loses `friction`.
+// Bounces particles off the plane through `origin` facing `normal`: a particle whose reach
+// (`size_reach` of its larger size) is behind it is pushed back onto it, and if it is still moving
+// in, its normal speed reflects scaled by `restitution` and its tangential speed loses `friction`.
 void collide_plane(in CollidePlaneReads r, inout CollidePlaneWrites w, CollidePlaneParams p, SparxCtx ctx)
 {
     float len = length(p.normal);
     float3 n = len > 1e-6 ? p.normal / len : float3(0.0, 1.0, 0.0);
-    float depth = dot(r.position - p.origin, n);
+    float depth = dot(r.position - p.origin, n) - p.size_reach * max(r.size.x, r.size.y);
     if (depth < 0.0)
     {
         w.position = r.position - depth * n;

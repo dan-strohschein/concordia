@@ -2437,6 +2437,12 @@ impl Renderer {
             .iter()
             .map(|(r, (t, _))| (r.to_string(), *t))
             .collect();
+        let shaded = match particles_on {
+            true => {
+                self.particle_fragments(device_arc.as_ref(), &world.effects, resolved.effects())
+            }
+            false => BTreeMap::new(),
+        };
         let effect_set = crate::sparx::effects::EffectSet {
             shared: &device_arc,
             device: device_arc.as_ref(),
@@ -2469,6 +2475,7 @@ impl Renderer {
                     sdf: self.gi.sdf_clipmap(),
                     frame: (self.frames, self.finished_frames),
                     shadows: particles_cast,
+                    shaded: &shaded,
                 },
                 &mut up,
             )?,
@@ -5716,6 +5723,45 @@ fn shadow_key(casters: u64, cascades: &[Cascade], resolution: u32, maps: &[(Text
     h.finish()
 }
 
+impl Renderer {
+    /// The fragment stage of each particle material with a graph the frame's effects draw with
+    /// (M21 21.47); one that doesn't compile is left out (warned), so it draws unshaded.
+    fn particle_fragments(
+        &mut self,
+        device: &dyn Device,
+        effects: &[concordia_sparx::engine::EffectInstance],
+        decoded: &BTreeMap<concordia_assets::AssetRef, concordia_sparx::format::Effect>,
+    ) -> BTreeMap<concordia_assets::AssetRef, crate::sparx::draw::ShadedFragment> {
+        let mut out = BTreeMap::new();
+        let used = effects
+            .iter()
+            .filter_map(|i| decoded.get(&i.effect))
+            .flat_map(crate::assets::effect_materials);
+        for reference in used {
+            if out.contains_key(&reference) {
+                continue;
+            }
+            let Some(shader) = self
+                .programs
+                .shape(&reference)
+                .and_then(crate::shape::ProgramShape::shader)
+                .cloned()
+            else {
+                continue;
+            };
+            match self.pipelines.sprite_fragment(device, &shader) {
+                Ok(f) => {
+                    out.insert(reference, f);
+                }
+                Err(e) => {
+                    tracing::warn!(target: "concordia::vfx", material = %reference, error = %e, "particle material graph not compiled; drawn unshaded");
+                }
+            }
+        }
+        out
+    }
+}
+
 /// Places each particle draw among the blended draws (after the opaque ones, which `draws` lists
 /// first) by its instance's view depth, back to front as `instance_data` orders them; a particle
 /// draw follows the surfaces at its own depth (V5).
@@ -5742,7 +5788,7 @@ fn merge_particles(
         blend: false,
         command: Some(p.command),
     }));
-    let mut particles: Vec<(f32, Draw)> = particles
+    let mut particles: Vec<((f32, i32), Draw)> = particles
         .into_iter()
         .map(|p| {
             let draw = Draw {
@@ -5755,13 +5801,13 @@ fn merge_particles(
                 blend: true,
                 command: Some(p.command),
             };
-            (p.depth, draw)
+            ((p.depth, p.order), draw)
         })
         .collect();
-    particles.sort_by(|a, b| a.0.total_cmp(&b.0));
+    particles.sort_by(|a, b| a.0.0.total_cmp(&b.0.0).then(a.0.1.cmp(&b.0.1)));
     let mut particles = particles.into_iter().peekable();
     for (depth, draw) in blended {
-        while let Some((_, p)) = particles.next_if(|(d, _)| *d < depth) {
+        while let Some((_, p)) = particles.next_if(|((d, _), _)| *d < depth) {
             draws.push(p);
         }
         draws.push(draw);

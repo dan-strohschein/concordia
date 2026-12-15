@@ -92,8 +92,9 @@ pub const RATE_DRAW: u32 = u32::MAX;
 /// Particles the emitter's rules ask to spawn during one step (before clamping to free slots).
 ///
 /// `Rate`: `floor(rate * t)` particles by emitter time `t` (capped at the emitter's `duration`),
-/// so a step spawns the difference between its end and start. `Burst { at, count }`: `count` on
-/// the step whose window holds `at` (`start <= at < end`), if `at` is inside the duration.
+/// so a step spawns the difference between its end and start. `Burst { at, count, every }`:
+/// `count` on the step whose window holds `at` (`start <= at < end`), and again every `every`
+/// seconds, while inside the duration.
 /// `PerDistance`: as `Rate`, over metres travelled. Sums saturate at `u32::MAX`. Times count from
 /// the emitter's `delay`; nothing spawns before it.
 pub fn spawn_count(emitter: &Emitter, inputs: &SpawnInputs) -> Result<u32, SimError> {
@@ -115,18 +116,29 @@ pub fn spawn_count(emitter: &Emitter, inputs: &SpawnInputs) -> Result<u32, SimEr
                     false => 0,
                 }
             }
-            SpawnRule::Burst { at, count } => {
-                let at = f64::from(*at);
-                let fires = inputs.window.start <= at && at < inputs.window.end;
-                match fires && window.is_none_or(|w| at <= w) {
-                    true => *count,
-                    false => 0,
-                }
+            SpawnRule::Burst { at, count, every } => {
+                let times = bursts(f64::from(*at), every.map(f64::from), inputs.window, window);
+                count.saturating_mul(times)
             }
         };
         total = total.saturating_add(count);
     }
     Ok(total)
+}
+
+/// How many times a burst at `at`, repeating every `every` seconds, fires in `step`: at each
+/// `at + k * every` (k ≥ 0) with `start <= t < end`, if `t` is inside the `duration`.
+fn bursts(at: f64, every: Option<f64>, step: StepWindow, duration: Option<f64>) -> u32 {
+    let Some(every) = every.filter(|e| e.is_finite() && *e > 0.0) else {
+        let fires = step.start <= at && at < step.end;
+        return u32::from(fires && duration.is_none_or(|w| at <= w));
+    };
+    let first = ((step.start - at) / every).ceil().max(0.0);
+    let mut past = ((step.end - at) / every).ceil().max(0.0);
+    if let Some(w) = duration {
+        past = past.min(((w - at) / every).floor() + 1.0);
+    }
+    (past - first).clamp(0.0, f64::from(u32::MAX)) as u32
 }
 
 /// `inputs` with its time window counted from the emitter's `delay`.

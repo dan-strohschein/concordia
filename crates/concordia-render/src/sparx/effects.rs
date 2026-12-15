@@ -15,6 +15,7 @@ use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use concordia_assets::{AssetRef, Material};
+use concordia_core::id::EntityId;
 use concordia_core::math::{Mat4, Vec3};
 use concordia_material::{ClosureBudget, ClosureReport};
 use concordia_rhi::{
@@ -86,6 +87,8 @@ pub(crate) struct ParticleDraw {
     pub(crate) command: Command,
     /// A mesh particle: drawn with the opaque draws (it writes depth), not among the blended.
     pub(crate) opaque: bool,
+    /// Its renderer's sort order among the instance's draws: at equal depth, higher draws later.
+    pub(crate) order: i32,
 }
 
 /// A draw before the frame's rows buffer exists.
@@ -96,6 +99,8 @@ struct PendingDraw {
     depth: f32,
     command: Command,
     opaque: bool,
+    /// The instance's entity and the renderer's sort order among its emitters.
+    order: (EntityId, i32),
 }
 
 /// One mesh renderer of an emitter.
@@ -104,6 +109,7 @@ struct MeshJob<'a> {
     material: &'a str,
     lighting: concordia_sparx::format::Lighting,
     orient: concordia_sparx::format::Orient,
+    pose: super::draw::MeshPose,
 }
 
 /// The frame's effects and what defining them needs.
@@ -152,6 +158,13 @@ pub(crate) struct ParticleInput<'a> {
     pub(crate) frame: (u64, u64),
     /// Some light keeps a transmittance layer: casting sprites cast (M10 10.3b).
     pub(crate) shadows: bool,
+    /// Particle materials with a graph: the fragment stage running it (M21 21.47).
+    pub(crate) shaded: &'a BTreeMap<AssetRef, super::draw::ShadedFragment>,
+}
+
+/// The asset a renderer's material names, if it parses.
+fn material_ref(material: &str) -> Option<AssetRef> {
+    material.parse().ok()
 }
 
 /// The renderer's effects: the simulation (made on the first effect), definitions by effect and
@@ -584,6 +597,9 @@ impl Particles {
                     material,
                     lighting,
                     orient,
+                    rotation,
+                    scale,
+                    spin_axis,
                     ..
                 } = renderer
                 {
@@ -594,6 +610,7 @@ impl Particles {
                             .unwrap_or(crate::assets::MESH_PARTICLE_MATERIAL),
                         lighting: *lighting,
                         orient: *orient,
+                        pose: super::draw::MeshPose::new(*rotation, *scale, *spin_axis),
                     };
                     let place = (pool, alive, instances, layout);
                     let slices: Vec<(u32, &OwnedInstance)> = users
@@ -629,11 +646,15 @@ impl Particles {
                     color_attr,
                     flipbook,
                     soft_fade,
+                    pivot,
+                    sort_order,
+                    param_attr,
                     ..
                 } = renderer
                 else {
                     continue;
                 };
+                let material_name = material.as_str();
                 let Some(material) = material
                     .parse::<AssetRef>()
                     .ok()
@@ -669,22 +690,26 @@ impl Particles {
                     capacity: pool.capacity,
                     pool_words,
                     attrs: SpriteRow::attribute_words(layout, size_attr, color_attr),
+                    params: SpriteRow::attribute_word(layout, param_attr),
                     style: SpriteStyle {
                         blend: *blend,
                         lighting: *lighting,
                         facing: *facing,
                         flipbook: *flipbook,
                         soft_fade: *soft_fade,
+                        pivot: *pivot,
                     },
                     mesh: None,
                 };
                 let row_index = (rows.len() / super::draw::SPRITE_ROW_WORDS) as u32;
                 rows.extend(row.words());
+                let shaded = material_ref(material_name).and_then(|m| input.shaded.get(&m));
                 let pipeline = self.sprites.get(
                     input.set.device,
                     input.set.compiler,
                     (*blend, input.counts),
                     input.samples,
+                    shaded,
                 )?;
                 if input.shadows && super::shadow::casts(renderer) {
                     // Every instance casts, seen or not: its shadow may fall in view.
@@ -730,6 +755,7 @@ impl Particles {
                         depth: input.view.transform_point3(centre).z,
                         command,
                         opaque: false,
+                        order: (o.entity, *sort_order),
                     });
                 }
             }
@@ -750,7 +776,7 @@ impl Particles {
                 ..c
             })
             .collect();
-        for d in draws {
+        for d in ordered(draws) {
             let push = SparxDrawPush {
                 frame: input.tables.0,
                 materials: input.tables.1,
@@ -764,6 +790,7 @@ impl Particles {
                 push: push.bytes(),
                 command: d.command,
                 opaque: d.opaque,
+                order: d.order.1,
             });
         }
         Ok(out)
@@ -952,11 +979,13 @@ impl Particles {
             material,
             blend,
             lighting,
+            sort_order,
             ..
         } = renderer
         else {
             return Ok(Vec::new());
         };
+        let shaded = material_ref(material).and_then(|m| input.shaded.get(&m));
         let Some(material) = material
             .parse::<AssetRef>()
             .ok()
@@ -1000,6 +1029,7 @@ impl Particles {
             input.set.compiler,
             (*blend, input.counts),
             input.samples,
+            shaded,
         )?;
         let mut draws = Vec::new();
         for o in at.users {
@@ -1019,6 +1049,7 @@ impl Particles {
                 depth: input.view.transform_point3(centre).z,
                 command: ribbon_draw(made.draws, slice),
                 opaque: false,
+                order: (o.entity, *sort_order),
             });
         }
         Ok(draws)
@@ -1109,25 +1140,32 @@ impl Particles {
             capacity: pool.capacity,
             pool_words: (pool.pool_bytes / 4) as u32,
             attrs: SpriteRow::attribute_words(layout, "size", "color"),
+            params: SpriteRow::attribute_word(layout, concordia_sparx::format::PARAM_ATTR),
             style: SpriteStyle {
                 blend: concordia_sparx::format::Blend::AlphaClip,
                 lighting: job.lighting,
                 facing: concordia_sparx::format::Facing::Camera,
                 flipbook: None,
                 soft_fade: None,
+                pivot: concordia_sparx::format::CENTRE,
             },
             mesh: Some(super::draw::MeshStreams {
                 positions: gpu.positions,
                 normals: gpu.normals,
                 uvs: gpu.uvs,
                 orient: job.orient,
+                pose: job.pose,
             }),
         };
         let row_index = (rows.len() / super::draw::SPRITE_ROW_WORDS) as u32;
         rows.extend(row.words());
-        let pipeline =
-            self.sprites
-                .mesh(device, input.set.compiler, input.counts, input.samples)?;
+        let shaded = material_ref(job.material).and_then(|m| input.shaded.get(&m));
+        let pipeline = self.sprites.mesh(
+            device,
+            input.set.compiler,
+            (input.counts, input.samples),
+            shaded,
+        )?;
         let frustum = Frustum::new(input.view_proj);
         for &(slice, o) in slices {
             let b = o.emitter.bounds;
@@ -1145,6 +1183,7 @@ impl Particles {
                     .z,
                 command: super::draw::slice_mesh_draw(indices, args, slice),
                 opaque: !input.counts,
+                order: (o.entity, 0),
             });
         }
         Ok(())
@@ -1232,7 +1271,7 @@ struct Emitted<'a> {
 /// A [`SimInstance`]'s owned inputs.
 struct OwnedInstance {
     key: u64,
-    entity: concordia_core::id::EntityId,
+    entity: EntityId,
     effect: AssetRef,
     definition: DefinitionId,
     world: Mat4,
@@ -1243,6 +1282,7 @@ struct OwnedInstance {
     bursts: Vec<(u64, u32)>,
     emitter: concordia_sparx::Emitter,
     inputs: InstanceInputs,
+    prewarm: bool,
 }
 
 impl OwnedInstance {
@@ -1277,6 +1317,7 @@ impl OwnedInstance {
                 .collect(),
             emitter: effect.emitters.get(e.emitter)?.clone(),
             inputs,
+            prewarm: e.instance.prewarm,
         })
     }
 
@@ -1292,8 +1333,27 @@ impl OwnedInstance {
             bursts: &self.bursts,
             first_id: 0,
             inputs: Some(&self.inputs),
+            prewarm: self.prewarm,
         }
     }
+}
+
+/// `draws` with the blended draws of an instance whose renderers set a sort order at one depth
+/// (their mean), so they keep that order among themselves (Niagara's Sort Order Hint).
+fn ordered(mut draws: Vec<PendingDraw>) -> Vec<PendingDraw> {
+    let mut groups: BTreeMap<EntityId, (f32, u32, bool)> = BTreeMap::new();
+    for d in draws.iter().filter(|d| !d.opaque) {
+        let g = groups.entry(d.order.0).or_insert((0.0, 0, false));
+        g.0 += d.depth;
+        g.1 += 1;
+        g.2 |= d.order.1 != 0;
+    }
+    for d in draws.iter_mut().filter(|d| !d.opaque) {
+        if let Some(&(sum, n, true)) = groups.get(&d.order.0) {
+            d.depth = sum / n as f32;
+        }
+    }
+    draws
 }
 
 /// Every simulated instance slice, for the telemetry ring.

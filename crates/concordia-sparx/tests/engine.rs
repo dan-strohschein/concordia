@@ -39,6 +39,7 @@ fn effect(asset: &str) -> VfxEffect {
         seed: None,
         cull: EffectCull::Simulate,
         finish: Default::default(),
+        prewarm: true,
     }
 }
 
@@ -354,6 +355,7 @@ fn file(emitters: Vec<(&str, Emitter)>) -> EffectFile {
             .into_iter()
             .map(|(n, e)| (n.to_owned(), e))
             .collect(),
+        warmup: None,
     }
 }
 
@@ -361,7 +363,11 @@ fn file(emitters: Vec<(&str, Emitter)>) -> EffectFile {
 fn effect_duration_matches_its_emitters() {
     let none = BTreeMap::new();
     let burst = emitter(
-        vec![SpawnRule::Burst { at: 0.5, count: 10 }],
+        vec![SpawnRule::Burst {
+            at: 0.5,
+            count: 10,
+            every: None,
+        }],
         vec![lifetime(
             lit(1.0),
             ParamValue::Random {
@@ -394,7 +400,11 @@ fn effect_duration_matches_its_emitters() {
     );
 
     let mut late = burst.clone();
-    late.spawn.push(SpawnRule::Burst { at: 9.0, count: 1 });
+    late.spawn.push(SpawnRule::Burst {
+        at: 9.0,
+        count: 1,
+        every: None,
+    });
     late.duration = Some(1.0);
     assert_eq!(
         effect_duration(&file(vec![("late", late)]), &none),
@@ -403,7 +413,11 @@ fn effect_duration_matches_its_emitters() {
     );
 
     let by_param = emitter(
-        vec![SpawnRule::Burst { at: 0.0, count: 1 }],
+        vec![SpawnRule::Burst {
+            at: 0.0,
+            count: 1,
+            every: None,
+        }],
         vec![lifetime(
             lit(0.5),
             ParamValue::Param {
@@ -432,7 +446,11 @@ fn effect_duration_matches_its_emitters() {
         Ok(EffectDuration::Endless { .. })
     ));
     let undying = emitter(
-        vec![SpawnRule::Burst { at: 0.0, count: 1 }],
+        vec![SpawnRule::Burst {
+            at: 0.0,
+            count: 1,
+            every: None,
+        }],
         vec![lifetime(lit(1.0), lit(2.0))],
         false,
     );
@@ -622,6 +640,7 @@ fn heat_effect() -> EffectFile {
             ("tint".to_owned(), Value::Float3([1.0, 1.0, 1.0])),
         ]),
         emitters: BTreeMap::new(),
+        warmup: None,
     }
 }
 

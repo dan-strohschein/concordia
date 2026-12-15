@@ -5,9 +5,7 @@
 
 use concordia_interchange::testing::assert_no_silent_drop;
 use concordia_interchange::*;
-use concordia_sparx::format::{
-    Blend, Facing, ParamValue, RendererDesc, SimSpace, SpawnRule, Value,
-};
+use concordia_sparx::format::{Blend, Facing, RendererDesc, SimSpace, SpawnRule, Value};
 use concordia_sparx::reference::{ReferenceRun, simulate};
 
 use crate::engine::*;
@@ -402,7 +400,7 @@ fn nova_spawn_modules_and_sprite_renderer_map() {
 }
 
 /// A delayed, local rate; per-axis sizes and curves; a per-axis velocity box; noise, a vortex
-/// and the colour multiplier; the free material parameter is reported.
+/// and the colour multiplier; the free material parameter becomes custom data.
 #[test]
 fn nova_rate_noise_vortex_and_per_axis_scale_map() {
     let doc = nova_project().read();
@@ -446,16 +444,15 @@ fn nova_rate_noise_vortex_and_per_axis_scale_map() {
     assert_eq!(e.color_ramp[0].color, [3.0, 3.0, 3.0, 1.0]);
     assert!(e.align_velocity);
     assert_eq!(e.blend, Some(IxAlphaMode::Additive));
-    assert_reported(
-        &doc.report.entries,
-        "Burst",
-        "dynamic_material_parameters.write_param_1",
-        Severity::Dropped,
-    );
+    // Parameter 1 reaches the material as custom data .z (M21 21.47); .w keeps the default.
+    let params = e.material_params.as_ref().expect("the parameters are kept");
+    assert_eq!(params.channels[2], [[0.0, 0.5]]);
+    assert_eq!(params.channels[3], [[0.0, 0.0]]);
+    assert!(params.life_channels);
 }
 
-/// A looping single burst, a cylinder, speed from a point, an attractor and a plane, and a
-/// primitive mesh scaled up; the velocity rescaling is reported.
+/// A looping single burst, a cylinder, speed from a point, an attractor and a plane, a
+/// primitive mesh scaled up and the velocity rescaled.
 #[test]
 fn nova_looping_burst_forces_and_mesh_renderer_map() {
     let doc = nova_project().read();
@@ -497,19 +494,28 @@ fn nova_looping_burst_forces_and_mesh_renderer_map() {
                 origin: [0.0, -0.5, 0.0],
                 normal: [0.0, 1.0, 0.0],
                 restitution: 0.5,
-                friction: 0.5
+                friction: 0.5,
+                size_reach: 0.0
             }
         ]
     );
     assert!(e.mesh.is_some(), "the box mesh is data the importer reads");
     assert_eq!(e.blend, Some(IxAlphaMode::Opaque));
-    assert_eq!(e.scale, [0.2, 0.2], "0.1 times the mesh scale");
-    assert_reported(
-        &doc.report.entries,
-        "Burst",
-        "scale_velocity.script",
-        Severity::Dropped,
+    assert_eq!(
+        e.scale,
+        [0.1, 0.1],
+        "the mesh scale is the pose's (M21 21.47)"
     );
+    let pose = e.mesh_pose.as_ref().expect("a mesh pose");
+    assert_eq!(pose.scale, [2.0; 3]);
+    assert_eq!(pose.rotation, [0.0, 0.0, 0.0, 1.0]);
+    assert_eq!(pose.spin_axis, [0.0, 0.0, 1.0]);
+    let v = e
+        .velocity_scale
+        .as_ref()
+        .expect("the velocity rescaling maps");
+    assert_eq!(v.scale, [1.0, 0.5, 1.0]);
+    assert!(v.curve.is_empty());
 }
 
 /// End to end: the system lowers to one effect with three emitters built from Sparx's
@@ -527,7 +533,14 @@ fn nova_effect_lowers_and_simulates() {
     assert_eq!(names, ["Debris", "Smoke", "Sparks"]);
 
     let sparks = &effect.emitters["Sparks"];
-    assert_eq!(sparks.spawn, [SpawnRule::Burst { at: 0.0, count: 12 }]);
+    assert_eq!(
+        sparks.spawn,
+        [SpawnRule::Burst {
+            at: 0.0,
+            count: 12,
+            every: None
+        }]
+    );
     for m in ["init_color", "init_size", "init_frame", "init_rotation"] {
         has_module(&sparks.spawn_stack, m);
     }
@@ -566,16 +579,15 @@ fn nova_effect_lowers_and_simulates() {
     }
 
     let debris = &effect.emitters["Debris"];
-    let [
-        SpawnRule::Burst { at: 0.0, count: 1 },
-        SpawnRule::Rate {
-            per_second: ParamValue::Lit(Value::F32(rate)),
-        },
-    ] = debris.spawn.as_slice()
-    else {
-        panic!("{:?}", debris.spawn)
-    };
-    assert_eq!(*rate, 1.0, "one particle a period after the first");
+    assert_eq!(
+        debris.spawn,
+        [SpawnRule::Burst {
+            at: 0.0,
+            count: 1,
+            every: Some(1.0)
+        }],
+        "the burst repeats each period (M21 21.47)"
+    );
     assert_eq!(
         debris.sim_space,
         SimSpace::Local,

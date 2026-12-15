@@ -407,12 +407,14 @@ pub(crate) fn ribbon_row(
         capacity: padded,
         pool_words: 0,
         attrs: [NO_ATTRIBUTE; 8],
+        params: NO_ATTRIBUTE,
         style: SpriteStyle {
             blend,
             lighting,
             facing: Facing::Camera,
             flipbook: None,
             soft_fade: None,
+            pivot: concordia_sparx::format::CENTRE,
         },
         mesh: None,
     }

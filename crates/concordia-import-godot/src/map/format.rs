@@ -154,6 +154,8 @@ impl GodotFormat {
                 ix_scenes.push(s);
             }
         }
+        // Particle systems saved as resources, played by path (M21 21.47).
+        super::world::nova_resources(&ctx, &mut extras);
         report.append(&mut extras.entries);
         let mut materials = materials(&ix_scenes, &ctx);
         // Shaders scripts preload for materials they build (M21 21.45).
@@ -166,6 +168,9 @@ impl GodotFormat {
         }
         for d in &extras.decals {
             materials.decal(d);
+        }
+        for t in &extras.sprite_textures {
+            materials.sprite_texture(t);
         }
         animated_params::apply(
             &extras.animated_params,
@@ -609,6 +614,7 @@ fn document(
         audio_buses: Vec::new(),
         ui_themes: Vec::new(),
         data: Vec::new(),
+        effects: extras.effects,
         report,
     }
 }

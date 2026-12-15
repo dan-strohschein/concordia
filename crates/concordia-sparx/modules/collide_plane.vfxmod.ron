@@ -1,5 +1,5 @@
 ModuleDescriptor(
-    doc: "Bounces particles off an infinite plane, with restitution and friction.",
+    doc: "Bounces particles off an infinite plane, with restitution and friction; a particle touches it at a share of its size from its centre.",
     interfaces: [],
     params: {
         "friction": (
@@ -32,9 +32,19 @@ ModuleDescriptor(
             )),
             ty: F32,
         ),
+        "size_reach": (
+            default: F32(0.0),
+            doc: "How far from its centre a particle touches the plane, as a share of its larger size (0: its centre; 0.5: a sprite's edge).",
+            range: Some((
+                max: 100.0,
+                min: 0.0,
+            )),
+            ty: F32,
+        ),
     },
     reads: {
         "position": Float3,
+        "size": Float2,
         "velocity": Float3,
     },
     stages: [

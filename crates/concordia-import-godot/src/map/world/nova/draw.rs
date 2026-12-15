@@ -1,17 +1,19 @@
 //! Renderers: sprites (with flipbook cells and facing), meshes and ribbon trails, plus what
 //! every renderer shares (its material and draw order).
 
-use concordia_interchange::{IxAlphaMode, Severity};
+use concordia_interchange::{IxAlphaMode, IxMeshPose, Severity};
+use glam::{DQuat, DVec3};
 
 use super::draft::Draft;
 use super::keys;
+use super::modules::euler;
 use super::part::Part;
 use crate::map::mappers::data_mesh;
-use crate::map::view::MappedNode;
+use crate::map::view::{MappedNode, SpriteTexture};
 
 /// Reads the renderer `r` into `d`.
 pub(super) fn renderer(mut r: Part<'_>, d: &mut Draft, out: &mut MappedNode) {
-    shared(&mut r, d, out);
+    shared(&mut r, d);
     match r.kind().as_str() {
         "sprite_renderer" => sprite(&mut r, d, out),
         "mesh_renderer" => mesh(&mut r, d, out),
@@ -31,31 +33,34 @@ pub(super) fn renderer(mut r: Part<'_>, d: &mut Draft, out: &mut MappedNode) {
 }
 
 /// The custom material and draw order every renderer has.
-fn shared(r: &mut Part<'_>, d: &mut Draft, out: &mut MappedNode) {
+fn shared(r: &mut Part<'_>, d: &mut Draft) {
     if let Some(m) = r.sub("custom_material") {
         d.p.material = Some(m.res.id());
+        d.custom_material = true;
     }
-    r.consider(&["dynamic_param_defaults"]);
-    if r.i("sort_order", 0) != 0 {
-        r.note(
-            out,
-            Severity::Approximated,
-            "sort_order",
-            "Sparx doesn't order one effect's emitters",
-        );
-    }
+    d.param_defaults = r.v2("dynamic_param_defaults", [0.0; 2]);
+    d.p.sort_order = r.i("sort_order", 0).clamp(-128, 127) as i32;
 }
 
-/// A texture with no custom material has no Sparx material of its own (reported).
-fn texture(r: &mut Part<'_>, d: &Draft, out: &mut MappedNode) {
+/// A texture with no custom material: the engine's textured sprite material draws it.
+fn texture(r: &mut Part<'_>, d: &mut Draft, out: &mut MappedNode) {
     r.consider(&["texture_srgb"]);
-    if r.has("texture") && d.p.material.is_none() {
-        r.note(
+    if !r.has("texture") || d.p.material.is_some() {
+        return;
+    }
+    let path = r.res.get("texture").and_then(|v| r.res.external_path(v));
+    match path {
+        Some(path) => {
+            let t = SpriteTexture::of(path);
+            d.p.material = Some(t.id.clone());
+            out.sprite_textures.push(t);
+        }
+        None => r.note(
             out,
             Severity::Approximated,
             "texture",
-            "a renderer texture without a custom material has no Sparx material; sprites use the default",
-        );
+            "an embedded renderer texture is not an image file; sprites use the default material",
+        ),
     }
 }
 
@@ -84,23 +89,16 @@ fn sprite(r: &mut Part<'_>, d: &mut Draft, out: &mut MappedNode) {
     });
     match r.i("facing", 0) {
         1 => d.p.align_velocity = true,
-        2 => r.note(
-            out,
-            Severity::Approximated,
-            "facing",
-            "Sparx sprites don't face a fixed vector; they face the camera",
-        ),
-        3 => d.p.facing_axis = Some(r.v3("alignment_vector", [0.0, 1.0, 0.0])),
+        2 => {
+            let up = or(r.v3("alignment_vector", UP), UP);
+            let normal = or(r.v3("facing_vector", BACK), BACK);
+            d.p.facing_custom = Some([up, normal]);
+        }
+        3 => d.p.facing_axis = Some(or(r.v3("alignment_vector", UP), UP)),
         _ => {}
     }
-    if r.v2("pivot", [0.5; 2]) != [0.5; 2] {
-        r.note(
-            out,
-            Severity::Approximated,
-            "pivot",
-            "Sparx sprites turn about their centre",
-        );
-    }
+    let pivot = r.v2("pivot", [0.5; 2]);
+    d.p.pivot = (pivot != [0.5; 2]).then_some(pivot);
     d.p.soft_fade = r.f("soft_particle_distance", 0.0).max(0.0);
 }
 
@@ -120,24 +118,8 @@ fn mesh(r: &mut Part<'_>, d: &mut Draft, out: &mut MappedNode) {
         2 => IxAlphaMode::Blend,
         _ => IxAlphaMode::Additive,
     });
-    match r.i("facing", 0) {
-        1 => d.p.align_velocity = true,
-        2 => r.note(
-            out,
-            Severity::Approximated,
-            "facing",
-            "Sparx mesh particles don't turn to the camera",
-        ),
-        _ => {}
-    }
-    if r.v3("mesh_rotation_degrees", [0.0; 3]) != [0.0; 3] {
-        r.note(
-            out,
-            Severity::Approximated,
-            "mesh_rotation_degrees",
-            "Sparx draws the mesh unturned",
-        );
-    }
+    let facing = r.i("facing", 0);
+    d.p.align_velocity = facing == 1;
     if r.f("velocity_stretch", 0.0) > 0.0 {
         r.note(
             out,
@@ -146,17 +128,43 @@ fn mesh(r: &mut Part<'_>, d: &mut Draft, out: &mut MappedNode) {
             "Sparx mesh particles don't stretch along their velocity",
         );
     }
-    let [x, y, z] = r.v3("mesh_scale", [1.0; 3]);
-    if (x - y).abs() > 1e-6 || (x - z).abs() > 1e-6 {
+    let turn = euler(r.v3("mesh_rotation_degrees", [0.0; 3]));
+    let scale = r.v3("mesh_scale", [1.0; 3]);
+    let axis = DVec3::from_array(or(r.v3("spin_axis", BACK), BACK)).normalize();
+    // Sparx turns a mesh's +Y along the velocity; the addon its -Z, so +90° about X first.
+    let to_y = DQuat::from_rotation_x(std::f64::consts::FRAC_PI_2);
+    let (rotation, spin_axis) = match facing {
+        1 => (to_y * turn, to_y * axis),
+        2 => (turn, DVec3::Z),
+        _ => (turn, axis),
+    };
+    let uneven = (scale[0] - scale[1]).abs() > 1e-6 || (scale[0] - scale[2]).abs() > 1e-6;
+    if facing == 2 && uneven && turn != DQuat::IDENTITY {
         r.note(
             out,
             Severity::Approximated,
             "mesh_scale",
-            "Sparx mesh particles scale uniformly, by the X scale",
+            "a camera-facing mesh is scaled before its turn in Sparx, after it in the addon",
         );
     }
-    d.p.scale = d.p.scale.map(|s| s * x.abs());
+    d.p.mesh_pose = Some(IxMeshPose {
+        rotation: rotation.normalize().to_array(),
+        scale,
+        spin_axis: spin_axis.to_array(),
+        face_camera: facing == 2,
+    });
 }
+
+/// `v`, or `fallback` when it is zero.
+fn or(v: [f64; 3], fallback: [f64; 3]) -> [f64; 3] {
+    match v == [0.0; 3] {
+        true => fallback,
+        false => v,
+    }
+}
+
+const UP: [f64; 3] = [0.0, 1.0, 0.0];
+const BACK: [f64; 3] = [0.0, 0.0, 1.0];
 
 /// A mesh the importer can't read: the particles draw as sprites (reported).
 fn unread_mesh(r: &Part<'_>, out: &mut MappedNode) {

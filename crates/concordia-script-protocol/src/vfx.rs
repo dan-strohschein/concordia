@@ -120,10 +120,18 @@ pub struct VfxEffect {
     /// `bAutoDestroy`, Godot's `one_shot` turning `emitting` off).
     #[serde(default, skip_serializing_if = "EffectFinish::is_keep")]
     pub finish: EffectFinish,
+    /// Runs the effect's warmup when it starts, so it begins mid-play (default true; Niagara's
+    /// Warmup Time, Godot's `preprocess`; M21 21.47).
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    pub prewarm: bool,
 }
 
 fn yes() -> bool {
     true
+}
+
+fn is_true(v: &bool) -> bool {
+    *v
 }
 
 impl VfxEffect {
@@ -136,6 +144,7 @@ impl VfxEffect {
             seed: None,
             cull: EffectCull::default(),
             finish: EffectFinish::default(),
+            prewarm: true,
         }
     }
 
@@ -148,6 +157,12 @@ impl VfxEffect {
     /// This effect doing `finish` when it has finished.
     pub fn with_finish(mut self, finish: EffectFinish) -> Self {
         self.finish = finish;
+        self
+    }
+
+    /// This effect with its warmup run on start (`true`, the default) or not.
+    pub fn with_prewarm(mut self, prewarm: bool) -> Self {
+        self.prewarm = prewarm;
         self
     }
 }

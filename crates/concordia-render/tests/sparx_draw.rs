@@ -122,7 +122,7 @@ fn sprite_faces_the_camera_and_velocity() {
         let center = at + sprites.position(0, 1);
         let corners = sprite_corners(
             (center, sprites.size, 0.0),
-            facing,
+            (facing, concordia_sparx::format::CENTRE),
             velocity,
             (eye, camera_axes(eye)),
         )

@@ -429,6 +429,7 @@ fn game_param_binding_follows_a_component_field() {
                 seed: Some(1),
                 cull: EffectCull::Simulate,
                 finish: Default::default(),
+                prewarm: true,
             },
         )
         .unwrap();

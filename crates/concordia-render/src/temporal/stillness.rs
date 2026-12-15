@@ -197,6 +197,7 @@ mod tests {
             seed: None,
             cull: Default::default(),
             runtime: Default::default(),
+            prewarm: true,
         };
         let sparkling = RenderWorld {
             effects: vec![effect],

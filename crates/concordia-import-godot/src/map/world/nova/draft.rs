@@ -1,7 +1,7 @@
 //! An emitter being built: the interchange emitter plus the factors over life that multiply
 //! into its colour ramp and scale curves once every module is read.
 
-use concordia_interchange::{IxFlipbook, IxFrames, IxGradientStop, IxParticles};
+use concordia_interchange::{IxFlipbook, IxFrames, IxGradientStop, IxMaterialParams, IxParticles};
 
 use super::keys::{self, Keys};
 
@@ -22,6 +22,12 @@ pub(super) struct Draft {
     pub frames: Option<IxFrames>,
     /// The renderer's flipbook grid: columns, rows.
     pub grid: [u32; 2],
+    /// Dynamic material parameters 1 and 2 a module writes, `(age, value)` keys.
+    pub params: [Option<Vec<[f64; 2]>>; 2],
+    /// The renderer's values for parameters no module writes.
+    pub param_defaults: [f64; 2],
+    /// The renderer draws with a custom material, which reads the particle's custom data.
+    pub custom_material: bool,
 }
 
 impl Draft {
@@ -41,6 +47,9 @@ impl Draft {
             replace_color: false,
             frames: None,
             grid: [1, 1],
+            params: [None, None],
+            param_defaults: [0.0; 2],
+            custom_material: false,
         }
     }
 
@@ -67,6 +76,20 @@ impl Draft {
             .into_iter()
             .map(|(t, [x, y, z, _])| [t, x, y, z])
             .collect();
+        if self.custom_material || self.params.iter().any(Option::is_some) {
+            let [d1, d2] = self.param_defaults;
+            let [p1, p2] = self.params;
+            // The addon's custom data: rotation, life, then parameters 1 and 2.
+            self.p.material_params = Some(IxMaterialParams {
+                channels: [
+                    vec![[0.0, 0.0]],
+                    vec![[0.0, 0.0]],
+                    p1.unwrap_or_else(|| vec![[0.0, d1]]),
+                    p2.unwrap_or_else(|| vec![[0.0, d2]]),
+                ],
+                life_channels: true,
+            });
+        }
         let [columns, rows] = self.grid;
         if columns * rows > 1 {
             self.p.flipbook = Some(IxFlipbook {

@@ -100,6 +100,7 @@ fn apply(effect: &mut Effect, edit: &Edit) {
         Edit::Burst(at, count) => emitter.spawn.push(SpawnRule::Burst {
             at: *at,
             count: *count,
+            every: None,
         }),
     }
 }

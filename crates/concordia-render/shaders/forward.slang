@@ -1518,10 +1518,17 @@ struct MaterialData : IShaderData {
     uint slots;
     // The instance's block: its first row in `buffer` + 1 (0: none; M21 21.10).
     uint params;
+    // A particle's custom data, which its instance custom data is (`particle` non-zero; M21
+    // 21.47: Niagara's Dynamic Material Parameters).
+    uint particle;
+    float4 custom;
     uint4 row(uint n) { return ((uint4*)g_buffers.ptr[buffer])[offset + n]; }
     float4 slot(uint n) { return asfloat(row(slots + n)); }
     float4 sample(uint k, float2 uv) { return sample_or(row(textures + k / 4)[k % 4], uv, float4(1.0)); }
-    float4 instance(uint k) { return params == 0 ? float4(0.0) : asfloat(((uint4*)g_buffers.ptr[buffer])[params - 1 + k]); }
+    float4 instance(uint k) {
+        if (particle != 0) { return k == 0 ? custom : float4(0.0); }
+        return params == 0 ? float4(0.0) : asfloat(((uint4*)g_buffers.ptr[buffer])[params - 1 + k]);
+    }
     // The scene reads' textures + 1 (0: none; M21 21.15): the colour copy and the opaque depth.
     uint color_copy;
     uint opaque_depth;
@@ -1552,13 +1559,22 @@ float4x4 columns4(float4 c[4]) { return float4x4(c[0], c[1], c[2], c[3]); }
 // instance `inst` (its block, random and matrices), seen by the frame's camera at its time.
 ShaderCx<MaterialData> shader_cx(Frame* frame, uint materials, uint material, UvPoint at, Instance* inst) {
     uint2 inst_data = instance_data(inst);
+    float3x3 normal = float3x3(inst.normal[0].xyz, inst.normal[1].xyz, inst.normal[2].xyz);
+    return shader_cx_of(frame, materials, material, at, inst_data.x >> 1, asfloat(inst_data.y), columns4(inst.model), normal);
+}
+
+// `shader_cx` for an instance whose parameter block (row + 1), random and matrices are given
+// (a particle's are none, 0 and identity; M21 21.47).
+ShaderCx<MaterialData> shader_cx_of(Frame* frame, uint materials, uint material, UvPoint at, uint params, float random, float4x4 model, float3x3 model_normal) {
     uint4* rows = ((uint4*)g_buffers.ptr[materials]) + material;
     ShaderCx<MaterialData> cx;
     cx.d.buffer = materials;
     cx.d.offset = material;
     cx.d.textures = shader_base(rows) + rows[0].x;
     cx.d.slots = cx.d.textures + (SHADER_TEXTURES + 3) / 4;
-    cx.d.params = inst_data.x >> 1;
+    cx.d.params = params;
+    cx.d.particle = 0;
+    cx.d.custom = float4(0.0);
     cx.d.color_copy = g_scene ? frame.scene.x : 0;
     cx.d.opaque_depth = g_scene ? frame.scene.y : 0;
     cx.i.uv0 = at.uv0;
@@ -1570,10 +1586,10 @@ ShaderCx<MaterialData> shader_cx(Frame* frame, uint materials, uint material, Uv
     cx.i.camera = frame.eye.xyz;
     cx.i.view = normalize(frame.eye.xyz - at.world);
     cx.i.time = frame.temporal.w;
-    cx.i.random = asfloat(inst_data.y);
+    cx.i.random = random;
     cx.i.color = at.color;
-    cx.i.model = columns4(inst.model);
-    cx.i.model_normal = float3x3(inst.normal[0].xyz, inst.normal[1].xyz, inst.normal[2].xyz);
+    cx.i.model = model;
+    cx.i.model_normal = model_normal;
     cx.i.view_matrix = columns4(frame.view);
     cx.i.inv_view_matrix = columns4(frame.inv_view);
     cx.i.projection = columns4(frame.proj);
