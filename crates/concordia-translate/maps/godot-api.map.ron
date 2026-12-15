@@ -159,6 +159,7 @@
         "PackedVector4Array": "Array",
         "Panel": "Control",
         "PanelContainer": "Container",
+        "ParticleProcessMaterial": "Material",
         "PhysicsBody3D": "CollisionObject3D",
         "PhysicsDirectSpaceState3D": "Object",
         "PhysicsRayQueryParameters3D": "RefCounted",
@@ -2184,8 +2185,8 @@
             status: Mapped,
             member: Property,
             engine: [Wit("assets.set-params"), Rust("concordia_script_guest::material::alpha_mode")],
-            rule: "`material::alpha_mode(..)`: TRANSPARENCY_DISABLED → `Blend::Opaque`, ALPHA and ALPHA_DEPTH_PRE_PASS → `Blend::Blend`, ALPHA_SCISSOR → `Blend::Mask(alpha_scissor_threshold)`, ALPHA_HASH → `Blend::Mask(0.5)`.",
-            notes: "Alpha hash's dithering and the depth pre-pass have no counterpart; the mappings are the nearest.",
+            rule: "`material::alpha_mode(..)`: TRANSPARENCY_DISABLED → `Blend::Opaque`, ALPHA → `Blend::Blend`, ALPHA_DEPTH_PRE_PASS → `Blend::Blend` plus `material::depth_prepass()`, ALPHA_SCISSOR → `Blend::Mask(alpha_scissor_threshold)`, ALPHA_HASH → `Blend::Mask(0.5)`.",
+            notes: "Alpha hash's dithering has no counterpart; the mapping is the nearest.",
         ),
         (
             godot: "BaseMaterial3D.blend_mode",

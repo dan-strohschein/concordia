@@ -671,3 +671,39 @@ fn blend_cull_and_depth_map_from_properties_and_render_modes() {
     assert_eq!(spark.alpha_mode, IxAlphaMode::Additive);
     assert!(spark.unlit && !spark.depth_test);
 }
+
+/// M21 21.50: depth pre-pass transparency (`transparency = 4`) and a shader's
+/// `depth_prepass_alpha` are a blended material with `DepthWrite::Prepass`, not approximated.
+#[test]
+fn depth_prepass_transparency_maps_to_a_prepass() {
+    let p = project();
+    p.write(
+        "materials/leaf.tres",
+        "[gd_resource type=\"StandardMaterial3D\" format=3]\n\n[resource]\ntransparency = 4\n",
+    );
+    p.write("materials/fern.tres", SPARK);
+    p.write(
+        "shaders/spark.gdshader",
+        "shader_type spatial;\nrender_mode depth_prepass_alpha;\nvoid fragment() { ALPHA = 0.5; }\n",
+    );
+    let doc = p.read();
+    for id in [
+        "godot:res://materials/leaf.tres",
+        "godot:res://materials/fern.tres",
+    ] {
+        let m = material(&doc, id);
+        let pbr = m.model.as_ref().unwrap();
+        assert_eq!(pbr.alpha_mode, IxAlphaMode::Blend, "{id}");
+        assert_eq!(
+            pbr.depth_write,
+            concordia_assets::DepthWrite::Prepass,
+            "{id}"
+        );
+        assert!(
+            !entries(&doc.report.entries, m.id.as_str())
+                .iter()
+                .any(|e| e.source_ref.property_path == "transparency"),
+            "{id}: mapped, not reported"
+        );
+    }
+}

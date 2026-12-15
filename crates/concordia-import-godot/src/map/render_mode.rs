@@ -167,6 +167,8 @@ mod tests {
         assert_eq!(apply("blend_mul", &mut pbr), Applied::Mapped);
         assert_eq!(pbr.alpha_mode, IxAlphaMode::Modulate);
         assert_eq!(apply("specular_toon", &mut pbr), Applied::Other);
+        assert_eq!(apply("depth_prepass_alpha", &mut pbr), Applied::Mapped);
+        assert_eq!(pbr.depth_write, DepthWrite::Prepass, "M21 21.50");
     }
 
     /// M21 21.48: fog and shadow receiving are kept; the alpha depth pre-pass isn't yet.

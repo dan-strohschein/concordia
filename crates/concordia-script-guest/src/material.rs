@@ -133,3 +133,9 @@ pub fn depth_write(on: Option<bool>) -> Param {
     };
     Param::json("depth_write", mode)
 }
+
+/// A translucent surface's depth pre-pass (Godot's `depth_prepass_alpha` and
+/// ALPHA_DEPTH_PRE_PASS; Unreal's "Output Depth and Velocity", M21 21.50).
+pub fn depth_prepass() -> Param {
+    Param::json("depth_write", "\"Prepass\"")
+}

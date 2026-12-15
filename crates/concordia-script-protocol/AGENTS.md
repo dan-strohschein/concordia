@@ -68,6 +68,7 @@ The script protocol's data types (ADR-0062), shared by the engine side and the g
 - M21 21.46: Clean room (ADR-0481): Epic's public docs on the Unreal Header Tool and reflection system (every reflected type gathered before references resolve) and the Navigation System's runtime generation (`Dynamic`, dirty areas, tile rebuilds, `UNavigationSystemV1::Build`); Godot's class reference (`NavigationRegion3D.bake_navigation_mesh`), behaviour only. No engine code read.
 - M21 21.48 (ADR-0483): `BusEffect`, `BusEffectDef`, `BusEffectSet`, `SetBusEffect`, `MAX_BUS_EFFECTS` (Epic's submix effect chain and Submix Effect Filter; Godot's `AudioServer` bus effects).
 - M21 21.49 (ADR-0484): `MaterialValues` / `MaterialService`, `AssetOp::DrawMaterial` (codec asset tag 10), `RenderTransform` / modulates on `UiNode`, `UiFocusRequest` and `UiNavigation` from Epic's public docs (`UMaterialInstance` parameter getters, `FWidgetTransform`, `SetColorAndOpacity`, `SetFocus`, widget navigation, `DrawMaterialToRenderTarget`) and Godot's class reference (`ShaderMaterial`, `Control`, `CanvasItem`); no engine source was read.
+- M21 21.50 (ADR-0485): Epic's public docs on `UAssetUserData`, Niagara user parameters, `FSkinWeightVertexBuffer`, `USkinnedMeshComponent::GetBoneTransform` and `GetRefPoseMatrix`; Godot's class reference for `Object` metadata, `Skin`, `Mesh.ARRAY_CUSTOM0` and `GPUParticles3D`. Docs only (clean room).
 
 ## Status
 M21 21.26: the save cache and save commands. M21 21.11: instance edits. M2 phase 2.6b complete (2026-11-20); 2.6c added `codec`.

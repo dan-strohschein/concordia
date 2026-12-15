@@ -179,7 +179,15 @@ fn asset_commands() -> Vec<AssetCommand> {
     ];
     let ops = vec![
         AssetOp::CreateMesh(mesh.clone()),
-        AssetOp::ReplaceMesh(id(TransientKind::Mesh), mesh),
+        AssetOp::ReplaceMesh(
+            id(TransientKind::Mesh),
+            MeshArrays {
+                custom0: vec![[0.5, -1.0, 2.0, 0.25]; 3],
+                joints: vec![[0, 1, 300, 2]; 3],
+                weights: vec![[0.5, 0.25, 0.25, 0.0]; 3],
+                ..mesh
+            },
+        ),
         AssetOp::PatchMesh(id(TransientKind::Mesh), patch),
         AssetOp::CreateMaterial {
             parent: "builtin:material/default".into(),
@@ -207,6 +215,7 @@ fn asset_commands() -> Vec<AssetCommand> {
             target: id(TransientKind::Texture),
             material: "transient:material/3".to_owned(),
         },
+        AssetOp::CreateEffect("(emitters: [])".into()),
     ];
     ops.into_iter()
         .enumerate()

@@ -112,3 +112,40 @@ pub(crate) fn insert_json(
         .map_err(|e| invalid(e.to_string()))?;
     ops.insert(world, id, built).map(drop)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use concordia_core::id::DeterministicIdGen;
+    use concordia_reflect::TypeRegistry;
+    use concordia_scene::builtin::NodeMeta;
+    use serde_json::json;
+
+    /// A patch of a map component an entity lacks starts empty and inserts it; a non-map one is
+    /// still refused as missing (M21 21.50, `set_meta` on a node without metadata).
+    #[test]
+    fn a_patch_of_a_missing_map_component_inserts_it() {
+        let mut registry = TypeRegistry::new();
+        concordia_scene::builtin::register(&mut registry).unwrap();
+        let of = |name: &str| {
+            let reg = registry.get_by_name(name).unwrap();
+            (reg.info(), *reg.data::<ReflectComponent>().unwrap())
+        };
+        let mut world = World::new();
+        let id = world.spawn(&mut DeterministicIdGen::new(1)).unwrap();
+        patch(&mut world, id, of("NodeMeta"), &json!({"hp": 3})).unwrap();
+        let meta = world.get::<NodeMeta>(id).unwrap();
+        assert_eq!(meta.get("hp"), Some(&json!(3)));
+        patch(
+            &mut world,
+            id,
+            of("NodeMeta"),
+            &json!({"hp": null, "k": "v"}),
+        )
+        .unwrap();
+        let names: Vec<&str> = world.get::<NodeMeta>(id).unwrap().names().collect();
+        assert_eq!(names, ["k"], "null removes a value");
+        let missing = patch(&mut world, id, of("Parent"), &json!(null));
+        assert!(matches!(missing, Err(EcsError::ComponentMissing { .. })));
+    }
+}
