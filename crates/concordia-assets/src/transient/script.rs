@@ -173,9 +173,8 @@ fn apply_one(
     let record = queued.command.record.into();
     let op = match drawn {
         Some(op) => op,
-        None => {
-            transient_op(queued.command.op, queued.created, effects).map_err(|e| refuse(e.to_string()))?
-        }
+        None => transient_op(queued.command.op, queued.created, effects)
+            .map_err(|e| refuse(e.to_string()))?,
     };
     session
         .apply_as(op, &actor, queued.tick, parents, record)

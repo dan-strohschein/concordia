@@ -15,6 +15,10 @@ use crate::source::AssetSource;
 
 /// A transient asset to make.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "made once per script create and moved straight into the registry"
+)]
 pub enum TransientAsset {
     /// A mesh.
     Mesh(MeshData),

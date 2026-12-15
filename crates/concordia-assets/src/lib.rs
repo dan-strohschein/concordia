@@ -141,8 +141,7 @@ pub use tangent::generate_tangents;
 pub use transient::{
     EffectBuilder, MAX_DRAW_SIZE, MaterialInstance, MaterialPainter, MeshRange, Painter,
     ScriptAssetRefusal, ScriptEffects, TextureRegion, TransientAssets, TransientError, TransientOp,
-    TransientRef, TransientSession,
-    apply_queued_script_assets,
+    TransientRef, TransientSession, apply_queued_script_assets,
 };
 pub use unwrap_method::{AssetUnwrap, AssetUnwrapParams, AssetUnwrapResult};
 pub use uv_layout::{
