@@ -739,6 +739,10 @@
         {
           "const": "Off",
           "description": "Never."
+        },
+        {
+          "const": "Prepass",
+          "description": "A translucent surface's pixels at least [`PREPASS_ALPHA`] opaque write depth in a pass of\ntheir own just before it blends, so it sorts against itself (M21 21.50; Unreal's\ntranslucent \"Output Depth and Velocity\", Godot's `depth_prepass_alpha`); the blended\ndraw writes none. An opaque or masked surface writes as `Auto`."
         }
       ],
       "title": "DepthWrite",
@@ -3098,6 +3102,22 @@
           },
           "required": [
             "BoneAttachment"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Named values on the node (Godot's `metadata/<name>`, Unreal's asset user data; since\n1.39). Values are in [`super::IxScriptRef::field_values`]' form: node and resource\nreferences, arrays of them, or plain values.",
+          "properties": {
+            "Meta": {
+              "additionalProperties": {
+                "description": "Any JSON value."
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "Meta"
           ],
           "type": "object"
         },
@@ -13785,7 +13805,7 @@
       "default": {
         "entries": [],
         "importer": "",
-        "schema_version": "1.38",
+        "schema_version": "1.39",
         "source": "",
         "summary": {
           "approximated": 0,
@@ -13880,6 +13900,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.38",
+  "x-concordia-schema-version": "1.39",
   "x-concordia-type": "IxDocument"
 }

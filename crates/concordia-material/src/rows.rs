@@ -333,7 +333,6 @@ fn flags(material: &Material) -> (u32, f32) {
     if !material.receive_shadows {
         flags |= FLAG_NO_SHADOWS;
     }
-
     // A translucent material's depth pre-pass keeps its opaque-enough pixels (M21 21.50).
     if material.depth_prepass() {
         cutoff = concordia_assets::PREPASS_ALPHA;

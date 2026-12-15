@@ -3,4 +3,4 @@
 /**
  * Whether a material writes depth.
  */
-export type DepthWrite = "Auto" | "On" | "Off";
+export type DepthWrite = "Auto" | "On" | "Off" | "Prepass";

@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": {
+    "description": "Any JSON value."
+  },
+  "description": "Named values on an entity (Godot node metadata, Unreal asset user data).",
+  "title": "NodeMeta",
+  "type": "object",
+  "x-concordia-category": "Core",
+  "x-concordia-type": "NodeMeta"
+}
