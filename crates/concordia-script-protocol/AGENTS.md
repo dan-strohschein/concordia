@@ -21,6 +21,7 @@ The script protocol's data types (ADR-0062), shared by the engine side and the g
 - M21 21.37 (ADR-0452): `reference` (`AssetRef`, `AssetRefError`, moved from `concordia-assets`) and `ui` (`concordia-ui`'s components and `UiComponent`, moved; both re-export them); `body` (`BodyOp`, `BodyQueue`, `CollisionExceptions`), `edit` (`check_patch`, `merge_patch`), `date` (`WallClock`, `DateTime`, `CivilTime`, `WALL_CLOCK_SOURCE`); `NavService`/`NavRoute` (`QueryServices::nav`), `WorldQuery::{nav_project, nav_path, date_time}`; `Command::{Body, SetParent, DespawnTree, Patch}` (codec tags 13–16).
 - M21 21.41 (ADR-0456): `prefab` (`PrefabSpawn`, `SpawnTransform`, `PrefabOverride`, `PREFAB_REF_MAX`, `OVERRIDES_MAX`) and `Command::SpawnPrefab` (codec tag 18, WIT `edits.spawn-prefab`): the fill of a root spawned as an ordinary `Spawn`; `body::HEIGHT_FIELD_MAX`.
 - M21 21.43 (ADR-0458): `body::Teleport`; `ui::geometry::UiGeometry` (written by the UI's simulation); `ui::text_effect` (`TextEffect`, `check_effects`, `MAX_TEXT_EFFECTS`, `MAX_EFFECT_OFFSET`, `MAX_EFFECT_RATE`) on `TextRun.effects` (`UiText::check` checks them). No new command or codec tag.
+- M21 21.46 (ADR-0481): `nav::RebuildNavigation`, the signal that rebuilds a volume's navmesh (or every volume's) at run time; the nav module registers and serves it.
 
 ## Invariants
 - `spawn_id(seed, n)` is shared by guest and host; never change it without a replay-format note (reserved ids are in recorded worlds).
@@ -64,6 +65,7 @@ The script protocol's data types (ADR-0062), shared by the engine side and the g
 - M21 21.40 (ADR-0455): `asset::array` (texture arrays packed with wrapping gutters) and `vfx` (Sparx's component types moved here) from Epic's public docs (`UTexture2DArray`, Niagara components) and Godot's class reference (`Texture2DArray`, `GPUParticles3D`).
 - M21 21.43 (ADR-0458): Epic's public docs (`SetActorLocation` with `bTeleport`, `TeleportTo`, `ETeleportType`; `GetCachedGeometry`, `GetTickSpaceGeometry`, `FGeometry`; Sound Classes, `SetSoundMixClassOverride`; `URichTextBlock` decorators) and Godot's class reference (`PhysicsBody3D`, `CharacterBody3D`, `RigidBody3D`, `Control`, `AudioServer`, `RichTextLabel`, `RichTextEffect`, BBCode effect tags), behaviour only. No engine code read.
 - M21 21.44 (ADR-0459): texture arrays with mip chains (`ArrayLayout`, `AssetOp::CreateTextureArray`) from Epic's public docs (`UTexture2DArray`) and Godot's class reference (`Texture2DArray`).
+- M21 21.46: Clean room (ADR-0481): Epic's public docs on the Unreal Header Tool and reflection system (every reflected type gathered before references resolve) and the Navigation System's runtime generation (`Dynamic`, dirty areas, tile rebuilds, `UNavigationSystemV1::Build`); Godot's class reference (`NavigationRegion3D.bake_navigation_mesh`), behaviour only. No engine code read.
 
 ## Status
 M21 21.26: the save cache and save commands. M21 21.11: instance edits. M2 phase 2.6b complete (2026-11-20); 2.6c added `codec`.

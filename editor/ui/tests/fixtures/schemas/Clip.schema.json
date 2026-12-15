@@ -2,6 +2,11 @@
   "$defs": {
     "BoneTrack": {
       "additionalProperties": false,
+      "default": {
+        "rotation": [],
+        "scale": [],
+        "translation": []
+      },
       "description": "One bone's sampled local transform; an empty list leaves that part at rest.",
       "properties": {
         "rotation": {
@@ -126,10 +131,12 @@
         },
         "interp": {
           "$ref": "#/$defs/Interp",
+          "default": "Cubic",
           "description": "How the segment after this key is interpolated."
         },
         "tangent": {
           "$ref": "#/$defs/Tangent",
+          "default": "Auto",
           "description": "Its tangents, as slopes in value units per frame."
         },
         "value": {
@@ -147,6 +154,10 @@
     },
     "NotifyLayout": {
       "additionalProperties": false,
+      "default": {
+        "placed": {},
+        "tracks": []
+      },
       "description": "Where a clip's notifies sit in the editor's notify tracks (ADR-0421); cosmetic, playback\nignores it.",
       "properties": {
         "placed": {
@@ -176,6 +187,7 @@
       "description": "One key of a property track.",
       "properties": {
         "tangents": {
+          "default": [],
           "description": "Each number's tangents (cubic tracks; empty: all `Auto`), in value units per second.",
           "items": {
             "$ref": "#/$defs/Tangent"
@@ -208,11 +220,13 @@
           "type": "string"
         },
         "field": {
+          "default": "",
           "description": "JSON pointer to the field, e.g. `/translation` or `/translation/1`; empty with bool keys:\nthe component's presence.",
           "type": "string"
         },
         "interp": {
           "$ref": "#/$defs/Interp",
+          "default": "Cubic",
           "description": "How numbers between keys are found (discrete tracks always hold)."
         },
         "keys": {
@@ -224,13 +238,16 @@
         },
         "kind": {
           "$ref": "#/$defs/TrackKind",
+          "default": "Numbers",
           "description": "What the values are."
         },
         "path": {
+          "default": "",
           "description": "The entity, by `Name`s from the animated one (`/`-separated, `..` goes up; empty: itself).",
           "type": "string"
         },
         "wrap": {
+          "default": false,
           "description": "The numbers are angles in degrees, interpolated the short way round.",
           "type": "boolean"
         }
@@ -396,6 +413,7 @@
       "additionalProperties": {
         "$ref": "#/$defs/BoneTrack"
       },
+      "default": {},
       "description": "Sampled bone tracks by bone name, one sample per frame (`frames + 1` each).",
       "type": "object"
     },
@@ -406,6 +424,7 @@
         },
         "type": "array"
       },
+      "default": {},
       "description": "Control channels (`\"<control>.<field>[.<axis>]\"`) and their keys, by frame.",
       "type": "object"
     },
@@ -418,6 +437,7 @@
         },
         "type": "array"
       },
+      "default": {},
       "description": "Events by name, at the frames they fire.",
       "type": "object"
     },
@@ -434,6 +454,7 @@
         },
         "type": "array"
       },
+      "default": {},
       "description": "Additive bone channels (`\"<bone>.<translation|rotation|scale>.<x|y|z>\"`, rotations in\ndegrees) laid over the bone tracks.",
       "type": "object"
     },
@@ -443,6 +464,10 @@
     },
     "notifies": {
       "$ref": "#/$defs/NotifyLayout",
+      "default": {
+        "placed": {},
+        "tracks": []
+      },
       "description": "Which notify track each event firing sits in (cosmetic; ADR-0421)."
     },
     "preview_mesh": {
@@ -459,6 +484,7 @@
       "description": "The model the editor previews it on."
     },
     "properties": {
+      "default": [],
       "description": "Keys on reflected fields of the animated entity and those below it (ADR-0443).",
       "items": {
         "$ref": "#/$defs/PropertyTrack"

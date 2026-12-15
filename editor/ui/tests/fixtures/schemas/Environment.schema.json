@@ -108,6 +108,22 @@
   "properties": {
     "ambient": {
       "$ref": "#/$defs/AmbientLight",
+      "default": {
+        "color": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "intensity": null,
+        "lower_hemisphere": null,
+        "sky_contribution": 1.0,
+        "source": "Sky",
+        "tint": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
       "description": "Ambient light apart from the sky (M21 21.44): its source, intensity, tint, a flat colour\nand a lower hemisphere."
     },
     "background": {
@@ -127,12 +143,14 @@
       "description": "A solid background radiance drawn instead of the sky (linear RGB per unit of `intensity`;\nGodot's Custom Color background, Unreal's scene without a sky sphere; M21 21.44). The sky\nstill lights the scene; `skybox` off shows the camera's clear colour instead."
     },
     "intensity": {
+      "default": 1.0,
       "description": "Radiance multiplier (nits per texel unit; exposure applies as for lights).",
       "maximum": 1000000.0,
       "minimum": 0.0,
       "type": "number"
     },
     "map": {
+      "default": "builtin:texture/black",
       "description": "HDR equirectangular texture (an imported `.hdr`); left out (`builtin:texture/black`) with a\nsky material, which then lights the scene too.\n\nAsset reference: \"asset:<uuid>\", \"asset:<uuid>#<sub-path>\" or \"builtin:<kind>/<name>\" (see asset.list).",
       "pattern": "^(asset:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(#.+)?|builtin:[a-z]+/[a-z0-9_]+)$",
       "type": "string"
@@ -151,6 +169,7 @@
       "description": "A Sky-domain material: the sky's radiance toward each view direction, drawn behind\neverything and captured into the sky light when `map` is left out."
     },
     "skybox": {
+      "default": true,
       "description": "Draw the sky behind everything.",
       "type": "boolean"
     }

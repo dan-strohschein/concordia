@@ -89,6 +89,12 @@
   "description": "Per-entity values of its material's per-instance parameters (missing ones keep the\nmaterial's defaults), and its custom data.",
   "properties": {
     "custom": {
+      "default": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
       "description": "Four numbers the material reads with `input.instance_custom`.",
       "items": {
         "type": "number"
@@ -101,6 +107,7 @@
       "additionalProperties": {
         "$ref": "#/$defs/MaterialParamValue"
       },
+      "default": {},
       "description": "Values by parameter name (the material's `instance.*` node names).",
       "type": "object"
     }

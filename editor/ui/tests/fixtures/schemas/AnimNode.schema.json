@@ -24,10 +24,12 @@
       "description": "One point of a fade curve (Godot's `Curve` point); tangents are slopes (dy/dx).",
       "properties": {
         "left": {
+          "default": 0.0,
           "description": "The slope into the point.",
           "type": "number"
         },
         "right": {
+          "default": 0.0,
           "description": "The slope out of the point.",
           "type": "number"
         },
@@ -152,9 +154,11 @@
       "properties": {
         "advance": {
           "$ref": "#/$defs/AdvanceMode",
+          "default": "Enabled",
           "description": "Whether it is used."
         },
         "break_loop_at_end": {
+          "default": true,
           "description": "`AtEnd` also switches when a looping state wraps. Default true (Unreal's); false is\nGodot's default, where a loop never ends.",
           "type": "boolean"
         },
@@ -171,6 +175,7 @@
         },
         "curve": {
           "$ref": "#/$defs/FadeCurve",
+          "default": "Linear",
           "description": "Cross-fade curve."
         },
         "expression": {
@@ -189,17 +194,20 @@
           "type": "string"
         },
         "priority": {
+          "default": 1,
           "description": "Lower is preferred by travel and `Auto`.",
           "maximum": 4294967295,
           "minimum": 0,
           "type": "integer"
         },
         "reset": {
+          "default": true,
           "description": "Play the destination from its beginning.",
           "type": "boolean"
         },
         "switch": {
           "$ref": "#/$defs/SwitchMode",
+          "default": "Immediate",
           "description": "When it may switch."
         },
         "to": {
@@ -218,6 +226,7 @@
           "description": "`AtEnd` only: fire when this many seconds or fewer are left in the state's cycle; absent or\nnegative means `xfade`, so the cross-fade completes as the state ends (Unreal's rule)."
         },
         "xfade": {
+          "default": 0.0,
           "description": "Cross-fade seconds.",
           "maximum": 60.0,
           "minimum": 0.0,
@@ -256,10 +265,12 @@
       "description": "One input of a transition node.",
       "properties": {
         "auto_advance": {
+          "default": false,
           "description": "After playing once, move to the next input (after the last, the first), writing its index\nto `select` (Godot's auto-advance).",
           "type": "boolean"
         },
         "break_loop_at_end": {
+          "default": true,
           "description": "A looping input's wrap counts as its end (for auto-advance). Default true (Unreal's);\nfalse is Godot's default.",
           "type": "boolean"
         },
@@ -268,6 +279,7 @@
           "type": "string"
         },
         "reset": {
+          "default": true,
           "description": "Restart the input when switching to it.",
           "type": "boolean"
         }
@@ -296,10 +308,12 @@
               "type": "string"
             },
             "looping": {
+              "default": true,
               "description": "Wraps at the end; otherwise holds the last pose.",
               "type": "boolean"
             },
             "start_position": {
+              "default": 0.0,
               "description": "Seconds into the clip where it starts and restarts (Unreal's `StartPosition`); always\nwritten, as postcard artifacts can't skip a field.",
               "maximum": 3600.0,
               "minimum": 0.0,
@@ -337,6 +351,7 @@
               "type": "string"
             },
             "filter": {
+              "default": [],
               "description": "Bones blended (empty: all); the others keep `a`.",
               "items": {
                 "type": "string"
@@ -410,20 +425,24 @@
               "description": "A trigger parameter that stops the shot at once (Godot's `ABORT` request)."
             },
             "abort_on_reset": {
+              "default": false,
               "description": "A reset by the parent stops a playing shot; false lets it carry on (Godot's default).",
               "type": "boolean"
             },
             "autorestart": {
+              "default": false,
               "description": "Plays the shot again after it ends, `autorestart_delay` plus a random extra later.",
               "type": "boolean"
             },
             "autorestart_delay": {
+              "default": 1.0,
               "description": "Seconds from the shot's end to its replay.",
               "maximum": 60.0,
               "minimum": 0.0,
               "type": "number"
             },
             "autorestart_random_delay": {
+              "default": 0.0,
               "description": "The most extra seconds added to each replay's delay (drawn from the simulation seed).",
               "maximum": 60.0,
               "minimum": 0.0,
@@ -434,10 +453,12 @@
               "type": "string"
             },
             "break_loop_at_end": {
+              "default": true,
               "description": "A looping shot ends (fading out) at its loop's end (default, Unreal's); false plays it\nuntil stopped (Godot's default).",
               "type": "boolean"
             },
             "fade_in": {
+              "default": 0.0,
               "description": "Fade-in seconds.",
               "maximum": 60.0,
               "minimum": 0.0,
@@ -445,9 +466,11 @@
             },
             "fade_in_curve": {
               "$ref": "#/$defs/FadeCurve",
+              "default": "Linear",
               "description": "Fade-in curve (Godot's `fadein_curve`)."
             },
             "fade_out": {
+              "default": 0.0,
               "description": "Fade-out seconds, ending at the shot's end.",
               "maximum": 60.0,
               "minimum": 0.0,
@@ -455,6 +478,7 @@
             },
             "fade_out_curve": {
               "$ref": "#/$defs/FadeCurve",
+              "default": "Linear",
               "description": "Fade-out curve (Godot's `fadeout_curve`)."
             },
             "fade_out_request": {
@@ -469,6 +493,7 @@
               "description": "A trigger parameter that fades the shot out over `fade_out` from its current weight\n(Godot's `FADE_OUT` request; the weight as Unreal's montage stop, ADR-0282)."
             },
             "filter": {
+              "default": [],
               "description": "Bones the shot drives (empty: all); the others keep `base`.",
               "items": {
                 "type": "string"
@@ -477,6 +502,7 @@
             },
             "mix": {
               "$ref": "#/$defs/MixMode",
+              "default": "Blend",
               "description": "Blend the shot over the base, or add its offset from the rest pose (version 2)."
             },
             "reference": {
@@ -550,6 +576,7 @@
           "additionalProperties": false,
           "properties": {
             "explicit_elapse": {
+              "default": true,
               "description": "Fire the input's events between the old and new times (true), or teleport (false).",
               "type": "boolean"
             },
@@ -582,11 +609,13 @@
           "additionalProperties": false,
           "properties": {
             "allow_transition_to_self": {
+              "default": false,
               "description": "Switching to the input already playing restarts it when it resets (Godot's).",
               "type": "boolean"
             },
             "curve": {
               "$ref": "#/$defs/FadeCurve",
+              "default": "Linear",
               "description": "Cross-fade curve."
             },
             "inputs": {
@@ -612,6 +641,7 @@
               "type": "string"
             },
             "xfade": {
+              "default": 0.0,
               "description": "Cross-fade seconds.",
               "maximum": 60.0,
               "minimum": 0.0,
@@ -638,6 +668,7 @@
           "additionalProperties": false,
           "properties": {
             "max_transitions_per_tick": {
+              "default": 3,
               "description": "Transitions taken on one tick at most, a chain ending at one that starts a cross-fade\n(Unreal's \"Max Transitions Per Frame\"; ≥ 1; version 1 machines take 1).",
               "maximum": 4294967295,
               "minimum": 0,
@@ -655,6 +686,7 @@
               "type": "object"
             },
             "transitions": {
+              "default": [],
               "description": "The transitions, in priority order within equal priorities.",
               "items": {
                 "$ref": "#/$defs/StateTransition"

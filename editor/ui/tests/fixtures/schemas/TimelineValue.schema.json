@@ -89,6 +89,7 @@
     },
     "ease": {
       "$ref": "#/$defs/Ease",
+      "default": "InOut",
       "description": "Which end the shape applies to."
     },
     "entity": {
@@ -128,6 +129,7 @@
     },
     "transition": {
       "$ref": "#/$defs/Transition",
+      "default": "Linear",
       "description": "The curve's shape."
     }
   },

@@ -21,6 +21,7 @@ mod methods;
 mod module;
 mod navmesh;
 mod plan;
+mod runtime;
 mod script;
 mod service;
 mod settings;
@@ -40,10 +41,13 @@ pub use error::NavError;
 pub use gather::NavInput;
 pub use methods::{
     NavBuild, NavBuildParams, NavBuildReport, NavBuildResult, NavPathMethod, NavPathParams,
-    NavPathResult,
+    NavPathResult, NavRebuild, NavRebuildParams,
 };
-pub use module::{NAV_PATHS_LAYER, NAVMESH_LAYER, NavMeshes, NavModule};
+pub use module::{
+    DEFAULT_REBUILD_TILES_PER_TICK, NAV_PATHS_LAYER, NAVMESH_LAYER, NavMeshes, NavModule,
+};
 pub use navmesh::{NavMesh, NavPath, NavPoint, NavPoly, NavRay, NavStats, SurfaceMove, SurfaceRay};
+pub use runtime::{NavRuntime, REBUILD};
 pub use service::gathers;
 pub use settings::NavSettings;
 pub use tessellate::{SEGMENTS as CIRCLE_STEPS, unit as circle_step};

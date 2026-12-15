@@ -26,13 +26,16 @@
   "properties": {
     "axis_h": {
       "$ref": "#/$defs/AxisStretch",
+      "default": "Stretch",
       "description": "Horizontal edges and center."
     },
     "axis_v": {
       "$ref": "#/$defs/AxisStretch",
+      "default": "Stretch",
       "description": "Vertical edges and center."
     },
     "draw_center": {
+      "default": true,
       "description": "Draws the center part.",
       "type": "boolean"
     },
@@ -71,6 +74,12 @@
       "description": "A sub-rect `[x, y, w, h]` in texture pixels (none: all of it)."
     },
     "tint": {
+      "default": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
       "description": "Linear RGBA multiplier.",
       "items": {
         "type": "number"

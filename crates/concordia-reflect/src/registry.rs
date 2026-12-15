@@ -35,6 +35,16 @@ pub enum RegistryError {
         /// The type that refers to it.
         referenced_by: String,
     },
+    /// Dynamic types refer to each other in a cycle (they can't be recursive).
+    #[error(
+        "types refer to each other in a cycle ({}); a runtime-described type can't contain itself: \
+         refer to the other by EntityId, an index or Any instead",
+        cycle.join(" -> ")
+    )]
+    Cycle {
+        /// The cycle, its first type repeated at the end.
+        cycle: Vec<String>,
+    },
     /// A dynamic type's description is invalid.
     #[error("invalid type description {name:?}: {message}")]
     InvalidDesc {
@@ -217,7 +227,7 @@ fn from_json_impl<T: Reflect>(value: Value) -> Result<Box<dyn DynReflect>, Refle
 }
 
 /// Every `{"Named": name}` reference in a serialized description.
-fn named_refs(json: &serde_json::Value, out: &mut Vec<String>) {
+pub(crate) fn named_refs(json: &serde_json::Value, out: &mut Vec<String>) {
     match json {
         serde_json::Value::Object(map) => {
             for (key, value) in map {
@@ -231,6 +241,11 @@ fn named_refs(json: &serde_json::Value, out: &mut Vec<String>) {
         _ => {}
     }
 }
+
+/// Dynamic types' versions before a batch of registrations (see
+/// [`TypeRegistry::dynamic_snapshot`]).
+#[derive(Debug, Clone)]
+pub struct DynamicSnapshot(Vec<(String, Option<&'static TypeInfo>)>);
 
 /// All registered types.
 #[derive(Debug, Default)]
@@ -344,13 +359,7 @@ impl TypeRegistry {
 
     /// The current version (by address) of every named type `desc` refers to; 0 if unknown.
     fn dependency_versions(&self, desc: &crate::TypeDesc) -> Vec<(String, usize)> {
-        let mut names = Vec::new();
-        if let Ok(json) = serde_json::to_value(desc) {
-            named_refs(&json, &mut names);
-        }
-        names.sort();
-        names.dedup();
-        names
+        desc.named_refs()
             .into_iter()
             .map(|name| {
                 let at = self
@@ -359,6 +368,39 @@ impl TypeRegistry {
                 (name, at)
             })
             .collect()
+    }
+
+    /// What each of `names` resolves to now, for [`TypeRegistry::restore_dynamic`] to put back
+    /// when a batch of dynamic registrations (a module's types) fails part way.
+    pub fn dynamic_snapshot<'a>(
+        &self,
+        names: impl IntoIterator<Item = &'a str>,
+    ) -> DynamicSnapshot {
+        DynamicSnapshot(
+            names
+                .into_iter()
+                .map(|name| (name.to_owned(), self.get_by_name(name).map(|r| r.info)))
+                .collect(),
+        )
+    }
+
+    /// Puts dynamic types back as `snapshot` found them: a name it didn't know is unregistered,
+    /// a known one gets its earlier version back. Static types are never touched.
+    pub fn restore_dynamic(&mut self, snapshot: DynamicSnapshot) {
+        for (name, before) in snapshot.0 {
+            let Some(&index) = self.by_name.get(name.as_str()) else {
+                continue;
+            };
+            if !self.entries[index].is_dynamic() {
+                continue;
+            }
+            match before {
+                Some(info) => self.entries[index].info = info,
+                None => {
+                    self.by_name.remove(name.as_str());
+                }
+            }
+        }
     }
 
     /// Lookup by Rust type.

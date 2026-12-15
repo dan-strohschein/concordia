@@ -267,6 +267,7 @@
       "type": "array"
     },
     "properties": {
+      "default": [],
       "description": "Animated property values, by track key (ADR-0443); written to their fields after sampling.",
       "items": {
         "$ref": "#/$defs/PropertySample"

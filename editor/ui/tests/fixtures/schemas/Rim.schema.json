@@ -1,6 +1,11 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
+  "default": {
+    "power": 4.0,
+    "strength": 1.0,
+    "tint": 0.5
+  },
   "description": "A rim light: `strength` × (1 − N·V)^`power` × max(N·L, 0) × attenuation, tinted toward the\nbase colour by `tint`.",
   "properties": {
     "power": {

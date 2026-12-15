@@ -4,10 +4,12 @@
   "description": "A clip played once over the entity's pose, blended in and out (Unreal's Anim Montage in a\nslot, `Montage_Play`; Godot's one-shot over an `AnimationTree`). The engine advances it,\nwrites its `weight` and removes it when it has blended out, raising [`MontageEnded`].\nInserting another montage replaces it. It covers the whole body.",
   "properties": {
     "blend_in": {
+      "default": 0.0,
       "description": "Seconds to blend in.",
       "type": "number"
     },
     "blend_out": {
+      "default": 0.0,
       "description": "Seconds to blend out, ending at the clip's end.",
       "type": "number"
     },
@@ -17,18 +19,22 @@
       "type": "string"
     },
     "elapsed": {
+      "default": 0.0,
       "description": "Seconds played since it started (written by the engine; drives the blend-in).",
       "type": "number"
     },
     "looping": {
+      "default": false,
       "description": "Wraps instead of ending (it then ends only when stopped).",
       "type": "boolean"
     },
     "rate": {
+      "default": 1.0,
       "description": "Play rate (`InPlayRate`; 0 holds, negative is refused).",
       "type": "number"
     },
     "slot": {
+      "default": "DefaultSlot",
       "description": "The slot it plays in (informational; every slot is the whole body).",
       "type": "string"
     },
@@ -44,14 +50,17 @@
       "description": "A stop request: blend out over this many seconds from now (`Montage_Stop`)."
     },
     "stopping": {
+      "default": 0.0,
       "description": "Seconds since the stop request (written by the engine).",
       "type": "number"
     },
     "time": {
+      "default": 0.0,
       "description": "Playback position in seconds (`Montage_GetPosition`).",
       "type": "number"
     },
     "weight": {
+      "default": 0.0,
       "description": "Its current share of the pose, 0 to 1 (written by the engine).",
       "type": "number"
     }

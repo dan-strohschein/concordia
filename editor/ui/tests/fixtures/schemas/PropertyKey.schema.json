@@ -94,6 +94,7 @@
   "description": "One key of a property track.",
   "properties": {
     "tangents": {
+      "default": [],
       "description": "Each number's tangents (cubic tracks; empty: all `Auto`), in value units per second.",
       "items": {
         "$ref": "#/$defs/Tangent"

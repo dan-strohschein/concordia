@@ -1,6 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
+  "default": {
+    "intensity": 0.10000000149011612,
+    "knee": 0.5,
+    "radius": 1.0,
+    "threshold": 0.0
+  },
   "description": "Bloom on a camera (on by default since M16's gate, ADR-0345; off while `intensity` is 0).",
   "properties": {
     "intensity": {

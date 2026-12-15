@@ -8,6 +8,7 @@
           "additionalProperties": {
             "$ref": "#"
           },
+          "default": {},
           "description": "Its fields.",
           "type": "object"
         },

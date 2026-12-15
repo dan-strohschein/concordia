@@ -379,6 +379,7 @@
   "description": "The devices' state at the end of this tick's input, written by `input.actions`.",
   "properties": {
     "gamepads": {
+      "default": [],
       "description": "Connected gamepads that have sent input, by id.",
       "items": {
         "$ref": "#/$defs/GamepadState"
@@ -386,6 +387,7 @@
       "type": "array"
     },
     "keys": {
+      "default": [],
       "description": "Held keys, sorted.",
       "items": {
         "$ref": "#/$defs/KeyCode"
@@ -393,6 +395,7 @@
       "type": "array"
     },
     "mouse_buttons": {
+      "default": [],
       "description": "Held mouse buttons, sorted.",
       "items": {
         "$ref": "#/$defs/MouseButton"
@@ -400,6 +403,10 @@
       "type": "array"
     },
     "pointer": {
+      "default": [
+        0.0,
+        0.0
+      ],
       "description": "Pointer position in logical pixels, origin top-left.\n\n2D vector as [x, y].",
       "items": {
         "type": "number"
@@ -410,6 +417,10 @@
       "x-concordia-widget": "vec2"
     },
     "viewport": {
+      "default": [
+        0.0,
+        0.0
+      ],
       "description": "Viewport size in logical pixels (zero until the window reports it).\n\n2D vector as [x, y].",
       "items": {
         "type": "number"

@@ -5643,6 +5643,13 @@
             notes: "Godot's `optimize` flag is always on (string-pulled corners) and navigation layers aren't filtered.",
         ),
         (
+            godot: "NavigationRegion3D.bake_navigation_mesh",
+            status: Mapped,
+            engine: [Wit("command.signal"), Component("RebuildNavigation"), Rust("concordia_script_guest::RunCtx::rebuild_navigation")],
+            rule: "`ctx.rebuild_navigation(region)?` (Unreal's `UNavigationSystemV1::Build`) raises `RebuildNavigation` on the region's `NavMeshVolume` entity (any other entity: every volume); every tile is rebuilt from the next tick within `[nav] rebuild_tiles_per_tick`, and queries use the last navmesh until it is done. Ground a script adds, removes or moves is rebuilt without it (runtime generation, as Unreal's `Dynamic`).",
+            notes: "M21 21.46 (ADR-0481). The bake is never on a thread the script waits for, so `on_thread` and `bake_finished` have no equivalent: the navmesh is in use from the tick it completes.",
+        ),
+        (
             godot: "NavigationAgent3D.get_current_navigation_path",
             status: Partial,
             engine: [Wit("queries.nav-path"), Rust("concordia_script_guest::RunCtx::find_path")],

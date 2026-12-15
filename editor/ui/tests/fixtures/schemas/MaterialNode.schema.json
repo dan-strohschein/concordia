@@ -156,6 +156,11 @@
     },
     "LightModel": {
       "additionalProperties": false,
+      "default": {
+        "diffuse": "Lambert",
+        "rim": null,
+        "specular": "Ggx"
+      },
       "description": "A slab's response to each light: per light, `diffuse × base colour × (1 − metallic) +\nspecular + rim`, all times the light's colour and attenuation as each term says.",
       "properties": {
         "diffuse": {
@@ -265,6 +270,11 @@
     },
     "Rim": {
       "additionalProperties": false,
+      "default": {
+        "power": 4.0,
+        "strength": 1.0,
+        "tint": 0.5
+      },
       "description": "A rim light: `strength` × (1 − N·V)^`power` × max(N·L, 0) × attenuation, tinted toward the\nbase colour by `tint`.",
       "properties": {
         "power": {
@@ -292,6 +302,101 @@
     },
     "Slab": {
       "additionalProperties": false,
+      "default": {
+        "base_color": [
+          0.800000011920929,
+          0.800000011920929,
+          0.800000011920929,
+          1.0
+        ],
+        "base_color_texture": null,
+        "base_color_uv": {
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "rotation": 0.0,
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "set": "Uv0"
+        },
+        "emissive": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "emissive_strength": 1.0,
+        "emissive_texture": null,
+        "emissive_uv": {
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "rotation": 0.0,
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "set": "Uv0"
+        },
+        "fuzz": null,
+        "haze": null,
+        "light": null,
+        "metallic": 0.0,
+        "metallic_roughness_texture": null,
+        "metallic_roughness_uv": {
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "rotation": 0.0,
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "set": "Uv0"
+        },
+        "normal_scale": 1.0,
+        "normal_texture": null,
+        "normal_uv": {
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "rotation": 0.0,
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "set": "Uv0"
+        },
+        "occlusion_strength": 1.0,
+        "occlusion_texture": null,
+        "occlusion_uv": {
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "rotation": 0.0,
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "set": "Uv0"
+        },
+        "roughness": 0.5,
+        "specular": 0.5,
+        "subsurface": null,
+        "thin_film": null,
+        "transmittance": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "triplanar": null
+      },
       "description": "A slab: an interface (specular) over a medium (diffuse), with optional features.",
       "properties": {
         "base_color": {
@@ -539,6 +644,18 @@
     },
     "TextureUv": {
       "additionalProperties": false,
+      "default": {
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "rotation": 0.0,
+        "scale": [
+          1.0,
+          1.0
+        ],
+        "set": "Uv0"
+      },
       "description": "How a texture slot reads its UVs: a set, then `KHR_texture_transform`'s offset, rotation and\nscale (uv' = T(offset) · R(rotation) · S(scale) · uv).",
       "properties": {
         "offset": {
@@ -599,6 +716,12 @@
     },
     "Triplanar": {
       "additionalProperties": false,
+      "default": {
+        "normal_blend": "Whiteout",
+        "scale": 1.0,
+        "sharpness": 1.0,
+        "space": "World"
+      },
       "description": "Triplanar projection: each texture is read along the three axes and blended by the normal.",
       "properties": {
         "normal_blend": {
@@ -722,6 +845,18 @@
             },
             "mix_uv": {
               "$ref": "#/$defs/TextureUv",
+              "default": {
+                "offset": [
+                  0.0,
+                  0.0
+                ],
+                "rotation": 0.0,
+                "scale": [
+                  1.0,
+                  1.0
+                ],
+                "set": "Uv0"
+              },
               "description": "The UV set and transform `mix_texture` is read with."
             }
           },

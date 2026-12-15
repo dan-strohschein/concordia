@@ -132,6 +132,61 @@ impl Method for NavPathMethod {
     }
 }
 
+/// Rebuild the play world's navmeshes now from its current colliders and marks (Unreal's
+/// `UNavigationSystemV1::Build`): every tile of one volume, or of every volume. Play rebuilds
+/// changed tiles on its own within `[nav] rebuild_tiles_per_tick`; this does it all at once.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+pub struct NavRebuild;
+
+/// `nav.rebuild` params.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct NavRebuildParams {
+    /// Only this volume (default: every one).
+    pub volume: Option<EntityRef>,
+}
+
+impl Method for NavRebuild {
+    const NAME: &'static str = "nav.rebuild";
+    const MUTATES: bool = false;
+    type Params = NavRebuildParams;
+    type Result = NavBuildResult;
+
+    fn call(
+        engine: &mut Engine,
+        _: &CallCtx,
+        p: NavRebuildParams,
+    ) -> Result<NavBuildResult, ApiError> {
+        // Only a running play world: this never starts one.
+        engine.world(WorldSel::play)?;
+        let world = engine.play_world_mut()?;
+        let volume = p.volume.as_ref().map(|v| v.resolve(world)).transpose()?;
+        if let Some(id) = volume
+            && world.get::<crate::NavMeshVolume>(id).is_none()
+        {
+            return Err(api_error(crate::NavError::NoVolume(id)));
+        }
+        crate::runtime::rebuild_now(world, volume).map_err(api_error)?;
+        let meshes = world.resource::<NavMeshes>().cloned().unwrap_or_default();
+        let navmeshes: Vec<NavBuildReport> = meshes
+            .iter()
+            .filter(|(id, _)| volume.is_none_or(|v| v == *id))
+            .map(|(id, mesh)| {
+                report(&Built {
+                    volume: id,
+                    key: concordia_core::ddc::DdcKey::of(&[&mesh.data().to_bytes()]),
+                    navmesh: mesh.clone(),
+                    cached: false,
+                })
+            })
+            .collect();
+        if navmeshes.is_empty() {
+            return Err(no_volumes(WorldSel::play));
+        }
+        Ok(NavBuildResult { navmeshes })
+    }
+}
+
 fn report(b: &Built) -> NavBuildReport {
     let stats = b.navmesh.stats();
     NavBuildReport {

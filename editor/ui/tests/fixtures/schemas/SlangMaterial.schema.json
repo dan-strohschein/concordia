@@ -2,6 +2,12 @@
   "$defs": {
     "SlangHeader": {
       "additionalProperties": false,
+      "default": {
+        "drives": [],
+        "max_world_position_offset": null,
+        "parameters": {},
+        "per_frame": false
+      },
       "description": "A Slang material's header block: what the code declares, read before it compiles.",
       "properties": {
         "drives": {
@@ -287,6 +293,16 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
+  "default": {
+    "file": "",
+    "module": null,
+    "parameters": {},
+    "stand_in": {
+      "Approximate": {
+        "reason": ""
+      }
+    }
+  },
   "description": "A material's Slang source: the file, the parameter values it overrides and its stand-in.",
   "properties": {
     "file": {

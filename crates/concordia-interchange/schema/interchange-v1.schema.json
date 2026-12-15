@@ -41,6 +41,13 @@
     },
     "AnimGraph": {
       "additionalProperties": false,
+      "default": {
+        "layout": {},
+        "nodes": {},
+        "parameters": {},
+        "root": "",
+        "version": 2
+      },
       "description": "An animation graph: parameters, named nodes and the node whose output is the pose.",
       "properties": {
         "layout": {
@@ -106,10 +113,12 @@
                   "type": "string"
                 },
                 "looping": {
+                  "default": true,
                   "description": "Wraps at the end; otherwise holds the last pose.",
                   "type": "boolean"
                 },
                 "start_position": {
+                  "default": 0.0,
                   "description": "Seconds into the clip where it starts and restarts (Unreal's `StartPosition`); always\nwritten, as postcard artifacts can't skip a field.",
                   "maximum": 3600.0,
                   "minimum": 0.0,
@@ -147,6 +156,7 @@
                   "type": "string"
                 },
                 "filter": {
+                  "default": [],
                   "description": "Bones blended (empty: all); the others keep `a`.",
                   "items": {
                     "type": "string"
@@ -220,20 +230,24 @@
                   "description": "A trigger parameter that stops the shot at once (Godot's `ABORT` request)."
                 },
                 "abort_on_reset": {
+                  "default": false,
                   "description": "A reset by the parent stops a playing shot; false lets it carry on (Godot's default).",
                   "type": "boolean"
                 },
                 "autorestart": {
+                  "default": false,
                   "description": "Plays the shot again after it ends, `autorestart_delay` plus a random extra later.",
                   "type": "boolean"
                 },
                 "autorestart_delay": {
+                  "default": 1.0,
                   "description": "Seconds from the shot's end to its replay.",
                   "maximum": 60.0,
                   "minimum": 0.0,
                   "type": "number"
                 },
                 "autorestart_random_delay": {
+                  "default": 0.0,
                   "description": "The most extra seconds added to each replay's delay (drawn from the simulation seed).",
                   "maximum": 60.0,
                   "minimum": 0.0,
@@ -244,10 +258,12 @@
                   "type": "string"
                 },
                 "break_loop_at_end": {
+                  "default": true,
                   "description": "A looping shot ends (fading out) at its loop's end (default, Unreal's); false plays it\nuntil stopped (Godot's default).",
                   "type": "boolean"
                 },
                 "fade_in": {
+                  "default": 0.0,
                   "description": "Fade-in seconds.",
                   "maximum": 60.0,
                   "minimum": 0.0,
@@ -255,9 +271,11 @@
                 },
                 "fade_in_curve": {
                   "$ref": "#/$defs/FadeCurve",
+                  "default": "Linear",
                   "description": "Fade-in curve (Godot's `fadein_curve`)."
                 },
                 "fade_out": {
+                  "default": 0.0,
                   "description": "Fade-out seconds, ending at the shot's end.",
                   "maximum": 60.0,
                   "minimum": 0.0,
@@ -265,6 +283,7 @@
                 },
                 "fade_out_curve": {
                   "$ref": "#/$defs/FadeCurve",
+                  "default": "Linear",
                   "description": "Fade-out curve (Godot's `fadeout_curve`)."
                 },
                 "fade_out_request": {
@@ -279,6 +298,7 @@
                   "description": "A trigger parameter that fades the shot out over `fade_out` from its current weight\n(Godot's `FADE_OUT` request; the weight as Unreal's montage stop, ADR-0282)."
                 },
                 "filter": {
+                  "default": [],
                   "description": "Bones the shot drives (empty: all); the others keep `base`.",
                   "items": {
                     "type": "string"
@@ -287,6 +307,7 @@
                 },
                 "mix": {
                   "$ref": "#/$defs/MixMode",
+                  "default": "Blend",
                   "description": "Blend the shot over the base, or add its offset from the rest pose (version 2)."
                 },
                 "reference": {
@@ -360,6 +381,7 @@
               "additionalProperties": false,
               "properties": {
                 "explicit_elapse": {
+                  "default": true,
                   "description": "Fire the input's events between the old and new times (true), or teleport (false).",
                   "type": "boolean"
                 },
@@ -392,11 +414,13 @@
               "additionalProperties": false,
               "properties": {
                 "allow_transition_to_self": {
+                  "default": false,
                   "description": "Switching to the input already playing restarts it when it resets (Godot's).",
                   "type": "boolean"
                 },
                 "curve": {
                   "$ref": "#/$defs/FadeCurve",
+                  "default": "Linear",
                   "description": "Cross-fade curve."
                 },
                 "inputs": {
@@ -422,6 +446,7 @@
                   "type": "string"
                 },
                 "xfade": {
+                  "default": 0.0,
                   "description": "Cross-fade seconds.",
                   "maximum": 60.0,
                   "minimum": 0.0,
@@ -448,6 +473,7 @@
               "additionalProperties": false,
               "properties": {
                 "max_transitions_per_tick": {
+                  "default": 3,
                   "description": "Transitions taken on one tick at most, a chain ending at one that starts a cross-fade\n(Unreal's \"Max Transitions Per Frame\"; ≥ 1; version 1 machines take 1).",
                   "maximum": 4294967295,
                   "minimum": 0,
@@ -465,6 +491,7 @@
                   "type": "object"
                 },
                 "transitions": {
+                  "default": [],
                   "description": "The transitions, in priority order within equal priorities.",
                   "items": {
                     "$ref": "#/$defs/StateTransition"
@@ -586,6 +613,7 @@
       "description": "A control: a named value an animator or gameplay sets, drawn as a shape.",
       "properties": {
         "animatable": {
+          "default": true,
           "description": "Whether clips may key it.",
           "type": "boolean"
         },
@@ -624,6 +652,7 @@
         },
         "space": {
           "$ref": "#/$defs/Space",
+          "default": "Root",
           "description": "The space its value is in."
         },
         "value": {
@@ -670,10 +699,12 @@
       "description": "One point of a fade curve (Godot's `Curve` point); tangents are slopes (dy/dx).",
       "properties": {
         "left": {
+          "default": 0.0,
           "description": "The slope into the point.",
           "type": "number"
         },
         "right": {
+          "default": 0.0,
           "description": "The slope out of the point.",
           "type": "number"
         },
@@ -999,6 +1030,11 @@
       "description": "Ambient light (since 1.34; Godot's `ambient_light_*`, Unreal's Sky Light).",
       "properties": {
         "color": {
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
           "description": "A uniform ambient colour (linear RGB).",
           "items": {
             "type": "number"
@@ -1028,6 +1064,7 @@
           "description": "A solid colour below the horizon (linear RGB)."
         },
         "sky_contribution": {
+          "default": 1.0,
           "description": "How much of the diffuse light is the sky's rather than `color`, 0..=1.",
           "type": "number"
         },
@@ -1036,6 +1073,11 @@
           "description": "Where it comes from."
         },
         "tint": {
+          "default": [
+            1.0,
+            1.0,
+            1.0
+          ],
           "description": "Linear tint of the sky's light.",
           "items": {
             "type": "number"
@@ -1085,6 +1127,7 @@
           "type": "string"
         },
         "threshold": {
+          "default": 0.0,
           "description": "The value compared against.",
           "type": "number"
         }
@@ -1106,6 +1149,7 @@
           "description": "Source-stable id."
         },
         "layers": {
+          "default": [],
           "description": "Layers, each with its machine.",
           "items": {
             "$ref": "#/$defs/IxAnimLayer"
@@ -1117,6 +1161,7 @@
           "type": "string"
         },
         "parameters": {
+          "default": [],
           "description": "Parameters.",
           "items": {
             "$ref": "#/$defs/IxAnimParameter"
@@ -1137,6 +1182,7 @@
       "description": "An animation graph in the engine's `.animgraph.ron` model (since 1.4); its clip references are\n`builtin:animation/<n>`, the n-th of `animations`, resolved when lowered.",
       "properties": {
         "animations": {
+          "default": [],
           "description": "The clips its references name, by index.",
           "items": {
             "$ref": "#/$defs/IxId"
@@ -1185,6 +1231,7 @@
           "type": "string"
         },
         "states": {
+          "default": [],
           "description": "States.",
           "items": {
             "$ref": "#/$defs/IxAnimState"
@@ -1192,6 +1239,7 @@
           "type": "array"
         },
         "transitions": {
+          "default": [],
           "description": "Transitions.",
           "items": {
             "$ref": "#/$defs/IxAnimTransition"
@@ -1199,6 +1247,7 @@
           "type": "array"
         },
         "weight": {
+          "default": 0.0,
           "description": "Weight 0..1.",
           "type": "number"
         }
@@ -1215,6 +1264,7 @@
       "description": "A controller parameter.",
       "properties": {
         "default": {
+          "default": 0.0,
           "description": "Default value (booleans and triggers: 0 or 1).",
           "type": "number"
         },
@@ -1410,6 +1460,7 @@
       "description": "A transition between states.",
       "properties": {
         "conditions": {
+          "default": [],
           "description": "All must hold.",
           "items": {
             "$ref": "#/$defs/IxAnimCondition"
@@ -1417,6 +1468,7 @@
           "type": "array"
         },
         "duration_s": {
+          "default": 0.0,
           "description": "Cross-fade seconds.",
           "type": "number"
         },
@@ -1459,6 +1511,7 @@
       "description": "An animation clip.",
       "properties": {
         "duration_s": {
+          "default": 0.0,
           "description": "Length in seconds.",
           "type": "number"
         },
@@ -1467,6 +1520,7 @@
           "description": "Source-stable id."
         },
         "looping": {
+          "default": false,
           "description": "Loops.",
           "type": "boolean"
         },
@@ -1524,6 +1578,7 @@
           "additionalProperties": {
             "$ref": "#/$defs/IxId"
           },
+          "default": {},
           "description": "The clips scripts can play by name (Godot's player libraries; since 1.33).",
           "type": "object"
         },
@@ -1550,6 +1605,7 @@
           "description": "The skeleton it drives (the `IxSkeleton` skinned meshes name)."
         },
         "speed": {
+          "default": 1.0,
           "description": "Playback rate (since 1.12).",
           "type": "number"
         }
@@ -1669,6 +1725,7 @@
       "description": "One mixer bus.",
       "properties": {
         "mute": {
+          "default": false,
           "description": "Silenced.",
           "type": "boolean"
         },
@@ -1688,6 +1745,7 @@
           "description": "The bus it feeds (none: Master; Master itself has none)."
         },
         "volume_db": {
+          "default": 0.0,
           "description": "Gain in decibels.",
           "type": "number"
         }
@@ -1704,6 +1762,7 @@
       "description": "Input and sampled properties recorded at a fixed rate in the source editor.",
       "properties": {
         "frames": {
+          "default": [],
           "description": "Frames in tick order.",
           "items": {
             "$ref": "#/$defs/IxTraceFrame"
@@ -1738,9 +1797,32 @@
       "properties": {
         "draw": {
           "$ref": "#/$defs/IxSpriteDraw",
+          "default": {
+            "alpha": "Blend",
+            "cast_shadows": false,
+            "color": [
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "depth_test": true,
+            "double_sided": true,
+            "facing": "Fixed",
+            "fixed_size": false,
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "shaded": false
+          },
           "description": "Facing, sizing and surface state."
         },
         "pivot": {
+          "default": [
+            0.5,
+            0.5
+          ],
           "description": "The quad point on the node's origin: (0, 0) bottom left, (1, 1) top right.",
           "items": {
             "type": "number"
@@ -1866,14 +1948,17 @@
       "description": "A rigid body.",
       "properties": {
         "angular_damping": {
+          "default": 0.0,
           "description": "Angular damping per second.",
           "type": "number"
         },
         "ccd": {
+          "default": false,
           "description": "Continuous collision detection.",
           "type": "boolean"
         },
         "gravity_scale": {
+          "default": 1.0,
           "description": "Multiplier on gravity.",
           "type": "number"
         },
@@ -1882,6 +1967,7 @@
           "description": "How it moves."
         },
         "linear_damping": {
+          "default": 0.0,
           "description": "Linear damping per second.",
           "type": "number"
         },
@@ -1985,6 +2071,11 @@
     },
     "IxBoneSamples": {
       "additionalProperties": false,
+      "default": {
+        "rotation": [],
+        "scale": [],
+        "translation": []
+      },
       "description": "One bone's sampled local transform; an empty list leaves that part at rest.",
       "properties": {
         "rotation": {
@@ -2044,6 +2135,7 @@
           "description": "The camera's own post-processing, over its scene's environment (since 1.6)."
         },
         "priority": {
+          "default": 0,
           "description": "The highest priority camera is the default view.",
           "maximum": 2147483647,
           "minimum": -2147483648,
@@ -2087,6 +2179,7 @@
       "description": "A collision shape on a node.",
       "properties": {
         "is_sensor": {
+          "default": false,
           "description": "Detects overlaps without pushing.",
           "type": "boolean"
         },
@@ -2102,6 +2195,11 @@
           "description": "The physics material."
         },
         "offset": {
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
           "description": "Offset from the node, in document units.",
           "items": {
             "type": "number"
@@ -2280,10 +2378,12 @@
               "additionalProperties": false,
               "properties": {
                 "cast_shadows": {
+                  "default": true,
                   "description": "Casts shadows.",
                   "type": "boolean"
                 },
                 "materials": {
+                  "default": [],
                   "description": "Materials per primitive (the engine draws one).",
                   "items": {
                     "$ref": "#/$defs/IxId"
@@ -2314,6 +2414,7 @@
               "additionalProperties": false,
               "properties": {
                 "binds": {
+                  "default": [],
                   "description": "A data mesh's skin: its joints in vertex joint-index order (empty: every skeleton\nbone in order at rest; since 1.12).",
                   "items": {
                     "$ref": "#/$defs/IxSkinBind"
@@ -2321,6 +2422,7 @@
                   "type": "array"
                 },
                 "materials": {
+                  "default": [],
                   "description": "Materials per primitive.",
                   "items": {
                     "$ref": "#/$defs/IxId"
@@ -2373,10 +2475,12 @@
               "additionalProperties": false,
               "properties": {
                 "cast_shadows": {
+                  "default": true,
                   "description": "Casts shadows (since 1.28).",
                   "type": "boolean"
                 },
                 "colors": {
+                  "default": [],
                   "description": "Each copy's linear colour, multiplying the vertex colour (empty: white; since 1.28).",
                   "items": {
                     "items": {
@@ -2389,6 +2493,7 @@
                   "type": "array"
                 },
                 "custom": {
+                  "default": [],
                   "description": "Each copy's four numbers of custom data (empty: zero; since 1.28).",
                   "items": {
                     "items": {
@@ -2401,6 +2506,7 @@
                   "type": "array"
                 },
                 "instances": {
+                  "default": [],
                   "description": "Each copy's transform, relative to the node.",
                   "items": {
                     "$ref": "#/$defs/IxTrs"
@@ -2408,6 +2514,7 @@
                   "type": "array"
                 },
                 "materials": {
+                  "default": [],
                   "description": "Materials per primitive.",
                   "items": {
                     "$ref": "#/$defs/IxId"
@@ -2516,6 +2623,7 @@
               "additionalProperties": false,
               "properties": {
                 "autoplay": {
+                  "default": false,
                   "description": "Starts playing with the scene (since 1.3).",
                   "type": "boolean"
                 },
@@ -2542,6 +2650,7 @@
                   "description": "The sound asset."
                 },
                 "looping": {
+                  "default": false,
                   "description": "Loops.",
                   "type": "boolean"
                 },
@@ -2581,14 +2690,17 @@
                   "description": "Full volume up to this distance, in document units (since 1.3)."
                 },
                 "pitch": {
+                  "default": 1.0,
                   "description": "Playback-rate ratio (since 1.3).",
                   "type": "number"
                 },
                 "spatial": {
+                  "default": false,
                   "description": "Positional (3D) sound.",
                   "type": "boolean"
                 },
                 "volume": {
+                  "default": 1.0,
                   "description": "Linear volume.",
                   "type": "number"
                 }
@@ -2882,6 +2994,7 @@
               "additionalProperties": false,
               "properties": {
                 "raw": {
+                  "default": null,
                   "description": "Its raw properties.\n\nAny JSON value."
                 },
                 "source_type": {
@@ -2966,6 +3079,7 @@
           "additionalProperties": {
             "$ref": "#/$defs/IxDataValue"
           },
+          "default": {},
           "description": "Fields by name.",
           "type": "object"
         },
@@ -3150,6 +3264,7 @@
       "description": "A decal: its box (centred on the node, lengths in document units) projects `material`, which\nlowers as a decal material, onto the surfaces inside it.",
       "properties": {
         "albedo_mix": {
+          "default": 1.0,
           "description": "How much of the surface's base colour the decal's replaces (0..=1).",
           "type": "number"
         },
@@ -3183,10 +3298,12 @@
           "description": "Fades out with camera distance: begin and length, document units."
         },
         "emission_energy": {
+          "default": 1.0,
           "description": "Scales the material's emission.",
           "type": "number"
         },
         "lower_fade": {
+          "default": 0.30000001192092896,
           "description": "Share of the box's height fading towards its bottom (0..=1).",
           "type": "number"
         },
@@ -3202,6 +3319,12 @@
           "description": "The material it projects (its base colour, metallic-roughness, normal, occlusion and\nemissive textures); none: the engine's built-in decal."
         },
         "modulate": {
+          "default": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
           "description": "Linear RGBA tint; alpha scales coverage.",
           "items": {
             "type": "number"
@@ -3211,6 +3334,7 @@
           "type": "array"
         },
         "normal_fade": {
+          "default": 0.0,
           "description": "Fades on surfaces turned away from the projection axis (0: off; 0..1).",
           "type": "number"
         },
@@ -3224,12 +3348,14 @@
           "type": "array"
         },
         "sort_order": {
+          "default": 0,
           "description": "Overlapping decals apply lowest first.",
           "maximum": 2147483647,
           "minimum": -2147483648,
           "type": "integer"
         },
         "upper_fade": {
+          "default": 0.30000001192092896,
           "description": "Share of the box's height fading towards its top (0..=1).",
           "type": "number"
         }
@@ -3327,6 +3453,11 @@
               "additionalProperties": false,
               "properties": {
                 "offset": {
+                  "default": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
                   "description": "The point.",
                   "items": {
                     "type": "number"
@@ -3352,6 +3483,11 @@
               "additionalProperties": false,
               "properties": {
                 "offset": {
+                  "default": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
                   "description": "Its centre.",
                   "items": {
                     "type": "number"
@@ -3393,6 +3529,11 @@
                   "type": "array"
                 },
                 "offset": {
+                  "default": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
                   "description": "Its centre.",
                   "items": {
                     "type": "number"
@@ -3430,14 +3571,21 @@
                   "type": "array"
                 },
                 "height": {
+                  "default": 0.0,
                   "description": "Its height along the axis, centred on `offset`.",
                   "type": "number"
                 },
                 "inner_radius": {
+                  "default": 0.0,
                   "description": "The hole's radius.",
                   "type": "number"
                 },
                 "offset": {
+                  "default": [
+                    0.0,
+                    0.0,
+                    0.0
+                  ],
                   "description": "Its centre.",
                   "items": {
                     "type": "number"
@@ -3516,6 +3664,7 @@
           "description": "Post-processing for the scene's cameras (since 1.6)."
         },
         "post_priority": {
+          "default": 0.0,
           "description": "Among a scene's environments with `post`, the highest priority applies (since 1.6).",
           "type": "number"
         },
@@ -3704,6 +3853,7 @@
       "description": "The stand-in for a material that can't be expressed (a custom shader).",
       "properties": {
         "instance_parameters": {
+          "default": [],
           "description": "The source shader's per-instance parameters (Godot's `instance uniform`; since 1.14).",
           "items": {
             "$ref": "#/$defs/IxInstanceParameter"
@@ -3771,10 +3921,12 @@
           "type": "array"
         },
         "anisotropy": {
+          "default": 0.0,
           "description": "Henyey–Greenstein asymmetry (−0.95..0.95).",
           "type": "number"
         },
         "base_height": {
+          "default": 0.0,
           "description": "The height where density is `density`.",
           "type": "number"
         },
@@ -3783,6 +3935,7 @@
           "type": "number"
         },
         "height_falloff": {
+          "default": 0.0,
           "description": "Density falls by e every 1 / this much height (0: uniform).",
           "type": "number"
         }
@@ -3815,10 +3968,12 @@
       "description": "A fog volume: `material` (lowered in the Fog domain) gives the density, albedo and emission at\neach point inside the shape (`size` in document units along the node's axes).",
       "properties": {
         "density": {
+          "default": 1.0,
           "description": "Extinction per metre multiplying the material's density (≥ 0).",
           "type": "number"
         },
         "edge_fade": {
+          "default": 0.1,
           "description": "Share of the smallest half-extent over which the density fades in from the surface (0..=1).",
           "type": "number"
         },
@@ -3835,6 +3990,7 @@
         },
         "shape": {
           "$ref": "#/$defs/IxFogShape",
+          "default": "Box",
           "description": "The shape."
         },
         "size": {
@@ -3927,10 +4083,24 @@
       "properties": {
         "global": {
           "$ref": "#/$defs/IxColorCorrection",
+          "default": {
+            "contrast": null,
+            "gain": null,
+            "gamma": null,
+            "offset": null,
+            "saturation": null
+          },
           "description": "Every tonal range."
         },
         "highlights": {
           "$ref": "#/$defs/IxColorCorrection",
+          "default": {
+            "contrast": null,
+            "gain": null,
+            "gamma": null,
+            "offset": null,
+            "saturation": null
+          },
           "description": "The highlights."
         },
         "highlights_min": {
@@ -3968,10 +4138,24 @@
         },
         "midtones": {
           "$ref": "#/$defs/IxColorCorrection",
+          "default": {
+            "contrast": null,
+            "gain": null,
+            "gamma": null,
+            "offset": null,
+            "saturation": null
+          },
           "description": "The midtones."
         },
         "shadows": {
           "$ref": "#/$defs/IxColorCorrection",
+          "default": {
+            "contrast": null,
+            "gain": null,
+            "gamma": null,
+            "offset": null,
+            "saturation": null
+          },
           "description": "The shadows."
         },
         "shadows_max": {
@@ -4017,6 +4201,7 @@
       "description": "Height fog (since 1.34; lengths in document units).",
       "properties": {
         "base_height": {
+          "default": 0.0,
           "description": "The height where density is `density`.",
           "type": "number"
         },
@@ -4054,26 +4239,32 @@
           "type": "number"
         },
         "height_falloff": {
+          "default": 0.0,
           "description": "Density falls by e every 1 / this much height (0: uniform).",
           "type": "number"
         },
         "max_opacity": {
+          "default": 1.0,
           "description": "The most the fog hides, 0..=1.",
           "type": "number"
         },
         "sky_affect": {
+          "default": 1.0,
           "description": "How much of the fog the sky takes, 0..=1.",
           "type": "number"
         },
         "start_distance": {
+          "default": 0.0,
           "description": "No fog nearer than this.",
           "type": "number"
         },
         "sun_scatter": {
+          "default": 0.0,
           "description": "Extra light toward the sun, as a fraction of the sun's (0: none).",
           "type": "number"
         },
         "volumetric": {
+          "default": false,
           "description": "Whether the environment's volumetric `fog` is drawn.",
           "type": "boolean"
         }
@@ -4143,6 +4334,7 @@
                   "type": "string"
                 },
                 "modifiers": {
+                  "default": [],
                   "description": "Modifiers that must be held.",
                   "items": {
                     "$ref": "#/$defs/IxModifier"
@@ -4173,6 +4365,7 @@
                   "description": "The button."
                 },
                 "modifiers": {
+                  "default": [],
                   "description": "Modifiers that must be held.",
                   "items": {
                     "$ref": "#/$defs/IxModifier"
@@ -4444,6 +4637,7 @@
       "description": "A light; it shines along the document's `forward` axis.",
       "properties": {
         "angular_radius": {
+          "default": 0.0,
           "description": "A directional light's angular radius in radians (its disc; since 1.34).",
           "type": "number"
         },
@@ -4476,6 +4670,7 @@
           "description": "A directional light's shadow placement and softness (since 1.34)."
         },
         "shadows": {
+          "default": false,
           "description": "Casts shadows.",
           "type": "boolean"
         }
@@ -4692,6 +4887,7 @@
           "description": "Source-stable id."
         },
         "instance_parameters": {
+          "default": [],
           "description": "Per-instance parameters the material declares for its PBR inputs, e.g. a colour an\nanimation keys per node (since 1.20; a fallback's are in `fallback`).",
           "items": {
             "$ref": "#/$defs/IxInstanceParameter"
@@ -4725,6 +4921,7 @@
           "description": "Slang code translated from the source's shader, run on `model`'s slab (its drives name it\n`base`) with its stand-in graph for the CPU (since 1.16, M21 21.14b)."
         },
         "source_shader": {
+          "default": "",
           "description": "The source shader's name, e.g. \"StandardMaterial3D\" or \"ShaderMaterial:toon.gdshader\".",
           "type": "string"
         }
@@ -4774,6 +4971,7 @@
               "additionalProperties": false,
               "properties": {
                 "flip_faces": {
+                  "default": false,
                   "description": "Turned inside out.",
                   "type": "boolean"
                 },
@@ -4853,6 +5051,7 @@
           "description": "The model asset."
         },
         "sub_path": {
+          "default": "",
           "description": "The engine sub-asset path, e.g. \"mesh/Body\" (empty: the asset itself).",
           "type": "string"
         }
@@ -4869,6 +5068,7 @@
       "description": "One surface's triangles (document space; triangles counter-clockwise from outside).",
       "properties": {
         "colors": {
+          "default": [],
           "description": "Linear vertex colours.",
           "items": {
             "items": {
@@ -4890,6 +5090,7 @@
           "type": "array"
         },
         "joints": {
+          "default": [],
           "description": "Four joint indices per vertex.",
           "items": {
             "items": {
@@ -4904,6 +5105,7 @@
           "type": "array"
         },
         "normals": {
+          "default": [],
           "description": "Unit normals (empty: computed from the triangles).",
           "items": {
             "items": {
@@ -4928,6 +5130,7 @@
           "type": "array"
         },
         "tangents": {
+          "default": [],
           "description": "Tangents, xyz and the bitangent sign (empty: MikkTSpace).",
           "items": {
             "items": {
@@ -4940,6 +5143,7 @@
           "type": "array"
         },
         "uv0": {
+          "default": [],
           "description": "First UV set, V down (empty: zeros).",
           "items": {
             "items": {
@@ -4952,6 +5156,7 @@
           "type": "array"
         },
         "uv1": {
+          "default": [],
           "description": "Second UV set.",
           "items": {
             "items": {
@@ -4964,6 +5169,7 @@
           "type": "array"
         },
         "weights": {
+          "default": [],
           "description": "Four joint weights per vertex.",
           "items": {
             "items": {
@@ -5300,6 +5506,7 @@
           "type": "array"
         },
         "travel_cost": {
+          "default": 1.0,
           "description": "Travel cost multiplier inside the volume (1: normal).",
           "type": "number"
         }
@@ -5323,10 +5530,12 @@
       "description": "One object in a scene or prefab.",
       "properties": {
         "active": {
+          "default": true,
           "description": "Whether the node is active (an inactive node lowers to `Inactive`, its subtree with it).",
           "type": "boolean"
         },
         "components": {
+          "default": [],
           "description": "Components, in source order.",
           "items": {
             "$ref": "#/$defs/IxComponent"
@@ -5338,6 +5547,7 @@
           "description": "Source-stable id, unique in its scene or prefab."
         },
         "instance_of": {
+          "default": [],
           "description": "Instances the format importer already flattened this node out of, outermost first\n(e.g. Godot scene paths); provenance keeps them (since 1.1).",
           "items": {
             "type": "string"
@@ -5384,6 +5594,7 @@
           "description": "Set when the node instances a prefab."
         },
         "tags": {
+          "default": [],
           "description": "Tags and groups.",
           "items": {
             "type": "string"
@@ -5392,9 +5603,28 @@
         },
         "transform": {
           "$ref": "#/$defs/IxTrs",
+          "default": {
+            "rotation": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "scale": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "translation": [
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
           "description": "Local transform."
         },
         "visible": {
+          "default": true,
           "description": "Whether the node is drawn (a hidden node lowers to `Hidden`, its subtree with it; since\n1.11).",
           "type": "boolean"
         }
@@ -5412,10 +5642,12 @@
       "description": "A trigger's overlap reporting (since 1.33, M21 21.38): Unreal's Generate Overlap Events on a\ntrigger shape, Godot's `Area3D` `monitoring` and `monitorable`.",
       "properties": {
         "monitorable": {
+          "default": true,
           "description": "Other monitoring triggers see it.",
           "type": "boolean"
         },
         "monitoring": {
+          "default": true,
           "description": "Reports what enters and leaves it.",
           "type": "boolean"
         }
@@ -5499,6 +5731,7 @@
                   "type": "array"
                 },
                 "pull": {
+                  "default": 0.0,
                   "description": "Acceleration towards the axis (negative pushes out).",
                   "type": "number"
                 },
@@ -5528,6 +5761,7 @@
               "additionalProperties": false,
               "properties": {
                 "radius": {
+                  "default": 0.0,
                   "description": "Where the pull fades to nothing (0: everywhere).",
                   "type": "number"
                 },
@@ -5621,6 +5855,7 @@
           "type": "array"
         },
         "playing": {
+          "default": true,
           "description": "Playing when the scene starts.",
           "type": "boolean"
         }
@@ -5637,6 +5872,7 @@
       "description": "A particle emitter on a node.",
       "properties": {
         "align_velocity": {
+          "default": false,
           "description": "Sprites stretch along their velocity rather than face the camera (since 1.21).",
           "type": "boolean"
         },
@@ -5647,6 +5883,10 @@
           "type": "integer"
         },
         "angle_deg": {
+          "default": [
+            0.0,
+            0.0
+          ],
           "description": "Initial sprite angle `[min, max]`, degrees (since 1.21).",
           "items": {
             "type": "number"
@@ -5683,10 +5923,17 @@
           "description": "A box holding every particle, relative to the node: min then max."
         },
         "cast_shadows": {
+          "default": false,
           "description": "Sprites cast shadows (since 1.21).",
           "type": "boolean"
         },
         "color": {
+          "default": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
           "description": "Colour at spawn.",
           "items": {
             "type": "number"
@@ -5712,6 +5959,7 @@
           "description": "A second spawn colour: each particle's is drawn between `color` and this (since 1.27)."
         },
         "color_ramp": {
+          "default": [],
           "description": "Colour multiplier over normalized age (empty: constant).",
           "items": {
             "$ref": "#/$defs/IxGradientStop"
@@ -5719,6 +5967,10 @@
           "type": "array"
         },
         "damping": {
+          "default": [
+            0.0,
+            0.0
+          ],
           "description": "Speed lost per second `[min, max]`.",
           "items": {
             "type": "number"
@@ -5728,6 +5980,7 @@
           "type": "array"
         },
         "delay": {
+          "default": 0.0,
           "description": "Seconds after the system starts before it spawns (since 1.27).",
           "type": "number"
         },
@@ -5745,10 +5998,12 @@
           "description": "Where particles spawn, relative to the node."
         },
         "emitting": {
+          "default": true,
           "description": "Emitting when the scene starts.",
           "type": "boolean"
         },
         "explosiveness": {
+          "default": 0.0,
           "description": "Fraction (0..1) of a cycle's particles that spawn at its start.",
           "type": "number"
         },
@@ -5780,6 +6035,7 @@
           "description": "A flipbook texture's cells and how particles pick one (since 1.27)."
         },
         "forces": {
+          "default": [],
           "description": "Forces and colliders acting on the particles, in order (since 1.27).",
           "items": {
             "$ref": "#/$defs/IxParticleForce"
@@ -5800,10 +6056,12 @@
           "type": "number"
         },
         "lifetime_randomness": {
+          "default": 0.0,
           "description": "Fraction (0..1) by which a particle's lifetime may be shorter.",
           "type": "number"
         },
         "local_coords": {
+          "default": false,
           "description": "Particles move with the node.",
           "type": "boolean"
         },
@@ -5830,14 +6088,17 @@
           "description": "Each particle draws this mesh rather than a sprite, scaled by its width (since 1.27)."
         },
         "name": {
+          "default": "",
           "description": "Its name within a particle system (empty: `main`; since 1.27).",
           "type": "string"
         },
         "one_shot": {
+          "default": false,
           "description": "Emits one cycle, then stops.",
           "type": "boolean"
         },
         "radial_curve": {
+          "default": [],
           "description": "`radial_speed`'s factor over normalized age, `(age, factor)` keys (empty: 1; since 1.27).",
           "items": {
             "items": {
@@ -5850,6 +6111,10 @@
           "type": "array"
         },
         "radial_speed": {
+          "default": [
+            0.0,
+            0.0
+          ],
           "description": "Speed straight away from `velocity_pivot` `[min, max]`, never slowed by damping (since 1.27).",
           "items": {
             "type": "number"
@@ -5859,6 +6124,10 @@
           "type": "array"
         },
         "scale": {
+          "default": [
+            1.0,
+            1.0
+          ],
           "description": "Scale `[min, max]`.",
           "items": {
             "type": "number"
@@ -5889,6 +6158,7 @@
           "description": "Per-axis scale factors `[min, max]` (width, height, depth), drawn per particle on top of\n`scale` (since 1.27)."
         },
         "scale_curve": {
+          "default": [],
           "description": "Scale over normalized age, `(age, factor)` keys (empty: constant).",
           "items": {
             "items": {
@@ -5901,6 +6171,7 @@
           "type": "array"
         },
         "scale_curve_axes": {
+          "default": [],
           "description": "Per-axis scale over normalized age, `(age, x, y, z)` keys, in place of `scale_curve`\n(empty: none; since 1.27).",
           "items": {
             "items": {
@@ -5922,6 +6193,7 @@
           "type": "array"
         },
         "soft_fade": {
+          "default": 0.0,
           "description": "Sprites fade out over this distance in front of opaque surfaces (0: none; since 1.27).",
           "type": "number"
         },
@@ -5946,6 +6218,7 @@
           "type": "array"
         },
         "speed_limit": {
+          "default": [],
           "description": "Highest speed over normalized age, `(age, speed)` keys (empty: no limit; since 1.27).",
           "items": {
             "items": {
@@ -5958,6 +6231,10 @@
           "type": "array"
         },
         "spin_deg": {
+          "default": [
+            0.0,
+            0.0
+          ],
           "description": "Sprite spin `[min, max]` drawn per particle, degrees per second (since 1.27).",
           "items": {
             "type": "number"
@@ -6025,6 +6302,11 @@
           "description": "Speed added at spawn straight away from a point (since 1.27)."
         },
         "velocity_pivot": {
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
           "description": "The point radial speed moves away from, relative to the node (since 1.27).",
           "items": {
             "type": "number"
@@ -6073,6 +6355,7 @@
       "properties": {
         "alpha_mode": {
           "$ref": "#/$defs/IxAlphaMode",
+          "default": "Opaque",
           "description": "Alpha handling."
         },
         "base_color": {
@@ -6118,18 +6401,26 @@
           "description": "Which faces are culled, when the source says more than `double_sided` can (front faces);\noverrides it when given (since 1.10)."
         },
         "depth_test": {
+          "default": true,
           "description": "Test depth against what is drawn before (since 1.10).",
           "type": "boolean"
         },
         "depth_write": {
           "$ref": "#/$defs/DepthWrite",
+          "default": "Auto",
           "description": "Whether depth is written (since 1.10)."
         },
         "double_sided": {
+          "default": false,
           "description": "Render both faces.",
           "type": "boolean"
         },
         "emissive": {
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
           "description": "Linear emissive color.",
           "items": {
             "type": "number"
@@ -6139,6 +6430,7 @@
           "type": "array"
         },
         "emissive_strength": {
+          "default": 1.0,
           "description": "Emissive multiplier.",
           "type": "number"
         },
@@ -6169,6 +6461,7 @@
           "description": "Metallic (B) and roughness (G) texture."
         },
         "normal_scale": {
+          "default": 1.0,
           "description": "Normal map strength.",
           "type": "number"
         },
@@ -6184,6 +6477,7 @@
           "description": "Tangent-space normal map (OpenGL convention after its channel map)."
         },
         "occlusion_strength": {
+          "default": 1.0,
           "description": "Occlusion strength 0..1.",
           "type": "number"
         },
@@ -6203,6 +6497,7 @@
           "type": "number"
         },
         "transmission": {
+          "default": 0.0,
           "description": "Transmission 0..1 (glass-like see-through).",
           "type": "number"
         },
@@ -6218,6 +6513,7 @@
           "description": "Project textures from three axes instead of reading UVs (since 1.2)."
         },
         "unlit": {
+          "default": false,
           "description": "Ignore lighting.",
           "type": "boolean"
         }
@@ -6290,6 +6586,7 @@
         },
         "friction_combine": {
           "$ref": "#/$defs/IxCombine",
+          "default": "Default",
           "description": "How two frictions combine."
         },
         "id": {
@@ -6302,6 +6599,7 @@
         },
         "restitution_combine": {
           "$ref": "#/$defs/IxCombine",
+          "default": "Default",
           "description": "How two restitutions combine."
         }
       },
@@ -6346,6 +6644,7 @@
           "description": "Gravity in document units per second squared (none: the engine's)."
         },
         "layer_names": {
+          "default": [],
           "description": "Layer names by index.",
           "items": {
             "type": "string"
@@ -6353,6 +6652,7 @@
           "type": "array"
         },
         "layer_pairs": {
+          "default": [],
           "description": "Pairs of layers that collide.",
           "items": {
             "items": {
@@ -6367,6 +6667,7 @@
           "type": "array"
         },
         "materials": {
+          "default": [],
           "description": "Physics materials.",
           "items": {
             "$ref": "#/$defs/IxPhysicsMaterial"
@@ -6415,26 +6716,103 @@
       "properties": {
         "bloom": {
           "$ref": "#/$defs/IxBloom",
+          "default": {
+            "intensity": null,
+            "knee": null,
+            "threshold": null
+          },
           "description": "Bloom."
         },
         "depth_of_field": {
           "$ref": "#/$defs/IxDepthOfField",
+          "default": {
+            "aperture": null,
+            "enabled": null,
+            "focus_distance": null,
+            "max_coc": null,
+            "sensor_height": null,
+            "sensor_width": null
+          },
           "description": "Depth of field."
         },
         "exposure": {
           "$ref": "#/$defs/IxExposure",
+          "default": {
+            "calibration_ev": null,
+            "camera": null,
+            "compensation": null,
+            "ev100": null,
+            "high_percent": null,
+            "low_percent": null,
+            "max_ev100": null,
+            "min_ev100": null,
+            "mode": null,
+            "speed_down": null,
+            "speed_up": null
+          },
           "description": "Exposure."
         },
         "grading": {
           "$ref": "#/$defs/IxGrading",
+          "default": {
+            "global": {
+              "contrast": null,
+              "gain": null,
+              "gamma": null,
+              "offset": null,
+              "saturation": null
+            },
+            "highlights": {
+              "contrast": null,
+              "gain": null,
+              "gamma": null,
+              "offset": null,
+              "saturation": null
+            },
+            "highlights_min": null,
+            "lut": null,
+            "lut_intensity": null,
+            "midtones": {
+              "contrast": null,
+              "gain": null,
+              "gamma": null,
+              "offset": null,
+              "saturation": null
+            },
+            "shadows": {
+              "contrast": null,
+              "gain": null,
+              "gamma": null,
+              "offset": null,
+              "saturation": null
+            },
+            "shadows_max": null,
+            "temperature": null,
+            "tint": null
+          },
           "description": "Colour grading."
         },
         "lens": {
           "$ref": "#/$defs/IxLens",
+          "default": {
+            "chromatic_aberration": null,
+            "chromatic_aberration_start": null,
+            "dirt": null,
+            "dirt_intensity": null,
+            "grain": null,
+            "grain_response": null,
+            "grain_size": null,
+            "vignette": null
+          },
           "description": "Lens effects."
         },
         "motion_blur": {
           "$ref": "#/$defs/IxMotionBlur",
+          "default": {
+            "amount": null,
+            "max": null,
+            "target_fps": null
+          },
           "description": "Motion blur."
         },
         "tonemap": {
@@ -6449,6 +6827,7 @@
           "description": "The tonemapper."
         },
         "weight": {
+          "default": 1.0,
           "description": "How strongly these settings apply (0..=1; 1 replaces what is under them).",
           "type": "number"
         }
@@ -6462,6 +6841,7 @@
       "description": "A reusable node tree. A variant starts from `variant_of` and applies its own changes.",
       "properties": {
         "added_nodes": {
+          "default": [],
           "description": "Nodes added under the base's nodes.",
           "items": {
             "$ref": "#/$defs/IxNode"
@@ -6477,6 +6857,7 @@
           "type": "string"
         },
         "nodes": {
+          "default": [],
           "description": "Nodes; roots have no parent.",
           "items": {
             "$ref": "#/$defs/IxNode"
@@ -6484,6 +6865,7 @@
           "type": "array"
         },
         "overrides": {
+          "default": [],
           "description": "Property changes to the base's nodes, applied in order.",
           "items": {
             "$ref": "#/$defs/IxOverride"
@@ -6491,6 +6873,7 @@
           "type": "array"
         },
         "removed_components": {
+          "default": [],
           "description": "Components removed from the base's nodes.",
           "items": {
             "$ref": "#/$defs/IxComponentRemoval"
@@ -6522,6 +6905,7 @@
       "description": "A node that instances a prefab. With one prefab root, the node is that root (it takes the\nroot's components and children); with several, they become its children.",
       "properties": {
         "added_nodes": {
+          "default": [],
           "description": "Nodes added under the prefab's nodes (parents are prefab node ids).",
           "items": {
             "$ref": "#/$defs/IxNode"
@@ -6529,6 +6913,7 @@
           "type": "array"
         },
         "overrides": {
+          "default": [],
           "description": "Property changes to the prefab's nodes (targets are prefab node ids), applied in order.",
           "items": {
             "$ref": "#/$defs/IxOverride"
@@ -6540,6 +6925,7 @@
           "description": "The prefab."
         },
         "removed_components": {
+          "default": [],
           "description": "Components removed from the prefab's nodes.",
           "items": {
             "$ref": "#/$defs/IxComponentRemoval"
@@ -6632,6 +7018,7 @@
       "description": "One key of a property track.",
       "properties": {
         "tangents": {
+          "default": [],
           "description": "Each number's slope at the key, per second (cubic tracks; empty: smooth automatic).",
           "items": {
             "type": "number"
@@ -6660,6 +7047,7 @@
       "description": "Keys on one property of a node, by time (since 1.17).",
       "properties": {
         "angle": {
+          "default": false,
           "description": "The numbers are angles interpolated the short way round.",
           "type": "boolean"
         },
@@ -6688,6 +7076,7 @@
           "type": "array"
         },
         "node": {
+          "default": "",
           "description": "The node, by names from the animator's root node (`/`-separated, `..` up; empty: the\nroot).",
           "type": "string"
         },
@@ -6780,6 +7169,7 @@
           "additionalProperties": {
             "$ref": "#/$defs/IxBoneSamples"
           },
+          "default": {},
           "description": "Tracks by bone name.",
           "type": "object"
         },
@@ -6790,6 +7180,7 @@
           "type": "integer"
         },
         "properties": {
+          "default": [],
           "description": "Keyed properties of nodes under the animator's root (since 1.17).",
           "items": {
             "$ref": "#/$defs/IxPropertyTrack"
@@ -6824,6 +7215,7 @@
           "type": "string"
         },
         "nodes": {
+          "default": [],
           "description": "Nodes, parents before children or in any order.",
           "items": {
             "$ref": "#/$defs/IxNode"
@@ -6866,6 +7258,7 @@
           "additionalProperties": {
             "description": "Any JSON value."
           },
+          "default": {},
           "description": "Exported field values set on this instance.",
           "type": "object"
         },
@@ -7196,6 +7589,7 @@
       "description": "One connection of a signal this node emits to a method of another node.",
       "properties": {
         "binds": {
+          "default": [],
           "description": "Extra arguments passed after the signal's own, as source-language literals.",
           "items": {
             "type": "string"
@@ -7203,6 +7597,7 @@
           "type": "array"
         },
         "deferred": {
+          "default": false,
           "description": "Delivered at the end of the frame rather than immediately.",
           "type": "boolean"
         },
@@ -7211,6 +7606,7 @@
           "type": "string"
         },
         "one_shot": {
+          "default": false,
           "description": "Disconnects after the first delivery.",
           "type": "boolean"
         },
@@ -7237,6 +7633,7 @@
       "description": "A skeleton.",
       "properties": {
         "bones": {
+          "default": [],
           "description": "Bone names, parents first.",
           "items": {
             "type": "string"
@@ -7252,6 +7649,7 @@
           "type": "string"
         },
         "rests": {
+          "default": [],
           "description": "Each bone's parent and rest, in `bones` order (empty: not given; since 1.12).",
           "items": {
             "$ref": "#/$defs/IxBoneRest"
@@ -7315,6 +7713,7 @@
       "description": "Light from the sky.",
       "properties": {
         "background": {
+          "default": false,
           "description": "Drawn behind everything.",
           "type": "boolean"
         },
@@ -7335,6 +7734,11 @@
           "description": "A solid background colour drawn instead of the sky (linear RGB, scaled by `energy`;\nsince 1.34)."
         },
         "color": {
+          "default": [
+            1.0,
+            1.0,
+            1.0
+          ],
           "description": "Linear RGB tint (the uniform sky's colour).",
           "items": {
             "type": "number"
@@ -7397,6 +7801,7 @@
           "additionalProperties": {
             "$ref": "#/$defs/SlangParamValue"
           },
+          "default": {},
           "description": "This material's values for the shader's parameters (textures are in `textures`).",
           "type": "object"
         },
@@ -7412,6 +7817,7 @@
           "additionalProperties": {
             "$ref": "#/$defs/IxParamTexture"
           },
+          "default": {},
           "description": "This material's textures for the shader's texture parameters.",
           "type": "object"
         }
@@ -7610,6 +8016,25 @@
     },
     "IxSpriteDraw": {
       "additionalProperties": false,
+      "default": {
+        "alpha": "Blend",
+        "cast_shadows": false,
+        "color": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "depth_test": true,
+        "double_sided": true,
+        "facing": "Fixed",
+        "fixed_size": false,
+        "offset": [
+          0.0,
+          0.0
+        ],
+        "shaded": false
+      },
       "description": "How a sprite or text is drawn: facing, sizing and surface state.",
       "properties": {
         "alpha": {
@@ -7718,6 +8143,7 @@
           "description": "Shadows end this far from the camera (none: the engine's default)."
         },
         "softness": {
+          "default": 1.0,
           "description": "Filter width multiplier (1: the engine's).",
           "type": "number"
         },
@@ -7736,6 +8162,7 @@
           "description": "The first cascades' far ends as fractions of `max_distance` (Godot's splits)."
         },
         "transition": {
+          "default": 0.0,
           "description": "The fraction of each cascade blended into the next, 0..=0.5.",
           "type": "number"
         }
@@ -7776,6 +8203,7 @@
           "description": "Raw sample grids instead of PNGs (since 1.5): the heightmap is little-endian `u16` and\nweightmaps are `u8`, row-major, `columns` samples per row."
         },
         "height_base": {
+          "default": 0.0,
           "description": "Height at the heightmap's minimum (since 1.5).",
           "type": "number"
         },
@@ -7799,6 +8227,7 @@
           "description": "Hole mask asset."
         },
         "layers": {
+          "default": [],
           "description": "Paint layers, bottom first.",
           "items": {
             "$ref": "#/$defs/IxTerrainLayer"
@@ -7876,6 +8305,10 @@
           "description": "Normal map."
         },
         "tile_size": {
+          "default": [
+            0.0,
+            0.0
+          ],
           "description": "Texture tile size in document units.",
           "items": {
             "type": "number"
@@ -7906,10 +8339,30 @@
       "properties": {
         "align": {
           "$ref": "#/$defs/IxTextAlign",
+          "default": "Center",
           "description": "Line alignment."
         },
         "draw": {
           "$ref": "#/$defs/IxSpriteDraw",
+          "default": {
+            "alpha": "Blend",
+            "cast_shadows": false,
+            "color": [
+              1.0,
+              1.0,
+              1.0,
+              1.0
+            ],
+            "depth_test": true,
+            "double_sided": true,
+            "facing": "Fixed",
+            "fixed_size": false,
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "shaded": false
+          },
           "description": "Facing, sizing and surface state."
         },
         "outline": {
@@ -7924,6 +8377,7 @@
           "description": "An outline around each glyph, its reach in raster pixels (since 1.33)."
         },
         "resolution": {
+          "default": 32.0,
           "description": "Pixels per em the glyphs are rasterized at.",
           "type": "number"
         },
@@ -8012,6 +8466,7 @@
           "type": "array"
         },
         "outline": {
+          "default": 0.0,
           "description": "The shadow's outline reach in pixels.",
           "type": "number"
         }
@@ -8051,6 +8506,20 @@
       "properties": {
         "channels": {
           "$ref": "#/$defs/ChannelMap",
+          "default": {
+            "invert": [
+              false,
+              false,
+              false,
+              false
+            ],
+            "swizzle": [
+              "R",
+              "G",
+              "B",
+              "A"
+            ]
+          },
           "description": "Swizzle and invert, e.g. a DirectX normal map's green."
         },
         "texture": {
@@ -8059,9 +8528,21 @@
         },
         "transform": {
           "$ref": "#/$defs/IxUvTransform",
+          "default": {
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "rotation": 0.0,
+            "scale": [
+              1.0,
+              1.0
+            ]
+          },
           "description": "UV transform (`KHR_texture_transform` order: offset, rotation, scale)."
         },
         "uv_set": {
+          "default": 0,
           "description": "UV set 0 or 1.",
           "maximum": 4294967295,
           "minimum": 0,
@@ -8099,10 +8580,12 @@
       "description": "A countdown timer (Godot's `Timer`; Unreal's `FTimerManager` timers).",
       "properties": {
         "autostart": {
+          "default": false,
           "description": "Counts from the start of play; otherwise waits for a script to start it.",
           "type": "boolean"
         },
         "one_shot": {
+          "default": false,
           "description": "Fires once, then stops; otherwise restarts each time it fires.",
           "type": "boolean"
         },
@@ -8149,10 +8632,12 @@
           "additionalProperties": {
             "type": "number"
           },
+          "default": {},
           "description": "Input actions and their values.",
           "type": "object"
         },
         "samples": {
+          "default": [],
           "description": "Sampled properties.",
           "items": {
             "$ref": "#/$defs/IxTraceSample"
@@ -8298,6 +8783,11 @@
           "type": "number"
         },
         "speed": {
+          "default": [
+            0.0,
+            0.0,
+            0.0
+          ],
           "description": "How fast the pattern moves, in lengths per second.",
           "items": {
             "type": "number"
@@ -8324,18 +8814,27 @@
       "description": "One UI node: its box, how it lays out its children and what it shows.",
       "properties": {
         "class": {
+          "default": "",
           "description": "The class its theme look comes from (e.g. \"Button\").",
           "type": "string"
         },
         "clip": {
+          "default": false,
           "description": "Clips the children to the box.",
           "type": "boolean"
         },
         "layout": {
           "$ref": "#/$defs/IxUiLayout",
+          "default": "Free",
           "description": "How the children lay out."
         },
         "padding": {
+          "default": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
           "description": "Space inside the box around the children `[left, top, right, bottom]`.",
           "items": {
             "type": "number"
@@ -8350,9 +8849,11 @@
         },
         "pointer": {
           "$ref": "#/$defs/IxUiPointer",
+          "default": "Stop",
           "description": "Whether the pointer stops here."
         },
         "root": {
+          "default": false,
           "description": "The top of a UI tree: it gets a root with the document's `ui` scaling.",
           "type": "boolean"
         },
@@ -8379,14 +8880,17 @@
           "description": "The theme this node sets for itself and its descendants."
         },
         "visible": {
+          "default": true,
           "description": "Drawn and laid out.",
           "type": "boolean"
         },
         "widget": {
           "$ref": "#/$defs/IxUiWidget",
+          "default": "None",
           "description": "What it shows."
         },
         "z": {
+          "default": 0,
           "description": "Draw order among siblings (higher on top).",
           "maximum": 2147483647,
           "minimum": -2147483648,
@@ -8602,6 +9106,7 @@
       "description": "A nine-part picture (since 1.21).",
       "properties": {
         "draw_center": {
+          "default": true,
           "description": "Draws the centre part.",
           "type": "boolean"
         },
@@ -8635,14 +9140,22 @@
           "description": "A sub-rect `[x, y, w, h]` in image pixels (none: all of it)."
         },
         "tile_h": {
+          "default": false,
           "description": "Horizontal edges and centre repeat rather than stretch.",
           "type": "boolean"
         },
         "tile_v": {
+          "default": false,
           "description": "Vertical edges and centre repeat rather than stretch.",
           "type": "boolean"
         },
         "tint": {
+          "default": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
           "description": "Colour multiplier.",
           "items": {
             "type": "number"
@@ -8719,14 +9232,20 @@
               "additionalProperties": false,
               "properties": {
                 "expand_h": {
+                  "default": false,
                   "description": "Takes spare width.",
                   "type": "boolean"
                 },
                 "expand_v": {
+                  "default": false,
                   "description": "Takes spare height.",
                   "type": "boolean"
                 },
                 "min_size": {
+                  "default": [
+                    0.0,
+                    0.0
+                  ],
                   "description": "Minimum `[width, height]`.",
                   "items": {
                     "type": "number"
@@ -8819,6 +9338,14 @@
     },
     "IxUiStyle": {
       "additionalProperties": false,
+      "default": {
+        "background": null,
+        "border_color": null,
+        "border_width": null,
+        "color": null,
+        "font_size": null,
+        "radius": null
+      },
       "description": "A look; unset fields come from the theme.",
       "properties": {
         "background": {
@@ -8951,9 +9478,11 @@
       "properties": {
         "align": {
           "$ref": "#/$defs/IxUiTextAlign",
+          "default": "Start",
           "description": "Horizontal alignment."
         },
         "runs": {
+          "default": [],
           "description": "Styled runs that replace `text` when there are any (since 1.21).",
           "items": {
             "$ref": "#/$defs/IxUiTextRun"
@@ -8966,9 +9495,11 @@
         },
         "valign": {
           "$ref": "#/$defs/IxUiTextVAlign",
+          "default": "Top",
           "description": "Vertical alignment."
         },
         "wrap": {
+          "default": false,
           "description": "Breaks lines at words.",
           "type": "boolean"
         }
@@ -9209,6 +9740,17 @@
     },
     "IxUiTextRun": {
       "additionalProperties": false,
+      "default": {
+        "bold": false,
+        "color": null,
+        "effects": [],
+        "italic": false,
+        "link": null,
+        "size": null,
+        "strikethrough": false,
+        "text": "",
+        "underline": false
+      },
       "description": "A run of text with its own look (since 1.21); unset fields come from the element's style.",
       "properties": {
         "bold": {
@@ -9306,6 +9848,7 @@
       "properties": {
         "fill": {
           "$ref": "#/$defs/IxUiFill",
+          "default": "LeftToRight",
           "description": "How it fills."
         },
         "max": {
@@ -9339,14 +9882,22 @@
           "description": "Revealed by the fill."
         },
         "radial_start_deg": {
+          "default": 0.0,
           "description": "Radial fills start here, degrees clockwise from up.",
           "type": "number"
         },
         "radial_sweep_deg": {
+          "default": 360.0,
           "description": "Radial fills sweep this far, in degrees (0..=360).",
           "type": "number"
         },
         "tint": {
+          "default": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
           "description": "Multiplies the progress picture.",
           "items": {
             "type": "number"
@@ -9388,6 +9939,7 @@
           "additionalProperties": {
             "$ref": "#/$defs/IxUiThemeClass"
           },
+          "default": {},
           "description": "Class name → looks.",
           "type": "object"
         },
@@ -9410,6 +9962,48 @@
     },
     "IxUiThemeClass": {
       "additionalProperties": false,
+      "default": {
+        "base": {
+          "background": null,
+          "border_color": null,
+          "border_width": null,
+          "color": null,
+          "font_size": null,
+          "radius": null
+        },
+        "disabled": {
+          "background": null,
+          "border_color": null,
+          "border_width": null,
+          "color": null,
+          "font_size": null,
+          "radius": null
+        },
+        "focused": {
+          "background": null,
+          "border_color": null,
+          "border_width": null,
+          "color": null,
+          "font_size": null,
+          "radius": null
+        },
+        "hover": {
+          "background": null,
+          "border_color": null,
+          "border_width": null,
+          "color": null,
+          "font_size": null,
+          "radius": null
+        },
+        "pressed": {
+          "background": null,
+          "border_color": null,
+          "border_width": null,
+          "color": null,
+          "font_size": null,
+          "radius": null
+        }
+      },
       "description": "One class's look and what each state changes.",
       "properties": {
         "base": {
@@ -9490,6 +10084,7 @@
                 },
                 "mode": {
                   "$ref": "#/$defs/IxUiImageMode",
+                  "default": "Scale",
                   "description": "How it fills the box."
                 }
               },
@@ -9580,6 +10175,7 @@
                 },
                 "mode": {
                   "$ref": "#/$defs/IxUiImageMode",
+                  "default": "Scale",
                   "description": "How it fills the box."
                 }
               },
@@ -9600,9 +10196,14 @@
               "properties": {
                 "horizontal": {
                   "$ref": "#/$defs/IxUiScrollBar",
+                  "default": "Auto",
                   "description": "The horizontal bar."
                 },
                 "offset": {
+                  "default": [
+                    0.0,
+                    0.0
+                  ],
                   "description": "How far the content starts scrolled, in pixels.",
                   "items": {
                     "type": "number"
@@ -9613,6 +10214,7 @@
                 },
                 "vertical": {
                   "$ref": "#/$defs/IxUiScrollBar",
+                  "default": "Auto",
                   "description": "The vertical bar."
                 }
               },
@@ -9632,12 +10234,14 @@
               "additionalProperties": false,
               "properties": {
                 "selected": {
+                  "default": 0,
                   "description": "The shown page.",
                   "maximum": 4294967295,
                   "minimum": 0,
                   "type": "integer"
                 },
                 "titles": {
+                  "default": [],
                   "description": "One title per page.",
                   "items": {
                     "type": "string"
@@ -9917,6 +10521,12 @@
       "description": "Per-entity values of its material's per-instance parameters (missing ones keep the\nmaterial's defaults), and its custom data.",
       "properties": {
         "custom": {
+          "default": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
           "description": "Four numbers the material reads with `input.instance_custom`.",
           "items": {
             "type": "number"
@@ -9929,6 +10539,7 @@
           "additionalProperties": {
             "$ref": "#/$defs/MaterialParamValue"
           },
+          "default": {},
           "description": "Values by parameter name (the material's `instance.*` node names).",
           "type": "object"
         }
@@ -9980,6 +10591,7 @@
           "additionalProperties": {
             "$ref": "#/$defs/Input"
           },
+          "default": {},
           "description": "Data inputs by pin: a link from another node's output, or a value.",
           "type": "object"
         },
@@ -10613,6 +11225,7 @@
       "description": "A procedural rig: controls, parameters and named units, run by three ordered event lists.",
       "properties": {
         "backward": {
+          "default": [],
           "description": "Mutating units that turn a pose back into control values (bones → controls), in order.",
           "items": {
             "type": "string"
@@ -10623,10 +11236,12 @@
           "additionalProperties": {
             "$ref": "#/$defs/Control"
           },
+          "default": {},
           "description": "Controls by name.",
           "type": "object"
         },
         "forward": {
+          "default": [],
           "description": "Mutating units run every evaluation (controls → bones), in order.",
           "items": {
             "type": "string"
@@ -10637,10 +11252,12 @@
           "additionalProperties": {
             "$ref": "#/$defs/RigValue"
           },
+          "default": {},
           "description": "Parameters by name, with their default values.",
           "type": "object"
         },
         "setup": {
+          "default": [],
           "description": "Mutating units run once when the rig binds to a skeleton, in order.",
           "items": {
             "type": "string"
@@ -10667,6 +11284,7 @@
           "additionalProperties": {
             "$ref": "#/$defs/Unit"
           },
+          "default": {},
           "description": "Units by name; `Input::Out` names another unit's output.",
           "type": "object"
         },
@@ -10798,6 +11416,10 @@
     },
     "ShaderGraph": {
       "additionalProperties": false,
+      "default": {
+        "drives": {},
+        "nodes": {}
+      },
       "description": "Expression nodes and what they drive.",
       "properties": {
         "drives": {
@@ -11112,9 +11734,11 @@
       "properties": {
         "advance": {
           "$ref": "#/$defs/AdvanceMode",
+          "default": "Enabled",
           "description": "Whether it is used."
         },
         "break_loop_at_end": {
+          "default": true,
           "description": "`AtEnd` also switches when a looping state wraps. Default true (Unreal's); false is\nGodot's default, where a loop never ends.",
           "type": "boolean"
         },
@@ -11131,6 +11755,7 @@
         },
         "curve": {
           "$ref": "#/$defs/FadeCurve",
+          "default": "Linear",
           "description": "Cross-fade curve."
         },
         "expression": {
@@ -11149,17 +11774,20 @@
           "type": "string"
         },
         "priority": {
+          "default": 1,
           "description": "Lower is preferred by travel and `Auto`.",
           "maximum": 4294967295,
           "minimum": 0,
           "type": "integer"
         },
         "reset": {
+          "default": true,
           "description": "Play the destination from its beginning.",
           "type": "boolean"
         },
         "switch": {
           "$ref": "#/$defs/SwitchMode",
+          "default": "Immediate",
           "description": "When it may switch."
         },
         "to": {
@@ -11178,6 +11806,7 @@
           "description": "`AtEnd` only: fire when this many seconds or fewer are left in the state's cycle; absent or\nnegative means `xfade`, so the cross-fade completes as the state ends (Unreal's rule)."
         },
         "xfade": {
+          "default": 0.0,
           "description": "Cross-fade seconds.",
           "maximum": 60.0,
           "minimum": 0.0,
@@ -11305,10 +11934,12 @@
       "description": "One input of a transition node.",
       "properties": {
         "auto_advance": {
+          "default": false,
           "description": "After playing once, move to the next input (after the last, the first), writing its index\nto `select` (Godot's auto-advance).",
           "type": "boolean"
         },
         "break_loop_at_end": {
+          "default": true,
           "description": "A looping input's wrap counts as its end (for auto-advance). Default true (Unreal's);\nfalse is Godot's default.",
           "type": "boolean"
         },
@@ -11317,6 +11948,7 @@
           "type": "string"
         },
         "reset": {
+          "default": true,
           "description": "Restart the input when switching to it.",
           "type": "boolean"
         }
@@ -12017,6 +12649,7 @@
                   "type": "array"
                 },
                 "max_iterations": {
+                  "default": 16,
                   "description": "The most iterations per evaluation (default 16; what's left shows in the reach error).",
                   "maximum": 1000.0,
                   "minimum": 1.0,
@@ -12072,6 +12705,7 @@
                   "type": "number"
                 },
                 "max_iterations": {
+                  "default": 16,
                   "description": "The most iterations per evaluation (default 16; what's left shows in the reach error).",
                   "maximum": 1000.0,
                   "minimum": 1.0,
@@ -12483,6 +13117,7 @@
                   "additionalProperties": {
                     "$ref": "#/$defs/Input"
                   },
+                  "default": {},
                   "description": "Its inputs by name.",
                   "type": "object"
                 },
@@ -12512,6 +13147,7 @@
   "description": "An interchange v1 document: one source project's content in engine-neutral form.",
   "properties": {
     "anim_controllers": {
+      "default": [],
       "description": "Animation state machines (best effort).",
       "items": {
         "$ref": "#/$defs/IxAnimController"
@@ -12519,6 +13155,7 @@
       "type": "array"
     },
     "anim_graphs": {
+      "default": [],
       "description": "Animation graphs in the engine's model, written as `.animgraph.ron` (since 1.4).",
       "items": {
         "$ref": "#/$defs/IxAnimGraph"
@@ -12526,6 +13163,7 @@
       "type": "array"
     },
     "animations": {
+      "default": [],
       "description": "Animation clips.",
       "items": {
         "$ref": "#/$defs/IxAnimation"
@@ -12533,6 +13171,7 @@
       "type": "array"
     },
     "assets": {
+      "default": [],
       "description": "Source files to copy into the project (models, images, audio).",
       "items": {
         "$ref": "#/$defs/IxAsset"
@@ -12540,6 +13179,7 @@
       "type": "array"
     },
     "audio_buses": {
+      "default": [],
       "description": "The project's audio buses (since 1.3; empty: the engine's default layout).",
       "items": {
         "$ref": "#/$defs/IxAudioBus"
@@ -12551,6 +13191,7 @@
       "description": "The coordinate system every transform and length in the document uses."
     },
     "data": {
+      "default": [],
       "description": "Typed data documents (since 1.3).",
       "items": {
         "$ref": "#/$defs/IxDataDoc"
@@ -12558,6 +13199,7 @@
       "type": "array"
     },
     "input": {
+      "default": [],
       "description": "Input actions and their bindings (since 1.2).",
       "items": {
         "$ref": "#/$defs/IxInputAction"
@@ -12565,6 +13207,7 @@
       "type": "array"
     },
     "inventory": {
+      "default": [],
       "description": "What the source holds, counted by type with how it maps (since 1.2; `import.scan`).",
       "items": {
         "$ref": "#/$defs/IxInventoryItem"
@@ -12572,6 +13215,7 @@
       "type": "array"
     },
     "materials": {
+      "default": [],
       "description": "Materials.",
       "items": {
         "$ref": "#/$defs/IxMaterial"
@@ -12579,6 +13223,7 @@
       "type": "array"
     },
     "meshes": {
+      "default": [],
       "description": "Meshes held as data: primitives and vertex arrays (since 1.9).",
       "items": {
         "$ref": "#/$defs/IxMesh"
@@ -12587,9 +13232,17 @@
     },
     "physics": {
       "$ref": "#/$defs/IxPhysicsSettings",
+      "default": {
+        "fixed_timestep": null,
+        "gravity": null,
+        "layer_names": [],
+        "layer_pairs": [],
+        "materials": []
+      },
       "description": "Project physics settings."
     },
     "prefabs": {
+      "default": [],
       "description": "Reusable node trees (Godot scenes used as instances, Unity prefabs, Blueprint actors).",
       "items": {
         "$ref": "#/$defs/IxPrefab"
@@ -12598,9 +13251,23 @@
     },
     "report": {
       "$ref": "#/$defs/ImportReport",
+      "default": {
+        "entries": [],
+        "importer": "",
+        "schema_version": "1.35",
+        "source": "",
+        "summary": {
+          "approximated": 0,
+          "blocked": 0,
+          "dropped": 0,
+          "info": 0,
+          "needs_agent": 0
+        }
+      },
       "description": "What the format importer itself could not express (merged into the import report)."
     },
     "rigs": {
+      "default": [],
       "description": "Procedural rigs in the engine's model, written as `.rig.ron` (since 1.4).",
       "items": {
         "$ref": "#/$defs/IxRig"
@@ -12608,6 +13275,7 @@
       "type": "array"
     },
     "scenes": {
+      "default": [],
       "description": "Levels.",
       "items": {
         "$ref": "#/$defs/IxScene"
@@ -12619,6 +13287,7 @@
       "type": "string"
     },
     "scripts": {
+      "default": [],
       "description": "Gameplay scripts, each a translation unit.",
       "items": {
         "$ref": "#/$defs/IxScriptRef"
@@ -12626,6 +13295,7 @@
       "type": "array"
     },
     "skeletons": {
+      "default": [],
       "description": "Skeletons.",
       "items": {
         "$ref": "#/$defs/IxSkeleton"
@@ -12637,6 +13307,7 @@
       "description": "Which engine or tool produced it."
     },
     "textures": {
+      "default": [],
       "description": "Images used as textures.",
       "items": {
         "$ref": "#/$defs/IxTexture"
@@ -12644,6 +13315,7 @@
       "type": "array"
     },
     "traces": {
+      "default": [],
       "description": "Behaviour traces recorded in the source editor (converted by `translate`, M5 5.7).",
       "items": {
         "$ref": "#/$defs/IxBehaviorTrace"
@@ -12662,6 +13334,7 @@
       "description": "How UI canvases scale to the window (since 1.2)."
     },
     "ui_themes": {
+      "default": [],
       "description": "UI themes (since 1.3).",
       "items": {
         "$ref": "#/$defs/IxUiTheme"
@@ -12676,6 +13349,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.34",
+  "x-concordia-schema-version": "1.35",
   "x-concordia-type": "IxDocument"
 }

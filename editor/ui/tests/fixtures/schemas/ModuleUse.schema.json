@@ -28,6 +28,7 @@
                   "type": "string"
                 },
                 "scale": {
+                  "default": 1.0,
                   "description": "A factor applied to the parameter.",
                   "type": "number"
                 }
@@ -242,6 +243,7 @@
       "additionalProperties": {
         "$ref": "#/$defs/ParamValue"
       },
+      "default": {},
       "description": "Arguments by name.",
       "type": "object"
     },

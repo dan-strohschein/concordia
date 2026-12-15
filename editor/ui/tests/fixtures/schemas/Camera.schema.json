@@ -2,6 +2,16 @@
   "$defs": {
     "AutoExposure": {
       "additionalProperties": false,
+      "default": {
+        "calibration_ev": 1.5,
+        "high_percent": 95.0,
+        "low_percent": 80.0,
+        "max_ev100": 16.0,
+        "metering": "Average",
+        "min_ev100": -4.0,
+        "speed_down": 1.0,
+        "speed_up": 3.0
+      },
       "description": "Auto-exposure settings (Unreal's semantics: speeds in f-stops per second, percentiles,\nmin = max fixes the exposure).",
       "properties": {
         "calibration_ev": {
@@ -57,6 +67,12 @@
     },
     "Bloom": {
       "additionalProperties": false,
+      "default": {
+        "intensity": 0.10000000149011612,
+        "knee": 0.5,
+        "radius": 1.0,
+        "threshold": 0.0
+      },
       "description": "Bloom on a camera (on by default since M16's gate, ADR-0345; off while `intensity` is 0).",
       "properties": {
         "intensity": {
@@ -90,6 +106,10 @@
     },
     "ChromaticAberration": {
       "additionalProperties": false,
+      "default": {
+        "intensity": 0.0,
+        "start_offset": 0.0
+      },
       "description": "Per-channel radial offsets, growing towards the corners.",
       "properties": {
         "intensity": {
@@ -111,6 +131,38 @@
     },
     "ColorCorrection": {
       "additionalProperties": false,
+      "default": {
+        "contrast": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "gain": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "gamma": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "offset": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "saturation": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
       "description": "One correction set: each value is RGB plus a luminance channel (`w`) applied to all three.",
       "properties": {
         "contrast": {
@@ -165,6 +217,16 @@
     },
     "DepthOfField": {
       "additionalProperties": false,
+      "default": {
+        "aperture": 4.0,
+        "enabled": false,
+        "focus_distance": 10.0,
+        "max_coc": 0.02500000037252903,
+        "sensor": {
+          "height": 24.0,
+          "width": 36.0
+        }
+      },
       "description": "Depth of field on a camera (off by default).",
       "properties": {
         "aperture": {
@@ -200,6 +262,21 @@
     },
     "Exposure": {
       "additionalProperties": false,
+      "default": {
+        "compensation": 0.0,
+        "mode": {
+          "Auto": {
+            "calibration_ev": 1.5,
+            "high_percent": 95.0,
+            "low_percent": 80.0,
+            "max_ev100": 16.0,
+            "metering": "Average",
+            "min_ev100": -4.0,
+            "speed_down": 1.0,
+            "speed_up": 3.0
+          }
+        }
+      },
       "description": "A camera's exposure: how it is picked and a compensation in stops.",
       "properties": {
         "compensation": {
@@ -243,6 +320,144 @@
     },
     "Grading": {
       "additionalProperties": false,
+      "default": {
+        "global": {
+          "contrast": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "gain": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "gamma": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "saturation": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "highlights": {
+          "contrast": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "gain": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "gamma": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "saturation": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "highlights_min": 0.5,
+        "lut": null,
+        "lut_intensity": 1.0,
+        "midtones": {
+          "contrast": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "gain": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "gamma": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "saturation": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "shadows": {
+          "contrast": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "gain": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "gamma": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "saturation": [
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "shadows_max": 0.09000000357627869,
+        "white_balance": {
+          "temperature": 6500.0,
+          "tint": 0.0
+        }
+      },
       "description": "Colour grading on a camera (the identity by default).",
       "properties": {
         "global": {
@@ -303,6 +518,11 @@
     },
     "Grain": {
       "additionalProperties": false,
+      "default": {
+        "intensity": 0.0,
+        "response": 0.0,
+        "size": 1
+      },
       "description": "Film grain on display values, deterministic per frame index.",
       "properties": {
         "intensity": {
@@ -330,6 +550,24 @@
     },
     "Lens": {
       "additionalProperties": false,
+      "default": {
+        "chromatic_aberration": {
+          "intensity": 0.0,
+          "start_offset": 0.0
+        },
+        "dirt": {
+          "intensity": 0.0,
+          "texture": null
+        },
+        "grain": {
+          "intensity": 0.0,
+          "response": 0.0,
+          "size": 1
+        },
+        "vignette": {
+          "intensity": 0.0
+        }
+      },
       "description": "Lens effects on a camera (all off by default).",
       "properties": {
         "chromatic_aberration": {
@@ -355,6 +593,10 @@
     },
     "LensDirt": {
       "additionalProperties": false,
+      "default": {
+        "intensity": 0.0,
+        "texture": null
+      },
       "description": "A dirt texture lit by bloom's glow.",
       "properties": {
         "intensity": {
@@ -402,6 +644,11 @@
     },
     "MotionBlur": {
       "additionalProperties": false,
+      "default": {
+        "amount": 0.0,
+        "max": 0.05000000074505806,
+        "target_fps": null
+      },
       "description": "Motion blur on a camera (off while `amount` is 0, the default).",
       "properties": {
         "amount": {
@@ -522,6 +769,10 @@
     },
     "Sensor": {
       "additionalProperties": false,
+      "default": {
+        "height": 24.0,
+        "width": 36.0
+      },
       "description": "The image area of the camera's sensor (film back), in millimetres.",
       "properties": {
         "height": {
@@ -566,6 +817,9 @@
     },
     "Vignette": {
       "additionalProperties": false,
+      "default": {
+        "intensity": 0.0
+      },
       "description": "Radial darkening towards the corners.",
       "properties": {
         "intensity": {
@@ -581,6 +835,10 @@
     },
     "WhiteBalance": {
       "additionalProperties": false,
+      "default": {
+        "temperature": 6500.0,
+        "tint": 0.0
+      },
       "description": "White balance: the scene light's colour temperature and its green–magenta tint.",
       "properties": {
         "temperature": {

@@ -41,10 +41,12 @@
   "description": "A picture.",
   "properties": {
     "flip_h": {
+      "default": false,
       "description": "Mirrored left to right.",
       "type": "boolean"
     },
     "flip_v": {
+      "default": false,
       "description": "Mirrored top to bottom.",
       "type": "boolean"
     },
@@ -55,6 +57,7 @@
     },
     "mode": {
       "$ref": "#/$defs/ImageMode",
+      "default": "Scale",
       "description": "How it fills the box."
     },
     "region": {
@@ -76,6 +79,12 @@
       "description": "A sub-rect `[x, y, w, h]` in texture pixels (none: all of it)."
     },
     "tint": {
+      "default": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
       "description": "Linear RGBA multiplier.",
       "items": {
         "type": "number"

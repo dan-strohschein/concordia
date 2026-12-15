@@ -1,6 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
+  "default": {
+    "placed": {},
+    "tracks": []
+  },
   "description": "Where a clip's notifies sit in the editor's notify tracks (ADR-0421); cosmetic, playback\nignores it.",
   "properties": {
     "placed": {

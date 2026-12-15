@@ -9,6 +9,7 @@
       "type": "string"
     },
     "looping": {
+      "default": false,
       "description": "Whether it loops once it plays.",
       "type": "boolean"
     }

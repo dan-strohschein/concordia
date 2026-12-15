@@ -38,6 +38,19 @@
     },
     "CascadeSettings": {
       "additionalProperties": false,
+      "default": {
+        "cascades": 3,
+        "depth_bias": 0.019999999552965164,
+        "distribution": null,
+        "max_distance": 60.0,
+        "normal_bias": 1.5,
+        "pcf": "X3",
+        "resolution": 2048,
+        "softness": 1.0,
+        "split_lambda": 0.75,
+        "stabilize": true,
+        "transition": 0.0
+      },
       "description": "Shadow settings of a directional light.",
       "properties": {
         "cascades": {
@@ -143,6 +156,7 @@
   "description": "Sun-like light shining along the entity's -Z.",
   "properties": {
     "angular_radius": {
+      "default": 0.0,
       "description": "Angular radius of the sun's disc in radians (0: a hard sun; the real sun ≈ 0.0047; M4 4.7d).",
       "maximum": 0.2,
       "minimum": 0.0,

@@ -8,6 +8,7 @@
           "additionalProperties": {
             "$ref": "#/$defs/DataValue"
           },
+          "default": {},
           "description": "Its fields.",
           "type": "object"
         },
@@ -168,6 +169,7 @@
       "additionalProperties": {
         "$ref": "#/$defs/DataValue"
       },
+      "default": {},
       "description": "Fields by name.",
       "type": "object"
     },

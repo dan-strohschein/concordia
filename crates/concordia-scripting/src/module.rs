@@ -107,6 +107,18 @@ impl EngineModule for ScriptsModule {
         Ok(())
     }
 
+    /// Each module that failed to load (or reload), with its file and why.
+    fn load_errors(&self) -> Vec<String> {
+        self.handle
+            .lock()
+            .failed
+            .iter()
+            .map(|(source, reason)| {
+                format!("script module {} failed to load: {reason}", source.label())
+            })
+            .collect()
+    }
+
     fn methods(&self) -> Vec<MethodInfo> {
         use crate::graph_api::{
             GraphApply, GraphCheck, GraphCompile, GraphListNodes, GraphRead, GraphTrace,

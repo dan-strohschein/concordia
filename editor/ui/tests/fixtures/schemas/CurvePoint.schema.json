@@ -4,10 +4,12 @@
   "description": "One point of a fade curve (Godot's `Curve` point); tangents are slopes (dy/dx).",
   "properties": {
     "left": {
+      "default": 0.0,
       "description": "The slope into the point.",
       "type": "number"
     },
     "right": {
+      "default": 0.0,
       "description": "The slope out of the point.",
       "type": "number"
     },

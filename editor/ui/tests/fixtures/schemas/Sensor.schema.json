@@ -1,6 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
+  "default": {
+    "height": 24.0,
+    "width": 36.0
+  },
   "description": "The image area of the camera's sensor (film back), in millimetres.",
   "properties": {
     "height": {

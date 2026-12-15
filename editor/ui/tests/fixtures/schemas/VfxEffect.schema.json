@@ -64,6 +64,7 @@
                   "type": "string"
                 },
                 "scale": {
+                  "default": 1.0,
                   "description": "A factor applied to the parameter.",
                   "type": "number"
                 }
@@ -276,6 +277,7 @@
   "properties": {
     "cull": {
       "$ref": "#/$defs/EffectCull",
+      "default": "Simulate",
       "description": "What happens while it is off screen."
     },
     "effect": {
@@ -285,16 +287,19 @@
     },
     "finish": {
       "$ref": "#/$defs/EffectFinish",
+      "default": "Keep",
       "description": "What happens when a finite effect has finished (M21 21.40: Niagara's completion and\n`bAutoDestroy`, Godot's `one_shot` turning `emitting` off)."
     },
     "params": {
       "additionalProperties": {
         "$ref": "#/$defs/ParamValue"
       },
+      "default": {},
       "description": "Overrides of the effect's parameters, by name.",
       "type": "object"
     },
     "playing": {
+      "default": true,
       "description": "Spawning (default true); turning it back on restarts the effect.",
       "type": "boolean"
     },

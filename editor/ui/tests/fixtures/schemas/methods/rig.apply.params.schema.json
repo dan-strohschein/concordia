@@ -36,6 +36,7 @@
       "description": "A control: a named value an animator or gameplay sets, drawn as a shape.",
       "properties": {
         "animatable": {
+          "default": true,
           "description": "Whether clips may key it.",
           "type": "boolean"
         },
@@ -74,6 +75,7 @@
         },
         "space": {
           "$ref": "#/$defs/Space",
+          "default": "Root",
           "description": "The space its value is in."
         },
         "value": {
@@ -1505,6 +1507,7 @@
                   "type": "array"
                 },
                 "max_iterations": {
+                  "default": 16,
                   "description": "The most iterations per evaluation (default 16; what's left shows in the reach error).",
                   "maximum": 1000.0,
                   "minimum": 1.0,
@@ -1560,6 +1563,7 @@
                   "type": "number"
                 },
                 "max_iterations": {
+                  "default": 16,
                   "description": "The most iterations per evaluation (default 16; what's left shows in the reach error).",
                   "maximum": 1000.0,
                   "minimum": 1.0,
@@ -1971,6 +1975,7 @@
                   "additionalProperties": {
                     "$ref": "#/$defs/Input"
                   },
+                  "default": {},
                   "description": "Its inputs by name.",
                   "type": "object"
                 },

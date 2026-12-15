@@ -17,6 +17,7 @@ use concordia_terra::World;
 use crate::agents::{AgentConfig, add_agent_processors, insert_agent_states};
 use crate::methods::{NavBuild, NavPathMethod, navmeshes};
 use crate::navmesh::NavMesh;
+use crate::runtime::NavRuntime;
 use crate::service::{Builder, NavState};
 
 /// The debug layer that draws navmeshes.
@@ -56,10 +57,23 @@ impl NavMeshes {
     }
 }
 
-/// Registers navigation components and serves `nav.build` and `nav.path`.
-#[derive(Debug, Clone, Default)]
+/// Most navmesh tiles rebuilt per tick at run time, by default.
+pub const DEFAULT_REBUILD_TILES_PER_TICK: NonZeroU32 = NonZeroU32::new(4).unwrap();
+
+/// Registers navigation components and serves `nav.build`, `nav.path` and `nav.rebuild`.
+#[derive(Debug, Clone)]
 pub struct NavModule {
     agents: AgentConfig,
+    rebuild_tiles_per_tick: NonZeroU32,
+}
+
+impl Default for NavModule {
+    fn default() -> Self {
+        Self {
+            agents: AgentConfig::default(),
+            rebuild_tiles_per_tick: DEFAULT_REBUILD_TILES_PER_TICK,
+        }
+    }
 }
 
 impl NavModule {
@@ -72,7 +86,16 @@ impl NavModule {
     pub fn with_plans_per_tick(plans_per_tick: NonZeroU32) -> Self {
         Self {
             agents: AgentConfig { plans_per_tick },
+            ..Self::default()
         }
+    }
+
+    /// At most `tiles` navmesh tiles rebuilt per tick when navigation geometry changes in play
+    /// (M21 21.46).
+    #[must_use]
+    pub fn with_rebuild_tiles_per_tick(mut self, tiles: NonZeroU32) -> Self {
+        self.rebuild_tiles_per_tick = tiles;
+        self
     }
 
     /// The agent processors' settings.
@@ -94,6 +117,7 @@ impl EngineModule for NavModule {
         vec![
             MethodInfo::of::<NavBuild>(),
             MethodInfo::of::<NavPathMethod>(),
+            MethodInfo::of::<crate::methods::NavRebuild>(),
         ]
     }
 
@@ -102,7 +126,8 @@ impl EngineModule for NavModule {
     }
 
     /// Builds (or loads) every volume's navmesh as the `NavMeshes` resource (a volume that fails
-    /// is logged and left out, so play still starts), and adds the agent processors.
+    /// is logged and left out, so play still starts), and adds runtime generation (`nav.rebuild`,
+    /// M21 21.46) and the agent processors.
     fn start_play_in(&self, engine: &mut Engine, world: &mut World) -> Result<PlaySetup, ApiError> {
         let mut meshes = BTreeMap::new();
         if let Some(state) = engine.state::<NavState>() {
@@ -123,10 +148,13 @@ impl EngineModule for NavModule {
             }
         }
         let meshes = NavMeshes(Arc::new(meshes));
+        let runtime = NavRuntime::start(world, &meshes, self.rebuild_tiles_per_tick);
+        world.insert_resource(runtime);
         crate::script::serve(world, meshes.clone());
         world.insert_resource(meshes);
         insert_agent_states(world);
         let mut setup = PlaySetup::default();
+        crate::runtime::add_rebuild_system(&mut setup.schedule);
         add_agent_processors(&mut setup.schedule, self.agents);
         crate::click::add_click_processor(&mut setup.schedule);
         Ok(setup)

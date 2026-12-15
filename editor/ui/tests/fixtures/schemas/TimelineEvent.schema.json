@@ -4,6 +4,7 @@
   "description": "An event track key: [`TweenCallback`] when the timeline crosses `time`.",
   "properties": {
     "args": {
+      "default": "",
       "description": "Bound arguments, as the script wrote them (Godot's `Callable.bind`; JSON by convention).",
       "type": "string"
     },

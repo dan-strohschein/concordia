@@ -2,6 +2,11 @@
   "$defs": {
     "LocalShadowSettings": {
       "additionalProperties": false,
+      "default": {
+        "depth_bias": 1.0,
+        "normal_bias": 1.0,
+        "pcf": "X3"
+      },
       "description": "Shadow settings of a point or spot light (M4 4.7c; `None` on the light: unshadowed).",
       "properties": {
         "depth_bias": {

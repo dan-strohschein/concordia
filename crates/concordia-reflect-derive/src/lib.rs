@@ -38,13 +38,19 @@ fn extras(container: &attrs::ContainerAttrs) -> proc_macro2::TokenStream {
         .category
         .as_ref()
         .map(|c| quote! { .with_category(#c) });
-    let default = container.default.as_ref().map(|d| {
-        let value = match d {
-            attrs::ContainerDefault::Trait => {
-                quote! { <Self as ::std::default::Default>::default() }
-            }
-            attrs::ContainerDefault::Expr(expr) => quote! { #expr },
-        };
+    // Without `#[reflect(default)]`, serde's container default is the type's default too, so
+    // fields left out of JSON get what serde gives them (M21 21.46).
+    let serde_whole = container.serde_whole.as_ref().map(|d| match d {
+        attrs::SerdeDefault::Trait => quote! { <Self as ::std::default::Default>::default() },
+        attrs::SerdeDefault::Path(path) => quote! { #path() },
+    });
+    let reflect_whole = container.default.as_ref().map(|d| match d {
+        attrs::ContainerDefault::Trait => {
+            quote! { <Self as ::std::default::Default>::default() }
+        }
+        attrs::ContainerDefault::Expr(expr) => quote! { #expr },
+    });
+    let default = reflect_whole.or(serde_whole).map(|value| {
         quote! {
             .with_default(|| {
                 let value: Self = #value;

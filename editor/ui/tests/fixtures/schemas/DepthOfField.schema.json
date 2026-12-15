@@ -2,6 +2,10 @@
   "$defs": {
     "Sensor": {
       "additionalProperties": false,
+      "default": {
+        "height": 24.0,
+        "width": 36.0
+      },
       "description": "The image area of the camera's sensor (film back), in millimetres.",
       "properties": {
         "height": {
@@ -24,6 +28,16 @@
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
+  "default": {
+    "aperture": 4.0,
+    "enabled": false,
+    "focus_distance": 10.0,
+    "max_coc": 0.02500000037252903,
+    "sensor": {
+      "height": 24.0,
+      "width": 36.0
+    }
+  },
   "description": "Depth of field on a camera (off by default).",
   "properties": {
     "aperture": {

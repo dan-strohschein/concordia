@@ -4,6 +4,7 @@
   "description": "One link: `signal` from this entity calls `method` on `target`.",
   "properties": {
     "binds": {
+      "default": [],
       "description": "Extra arguments after the signal's own, as source-language literals.",
       "items": {
         "type": "string"
@@ -11,6 +12,7 @@
       "type": "array"
     },
     "deferred": {
+      "default": false,
       "description": "Delivered at the end of the frame.",
       "type": "boolean"
     },
@@ -19,6 +21,7 @@
       "type": "string"
     },
     "one_shot": {
+      "default": false,
       "description": "Unlinked after the first delivery.",
       "type": "boolean"
     },

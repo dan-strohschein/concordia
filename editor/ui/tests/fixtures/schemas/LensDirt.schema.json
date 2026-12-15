@@ -1,6 +1,10 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
+  "default": {
+    "intensity": 0.0,
+    "texture": null
+  },
   "description": "A dirt texture lit by bloom's glow.",
   "properties": {
     "intensity": {

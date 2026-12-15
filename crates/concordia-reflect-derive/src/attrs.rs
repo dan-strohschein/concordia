@@ -26,6 +26,8 @@ pub struct ContainerAttrs {
     pub transparent: bool,
     pub deny_unknown: bool,
     pub serde_default: bool,
+    /// The container's `#[serde(default)]` or `#[serde(default = "path")]`.
+    pub serde_whole: Option<SerdeDefault>,
     pub rpc: Option<crate::net_attrs::RpcAttr>,
 }
 
@@ -33,6 +35,12 @@ pub struct ContainerAttrs {
 pub enum ContainerDefault {
     Trait,
     Expr(Box<Expr>),
+}
+
+/// A field's serde default: `Default::default()` or a function's path.
+pub enum SerdeDefault {
+    Trait,
+    Path(syn::ExprPath),
 }
 
 /// Field-level attributes.
@@ -43,6 +51,8 @@ pub struct FieldAttrs {
     pub widget: Option<syn::LitStr>,
     pub skip: bool,
     pub serde_optional: bool,
+    /// The field's `#[serde(default)]` or `#[serde(default = "path")]`.
+    pub serde_default: Option<SerdeDefault>,
     pub replicated: Option<crate::net_attrs::ReplicatedAttr>,
 }
 
@@ -76,11 +86,17 @@ pub fn container(attrs: &[Attribute]) -> syn::Result<ContainerAttrs> {
         if attr.path().is_ident("reflect") {
             attr.parse_nested_meta(|meta| parse_container_reflect(&meta, &mut out))?;
         } else if attr.path().is_ident("serde") {
-            parse_serde(attr, CONTAINER_SERDE_ALLOWED, |name| match name {
-                "transparent" => out.transparent = true,
-                "deny_unknown_fields" => out.deny_unknown = true,
-                "default" => out.serde_default = true,
-                _ => {}
+            parse_serde(attr, CONTAINER_SERDE_ALLOWED, |name, value| {
+                match name {
+                    "transparent" => out.transparent = true,
+                    "deny_unknown_fields" => out.deny_unknown = true,
+                    "default" => {
+                        out.serde_default = true;
+                        out.serde_whole = Some(serde_default(value)?);
+                    }
+                    _ => {}
+                }
+                Ok(())
             })?;
         }
     }
@@ -94,10 +110,17 @@ pub fn field(attrs: &[Attribute]) -> syn::Result<FieldAttrs> {
         if attr.path().is_ident("reflect") {
             attr.parse_nested_meta(|meta| parse_field_reflect(&meta, &mut out))?;
         } else if attr.path().is_ident("serde") {
-            parse_serde(attr, FIELD_SERDE_ALLOWED, |name| match name {
-                "skip" => out.skip = true,
-                "default" | "skip_serializing_if" => out.serde_optional = true,
-                _ => {}
+            parse_serde(attr, FIELD_SERDE_ALLOWED, |name, value| {
+                match name {
+                    "skip" => out.skip = true,
+                    "default" => {
+                        out.serde_optional = true;
+                        out.serde_default = Some(serde_default(value)?);
+                    }
+                    "skip_serializing_if" => out.serde_optional = true,
+                    _ => {}
+                }
+                Ok(())
             })?;
         }
     }
@@ -108,7 +131,7 @@ pub fn field(attrs: &[Attribute]) -> syn::Result<FieldAttrs> {
 pub fn variant(attrs: &[Attribute]) -> syn::Result<()> {
     for attr in attrs {
         if attr.path().is_ident("serde") {
-            parse_serde(attr, VARIANT_SERDE_ALLOWED, |_| {})?;
+            parse_serde(attr, VARIANT_SERDE_ALLOWED, |_, _| Ok(()))?;
         } else if attr.path().is_ident("reflect") {
             return Err(syn::Error::new_spanned(
                 attr,
@@ -211,10 +234,23 @@ fn number(expr: &Expr) -> syn::Result<f64> {
     Ok(if negative { -value } else { value })
 }
 
+/// A field's `default` (bare) or `default = "path"`.
+fn serde_default(value: Option<&Lit>) -> syn::Result<SerdeDefault> {
+    match value {
+        None => Ok(SerdeDefault::Trait),
+        Some(Lit::Str(path)) => Ok(SerdeDefault::Path(path.parse()?)),
+        Some(other) => Err(syn::Error::new_spanned(
+            other,
+            "#[serde(default = ...)] takes a function path in a string",
+        )),
+    }
+}
+
+/// Calls `on_allowed` with each allowed serde attribute's name and its `= literal`, if any.
 fn parse_serde(
     attr: &Attribute,
     allowed: &[&str],
-    mut on_allowed: impl FnMut(&str),
+    mut on_allowed: impl FnMut(&str, Option<&Lit>) -> syn::Result<()>,
 ) -> syn::Result<()> {
     attr.parse_nested_meta(|meta| {
         let name = meta.path.to_token_stream().to_string();
@@ -224,20 +260,20 @@ fn parse_serde(
                  custom (de)serializers change the wire shape; use #[reflect(name = \"...\")] on the type instead"
             )));
         }
-        skip_value(&meta)?;
-        on_allowed(&name);
-        Ok(())
+        let value = skip_value(&meta)?;
+        on_allowed(&name, value.as_ref())
     })
 }
 
-/// Consumes `= literal` or `(...)` after an allowed serde attribute.
-fn skip_value(meta: &ParseNestedMeta) -> syn::Result<()> {
+/// Consumes `= literal` (returned) or `(...)` after an allowed serde attribute.
+fn skip_value(meta: &ParseNestedMeta) -> syn::Result<Option<Lit>> {
     if meta.input.peek(Token![=]) {
-        meta.value()?.parse::<Lit>()?;
-    } else if meta.input.peek(syn::token::Paren) {
-        meta.parse_nested_meta(|inner| skip_value(&inner))?;
+        return Ok(Some(meta.value()?.parse::<Lit>()?));
     }
-    Ok(())
+    if meta.input.peek(syn::token::Paren) {
+        meta.parse_nested_meta(|inner| skip_value(&inner).map(|_| ()))?;
+    }
+    Ok(None)
 }
 
 /// True if the type is spelled `Option<..>` (serde treats missing `Option` fields as `None`).

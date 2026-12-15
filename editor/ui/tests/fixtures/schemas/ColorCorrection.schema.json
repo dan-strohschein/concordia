@@ -1,6 +1,38 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
+  "default": {
+    "contrast": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "gain": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "gamma": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "offset": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "saturation": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ]
+  },
   "description": "One correction set: each value is RGB plus a luminance channel (`w`) applied to all three.",
   "properties": {
     "contrast": {

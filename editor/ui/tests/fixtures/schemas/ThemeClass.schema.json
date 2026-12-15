@@ -155,6 +155,7 @@
       "description": "A border drawn inside the box.",
       "properties": {
         "blend": {
+          "default": false,
           "description": "Fades from `color` at the box's edge into the fill at the border's inner side.",
           "type": "boolean"
         },
@@ -284,6 +285,7 @@
           "type": "array"
         },
         "outline": {
+          "default": 0.0,
           "description": "The shadow's own outline width in logical pixels (0: the glyphs' shape).",
           "maximum": 64.0,
           "minimum": 0.0,

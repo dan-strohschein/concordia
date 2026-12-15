@@ -20,6 +20,7 @@ pub mod input_map;
 pub mod level;
 pub mod log;
 pub mod mesh;
+pub mod nav;
 pub mod overlap;
 pub mod overlay;
 pub mod prefab;

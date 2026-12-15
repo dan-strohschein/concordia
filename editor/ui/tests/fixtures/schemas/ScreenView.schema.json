@@ -32,6 +32,10 @@
       "description": "The active camera's clip-from-world matrix (reverse-Z, Y-up); `None` without a camera or\na viewport."
     },
     "pointer": {
+      "default": [
+        0.0,
+        0.0
+      ],
       "description": "Pointer position in logical pixels, origin top-left.\n\n2D vector as [x, y].",
       "items": {
         "type": "number"
@@ -42,6 +46,10 @@
       "x-concordia-widget": "vec2"
     },
     "viewport": {
+      "default": [
+        0.0,
+        0.0
+      ],
       "description": "Viewport size in logical pixels (zero until the window reports it).\n\n2D vector as [x, y].",
       "items": {
         "type": "number"

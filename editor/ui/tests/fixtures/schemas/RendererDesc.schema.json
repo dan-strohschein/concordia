@@ -195,10 +195,12 @@
               "description": "How it blends."
             },
             "cast_shadows": {
+              "default": false,
               "description": "Writes its coverage into the lights' transmittance layers, so it shades what lies\nbehind it from a light (M10 10.3b; off by default; never with `Additive`).",
               "type": "boolean"
             },
             "color_attr": {
+              "default": "color",
               "description": "The `Float4` attribute multiplying the material's color and alpha (unwritten: white).",
               "type": "string"
             },
@@ -226,6 +228,7 @@
               "type": "string"
             },
             "size_attr": {
+              "default": "size",
               "description": "The `Float2` attribute holding width and height in metres (unwritten: 0.1 × 0.1).",
               "type": "string"
             },
@@ -272,6 +275,7 @@
               "description": "How it blends."
             },
             "color_attr": {
+              "default": "color",
               "description": "The `Float4` attribute multiplying the material's color and alpha (unwritten: white).",
               "type": "string"
             },
@@ -304,6 +308,7 @@
               "description": "How the texture's u runs along the strip."
             },
             "width_attr": {
+              "default": "size",
               "description": "The `F32` (or `Float2`: its x) attribute holding the width in metres (unwritten: 0.1).",
               "type": "string"
             }
