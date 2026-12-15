@@ -1,6 +1,8 @@
 // The in-game UI (ADR-0060): rounded, bordered quads painted with a color, a gradient, a texture
 // or glyph coverage, masked for radial progress fills and clipped per quad, in display space after
-// tonemapping. Quads are 40 floats and stops 8 (see `ui_pass.rs`); output is premultiplied.
+// tonemapping. Quads are 48 floats and stops 8 (see `ui_pass.rs`); output is premultiplied.
+// Floats 40-45 map the quad's pixels to where they are drawn (M21 21.49, a widget's render
+// transform); paint, radii and borders are evaluated before it, the clip after it.
 // Float 39 holds flags: 1 the angular mask, 2 a border that fades into the fill.
 // Paint kind 6 is a triangle of custom vertices (M21 21.31, Slate's custom verts): its six
 // vertices are the three corners (8-13) and a degenerate repeat; colors (14-25) and uvs (26-31)
@@ -16,7 +18,7 @@ struct UiOut {
     nointerpolation uint quad : QUAD;
 };
 
-static const uint QUAD_FLOATS = 40;
+static const uint QUAD_FLOATS = 48;
 static const uint STOP_FLOATS = 8;
 static const float TAU = 6.28318530718;
 static const uint FLAG_ANGULAR_MASK = 1;
@@ -44,7 +46,8 @@ UiOut ui_vs(uint vid : SV_VertexID, uniform UiPush push) {
         o.color = float4(q[14 + 4 * k], q[15 + 4 * k], q[16 + 4 * k], q[17 + 4 * k]);
         o.uv = float2(q[26 + 2 * k], q[27 + 2 * k]);
     }
-    o.position = float4(p.x / push.width * 2.0 - 1.0, 1.0 - p.y / push.height * 2.0, 0.0, 1.0);
+    float2 drawn = float2(q[40] * p.x + q[42] * p.y + q[44], q[41] * p.x + q[43] * p.y + q[45]);
+    o.position = float4(drawn.x / push.width * 2.0 - 1.0, 1.0 - drawn.y / push.height * 2.0, 0.0, 1.0);
     o.px = p;
     o.quad = qi;
     return o;
@@ -119,7 +122,9 @@ bool masked_out(float* q, float2 p) {
 float4 ui_fs(UiOut i, uniform UiPush push) : SV_Target {
     float* q = quad_at(push, i.quad);
     float2 p = i.px;
-    if (p.x < q[4] || p.y < q[5] || p.x >= q[6] || p.y >= q[7]) { discard; }
+    // The clip is in drawn pixels: the fragment's own position.
+    float2 at = i.position.xy;
+    if (at.x < q[4] || at.y < q[5] || at.x >= q[6] || at.y >= q[7]) { discard; }
     if (uint(q[35]) == KIND_TRIANGLE) {
         float4 vc = i.color;
         if (q[37] != 0.0) {

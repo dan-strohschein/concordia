@@ -2,6 +2,7 @@
 
 use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Vec3};
+use concordia_script_protocol::asset::values::MaterialValues;
 use concordia_script_protocol::asset::{MeshArrays, TextureImage};
 use concordia_script_protocol::body::BodyOp;
 use concordia_script_protocol::data::DataDoc;
@@ -157,6 +158,11 @@ impl WorldQuery for WasmWorld {
 
     fn mesh_arrays(&self, reference: &AssetRef) -> Result<MeshArrays, String> {
         crate::wasm_assets::mesh_arrays(w::mesh_streams(&reference.to_string())?)
+    }
+
+    fn material_values(&self, reference: &AssetRef) -> Result<MaterialValues, String> {
+        let params = w::material_values(&reference.to_string())?;
+        Ok(MaterialValues::new(crate::wasm_assets::from_list(params)))
     }
 }
 

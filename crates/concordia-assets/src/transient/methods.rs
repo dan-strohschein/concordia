@@ -396,6 +396,7 @@ fn apply(
         .apply(op, &actor, tick, parents)
         .map_err(api_error)?;
     let generation = session.assets.generation(id).unwrap_or(0);
+    crate::script_materials::publish_materials(world);
     tracing::info!(target: "concordia::assets", actor = %actor, reference = %id, generation, tick, "transient asset {what}");
     Ok((id, generation))
 }

@@ -108,6 +108,42 @@ impl RunCtx<'_> {
         self.create(AssetOp::CreateTexture(image))
     }
 
+    /// Makes a render target (M21 21.49; Unreal's `UTextureRenderTarget2D`, made with
+    /// `CreateRenderTarget2D`): a `width` × `height` sRGB RGBA8 texture, transparent black, for
+    /// [`draw_material_to_render_target`](Self::draw_material_to_render_target) to fill and any
+    /// material to sample (`set_texture_parameter`). At most 512 texels a side.
+    pub fn create_render_target(&mut self, width: u32, height: u32) -> Result<TransientId, String> {
+        if width == 0 || height == 0 || width > 512 || height > 512 {
+            return Err(format!(
+                "a render target is 1..=512 texels a side, got {width}×{height}"
+            ));
+        }
+        let bytes = vec![0; width as usize * height as usize * 4];
+        self.create_texture(TextureImage {
+            width,
+            height,
+            format: concordia_script_protocol::asset::PixelFormat::Rgba8Srgb,
+            bytes,
+        })
+    }
+
+    /// Draws `Ui`-domain material `material` over the whole of render target `target`,
+    /// replacing its texels, after this run (M21 21.49; Unreal's
+    /// `UKismetRenderingLibrary::DrawMaterialToRenderTarget`): the material's `input.uv0` spans
+    /// the target and `ui.size` is its size in texels. It may sample another render target, so
+    /// two targets drawn in turn ping-pong (a feedback effect); draws apply in command order.
+    /// Draw each tick with [`set_recording`](Self::set_recording) off: a replay draws again.
+    pub fn draw_material_to_render_target(
+        &mut self,
+        target: TransientId,
+        material: &str,
+    ) -> Result<(), String> {
+        self.change(AssetOp::DrawMaterial {
+            target,
+            material: material.to_owned(),
+        })
+    }
+
     /// Writes a rectangle of texture `id`.
     pub fn patch_texture(&mut self, id: TransientId, patch: TexturePatch) -> Result<(), String> {
         self.change(AssetOp::PatchTexture(id, patch))

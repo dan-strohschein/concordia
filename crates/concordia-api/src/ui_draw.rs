@@ -101,7 +101,14 @@ pub struct UiQuad {
     pub mask: UiMask,
     /// Multiplies the whole quad's alpha.
     pub opacity: f32,
+    /// Where the quad's pixels are drawn (M21 21.49, a widget's render transform): an affine map
+    /// of target pixels, columns `[x.x, x.y, y.x, y.y, origin.x, origin.y]`. Paint, radii,
+    /// border and mask are evaluated before it; `clip` after it (in drawn pixels).
+    pub transform: [f32; 6],
 }
+
+/// The identity of [`UiQuad::transform`].
+pub const UI_IDENTITY: [f32; 6] = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
 
 impl UiQuad {
     /// A quad of `paint` over `rect`, unclipped, square, borderless and opaque.
@@ -116,6 +123,7 @@ impl UiQuad {
             paint,
             mask: UiMask::None,
             opacity: 1.0,
+            transform: UI_IDENTITY,
         }
     }
 }

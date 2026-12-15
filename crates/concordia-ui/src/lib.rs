@@ -70,6 +70,10 @@ pub use canvas::{
 };
 pub use components::register_types;
 pub use concordia_script_protocol::ui::UiGeometry;
+pub use concordia_script_protocol::ui::{
+    MAX_MODULATE, MAX_RENDER_SCALE, Modulate, NavDir, RenderTransform, UiFocusRequest,
+    UiNavigation, WHITE, check_modulate,
+};
 pub use context::UiContext;
 pub use controls::{
     ActionOn, Grab, MAX_LABEL_BYTES, MAX_OPTIONS, MAX_TITLES, MAX_TOOLTIP_BYTES, ScrollBar,
@@ -80,7 +84,7 @@ pub use draw::{
     BOUNDS_COLOR, FOCUS_COLOR, KNOB_DARK, LIST_BG, TIP_BG, draw_list, half_texel_inset,
 };
 pub use error::UiError;
-pub use focus::{Dir, arrow, focusable, step, tab_order};
+pub use focus::{Dir, arrow, focusable, navigations, publish_navigation, step, tab_order};
 pub use fonts::{Font, FontImporter, FontSource, NoFonts, UiFonts, font_families, read_font};
 pub use geom::{Edges, Rect};
 pub use geometry::{geometries, publish_geometry};
@@ -92,7 +96,7 @@ pub use interact::{
 pub use layout::{
     NodeLayout, RootLayout, UiLayout, compute_layout, compute_layout_seen, widget_state,
 };
-pub use material::{BakeIn, MAX_BAKE, UI_TEXTURE, bake, bake_key};
+pub use material::{BakeIn, MAX_BAKE, UI_TEXTURE, UiPainter, bake, bake_key};
 pub use methods::{
     LineReport, NodeReport, ProblemReport, RootReport, UiClipboardGet, UiClipboardParams,
     UiClipboardResult, UiHitTest, UiHitTestParams, UiHitTestResult, UiInspect, UiInspectParams,

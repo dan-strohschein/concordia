@@ -509,6 +509,10 @@ offset_top = 10.0
 offset_right = 30.0
 offset_bottom = 20.0
 scale = Vector2(2, 3)
+rotation = 1.5707964
+pivot_offset = Vector2(5, 4)
+modulate = Color(1, 0.5, 1, 1)
+self_modulate = Color(1, 1, 1, 0.5)
 
 [node name="Pic" type="TextureRect" parent="Root"]
 layout_mode = 0
@@ -608,12 +612,36 @@ fn rich_text_style_boxes_and_cheap_properties_map() {
         Severity::Dropped
     ));
 
-    // A scaled fixed-size box grows its footprint about its top left.
-    let IxUiPlacement::Anchored { offsets, .. } = ui(level, "Root/Scaled").placement else {
+    // M21 21.49: scale, rotation and pivot are the box's render transform (laid out unscaled,
+    // drawn magnified and turned about the pivot), and modulates its colour multiplies (sRGB
+    // 0.5 is linear 0.214).
+    let scaled = ui(level, "Root/Scaled");
+    let IxUiPlacement::Anchored { offsets, .. } = scaled.placement else {
         panic!()
     };
-    assert_eq!(offsets, [10.0, 10.0, 50.0, 40.0]);
-    assert_reported(entries, "Root/Scaled", "scale", Severity::Approximated);
+    assert_eq!(offsets, [10.0, 10.0, 30.0, 20.0]);
+    let render = scaled.render.expect("a render transform");
+    assert_eq!(
+        (render.scale, render.pivot_offset),
+        ([2.0, 3.0], [5.0, 4.0])
+    );
+    assert!((render.angle - 90.0).abs() < 1e-4, "{}", render.angle);
+    let m = scaled.modulate.expect("modulate");
+    assert!(
+        (m[1] - 0.214).abs() < 1e-3 && m[0] == 1.0 && m[3] == 1.0,
+        "{m:?}"
+    );
+    assert_eq!(
+        scaled.self_modulate,
+        Some([1.0, 1.0, 1.0, 0.5]),
+        "alpha stays linear"
+    );
+    assert!(!reported(
+        entries,
+        "Root/Scaled",
+        "scale",
+        Severity::Approximated
+    ));
     assert_reported(entries, "Root/Pic", "expand_mode", Severity::Approximated);
 
     // Marker3D is a plain point; editor metadata is not reported.
@@ -652,6 +680,21 @@ fn rich_text_style_boxes_and_cheap_properties_map() {
     let style: UiStyle = get(entity(&s, "Soft"), "UiStyle");
     style.check().unwrap();
     assert!(style.border.expect("border").blend);
+    // M21 21.49: the render transform pivots at the box's top left plus `pivot_offset`, and
+    // the modulates reach the node.
+    let scaled: UiNode = get(entity(&s, "Scaled"), "UiNode");
+    scaled.check().unwrap();
+    assert_eq!(
+        (
+            scaled.render.scale,
+            scaled.render.pivot,
+            scaled.render.pivot_offset
+        ),
+        ([2.0, 3.0], [0.0, 0.0], [5.0, 4.0])
+    );
+    assert!((scaled.render.angle - 90.0).abs() < 1e-3);
+    assert_eq!(scaled.self_modulate, [1.0, 1.0, 1.0, 0.5]);
+    assert!((scaled.modulate[1] - 0.214).abs() < 1e-3);
     let patch: UiNinePatch = get(entity(&s, "Framed"), "UiNinePatch");
     patch.check().unwrap();
     assert_eq!(patch.margins, [8, 6, 0, 0]);

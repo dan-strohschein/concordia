@@ -9,6 +9,7 @@ use concordia_assets::AssetRef;
 use concordia_audio::PlayCue;
 use concordia_core::id::EntityId;
 use concordia_input::{ActionStates, ActionValue, TextInput};
+use concordia_script_protocol::ui::UiFocusRequest;
 use concordia_terra::{Component, World};
 
 use crate::controls::{
@@ -208,6 +209,7 @@ pub fn interact(
 ) -> Consumed {
     let mut tick = Tick::new(scene, layout, input);
     tick.clipboard = world.resource::<UiClipboard>().cloned().unwrap_or_default();
+    tick.requested_focus(&focus_requests(world));
     let hit = input.pointer.and_then(|p| hit_with(&tick.index, layout, p));
     tick.hover(hit.as_ref());
     let mut pointer = hit.is_some();
@@ -622,6 +624,20 @@ impl<'s> Tick<'s> {
         }
     }
 
+    /// Applies scripts' focus requests in entity order (M21 21.49): a focusable, laid-out widget
+    /// takes focus; one giving it up loses it if it has it.
+    fn requested_focus(&mut self, requests: &[(EntityId, bool)]) {
+        for (id, focus) in requests {
+            let takes =
+                self.layout.nodes.contains_key(id) && self.element(*id).is_some_and(focusable);
+            match focus {
+                true if takes => self.focus(Some(*id)),
+                false if self.focused() == Some(*id) => self.focus(None),
+                _ => {}
+            }
+        }
+    }
+
     /// Tab, arrows, Accept, Cancel and Page keys.
     fn keys(&mut self, keys: &Keys) {
         let from = self.focused();
@@ -792,4 +808,14 @@ fn write<C: Component + Clone + PartialEq>(
     {
         let _ = world.insert(id, now.clone());
     }
+}
+
+/// The tick's `UiFocusRequest` signals as (widget, focus), by entity (the last request of a
+/// widget wins).
+fn focus_requests(world: &World) -> Vec<(EntityId, bool)> {
+    let mut by: BTreeMap<EntityId, bool> = BTreeMap::new();
+    for (id, request) in world.signals::<UiFocusRequest>().iter() {
+        by.insert(*id, request.focus);
+    }
+    by.into_iter().collect()
 }

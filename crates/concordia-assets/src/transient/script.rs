@@ -48,13 +48,15 @@ pub fn apply_script_assets(
     if world.resource::<TransientSession>().is_none() {
         return Vec::new();
     }
-    queued
+    let refused = queued
         .into_iter()
         .filter_map(|q| apply_queued(world, q, parents).err())
         .inspect(|r| {
             tracing::warn!(target: "concordia::assets", actor = %r.actor, tick = r.tick, error = %r.error, "script asset command refused");
         })
-        .collect()
+        .collect();
+    crate::script_materials::publish_materials(world);
+    refused
 }
 
 /// Applies one queued command: an instance edit to its entity's `InstancedMesh` (M21 21.11),
@@ -71,8 +73,23 @@ fn apply_queued(
             error,
         });
     }
+    let drawn = match &queued.command.op {
+        AssetOp::DrawMaterial { target, material } => Some(
+            super::draw::draw_update(world, *target, material, parents)
+                .map(|update| TransientOp::Update {
+                    id: *target,
+                    update,
+                })
+                .map_err(|error| ScriptAssetRefusal {
+                    actor: queued.actor.clone(),
+                    tick: queued.tick,
+                    error,
+                })?,
+        ),
+        _ => None,
+    };
     match world.resource_mut::<TransientSession>() {
-        Some(session) => apply_one(session, queued, parents),
+        Some(session) => apply_one(session, queued, drawn, parents),
         None => Ok(()),
     }
 }
@@ -117,9 +134,11 @@ fn instances(items: &[InstanceData]) -> Vec<MeshInstance> {
         .collect()
 }
 
+/// Applies `queued` (`drawn`: a material draw's texels, already painted).
 fn apply_one(
     session: &mut TransientSession,
     queued: QueuedAsset,
+    drawn: Option<TransientOp>,
     parents: &mut dyn AssetSource,
 ) -> Result<(), ScriptAssetRefusal> {
     let refuse = |error: String| ScriptAssetRefusal {
@@ -132,7 +151,12 @@ fn apply_one(
         .parse()
         .map_err(|e: concordia_command::ActorError| refuse(e.to_string()))?;
     let record = queued.command.record.into();
-    let op = transient_op(queued.command.op, queued.created).map_err(|e| refuse(e.to_string()))?;
+    let op = match drawn {
+        Some(op) => op,
+        None => {
+            transient_op(queued.command.op, queued.created).map_err(|e| refuse(e.to_string()))?
+        }
+    };
     session
         .apply_as(op, &actor, queued.tick, parents, record)
         .map(drop)
@@ -173,6 +197,10 @@ fn transient_op(
         AssetOp::Instances { .. } => Err(TransientError::material(
             "op",
             "instance edits change entities",
+        )),
+        AssetOp::DrawMaterial { .. } => Err(TransientError::material(
+            "op",
+            "a material draw is painted before it applies",
         )),
     }
 }

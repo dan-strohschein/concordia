@@ -12,6 +12,7 @@ use concordia_input::{
     ActionDef, ActionKind, ActionValue, Binding, ConsumedActions, InputEvent, InputMap,
     InputSampler, KeyCode, MouseButton,
 };
+use concordia_input::{AxisSide, GamepadAxis, GamepadButton};
 
 fn map() -> InputMap {
     let def = |kind, bindings| ActionDef::new(kind, bindings);
@@ -170,7 +171,12 @@ fn starter_map_has_the_ui_actions() {
     assert_eq!(bindings("ui_viewport"), vec![Binding::Viewport]);
     assert_eq!(
         bindings("ui_accept"),
-        vec![Binding::Key(KeyCode::Enter), Binding::Key(KeyCode::Space)]
+        vec![
+            Binding::Key(KeyCode::Enter),
+            Binding::Key(KeyCode::Space),
+            Binding::GamepadButton(GamepadButton::South),
+        ],
+        "M21 21.49: the gamepad's bottom face button accepts"
     );
     assert_eq!(bindings("ui_page_up"), vec![Binding::Key(KeyCode::PageUp)]);
     assert_eq!(
@@ -192,4 +198,71 @@ fn navigation_keys_serialize_by_name() {
     ] {
         assert_eq!(serde_json::to_value(key).unwrap(), name);
     }
+}
+
+/// M21 21.49: the engine's UI moves read the d-pad and the left stick (pushed past half), accept
+/// and cancel the bottom and right face buttons (Unreal's default UI navigation keys); a map
+/// whose `ui_*` actions bind no gamepad input gets those bindings, one that binds any keeps its
+/// own, and actions the engine doesn't define are left alone.
+#[test]
+fn ui_actions_read_the_gamepad_and_key_only_maps_get_it() {
+    let engine = InputMap::starter();
+    let right = engine.action("ui_right").unwrap().bindings.clone();
+    assert_eq!(
+        right,
+        vec![
+            Binding::Key(KeyCode::ArrowRight),
+            Binding::GamepadButton(GamepadButton::DPadRight),
+            Binding::GamepadAxis {
+                axis: GamepadAxis::LeftX,
+                side: AxisSide::Positive,
+                dead_zone: 0.5,
+            },
+        ]
+    );
+    let up = engine.action("ui_up").unwrap().bindings.clone();
+    assert!(
+        up.contains(&Binding::GamepadAxis {
+            axis: GamepadAxis::LeftY,
+            side: AxisSide::Positive,
+            dead_zone: 0.5,
+        }),
+        "stick up is +y"
+    );
+
+    let def = |bindings| ActionDef::new(ActionKind::Button, bindings);
+    let pad_accept = Binding::GamepadButton(GamepadButton::North);
+    let project = InputMap {
+        actions: [
+            ("ui_down", def(vec![Binding::Key(KeyCode::S)])),
+            ("ui_accept", def(vec![pad_accept.clone()])),
+            ("jump", def(vec![Binding::Key(KeyCode::Space)])),
+        ]
+        .into_iter()
+        .map(|(n, d)| (n.to_owned(), d))
+        .collect(),
+    }
+    .with_engine_ui_gamepad();
+    project.validate().unwrap();
+    assert_eq!(
+        project.action("ui_down").unwrap().bindings,
+        vec![
+            Binding::Key(KeyCode::S),
+            Binding::GamepadButton(GamepadButton::DPadDown),
+            Binding::GamepadAxis {
+                axis: GamepadAxis::LeftY,
+                side: AxisSide::Negative,
+                dead_zone: 0.5,
+            },
+        ]
+    );
+    assert_eq!(
+        project.action("ui_accept").unwrap().bindings,
+        vec![pad_accept]
+    );
+    assert_eq!(
+        project.action("jump").unwrap().bindings,
+        vec![Binding::Key(KeyCode::Space)]
+    );
+    assert!(project.action("ui_up").is_none(), "adds no actions");
 }

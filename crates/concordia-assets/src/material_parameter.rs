@@ -5,6 +5,8 @@
 use std::collections::BTreeMap;
 
 use concordia_material_graph::ParamValue;
+use concordia_script_protocol::asset::values::MaterialValues;
+use concordia_script_protocol::asset::{Param, ParamValue as Value};
 
 use crate::material::Material;
 
@@ -57,6 +59,38 @@ impl Material {
         Ok(())
     }
 
+    /// Every parameter a script can read back (M21 21.49; Unreal's `Get*ParameterValue`): the
+    /// named [`parameters`](Self::parameters) and each node's numeric, colour and texture fields
+    /// as `<node>.<field>`, the names instance overrides set.
+    pub fn values(&self) -> MaterialValues {
+        let named = self
+            .parameters()
+            .into_iter()
+            .map(|(name, v)| Param::new(name, protocol_value(&v)));
+        MaterialValues::new(named.chain(self.field_values()).collect())
+    }
+
+    /// Each node's readable fields as `<node>.<field>`: numbers, 1–4 number lists and texture
+    /// slots (`*_texture`, `""` when empty), read from the serialized node.
+    fn field_values(&self) -> Vec<Param> {
+        let mut out = Vec::new();
+        for (node, value) in &self.nodes {
+            let Ok(json) = serde_json::to_value(value) else {
+                continue;
+            };
+            let fields = json
+                .as_object()
+                .and_then(|o| o.values().next())
+                .and_then(serde_json::Value::as_object);
+            for (field, v) in fields.into_iter().flatten() {
+                if let Some(value) = field_value(field, v) {
+                    out.push(Param::new(format!("{node}.{field}"), value));
+                }
+            }
+        }
+        out
+    }
+
     /// The graph's `param.*` nodes' values, by node name.
     fn graph_parameters(&self) -> BTreeMap<String, ParamValue> {
         let Some(shader) = &self.shader else {
@@ -94,5 +128,32 @@ fn graph_value(kind: &str, node: &concordia_graph::Node) -> ParamValue {
             Some(Literal::Float(x)) => ParamValue::Float(x as f32),
             _ => ParamValue::Float(0.5),
         },
+    }
+}
+
+/// A named parameter's value as scripts read it.
+fn protocol_value(v: &ParamValue) -> Value {
+    match v {
+        ParamValue::Float(x) => Value::Scalar(*x),
+        ParamValue::Vec2(x) => Value::Vector(x.to_vec()),
+        ParamValue::Vec3(x) => Value::Vector(x.to_vec()),
+        ParamValue::Vec4(x) | ParamValue::Color(x) => Value::Vector(x.to_vec()),
+        ParamValue::Texture(t) => Value::Texture(t.clone()),
+    }
+}
+
+/// A node field's readable value: a number, 1–4 numbers, or a texture slot.
+fn field_value(field: &str, v: &serde_json::Value) -> Option<Value> {
+    use serde_json::Value as J;
+    match v {
+        J::Number(n) => Some(Value::Scalar(n.as_f64()? as f32)),
+        J::Array(items) if (1..=4).contains(&items.len()) => items
+            .iter()
+            .map(|i| i.as_f64().map(|x| x as f32))
+            .collect::<Option<Vec<_>>>()
+            .map(Value::Vector),
+        J::Null if field.ends_with("_texture") => Some(Value::Texture(String::new())),
+        J::String(t) if field.ends_with("_texture") => Some(Value::Texture(t.clone())),
+        _ => None,
     }
 }

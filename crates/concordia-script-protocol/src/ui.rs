@@ -9,11 +9,13 @@ pub mod controls;
 pub mod error;
 pub mod geom;
 pub mod geometry;
+pub mod navigation;
 pub mod node;
 pub mod root;
 pub mod style;
 pub mod text_effect;
 pub mod textbox;
+pub mod transform;
 pub mod widgets;
 
 pub use anchor::{PRESETS, Preset, anchored_rect};
@@ -29,6 +31,7 @@ pub use controls::{
 pub use error::UiError;
 pub use geom::{Edges, Rect};
 pub use geometry::UiGeometry;
+pub use navigation::{NavDir, UiFocusRequest, UiNavigation};
 pub use node::{
     Align, Anchored, Direction, Flex, Grid, Grow, Justify, Layout, Length, MAX_TRACKS,
     PointerFilter, Position, Track, UiNode,
@@ -44,6 +47,9 @@ pub use text_effect::{
 pub use textbox::{
     EditResult, MASK, MAX_BOX_BYTES, MAX_LEN, MAX_SELECTED, UiClipboard, UiList, UiSpinBox,
     UiTextBox, UiTextChanged, UiTextSubmitted, edit,
+};
+pub use transform::{
+    MAX_MODULATE, MAX_RENDER_SCALE, Modulate, RenderTransform, WHITE, check_modulate,
 };
 pub use widgets::{
     AxisStretch, FillMode, ImageMode, MAX_TEXT_BYTES, MAX_TILES, Orientation, Overflow, RadialFill,

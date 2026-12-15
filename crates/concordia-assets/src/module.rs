@@ -377,6 +377,12 @@ impl AssetsModule {
             crate::script_textures::ScriptTextures::sharing(Arc::clone(&db)),
             Arc::clone(&data),
         );
+        let (materials, mirror) = crate::ScriptMaterials::sharing(Arc::clone(&db));
+        world.insert_resource(mirror);
+        if let Some(services) = world.resource_mut::<concordia_script_protocol::QueryServices>() {
+            services.materials = Some(Arc::new(materials));
+        }
+        crate::script_materials::publish_materials(world);
         (db, data)
     }
 }

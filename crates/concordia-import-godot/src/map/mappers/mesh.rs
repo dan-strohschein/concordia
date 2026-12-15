@@ -37,6 +37,7 @@ impl NodeMapper for MeshInstance {
 
     fn map(&self, node: &NodeView<'_>, out: &mut MappedNode) {
         let Some(drawn) = mesh(node, out) else {
+            meshless_override(node, out);
             return;
         };
         let materials = drawn_materials(node, &drawn, out);
@@ -66,6 +67,27 @@ impl NodeMapper for MeshInstance {
                 .extend(overlay.map(|material| IxComponent::MaterialOverlay { material }));
         }
     }
+}
+
+/// A mesh-less node's `material_override` (M21 21.49; Unreal's mesh component keeps its
+/// `OverrideMaterials` with no mesh set): a renderer of the engine's empty mesh with that
+/// material, so a script that builds the mesh later patches only `MeshRenderer.mesh`.
+fn meshless_override(node: &NodeView<'_>, out: &mut MappedNode) {
+    if node.get("mesh").is_some() || node.get("material_override").is_none() {
+        return;
+    }
+    let Some(material) = material(node, out, "material_override") else {
+        return;
+    };
+    let cast_shadows = cast_shadows(node, out);
+    out.components.push(IxComponent::MeshRenderer {
+        mesh: IxMeshRef {
+            asset: IxId::new(concordia_assets::NO_MESH),
+            sub_path: String::new(),
+        },
+        materials: vec![material],
+        cast_shadows,
+    });
 }
 
 /// The materials `drawn` uses on `node`, by surface.

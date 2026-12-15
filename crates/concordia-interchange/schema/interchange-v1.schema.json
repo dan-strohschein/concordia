@@ -1724,14 +1724,6 @@
       "additionalProperties": false,
       "description": "One mixer bus.",
       "properties": {
-        "effects": {
-          "default": [],
-          "description": "The effect chain in order (since 1.37, M21 21.48; Unreal's submix effect chain).",
-          "items": {
-            "$ref": "#/$defs/IxAudioBusEffect"
-          },
-          "type": "array"
-        },
         "mute": {
           "default": false,
           "description": "Silenced.",
@@ -1764,27 +1756,6 @@
       "title": "IxAudioBus",
       "type": "object",
       "x-concordia-type": "IxAudioBus"
-    },
-    "IxAudioBusEffect": {
-      "additionalProperties": false,
-      "description": "One effect in a bus's chain (since 1.37, M21 21.48).",
-      "properties": {
-        "bypass": {
-          "default": false,
-          "description": "Passes the sound through unchanged.",
-          "type": "boolean"
-        },
-        "effect": {
-          "$ref": "#/$defs/IxBusEffect",
-          "description": "The effect."
-        }
-      },
-      "required": [
-        "effect"
-      ],
-      "title": "IxAudioBusEffect",
-      "type": "object",
-      "x-concordia-type": "IxAudioBusEffect"
     },
     "IxBehaviorTrace": {
       "additionalProperties": false,
@@ -2147,92 +2118,6 @@
       "title": "IxBoneSamples",
       "type": "object",
       "x-concordia-type": "IxBoneSamples"
-    },
-    "IxBusEffect": {
-      "description": "A bus effect (since 1.37, M21 21.48): Unreal's submix filter and pitch shifter presets.",
-      "oneOf": [
-        {
-          "additionalProperties": false,
-          "description": "A 12 dB/octave low-pass filter.",
-          "properties": {
-            "LowPass": {
-              "additionalProperties": false,
-              "properties": {
-                "cutoff_hz": {
-                  "description": "Cutoff in hertz.",
-                  "type": "number"
-                },
-                "q": {
-                  "description": "Resonance Q (0.7071 is flat).",
-                  "type": "number"
-                }
-              },
-              "required": [
-                "cutoff_hz",
-                "q"
-              ],
-              "type": "object"
-            }
-          },
-          "required": [
-            "LowPass"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "A 12 dB/octave high-pass filter.",
-          "properties": {
-            "HighPass": {
-              "additionalProperties": false,
-              "properties": {
-                "cutoff_hz": {
-                  "description": "Cutoff in hertz.",
-                  "type": "number"
-                },
-                "q": {
-                  "description": "Resonance Q (0.7071 is flat).",
-                  "type": "number"
-                }
-              },
-              "required": [
-                "cutoff_hz",
-                "q"
-              ],
-              "type": "object"
-            }
-          },
-          "required": [
-            "HighPass"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "Shifts pitch, keeping time, by a ratio (2 is an octave up).",
-          "properties": {
-            "PitchShift": {
-              "additionalProperties": false,
-              "properties": {
-                "pitch_scale": {
-                  "description": "The pitch ratio.",
-                  "type": "number"
-                }
-              },
-              "required": [
-                "pitch_scale"
-              ],
-              "type": "object"
-            }
-          },
-          "required": [
-            "PitchShift"
-          ],
-          "type": "object"
-        }
-      ],
-      "title": "IxBusEffect",
-      "x-concordia-type": "IxBusEffect"
     },
     "IxCamera": {
       "additionalProperties": false,
@@ -6459,10 +6344,6 @@
         {
           "const": "WhenPaused",
           "description": "Ticks only while paused."
-        },
-        {
-          "const": "Disabled",
-          "description": "Never ticks, staying visible (since 1.37, M21 21.48): Godot's `PROCESS_MODE_DISABLED`,\nUnreal's `SetActorTickEnabled(false)`."
         }
       ],
       "title": "IxPauseMode",
@@ -6564,11 +6445,6 @@
           ],
           "description": "Emissive texture (sRGB)."
         },
-        "fog": {
-          "default": true,
-          "description": "Seen through the fog (since 1.37, M21 21.48; Unreal's \"Apply Fogging\").",
-          "type": "boolean"
-        },
         "metallic": {
           "description": "Metalness 0..1.",
           "type": "number"
@@ -6615,11 +6491,6 @@
             }
           ],
           "description": "Occlusion texture (R)."
-        },
-        "receive_shadows": {
-          "default": true,
-          "description": "Shadows darken it (since 1.37, M21 21.48); casting stays the mesh's.",
-          "type": "boolean"
         },
         "roughness": {
           "description": "Perceptual roughness 0..1.",
@@ -8957,6 +8828,22 @@
           "default": "Free",
           "description": "How the children lay out."
         },
+        "modulate": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          ],
+          "description": "Multiplies the colour of the box and its subtree, linear RGBA (since 1.38)."
+        },
         "padding": {
           "default": [
             0.0,
@@ -8981,10 +8868,37 @@
           "default": "Stop",
           "description": "Whether the pointer stops here."
         },
+        "render": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxUiRender"
+            }
+          ],
+          "description": "How the laid-out box and its subtree are drawn (since 1.38; layout ignores it)."
+        },
         "root": {
           "default": false,
           "description": "The top of a UI tree: it gets a root with the document's `ui` scaling.",
           "type": "boolean"
+        },
+        "self_modulate": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          ],
+          "description": "Multiplies the box's own colour only, linear RGBA (since 1.38)."
         },
         "style": {
           "anyOf": [
@@ -9414,6 +9328,42 @@
       ],
       "title": "IxUiPointer",
       "x-concordia-type": "IxUiPointer"
+    },
+    "IxUiRender": {
+      "additionalProperties": false,
+      "description": "A box's render transform (since 1.38): scaled and turned about a pivot given in pixels from\nits top left.",
+      "properties": {
+        "angle": {
+          "description": "Clockwise turn on screen, in degrees.",
+          "type": "number"
+        },
+        "pivot_offset": {
+          "description": "The pivot, in pixels from the box's top left.",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "scale": {
+          "description": "Scale per axis (negative mirrors).",
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        }
+      },
+      "required": [
+        "scale",
+        "angle",
+        "pivot_offset"
+      ],
+      "title": "IxUiRender",
+      "type": "object",
+      "x-concordia-type": "IxUiRender"
     },
     "IxUiScaling": {
       "additionalProperties": false,
@@ -13383,7 +13333,7 @@
       "default": {
         "entries": [],
         "importer": "",
-        "schema_version": "1.37",
+        "schema_version": "1.38",
         "source": "",
         "summary": {
           "approximated": 0,
@@ -13478,6 +13428,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.37",
+  "x-concordia-schema-version": "1.38",
   "x-concordia-type": "IxDocument"
 }

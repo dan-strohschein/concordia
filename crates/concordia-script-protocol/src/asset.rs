@@ -173,6 +173,16 @@ pub enum AssetOp {
     PatchTexture(TransientId, TexturePatch),
     /// Release an asset.
     Release(TransientId),
+    /// Draw a `Ui`-domain material over the whole of a texture, replacing its texels (M21
+    /// 21.49; Unreal's `UKismetRenderingLibrary::DrawMaterialToRenderTarget`): the material's
+    /// `input.uv0` spans the texture and `ui.size` is its size; it may sample other textures,
+    /// another render target included (ping-pong).
+    DrawMaterial {
+        /// The texture drawn into (a transient texture: a render target).
+        target: TransientId,
+        /// The material's reference.
+        material: String,
+    },
     /// Edit an entity's `InstancedMesh` instances (M21 21.11).
     Instances {
         /// The entity (one that exists before the run).
@@ -387,6 +397,13 @@ impl AssetOp {
             }
             Self::PatchTexture(id, patch) => kind(*id, TransientKind::Texture).and(patch.check()),
             Self::Release(_) => Ok(()),
+            Self::DrawMaterial { target, material } => {
+                kind(*target, TransientKind::Texture)?;
+                match material.trim().is_empty() {
+                    true => Err("draw material: empty material reference".to_owned()),
+                    false => Ok(()),
+                }
+            }
             Self::Instances { edit, .. } => edit.check(),
         }
     }
@@ -651,6 +668,7 @@ impl TexturePatch {
 }
 
 pub mod array;
+pub mod values;
 
 #[cfg(test)]
 mod tests;

@@ -339,6 +339,23 @@ impl TransientAssets {
         }
     }
 
+    /// Every live material instance's resolved material, shared (M21 21.49's script reads).
+    pub(crate) fn materials(&self) -> BTreeMap<TransientId, Arc<(MaterialInstance, Material)>> {
+        self.entries
+            .iter()
+            .filter_map(|(id, e)| match &e.content {
+                Content::Material(m) => Some((*id, Arc::clone(m))),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Moves on every change: the last generation given (creates and updates) and the live count
+    /// (releases).
+    pub(crate) fn version(&self) -> (u64, usize) {
+        (self.clock, self.entries.len())
+    }
+
     /// This registry in front of `rest`: transient references are read here, others there.
     pub fn over<'a>(&'a self, rest: &'a mut dyn AssetSource) -> WithTransient<'a> {
         WithTransient { assets: self, rest }

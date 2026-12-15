@@ -222,6 +222,12 @@ impl w::Host for crate::backend::RunState {
         let arrays = self.world.mesh_arrays(&parse_ref(&reference)?)?;
         Ok(crate::assets::wit_mesh_arrays(arrays))
     }
+
+    fn material_values(&mut self, reference: String) -> Result<Vec<w::Param>, String> {
+        self.count_out();
+        let values = self.world.material_values(&parse_ref(&reference)?)?;
+        Ok(crate::assets::wit_params(values.params))
+    }
 }
 
 /// An asset reference sent as text.

@@ -24,6 +24,8 @@ pub fn register_types(registry: &mut TypeRegistry) -> Result<(), RegistryError> 
     register_component::<UiSeparator>(registry)?;
     register_component::<UiCanvas>(registry)?;
     register_component::<UiGeometry>(registry)?;
+    register_component::<concordia_script_protocol::ui::UiNavigation>(registry)?;
+    register_component::<concordia_script_protocol::ui::UiFocusRequest>(registry)?;
     register_component::<UiState>(registry)?;
     register_component::<UiButton>(registry)?;
     register_component::<UiToggle>(registry)?;

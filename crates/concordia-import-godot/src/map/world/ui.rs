@@ -4,8 +4,8 @@
 
 use concordia_interchange::{
     IxAssetKind, IxComponent, IxId, IxTextOutline, IxTextShadow, IxUiElement, IxUiGrow,
-    IxUiImageMode, IxUiLayout, IxUiNinePatch, IxUiPlacement, IxUiPointer, IxUiStyle, IxUiText,
-    IxUiTextAlign, IxUiTextVAlign, IxUiWidget, ReportCategory, Severity,
+    IxUiImageMode, IxUiLayout, IxUiNinePatch, IxUiPlacement, IxUiPointer, IxUiRender, IxUiStyle,
+    IxUiText, IxUiTextAlign, IxUiTextVAlign, IxUiWidget, ReportCategory, Severity,
 };
 
 use super::bbcode;
@@ -65,7 +65,7 @@ impl NodeMapper for Control {
             root: is_root,
             placement: match in_container {
                 true => in_flow(node, out),
-                false => scaled(node, anchored(node, out), out),
+                false => anchored(node, out),
             },
             layout: IxUiLayout::Free,
             padding: [0.0; 4],
@@ -77,6 +77,9 @@ impl NodeMapper for Control {
             style,
             theme: theme(node, out),
             class: node.type_name.to_owned(),
+            render: render(node, out),
+            modulate: modulate(node, "modulate"),
+            self_modulate: modulate(node, "self_modulate"),
         };
         out.components.push(IxComponent::Ui(element));
     }
@@ -482,60 +485,34 @@ fn expand_mode(node: &NodeView<'_>, out: &mut MappedNode) {
     }
 }
 
-/// An anchored box's `scale` (about `pivot_offset`) as a scaled footprint: a fixed-size box
-/// (both anchors of each axis equal) grows its offsets; its contents are laid out at that size,
-/// not magnified.
-fn scaled(node: &NodeView<'_>, placement: IxUiPlacement, out: &mut MappedNode) -> IxUiPlacement {
+/// A `Control`'s `scale`, `rotation` and `pivot_offset` as its render transform (M21 21.49;
+/// Unreal's `FWidgetTransform` about a pivot): the box is laid out unscaled and drawn (and hit)
+/// magnified and turned, as Godot draws it.
+fn render(node: &NodeView<'_>, out: &mut MappedNode) -> Option<IxUiRender> {
     let scale = match node.get("scale") {
-        Some(GodotVariant::Vector2(s)) if s.iter().all(|v| v.is_finite() && *v > 0.0) => *s,
+        Some(GodotVariant::Vector2(s)) if s.iter().all(|v| v.is_finite() && *v != 0.0) => *s,
         Some(_) => {
-            out.reject(
-                C,
-                "scale",
-                "a zero, negative or flipped scale has no engine layout",
-            );
-            return placement;
+            out.reject(C, "scale", "a zero or non-finite scale draws nothing");
+            [1.0; 2]
         }
-        None => return placement,
+        None => [1.0; 2],
     };
-    if scale == [1.0; 2] {
-        return placement;
+    let angle = float(node, out, C, "rotation", 0.0).to_degrees();
+    if scale == [1.0; 2] && angle == 0.0 {
+        return None;
     }
-    let IxUiPlacement::Anchored {
-        anchors,
-        mut offsets,
-        grow_h,
-        grow_v,
-    } = placement
-    else {
-        return placement;
-    };
-    let pivot = vec2(node, "pivot_offset");
-    for (axis, (lo, hi)) in [(0, 2), (1, 3)].into_iter().enumerate() {
-        if anchors[lo] != anchors[hi] {
-            out.reject(
-                C,
-                "scale",
-                "a scaled box stretched by its anchors keeps its anchored size in the engine",
-            );
-            continue;
-        }
-        let size = offsets[hi] - offsets[lo];
-        offsets[lo] += pivot[axis] * (1.0 - scale[axis]);
-        offsets[hi] = offsets[lo] + size * scale[axis];
-    }
-    out.note(
-        Severity::Approximated,
-        C,
-        "scale",
-        "scale",
-        "the box's footprint is scaled; its contents are laid out at that size, not magnified",
-    );
-    IxUiPlacement::Anchored {
-        anchors,
-        offsets,
-        grow_h,
-        grow_v,
+    Some(IxUiRender {
+        scale,
+        angle,
+        pivot_offset: vec2(node, "pivot_offset"),
+    })
+}
+
+/// A `CanvasItem` colour (`modulate`, `self_modulate`) other than white, linear.
+fn modulate(node: &NodeView<'_>, key: &str) -> Option<[f64; 4]> {
+    match node.get(key) {
+        Some(GodotVariant::Color(c)) if *c != [1.0; 4] => Some(linear(*c)),
+        _ => None,
     }
 }
 

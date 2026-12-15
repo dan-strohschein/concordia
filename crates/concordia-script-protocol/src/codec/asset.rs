@@ -69,6 +69,11 @@ impl Writer {
                 self.u8(7);
                 self.id(*id);
             }
+            AssetOp::DrawMaterial { target, material } => {
+                self.u8(10);
+                self.id(*target);
+                self.str(material);
+            }
             AssetOp::Instances { entity, edit } => {
                 self.u8(8);
                 self.ids(&[*entity]);
@@ -233,6 +238,10 @@ impl Reader<'_> {
                     .collect::<Result<_, ProtocolError>>()?;
                 AssetOp::CreateTextureArray(layers)
             }
+            10 => AssetOp::DrawMaterial {
+                target: self.id()?,
+                material: self.string()?,
+            },
             8 => AssetOp::Instances {
                 entity: self.entity()?,
                 edit: self.instance_edit()?,

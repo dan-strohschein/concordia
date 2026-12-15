@@ -23,6 +23,7 @@ use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Vec3};
 use serde::{Deserialize, Serialize};
 
+use crate::asset::values::MaterialValues;
 use crate::asset::{MeshArrays, TextureImage};
 use crate::data::DataDoc;
 use crate::date::{DateTime, WallClock};
@@ -183,6 +184,13 @@ pub trait MeshService: Send + Sync {
     fn mesh_arrays(&self, reference: &AssetRef) -> Result<MeshArrays, String>;
 }
 
+/// Materials' parameter values (M21 21.49): imported and built-in materials from their
+/// artifacts, transient material instances as the last applied asset commands left them.
+pub trait MaterialService: Send + Sync {
+    /// Material `reference`'s parameters with their current values.
+    fn values(&self, reference: &AssetRef) -> Result<MaterialValues, String>;
+}
+
 /// A path on the navmesh (Unreal's `UNavigationPath`: `PathPoints`, `IsPartial`,
 /// `GetPathLength`; Godot's `map_get_path`).
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -232,6 +240,8 @@ pub struct QueryServices {
     pub nav: Option<Arc<dyn NavService>>,
     /// Imported meshes (the assets module).
     pub meshes: Option<Arc<dyn MeshService>>,
+    /// Material parameter values (the assets module, M21 21.49).
+    pub materials: Option<Arc<dyn MaterialService>>,
 }
 
 impl std::fmt::Debug for QueryServices {
@@ -243,6 +253,7 @@ impl std::fmt::Debug for QueryServices {
             .field("data", &self.data.is_some())
             .field("nav", &self.nav.is_some())
             .field("meshes", &self.meshes.is_some())
+            .field("materials", &self.materials.is_some())
             .finish()
     }
 }
@@ -284,6 +295,8 @@ pub trait WorldQuery: Send + Sync {
     fn mesh(&self, reference: &AssetRef) -> Result<MeshInfo, String>;
     /// One mesh surface's streams (M21 21.39).
     fn mesh_arrays(&self, reference: &AssetRef) -> Result<MeshArrays, String>;
+    /// A material's parameter values (M21 21.49).
+    fn material_values(&self, reference: &AssetRef) -> Result<MaterialValues, String>;
 }
 
 /// The play world's clocks as a tick began (M21 21.33), Unreal's split: game time is dilated and
@@ -394,6 +407,10 @@ impl WorldQuery for NoWorld {
     fn mesh_arrays(&self, _: &AssetRef) -> Result<MeshArrays, String> {
         Err(NO_WORLD.into())
     }
+
+    fn material_values(&self, _: &AssetRef) -> Result<MaterialValues, String> {
+        Err(NO_WORLD.into())
+    }
 }
 
 /// The host's answers for one run: the play world's services, its pause state and clocks.
@@ -482,6 +499,13 @@ impl WorldQuery for HostWorld {
 
     fn mesh_arrays(&self, reference: &AssetRef) -> Result<MeshArrays, String> {
         meshes(&self.services)?.mesh_arrays(reference)
+    }
+
+    fn material_values(&self, reference: &AssetRef) -> Result<MaterialValues, String> {
+        match &self.services.materials {
+            Some(materials) => materials.values(reference),
+            None => Err("material reads need the assets module ([assets])".into()),
+        }
     }
 }
 

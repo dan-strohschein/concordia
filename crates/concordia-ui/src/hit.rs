@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 
 use concordia_core::id::EntityId;
+use concordia_core::math::{Affine2, Vec2};
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
@@ -167,8 +168,11 @@ pub fn hit_with(index: &Index<'_>, layout: &UiLayout, p: [f32; 2]) -> Option<Hit
         let (Some(node), Some(el)) = (layout.nodes.get(&id), index.elements.get(&id)) else {
             continue;
         };
-        let q = to_ui(node.root)?;
-        if !(node.rect.contains(q) && node.clip.contains(q)) {
+        let drawn = to_ui(node.root)?;
+        // M21 21.49: the pointer is taken back through the node's render transform (and its
+        // clip's), so a hit follows what is drawn.
+        let q = undo(node.transform, drawn);
+        if !(node.rect.contains(q) && node.clip.contains(undo(node.clip_transform, drawn))) {
             continue;
         }
         if let Some((scroll, part)) = bar_under(index, layout, id, q) {
@@ -190,6 +194,14 @@ pub fn hit_with(index: &Index<'_>, layout: &UiLayout, p: [f32; 2]) -> Option<Hit
         return Some(hit(index, node.root, id, widget, part, q));
     }
     None
+}
+
+/// `p` mapped back through `a` (UI space); `p` when `a` can't be undone.
+fn undo(a: Affine2, p: [f32; 2]) -> [f32; 2] {
+    if a == Affine2::IDENTITY || a.matrix2.determinant() == 0.0 {
+        return p;
+    }
+    a.inverse().transform_point2(Vec2::from(p)).into()
 }
 
 fn hit(

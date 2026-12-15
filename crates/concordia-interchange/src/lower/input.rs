@@ -35,6 +35,7 @@ pub(crate) fn input_map(
         map.actions
             .insert(name, ActionDef::new(ActionKind::Button, bindings));
     }
+    let map = map.with_engine_ui_gamepad();
     let path = input_map_path(ctx);
     let text = map
         .validate()
