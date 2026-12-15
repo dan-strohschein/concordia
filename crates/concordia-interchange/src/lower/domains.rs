@@ -46,6 +46,23 @@ fn collect(node: &IxNode, out: &mut BTreeMap<String, MaterialDomain>) {
     }
 }
 
+/// The domain a material no sky or fog volume names must lower in: the first of Fog, Sky and Ui
+/// its shader is valid in when it is invalid on a surface (a shader a script loads, M21 21.45);
+/// `None` when it is valid on a surface or in none of them.
+pub(crate) fn fitting_domain(material: &Material) -> Option<MaterialDomain> {
+    if material.shader.is_none() || material.validate().is_ok() {
+        return None;
+    }
+    [MaterialDomain::Fog, MaterialDomain::Sky, MaterialDomain::Ui]
+        .into_iter()
+        .find(|&domain| {
+            let mut m = material.clone();
+            super::decal::base_slab_only(&mut m);
+            m.domain = domain;
+            m.validate().is_ok()
+        })
+}
+
 /// Makes `material` a `domain` material: its base slab alone (its graph or Slang kept),
 /// reporting the layers that leaves out.
 pub(crate) fn as_domain(
@@ -62,13 +79,8 @@ pub(crate) fn as_domain(
             source("", id, ""),
             "domain_material",
             format!(
-                "a {} uses this material, and {domain:?} materials are one slab: its layers past \
-                 the base slab are left out",
-                if domain == MaterialDomain::Sky {
-                    "sky"
-                } else {
-                    "fog volume"
-                },
+                "this material lowers in the {domain:?} domain, whose materials are one slab: its \
+                 layers past the base slab are left out"
             ),
         ));
     }

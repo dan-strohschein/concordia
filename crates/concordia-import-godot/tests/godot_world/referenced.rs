@@ -326,6 +326,59 @@ fn a_shader_only_a_script_preloads_becomes_a_material_under_its_path() {
     );
 }
 
+const MIST: &str = "shader_type fog;
+void fog() {
+    DENSITY = 1.0 - UVW.y;
+    ALBEDO = vec3(0.9);
+}
+";
+
+const MIST_FX: &str = r#"extends Node3D
+
+const MIST := preload("res://shaders/mist.gdshader")
+
+func make() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = MIST
+	return m
+"#;
+
+/// A fog shader only a script preloads lowers in the Fog domain (its shader drives
+/// `fog.density`, which only a fog volume's medium has), not as a blocked surface material.
+#[test]
+fn a_fog_shader_only_a_script_preloads_lowers_in_the_fog_domain() {
+    let p = Project::new();
+    p.write("fx/mist.gd", MIST_FX);
+    p.write("shaders/mist.gdshader", MIST);
+    let doc = p.read();
+    let plan = p.lower(&doc);
+    assert!(
+        !plan
+            .report
+            .entries
+            .iter()
+            .any(|e| e.severity == Severity::Blocked),
+        "{:#?}",
+        plan.report.entries
+    );
+    let text = plan
+        .files
+        .iter()
+        .filter(|f| f.origin.as_deref() == Some("godot:res://shaders/mist.gdshader"))
+        .find_map(|f| match &f.content {
+            concordia_interchange::lower::PlannedContent::Text(t)
+                if f.path.ends_with(".material.ron") =>
+            {
+                Some(t.clone())
+            }
+            _ => None,
+        })
+        .expect("the mist material is written");
+    let material = concordia_assets::read_material(&text).unwrap();
+    assert_eq!(material.domain, concordia_assets::MaterialDomain::Fog);
+    material.validate().unwrap();
+}
+
 #[test]
 fn without_the_setting_always_import_folders_stay_out_and_bad_settings_are_refused() {
     let p = project();

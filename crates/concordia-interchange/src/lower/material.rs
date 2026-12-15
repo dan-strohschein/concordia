@@ -68,7 +68,11 @@ pub(crate) fn lower_materials(
         if decals.contains(m.id.as_str()) {
             super::decal::as_decal(m.id.as_str(), &mut material, ctx);
             declared.clear();
-        } else if let Some(&domain) = domains.get(m.id.as_str()) {
+        } else if let Some(domain) = domains
+            .get(m.id.as_str())
+            .copied()
+            .or_else(|| super::domains::fitting_domain(&material))
+        {
             super::domains::as_domain(m.id.as_str(), &mut material, domain, ctx);
         }
         if !declared.is_empty() {
