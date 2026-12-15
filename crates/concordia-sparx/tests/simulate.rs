@@ -810,7 +810,7 @@ fn a_time_scale_runs_the_emitters_clock_faster() {
         bounds: (min: (-1.0, -1.0, -1.0), max: (1.0, 1.0, 1.0)),
         spawn: [Rate(per_second: Lit(F32(10.0)))], duration: Some(1.0),
         spawn_stack: [(module: "builtin:vfx-module/init_velocity_box", args: {
-            "min": Lit(Float3((1.0, 0.0, 0.0))), "max": Lit(Float3((1.0, 0.0, 0.0))) })]) })"#;
+            "low": Lit(Float3((1.0, 0.0, 0.0))), "high": Lit(Float3((1.0, 0.0, 0.0))) })]) })"#;
     let e = concordia_sparx::read_effect_with(text, &concordia_sparx::NoAssetModules).unwrap();
     let dt = 1.0 / 60.0;
     // Half a second of play is a second of the emitter's time: its 10 particles.
@@ -862,7 +862,7 @@ fn sourced_emitters_spawn_at_each_source_particle_with_its_id_as_their_ribbon() 
             spawn_stack: [
                 (module: "builtin:vfx-module/spawn_sphere", args: { "radius": Lit(F32(1.0)) }),
                 (module: "builtin:vfx-module/init_velocity_box", args: {
-                    "min": Lit(Float3((-2.0, -2.0, -2.0))), "max": Lit(Float3((2.0, 2.0, 2.0))) }),
+                    "low": Lit(Float3((-2.0, -2.0, -2.0))), "high": Lit(Float3((2.0, 2.0, 2.0))) }),
             ]),
         "trail": (capacity: 64, bounds: (min: (-9.0, -9.0, -9.0), max: (9.0, 9.0, 9.0)),
             spawn: [FromParticles(emitter: "src", count: 2)],

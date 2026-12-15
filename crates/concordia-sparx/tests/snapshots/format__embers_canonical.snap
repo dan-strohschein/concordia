@@ -45,6 +45,7 @@ Effect(
                     at: 0.0,
                     count: 40,
                     every: None,
+                    most: None,
                 ),
             ],
             spawn_stack: [
@@ -62,6 +63,7 @@ Effect(
                     module: "builtin:vfx-module/init_lifetime",
                 ),
             ],
+            time_scale: None,
             update_stack: [
                 (
                     args: {

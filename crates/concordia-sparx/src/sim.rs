@@ -155,11 +155,12 @@ fn burst_counts(
     let drawn = times.min(MOST_DRAWN_FIRINGS);
     let mut total = (times - drawn).saturating_mul(least + (most - least) / 2);
     for k in 0..drawn {
+        // The firing's index stands in the particle id (argument draws leave the tick out).
         let key = RandomKey {
             instance_seed: inputs.instance_seed,
-            id: RATE_DRAW,
+            id: first.wrapping_add(k),
             module: RATE_DRAW - 1,
-            tick: first.wrapping_add(k),
+            tick: 0,
         };
         let t = f64::from(sparx_argument_random(&key, rule as u32));
         let extra = ((t * span).floor() as u32).min(most - least);

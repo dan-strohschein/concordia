@@ -19,7 +19,7 @@ fn trail_effect() -> concordia_sparx::Effect {
         module("spawn_sphere", "\"radius\": Lit(F32(0.5))"),
         module(
             "init_velocity_box",
-            "\"min\": Lit(Float3((-1.0, 0.5, -1.0))), \"max\": Lit(Float3((1.0, 1.5, 1.0)))",
+            "\"low\": Lit(Float3((-1.0, 0.5, -1.0))), \"high\": Lit(Float3((1.0, 1.5, 1.0)))",
         ),
         module(
             "init_lifetime",

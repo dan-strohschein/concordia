@@ -836,10 +836,10 @@ text = "d"
     );
     let doc = p.read();
     let level = scene(&doc, "scenes/menu.tscn");
-    assert_eq!(ui(level, "Root/Never").focus, Some(IxUiFocusMode::None));
-    assert_eq!(ui(level, "Root/Click").focus, Some(IxUiFocusMode::Click));
-    assert_eq!(ui(level, "Root/All").focus, Some(IxUiFocusMode::All));
-    assert_eq!(ui(level, "Root/Plain").focus, None);
+    assert_eq!(ui(level, "Never").focus, Some(IxUiFocusMode::None));
+    assert_eq!(ui(level, "Click").focus, Some(IxUiFocusMode::Click));
+    assert_eq!(ui(level, "All").focus, Some(IxUiFocusMode::All));
+    assert_eq!(ui(level, "Plain").focus, None);
     assert!(
         !doc.report
             .entries
