@@ -124,6 +124,91 @@ fn bus_layout_tres_maps_to_audio_bus_config() {
     );
 }
 
+const EFFECT_BUSES: &str = r#"[gd_resource type="AudioBusLayout" format=3]
+
+[sub_resource type="AudioEffectLowPassFilter" id="Low"]
+cutoff_hz = 800.0
+resonance = 1.0
+
+[sub_resource type="AudioEffectHighPassFilter" id="High"]
+
+[sub_resource type="AudioEffectPitchShift" id="Pitch"]
+pitch_scale = 0.5
+fft_size = 3
+
+[sub_resource type="AudioEffectReverb" id="Room"]
+
+[resource]
+bus/1/name = &"SFX"
+bus/1/send = &"Master"
+bus/1/effect/0/effect = SubResource("Low")
+bus/1/effect/0/enabled = true
+bus/1/effect/1/effect = SubResource("Room")
+bus/1/effect/1/enabled = true
+bus/1/effect/2/effect = SubResource("Pitch")
+bus/1/effect/2/enabled = false
+bus/2/name = &"Music"
+bus/2/effect/0/effect = SubResource("High")
+"#;
+
+/// M21 21.48 (ADR-0483): low-pass, high-pass and pitch-shift bus effects are kept in order
+/// (resonance r as Q = r·√2, a disabled effect bypassed), other effects are dropped and
+/// reported, and the lowered `.buses.ron` carries the chains.
+#[test]
+fn bus_layout_effects_become_bus_effect_chains() {
+    let p = Project::new();
+    p.write("default_bus_layout.tres", EFFECT_BUSES);
+    let doc = p.read();
+    let bus = |n: &str| doc.audio_buses.iter().find(|b| b.name == n).unwrap();
+    let sfx = &bus("SFX").effects;
+    assert_eq!(sfx.len(), 2, "{sfx:?}");
+    let IxBusEffect::LowPass { cutoff_hz, q } = sfx[0].effect else {
+        panic!("{sfx:?}")
+    };
+    assert_eq!(cutoff_hz, 800.0);
+    assert!((q - std::f64::consts::SQRT_2).abs() < 1e-12);
+    assert!(!sfx[0].bypass);
+    assert_eq!(sfx[1].effect, IxBusEffect::PitchShift { pitch_scale: 0.5 });
+    assert!(sfx[1].bypass, "enabled = false");
+    let IxBusEffect::HighPass { cutoff_hz, q } = bus("Music").effects[0].effect else {
+        panic!("{:?}", bus("Music"))
+    };
+    assert_eq!(cutoff_hz, 2000.0, "Godot's default cutoff");
+    assert!(
+        (q - std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-12,
+        "0.5 is flat"
+    );
+    let entry = |feature: &str| {
+        doc.report
+            .entries
+            .iter()
+            .find(|e| e.feature == feature)
+            .unwrap_or_else(|| panic!("{feature}: {:#?}", doc.report.entries))
+    };
+    assert_eq!(entry("bus/1/effect/1/effect").severity, Severity::Dropped);
+    assert_eq!(
+        entry("bus/1/effect/0/effect").severity,
+        Severity::Approximated
+    );
+    assert_eq!(
+        entry("bus/1/effect/2/effect").severity,
+        Severity::Approximated
+    );
+
+    let plan = p.lower(&doc);
+    let path = format!("{DEST}/audio/default_bus_layout.buses.ron");
+    let layout = read_buses(text(&plan, &path)).expect("the engine reads the layout");
+    let graph = BusGraph::new(&layout).unwrap();
+    let chain = graph.effects(graph.index("SFX").unwrap());
+    assert_eq!(chain.len(), 2);
+    assert_eq!(
+        chain[1].effect,
+        concordia_audio::BusEffect::PitchShift { pitch_scale: 0.5 }
+    );
+    assert!(chain[1].bypass);
+    assert_eq!(graph.effects(graph.index("Music").unwrap()).len(), 1);
+}
+
 #[test]
 fn audio_players_become_emitters_with_cues() {
     let p = Project::new();

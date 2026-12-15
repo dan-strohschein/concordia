@@ -156,6 +156,12 @@ pub struct IxPbr {
     /// Ignore lighting.
     #[serde(default)]
     pub unlit: bool,
+    /// Seen through the fog (since 1.37, M21 21.48; Unreal's "Apply Fogging").
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub fog: bool,
+    /// Shadows darken it (since 1.37, M21 21.48); casting stays the mesh's.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub receive_shadows: bool,
     /// Project textures from three axes instead of reading UVs (since 1.2).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub triplanar: Option<IxTriplanar>,
@@ -212,6 +218,8 @@ impl Default for IxPbr {
             depth_test: true,
             depth_write: DepthWrite::Auto,
             unlit: false,
+            fog: true,
+            receive_shadows: true,
             triplanar: None,
         }
     }

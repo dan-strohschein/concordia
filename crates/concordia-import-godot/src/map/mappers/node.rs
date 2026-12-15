@@ -1,5 +1,5 @@
-//! `Node`: `process_mode`, the inactive state (M21 21.6, ADR-0442) and the pause modes (M21
-//! 21.27).
+//! `Node`: `process_mode`: the pause modes (M21 21.27) and `DISABLED`, ticks off while visible
+//! (M21 21.48; it was the inactive state of 21.6, ADR-0442, which also hid the node).
 
 use concordia_interchange::{IxComponent, IxPauseMode, ReportCategory};
 
@@ -18,8 +18,8 @@ const ALWAYS: i64 = 3;
 /// Godot's `PROCESS_MODE_DISABLED`.
 const DISABLED: i64 = 4;
 
-/// Maps `process_mode`: `DISABLED` makes the node (and so its subtree) inactive; the pause modes
-/// become a `PauseMode` its subtree inherits.
+/// Maps `process_mode` onto a `PauseMode` its subtree inherits; `DISABLED` stops its ticks and
+/// keeps it visible, with its bodies and sounds.
 pub(crate) struct Node;
 
 impl NodeMapper for Node {
@@ -37,7 +37,7 @@ impl NodeMapper for Node {
             PAUSABLE => out.components.push(pause(IxPauseMode::Pausable)),
             WHEN_PAUSED => out.components.push(pause(IxPauseMode::WhenPaused)),
             ALWAYS => out.components.push(pause(IxPauseMode::Always)),
-            DISABLED => out.active = Some(false),
+            DISABLED => out.components.push(pause(IxPauseMode::Disabled)),
             other => out.reject(
                 ReportCategory::Node,
                 "process_mode",

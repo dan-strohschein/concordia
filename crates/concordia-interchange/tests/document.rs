@@ -302,7 +302,7 @@ fn ix_rejects_unusable_node_ids() {
 }
 
 #[test]
-fn interchange_version_is_1_36() {
+fn interchange_version_is_1_37() {
     // 1.9 (M21 21.4) added IxDocument.meshes; 1.10 (M21 21.12) additive and premultiplied alpha
     // modes and IxPbr's cull, depth_test and depth_write; 1.11 (M21 21.6) IxNode.visible;
     // 1.12 (M21 21.5) skeleton rests, skins and animator playback; 1.13 and 1.15 unused (held
@@ -322,8 +322,9 @@ fn interchange_version_is_1_36() {
     // height fog, background colours and sun shadows; 1.35 (M21 21.46) serde field defaults in
     // the schema (`default` on fields that may be left out); 1.36 (M21 21.47) particle warmup,
     // pivots, sort order, custom facing, mesh poses, velocity scaling, orbits, material
-    // parameters, sphere coverage, plane size reach and effects saved as resources.
-    assert_eq!(CURRENT_VERSION, "1.36");
-    assert_eq!(version::CURRENT_MINOR, 36);
-    assert_eq!(doc().schema_version, "1.36");
+    // parameters, sphere coverage, plane size reach and effects saved as resources;
+    // 1.37 (M21 21.48) material fog and shadow receiving, the Disabled pause mode, bus effects.
+    assert_eq!(CURRENT_VERSION, "1.37");
+    assert_eq!(version::CURRENT_MINOR, 37);
+    assert_eq!(doc().schema_version, "1.37");
 }

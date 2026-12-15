@@ -64,6 +64,7 @@ On Linux, building needs ALSA's headers (`libasound2-dev`, found through `pkg-co
 - **SplitMix64:** Steele, Lea and Flood, 2014; its published outputs for seed 0.
 - **Godot (MIT):** the `AudioStreamPlayer` and audio-bus docs, for semantics only.
 - No Unreal, Wwise, FMOD or other non-open source was consulted.
+- M21 21.48 bus effect chains (ADR-0483): `effect.rs` (`EffectUnit`: RBJ biquad low/high-pass in `f64`, a two-tap delay-line pitch shifter with sin² windows; built on the engine thread, swapped by `Command::Effect`, retuned by `Command::Tune`, old units retired through the ring), `BusDef.effects`/`BusGraph::effects`, `MixerHandle::set_effect`/`tune_effect`, `AudioCore::set_bus_effect`, `SetBusEffect` and `audio.buses` effects; tests `tests/bus_effects.rs`, `no_alloc.rs`, `engine.rs` `gameplay_and_the_engine_api_change_a_bus_effect_chain`. Robert Bristow-Johnson's "Audio EQ Cookbook" (biquad coefficients); Epic's public docs on Submixes, Submix Effects (Submix Effect Filter: type, cutoff, Q), submix effect chains and `bBypass`, `AddSubmixEffect`/`RemoveSubmixEffect`; Godot's class reference: `AudioServer`, `AudioEffectLowPassFilter`, `AudioEffectHighPassFilter`, `AudioEffectPitchShift`.
 
 ## Status
 M2 phase 2.7a.1 (library) and 2.7a.2 (the engine module, components and signals, `cpal`, the `audio.*` tools and the debug layer; the sound designer and composer in `concordia-studio`). DSP effects, HRTF, Doppler, occlusion, crossfades and UI sounds are later work.

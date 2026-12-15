@@ -3,7 +3,8 @@
 
 use concordia_assets::AssetRef;
 use concordia_audio::{
-    AudioEmitter, AudioPlayback, BusDef, BusLayout, Cue, CueSound, Span, write_buses, write_cue,
+    AudioEmitter, AudioPlayback, BusDef, BusEffect, BusEffectDef, BusLayout, Cue, CueSound,
+    MAX_BUS_EFFECTS, Span, write_buses, write_cue,
 };
 
 use super::super::assets::Assets;
@@ -11,7 +12,7 @@ use super::super::ctx::{Ctx, entry, source};
 use super::super::entity::{Lowered, named, not_mapped};
 use super::super::{PlannedContent, PlannedFile};
 use crate::IxId;
-use crate::model::IxAudioBus;
+use crate::model::{IxAudioBus, IxAudioBusEffect, IxBusEffect};
 use crate::report::{ReportCategory, Severity, SourceRef};
 
 const C: ReportCategory = ReportCategory::Audio;
@@ -133,6 +134,54 @@ fn spatial(s: &Source<'_>, at: &SourceRef, ctx: &mut Ctx<'_>) -> concordia_audio
     }
 }
 
+/// A bus's effect chain (M21 21.48): effects past the eighth or out of range are dropped and
+/// reported.
+fn effects(bus: &IxAudioBus, ctx: &mut Ctx<'_>) -> Vec<BusEffectDef> {
+    let mut out = Vec::new();
+    for (i, e) in bus.effects.iter().enumerate() {
+        let def = bus_effect(e);
+        let why = match def.effect.check() {
+            Err(why) => why,
+            Ok(()) if out.len() >= MAX_BUS_EFFECTS => {
+                format!("a bus holds at most {MAX_BUS_EFFECTS} effects")
+            }
+            Ok(()) => {
+                out.push(def);
+                continue;
+            }
+        };
+        ctx.report(entry(
+            Severity::Dropped,
+            C,
+            source("", &bus.name, &format!("effects/{i}")),
+            "bus_effect",
+            format!("bus {:?}'s effect {i} is left out: {why}", bus.name),
+        ));
+    }
+    out
+}
+
+/// The engine effect of an interchange one.
+fn bus_effect(e: &IxAudioBusEffect) -> BusEffectDef {
+    let effect = match e.effect {
+        IxBusEffect::LowPass { cutoff_hz, q } => BusEffect::LowPass {
+            cutoff_hz: cutoff_hz as f32,
+            q: q as f32,
+        },
+        IxBusEffect::HighPass { cutoff_hz, q } => BusEffect::HighPass {
+            cutoff_hz: cutoff_hz as f32,
+            q: q as f32,
+        },
+        IxBusEffect::PitchShift { pitch_scale } => BusEffect::PitchShift {
+            pitch_scale: pitch_scale as f32,
+        },
+    };
+    BusEffectDef {
+        effect,
+        bypass: e.bypass,
+    }
+}
+
 /// The project's buses as `<dest>/audio/default_bus_layout.buses.ron`.
 pub(crate) fn buses(buses: &[IxAudioBus], ctx: &mut Ctx<'_>) -> Option<PlannedFile> {
     if buses.is_empty() {
@@ -146,6 +195,7 @@ pub(crate) fn buses(buses: &[IxAudioBus], ctx: &mut Ctx<'_>) -> Option<PlannedFi
                 gain_db: b.volume_db as f32,
                 mute: b.mute,
                 send: b.send.clone().filter(|s| s != concordia_audio::MASTER),
+                effects: effects(b, ctx),
             })
             .collect(),
     };

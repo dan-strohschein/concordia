@@ -265,6 +265,8 @@ fn substrate(id: &str, pbr: &IxPbr, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) 
         depth_test: pbr.depth_test,
         depth_write: pbr.depth_write,
         unlit: pbr.unlit,
+        fog: pbr.fog,
+        receive_shadows: pbr.receive_shadows,
         max_world_position_offset: Material::DEFAULT_MAX_WORLD_POSITION_OFFSET,
         shader: None,
         slang: None,

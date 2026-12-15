@@ -24,6 +24,8 @@ static const uint OP_HORIZONTAL = 2;
 static const uint OP_COVERAGE = 3;
 static const uint FLAG_BLEND = 4;
 static const uint FLAG_PREMUL = 8;
+static const uint FLAG_NO_FOG = 64;      // M21 21.48: `Material::fog` off
+static const uint FLAG_NO_SHADOWS = 128; // M21 21.48: `Material::receive_shadows` off
 static const uint CLOSURE_ROWS = 10;
 // Rows per instance in `shading`: the normal matrix (3), [mesh, material], object → world (3), colour.
 static const uint SHADING_ROWS = 8;
@@ -893,6 +895,16 @@ void toward_size(Ctx c, uint i, inout float3 l, inout float dist, inout Rng rng)
     if (!isinf(dist)) { dist = dist * cos_t - sqrt(max(radius * radius - dist * dist * sin_t * sin_t, 0.0)); }
 }
 
+// Material `mat`'s header flags.
+uint material_flags(Ctx c, uint mat) { return c.mrows[c.mtab[mat * MTAB_ROWS].x].z; }
+
+// What reaches `s` from `dist` along `l`: `transmittance`, or everything when its material
+// receives no shadows (M21 21.48).
+float3 shadowed(Ctx c, Surface s, float3 l, float dist) {
+    if ((material_flags(c, s.mat) & FLAG_NO_SHADOWS) != 0) return float3(1.0);
+    return transmittance(c, s, l, dist);
+}
+
 // Direct light from every light (only when `lights`; their random numbers are drawn either way),
 // one sky sample and one emitting triangle.
 float3 direct(Ctx c, Surface s, float3 v, inout Rng rng, bool lights) {
@@ -905,7 +917,7 @@ float3 direct(Ctx c, Surface s, float3 v, inout Rng rng, bool lights) {
             float sdist = dist;
             toward_size(c, i, sl, sdist, rng);
             float3 through = float3(0.0);
-            if (lights && dot(sl, s.ng) > 0.0) through = transmittance(c, s, sl, sdist);
+            if (lights && dot(sl, s.ng) > 0.0) through = shadowed(c, s, sl, sdist);
             if (max3(through) > 0.0) {
 #ifdef PT_CUSTOM_LIGHT
                 sum += lit_program(c, s.mat, s.pt, s.n, v, i, l, irradiance * through);
@@ -919,7 +931,7 @@ float3 direct(Ctx c, Surface s, float3 v, inout Rng rng, bool lights) {
         float3 dir, radiance; float pdf;
         env_sample(c, next(rng), next(rng), dir, radiance, pdf);
         float3 through = float3(0.0);
-        if (pdf > 0.0 && dot(dir, s.ng) > 0.0) through = transmittance(c, s, dir, INF);
+        if (pdf > 0.0 && dot(dir, s.ng) > 0.0) through = shadowed(c, s, dir, INF);
         if (max3(through) > 0.0) {
             float3 f = eval_program(c, s.mat, s.pt, s.n, v, dir);
             sum += f * radiance / pdf * power(pdf, bsdf_pdf(c, s.mat, s.pt, s.n, v, dir)) * through;
@@ -939,7 +951,7 @@ float3 direct(Ctx c, Surface s, float3 v, inout Rng rng, bool lights) {
             normal = dot(normal, normal) > 0.0 ? normalize(normal) : float3(0.0);
             float cos_l = abs(dot(normal, l));
             float3 through = float3(0.0);
-            if (cos_l > 0.0 && dot(l, s.ng) > 0.0) through = transmittance(c, s, l, dist);
+            if (cos_l > 0.0 && dot(l, s.ng) > 0.0) through = shadowed(c, s, l, dist);
             if (max3(through) > 0.0) {
                 uint inst = asuint(a.w);
                 uint mat = asuint(c.shading[inst * SHADING_ROWS + 3].y);
@@ -1012,7 +1024,8 @@ float3 walk(Ctx c, Ray ray, float3 beta, uint bounce, bool camera, inout Rng rng
         // first surface).
         bool kept = c.indirect == 0 || bounce > 0;
         Hit h = intersect(c, ray, false);
-        if (bounce == 0 && camera && c.has_fog != 0) {
+        bool fogged = !h.found || (material_flags(c, asuint(c.shading[h.inst * SHADING_ROWS + 3].y)) & FLAG_NO_FOG) == 0;
+        if (bounce == 0 && camera && c.has_fog != 0 && fogged) {
             float reach = h.found ? h.t : INF;
             // An indirect render leaves out the lights' single scattering too (drawn either way).
             Ray onward; float3 weight;

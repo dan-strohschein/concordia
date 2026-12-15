@@ -15,6 +15,7 @@ use std::num::NonZeroU16;
 
 use crate::bus::{BusGraph, BusIndex, BusLayout};
 use crate::cue::{Cue, DrawKey};
+use crate::effect::{BusEffectDef, BusEffectSet, MAX_BUS_EFFECTS};
 use crate::error::AudioError;
 use crate::gain::db_to_gain;
 use crate::library::AudioLibrary;
@@ -116,6 +117,8 @@ pub struct AudioCore {
     pub(crate) previews: u64,
     pub(crate) bus_gain_db: Vec<f32>,
     pub(crate) bus_mute: Vec<bool>,
+    /// Each bus's runtime effect slots (M21 21.48).
+    pub(crate) bus_effects: Vec<Vec<Option<BusEffectDef>>>,
 }
 
 /// What to start.
@@ -175,6 +178,9 @@ impl AudioCore {
                 .map(|b| buses.gain_db(BusIndex(b)))
                 .collect(),
             bus_mute: (0..buses.len()).map(|b| buses.muted(BusIndex(b))).collect(),
+            bus_effects: (0..buses.len())
+                .map(|b| layout_slots(&buses, BusIndex(b)))
+                .collect(),
             buses,
         })
     }
@@ -242,9 +248,7 @@ impl AudioCore {
         if let Output::Offline(_) = self.output {
             self.output = Output::Offline(Box::new(offline(&self.buses, self.voices)?));
             // Runtime bus changes last until the engine closes, across plays.
-            for b in 0..self.buses.len() {
-                self.set_bus(BusIndex(b), None, None)?;
-            }
+            self.resync_buses()?;
         }
         Ok(())
     }
@@ -362,6 +366,61 @@ impl AudioCore {
         }
     }
 
+    /// Changes one slot of a bus's runtime effect chain (M21 21.48): a new kind is a fresh unit,
+    /// the same kind keeps its state (a parameter or bypass change).
+    pub(crate) fn set_bus_effect(
+        &mut self,
+        bus: BusIndex,
+        set: &BusEffectSet,
+    ) -> Result<(), AudioError> {
+        set.check().map_err(AudioError::Request)?;
+        let slot = set.slot as usize;
+        let slots = self
+            .bus_effects
+            .get_mut(bus.get())
+            .ok_or_else(|| AudioError::Request(format!("no bus {}", bus.get())))?;
+        let old = slots[slot];
+        let new = match (set.remove, set.effect, old) {
+            (true, _, _) => None,
+            (false, Some(effect), old) => Some(BusEffectDef {
+                effect,
+                bypass: set.bypass.or(old.map(|o| o.bypass)).unwrap_or(false),
+            }),
+            (false, None, Some(old)) => Some(BusEffectDef {
+                bypass: set.bypass.unwrap_or(old.bypass),
+                ..old
+            }),
+            (false, None, None) => {
+                return Err(AudioError::Request(format!(
+                    "bus {}: slot {slot} holds no effect to bypass",
+                    self.buses.names()[bus.get()]
+                )));
+            }
+        };
+        slots[slot] = new;
+        let Some(h) = self.handle() else {
+            return Ok(());
+        };
+        match (old, new) {
+            (Some(o), Some(n)) if o.effect.same_kind(&n.effect) => h.tune_effect(bus, slot, n),
+            _ => h.set_effect(bus, slot, new),
+        }
+    }
+
+    /// Sends every bus's runtime gain, mute and effect chain to a fresh output.
+    fn resync_buses(&mut self) -> Result<(), AudioError> {
+        for b in 0..self.buses.len() {
+            self.set_bus(BusIndex(b), None, None)?;
+            let slots = self.bus_effects[b].clone();
+            if let Some(h) = self.handle() {
+                for (slot, def) in slots.into_iter().enumerate() {
+                    h.set_effect(BusIndex(b), slot, def)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Every bus's runtime state and its peak since the last report.
     pub(crate) fn bus_reports(&mut self) -> Vec<crate::methods::BusReport> {
         let names = self.buses.names().to_vec();
@@ -382,6 +441,7 @@ impl AudioCore {
                     .map(|p| self.buses.names()[p.get()].clone()),
                 gain_db: self.bus_gain_db[b],
                 mute: self.bus_mute[b],
+                effects: self.bus_effects[b].clone(),
                 peak_dbfs: crate::gain::gain_to_db(peaks[b]),
             })
             .collect()
@@ -406,10 +466,9 @@ impl AudioCore {
             previews: 0,
             bus_gain_db: self.bus_gain_db.clone(),
             bus_mute: self.bus_mute.clone(),
+            bus_effects: self.bus_effects.clone(),
         };
-        for b in 0..self.buses.len() {
-            core.set_bus(BusIndex(b), None, None)?;
-        }
+        core.resync_buses()?;
         if let Output::Offline(backend) = &mut core.output {
             backend.start_capture();
         }
@@ -441,6 +500,14 @@ impl AudioCore {
         };
         self.playing.retain(|id, _| live.binary_search(id).is_ok());
     }
+}
+
+/// A bus's layout chain as its slots.
+fn layout_slots(buses: &BusGraph, bus: BusIndex) -> Vec<Option<BusEffectDef>> {
+    let chain = buses.effects(bus);
+    (0..MAX_BUS_EFFECTS)
+        .map(|i| chain.get(i).copied())
+        .collect()
 }
 
 fn offline(buses: &BusGraph, voices: NonZeroUsize) -> Result<OfflineBackend, AudioError> {

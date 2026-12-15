@@ -895,10 +895,11 @@ fn build_views<'w>(
     let inactive = components.id_of(TypeId::of::<crate::InactiveInHierarchy>());
     let always = components.id_of(TypeId::of::<crate::TicksWhenPaused>());
     let only_paused = components.id_of(TypeId::of::<crate::TicksOnlyWhenPaused>());
+    let never = components.id_of(TypeId::of::<crate::TicksNever>());
     for (index, arch) in archetypes.list.iter_mut().enumerate() {
         let dormant = inactive.is_some_and(|c| arch.has(c));
         let has = |tag: Option<crate::component::ComponentId>| tag.is_some_and(|c| arch.has(c));
-        let ticks = crate::pause::ticks(paused, has(always), has(only_paused));
+        let ticks = !has(never) && crate::pause::ticks(paused, has(always), has(only_paused));
         let comps = &arch.components;
         let table = &mut arch.table;
         let ids: &'w [_] = &table.ids;

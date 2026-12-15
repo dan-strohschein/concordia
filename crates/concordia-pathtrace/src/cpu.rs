@@ -396,6 +396,7 @@ fn height_fogged(scene: &Scene, ray: &Ray, radiance: Vec3) -> Vec3 {
         return radiance;
     };
     let distance = match scene.accel.intersect(ray) {
+        Some(hit) if !fogged(scene, &hit) => return radiance,
         Some(hit) => hit.t,
         None if scene.sky_visible => f32::INFINITY,
         None => return radiance,
@@ -406,6 +407,12 @@ fn height_fogged(scene: &Scene, ray: &Ray, radiance: Vec3) -> Vec3 {
     });
     fog.sample(ray.origin, ray.dir, distance, 0.0, to_sun)
         .apply(radiance)
+}
+
+/// Whether the material `hit` meets is seen through the fog (M21 21.48: `Material::fog`).
+fn fogged(scene: &Scene, hit: &InstanceHit) -> bool {
+    let material = scene.instances[hit.instance as usize].material;
+    scene.materials[material as usize].source.fog
 }
 
 /// What a path's camera segments are (M21 21.15): the pixel they go through (None: not the
@@ -550,6 +557,7 @@ fn walk(
         if bounce == 0
             && let Some(fog) = scene.active_fog()
             && let Some(paths) = fog_path.as_deref_mut()
+            && found.as_ref().is_none_or(|h| fogged(scene, h))
         {
             let reach = found.as_ref().map_or(f32::INFINITY, |h| h.t);
             // An indirect render leaves out the lights' single scattering too (drawn either way).
@@ -759,6 +767,14 @@ fn direct(
     rng: &mut SampleStream,
     lights: bool,
 ) -> Vec3 {
+    // A material that receives no shadows (M21 21.48) sees every light unblocked.
+    let receives = scene.materials[surf.material as usize]
+        .source
+        .receive_shadows;
+    let transmittance = |scene: &Scene, surf: &Surface, l: Vec3, dist: f32| match receives {
+        true => transmittance(scene, surf, l, dist),
+        false => Vec3::ONE,
+    };
     let mut sum = Vec3::ZERO;
     for light in &scene.lights {
         if let Some((l, dist, irradiance)) = arriving(light, surf.p)

@@ -3,9 +3,9 @@
 /// The major version this engine reads.
 pub const SUPPORTED_MAJOR: u32 = 1;
 /// The newest minor version this engine knows (newer minors load, with unknown fields reported).
-pub const CURRENT_MINOR: u32 = 36;
+pub const CURRENT_MINOR: u32 = 37;
 /// The version this engine writes.
-pub const CURRENT_VERSION: &str = "1.36";
+pub const CURRENT_VERSION: &str = "1.37";
 
 /// A parsed `major.minor` version.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

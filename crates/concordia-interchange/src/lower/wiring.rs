@@ -18,6 +18,7 @@ pub(crate) fn pause_mode(m: IxPauseMode) -> Lowered {
         IxPauseMode::Pausable => PauseTick::Pausable,
         IxPauseMode::Always => PauseTick::Always,
         IxPauseMode::WhenPaused => PauseTick::WhenPaused,
+        IxPauseMode::Disabled => PauseTick::Disabled,
     };
     Lowered::Mapped(vec![named(PauseMode { mode })])
 }

@@ -24,6 +24,8 @@ static const uint FLAG_BLEND = 4;
 static const uint FLAG_PREMUL = 8;
 static const uint FLAG_ADDITIVE = 16;
 static const uint FLAG_MODULATE = 32;
+static const uint FLAG_NO_FOG = 64;      // M21 21.48: `Material::fog` off
+static const uint FLAG_NO_SHADOWS = 128; // M21 21.48: `Material::receive_shadows` off
 static const uint OP_SLAB = 0;
 static const uint OP_VERTICAL = 1;
 static const uint OP_HORIZONTAL = 2;
@@ -222,6 +224,9 @@ float4 jittered(Frame* frame, float4 clip) { return clip + float4(frame.temporal
 
 // The material texture mip bias of the pixel being shaded (`shade_pixel` sets it; 0 elsewhere).
 static float g_mip_bias = 0.0;
+// The surface being shaded skips the fog, or every shadow (M21 21.48: its material's flags).
+static bool g_no_fog = false;
+static bool g_no_shadows = false;
 
 // A texture index inside the bindless table. A branch that skips a read (NO_TEXTURE) may still run
 // it for some lanes (lavapipe's non-uniform sampling loop does), and an index past the table faults
@@ -2061,7 +2066,7 @@ float3 punctual(Frame* frame, float4 frag, float3 world, float3 n, uint4* rows, 
         float d2 = dot(to_light, to_light);
         float3 l = to_light * rsqrt(max(d2, 1e-8));
         float atten = distance_attenuation(d2, light.position_range.w) * spot_attenuation(dot(-l, light.direction.xyz), light.spot.x, light.spot.y);
-        uint shadow_slot = asuint(light.spot.z);
+        uint shadow_slot = g_no_shadows ? 0 : asuint(light.spot.z);
         if (shadow_slot != 0 && atten > 0.0) { atten *= vsm_local_shadow(frame, shadow_slot - 1, world, n, l, frag.xy); }
         float3 scale = begin_light(light.radiance.rgb, atten, false);
         if (shadow_slot != 0 && atten > 0.0 && local_layered(frame, shadow_slot - 1)) {
@@ -2161,7 +2166,7 @@ float3 punctual_single(Frame* frame, float4 frag, float3 world, float3 n, Closur
         float d2 = dot(to_light, to_light);
         float3 l = to_light * rsqrt(max(d2, 1e-8));
         float atten = distance_attenuation(d2, light.position_range.w) * spot_attenuation(dot(-l, light.direction.xyz), light.spot.x, light.spot.y);
-        uint shadow_slot = asuint(light.spot.z);
+        uint shadow_slot = g_no_shadows ? 0 : asuint(light.spot.z);
         if (shadow_slot != 0 && atten > 0.0) { atten *= vsm_local_shadow(frame, shadow_slot - 1, world, n, l, frag.xy); }
         float3 scale = begin_light(light.radiance.rgb, atten, false);
         if (shadow_slot != 0 && atten > 0.0 && local_layered(frame, shadow_slot - 1)) {
@@ -2214,7 +2219,7 @@ float3 volume_irradiance(Frame* frame, float3 world, float3 n) {
 // light only) the `gi_only` view (M9 9.8a2, 9.8b1); `coverage` scales the fog's light for
 // premultiplied blending.
 float3 fogged(Frame* frame, float4 frag, float3 world, float3 color, float coverage) {
-    if (frame.debug.x != 0 && frame.debug.x != MODE_GI_ONLY) { return color; }
+    if (g_no_fog || (frame.debug.x != 0 && frame.debug.x != MODE_GI_ONLY)) { return color; }
     if (frame.fog.x != 0) {
         float depth = -xform(frame.view, float4(world, 1.0)).z;
         color = fog_apply(frame.fog.x - 1, frag.xy / frame.screen.xy, world, depth, color, coverage);
@@ -2308,6 +2313,8 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     uint count = min(rows[0].x, MAX_CLOSURES);
     uint flags = rows[0].z;
     bool blend = (flags & FLAG_BLEND) != 0;
+    g_no_fog = (flags & FLAG_NO_FOG) != 0;
+    g_no_shadows = (flags & FLAG_NO_SHADOWS) != 0;
 #ifdef SHAPE_SHADER
     g_scene = blend;
 #endif
@@ -2398,12 +2405,12 @@ float4 shade_pixel(VsOut i, bool front, DrawPush push) {
     // What the sun's transmittance layers let through (1 without them).
     float3 sun_layers = float3(1.0);
     if (any(frame.light_radiance.rgb > 0.0)) {
-        float shadow = frame.vsm.x != 0 ? vsm_sun_shadow(frame, i.world, geometric, to_sun, i.position.xy) : sun_shadow(frame, i.world, geometric, to_sun);
+        float shadow = g_no_shadows ? 1.0 : frame.vsm.x != 0 ? vsm_sun_shadow(frame, i.world, geometric, to_sun, i.position.xy) : sun_shadow(frame, i.world, geometric, to_sun);
         if (mode == MODE_SHADOW_MASK) { return float4(float3(shadow), 1.0); }
         float3 scale = begin_light(frame.light_radiance.rgb, shadow, true);
         float3 sun = single ? lit_single(frame, c0, v, to_sun, cover) : run(frame, rows, EVAL_LIGHT, v, to_sun, g_at, 0, cover).color;
         lit = sun * scale;
-        if (frame.layer.x != 0) { sun_layers = sun_through(frame, i.world, geometric, to_sun); }
+        if (frame.layer.x != 0 && !g_no_shadows) { sun_layers = sun_through(frame, i.world, geometric, to_sun); }
         lit *= sun_layers;
     } else if (mode == MODE_SHADOW_MASK) {
         return float4(1.0, 1.0, 1.0, 1.0);

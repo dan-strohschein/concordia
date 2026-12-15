@@ -1724,6 +1724,14 @@
       "additionalProperties": false,
       "description": "One mixer bus.",
       "properties": {
+        "effects": {
+          "default": [],
+          "description": "The effect chain in order (since 1.37, M21 21.48; Unreal's submix effect chain).",
+          "items": {
+            "$ref": "#/$defs/IxAudioBusEffect"
+          },
+          "type": "array"
+        },
         "mute": {
           "default": false,
           "description": "Silenced.",
@@ -1756,6 +1764,27 @@
       "title": "IxAudioBus",
       "type": "object",
       "x-concordia-type": "IxAudioBus"
+    },
+    "IxAudioBusEffect": {
+      "additionalProperties": false,
+      "description": "One effect in a bus's chain (since 1.37, M21 21.48).",
+      "properties": {
+        "bypass": {
+          "default": false,
+          "description": "Passes the sound through unchanged.",
+          "type": "boolean"
+        },
+        "effect": {
+          "$ref": "#/$defs/IxBusEffect",
+          "description": "The effect."
+        }
+      },
+      "required": [
+        "effect"
+      ],
+      "title": "IxAudioBusEffect",
+      "type": "object",
+      "x-concordia-type": "IxAudioBusEffect"
     },
     "IxBehaviorTrace": {
       "additionalProperties": false,
@@ -2118,6 +2147,92 @@
       "title": "IxBoneSamples",
       "type": "object",
       "x-concordia-type": "IxBoneSamples"
+    },
+    "IxBusEffect": {
+      "description": "A bus effect (since 1.37, M21 21.48): Unreal's submix filter and pitch shifter presets.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "A 12 dB/octave low-pass filter.",
+          "properties": {
+            "LowPass": {
+              "additionalProperties": false,
+              "properties": {
+                "cutoff_hz": {
+                  "description": "Cutoff in hertz.",
+                  "type": "number"
+                },
+                "q": {
+                  "description": "Resonance Q (0.7071 is flat).",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "cutoff_hz",
+                "q"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "LowPass"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A 12 dB/octave high-pass filter.",
+          "properties": {
+            "HighPass": {
+              "additionalProperties": false,
+              "properties": {
+                "cutoff_hz": {
+                  "description": "Cutoff in hertz.",
+                  "type": "number"
+                },
+                "q": {
+                  "description": "Resonance Q (0.7071 is flat).",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "cutoff_hz",
+                "q"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "HighPass"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Shifts pitch, keeping time, by a ratio (2 is an octave up).",
+          "properties": {
+            "PitchShift": {
+              "additionalProperties": false,
+              "properties": {
+                "pitch_scale": {
+                  "description": "The pitch ratio.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "pitch_scale"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "PitchShift"
+          ],
+          "type": "object"
+        }
+      ],
+      "title": "IxBusEffect",
+      "x-concordia-type": "IxBusEffect"
     },
     "IxCamera": {
       "additionalProperties": false,
@@ -3442,32 +3557,6 @@
       "type": "object",
       "x-concordia-type": "IxDepthOfField"
     },
-    "IxEffect": {
-      "additionalProperties": false,
-      "description": "A particle system saved as its own resource, which scripts play by path (since 1.36).",
-      "properties": {
-        "id": {
-          "$ref": "#/$defs/IxId",
-          "description": "The resource's id (its source path)."
-        },
-        "name": {
-          "description": "A display name.",
-          "type": "string"
-        },
-        "system": {
-          "$ref": "#/$defs/IxParticleSystem",
-          "description": "The system."
-        }
-      },
-      "required": [
-        "id",
-        "name",
-        "system"
-      ],
-      "title": "IxEffect",
-      "type": "object",
-      "x-concordia-type": "IxEffect"
-    },
     "IxEmission": {
       "description": "Where particles spawn.",
       "oneOf": [
@@ -3508,22 +3597,6 @@
             "Sphere": {
               "additionalProperties": false,
               "properties": {
-                "coverage": {
-                  "anyOf": [
-                    {
-                      "type": "null"
-                    },
-                    {
-                      "items": {
-                        "type": "number"
-                      },
-                      "maxItems": 2,
-                      "minItems": 2,
-                      "type": "array"
-                    }
-                  ],
-                  "description": "The part covered: the share of a turn around +Y and the share from the top (+Y)\ndown (none: all of it; since 1.36)."
-                },
                 "offset": {
                   "default": [
                     0.0,
@@ -3541,11 +3614,6 @@
                 "radius": {
                   "description": "Its radius.",
                   "type": "number"
-                },
-                "surface": {
-                  "default": false,
-                  "description": "On its surface only (since 1.36).",
-                  "type": "boolean"
                 }
               },
               "required": [
@@ -4981,40 +5049,6 @@
       "type": "object",
       "x-concordia-type": "IxMaterial"
     },
-    "IxMaterialParams": {
-      "additionalProperties": false,
-      "description": "Per-particle material values: four channels, each a constant or a curve over normalized\nage (since 1.36).",
-      "properties": {
-        "channels": {
-          "description": "Each channel's value over normalized age, `(age, value)` keys (one key: constant).",
-          "items": {
-            "items": {
-              "items": {
-                "type": "number"
-              },
-              "maxItems": 2,
-              "minItems": 2,
-              "type": "array"
-            },
-            "type": "array"
-          },
-          "maxItems": 4,
-          "minItems": 4,
-          "type": "array"
-        },
-        "life_channels": {
-          "default": false,
-          "description": "The first two channels carry the particle's rotation (x) and flipbook cell plus life\nfraction (y), as Godot particles' `CUSTOM` does.",
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "channels"
-      ],
-      "title": "IxMaterialParams",
-      "type": "object",
-      "x-concordia-type": "IxMaterialParams"
-    },
     "IxMesh": {
       "additionalProperties": false,
       "description": "A mesh in the document; components name it by `id` in `IxMeshRef.asset`.",
@@ -5122,52 +5156,6 @@
       ],
       "title": "IxMeshGeometry",
       "x-concordia-type": "IxMeshGeometry"
-    },
-    "IxMeshPose": {
-      "additionalProperties": false,
-      "description": "How a mesh sits on its particle (since 1.36).",
-      "properties": {
-        "face_camera": {
-          "default": false,
-          "description": "It turns its +Z toward the camera.",
-          "type": "boolean"
-        },
-        "rotation": {
-          "description": "The mesh's own turn, a unit quaternion (x, y, z, w).",
-          "items": {
-            "type": "number"
-          },
-          "maxItems": 4,
-          "minItems": 4,
-          "type": "array"
-        },
-        "scale": {
-          "description": "Its own scale per axis.",
-          "items": {
-            "type": "number"
-          },
-          "maxItems": 3,
-          "minItems": 3,
-          "type": "array"
-        },
-        "spin_axis": {
-          "description": "The axis a particle's rotation spins it about.",
-          "items": {
-            "type": "number"
-          },
-          "maxItems": 3,
-          "minItems": 3,
-          "type": "array"
-        }
-      },
-      "required": [
-        "rotation",
-        "scale",
-        "spin_axis"
-      ],
-      "title": "IxMeshPose",
-      "type": "object",
-      "x-concordia-type": "IxMeshPose"
     },
     "IxMeshRef": {
       "additionalProperties": false,
@@ -5764,62 +5752,6 @@
       "type": "object",
       "x-concordia-type": "IxNode"
     },
-    "IxOrbit": {
-      "additionalProperties": false,
-      "description": "A circle particles ride (since 1.36).",
-      "properties": {
-        "center": {
-          "description": "Its centre, relative to the node.",
-          "items": {
-            "type": "number"
-          },
-          "maxItems": 3,
-          "minItems": 3,
-          "type": "array"
-        },
-        "phase": {
-          "description": "The angle at age 0, in turns.",
-          "type": "number"
-        },
-        "radius": {
-          "description": "Its radius.",
-          "type": "number"
-        },
-        "rate": {
-          "description": "Turns per second.",
-          "type": "number"
-        },
-        "x_axis": {
-          "description": "The circle's plane: the direction at angle 0.",
-          "items": {
-            "type": "number"
-          },
-          "maxItems": 3,
-          "minItems": 3,
-          "type": "array"
-        },
-        "y_axis": {
-          "description": "The direction a quarter turn on.",
-          "items": {
-            "type": "number"
-          },
-          "maxItems": 3,
-          "minItems": 3,
-          "type": "array"
-        }
-      },
-      "required": [
-        "center",
-        "radius",
-        "rate",
-        "phase",
-        "x_axis",
-        "y_axis"
-      ],
-      "title": "IxOrbit",
-      "type": "object",
-      "x-concordia-type": "IxOrbit"
-    },
     "IxOverlapEvents": {
       "additionalProperties": false,
       "description": "A trigger's overlap reporting (since 1.33, M21 21.38): Unreal's Generate Overlap Events on a\ntrigger shape, Godot's `Area3D` `monitoring` and `monitorable`.",
@@ -6005,11 +5937,6 @@
                 },
                 "restitution": {
                   "description": "Normal speed kept on a bounce (0..1).",
-                  "type": "number"
-                },
-                "size_reach": {
-                  "default": 0.0,
-                  "description": "A particle touches the plane this share of its size from its centre (0: its centre;\nsince 1.36).",
                   "type": "number"
                 }
               },
@@ -6211,27 +6138,6 @@
           ],
           "description": "Sprites stand along this axis, facing the view around it (since 1.27)."
         },
-        "facing_custom": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "items": {
-                "items": {
-                  "type": "number"
-                },
-                "maxItems": 3,
-                "minItems": 3,
-                "type": "array"
-              },
-              "maxItems": 2,
-              "minItems": 2,
-              "type": "array"
-            }
-          ],
-          "description": "Sprites fixed in space: `[up, normal]`, their height along `up` and their face toward\n`normal` (since 1.36)."
-        },
         "flipbook": {
           "anyOf": [
             {
@@ -6285,17 +6191,6 @@
           ],
           "description": "The particles' material (none: the engine default)."
         },
-        "material_params": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "$ref": "#/$defs/IxMaterialParams"
-            }
-          ],
-          "description": "Per-particle values the material reads as its instance custom data, channel by channel\n(since 1.36)."
-        },
         "mesh": {
           "anyOf": [
             {
@@ -6307,17 +6202,6 @@
           ],
           "description": "Each particle draws this mesh rather than a sprite, scaled by its width (since 1.27)."
         },
-        "mesh_pose": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "$ref": "#/$defs/IxMeshPose"
-            }
-          ],
-          "description": "How a drawn mesh is placed on its particle (since 1.36)."
-        },
         "name": {
           "default": "",
           "description": "Its name within a particle system (empty: `main`; since 1.27).",
@@ -6327,33 +6211,6 @@
           "default": false,
           "description": "Emits one cycle, then stops.",
           "type": "boolean"
-        },
-        "orbit": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "$ref": "#/$defs/IxOrbit"
-            }
-          ],
-          "description": "Particles placed on a turning circle (since 1.36)."
-        },
-        "pivot": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "items": {
-                "type": "number"
-              },
-              "maxItems": 2,
-              "minItems": 2,
-              "type": "array"
-            }
-          ],
-          "description": "The point of a sprite on its particle, which it turns about, in texture coordinates\n(0..1, v down; none: the centre; since 1.36)."
         },
         "radial_curve": {
           "default": [],
@@ -6454,13 +6311,6 @@
           "default": 0.0,
           "description": "Sprites fade out over this distance in front of opaque surfaces (0: none; since 1.27).",
           "type": "number"
-        },
-        "sort_order": {
-          "default": 0,
-          "description": "Draw order among a system's emitters: higher draws on top (since 1.36).",
-          "maximum": 2147483647,
-          "minimum": -2147483648,
-          "type": "integer"
         },
         "spawn": {
           "anyOf": [
@@ -6579,22 +6429,6 @@
           "maxItems": 3,
           "minItems": 3,
           "type": "array"
-        },
-        "velocity_scale": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "$ref": "#/$defs/IxVelocityScale"
-            }
-          ],
-          "description": "Each particle's velocity set to its spawn velocity times a factor over its life (since\n1.36)."
-        },
-        "warmup": {
-          "default": 0.0,
-          "description": "Seconds simulated at once when it starts (Godot's `preprocess`, Niagara's Warmup Time;\nsince 1.36).",
-          "type": "number"
         }
       },
       "required": [
@@ -6625,6 +6459,10 @@
         {
           "const": "WhenPaused",
           "description": "Ticks only while paused."
+        },
+        {
+          "const": "Disabled",
+          "description": "Never ticks, staying visible (since 1.37, M21 21.48): Godot's `PROCESS_MODE_DISABLED`,\nUnreal's `SetActorTickEnabled(false)`."
         }
       ],
       "title": "IxPauseMode",
@@ -6726,6 +6564,11 @@
           ],
           "description": "Emissive texture (sRGB)."
         },
+        "fog": {
+          "default": true,
+          "description": "Seen through the fog (since 1.37, M21 21.48; Unreal's \"Apply Fogging\").",
+          "type": "boolean"
+        },
         "metallic": {
           "description": "Metalness 0..1.",
           "type": "number"
@@ -6772,6 +6615,11 @@
             }
           ],
           "description": "Occlusion texture (R)."
+        },
+        "receive_shadows": {
+          "default": true,
+          "description": "Shadows darken it (since 1.37, M21 21.48); casting stays the mesh's.",
+          "type": "boolean"
         },
         "roughness": {
           "description": "Perceptual roughness 0..1.",
@@ -10578,40 +10426,6 @@
       "type": "object",
       "x-concordia-type": "IxUvTransform"
     },
-    "IxVelocityScale": {
-      "additionalProperties": false,
-      "description": "A velocity rescaled over life (since 1.36).",
-      "properties": {
-        "curve": {
-          "default": [],
-          "description": "Its multiplier over normalized age, `(age, factor)` keys (empty: 1).",
-          "items": {
-            "items": {
-              "type": "number"
-            },
-            "maxItems": 2,
-            "minItems": 2,
-            "type": "array"
-          },
-          "type": "array"
-        },
-        "scale": {
-          "description": "The factor per axis.",
-          "items": {
-            "type": "number"
-          },
-          "maxItems": 3,
-          "minItems": 3,
-          "type": "array"
-        }
-      },
-      "required": [
-        "scale"
-      ],
-      "title": "IxVelocityScale",
-      "type": "object",
-      "x-concordia-type": "IxVelocityScale"
-    },
     "Limits": {
       "additionalProperties": false,
       "description": "The lowest and highest values of a control.",
@@ -13513,14 +13327,6 @@
       },
       "type": "array"
     },
-    "effects": {
-      "default": [],
-      "description": "Particle systems saved as their own resources, played by path (since 1.36).",
-      "items": {
-        "$ref": "#/$defs/IxEffect"
-      },
-      "type": "array"
-    },
     "input": {
       "default": [],
       "description": "Input actions and their bindings (since 1.2).",
@@ -13577,7 +13383,7 @@
       "default": {
         "entries": [],
         "importer": "",
-        "schema_version": "1.36",
+        "schema_version": "1.37",
         "source": "",
         "summary": {
           "approximated": 0,
@@ -13672,6 +13478,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.36",
+  "x-concordia-schema-version": "1.37",
   "x-concordia-type": "IxDocument"
 }

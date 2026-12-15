@@ -13,7 +13,8 @@ use concordia_scene::builtin::{
     self, Parent, PauseMode, PauseTick, Transform, Velocity, asleep, derive_pause,
 };
 use concordia_terra::{
-    GamePause, SimLoop, TicksOnlyWhenPaused, TicksWhenPaused, World, component_from_json,
+    GamePause, SimLoop, TicksNever, TicksOnlyWhenPaused, TicksWhenPaused, World,
+    component_from_json,
 };
 use serde_json::json;
 
@@ -147,6 +148,8 @@ fn pause_mode_and_its_tags_are_registered() {
         ("PauseMode", json!({})),
         ("TicksWhenPaused", json!({})),
         ("TicksOnlyWhenPaused", json!({})),
+        ("PauseMode", json!({ "mode": "Disabled" })),
+        ("TicksNever", json!({})),
     ] {
         assert!(
             component_from_json(&reg, name, value.clone()).is_ok(),
@@ -154,4 +157,47 @@ fn pause_mode_and_its_tags_are_registered() {
         );
     }
     assert!(component_from_json(&reg, "PauseMode", json!({ "mode": "Sometimes" })).is_err());
+}
+
+/// M21 21.48 (Unreal's `SetActorTickEnabled(false)`, Godot's `PROCESS_MODE_DISABLED`):
+/// `PauseTick::Disabled` stops the subtree's ticks, paused or not, until a descendant sets its
+/// own mode, without hiding or deactivating anything; removing it resumes them.
+#[test]
+fn a_disabled_subtree_stops_ticking_and_stays_visible() {
+    let mut world = World::new();
+    let [menu, button, label, player] = scene(&mut world);
+    mode(&mut world, menu, PauseTick::Disabled);
+    mode(&mut world, label, PauseTick::Pausable);
+    let mut sim = SimLoop::new(TickRate::HZ_60, builtin::headless_schedule(), &mut world).unwrap();
+    sim.step(&mut world, &jobs(), 2);
+    let never = |w: &World, id| w.get::<TicksNever>(id).is_some();
+    assert!(never(&world, menu) && never(&world, button));
+    assert!(!never(&world, label) && !never(&world, player));
+    assert_eq!(x(&world, menu), 0.0, "disabled");
+    assert_eq!(x(&world, button), 0.0, "inherited");
+    assert!((x(&world, label) - 2.0).abs() < 1e-4, "its own mode ticks");
+    assert!((x(&world, player) - 2.0).abs() < 1e-4);
+    let mut expected = vec![menu, button];
+    expected.sort();
+    assert_eq!(asleep(&world), expected);
+    for id in [menu, button] {
+        assert!(world.get::<builtin::Hidden>(id).is_none());
+        assert!(world.get::<builtin::Inactive>(id).is_none());
+        assert!(
+            world
+                .get::<concordia_terra::InactiveInHierarchy>(id)
+                .is_none()
+        );
+    }
+    world.insert_resource(GamePause { paused: true });
+    mode(&mut world, player, PauseTick::Always);
+    sim.step(&mut world, &jobs(), 1);
+    assert_eq!(x(&world, menu), 0.0, "still disabled while paused");
+    assert!((x(&world, player) - 3.0).abs() < 1e-4);
+    world.insert_resource(GamePause { paused: false });
+    world.remove::<PauseMode>(menu).unwrap();
+    sim.step(&mut world, &jobs(), 1);
+    assert!(!never(&world, menu), "re-enabled");
+    assert!((x(&world, menu) - 1.0).abs() < 1e-4, "resumes");
+    assert!((x(&world, button) - 1.0).abs() < 1e-4);
 }

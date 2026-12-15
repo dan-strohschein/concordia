@@ -721,8 +721,9 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
         self.read.extend(["clearcoat", "clearcoat_roughness"]);
     }
 
-    /// Blend mode, culling and depth (`blend_mode`, `cull_mode`, `depth_draw_mode`,
-    /// `no_depth_test`), mapped as their shader render modes are.
+    /// Blend mode, culling, depth, fog and shadow receiving (`blend_mode`, `cull_mode`,
+    /// `depth_draw_mode`, `no_depth_test`, `disable_fog`, `disable_receive_shadows`), mapped as
+    /// their shader render modes are.
     fn render_state(&mut self, pbr: &mut IxPbr) {
         let modes = [
             (
@@ -737,6 +738,15 @@ impl<'m, 'v, 'a> Reader<'m, 'v, 'a> {
             (
                 "no_depth_test",
                 self.flag("no_depth_test").then_some("depth_test_disabled"),
+            ),
+            (
+                "disable_fog",
+                self.flag("disable_fog").then_some("fog_disabled"),
+            ),
+            (
+                "disable_receive_shadows",
+                self.flag("disable_receive_shadows")
+                    .then_some("shadows_disabled"),
             ),
         ];
         for (property, mode) in modes {

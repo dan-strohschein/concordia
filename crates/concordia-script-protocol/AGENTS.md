@@ -66,6 +66,7 @@ The script protocol's data types (ADR-0062), shared by the engine side and the g
 - M21 21.43 (ADR-0458): Epic's public docs (`SetActorLocation` with `bTeleport`, `TeleportTo`, `ETeleportType`; `GetCachedGeometry`, `GetTickSpaceGeometry`, `FGeometry`; Sound Classes, `SetSoundMixClassOverride`; `URichTextBlock` decorators) and Godot's class reference (`PhysicsBody3D`, `CharacterBody3D`, `RigidBody3D`, `Control`, `AudioServer`, `RichTextLabel`, `RichTextEffect`, BBCode effect tags), behaviour only. No engine code read.
 - M21 21.44 (ADR-0459): texture arrays with mip chains (`ArrayLayout`, `AssetOp::CreateTextureArray`) from Epic's public docs (`UTexture2DArray`) and Godot's class reference (`Texture2DArray`).
 - M21 21.46: Clean room (ADR-0481): Epic's public docs on the Unreal Header Tool and reflection system (every reflected type gathered before references resolve) and the Navigation System's runtime generation (`Dynamic`, dirty areas, tile rebuilds, `UNavigationSystemV1::Build`); Godot's class reference (`NavigationRegion3D.bake_navigation_mesh`), behaviour only. No engine code read.
+- M21 21.48 (ADR-0483): `BusEffect`, `BusEffectDef`, `BusEffectSet`, `SetBusEffect`, `MAX_BUS_EFFECTS` (Epic's submix effect chain and Submix Effect Filter; Godot's `AudioServer` bus effects).
 
 ## Status
 M21 21.26: the save cache and save commands. M21 21.11: instance edits. M2 phase 2.6b complete (2026-11-20); 2.6c added `codec`.

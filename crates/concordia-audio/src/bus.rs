@@ -4,6 +4,7 @@
 use concordia_reflect::Reflect;
 use serde::{Deserialize, Serialize};
 
+use crate::effect::{BusEffectDef, MAX_BUS_EFFECTS};
 use crate::error::AudioError;
 
 /// The root bus; it always exists.
@@ -24,6 +25,10 @@ pub struct BusDef {
     /// The parent bus; none is Master (Master itself has none).
     #[serde(default)]
     pub send: Option<String>,
+    /// The effect chain, slot by slot, applied before the gain (M21 21.48; Unreal's submix
+    /// effect chain, Godot's bus effects); at most 8.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub effects: Vec<BusEffectDef>,
 }
 
 /// A bus layout (`.buses.ron`); Master is implicit unless listed.
@@ -41,6 +46,7 @@ impl Default for BusLayout {
             gain_db: 0.0,
             mute: false,
             send: Some(MASTER.into()),
+            effects: Vec::new(),
         };
         Self {
             buses: vec![bus("SFX"), bus("Music")],
@@ -69,6 +75,7 @@ pub struct BusGraph {
     pub(crate) parents: Vec<Option<usize>>,
     pub(crate) gains_db: Vec<f32>,
     pub(crate) mutes: Vec<bool>,
+    pub(crate) effects: Vec<Vec<BusEffectDef>>,
     pub(crate) order: Vec<usize>,
 }
 
@@ -80,11 +87,13 @@ impl BusGraph {
             parents: vec![None],
             gains_db: vec![0.0],
             mutes: vec![false],
+            effects: vec![Vec::new()],
             order: Vec::new(),
         };
         let mut master_seen = false;
         for def in &layout.buses {
             check_gain(def)?;
+            check_effects(def)?;
             if def.name == MASTER {
                 if master_seen {
                     return Err(AudioError::DuplicateBus(def.name.clone()));
@@ -98,6 +107,7 @@ impl BusGraph {
                 master_seen = true;
                 graph.gains_db[0] = def.gain_db;
                 graph.mutes[0] = def.mute;
+                graph.effects[0] = def.effects.clone();
                 continue;
             }
             if def.name.is_empty() || graph.names.contains(&def.name) {
@@ -107,6 +117,7 @@ impl BusGraph {
             graph.parents.push(None);
             graph.gains_db.push(def.gain_db);
             graph.mutes.push(def.mute);
+            graph.effects.push(def.effects.clone());
         }
         for def in layout.buses.iter().filter(|d| d.name != MASTER) {
             let send = def.send.as_deref().unwrap_or(MASTER);
@@ -181,6 +192,11 @@ impl BusGraph {
         self.mutes.get(bus.0).copied().unwrap_or(false)
     }
 
+    /// A bus's layout effect chain, slot by slot.
+    pub fn effects(&self, bus: BusIndex) -> &[BusEffectDef] {
+        self.effects.get(bus.0).map_or(&[], Vec::as_slice)
+    }
+
     /// The number of buses.
     pub fn len(&self) -> usize {
         self.names.len()
@@ -201,6 +217,25 @@ fn check_gain(def: &BusDef) -> Result<(), AudioError> {
             reason: format!("gain_db {} must be in [-80, 24]", def.gain_db),
         })
     }
+}
+
+fn check_effects(def: &BusDef) -> Result<(), AudioError> {
+    let bad = |reason: String| AudioError::Bus {
+        bus: def.name.clone(),
+        reason,
+    };
+    if def.effects.len() > MAX_BUS_EFFECTS {
+        return Err(bad(format!(
+            "{} effects; at most {MAX_BUS_EFFECTS}",
+            def.effects.len()
+        )));
+    }
+    for (i, e) in def.effects.iter().enumerate() {
+        e.effect
+            .check()
+            .map_err(|r| bad(format!("effect {i}: {r}")))?;
+    }
+    Ok(())
 }
 
 /// Reads a `.buses.ron` layout and validates it.

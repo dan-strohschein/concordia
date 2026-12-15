@@ -30,6 +30,14 @@ pub struct TicksWhenPaused {}
 #[serde(deny_unknown_fields)]
 pub struct TicksOnlyWhenPaused {}
 
+/// Derived: the entity's ticks are off, paused or not, while it stays visible and its physics
+/// bodies and sounds carry on (M21 21.48; Unreal's `SetActorTickEnabled(false)`, Godot's
+/// `PROCESS_MODE_DISABLED`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+#[reflect(category = "Core")]
+#[serde(deny_unknown_fields)]
+pub struct TicksNever {}
+
 /// Whether `world`'s game is paused.
 pub fn is_paused(world: &World) -> bool {
     world.resource::<GamePause>().is_some_and(|p| p.paused)
@@ -41,10 +49,11 @@ pub fn ticks_now(world: &World, id: EntityId) -> bool {
         is_paused(world),
         world.get::<TicksWhenPaused>(id).is_some(),
         world.get::<TicksOnlyWhenPaused>(id).is_some(),
-    )
+    ) && world.get::<TicksNever>(id).is_none()
 }
 
-/// Whether an entity with these tags ticks while the game is (or isn't) `paused`.
+/// Whether an entity with these tags (and no `TicksNever`) ticks while the game is (or isn't)
+/// `paused`.
 pub(crate) fn ticks(paused: bool, always: bool, only_paused: bool) -> bool {
     always || (only_paused == paused)
 }

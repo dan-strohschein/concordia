@@ -30,7 +30,7 @@ pub use anim::{
     IxMotion, IxPropertyKey, IxPropertyTrack, IxPropertyValue, IxRig, IxSampledClip, IxSkeleton,
     IxSkinBind, IxTrackInterpolation,
 };
-pub use audio::IxAudioBus;
+pub use audio::{IxAudioBus, IxAudioBusEffect, IxBusEffect};
 pub use billboard::{IxBillboard, IxFacing, IxSpriteDraw, IxText3d, IxTextAlign};
 pub use coords::{Axis, Handedness, IxCoordSys, IxTrs};
 pub use data::{IxDataDoc, IxDataValue};
