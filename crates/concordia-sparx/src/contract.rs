@@ -84,7 +84,8 @@ pub fn check_stacks(stacks: &Stacks<'_>) -> Vec<VfxDiagnostic> {
                 agree(&mut types, attr, *ty, module.reference, &at, &mut out);
             }
             for attr in module.descriptor.reads.keys() {
-                if !written.contains_key(attr) {
+                // A zeroed read is the module's own default: it reads zero when nothing writes it.
+                if !written.contains_key(attr) && !module.descriptor.zeroed.contains(attr) {
                     out.push(unwritten(stacks, stage, i, module, attr, &at));
                 }
             }

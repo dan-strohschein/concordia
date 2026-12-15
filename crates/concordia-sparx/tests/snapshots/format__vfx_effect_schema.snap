@@ -538,10 +538,15 @@ expression: "schema_for(Effect::type_info())"
                   "type": "string"
                 },
                 "param_attr": {
+                  "default": "dynamic_param",
                   "description": "The `Float4` attribute passed to the material as each particle's dynamic parameters\n(Niagara's Dynamic Material Parameters; the graph's `input.instance_custom`;\nunwritten: zero).",
                   "type": "string"
                 },
                 "pivot": {
+                  "default": [
+                    0.5,
+                    0.5
+                  ],
                   "description": "The point of the quad on the particle, which it turns about, in texture coordinates\n(0..1, v down; Niagara's Pivot Offset; default the centre).",
                   "items": {
                     "type": "number"
@@ -571,6 +576,7 @@ expression: "schema_for(Effect::type_info())"
                   "description": "How particles are ordered within the emitter."
                 },
                 "sort_order": {
+                  "default": 0,
                   "description": "Draw order among the effect's emitters: higher draws on top (Niagara's Sort Order\nHint; default 0).",
                   "maximum": 2147483647,
                   "minimum": -2147483648,
@@ -633,6 +639,7 @@ expression: "schema_for(Effect::type_info())"
                   "type": "integer"
                 },
                 "sort_order": {
+                  "default": 0,
                   "description": "Draw order among the effect's emitters: higher draws on top (default 0).",
                   "maximum": 2147483647,
                   "minimum": -2147483648,
@@ -696,6 +703,12 @@ expression: "schema_for(Effect::type_info())"
                   "description": "How each mesh turns."
                 },
                 "rotation": {
+                  "default": [
+                    0.0,
+                    0.0,
+                    0.0,
+                    1.0
+                  ],
                   "description": "The mesh's own turn before the particle's, a unit quaternion (x, y, z, w) (Niagara's\nmesh Rotation; default none).",
                   "items": {
                     "type": "number"
@@ -705,6 +718,11 @@ expression: "schema_for(Effect::type_info())"
                   "type": "array"
                 },
                 "scale": {
+                  "default": [
+                    1.0,
+                    1.0,
+                    1.0
+                  ],
                   "description": "The mesh's own scale per axis before it turns (Niagara's mesh Scale; default 1).",
                   "items": {
                     "type": "number"
@@ -718,6 +736,11 @@ expression: "schema_for(Effect::type_info())"
                   "description": "How particles are ordered within the emitter."
                 },
                 "spin_axis": {
+                  "default": [
+                    0.0,
+                    1.0,
+                    0.0
+                  ],
                   "description": "The axis `rotation` spins the mesh about (`Orient::Rotation` and `Camera`; default\n+Y).",
                   "items": {
                     "type": "number"

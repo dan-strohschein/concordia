@@ -124,7 +124,11 @@ pub fn validate_module(module: &ModuleDescriptor) -> Vec<VfxDiagnostic> {
             check_name(name, &pointer(&[field, name]), &mut out);
         }
     }
-    for name in module.zeroed.iter().filter(|n| !module.reads.contains_key(*n)) {
+    for name in module
+        .zeroed
+        .iter()
+        .filter(|n| !module.reads.contains_key(*n))
+    {
         out.push(VfxDiagnostic::schema(
             "/zeroed",
             format!("`{name}` is zeroed but not read; list it under `reads`"),

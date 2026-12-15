@@ -697,7 +697,12 @@ fn a_repeating_burst_fires_every_period_inside_the_duration() {
         r#""shortest": Lit(F32(0.5)), "longest": Lit(F32(0.5))"#,
     );
     let kill = module("kill_by_age", "");
-    let mut endless = effect(64, "Burst(at: 0.5, count: 2, every: Some(1.0))", &life, &kill);
+    let mut endless = effect(
+        64,
+        "Burst(at: 0.5, count: 2, every: Some(1.0))",
+        &life,
+        &kill,
+    );
     assert!(matches!(
         effect_duration(&endless, &BTreeMap::new()),
         Ok(EffectDuration::Endless { .. })
