@@ -255,6 +255,14 @@
       "default": {},
       "description": "Attributes it writes, with their types.",
       "type": "object"
+    },
+    "zeroed": {
+      "default": [],
+      "description": "Attributes among `reads` it reads as zero when no module writes them (M21 21.47).",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
     }
   },
   "required": [

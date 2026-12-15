@@ -19,6 +19,10 @@ export type SpawnRule =
          * Particles spawned.
          */
         count: number;
+        /**
+         * Seconds between repeats (finite, > 0; none: once), while the emitter spawns.
+         */
+        every?: null | number;
       };
     }
   | {

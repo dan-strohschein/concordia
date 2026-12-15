@@ -303,6 +303,11 @@
       "description": "Spawning (default true); turning it back on restarts the effect.",
       "type": "boolean"
     },
+    "prewarm": {
+      "default": true,
+      "description": "Runs the effect's warmup when it starts, so it begins mid-play (default true; Niagara's\nWarmup Time, Godot's `preprocess`; M21 21.47).",
+      "type": "boolean"
+    },
     "seed": {
       "anyOf": [
         {

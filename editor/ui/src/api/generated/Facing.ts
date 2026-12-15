@@ -12,4 +12,22 @@ export type Facing =
        * @maxItems 3
        */
       Axis: [number, number, number];
+    }
+  | {
+      Custom: {
+        /**
+         * The way its face looks.
+         *
+         * @minItems 3
+         * @maxItems 3
+         */
+        normal: [number, number, number];
+        /**
+         * The quad's up.
+         *
+         * @minItems 3
+         * @maxItems 3
+         */
+        up: [number, number, number];
+      };
     };

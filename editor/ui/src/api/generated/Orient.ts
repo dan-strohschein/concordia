@@ -3,4 +3,4 @@
 /**
  * How a mesh particle turns.
  */
-export type Orient = "None" | "Velocity" | "Rotation";
+export type Orient = "None" | "Velocity" | "Rotation" | "Camera";
