@@ -54,4 +54,7 @@ ModuleDescriptor(
         "position": Float3,
         "velocity": Float3,
     },
+    zeroed: [
+        "size",
+    ],
 )

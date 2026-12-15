@@ -1,0 +1,31 @@
+---
+source: crates/concordia-sparx/tests/module.rs
+expression: text
+---
+ModuleDescriptor(
+    doc: "Keeps each new particle's velocity as its base velocity for scale_velocity; put it after the spawn stack's velocity modules. The emitter declares base_velocity: Float3.",
+    interfaces: [
+        "transform",
+    ],
+    params: {
+        "world": (
+            default: U32(0),
+            doc: "1: the velocity is kept in world space, as a World emitter's spawn glue places it; 0: as the stack wrote it.",
+            range: Some((
+                max: 1.0,
+                min: 0.0,
+            )),
+            ty: U32,
+        ),
+    },
+    reads: {
+        "velocity": Float3,
+    },
+    stages: [
+        Spawn,
+    ],
+    writes: {
+        "base_velocity": Float3,
+    },
+    zeroed: [],
+)

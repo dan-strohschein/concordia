@@ -1,6 +1,5 @@
 ---
 source: crates/concordia-sparx/tests/module.rs
-assertion_line: 88
 expression: text
 ---
 ModuleDescriptor(
@@ -26,4 +25,5 @@ ModuleDescriptor(
     writes: {
         "velocity": Float3,
     },
+    zeroed: [],
 )

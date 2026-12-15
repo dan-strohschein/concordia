@@ -556,6 +556,7 @@ fn curve_text(keys: &[(f64, Value)]) -> String {
         last = t;
         let c: Vec<String> = match v {
             Value::Float2(c) => c.iter().map(|x| format!("{x:?}")).collect(),
+            Value::Float3(c) => c.iter().map(|x| format!("{x:?}")).collect(),
             Value::Float4(c) => c.iter().map(|x| format!("{x:?}")).collect(),
             Value::F32(x) => vec![format!("{x:?}")],
             _ => Vec::new(),

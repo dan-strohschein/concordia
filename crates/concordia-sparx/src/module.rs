@@ -67,6 +67,9 @@ pub struct ModuleDescriptor {
     /// Attributes it writes, with their types.
     #[serde(default)]
     pub writes: BTreeMap<String, AttrType>,
+    /// Attributes among `reads` it reads as zero when no module writes them (M21 21.47).
+    #[serde(default)]
+    pub zeroed: Vec<String>,
     /// Parameters by name.
     #[serde(default)]
     pub params: BTreeMap<String, ModuleParam>,
@@ -120,6 +123,12 @@ pub fn validate_module(module: &ModuleDescriptor) -> Vec<VfxDiagnostic> {
         for name in attrs.keys() {
             check_name(name, &pointer(&[field, name]), &mut out);
         }
+    }
+    for name in module.zeroed.iter().filter(|n| !module.reads.contains_key(*n)) {
+        out.push(VfxDiagnostic::schema(
+            "/zeroed",
+            format!("`{name}` is zeroed but not read; list it under `reads`"),
+        ));
     }
     for name in &module.interfaces {
         check_name(name, "/interfaces", &mut out);

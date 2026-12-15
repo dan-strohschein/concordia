@@ -316,7 +316,7 @@ pub fn descriptor_use(descriptor: &ModuleDescriptor) -> AttributeUse {
     AttributeUse {
         reads: names(&descriptor.reads),
         writes: names(&descriptor.writes),
-        defaults: BTreeSet::new(),
+        defaults: descriptor.zeroed.iter().cloned().collect(),
     }
 }
 

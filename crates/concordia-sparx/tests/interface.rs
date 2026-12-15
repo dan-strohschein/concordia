@@ -53,6 +53,7 @@ fn probe_module(
                 ("lifetime", AttrType::F32),
             ]),
             writes: attrs(&OUTS.map(|o| (o, AttrType::Float4))),
+            zeroed: Vec::new(),
             params: params
                 .iter()
                 .map(|(p, ty, default)| {

@@ -1,6 +1,5 @@
 ---
 source: crates/concordia-sparx/tests/module.rs
-assertion_line: 88
 expression: text
 ---
 ModuleDescriptor(
@@ -52,4 +51,5 @@ ModuleDescriptor(
     writes: {
         "position": Float3,
     },
+    zeroed: [],
 )

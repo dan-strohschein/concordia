@@ -1054,6 +1054,7 @@ fn collide_plane_pushes_out_and_reflects() {
     ];
     let mut p = particle(&[
         ("position", Value::Float3([1.0, -0.2, 0.0])),
+        ("size", Value::Float2([0.0; 2])),
         ("velocity", Value::Float3([4.0, -2.0, 0.0])),
     ]);
     run("collide_plane", &mut p, &a, &ctx(0.0));
@@ -1066,6 +1067,7 @@ fn collide_plane_pushes_out_and_reflects() {
     // Above the plane, or below but already leaving it, the velocity is kept.
     let mut p = particle(&[
         ("position", Value::Float3([0.0, 1.0, 0.0])),
+        ("size", Value::Float2([0.0; 2])),
         ("velocity", Value::Float3([0.0, -1.0, 0.0])),
     ]);
     run("collide_plane", &mut p, &a, &ctx(0.0));
@@ -1075,6 +1077,7 @@ fn collide_plane_pushes_out_and_reflects() {
     );
     let mut p = particle(&[
         ("position", Value::Float3([0.0, -1.0, 0.0])),
+        ("size", Value::Float2([0.0; 2])),
         ("velocity", Value::Float3([0.0, 1.0, 0.0])),
     ]);
     run("collide_plane", &mut p, &a, &ctx(0.0));
@@ -1090,6 +1093,7 @@ fn collide_plane_pushes_out_and_reflects() {
     ];
     let mut p = particle(&[
         ("position", Value::Float3([-0.5, 3.0, 0.0])),
+        ("size", Value::Float2([0.0; 2])),
         ("velocity", Value::Float3([-1.0, 0.0, 0.0])),
     ]);
     run("collide_plane", &mut p, &tilted, &ctx(0.0));

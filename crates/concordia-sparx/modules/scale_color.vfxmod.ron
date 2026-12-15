@@ -21,4 +21,5 @@ ModuleDescriptor(
     writes: {
         "color": Float4,
     },
+    zeroed: [],
 )

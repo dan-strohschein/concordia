@@ -31,4 +31,5 @@ ModuleDescriptor(
     writes: {
         "size": Float2,
     },
+    zeroed: [],
 )

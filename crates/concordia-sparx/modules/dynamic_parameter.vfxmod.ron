@@ -32,4 +32,7 @@ ModuleDescriptor(
     writes: {
         "dynamic_param": Float4,
     },
+    zeroed: [
+        "rotation",
+    ],
 )

@@ -33,4 +33,5 @@ ModuleDescriptor(
         "base_color": Float4,
         "color": Float4,
     },
+    zeroed: [],
 )

@@ -28,7 +28,7 @@ pub struct Effect {
     /// Seconds simulated at once when an instance starts, so it begins mid-play (Niagara's
     /// Warmup Time; none: it starts empty). Run in [`WARMUP_TICK`] steps, at most
     /// [`MAX_WARMUP_STEPS`].
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
     pub warmup: Option<f32>,
 }
 
@@ -128,7 +128,7 @@ pub enum SpawnRule {
         /// Particles spawned.
         count: u32,
         /// Seconds between repeats (finite, > 0; none: once), while the emitter spawns.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(default)]
         every: Option<f32>,
     },
     /// A count per metre the emitter travels.
@@ -182,16 +182,16 @@ pub enum RendererDesc {
         cast_shadows: bool,
         /// The point of the quad on the particle, which it turns about, in texture coordinates
         /// (0..1, v down; Niagara's Pivot Offset; default the centre).
-        #[serde(default = "centre", skip_serializing_if = "is_centre")]
+        #[serde(default = "centre")]
         pivot: [f32; 2],
         /// Draw order among the effect's emitters: higher draws on top (Niagara's Sort Order
         /// Hint; default 0).
-        #[serde(default, skip_serializing_if = "is_zero")]
+        #[serde(default)]
         sort_order: i32,
         /// The `Float4` attribute passed to the material as each particle's dynamic parameters
         /// (Niagara's Dynamic Material Parameters; the graph's `input.instance_custom`;
         /// unwritten: zero).
-        #[serde(default = "param_attr", skip_serializing_if = "is_param_attr")]
+        #[serde(default = "param_attr")]
         param_attr: String,
     },
     /// A strip joining each ribbon's particles (by `ribbon_id`) in spawn order (`spawn_index`).
@@ -219,7 +219,7 @@ pub enum RendererDesc {
         #[reflect(range(min = 0.0, max = 100000.0))]
         max_gap: f32,
         /// Draw order among the effect's emitters: higher draws on top (default 0).
-        #[serde(default, skip_serializing_if = "is_zero")]
+        #[serde(default)]
         sort_order: i32,
     },
     /// A mesh per particle, one indexed indirect draw per pool.
@@ -237,14 +237,14 @@ pub enum RendererDesc {
         sort: SortMode,
         /// The mesh's own turn before the particle's, a unit quaternion (x, y, z, w) (Niagara's
         /// mesh Rotation; default none).
-        #[serde(default = "no_turn", skip_serializing_if = "is_no_turn")]
+        #[serde(default = "no_turn")]
         rotation: [f32; 4],
         /// The mesh's own scale per axis before it turns (Niagara's mesh Scale; default 1).
-        #[serde(default = "unit3", skip_serializing_if = "is_unit3")]
+        #[serde(default = "unit3")]
         scale: [f32; 3],
         /// The axis `rotation` spins the mesh about (`Orient::Rotation` and `Camera`; default
         /// +Y).
-        #[serde(default = "up3", skip_serializing_if = "is_up3")]
+        #[serde(default = "up3")]
         spin_axis: [f32; 3],
     },
 }
@@ -259,44 +259,20 @@ fn centre() -> [f32; 2] {
     CENTRE
 }
 
-fn is_centre(v: &[f32; 2]) -> bool {
-    *v == CENTRE
-}
-
-fn is_zero(v: &i32) -> bool {
-    *v == 0
-}
-
 fn param_attr() -> String {
     PARAM_ATTR.to_owned()
-}
-
-fn is_param_attr(v: &str) -> bool {
-    v == PARAM_ATTR
 }
 
 fn no_turn() -> [f32; 4] {
     [0.0, 0.0, 0.0, 1.0]
 }
 
-fn is_no_turn(v: &[f32; 4]) -> bool {
-    *v == no_turn()
-}
-
 fn unit3() -> [f32; 3] {
     [1.0; 3]
 }
 
-fn is_unit3(v: &[f32; 3]) -> bool {
-    *v == unit3()
-}
-
 fn up3() -> [f32; 3] {
     [0.0, 1.0, 0.0]
-}
-
-fn is_up3(v: &[f32; 3]) -> bool {
-    *v == up3()
 }
 
 fn size_attr() -> String {

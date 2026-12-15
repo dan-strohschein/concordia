@@ -867,16 +867,16 @@ fn a_nova_system_resource_is_an_effect_addressed_by_its_path() {
     let doc = p.read();
     let plan = p.lower(&doc);
     assert_no_silent_drop(&doc, &plan);
-    let registry = concordia_assets::read_registry(text(
+    let written = concordia_assets::read_registry(text(
         &plan,
         &format!("{DEST}/{}", concordia_assets::REGISTRY_FILE),
     ))
     .unwrap();
-    let entry = registry
+    let entry = written
         .entries
         .iter()
         .find(|e| e.source == "godot:res://vfx/parity.tres" && e.class == "VfxEffect")
-        .unwrap_or_else(|| panic!("{:#?}", registry.entries));
+        .unwrap_or_else(|| panic!("{:#?}", written.entries));
     assert_eq!(entry.path, format!("{DEST}/effects/parity.vfx.ron"));
     let effect = concordia_sparx::read_effect_with(
         text(&plan, &entry.path),

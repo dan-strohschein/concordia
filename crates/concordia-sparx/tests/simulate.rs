@@ -692,7 +692,12 @@ fn a_repeating_burst_fires_every_period_inside_the_duration() {
     assert_eq!(count(0.6, 1.5, &emitter), 0, "the next is at 1.5");
     assert_eq!(count(1.45, 1.55, &emitter), 2);
     assert_eq!(count(0.0, 3.0, &emitter), 6, "0.5, 1.5 and 2.5");
-    let mut endless = effect(64, "Burst(at: 0.5, count: 2, every: Some(1.0))", "", "");
+    let life = module(
+        "init_lifetime",
+        r#""shortest": Lit(F32(0.5)), "longest": Lit(F32(0.5))"#,
+    );
+    let kill = module("kill_by_age", "");
+    let mut endless = effect(64, "Burst(at: 0.5, count: 2, every: Some(1.0))", &life, &kill);
     assert!(matches!(
         effect_duration(&endless, &BTreeMap::new()),
         Ok(EffectDuration::Endless { .. })
@@ -700,10 +705,11 @@ fn a_repeating_burst_fires_every_period_inside_the_duration() {
     emitter.duration = Some(2.0);
     assert_eq!(count(0.0, 3.0, &emitter), 4, "2.5 is past the duration");
     endless.emitters.get_mut("e").unwrap().duration = Some(2.0);
-    assert!(matches!(
+    assert_eq!(
         effect_duration(&endless, &BTreeMap::new()),
-        Ok(EffectDuration::Finite(_))
-    ));
+        Ok(EffectDuration::Finite(2.0)),
+        "the last burst at 1.5 plus its 0.5 s life"
+    );
 }
 
 /// M21 21.47: a warmup runs in 1/30 s steps (at most 300, longer then), and the reference

@@ -230,6 +230,44 @@ expression: "schema_for(Effect::type_info())"
             "Axis"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Fixed in the world: its height along `up` and its face toward `normal`, turned by the\n`rotation` attribute (Niagara's Custom Alignment with a Custom Facing Vector).",
+          "properties": {
+            "Custom": {
+              "additionalProperties": false,
+              "properties": {
+                "normal": {
+                  "description": "The way its face looks.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
+                "up": {
+                  "description": "The quad's up.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "up",
+                "normal"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Custom"
+          ],
+          "type": "object"
         }
       ],
       "title": "Facing",
@@ -312,7 +350,11 @@ expression: "schema_for(Effect::type_info())"
         },
         {
           "const": "Rotation",
-          "description": "By the `rotation` attribute about +Y."
+          "description": "By the `rotation` attribute about the renderer's spin axis."
+        },
+        {
+          "const": "Camera",
+          "description": "Its +Z toward the camera, spun by the `rotation` attribute about the view (Niagara's\nMesh Renderer facing the camera)."
         }
       ],
       "title": "Orient",
@@ -495,6 +537,19 @@ expression: "schema_for(Effect::type_info())"
                   "description": "The material (`asset:<id>`); particles use its first closure (closure budget 1).",
                   "type": "string"
                 },
+                "param_attr": {
+                  "description": "The `Float4` attribute passed to the material as each particle's dynamic parameters\n(Niagara's Dynamic Material Parameters; the graph's `input.instance_custom`;\nunwritten: zero).",
+                  "type": "string"
+                },
+                "pivot": {
+                  "description": "The point of the quad on the particle, which it turns about, in texture coordinates\n(0..1, v down; Niagara's Pivot Offset; default the centre).",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
                 "size_attr": {
                   "default": "size",
                   "description": "The `Float2` attribute holding width and height in metres (unwritten: 0.1 × 0.1).",
@@ -514,6 +569,12 @@ expression: "schema_for(Effect::type_info())"
                 "sort": {
                   "$ref": "#/$defs/SortMode",
                   "description": "How particles are ordered within the emitter."
+                },
+                "sort_order": {
+                  "description": "Draw order among the effect's emitters: higher draws on top (Niagara's Sort Order\nHint; default 0).",
+                  "maximum": 2147483647,
+                  "minimum": -2147483648,
+                  "type": "integer"
                 }
               },
               "required": [
@@ -569,6 +630,12 @@ expression: "schema_for(Effect::type_info())"
                   "description": "The most segments drawn per ribbon (the newest ones).",
                   "maximum": 65536.0,
                   "minimum": 1.0,
+                  "type": "integer"
+                },
+                "sort_order": {
+                  "description": "Draw order among the effect's emitters: higher draws on top (default 0).",
+                  "maximum": 2147483647,
+                  "minimum": -2147483648,
                   "type": "integer"
                 },
                 "uv": {
@@ -628,9 +695,36 @@ expression: "schema_for(Effect::type_info())"
                   "$ref": "#/$defs/Orient",
                   "description": "How each mesh turns."
                 },
+                "rotation": {
+                  "description": "The mesh's own turn before the particle's, a unit quaternion (x, y, z, w) (Niagara's\nmesh Rotation; default none).",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 4,
+                  "minItems": 4,
+                  "type": "array"
+                },
+                "scale": {
+                  "description": "The mesh's own scale per axis before it turns (Niagara's mesh Scale; default 1).",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
+                },
                 "sort": {
                   "$ref": "#/$defs/SortMode",
                   "description": "How particles are ordered within the emitter."
+                },
+                "spin_axis": {
+                  "description": "The axis `rotation` spins the mesh about (`Orient::Rotation` and `Camera`; default\n+Y).",
+                  "items": {
+                    "type": "number"
+                  },
+                  "maxItems": 3,
+                  "minItems": 3,
+                  "type": "array"
                 }
               },
               "required": [
@@ -762,7 +856,7 @@ expression: "schema_for(Effect::type_info())"
         },
         {
           "additionalProperties": false,
-          "description": "A fixed count at one moment.",
+          "description": "A fixed count at one moment, repeating every `every` seconds when set (Niagara's Spawn\nBurst Instantaneous in a looping emitter).",
           "properties": {
             "Burst": {
               "additionalProperties": false,
@@ -776,6 +870,17 @@ expression: "schema_for(Effect::type_info())"
                   "maximum": 4294967295,
                   "minimum": 0,
                   "type": "integer"
+                },
+                "every": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "Seconds between repeats (finite, > 0; none: once), while the emitter spawns."
                 }
               },
               "required": [
@@ -946,6 +1051,17 @@ expression: "schema_for(Effect::type_info())"
       "maximum": 1.0,
       "minimum": 1.0,
       "type": "integer"
+    },
+    "warmup": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "number"
+        }
+      ],
+      "description": "Seconds simulated at once when an instance starts, so it begins mid-play (Niagara's\nWarmup Time; none: it starts empty). Run in [`WARMUP_TICK`] steps, at most\n[`MAX_WARMUP_STEPS`]."
     }
   },
   "required": [
