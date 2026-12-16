@@ -827,6 +827,7 @@
   material_params: IxMaterialParams? — Per-particle values the material reads as its instance custom data, channel by channel (since 1.36).
   time_scale: f64? — How fast the emitter's time runs (Godot's `speed_scale`, Niagara's time dilation; none: 1; since 1.40).
   trail: IxTrail? — The particles draw as trails: a strip joining the particles spawned at each source particle (Niagara's Ribbon...
+  follow: IxFollow? — The particles are pulled towards the emitter each step, so a trail traces its path (a projectile's tail; since 1.44).
 @methods default
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
 @source_file crates/concordia-interchange/src/model/effects.rs
@@ -840,7 +841,19 @@
 @calls [unit_range, effects::white]
 @trait_impl Default
 @source_file crates/concordia-interchange/src/model/effects.rs
-@source_line 261
+@source_line 276
+
+---
+
+@type IxFollow
+@kind struct
+@purpose Particles pulled towards their emitter (since 1.44).
+@fields
+  strength: f64 — The share of the pull, 0..=1: 1 locks particles to the point, less lags behind
+  offset: [f64; 3] — The point they are pulled to, relative to the node
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/effects.rs
+@source_line 186
 
 ---
 
@@ -852,7 +865,7 @@
   axis: [f64; 3]? — Its width along a fixed axis rather than across the view (none: facing the camera)
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/effects.rs
-@source_line 182
+@source_line 197
 
 ---
 
@@ -866,7 +879,7 @@
   face_camera: bool — It turns its +Z toward the camera
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/effects.rs
-@source_line 193
+@source_line 208
 
 ---
 
@@ -878,7 +891,7 @@
   curve: [[f64; 2]] — Its multiplier over normalized age, `(age, factor)` keys (empty: 1)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/effects.rs
-@source_line 208
+@source_line 223
 
 ---
 
@@ -894,7 +907,7 @@
   y_axis: [f64; 3] — The direction a quarter turn on
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/effects.rs
-@source_line 219
+@source_line 234
 
 ---
 
@@ -906,7 +919,7 @@
   life_channels: bool — The first two channels carry the particle's rotation (x) and flipbook cell plus life fraction (y), as Godot...
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/effects.rs
-@source_line 238
+@source_line 253
 
 ---
 
@@ -919,7 +932,7 @@
   system: IxParticleSystem — The system
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/effects.rs
-@source_line 250
+@source_line 265
 
 ---
 
@@ -928,11 +941,33 @@
 @purpose How an emitter spawns (since 1.27).
 @variants
   | Burst(count: u32, every: f64?, most: u32?) — `count` particles at once, again every `every` seconds when set
-  | FromEmitter(emitter: str, count: u32) — `count` particles per step at each live particle of another emitter of the same system (Niagara's location event...
+  | FromEmitter(emitter: str, count: u32, on: IxSpawnEvent) — `count` particles per step at each live particle of another emitter of the same system (Niagara's location event...
   | Rate(per_second: f64, duration: f64?) — A steady rate
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/effects.rs
-@source_line 323
+@source_line 339
+
+---
+
+@type IxSpawnEvent
+@kind enum
+@purpose The source particles an `IxSpawn::FromEmitter` emitter spawns at (since 1.44): Niagara's location, death and...
+@variants
+  | Location — Every live particle, each step
+  | Death — Each particle as it dies
+  | Collision — Each particle as it touches a collider
+@methods is_location
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-interchange/src/model/effects.rs
+@source_line 377
+
+---
+
+@fn IxSpawnEvent.is_location
+@purpose Whether it is the default, every live particle
+@sig (self) -> bool
+@source_file crates/concordia-interchange/src/model/effects.rs
+@source_line 389
 
 ---
 
@@ -944,7 +979,7 @@
   speed: [f64; 2] — Speed `[min, max]` (negative moves towards the point)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/effects.rs
-@source_line 357
+@source_line 397
 
 ---
 
@@ -959,7 +994,7 @@
 @methods is_placed
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/effects.rs
-@source_line 366
+@source_line 406
 
 ---
 
@@ -967,7 +1002,7 @@
 @purpose Whether it is placed relative to the node (scene-depth collision is in the world)
 @sig (self) -> bool
 @source_file crates/concordia-interchange/src/model/effects.rs
-@source_line 427
+@source_line 467
 
 ---
 
@@ -980,7 +1015,7 @@
   frames: IxFrames — How particles pick their cell
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/effects.rs
-@source_line 435
+@source_line 475
 
 ---
 
@@ -994,7 +1029,7 @@
   | Random — One random cell, kept
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/effects.rs
-@source_line 446
+@source_line 486
 
 ---
 
@@ -1006,7 +1041,7 @@
   playing: bool — Playing when the scene starts
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/effects.rs
-@source_line 476
+@source_line 516
 
 ---
 
@@ -1019,7 +1054,7 @@
   speed: [f64; 3] — How fast the pattern moves, in lengths per second
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/effects.rs
-@source_line 487
+@source_line 527
 
 ---
 
@@ -1033,7 +1068,7 @@
   | Ring(offset: [f64; 3], axis: [f64; 3], radius: f64, inner_radius: f64, height: f64) — Inside a ring: an annulus around `axis`, `height` tall (since 1.21).
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/effects.rs
-@source_line 511
+@source_line 551
 
 ---
 
@@ -1045,7 +1080,7 @@
   color: [f64; 4] — The colour there
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/model/effects.rs
-@source_line 562
+@source_line 602
 
 ---
 
@@ -2904,49 +2939,49 @@
 @fn effects::is_zero
 @sig (v: f64) -> bool
 @source_file crates/concordia-interchange/src/model/effects.rs
-@source_line 457
+@source_line 497
 
 ---
 
 @fn is_false
 @sig (v: bool) -> bool
 @source_file crates/concordia-interchange/src/model/effects.rs
-@source_line 461
+@source_line 501
 
 ---
 
 @fn is_zero_i32
 @sig (v: i32) -> bool
 @source_file crates/concordia-interchange/src/model/effects.rs
-@source_line 465
+@source_line 505
 
 ---
 
 @fn is_zero_range
 @sig (v: [f64; 2]) -> bool
 @source_file crates/concordia-interchange/src/model/effects.rs
-@source_line 469
+@source_line 509
 
 ---
 
 @fn effects::yes
 @sig () -> bool
 @source_file crates/concordia-interchange/src/model/effects.rs
-@source_line 497
+@source_line 537
 
 ---
 
 @fn unit_range
 @sig () -> [f64; 2]
 @source_file crates/concordia-interchange/src/model/effects.rs
-@source_line 501
+@source_line 541
 
 ---
 
 @fn effects::white
 @sig () -> [f64; 4]
 @source_file crates/concordia-interchange/src/model/effects.rs
-@source_line 505
+@source_line 545
 
 ---
 

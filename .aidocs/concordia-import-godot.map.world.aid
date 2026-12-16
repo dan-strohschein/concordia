@@ -158,7 +158,7 @@
 @type ReportCategory
 @value ReportCategory::Effects
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 22
+@source_line 23
 
 ---
 
@@ -167,7 +167,7 @@
 @type [f64; 6]
 @value [-4.0, -4.0, -4.0, 8.0, 8.0, 8.0]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 25
+@source_line 26
 
 ---
 
@@ -175,7 +175,7 @@
 @purpose Process parameters the emitter reads, shared by both node types (CPU names its scale range `scale_amount_*` and its...
 @type [str; 42]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 29
+@source_line 30
 
 ---
 
@@ -184,7 +184,7 @@
 @type i64
 @value 1
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 91
+@source_line 92
 
 ---
 
@@ -192,7 +192,7 @@
 @type i64
 @value 2
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 92
+@source_line 93
 
 ---
 
@@ -201,7 +201,7 @@
 @type i64
 @value 6
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 95
+@source_line 96
 
 ---
 
@@ -326,6 +326,64 @@
 @type [str; 10]
 @source_file crates/concordia-import-godot/src/map/world/style.rs
 @source_line 39
+
+---
+
+@const sub_emitter::C
+@type ReportCategory
+@value ReportCategory::Effects
+@source_file crates/concordia-import-godot/src/map/world/sub_emitter.rs
+@source_line 13
+
+---
+
+@const SUB_EMITTER_KEYS
+@purpose The process material's sub-emitter parameters, read when a sub-emitter merges
+@type [str; 6]
+@source_file crates/concordia-import-godot/src/map/world/sub_emitter.rs
+@source_line 16
+
+---
+
+@const CONSTANT
+@purpose Godot's `ParticleProcessMaterial.SubEmitterMode`.
+@type i64
+@value 1
+@source_file crates/concordia-import-godot/src/map/world/sub_emitter.rs
+@source_line 26
+
+---
+
+@const AT_END
+@type i64
+@value 2
+@source_file crates/concordia-import-godot/src/map/world/sub_emitter.rs
+@source_line 27
+
+---
+
+@const AT_COLLISION
+@type i64
+@value 3
+@source_file crates/concordia-import-godot/src/map/world/sub_emitter.rs
+@source_line 28
+
+---
+
+@const AT_START
+@type i64
+@value 4
+@source_file crates/concordia-import-godot/src/map/world/sub_emitter.rs
+@source_line 29
+
+---
+
+@const MOST_PER_SOURCE
+@purpose Particles a Sparx emitter may spawn per source particle per step
+@type i64
+@value 64
+@source_file crates/concordia-import-godot/src/map/world/sub_emitter.rs
+@source_line 32
 
 ---
 
@@ -744,7 +802,7 @@
   | Material(Res) — On its process material (`GPUParticles3D`)
 @methods get, sub, float, vec3, at
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 98
+@source_line 99
 
 ---
 
@@ -752,7 +810,7 @@
 @sig (self, key: str) -> GodotVariant?
 @calls [concordia-import-godot/map.NodeView.get, Res.get]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 106
+@source_line 107
 
 ---
 
@@ -760,7 +818,7 @@
 @sig (self, key: str) -> Res?
 @calls [Res.of_node, Res.sub]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 113
+@source_line 114
 
 ---
 
@@ -768,7 +826,7 @@
 @sig (self, key: str, default: f64) -> f64
 @calls [Params.get]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 120
+@source_line 121
 
 ---
 
@@ -776,7 +834,7 @@
 @sig (self, key: str, default: [f64; 3]) -> [f64; 3]
 @calls [Params.get]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 124
+@source_line 125
 
 ---
 
@@ -784,7 +842,7 @@
 @purpose Report-entry prefix for a parameter
 @sig (self, key: str) -> str
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 132
+@source_line 133
 
 ---
 
@@ -794,7 +852,7 @@
 @methods name, map
 @implements [NodeMapper]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 141
+@source_line 142
 
 ---
 
@@ -802,16 +860,16 @@
 @sig (self) -> str
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 144
+@source_line 145
 
 ---
 
 @fn Particles.map
 @sig (self, node: NodeView, out: MappedNode) -> None
-@calls [concordia-import-godot/map.MapContext.is_a, Res.of_node, concordia-import-godot/map.MappedNode.reject, unmapped_reason, emitter]
+@calls [concordia-import-godot/map.MapContext.is_a, parent_of, Res.of_node, concordia-import-godot/map.MappedNode.reject, link, report_unmapped, unmapped_reason, emitter, concordia-import-godot/map.MappedNode.note, concordia-import-godot/map.NodeView.at, gpu_params, merge]
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 148
+@source_line 149
 
 ---
 
@@ -821,7 +879,7 @@
 @methods name, map
 @implements [NodeMapper]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 183
+@source_line 237
 
 ---
 
@@ -829,7 +887,7 @@
 @sig (self) -> str
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 186
+@source_line 240
 
 ---
 
@@ -838,7 +896,7 @@
 @calls [concordia-import-godot/map.MappedNode.note]
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 190
+@source_line 244
 
 ---
 
@@ -1118,6 +1176,18 @@
 
 ---
 
+@type ShaderConst
+@kind struct
+@purpose One string constant holding shader code
+@fields
+  name: str — The constant's name
+  code: str — The shader code, escapes resolved
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-import-godot/src/map/world/script_shaders.rs
+@source_line 12
+
+---
+
 @type StyleBox
 @kind struct
 @purpose What a style box gives a look, and what of it doesn't map
@@ -1127,6 +1197,19 @@
   unmapped: [(str, str)] — Properties (or the whole box, `""`) with no engine equivalent, with why
 @source_file crates/concordia-import-godot/src/map/world/style.rs
 @source_line 53
+
+---
+
+@type Link
+@kind struct
+@purpose A parent's link to its sub-emitter: the sub-emitter's scene path, the event and the count
+@fields
+  child: str — The sub-emitter node's scene path
+  on: IxSpawnEvent — Which parent particles it spawns at
+  count: u32 — Particles per parent particle (and step, for `Location`)
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/map/world/sub_emitter.rs
+@source_line 36
 
 ---
 
@@ -1956,7 +2039,7 @@
 @purpose The node mappers 5.6 registers
 @sig () -> [Arc[dyn NodeMapper]]
 @source_file crates/concordia-import-godot/src/map/world/mod.rs
-@source_line 30
+@source_line 32
 
 ---
 
@@ -1964,7 +2047,7 @@
 @purpose The project mappers 5.6 registers
 @sig () -> [Arc[dyn ProjectMapper]]
 @source_file crates/concordia-import-godot/src/map/world/mod.rs
-@source_line 58
+@source_line 60
 
 ---
 
@@ -1990,7 +2073,16 @@
 @purpose Why a process parameter no Sparx built-in expresses is dropped
 @sig (key: str) -> str
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 75
+@source_line 76
+
+---
+
+@fn gpu_params
+@purpose A `GPUParticles3D`'s process parameters, when its process material is a `ParticleProcessMaterial`
+@sig (node: NodeView) -> Params?
+@calls [Res.of_node]
+@source_file crates/concordia-import-godot/src/map/world/particles.rs
+@source_line 228
 
 ---
 
@@ -1998,7 +2090,7 @@
 @sig (node: NodeView, p: Params, gpu: bool, out: MappedNode) -> IxParticles
 @calls [concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.note, concordia-import-godot/map/mappers.float, draw_pass, concordia-import-godot/map/mappers.material, concordia-import-godot/map/mappers.int, Params.float, concordia-import-godot/map/mappers.boolean, particles::bounds, emission, Params.vec3, particles::range, range_or, scale_curve, linear, Params.get, with_alpha, ramp, alpha_curve, concordia-import-godot/map/mappers.cast_shadows, turbulence, curve_param, collision, concordia-interchange/model.IxParticles.default]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 205
+@source_line 259
 
 ---
 
@@ -2007,7 +2099,7 @@
 @sig (p: Params, out: MappedNode) -> IxParticleForce?
 @calls [Params.get, concordia-import-godot/map.MappedNode.note, Params.at, Params.float]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 283
+@source_line 337
 
 ---
 
@@ -2016,7 +2108,7 @@
 @sig (p: Params, out: MappedNode) -> IxTurbulence?
 @calls [Params.get, Params.at, concordia-import-godot/map.MappedNode.note, Params.float, Params.vec3]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 316
+@source_line 370
 
 ---
 
@@ -2025,7 +2117,7 @@
 @sig (p: Params, key: str, out: MappedNode) -> [[f64; 2]]
 @calls [Params.get, Params.sub, Params.at, concordia-import-godot/map.MappedNode.note, Res.sub, sampled]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 337
+@source_line 391
 
 ---
 
@@ -2034,7 +2126,7 @@
 @sig (p: Params, gpu: bool, out: MappedNode) -> [[f64; 2]]
 @calls [curve_param]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 366
+@source_line 420
 
 ---
 
@@ -2043,7 +2135,7 @@
 @sig (p: Params, out: MappedNode) -> [[f64; 2]]
 @calls [curve_param]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 376
+@source_line 430
 
 ---
 
@@ -2052,7 +2144,7 @@
 @sig (ramp: [IxGradientStop], alpha: [[f64; 2]]) -> [IxGradientStop]
 @calls [piecewise, eval]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 381
+@source_line 435
 
 ---
 
@@ -2060,7 +2152,7 @@
 @purpose A piecewise-linear curve through `keys` sorted by age (none when there are no keys)
 @sig (keys: [(f64, [f64; 4])], width: u8) -> SparxCurve?
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 411
+@source_line 465
 
 ---
 
@@ -2068,7 +2160,7 @@
 @sig (c: SparxCurve, t: f64) -> [f64; 4]
 @calls [concordia-sparx/interface.Curve.eval]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 422
+@source_line 476
 
 ---
 
@@ -2076,7 +2168,7 @@
 @sig (p: Params, prefix: str) -> [f64; 2]
 @calls [range_or]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 426
+@source_line 480
 
 ---
 
@@ -2084,7 +2176,7 @@
 @sig (p: Params, prefix: str, default: f64) -> [f64; 2]
 @calls [Params.float]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 430
+@source_line 484
 
 ---
 
@@ -2093,7 +2185,7 @@
 @sig (node: NodeView) -> [f64; 6]
 @calls [concordia-import-godot/map.NodeView.get]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 437
+@source_line 491
 
 ---
 
@@ -2102,7 +2194,7 @@
 @sig (p: Params, out: MappedNode) -> IxEmission
 @calls [Params.vec3, unscaled, Params.at, concordia-import-godot/map.MappedNode.note, scale_shape]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 450
+@source_line 504
 
 ---
 
@@ -2110,7 +2202,7 @@
 @purpose A point, sphere or ring grown evenly by `s`
 @sig (shape: IxEmission, s: f64) -> IxEmission
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 485
+@source_line 539
 
 ---
 
@@ -2119,7 +2211,7 @@
 @sig (p: Params, out: MappedNode) -> IxEmission
 @calls [Params.vec3, Params.get, Params.at, concordia-import-godot/map.MappedNode.note, Params.float]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 516
+@source_line 570
 
 ---
 
@@ -2128,7 +2220,7 @@
 @sig (p: Params, out: MappedNode) -> [IxGradientStop]
 @calls [Params.get, Params.sub, gradient, Params.at, concordia-import-godot/map.MappedNode.note]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 568
+@source_line 622
 
 ---
 
@@ -2137,7 +2229,7 @@
 @sig (g: Res) -> [IxGradientStop]
 @calls [Res.get, linear]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 595
+@source_line 649
 
 ---
 
@@ -2146,7 +2238,7 @@
 @sig (node: NodeView, gpu: bool, out: MappedNode) -> ([f64; 2], IxId?)
 @calls [Res.of_node, Res.get, concordia-import-godot/map.MappedNode.note, Res.sub, Res.id]
 @source_file crates/concordia-import-godot/src/map/world/particles.rs
-@source_line 616
+@source_line 670
 
 ---
 
@@ -2401,6 +2493,57 @@
 
 ---
 
+@fn project_shader_constants
+@purpose Every script in `files` with the shader-code constants it declares (scripts with none left out)
+@sig (root: Path, files: [ResPath]) -> [(ResPath, [ShaderConst])]
+@calls [concordia-import-godot.ResPath.relative, concordia-import-godot.ResPath.to_fs, shader_constants]
+@source_file crates/concordia-import-godot/src/map/world/script_shaders.rs
+@source_line 21
+
+---
+
+@fn shader_constants
+@purpose The top-level `const` declarations in `src` whose string value is shader code (it starts with `shader_type`)
+@sig (src: str) -> [ShaderConst]
+@calls [declared, string_value]
+@source_file crates/concordia-import-godot/src/map/world/script_shaders.rs
+@source_line 38
+
+---
+
+@fn declared
+@purpose The name `rest` (after `const `) declares and the offset of its value, after the `=`
+@sig (rest: str) -> (str, usize)?
+@source_file crates/concordia-import-godot/src/map/world/script_shaders.rs
+@source_line 65
+
+---
+
+@fn string_value
+@purpose The string literal `value` starts with (after spaces): `"…"`, `'…'`, `"""…"""` or `'''…'''`
+@sig (value: str) -> str?
+@calls [closing, unescape]
+@source_file crates/concordia-import-godot/src/map/world/script_shaders.rs
+@source_line 84
+
+---
+
+@fn closing
+@purpose Where the unescaped `quote` that closes `body` starts (a one-quote string ends at its line)
+@sig (body: str, quote: str) -> usize?
+@source_file crates/concordia-import-godot/src/map/world/script_shaders.rs
+@source_line 96
+
+---
+
+@fn unescape
+@purpose GDScript's string escapes resolved (`\n`, `\t`, `\r`, `\\`, `\"`, `\'`; others kept)
+@sig (s: str) -> str
+@source_file crates/concordia-import-godot/src/map/world/script_shaders.rs
+@source_line 111
+
+---
+
 @fn linear
 @purpose A Godot `Color` (nonlinear sRGB, linear alpha) as linear RGBA
 @sig (c: [f64; 4]) -> [f64; 4]
@@ -2441,6 +2584,67 @@
 @calls [Res.get, Res.external_path, Res.float, Res.int, concordia-import-godot/map.file_id, Res.boolean, linear, Res.color, concordia-import-godot/map.file_asset]
 @source_file crates/concordia-import-godot/src/map/world/style.rs
 @source_line 150
+
+---
+
+@fn link
+@purpose The sub-emitter `node` (a `GPUParticles3D`) spawns into, when its mode maps and its `sub_emitter` names another...
+@sig (node: NodeView) -> Link?
+@calls [concordia-import-godot/map.MapContext.is_a, process_material, Res.int, concordia-import-godot/map.NodeView.node_path, concordia-import-godot/map.NodeView.at]
+@source_file crates/concordia-import-godot/src/map/world/sub_emitter.rs
+@source_line 47
+
+---
+
+@fn parent_of
+@purpose The `GPUParticles3D` whose sub-emitter `node` is, if any (its scene path)
+@sig (node: NodeView) -> str?
+@calls [concordia-import-godot/map.NodeView.at, link]
+@source_file crates/concordia-import-godot/src/map/world/sub_emitter.rs
+@source_line 75
+
+---
+
+@fn merge
+@purpose `parent` (named after its node) and its sub-emitter `child` as one system's emitters: the child spawns at the...
+@sig (node: NodeView, link: Link, parent: IxParticles, child: IxParticles, out: MappedNode) -> [IxParticles]
+@calls [leaf, report]
+@source_file crates/concordia-import-godot/src/map/world/sub_emitter.rs
+@source_line 86
+
+---
+
+@fn report
+@purpose Notes on what the merge approximates or drops
+@sig (node: NodeView, link: Link, out: MappedNode) -> None
+@calls [process_material, Res.get, concordia-import-godot/map.MappedNode.note, Res.boolean]
+@source_file crates/concordia-import-godot/src/map/world/sub_emitter.rs
+@source_line 108
+
+---
+
+@fn report_unmapped
+@purpose Notes for a mode that doesn't map (`AT_START`, or no usable `sub_emitter` node)
+@sig (node: NodeView, out: MappedNode) -> None
+@calls [process_material, Res.int, concordia-import-godot/map.MappedNode.note]
+@source_file crates/concordia-import-godot/src/map/world/sub_emitter.rs
+@source_line 140
+
+---
+
+@fn process_material
+@sig (node: NodeView) -> Res?
+@calls [Res.of_node]
+@source_file crates/concordia-import-godot/src/map/world/sub_emitter.rs
+@source_line 162
+
+---
+
+@fn leaf
+@purpose The last segment of a scene path
+@sig (path: str) -> str
+@source_file crates/concordia-import-godot/src/map/world/sub_emitter.rs
+@source_line 167
 
 ---
 

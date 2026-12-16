@@ -54,7 +54,7 @@
 @methods layers, params
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 242
+@source_line 245
 
 ---
 
@@ -62,7 +62,7 @@
 @purpose How many layers it has
 @sig (self) -> u32
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 251
+@source_line 254
 
 ---
 
@@ -71,7 +71,7 @@
 @sig (self, name: str) -> [Param]
 @calls [concordia-script-protocol/asset.ArrayLayout.params]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 256
+@source_line 259
 
 ---
 
@@ -523,7 +523,7 @@
 @sig (mut self, width: u32, height: u32) -> TransientId ! str
 @calls [RunCtx.create_texture]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 127
+@source_line 129
 
 ---
 
@@ -532,7 +532,7 @@
 @sig (mut self, target: TransientId, material: str) -> None ! str
 @calls [RunCtx.change]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 148
+@source_line 151
 
 ---
 
@@ -541,7 +541,7 @@
 @sig (mut self, id: TransientId, patch: TexturePatch) -> None ! str
 @calls [RunCtx.change]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 160
+@source_line 163
 
 ---
 
@@ -550,7 +550,7 @@
 @sig (mut self, id: TransientId) -> None ! str
 @calls [RunCtx.change]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 165
+@source_line 168
 
 ---
 
@@ -559,7 +559,7 @@
 @sig (mut self, entity: EntityId, instances: [InstanceData]) -> None ! str
 @calls [RunCtx.edit_instances]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 170
+@source_line 173
 
 ---
 
@@ -568,7 +568,7 @@
 @sig (mut self, entity: EntityId, first: u32, instances: [InstanceData]) -> None ! str
 @calls [RunCtx.edit_instances]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 180
+@source_line 183
 
 ---
 
@@ -577,7 +577,7 @@
 @sig (mut self, entity: EntityId, first: u32, count: u32) -> None ! str
 @calls [RunCtx.edit_instances]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 190
+@source_line 193
 
 ---
 
@@ -586,7 +586,7 @@
 @sig (mut self, entity: EntityId) -> None ! str
 @calls [RunCtx.edit_instances]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 200
+@source_line 203
 
 ---
 
@@ -595,7 +595,7 @@
 @sig (mut self, entity: EntityId, n: u32?) -> None ! str
 @calls [RunCtx.edit_instances]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 205
+@source_line 208
 
 ---
 
@@ -603,7 +603,7 @@
 @sig (mut self, entity: EntityId, edit: InstanceEdit) -> None ! str
 @calls [RunCtx.change]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 213
+@source_line 216
 
 ---
 
@@ -611,7 +611,7 @@
 @sig (mut self, op: AssetOp) -> TransientId ! str
 @calls [concordia-script-protocol.AssetOp.creates, concordia-script-protocol.AssetOp.check, concordia-core.TransientId.scripted, RunCtx.push_asset]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 217
+@source_line 220
 
 ---
 
@@ -619,14 +619,14 @@
 @sig (mut self, op: AssetOp) -> None ! str
 @calls [concordia-script-protocol.AssetOp.check, RunCtx.push_asset]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 226
+@source_line 229
 
 ---
 
 @fn RunCtx.push_asset
 @sig (mut self, op: AssetOp) -> None
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 232
+@source_line 235
 
 ---
 

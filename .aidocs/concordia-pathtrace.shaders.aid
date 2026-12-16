@@ -5,8 +5,8 @@
 @version 0.0.0
 @depends [concordia-bvh/shaders, concordia-material-graph/shaders, concordia-material/shaders, concordia-shaders/shaders]
 @global_state
-  g_light: LightIn — static (pathtrace.slang:504)
-  g_light_directional: bool — static (pathtrace.slang:505)
+  g_light: LightIn — static (pathtrace.slang:510)
+  g_light_directional: bool — static (pathtrace.slang:511)
 @aid_version 0.2
 
 ---
@@ -336,7 +336,7 @@
   decaled: uint — 1 when decals project onto it (some exist, the instance receives them, it isn't translucent).
   drives: [float4; GRAPH_DRIVES]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 278
+@source_line 281
 
 ---
 
@@ -352,14 +352,14 @@
 @methods slot, sample, sample_level, sample_grad, instance, scene_color, scene_depth
 @implements [IShaderData]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 291
+@source_line 294
 
 ---
 
 @fn GraphData.slot
 @sig (n: uint) -> float4
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 298
+@source_line 301
 
 ---
 
@@ -367,7 +367,7 @@
 @sig (k: uint, uv: float2) -> float4
 @calls [sample_tex]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 299
+@source_line 302
 
 ---
 
@@ -376,7 +376,7 @@
 @sig (k: uint, uv: float2, lod: float) -> float4
 @calls [GraphData.sample]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 301
+@source_line 304
 
 ---
 
@@ -384,14 +384,14 @@
 @sig (k: uint, uv: float2, dx: float2, dy: float2) -> float4
 @calls [GraphData.sample]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 302
+@source_line 305
 
 ---
 
 @fn GraphData.instance
 @sig (k: uint) -> float4
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 303
+@source_line 306
 
 ---
 
@@ -399,14 +399,14 @@
 @purpose Scenes whose materials read the scene behind them trace on the CPU (`render`, M21 21.15): here nothing is behind (black, the far plane).
 @sig (uv: float2) -> float3
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 306
+@source_line 309
 
 ---
 
 @fn GraphData.scene_depth
 @sig (uv: float2) -> float
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 307
+@source_line 310
 
 ---
 
@@ -418,7 +418,7 @@
 @methods ramp
 @implements [IRamp]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 508
+@source_line 514
 
 ---
 
@@ -426,7 +426,7 @@
 @sig (tex: uint, u: float) -> float3
 @calls [sample_tex]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 510
+@source_line 516
 
 ---
 
@@ -441,7 +441,7 @@
   t: float
   pt: Point
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 757
+@source_line 763
 
 ---
 
@@ -453,7 +453,7 @@
   beta: float3
   seen: uint
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 976
+@source_line 982
 
 ---
 
@@ -549,14 +549,14 @@
 @purpose ---- Materials: table rows [rows, lobes, alpha mode, unlit], [cutoff, alpha, textured], emission, unlit color, lobe alphas ×8 (the untextured values), and the shader graph [graph, slots row, drive-uses row, uses] (rows from the material'...
 @sig (c: Ctx, mat: uint) -> bool
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 273
+@source_line 276
 
 ---
 
 @fn unit_or_zero
 @sig (v: float3) -> float3
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 275
+@source_line 278
 
 ---
 
@@ -564,7 +564,7 @@
 @purpose The first row of a material's shader section: per closure its emission before strength.
 @sig (rows: *uint4) -> uint
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 311
+@source_line 314
 
 ---
 
@@ -573,7 +573,7 @@
 @sig (c: Ctx, mat: uint, inst: uint, inout p: Point, view: float3) -> None
 @calls [graph_cx]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 314
+@source_line 317
 
 ---
 
@@ -582,7 +582,7 @@
 @sig (c: Ctx, mat: uint, inst: uint, p: Point, view: float3) -> ShaderCx[GraphData]
 @calls [shader_base, unit_or_zero]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 323
+@source_line 326
 
 ---
 
@@ -591,7 +591,7 @@
 @sig (c: Ctx, mat: uint, rows: *uint4, k: uint, emissive_texel: float3, p: Point, inout cl: Closure) -> None
 @calls [shader_base, concordia-material/shaders.drive_factor]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 360
+@source_line 366
 
 ---
 
@@ -600,7 +600,7 @@
 @sig (c: Ctx, mat: uint, rows: *uint4, at: uint, field: uint, fallback: float, p: Point) -> float
 @calls [concordia-material/shaders.drive_unit]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 377
+@source_line 383
 
 ---
 
@@ -609,7 +609,7 @@
 @sig (c: Ctx, inst: uint, prim: uint, u: float, w: float, view: float3) -> Point
 @calls [uv_point, run_drives]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 391
+@source_line 397
 
 ---
 
@@ -618,7 +618,7 @@
 @sig (c: Ctx, mat: uint, rows: *uint4, k: uint, p: Point) -> Closure
 @calls [concordia-material/shaders.closure_factors, concordia-material/shaders.projection_of, read_tex, concordia-material/shaders.apply_texels, drive_closure, apply_decals]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 409
+@source_line 415
 
 ---
 
@@ -627,7 +627,7 @@
 @sig (c: Ctx, p: Point, inout cl: Closure) -> None
 @calls [unit_or_zero, concordia-material/shaders.decal_local, concordia-material/shaders.decal_fade, concordia-material/shaders.decal_layer, concordia-material/shaders.decal_apply]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 426
+@source_line 432
 
 ---
 
@@ -636,7 +636,7 @@
 @sig (c: Ctx, mat: uint, p: Point, mode: uint, n: float3, v: float3, l: float3) -> Entry
 @calls [load_slab, concordia-material/shaders.finish_closure, lit_slab, concordia-material/shaders.eval_slab, transmittance, concordia-material/shaders.albedo_of, concordia-material/shaders.cover, op_drive, read_tex, concordia-material/shaders.no_projection, concordia-material/shaders.layer, concordia-material/shaders.mix_entries, concordia-material/shaders.nothing]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 444
+@source_line 450
 
 ---
 
@@ -644,7 +644,7 @@
 @sig (c: Ctx, mat: uint, p: Point, n: float3, v: float3, l: float3) -> float3
 @calls [run_program]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 497
+@source_line 503
 
 ---
 
@@ -653,7 +653,7 @@
 @sig (c: Ctx, mat: uint, p: Point, cl: Closure, v: float3, inout li: LightIn) -> None
 @calls [graph_cx]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 520
+@source_line 526
 
 ---
 
@@ -662,7 +662,7 @@
 @sig (c: Ctx, mat: uint, p: Point, rows: *uint4, k: uint, cl: Closure, v: float3, l: float3) -> float3
 @calls [concordia-material/shaders.has, concordia-material/shaders.eval_slab, light_function, concordia-material/shaders.custom_light, concordia-material/shaders.light_model_of]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 538
+@source_line 544
 
 ---
 
@@ -671,7 +671,7 @@
 @sig (c: Ctx, mat: uint, p: Point, n: float3, v: float3, i: uint, l: float3, arriving: float3) -> float3
 @calls [concordia-material/shaders.max3, run_program]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 553
+@source_line 559
 
 ---
 
@@ -680,7 +680,7 @@
 @sig (c: Ctx, mat: uint, p: Point) -> Entry
 @calls [textured, run_program, concordia-material/shaders.nothing]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 568
+@source_line 574
 
 ---
 
@@ -689,7 +689,7 @@
 @sig (c: Ctx, mat: uint, p: Point, k: uint) -> float
 @calls [textured, load_slab]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 578
+@source_line 584
 
 ---
 
@@ -697,7 +697,7 @@
 @purpose ---- Sampling (`cpu.rs`).
 @sig (noh: float, a: float) -> float
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 586
+@source_line 592
 
 ---
 
@@ -705,14 +705,14 @@
 @sig (c: Ctx, mat: uint, p: Point, n: float3, v: float3, l: float3) -> float
 @calls [d_ggx_pdf, lobe_alpha]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 588
+@source_line 594
 
 ---
 
 @fn onb
 @sig (n: float3, v: float3) -> float3
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 602
+@source_line 608
 
 ---
 
@@ -720,7 +720,7 @@
 @sig (n: float3, u: float, w: float) -> float3
 @calls [onb]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 609
+@source_line 615
 
 ---
 
@@ -728,7 +728,7 @@
 @sig (n: float3, u: float, w: float, alpha: float) -> float3
 @calls [onb]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 614
+@source_line 620
 
 ---
 
@@ -736,14 +736,14 @@
 @sig (c: Ctx, mat: uint, p: Point, n: float3, v: float3, inout rng: Rng, out l: float3, out pdf: float) -> bool
 @calls [next, cosine_dir, ggx_half, lobe_alpha, bsdf_pdf]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 621
+@source_line 627
 
 ---
 
 @fn power
 @sig (a: float, b: float) -> float
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 638
+@source_line 644
 
 ---
 
@@ -751,7 +751,7 @@
 @sig (p: float3) -> float
 @calls [max3v]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 640
+@source_line 646
 
 ---
 
@@ -759,28 +759,28 @@
 @purpose ---- The sky (`env.rs`): equirect u = 0.5 at -Z toward +X, v = 0 up; piecewise constant.
 @sig (d: float3) -> float2
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 643
+@source_line 649
 
 ---
 
 @fn uv_to_dir
 @sig (uv: float2) -> float3
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 648
+@source_line 654
 
 ---
 
 @fn env_texel
 @sig (c: Ctx, uv: float2) -> uint2
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 653
+@source_line 659
 
 ---
 
 @fn band_cos
 @sig (c: Ctx, y: uint) -> float
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 660
+@source_line 666
 
 ---
 
@@ -788,7 +788,7 @@
 @sig (c: Ctx, x: uint, y: uint) -> float
 @calls [band_cos]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 662
+@source_line 668
 
 ---
 
@@ -797,7 +797,7 @@
 @sig (c: Ctx, d: float3) -> float3
 @calls [concordia-material/shaders.flat_point, shader_base, concordia-material-graph/shaders.sg_sky_in, load_slab]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 673
+@source_line 679
 
 ---
 
@@ -806,7 +806,7 @@
 @sig (c: Ctx, d: float3, texel: float3) -> float3
 @calls [sky_material]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 699
+@source_line 705
 
 ---
 
@@ -814,7 +814,7 @@
 @sig (c: Ctx, d: float3) -> float3
 @calls [env_texel, dir_to_uv, sky_or_texel]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 706
+@source_line 712
 
 ---
 
@@ -822,7 +822,7 @@
 @sig (c: Ctx, d: float3) -> float
 @calls [env_texel, dir_to_uv, env_texel_pdf]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 707
+@source_line 713
 
 ---
 
@@ -830,14 +830,14 @@
 @purpose The bin of `u` in cumulative weights `cdf[0..n]`, skipping empty bins (`env.rs` `pick`).
 @sig (cdf: *float, n: uint, u: float) -> uint
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 710
+@source_line 716
 
 ---
 
 @fn frac_in
 @sig (cdf: *float, i: uint, u: float) -> float
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 718
+@source_line 724
 
 ---
 
@@ -845,7 +845,7 @@
 @sig (c: Ctx, u: float, v: float, out dir: float3, out radiance: float3, out pdf: float) -> None
 @calls [pick, frac_in, band_cos, uv_to_dir, sky_or_texel, env_texel_pdf]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 723
+@source_line 729
 
 ---
 
@@ -854,7 +854,7 @@
 @sig (c: Ctx, x: uint, y: uint, inout rng: Rng) -> Ray
 @calls [next]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 736
+@source_line 742
 
 ---
 
@@ -862,7 +862,7 @@
 @sig (c: Ctx, r: Ray, h: Hit) -> Surface
 @calls [point_at]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 759
+@source_line 765
 
 ---
 
@@ -871,7 +871,7 @@
 @sig (c: Ctx, r: Ray, any: bool) -> Hit
 @calls [concordia-bvh/shaders.bvh_intersect]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 785
+@source_line 791
 
 ---
 
@@ -880,7 +880,7 @@
 @sig (c: Ctx, h: Hit, view: float3) -> float3
 @calls [shown, point_at, concordia-material/shaders.blended_transmittance]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 812
+@source_line 818
 
 ---
 
@@ -889,7 +889,7 @@
 @sig (c: Ctx, s: Surface, l: float3, dist: float) -> float3
 @calls [transmittance_from, offset_of]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 824
+@source_line 830
 
 ---
 
@@ -898,7 +898,7 @@
 @sig (c: Ctx, origin: float3, p: float3, l: float3, dist: float) -> float3
 @calls [intersect, shadow_through, concordia-material/shaders.max3, offset_of]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 830
+@source_line 836
 
 ---
 
@@ -906,14 +906,14 @@
 @purpose Two unit vectors perpendicular to `n` and to each other (`orthonormal`).
 @sig (n: float3, out t: float3, out b: float3) -> None
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 850
+@source_line 856
 
 ---
 
 @fn window
 @sig (d2: float, range: float) -> float
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 856
+@source_line 862
 
 ---
 
@@ -922,7 +922,7 @@
 @sig (c: Ctx, i: uint, x: float3, out l: float3, out dist: float, out irradiance: float3) -> bool
 @calls [window]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 860
+@source_line 866
 
 ---
 
@@ -931,7 +931,7 @@
 @sig (c: Ctx, i: uint, inout l: float3, inout dist: float, inout rng: Rng) -> None
 @calls [next, orthonormal_basis]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 884
+@source_line 890
 
 ---
 
@@ -939,7 +939,7 @@
 @purpose Material `mat`'s header flags.
 @sig (c: Ctx, mat: uint) -> uint
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 904
+@source_line 910
 
 ---
 
@@ -948,7 +948,7 @@
 @sig (c: Ctx, s: Surface, l: float3, dist: float) -> float3
 @calls [material_flags, transmittance]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 908
+@source_line 914
 
 ---
 
@@ -957,7 +957,7 @@
 @sig (c: Ctx, s: Surface, v: float3, inout rng: Rng, lights: bool) -> float3
 @calls [arriving, toward_size, shadowed, concordia-material/shaders.max3, lit_program, eval_program, env_sample, next, power, bsdf_pdf, pick, point_at, shown]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 915
+@source_line 921
 
 ---
 
@@ -966,7 +966,7 @@
 @sig (inout f: FogPath, ray: Ray, beta: float3, inout rng: Rng) -> None
 @calls [next]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 979
+@source_line 985
 
 ---
 
@@ -975,7 +975,7 @@
 @sig (c: Ctx, ray: Ray, reach: float, inout rng: Rng, out onward: Ray, out weight: float3) -> float3
 @calls [next, concordia-shaders/shaders.fog_optical_depth, concordia-shaders/shaders.fog_distance_for_depth, arriving, concordia-shaders/shaders.fog_phase, toward_size, transmittance_from, concordia-material/shaders.max3, concordia-shaders/shaders.fog_sample_phase_cos, orthonormal_basis]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 988
+@source_line 994
 
 ---
 
@@ -984,7 +984,7 @@
 @sig (c: Ctx, ray: Ray, beta: float3, bounce: uint, camera: bool, inout rng: Rng, inout fog: FogPath) -> float3
 @calls [intersect, material_flags, through_fog, max3v, offer, concordia-shaders/shaders.fog_optical_depth, power, env_pdf, capped, env_radiance, surface, shown, next, offset_of, direct, sample_bsdf, eval_program]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 1022
+@source_line 1028
 
 ---
 
@@ -993,7 +993,7 @@
 @sig (c: Ctx, ray: Ray, inout rng: Rng) -> float3
 @calls [walk]
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 1125
+@source_line 1131
 
 ---
 
@@ -1004,4 +1004,4 @@
 @numthreads 8, 8, 1
 @semantics id: SV_DispatchThreadID
 @source_file crates/concordia-pathtrace/shaders/pathtrace.slang
-@source_line 1140
+@source_line 1146

@@ -1330,7 +1330,7 @@
 
 @fn Tick.new
 @sig (scene: UiScene, layout: UiLayout, input: UiInput) -> Tick
-@calls [Index.new, UiElement.is_interactive, copy, Tick.focused]
+@calls [Index.new, UiElement.is_interactive, opts_in, copy, Tick.focused]
 @source_file crates/concordia-ui/src/interact.rs
 @source_line 244
 
@@ -1412,11 +1412,11 @@
 ---
 
 @fn Tick.activate
-@purpose What a release over the widget (or Accept) does to a button or toggle
+@purpose What a release over the widget (or Accept) does to a button or toggle; Accept on a focus stop that isn't a widget...
 @sig (mut self, id: EntityId, release: bool) -> None
 @calls [Tick.element, Tick.flip]
 @source_file crates/concordia-ui/src/interact.rs
-@source_line 447
+@source_line 448
 
 ---
 
@@ -1425,14 +1425,14 @@
 @sig (mut self, id: EntityId) -> None
 @calls [Tick.set_on, Tick.cue]
 @source_file crates/concordia-ui/src/interact.rs
-@source_line 461
+@source_line 465
 
 ---
 
 @fn Tick.set_on
 @sig (mut self, id: EntityId, on: bool) -> None
 @source_file crates/concordia-ui/src/interact.rs
-@source_line 485
+@source_line 489
 
 ---
 
@@ -1441,7 +1441,7 @@
 @sig (mut self, id: EntityId, v: f32) -> None
 @calls [concordia-script-protocol/ui.UiSlider.snap, Tick.cue]
 @source_file crates/concordia-ui/src/interact.rs
-@source_line 493
+@source_line 497
 
 ---
 
@@ -1450,7 +1450,7 @@
 @sig (mut self, id: EntityId, i: u32) -> None
 @calls [Tick.cue, Tick.state]
 @source_file crates/concordia-ui/src/interact.rs
-@source_line 506
+@source_line 510
 
 ---
 
@@ -1459,7 +1459,7 @@
 @sig (mut self, id: EntityId, i: u32) -> None
 @calls [Tick.element, Tick.cue]
 @source_file crates/concordia-ui/src/interact.rs
-@source_line 520
+@source_line 524
 
 ---
 
@@ -1468,14 +1468,14 @@
 @sig (mut self, id: EntityId, which: Orientation, q: [f32; 2]) -> None
 @calls [axis, Tick.bar, Tick.state]
 @source_file crates/concordia-ui/src/interact.rs
-@source_line 534
+@source_line 538
 
 ---
 
 @fn Tick.bar
 @sig (self, id: EntityId, axis: usize) -> Bar?
 @source_file crates/concordia-ui/src/interact.rs
-@source_line 543
+@source_line 547
 
 ---
 
@@ -1484,7 +1484,7 @@
 @sig (mut self, id: EntityId, grab: Grab, q: [f32; 2]) -> None
 @calls [axis, Tick.bar, offset_for_thumb]
 @source_file crates/concordia-ui/src/interact.rs
-@source_line 561
+@source_line 565
 
 ---
 
@@ -1493,14 +1493,14 @@
 @sig (mut self, hit: Hit, lines: [f32; 2]) -> None
 @calls [Index.nearest, clamp_offset]
 @source_file crates/concordia-ui/src/interact.rs
-@source_line 578
+@source_line 582
 
 ---
 
 @fn Tick.focused
 @sig (self) -> EntityId?
 @source_file crates/concordia-ui/src/interact.rs
-@source_line 604
+@source_line 608
 
 ---
 
@@ -1509,7 +1509,7 @@
 @sig (mut self, to: EntityId?) -> None
 @calls [Tick.focused, Tick.state]
 @source_file crates/concordia-ui/src/interact.rs
-@source_line 612
+@source_line 616
 
 ---
 
@@ -1518,7 +1518,7 @@
 @sig (mut self, requests: [(EntityId, bool)]) -> None
 @calls [Tick.element, Tick.focus, Tick.focused]
 @source_file crates/concordia-ui/src/interact.rs
-@source_line 629
+@source_line 633
 
 ---
 
@@ -1527,7 +1527,7 @@
 @sig (mut self, keys: Keys) -> None
 @calls [Tick.focused, step, Tick.focus, Tick.widget_keys, arrow]
 @source_file crates/concordia-ui/src/interact.rs
-@source_line 642
+@source_line 646
 
 ---
 
@@ -1536,7 +1536,7 @@
 @sig (mut self, f: EntityId, keys: Keys) -> bool
 @calls [concordia-ui/interact.Tick.entry_keys, Tick.dropdown_keys, Tick.set_value, Tick.select_tab, Tick.cue, Tick.activate]
 @source_file crates/concordia-ui/src/interact.rs
-@source_line 670
+@source_line 674
 
 ---
 
@@ -1544,7 +1544,7 @@
 @sig (mut self, f: EntityId, dd: UiDropdown, keys: Keys) -> bool
 @calls [Tick.state, Tick.pick]
 @source_file crates/concordia-ui/src/interact.rs
-@source_line 715
+@source_line 719
 
 ---
 
@@ -1553,7 +1553,7 @@
 @sig (self, world: World) -> None
 @calls [write, concordia-terra.World.signal]
 @source_file crates/concordia-ui/src/interact.rs
-@source_line 752
+@source_line 756
 
 ---
 
@@ -1882,7 +1882,7 @@
 
 @fn UiPainter.paint
 @sig (self, material: Material, size: [u32; 2], format: TextureFormat, time: f32, textures: dyn AssetSource) -> TextureData ! str
-@calls [concordia-assets.AssetSource.texture, run]
+@calls [concordia-assets/transient.check_drawable, concordia-assets/transient.check_draw_size, concordia-assets.AssetSource.texture, run]
 @trait_impl MaterialPainter
 @source_file crates/concordia-ui/src/material.rs
 @source_line 150
@@ -2994,11 +2994,20 @@
 ---
 
 @fn focusable
-@purpose Whether `el` can take focus (by click or a script): an enabled button, toggle, slider, dropdown or tabs whose...
+@purpose Whether `el` can take focus (by click or a script): an enabled button, toggle, slider, dropdown, tabs, text box or...
 @sig (el: UiElement) -> bool
-@calls [UiElement.is_interactive, UiElement.disabled, mode]
+@calls [UiElement.is_interactive, opts_in, UiElement.disabled, mode]
 @source_file crates/concordia-ui/src/focus.rs
-@source_line 29
+@source_line 30
+
+---
+
+@fn opts_in
+@purpose Whether a non-interactive widget (a container, a canvas) is a focus stop: it carries a `UiFocus` whose mode isn't...
+@sig (el: UiElement) -> bool
+@calls [UiElement.is_interactive]
+@source_file crates/concordia-ui/src/focus.rs
+@source_line 37
 
 ---
 
@@ -3007,14 +3016,14 @@
 @sig (el: UiElement) -> bool
 @calls [focusable, mode]
 @source_file crates/concordia-ui/src/focus.rs
-@source_line 34
+@source_line 42
 
 ---
 
 @fn mode
 @sig (el: UiElement) -> FocusMode
 @source_file crates/concordia-ui/src/focus.rs
-@source_line 38
+@source_line 46
 
 ---
 
@@ -3023,7 +3032,7 @@
 @sig (index: Index, layout: UiLayout) -> [EntityId]
 @calls [navigable]
 @source_file crates/concordia-ui/src/focus.rs
-@source_line 44
+@source_line 52
 
 ---
 
@@ -3032,7 +3041,7 @@
 @sig (index: Index, layout: UiLayout, from: EntityId?, back: bool) -> EntityId?
 @calls [tab_order]
 @source_file crates/concordia-ui/src/focus.rs
-@source_line 60
+@source_line 68
 
 ---
 
@@ -3041,7 +3050,7 @@
 @sig (index: Index, layout: UiLayout, from: EntityId, dir: Dir) -> EntityId?
 @calls [tab_order, center]
 @source_file crates/concordia-ui/src/focus.rs
-@source_line 91
+@source_line 99
 
 ---
 
@@ -3050,7 +3059,7 @@
 @sig (layout: UiLayout, id: EntityId) -> [f32; 2]?
 @calls [concordia-script-protocol/ui.CanvasMap.apply]
 @source_file crates/concordia-ui/src/focus.rs
-@source_line 130
+@source_line 138
 
 ---
 
@@ -3059,7 +3068,7 @@
 @sig (index: Index, layout: UiLayout) -> dict[EntityId, UiNavigation]
 @calls [tab_order, arrow, step]
 @source_file crates/concordia-ui/src/focus.rs
-@source_line 139
+@source_line 147
 
 ---
 
@@ -3068,7 +3077,7 @@
 @sig (world: World, scene: UiScene, layout: UiLayout) -> None
 @calls [Index.new, navigations, concordia-terra.World.get_mut, concordia-terra.World.insert, concordia-terra.World.remove]
 @source_file crates/concordia-ui/src/focus.rs
-@source_line 158
+@source_line 166
 
 ---
 
@@ -3136,7 +3145,7 @@
 @fn hit_with
 @purpose [`hit_test`] over a built index
 @sig (index: Index, layout: UiLayout, p: [f32; 2]) -> Hit?
-@calls [concordia-script-protocol/ui.CanvasMap.unapply, concordia-script-protocol/ui.Rect.contains, hit, undo, bar_under, hit::stops, Index.nearest, tab_under, spin_under, item_under]
+@calls [concordia-script-protocol/ui.CanvasMap.unapply, concordia-script-protocol/ui.Rect.contains, hit, undo, bar_under, hit::stops, Index.nearest, opts_in, tab_under, spin_under, item_under]
 @source_file crates/concordia-ui/src/hit.rs
 @source_line 133
 
@@ -3215,14 +3224,14 @@
 @purpose The axis index a bar scrolls (0: x, 1: y)
 @sig (bar: Orientation) -> usize
 @source_file crates/concordia-ui/src/interact.rs
-@source_line 786
+@source_line 790
 
 ---
 
 @fn copy
 @sig [C: Clone](map: dict[EntityId, C], id: EntityId, c: C?) -> None
 @source_file crates/concordia-ui/src/interact.rs
-@source_line 793
+@source_line 797
 
 ---
 
@@ -3231,7 +3240,7 @@
 @sig [C: Component + Clone + PartialEq](world: World, id: EntityId, was: C?, now: C?) -> None
 @calls [concordia-terra.World.insert]
 @source_file crates/concordia-ui/src/interact.rs
-@source_line 800
+@source_line 804
 
 ---
 
@@ -3240,7 +3249,7 @@
 @sig (world: World) -> [(EntityId, bool)]
 @calls [concordia-terra.World.signals]
 @source_file crates/concordia-ui/src/interact.rs
-@source_line 815
+@source_line 819
 
 ---
 
@@ -3399,9 +3408,9 @@
 ---
 
 @fn run
-@purpose Runs a `Ui` material over `input`'s resolution, reading its textures through `image`: RGBA8 rows from the top,...
-@sig (material: Material, input: BakeIn, image: dyn fn(AssetRef) -> TextureData?, srgb: bool) -> bytes ! str
-@calls [concordia-assets.Material.parameters, concordia-assets.Material.set_parameter, concordia-material.MaterialProgram.compile, concordia-material.SceneTexture.new, concordia-material.texture_sampler, concordia-render-types.srgb_encode, BakeIn.resolution, concordia-material.ui_color]
+@purpose Runs a `Ui` material over `input` at `[w, h]` texels, reading its textures through `image`: RGBA8 rows from the top,...
+@sig (material: Material, (input,[w,h]): (BakeIn, [u32; 2]), image: dyn fn(AssetRef) -> TextureData?, srgb: bool) -> bytes ! str
+@calls [concordia-assets.Material.parameters, concordia-assets.Material.set_parameter, concordia-material.MaterialProgram.compile, concordia-material.SceneTexture.new, concordia-material.texture_sampler, concordia-render-types.srgb_encode, concordia-material.ui_color]
 @source_file crates/concordia-ui/src/material.rs
 @source_line 91
 
@@ -3412,14 +3421,14 @@
 @sig (material: Material, input: BakeIn, assets: dyn UiAssets) -> (u64, Arc[ImageData])?
 @calls [bake_key, UiAssets.baked, bake, UiAssets.keep_baked]
 @source_file crates/concordia-ui/src/material.rs
-@source_line 191
+@source_line 180
 
 ---
 
 @fn texture_data
 @sig (image: ImageData) -> TextureData
 @source_file crates/concordia-ui/src/material.rs
-@source_line 213
+@source_line 202
 
 ---
 

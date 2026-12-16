@@ -22,7 +22,7 @@
 @type ReportCategory
 @value ReportCategory::Effects
 @source_file crates/concordia-interchange/src/lower/world/vfx/mod.rs
-@source_line 25
+@source_line 27
 
 ---
 
@@ -105,7 +105,7 @@
 @sig (p: IxParticles, name: str, refs: Refs, at: SourceRef, ctx: Ctx) -> Lowered
 @calls [system]
 @source_file crates/concordia-interchange/src/lower/world/vfx/mod.rs
-@source_line 28
+@source_line 30
 
 ---
 
@@ -114,7 +114,7 @@
 @sig (emitters: [IxParticles], playing: bool, name: str, refs: Refs, at: SourceRef, ctx: Ctx) -> Lowered
 @calls [effect_of, concordia-sparx.write_effect, concordia-interchange/lower.Ctx.generate, concordia-interchange/lower.not_mapped, concordia-interchange/lower.ctx::entry, concordia-interchange/lower.named]
 @source_file crates/concordia-interchange/src/lower/world/vfx/mod.rs
-@source_line 39
+@source_line 41
 
 ---
 
@@ -123,7 +123,7 @@
 @sig (emitters: [IxParticles], refs: Refs, at: SourceRef, ctx: Ctx) -> Effect
 @calls [emitter_key, sim_space, emitter, concordia-interchange/lower.Ctx.report, concordia-interchange/lower.ctx::entry, concordia-interchange/lower.Ctx.clamp]
 @source_file crates/concordia-interchange/src/lower/world/vfx/mod.rs
-@source_line 82
+@source_line 84
 
 ---
 
@@ -132,7 +132,7 @@
 @sig (effects: [IxEffect], refs: Refs, ctx: Ctx) -> [PlannedFile]
 @calls [concordia-interchange/lower.unique_slugs, concordia-interchange/lower.source, effect_of, concordia-sparx.write_effect, concordia-interchange/lower.Ctx.id, concordia-interchange/lower.Ctx.report, concordia-interchange/lower.ctx::entry]
 @source_file crates/concordia-interchange/src/lower/world/vfx/mod.rs
-@source_line 142
+@source_line 144
 
 ---
 
@@ -140,7 +140,7 @@
 @purpose The emitter's Sparx name: its own made valid (`[A-Za-z0-9_-]`), else `main` for the first and `emitter_<n>` after; a...
 @sig [V](p: IxParticles, index: usize, taken: dict[str, V]) -> str
 @source_file crates/concordia-interchange/src/lower/world/vfx/mod.rs
-@source_line 179
+@source_line 181
 
 ---
 
@@ -149,7 +149,7 @@
 @sig (p: IxParticles, sim_space: SimSpace, source: str?, refs: Refs, at: SourceRef, ctx: Ctx) -> Emitter
 @calls [concordia-interchange/lower.Ctx.clamp, spawn_rule, spawn, bounds, attributes, spawn_stack, update_stack, renderer]
 @source_file crates/concordia-interchange/src/lower/world/vfx/mod.rs
-@source_line 206
+@source_line 208
 
 ---
 
@@ -158,7 +158,7 @@
 @sig (p: IxParticles, at: SourceRef, ctx: Ctx) -> SimSpace
 @calls [concordia-interchange/lower.Ctx.report, concordia-interchange/lower.ctx::entry]
 @source_file crates/concordia-interchange/src/lower/world/vfx/mod.rs
-@source_line 240
+@source_line 242
 
 ---
 
@@ -167,37 +167,45 @@
 @sig (p: IxParticles, lifetime: f32, at: SourceRef, ctx: Ctx) -> ([SpawnRule], f32?)
 @calls [burst, rate, concordia-interchange/lower.Ctx.report, concordia-interchange/lower.ctx::entry]
 @source_file crates/concordia-interchange/src/lower/world/vfx/mod.rs
-@source_line 260
+@source_line 262
 
 ---
 
 @fn spawn_rule
 @purpose An explicit spawn rule; a repeating burst repeats in Sparx too (Niagara's looping burst), a random count draws per...
 @sig (rule: IxSpawn, source: str?, at: SourceRef, ctx: Ctx) -> ([SpawnRule], f32?)
-@calls [concordia-interchange/lower.Ctx.clamp, concordia-interchange/lower.Ctx.report, concordia-interchange/lower.ctx::entry, rate]
+@calls [concordia-interchange/lower.Ctx.clamp, source_event, concordia-interchange/lower.Ctx.report, concordia-interchange/lower.ctx::entry, rate]
 @source_file crates/concordia-interchange/src/lower/world/vfx/mod.rs
-@source_line 295
+@source_line 297
 
 ---
 
 @fn burst
 @sig (count: u32) -> SpawnRule
 @source_file crates/concordia-interchange/src/lower/world/vfx/mod.rs
-@source_line 345
+@source_line 347
 
 ---
 
 @fn rate
 @sig (per_second: f32) -> SpawnRule
 @source_file crates/concordia-interchange/src/lower/world/vfx/mod.rs
-@source_line 354
+@source_line 356
 
 ---
 
 @fn bounds
 @sig (p: IxParticles) -> Bounds
 @source_file crates/concordia-interchange/src/lower/world/vfx/mod.rs
-@source_line 360
+@source_line 362
+
+---
+
+@fn source_event
+@purpose The Sparx source event of an interchange spawn event (M21 21.56).
+@sig (on: IxSpawnEvent) -> SourceEvent
+@source_file crates/concordia-interchange/src/lower/world/vfx/mod.rs
+@source_line 372
 
 ---
 
@@ -205,7 +213,7 @@
 @purpose The attributes the stacks write beyond Sparx's built-ins
 @sig (p: IxParticles) -> dict[str, AttrType]
 @source_file crates/concordia-interchange/src/lower/world/vfx/stacks.rs
-@source_line 15
+@source_line 16
 
 ---
 
@@ -213,7 +221,7 @@
 @sig (p: IxParticles, lifetime: f32, space: SimSpace) -> [ModuleUse]
 @calls [position, module, f3, signed3, signed, rgba, init_size, frames]
 @source_file crates/concordia-interchange/src/lower/world/vfx/stacks.rs
-@source_line 35
+@source_line 36
 
 ---
 
@@ -221,7 +229,7 @@
 @sig (emission: IxEmission) -> ModuleUse
 @calls [module, f3, length]
 @source_file crates/concordia-interchange/src/lower/world/vfx/stacks.rs
-@source_line 110
+@source_line 111
 
 ---
 
@@ -230,15 +238,15 @@
 @sig (p: IxParticles, [low,high]: [[f64; 3]; 2]) -> ModuleUse
 @calls [module]
 @source_file crates/concordia-interchange/src/lower/world/vfx/stacks.rs
-@source_line 166
+@source_line 167
 
 ---
 
 @fn update_stack
 @sig (p: IxParticles, space: SimSpace, at: SourceRef, ctx: Ctx) -> [ModuleUse]
-@calls [scale_velocity, module, f3, length, limit_speed, radial_velocity, spin, orbit, color, size, flipbook_frame, material_params]
+@calls [scale_velocity, module, f3, length, limit_speed, radial_velocity, spin, orbit, follow_emitter, color, size, flipbook_frame, material_params]
 @source_file crates/concordia-interchange/src/lower/world/vfx/stacks.rs
-@source_line 181
+@source_line 182
 
 ---
 
@@ -247,7 +255,16 @@
 @sig (v: IxVelocityScale) -> ModuleUse
 @calls [keyed_module, keyed]
 @source_file crates/concordia-interchange/src/lower/world/vfx/stacks.rs
-@source_line 238
+@source_line 243
+
+---
+
+@fn follow_emitter
+@purpose `follow_emitter` towards the offset, through the emitter's transform when particles are in the world (M21 21.56).
+@sig (f: IxFollow, space: SimSpace) -> ModuleUse
+@calls [module, f3]
+@source_file crates/concordia-interchange/src/lower/world/vfx/stacks.rs
+@source_line 254
 
 ---
 
@@ -256,7 +273,7 @@
 @sig (o: IxOrbit, space: SimSpace) -> ModuleUse
 @calls [module, f3, length, signed]
 @source_file crates/concordia-interchange/src/lower/world/vfx/stacks.rs
-@source_line 248
+@source_line 266
 
 ---
 
@@ -265,7 +282,7 @@
 @sig (m: IxMaterialParams) -> ModuleUse
 @calls [sample, keyed_module, keyed, lit]
 @source_file crates/concordia-interchange/src/lower/world/vfx/stacks.rs
-@source_line 264
+@source_line 282
 
 ---
 
@@ -273,7 +290,7 @@
 @purpose `(age, value)` keys at `t`: linear between keys, the end values beyond them (none: 0)
 @sig (keys: [[f64; 2]], t: f64) -> f64
 @source_file crates/concordia-interchange/src/lower/world/vfx/stacks.rs
-@source_line 287
+@source_line 305
 
 ---
 
@@ -281,7 +298,7 @@
 @sig (f: IxParticleForce) -> ModuleUse
 @calls [module, f3, signed, length, unit, kill_on_contact]
 @source_file crates/concordia-interchange/src/lower/world/vfx/stacks.rs
-@source_line 304
+@source_line 322
 
 ---
 
@@ -290,7 +307,7 @@
 @sig ([a,b]: [f64; 2]) -> ModuleUse
 @calls [lit, keyed_module]
 @source_file crates/concordia-interchange/src/lower/world/vfx/stacks.rs
-@source_line 373
+@source_line 391
 
 ---
 
@@ -299,7 +316,7 @@
 @sig (p: IxParticles) -> ModuleUse?
 @calls [over_life, color_keys, rgba, keyed_module, keyed]
 @source_file crates/concordia-interchange/src/lower/world/vfx/stacks.rs
-@source_line 387
+@source_line 405
 
 ---
 
@@ -308,7 +325,7 @@
 @sig (p: IxParticles) -> ModuleUse?
 @calls [over_life, size_keys, keyed_module, keyed]
 @source_file crates/concordia-interchange/src/lower/world/vfx/stacks.rs
-@source_line 401
+@source_line 419
 
 ---
 
@@ -317,14 +334,14 @@
 @sig (p: IxParticles, at: SourceRef, ctx: Ctx) -> ModuleUse?
 @calls [concordia-interchange/lower.Ctx.report, concordia-interchange/lower.ctx::entry, module]
 @source_file crates/concordia-interchange/src/lower/world/vfx/stacks.rs
-@source_line 423
+@source_line 441
 
 ---
 
 @fn frames
 @sig (columns: u32, rows: u32) -> Value
 @source_file crates/concordia-interchange/src/lower/world/vfx/stacks.rs
-@source_line 453
+@source_line 471
 
 ---
 
@@ -333,7 +350,7 @@
 @sig (keys: [[f64; 2]]) -> ModuleUse
 @calls [length, keyed_module, keyed]
 @source_file crates/concordia-interchange/src/lower/world/vfx/stacks.rs
-@source_line 458
+@source_line 476
 
 ---
 
@@ -342,14 +359,14 @@
 @sig (p: IxParticles, space: SimSpace) -> ModuleUse
 @calls [lit, signed, keyed, keyed_module, f3]
 @source_file crates/concordia-interchange/src/lower/world/vfx/stacks.rs
-@source_line 465
+@source_line 483
 
 ---
 
 @fn lit
 @sig (v: Value) -> ParamValue
 @source_file crates/concordia-interchange/src/lower/world/vfx/stacks.rs
-@source_line 497
+@source_line 515
 
 ---
 
@@ -357,7 +374,7 @@
 @sig (name: str, args: [(str, Value)]) -> ModuleUse
 @calls [keyed_module, lit]
 @source_file crates/concordia-interchange/src/lower/world/vfx/stacks.rs
-@source_line 501
+@source_line 519
 
 ---
 
@@ -365,7 +382,7 @@
 @purpose A built-in module use with arguments that need not be literals
 @sig (name: str, args: [(str, ParamValue)]) -> ModuleUse
 @source_file crates/concordia-interchange/src/lower/world/vfx/stacks.rs
-@source_line 506
+@source_line 524
 
 ---
 
@@ -374,7 +391,7 @@
 @sig (keys: [(f64, Value)]) -> ParamValue
 @calls [lit, curve_text]
 @source_file crates/concordia-interchange/src/lower/world/vfx/stacks.rs
-@source_line 514
+@source_line 532
 
 ---
 
@@ -382,49 +399,49 @@
 @purpose A collider's `kill` argument, when set (unset keeps the module's bounce default)
 @sig (kill: bool) -> (str, Value)?
 @source_file crates/concordia-interchange/src/lower/world/vfx/stacks.rs
-@source_line 522
+@source_line 540
 
 ---
 
 @fn f3
 @sig (v: [f64; 3]) -> Value
 @source_file crates/concordia-interchange/src/lower/world/vfx/stacks.rs
-@source_line 526
+@source_line 544
 
 ---
 
 @fn signed3
 @sig (v: [f64; 3]) -> Value
 @source_file crates/concordia-interchange/src/lower/world/vfx/stacks.rs
-@source_line 530
+@source_line 548
 
 ---
 
 @fn length
 @sig (v: f64) -> Value
 @source_file crates/concordia-interchange/src/lower/world/vfx/stacks.rs
-@source_line 534
+@source_line 552
 
 ---
 
 @fn signed
 @sig (v: f64) -> Value
 @source_file crates/concordia-interchange/src/lower/world/vfx/stacks.rs
-@source_line 538
+@source_line 556
 
 ---
 
 @fn unit
 @sig (v: f64) -> Value
 @source_file crates/concordia-interchange/src/lower/world/vfx/stacks.rs
-@source_line 542
+@source_line 560
 
 ---
 
 @fn rgba
 @sig (c: [f64; 4]) -> Value
 @source_file crates/concordia-interchange/src/lower/world/vfx/stacks.rs
-@source_line 546
+@source_line 564
 
 ---
 
@@ -433,7 +450,7 @@
 @sig (name: str, keys: [(f64, Value)]) -> ModuleUse
 @calls [lit, curve_text, keyed_module]
 @source_file crates/concordia-interchange/src/lower/world/vfx/stacks.rs
-@source_line 552
+@source_line 570
 
 ---
 
@@ -441,7 +458,7 @@
 @purpose Sparx curve text: `time: (components)` keys, times clamped to 0..1 and strictly increasing (a key at an earlier or...
 @sig (keys: [(f64, Value)]) -> str
 @source_file crates/concordia-interchange/src/lower/world/vfx/stacks.rs
-@source_line 571
+@source_line 589
 
 ---
 
@@ -449,7 +466,7 @@
 @purpose The colour over life: the base colour times each ramp stop (one key when there is no ramp)
 @sig (p: IxParticles) -> [(f64, Value)]
 @source_file crates/concordia-interchange/src/lower/world/vfx/stacks.rs
-@source_line 593
+@source_line 611
 
 ---
 
@@ -458,4 +475,4 @@
 @sig (p: IxParticles) -> [(f64, Value)]
 @calls [size]
 @source_file crates/concordia-interchange/src/lower/world/vfx/stacks.rs
-@source_line 610
+@source_line 628

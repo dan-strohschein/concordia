@@ -9,12 +9,12 @@
 
 ---
 
-@const MOST
+@const draft::MOST
 @purpose Most particles alive at once an emitter may ask for
 @type f64
 @value 4_194_304.0
 @source_file crates/concordia-import-godot/src/map/world/nova/draft.rs
-@source_line 9
+@source_line 11
 
 ---
 
@@ -43,12 +43,21 @@
 
 ---
 
+@const events::MOST
+@purpose The most particles a pool may hold
+@type f64
+@value 4_194_304.0
+@source_file crates/concordia-import-godot/src/map/world/nova/events.rs
+@source_line 13
+
+---
+
 @const SYSTEM_SCRIPT
 @purpose The script file a system resource carries
 @type str
 @value "nova_system.gd"
 @source_file crates/concordia-import-godot/src/map/world/nova/mod.rs
-@source_line 30
+@source_line 31
 
 ---
 
@@ -56,7 +65,7 @@
 @type ReportCategory
 @value ReportCategory::Effects
 @source_file crates/concordia-import-godot/src/map/world/nova/mod.rs
-@source_line 32
+@source_line 33
 
 ---
 
@@ -65,7 +74,7 @@
 @type f64
 @value 60.0
 @source_file crates/concordia-import-godot/src/map/world/nova/mod.rs
-@source_line 90
+@source_line 97
 
 ---
 
@@ -93,11 +102,28 @@
 
 ---
 
+@const ON_DEATH
+@purpose The addon's `Event` values
+@type i64
+@value 0
+@source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
+@source_line 111
+
+---
+
+@const CONTINUOUS
+@type i64
+@value 2
+@source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
+@source_line 112
+
+---
+
 @const SHAPE_KEYS
 @purpose The keys of every shape; only the chosen shape's matter
 @type [str; 11]
 @source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
-@source_line 152
+@source_line 222
 
 ---
 
@@ -130,9 +156,10 @@
   params: [[[f64; 2]]?; 2] — Dynamic material parameters 1 and 2 a module writes, `(age, value)` keys
   param_defaults: [f64; 2] — The renderer's values for parameters no module writes
   custom_material: bool — The renderer draws with a custom material, which reads the particle's custom data
+  events: [SubEvent] — Events its particles send into other emitters (`sub_emitter_event`; M21 21.56).
 @methods new, capacity, finish
 @source_file crates/concordia-import-godot/src/map/world/nova/draft.rs
-@source_line 12
+@source_line 14
 
 ---
 
@@ -141,7 +168,7 @@
 @sig (name: str) -> Draft
 @calls [concordia-interchange/model.IxParticles.default]
 @source_file crates/concordia-import-godot/src/map/world/nova/draft.rs
-@source_line 36
+@source_line 58
 
 ---
 
@@ -149,7 +176,7 @@
 @purpose Room for `alive` particles at once (at least one)
 @sig (mut self, alive: f64) -> None
 @source_file crates/concordia-import-godot/src/map/world/nova/draft.rs
-@source_line 57
+@source_line 80
 
 ---
 
@@ -158,7 +185,23 @@
 @sig (self) -> IxParticles
 @calls [product]
 @source_file crates/concordia-import-godot/src/map/world/nova/draft.rs
-@source_line 63
+@source_line 86
+
+---
+
+@type SubEvent
+@kind struct
+@purpose An event an emitter's particles send into another emitter of the system (the addon's `sub_emitter_event`, Niagara's...
+@fields
+  target: str — The receiving emitter's `emitter_name`
+  on: IxSpawnEvent — Which source particles it spawns at
+  count: u32 — Particles per event
+  rate: f64? — Events per second of a continuous event
+  pool: u32? — The receiver's pool size when set (`max_particles`)
+  at: str — The module's report path
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-import-godot/src/map/world/nova/draft.rs
+@source_line 40
 
 ---
 
@@ -178,7 +221,7 @@
 @methods name, map
 @implements [NodeMapper]
 @source_file crates/concordia-import-godot/src/map/world/nova/mod.rs
-@source_line 35
+@source_line 36
 
 ---
 
@@ -186,7 +229,7 @@
 @sig (self) -> str
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/nova/mod.rs
-@source_line 38
+@source_line 39
 
 ---
 
@@ -195,7 +238,7 @@
 @calls [concordia-import-godot/map/mappers.boolean, concordia-import-godot/map/world.Res.of_node, concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.note, emitters]
 @trait_impl NodeMapper
 @source_file crates/concordia-import-godot/src/map/world/nova/mod.rs
-@source_line 42
+@source_line 43
 
 ---
 
@@ -434,10 +477,10 @@
 
 @fn map
 @purpose The emitter `e` describes, or none when it can't spawn in Sparx (reported)
-@sig (e: Part, out: MappedNode) -> IxParticles?
+@sig (e: Part, out: MappedNode) -> (IxParticles, [SubEvent])?
 @calls [Part.string, Part.b, Part.note, Part.sub, Draft.new, settings, Part.list, modules::spawn, update, renderer, emitter::spawn, Part.finish, Draft.finish]
 @source_file crates/concordia-import-godot/src/map/world/nova/emitter.rs
-@source_line 15
+@source_line 16
 
 ---
 
@@ -446,7 +489,7 @@
 @sig (s: Part) -> str?
 @calls [Part.kind]
 @source_file crates/concordia-import-godot/src/map/world/nova/emitter.rs
-@source_line 72
+@source_line 74
 
 ---
 
@@ -455,7 +498,7 @@
 @sig (e: Part, d: Draft, out: MappedNode) -> None
 @calls [Part.b, Part.f, Part.note, Part.consider, concordia-import-godot/map/world.Res.get]
 @source_file crates/concordia-import-godot/src/map/world/nova/emitter.rs
-@source_line 80
+@source_line 82
 
 ---
 
@@ -464,7 +507,24 @@
 @sig (s: Part, d: Draft) -> None
 @calls [Part.kind, Part.i, Part.b, Part.consider, Part.f, Draft.capacity, Part.string]
 @source_file crates/concordia-import-godot/src/map/world/nova/emitter.rs
-@source_line 106
+@source_line 108
+
+---
+
+@fn apply
+@purpose Points each event's receiver at its sender; an unknown, self or repeated receiver is reported
+@sig (emitters: [IxParticles], events: [(str, SubEvent)], out: MappedNode) -> None
+@calls [concordia-import-godot/map.MappedNode.note, pool]
+@source_file crates/concordia-import-godot/src/map/world/nova/events.rs
+@source_line 16
+
+---
+
+@fn pool
+@purpose The addon's own pool estimate: particles alive at once in the receiver
+@sig (event: SubEvent, amount: u32, life: f64, child_life: f64) -> u32
+@source_file crates/concordia-import-godot/src/map/world/nova/events.rs
+@source_line 82
 
 ---
 
@@ -512,9 +572,9 @@
 @fn emitters
 @purpose The system's emitters; none (reported) when no emitter maps
 @sig (system: Res, out: MappedNode) -> [IxParticles]?
-@calls [Part.new, Part.list, map, size_trails, Part.finish, concordia-import-godot/map.MappedNode.note]
+@calls [Part.new, Part.list, map, size_trails, apply, Part.finish, concordia-import-godot/map.MappedNode.note]
 @source_file crates/concordia-import-godot/src/map/world/nova/mod.rs
-@source_line 64
+@source_line 65
 
 ---
 
@@ -522,7 +582,7 @@
 @purpose Room for every point of an emitter spawning at another's particles: `count` per source particle per step for a...
 @sig (emitters: [IxParticles]) -> None
 @source_file crates/concordia-import-godot/src/map/world/nova/mod.rs
-@source_line 94
+@source_line 101
 
 ---
 
@@ -531,7 +591,7 @@
 @sig (ctx: MapContext, extras: SceneExtras) -> None
 @calls [concordia-import-godot/map/world.Res.of_file, concordia-import-godot/map/world.Res.script_file, emitters, concordia-import-godot/map.file_id, concordia-import-godot/map.entry, concordia-import-godot/map/world.stem]
 @source_file crates/concordia-import-godot/src/map/world/nova/mod.rs
-@source_line 114
+@source_line 121
 
 ---
 
@@ -547,7 +607,7 @@
 @fn update
 @purpose Reads an update module into `d`
 @sig (m: Part, d: Draft, out: MappedNode) -> None
-@calls [Part.kind, Part.v3, Part.f, curl, nonzero, attraction, plane, color_over_life, scale_color, material_parameters, scale_over_life, cells, Part.curve, unmapped_update, Part.note, Part.finish]
+@calls [Part.kind, Part.v3, Part.f, curl, nonzero, attraction, plane, color_over_life, scale_color, material_parameters, scale_over_life, cells, Part.curve, sub_emitter_event, unmapped_update, Part.note, Part.finish]
 @source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
 @source_line 36
 
@@ -557,7 +617,16 @@
 @purpose Why an update module with no Sparx counterpart is dropped
 @sig (kind: str) -> str
 @source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
-@source_line 99
+@source_line 106
+
+---
+
+@fn sub_emitter_event
+@purpose An event spawning into another emitter (M21 21.56): recorded on the draft, applied to its target once the system's...
+@sig (m: Part, d: Draft, out: MappedNode) -> None
+@calls [Part.string, Part.i, Part.f, Part.note, Part.consider, Part.b]
+@source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
+@source_line 116
 
 ---
 
@@ -566,7 +635,7 @@
 @sig (m: Part, d: Draft) -> None
 @calls [Part.f, Part.consider, Part.b, Part.color, Part.v3]
 @source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
-@source_line 116
+@source_line 186
 
 ---
 
@@ -575,7 +644,7 @@
 @sig (m: Part, d: Draft, out: MappedNode) -> None
 @calls [Part.note, Part.v3, euler, Part.b, Part.f, Part.i, approximated_if, ring, arc, Part.v2, Part.consider]
 @source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
-@source_line 167
+@source_line 237
 
 ---
 
@@ -584,7 +653,7 @@
 @sig (m: Part, out: MappedNode, offset: [f64; 3], axis: [f64; 3], radius: f64) -> IxEmission
 @calls [arc, Part.f]
 @source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
-@source_line 244
+@source_line 314
 
 ---
 
@@ -593,7 +662,7 @@
 @sig (m: Part, out: MappedNode) -> None
 @calls [Part.f, approximated_if]
 @source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
-@source_line 270
+@source_line 340
 
 ---
 
@@ -602,7 +671,7 @@
 @sig (m: Part, out: MappedNode, when: bool, key: str, message: str) -> None
 @calls [Part.note]
 @source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
-@source_line 283
+@source_line 353
 
 ---
 
@@ -611,7 +680,7 @@
 @sig (m: Part, d: Draft, out: MappedNode) -> None
 @calls [Part.consider, Part.i, Part.v3, Part.note, add, nonzero, Part.f]
 @source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
-@source_line 290
+@source_line 360
 
 ---
 
@@ -620,7 +689,7 @@
 @sig (m: Part, d: Draft, out: MappedNode) -> None
 @calls [Part.note, Part.v3, Part.f]
 @source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
-@source_line 337
+@source_line 407
 
 ---
 
@@ -629,7 +698,7 @@
 @sig (m: Part, d: Draft, out: MappedNode) -> None
 @calls [Part.note, Part.f, Part.v3]
 @source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
-@source_line 353
+@source_line 423
 
 ---
 
@@ -637,7 +706,7 @@
 @sig (m: Part, d: Draft, out: MappedNode) -> None
 @calls [Part.f, approximated_if, Part.v3]
 @source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
-@source_line 371
+@source_line 441
 
 ---
 
@@ -645,7 +714,7 @@
 @sig (m: Part, d: Draft) -> None
 @calls [Part.f]
 @source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
-@source_line 387
+@source_line 457
 
 ---
 
@@ -654,7 +723,7 @@
 @sig (m: Part, d: Draft, out: MappedNode) -> None
 @calls [Part.consider, Part.sub, Part.has, Part.note, concordia-import-godot/map/world.gradient, Part.i]
 @source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
-@source_line 399
+@source_line 469
 
 ---
 
@@ -663,7 +732,7 @@
 @sig (m: Part, d: Draft, out: MappedNode) -> None
 @calls [curve_or_one, Part.curve, Part.f, scaled, spread]
 @source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
-@source_line 423
+@source_line 493
 
 ---
 
@@ -672,7 +741,7 @@
 @sig (m: Part, d: Draft, out: MappedNode) -> None
 @calls [Part.consider, Part.b, Part.f, curve_or_one, Part.curve, scaled, spread]
 @source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
-@source_line 437
+@source_line 507
 
 ---
 
@@ -681,7 +750,7 @@
 @sig (m: Part, d: Draft, out: MappedNode) -> None
 @calls [Part.consider, Part.f, Part.i, spread, curve_or_one, Part.curve, product, scaled]
 @source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
-@source_line 459
+@source_line 529
 
 ---
 
@@ -690,7 +759,7 @@
 @sig (m: Part, d: Draft, out: MappedNode) -> None
 @calls [Part.consider, Part.i, Part.f, Part.b, approximated_if]
 @source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
-@source_line 488
+@source_line 558
 
 ---
 
@@ -698,7 +767,7 @@
 @purpose `keys`, or a constant 1 when empty
 @sig (keys: [[f64; 2]]) -> [[f64; 2]]
 @source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
-@source_line 507
+@source_line 577
 
 ---
 
@@ -706,18 +775,18 @@
 @purpose The rotation Godot's `Basis.from_euler` builds from degrees (YXZ order)
 @sig (deg: [f64; 3]) -> DQuat
 @source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
-@source_line 515
+@source_line 585
 
 ---
 
 @fn nonzero
 @sig (v: [f64; 3]) -> [f64; 3]
 @source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
-@source_line 520
+@source_line 590
 
 ---
 
 @fn add
 @sig (a: [f64; 3], b: [f64; 3]) -> [f64; 3]
 @source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
-@source_line 527
+@source_line 597
