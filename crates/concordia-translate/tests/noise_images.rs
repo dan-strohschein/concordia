@@ -204,6 +204,7 @@ fn guest_sdk_targets_name_real_items() {
             let re_exported = owner.is_some_and(|o| {
                 guest.contains(&format!("{o},")) || guest.contains(&format!("pub mod {o} {{"))
             });
+            let re_exported = re_exported || braced_pub_use(&guest, last);
             let defined = defines(&guest, last) || (re_exported && defines(&protocol, last));
             assert!(
                 defined,
@@ -231,6 +232,19 @@ fn sources(dir: &str) -> String {
         }
     }
     text
+}
+
+/// Whether a `pub use path::{…}` line in `text` lists `name` (e.g. 21.53's mesh types).
+fn braced_pub_use(text: &str, name: &str) -> bool {
+    text.lines()
+        .map(str::trim)
+        .filter(|l| l.starts_with("pub use ") && l.contains('{'))
+        .filter_map(|l| l.split_once('{').map(|(_, list)| list))
+        .any(|list| {
+            list.trim_end_matches(['}', ';'])
+                .split(',')
+                .any(|item| item.trim() == name)
+        })
 }
 
 /// Whether `text` defines or re-exports `name`.
