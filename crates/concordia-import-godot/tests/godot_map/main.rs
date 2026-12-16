@@ -4,6 +4,7 @@
 mod anim;
 mod anim_tracks;
 mod attachments;
+mod binary_res;
 mod decals;
 mod domains;
 mod edges;

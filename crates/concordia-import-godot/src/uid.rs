@@ -105,6 +105,24 @@ impl Uid {
         }
     }
 
+    /// The uid a binary resource stores as a number (`ResourceUID::id_to_text`'s base-34
+    /// digits, most significant first); a negative number is Godot's invalid id.
+    #[must_use]
+    pub fn from_id(id: i64) -> Option<Self> {
+        const DIGITS: &[u8; 34] = b"abcdefghijklmnopqrstuvwxy012345678";
+        let mut n = u64::try_from(id).ok()?;
+        let mut out = Vec::new();
+        loop {
+            out.push(DIGITS[(n % 34) as usize]);
+            n /= 34;
+            if n == 0 {
+                break;
+            }
+        }
+        out.reverse();
+        Some(Self(String::from_utf8(out).ok()?))
+    }
+
     /// The full text, `uid://...`.
     #[must_use]
     pub fn to_text(&self) -> String {
@@ -278,7 +296,7 @@ fn classify(root: &Path, file: &Path) -> Option<(UidSource, ResPath)> {
         Some((UidSource::UidFile, path.strip_suffix(".uid")?))
     } else if name.ends_with(".import") {
         Some((UidSource::ImportFile, path.strip_suffix(".import")?))
-    } else if name.ends_with(".tscn") || name.ends_with(".tres") {
+    } else if name.ends_with(".tscn") || name.ends_with(".tres") || name.ends_with(".res") {
         Some((UidSource::ResourceHeader, path))
     } else {
         None
@@ -286,17 +304,28 @@ fn classify(root: &Path, file: &Path) -> Option<(UidSource, ResPath)> {
 }
 
 /// The uid one file declares, if any.
-fn declared_uid(source: UidSource, src: &str) -> Result<Option<Uid>, ParseError> {
+fn declared_uid(source: UidSource, bytes: &[u8]) -> Result<Option<Uid>, ParseError> {
+    if source == UidSource::ResourceHeader && crate::binary::is_binary(bytes) {
+        return header_uid(&crate::binary::parse_binary(bytes)?);
+    }
+    let src = std::str::from_utf8(bytes).map_err(|e| {
+        ParseError::new(
+            ParseErrorKind::Binary(format!("not UTF-8 text: {e}")),
+            Span::default(),
+        )
+    })?;
     match source {
         UidSource::UidFile => parse_uid_file(src).map(Some),
         UidSource::ImportFile => ImportFile::parse(src).map(|f| f.remap.uid),
-        UidSource::ResourceHeader => {
-            let doc = parse_document(src)?;
-            match doc.sections.first() {
-                Some(header) => typed::uid(&header.tag.attributes, "uid"),
-                None => Ok(None),
-            }
-        }
+        UidSource::ResourceHeader => header_uid(&parse_document(src)?),
+    }
+}
+
+/// The `uid=` of a document's header section.
+fn header_uid(doc: &crate::text::TextDocument) -> Result<Option<Uid>, ParseError> {
+    match doc.sections.first() {
+        Some(header) => typed::uid(&header.tag.attributes, "uid"),
+        None => Ok(None),
     }
 }
 
@@ -310,9 +339,9 @@ impl ScanReport {
             file: file.to_path_buf(),
             problem,
         };
-        let uid = std::fs::read_to_string(file)
+        let uid = std::fs::read(file)
             .map_err(|e| ScanProblem::Io(e.to_string()))
-            .and_then(|src| declared_uid(source, &src).map_err(ScanProblem::Parse));
+            .and_then(|bytes| declared_uid(source, &bytes).map_err(ScanProblem::Parse));
         match uid {
             Ok(Some(uid)) => {
                 if let Err(kept) = self.index.insert(uid.clone(), path, source) {

@@ -6,6 +6,7 @@ Reads Godot 4 text formats into a typed document model: tscn and tres (`Resource
 ## Public entry points
 - `text::parse_variant`, `text::emit_variant`, `text::GodotVariant`: one value literal, both ways.
 - `text::parse_document` → `TextDocument`: the shared `[tag attr=...]` + `key = value` layer every file uses.
+- `ResourceDocument::from_bytes`: a binary `.res` (`binary::parse_binary`, M21 21.54) or tscn/tres text, into the same model.
 - `ResourceDocument::parse`: header, `ext_resource`, `sub_resource`, `node`, `connection`, `editable`, `resource`.
 - `instance::flatten(path, scene, &SceneLibrary)`: expands instances and merges overrides (pure; 5.4 reuses it).
 - `UidIndex::scan(root)` and `UidIndex::resolve(uid, path)`.
@@ -125,6 +126,7 @@ Reads Godot 4 text formats into a typed document model: tscn and tres (`Resource
 - M21 21.50 (ADR-0485): Godot's class reference for `Object` metadata (`metadata/<name>`), `BaseMaterial3D.transparency` and spatial shader render modes (`depth_prepass_alpha`) and built-ins (`CUSTOM0`). Docs only (clean room).
 - M21 21.52 (ADR-0487): Godot's shading language docs (`textureLod`, `textureGrad`, `textureProjLod`; `MODELVIEW_MATRIX` and the usual billboard rebuilt from `INV_VIEW_MATRIX` and `MODEL_MATRIX[3]`; `world_vertex_coords`); Epic's public material docs for the target behaviour (the Texture Sample node's MipValueMode MipLevel and Derivative; camera-facing World Position Offset). `textureLod`/`textureGrad` lower to `IShaderData::sample_level`/`sample_grad` (vertex-legal); a written `MODELVIEW_MATRIX` makes the vertex offset `INV_VIEW · MODELVIEW · VERTEX − world`, bounded by `BILLBOARD_WPO_BOUND`.
 - M21 21.53 (ADR-0488): `ParticleProcessMaterial.collision_mode`/`collision_bounce`/`collision_friction`/`collision_use_scale` and `GPUParticlesCollision3D`/`GPUParticlesCollisionHeightField3D` from Godot's class reference; scene-depth collision after Epic's Niagara Collision docs. Docs only (clean room).
+- M21 21.54 (ADR-0489): the binary resource layout (`.res`, `RSRC`) learned from Godot's own source under the author's clean-room exception of 2026-12-15: `core/io/resource_format_binary.cpp` (header, flags, string table, external/internal resource tables, binary variant tags and payloads), `core/io/resource_uid.cpp` (`id_to_text`, base-34 uid digits) and `core/io/file_access.cpp` (`get_real`), at godotengine/godot commit `ca637b8be157228c1352e5df4461dbaa8721090c`. MIT License, Copyright (c) 2014-present Godot Engine contributors; Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur. The format was learned; the Rust reader (`src/binary/`) is our own, not a translation.
 - M21 21.55 (ADR-0490): a script's shader-code constants (`map::world::script_shaders`) become materials under `godot:res://<script>.gd#NAME` (`Materials::shader_code` through `Materials::shader_of`), after Godot's class reference (`Shader.code`) and GDScript reference (string literals) and Epic's material-asset model (no run-time shader compile); a container's `focus_mode` makes it a focus stop (Godot's `Control.focus_mode`, Unreal's `SetIsFocusable`). No engine source was read.
 
 ## Status

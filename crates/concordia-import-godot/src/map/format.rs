@@ -393,7 +393,7 @@ fn read_scenes(
     out
 }
 
-/// Parses every `.tres` resource file, by path.
+/// Parses every resource file, text `.tres` and binary `.res` (M21 21.54), by path.
 fn read_resources(
     root: &Path,
     files: &[std::path::PathBuf],
@@ -402,19 +402,23 @@ fn read_resources(
     let mut out = BTreeMap::new();
     for file in files
         .iter()
-        .filter(|f| f.extension().is_some_and(|e| e == "tres"))
+        .filter(|f| f.extension().is_some_and(|e| e == "tres" || e == "res"))
     {
         let Some(path) = ResPath::from_fs(root, file) else {
             continue;
         };
-        let parsed = std::fs::read_to_string(file)
+        let parsed = std::fs::read(file)
             .map_err(|e| e.to_string())
-            .and_then(|t| ResourceDocument::parse(&t).map_err(|e| e.to_string()));
+            .and_then(|b| ResourceDocument::from_bytes(&b).map_err(|e| e.to_string()));
         match parsed {
             Ok(doc) if doc.header.kind == DocumentKind::Resource => {
                 out.insert(path, doc);
             }
-            Ok(_) => report.push(blocked(&path, "resource", "a .tres that is not a resource")),
+            Ok(_) => report.push(blocked(
+                &path,
+                "resource",
+                "a resource file that is not a resource",
+            )),
             Err(e) => report.push(blocked(
                 &path,
                 "resource",

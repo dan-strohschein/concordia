@@ -200,7 +200,6 @@ fn unread_mesh(r: &Part<'_>, out: &mut MappedNode) {
         out,
         Severity::Approximated,
         "mesh",
-        "the particle mesh is not a text mesh resource the importer reads (binary .res meshes \
-         aren't); the particles draw as sprites",
+        "the particle mesh is not a mesh resource the importer reads; the particles draw as sprites",
     );
 }

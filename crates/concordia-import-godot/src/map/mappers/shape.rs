@@ -69,7 +69,7 @@ fn shape(node: &NodeView<'_>, out: &mut MappedNode) -> Option<IxShape> {
         out.reject(
             c,
             "shape",
-            format!("{what} could not be read (text .tres shape files are; binary .res are not)"),
+            format!("{what} could not be read (a .tres or .res shape file that did not parse)"),
         );
         return None;
     };
