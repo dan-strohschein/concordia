@@ -24,11 +24,19 @@ pub enum ShaderKind {
     Sky,
     /// `shader_type fog`.
     Fog,
+    /// `shader_type canvas_item` (M21 21.59): a UI widget's box or a render-target draw.
+    CanvasItem,
 }
 
 /// The sky's outputs: `COLOR` is its radiance.
 const SKY_DRIVES: [DriveOf; 1] = [DriveOf {
     field: "emissive",
+    output: "COLOR",
+}];
+
+/// A canvas item's output: `COLOR` is the pixel's straight-alpha colour.
+const CANVAS_DRIVES: [DriveOf; 1] = [DriveOf {
+    field: "base_color",
     output: "COLOR",
 }];
 
@@ -55,6 +63,7 @@ impl ShaderKind {
             "spatial" => Some(Self::Spatial),
             "sky" => Some(Self::Sky),
             "fog" => Some(Self::Fog),
+            "canvas_item" => Some(Self::CanvasItem),
             _ => None,
         }
     }
@@ -65,13 +74,14 @@ impl ShaderKind {
             Self::Spatial => MaterialDomain::Surface,
             Self::Sky => MaterialDomain::Sky,
             Self::Fog => MaterialDomain::Fog,
+            Self::CanvasItem => MaterialDomain::Ui,
         }
     }
 
     /// The stage function computing the outputs.
     pub fn entry(self) -> &'static str {
         match self {
-            Self::Spatial => "fragment",
+            Self::Spatial | Self::CanvasItem => "fragment",
             Self::Sky => "sky",
             Self::Fog => "fog",
         }
@@ -83,6 +93,7 @@ impl ShaderKind {
             Self::Spatial => Stage::Fragment,
             Self::Sky => Stage::Sky,
             Self::Fog => Stage::Fog,
+            Self::CanvasItem => Stage::Canvas,
         }
     }
 
@@ -92,11 +103,12 @@ impl ShaderKind {
             Self::Spatial => &DRIVES,
             Self::Sky => &SKY_DRIVES,
             Self::Fog => &FOG_DRIVES,
+            Self::CanvasItem => &CANVAS_DRIVES,
         }
     }
 
     /// Whether it shades a surface: only surfaces run `vertex()` and `light()` (M21 21.16;
-    /// sky and fog shaders have neither).
+    /// sky, fog and canvas-item shaders don't run them).
     pub fn surface(self) -> bool {
         self == Self::Spatial
     }
@@ -256,6 +268,59 @@ pub fn fog(name: &str) -> Option<Builtin> {
     Some(b)
 }
 
+/// Built-ins of a canvas item's `fragment()` (M21 21.59; Unreal's User Interface material
+/// inputs): the box's UV and size, the tint as `COLOR` on entry, the screen position and the
+/// time. `TEXTURE` is the `ui_texture` parameter (renamed when read, `shader::canvas`).
+pub fn canvas(name: &str) -> Option<Builtin> {
+    let b = match name {
+        "UV" => value("vec2", "gd_cx.i.uv0"),
+        "COLOR" => output("vec4"),
+        "SCREEN_UV" => value("vec2", "sg_screen_uv(gd_cx.i)"),
+        "SCREEN_PIXEL_SIZE" => value("vec2", "(1.0 / max(gd_cx.i.viewport, float2(1.0)))"),
+        "FRAGCOORD" => value("vec4", "float4(gd_cx.i.pixel, 0.0, 1.0)"),
+        "VERTEX" => value("vec2", "(gd_cx.i.uv0 * gd_cx.i.domain[0].xy)"),
+        "TEXTURE_PIXEL_SIZE" => noted(
+            value("vec2", "(1.0 / max(gd_cx.i.domain[0].xy, float2(1.0)))"),
+            NoteKind::Approximated,
+            "one pixel of the box stands in for one texel of its texture",
+        ),
+        "REGION_RECT" => value("vec4", "float4(0.0, 0.0, 1.0, 1.0)"),
+        "POINT_COORD" => noted(
+            value("vec2", "float2(0.5)"),
+            NoteKind::Dropped,
+            "points aren't drawn as sprites; the point's centre stands in",
+        ),
+        "AT_LIGHT_PASS" => value("bool", "false"),
+        "NORMAL" | "NORMAL_MAP" | "LIGHT_VERTEX" | "SHADOW_VERTEX" => Builtin {
+            on_write: Some(Report {
+                kind: NoteKind::Dropped,
+                message: "UI materials are unlit (Unreal's User Interface domain)",
+                step: None,
+            }),
+            ..output(if name == "SHADOW_VERTEX" {
+                "vec2"
+            } else {
+                "vec3"
+            })
+        },
+        "NORMAL_MAP_DEPTH" | "SPECULAR_SHININESS" => Builtin {
+            on_write: Some(Report {
+                kind: NoteKind::Dropped,
+                message: "UI materials are unlit (Unreal's User Interface domain)",
+                step: None,
+            }),
+            ..output(if name == "SPECULAR_SHININESS" {
+                "vec4"
+            } else {
+                "float"
+            })
+        },
+        "TIME" | "PI" | "TAU" | "E" => return kept_global(name),
+        _ => return None,
+    };
+    Some(b)
+}
+
 /// The global built-ins sky and fog shaders keep: the time and the constants.
 fn kept_global(name: &str) -> Option<Builtin> {
     let b = match name {
@@ -285,23 +350,26 @@ pub fn stand_in_op(kind: ShaderKind, name: &str) -> Option<(&'static str, u8)> {
     }
 }
 
-/// The scaffold of a `sky` or `fog` shader (`kind` its `shader_type`): its render modes are
-/// noted (the engine draws the sky in one full-resolution pass and fog in the froxel volume), and
-/// a shader without its stage function is refused.
+/// The scaffold of a `sky`, `fog` or `canvas_item` shader (`kind` its `shader_type`): its render
+/// modes are noted (the engine draws the sky in one full-resolution pass, fog in the froxel
+/// volume and UI materials blended over the box with straight alpha), and a shader without its
+/// stage function is refused.
 pub fn scaffold(shader: &Shader, kind: &str, notes: &mut Vec<Note>) -> Result<ShaderKind, String> {
     let Some(k) = ShaderKind::of(kind).filter(|k| *k != ShaderKind::Spatial) else {
-        return Err(format!("shader_type {kind} isn't a sky or fog shader"));
+        return Err(format!(
+            "shader_type {kind} isn't a sky, fog or canvas_item shader"
+        ));
     };
     if shader.function(k.entry()).is_none() {
         return Err(format!("a {kind} shader without {}()", k.entry()));
     }
     for (mode, at) in &shader.render_modes {
-        notes.push(Note::new(
-            *at,
-            NoteKind::Dropped,
-            mode.clone(),
-            format!("render_mode {mode}: the engine draws {kind} its own way"),
-        ));
+        if let Some(note) = render_mode_note(k, mode, kind) {
+            notes.push(Note::new(*at, note.0, mode.clone(), note.1));
+        }
+    }
+    if k == ShaderKind::CanvasItem {
+        canvas_stage_notes(shader, notes);
     }
     for (what, at) in &shader.other {
         notes.push(Note::new(
@@ -312,4 +380,49 @@ pub fn scaffold(shader: &Shader, kind: &str, notes: &mut Vec<Note>) -> Result<Sh
         ));
     }
     Ok(k)
+}
+
+/// The note a render mode gets in `k` (`None`: the engine does what it says).
+fn render_mode_note(k: ShaderKind, mode: &str, kind: &str) -> Option<(NoteKind, String)> {
+    if k != ShaderKind::CanvasItem {
+        return Some((
+            NoteKind::Dropped,
+            format!("render_mode {mode}: the engine draws {kind} its own way"),
+        ));
+    }
+    match mode {
+        // UI materials are unlit and blended with straight alpha; a render-target draw replaces
+        // the texels (Unreal's DrawMaterialToRenderTarget), as blend_disabled does.
+        "unshaded" | "blend_mix" | "blend_disabled" | "skip_vertex_transform" => None,
+        "blend_add" | "blend_sub" | "blend_mul" | "blend_premul_alpha" => Some((
+            NoteKind::Approximated,
+            format!(
+                "render_mode {mode}: a UI material is blended over the box with straight alpha \
+                 (blend_mix)"
+            ),
+        )),
+        _ => Some((
+            NoteKind::Dropped,
+            format!("render_mode {mode}: UI materials are unlit and drawn in the box's space"),
+        )),
+    }
+}
+
+/// A canvas item's `vertex()` and `light()` aren't run: the box's corners and no 2D lights.
+fn canvas_stage_notes(shader: &Shader, notes: &mut Vec<Note>) {
+    for (name, why) in [
+        (
+            "vertex",
+            "a canvas item's vertex() isn't run: the box's own corners and UVs are used \
+             (Unreal: a UI material has no vertex stage); move the change into fragment()",
+        ),
+        (
+            "light",
+            "a canvas item's light() isn't run: UI materials are unlit (2D lights aren't drawn)",
+        ),
+    ] {
+        if let Some(f) = shader.function(name) {
+            notes.push(Note::new(f.at, NoteKind::NeedsAgent, name, why));
+        }
+    }
 }

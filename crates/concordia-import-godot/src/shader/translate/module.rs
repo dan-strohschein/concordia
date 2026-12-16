@@ -96,7 +96,8 @@ pub fn build(
     nearest: &Nearest,
     notes: &mut Vec<Note>,
 ) -> Result<Outcome, Unsupported> {
-    let env = environment(shader, notes)?;
+    let mut env = environment(shader, notes)?;
+    env.ui = kind == ShaderKind::CanvasItem;
     let lowered = lower_all(shader, kind, &env, notes)?;
     let world = shader
         .render_modes
@@ -368,7 +369,7 @@ fn function(
         Stage::Vertex => {
             params.extend(["inout GdVertex gd_v".into(), "inout GdVarying gd_vy".into()])
         }
-        Stage::Fragment | Stage::Sky | Stage::Fog => params.extend([
+        Stage::Fragment | Stage::Sky | Stage::Fog | Stage::Canvas => params.extend([
             "GdVertex gd_v".into(),
             "inout GdVarying gd_vy".into(),
             "inout GdFragment gd_f".into(),
@@ -391,7 +392,7 @@ fn function(
     }
     let name = match stage {
         Stage::Vertex => "gd_vertex".to_owned(),
-        Stage::Fragment | Stage::Sky | Stage::Fog => "gd_fragment".to_owned(),
+        Stage::Fragment | Stage::Sky | Stage::Fog | Stage::Canvas => "gd_fragment".to_owned(),
         Stage::Light => "gd_light".to_owned(),
         Stage::Function => slang_name(&f.name),
     };
@@ -612,6 +613,8 @@ fn drive_value(output: &str, used: &Used, alpha: AlphaUse) -> String {
             format!("float4(gd_f.ALBEDO, {a})")
         }
         "NORMAL_MAP" => "gd_normal_map(gd_f.NORMAL_MAP, gd_f.NORMAL_MAP_DEPTH)".to_owned(),
+        // A canvas item's discarded pixel is transparent (M21 21.59).
+        "COLOR" if used.discard => "(gd_f.discarded ? float4(0.0) : gd_f.COLOR)".to_owned(),
         // A fog's negative density (fog removed) is clamped (M21 21.17).
         "DENSITY" => "max(gd_f.DENSITY, 0.0)".to_owned(),
         other => format!("gd_f.{other}"),
@@ -655,8 +658,8 @@ fn module_text(
     let vertex_fields = vertex_fields(lowered, drives);
     helpers(
         &lowered.all,
-        &vertex_fields,
-        &fragment_fields,
+        (&vertex_fields, &fragment_fields),
+        kind,
         world,
         &mut out,
     );
@@ -665,7 +668,7 @@ fn module_text(
         array_text(name, &env.params, &mut out);
     }
     state_structs(env, kind, &vertex_fields, &fragment_fields, &mut out);
-    state_init(&vertex_fields, &fragment_fields, world, &mut out);
+    state_init((&vertex_fields, &fragment_fields), kind, world, &mut out);
     out.push_str(&lowered.vertex.as_ref().map_or_else(
         || {
             "void gd_vertex<D : IShaderData>(ShaderCx<D> gd_cx, MaterialParams gd_p, inout GdVertex gd_v, inout GdVarying gd_vy)\n{\n}\n\n".to_owned()
@@ -682,7 +685,14 @@ fn module_text(
         );
         out.push_str(t);
     }
-    entries(shader, lowered, drives, world, &mut out);
+    let texture = canvas_texture(kind, env);
+    entries(
+        shader,
+        lowered,
+        (drives, texture.as_deref()),
+        world,
+        &mut out,
+    );
     Ok(out)
 }
 
@@ -716,8 +726,8 @@ fn vertex_fields(lowered: &Lowered, drives: &[(String, String)]) -> BTreeSet<Str
 /// The helpers the code calls, the state initializers' and the drives'.
 fn helpers(
     used: &Used,
-    vertex: &BTreeSet<String>,
-    fragment: &BTreeSet<String>,
+    (vertex, fragment): (&BTreeSet<String>, &BTreeSet<String>),
+    kind: ShaderKind,
     world: bool,
     out: &mut String,
 ) {
@@ -726,7 +736,10 @@ fn helpers(
         names.extend(functions::helpers_of(builtins::vertex_init(f, world)));
     }
     for f in fragment {
-        names.extend(functions::helpers_of(builtins::fragment_init(f)));
+        names.extend(functions::helpers_of(builtins::fragment_init(
+            kind.stage(),
+            f,
+        )));
     }
     for name in names {
         if let Some(src) = functions::helper_source(name) {
@@ -823,8 +836,8 @@ fn state_structs(
 
 /// `gd_vertex_in` and `gd_fragment_in`: the state before `vertex()` and `fragment()` run.
 fn state_init(
-    vertex: &BTreeSet<String>,
-    fragment: &BTreeSet<String>,
+    (vertex, fragment): (&BTreeSet<String>, &BTreeSet<String>),
+    kind: ShaderKind,
     world: bool,
     out: &mut String,
 ) {
@@ -839,7 +852,11 @@ fn state_init(
         "GdFragment gd_fragment_in<D : IShaderData>(ShaderCx<D> gd_cx)\n{\n    GdFragment gd_f = {};\n    gd_f.discarded = false;\n",
     );
     for f in fragment {
-        let _ = writeln!(out, "    gd_f.{f} = {};", builtins::fragment_init(f));
+        let _ = writeln!(
+            out,
+            "    gd_f.{f} = {};",
+            builtins::fragment_init(kind.stage(), f)
+        );
     }
     out.push_str("    return gd_f;\n}\n\n");
 }
@@ -848,7 +865,7 @@ fn state_init(
 fn entries(
     shader: &Shader,
     lowered: &Lowered,
-    drives: &[(String, String)],
+    (drives, texture): (&[(String, String)], Option<&str>),
     world: bool,
     out: &mut String,
 ) {
@@ -866,6 +883,15 @@ fn entries(
             out.push_str("    gd_vertex(cx, p, gd_v, gd_vy);\n");
         }
         out.push_str("    GdFragment gd_f = gd_fragment_in(cx);\n");
+        if let Some(param) = texture
+            && lowered
+                .fragment
+                .as_ref()
+                .is_some_and(|(_, u)| u.fragment.contains("COLOR"))
+        {
+            // Godot's COLOR on entry: the vertex colour times the item's texture (M21 21.59).
+            let _ = writeln!(out, "    gd_f.COLOR *= cx.d.sample(p.{param}, cx.i.uv0);");
+        }
         if lowered.fragment.is_some() {
             out.push_str("    gd_fragment(cx, p, gd_v, gd_vy, gd_f);\n");
         }
@@ -911,6 +937,21 @@ fn entries(
             "{}\n{{\n    GdVertex gd_v = gd_vertex_in(cx);\n    GdVarying gd_vy = {{}};\n    gd_vertex(cx, p, gd_v, gd_vy);\n    return {offset};\n}}",
             concordia_material_graph::slang::VERTEX_SIGNATURE
         );
+    }
+}
+
+/// The texture parameter a canvas item's `TEXTURE` became (M21 21.59), if it reads one.
+fn canvas_texture(kind: ShaderKind, env: &Env) -> Option<String> {
+    if kind != ShaderKind::CanvasItem {
+        return None;
+    }
+    match &env.params.uniforms.get(crate::shader::CANVAS_TEXTURE)?.kind {
+        UniformKind::Texture {
+            param,
+            layout: None,
+            ..
+        } => Some(param.clone()),
+        _ => None,
     }
 }
 

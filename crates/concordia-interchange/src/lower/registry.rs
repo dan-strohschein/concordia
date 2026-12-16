@@ -95,6 +95,11 @@ fn classes(doc: &IxDocument) -> BTreeMap<&str, Vec<(&'static str, String)>> {
             .or_default()
             .push((".glb", "Mesh".into()));
     }
+    for t in &doc.baked_textures {
+        out.entry(t.id.as_str())
+            .or_default()
+            .push((".png", "Texture".into()));
+    }
     out
 }
 

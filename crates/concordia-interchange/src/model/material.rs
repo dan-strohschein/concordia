@@ -10,6 +10,29 @@ use serde::{Deserialize, Serialize};
 
 use crate::id::IxId;
 
+/// A texture the importer generated from a source resource's settings (since 1.46: Godot's
+/// `NoiseTexture2D` and `NoiseTexture3D`, baked from their noise; Unreal's volume texture made
+/// from a noise material). It is written as a linear PNG registered under its source, so a script
+/// resolves it by the resource's path.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
+#[serde(deny_unknown_fields)]
+pub struct IxBakedTexture {
+    /// The source resource's id (a whole file: the asset registry's source).
+    pub id: IxId,
+    /// The file name stem.
+    pub name: String,
+    /// Width in texels.
+    pub width: u32,
+    /// Height in texels (a volume's packed height).
+    pub height: u32,
+    /// Grey levels, one byte a texel, rows from the top, as standard base64.
+    pub levels: String,
+    /// A volume packed as square slices with one-row gutters (`TextureArray::pack_volume`):
+    /// how many slices. Volumes get no mips (they would bleed across slices).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slices: Option<u32>,
+}
+
 /// An image used as a texture.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[serde(deny_unknown_fields)]
@@ -71,6 +94,10 @@ pub struct IxSlang {
     /// This material's textures for the shader's texture parameters.
     #[serde(default)]
     pub textures: BTreeMap<String, IxParamTexture>,
+    /// The shader draws a UI widget's box or a render target (a Godot `canvas_item` shader;
+    /// Unreal's User Interface domain): the material lowers in the Ui domain (since 1.46).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ui: bool,
 }
 
 /// A texture a Slang parameter names, and how its image decodes.

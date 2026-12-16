@@ -273,8 +273,8 @@ impl Params {
                 NoteKind::NeedsAgent,
                 u.ty.name.clone(),
                 format!(
-                    "uniform `{}`: materials sample 2D textures and texture arrays only; \
-                     samples read zero",
+                    "uniform `{}`: materials sample 2D textures, texture arrays and \
+                     volumes only; samples read zero",
                     u.name
                 ),
             ));
@@ -292,7 +292,8 @@ impl Params {
                 max: None,
             },
         );
-        let layout = (kind == SamplerKind::Array2D).then(|| self.array_layout(&param));
+        let layout = matches!(kind, SamplerKind::Array2D | SamplerKind::Volume3D)
+            .then(|| self.array_layout(&param));
         Ok(UniformKind::Texture {
             layout,
             param,

@@ -242,7 +242,7 @@ impl Lower<'_> {
 
     /// `discard` in `fragment()`: the fragment is marked and left.
     fn discard(&mut self, s: &Stmt, pad: &str, out: &mut String) -> Result<(), Unsupported> {
-        if self.stage != Stage::Fragment {
+        if !matches!(self.stage, Stage::Fragment | Stage::Canvas) {
             return Err(Unsupported::new(
                 s.at,
                 "discard",

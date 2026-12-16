@@ -58,6 +58,8 @@ pub struct Env {
     pub functions: BTreeMap<String, Vec<Sig>>,
     /// Varyings: Slang name and type.
     pub varyings: BTreeMap<String, (String, Ty)>,
+    /// A canvas item's (M21 21.59): a UI material has no scene behind it to read.
+    pub ui: bool,
 }
 
 /// What lowering a function found that the module needs.
@@ -300,9 +302,10 @@ impl<'e> Lower<'e> {
             }
             UniformKind::Texture { param, layout, .. } => Ok(Code::new(
                 format!("gd_p.{param}"),
-                Ty::Sampler(match layout {
-                    Some(_) => SamplerKind::Array2D,
-                    None => SamplerKind::Tex2D,
+                Ty::Sampler(match (layout, &info.ty) {
+                    (Some(_), Ty::Sampler(SamplerKind::Volume3D)) => SamplerKind::Volume3D,
+                    (Some(_), _) => SamplerKind::Array2D,
+                    (None, _) => SamplerKind::Tex2D,
                 }),
             )),
             UniformKind::Scene(_) | UniformKind::Unsampled => Err(Unsupported::new(
@@ -586,6 +589,9 @@ impl<'e> Lower<'e> {
             ));
         };
         if let Some(scene) = self.scene_sampler(sampler, at) {
+            if self.env.ui {
+                return Ok(Some(self.ui_scene_read(scene, kind, at)));
+            }
             let rest = args[1..]
                 .iter()
                 .map(|a| self.expr(a))
@@ -608,6 +614,11 @@ impl<'e> Lower<'e> {
             self.pixel_only(at, "samples a texture");
         }
         if let Some(layout) = self.array_layout(sampler) {
+            if s.ty == Ty::Sampler(SamplerKind::Volume3D) {
+                return Ok(Some(
+                    self.volume_sample(kind, &s, &layout, &rest, clamp, at),
+                ));
+            }
             return Ok(Some(self.layer_sample(kind, &s, &layout, &rest, clamp, at)));
         }
         let uv = |c: &Code| match clamp {
@@ -733,7 +744,26 @@ impl<'e> Lower<'e> {
         Code::new(read.unwrap_or_else(|| "float4(0.0)".to_owned()), Ty::vec(4))
     }
 
-    /// A sample of a scene-read or unsupported sampler: its stand-in value, noted.
+    /// A scene read in a canvas item (M21 21.59): a UI material draws over the finished frame or
+    /// into a render target, with no copy of the scene behind it; the scene's stand-in, noted.
+    fn ui_scene_read(&mut self, scene: SceneTex, kind: &str, at: At) -> Code {
+        let value = scene.stand_in();
+        self.note(Note::new(
+            at,
+            NoteKind::NeedsAgent,
+            kind,
+            format!(
+                "{kind}() of the screen: a UI material has no scene behind it (Unreal: a \
+                 post-process material, or a scene capture into a render target the material \
+                 samples); {value} stands in"
+            ),
+        ));
+        match kind {
+            "textureSize" => Code::new("int2(gd_cx.i.viewport)", Ty::Vector(Scalar::Int, 2)),
+            _ => Code::new(value, Ty::vec(4)),
+        }
+    }
+
     /// The layout parameter of the texture array `sampler` names (M21 21.40).
     fn array_layout(&self, sampler: &Expr) -> Option<String> {
         let info = sampler
@@ -790,6 +820,53 @@ impl<'e> Lower<'e> {
                     NoteKind::NeedsAgent,
                     kind,
                     format!("{kind}() of a texture array has no engine equivalent; zero stands in"),
+                ));
+                Code::new("float4(0.0)", Ty::vec(4))
+            }
+        }
+    }
+
+    /// `kind` over volume `s` (layout parameter `layout`, M21 21.59) with arguments `rest`:
+    /// `uvw` read through the packed slices' `sample_volume` (trilinear across slices, wrapping
+    /// in depth unless clamped).
+    fn volume_sample(
+        &mut self,
+        kind: &str,
+        s: &Code,
+        layout: &str,
+        rest: &[Code],
+        clamp: bool,
+        at: At,
+    ) -> Code {
+        let uvw = |c: &Code| match clamp {
+            true => format!("saturate(({}).xyz)", c.text),
+            false => format!("({}).xyz", c.text),
+        };
+        let read = |helper: &str, c: &Code, extra: &str| {
+            Code::new(
+                format!(
+                    "{helper}(gd_cx.d, {}, gd_p.{layout}, {}{extra})",
+                    s.text,
+                    uvw(c)
+                ),
+                Ty::vec(4),
+            )
+        };
+        match (kind, rest) {
+            ("texture", [c, ..]) => read("sample_volume", c, ""),
+            ("textureLod", [c, lod, ..]) => {
+                read("sample_volume_level", c, &format!(", float({})", lod.text))
+            }
+            ("textureSize", _) => Code::new(
+                format!("int3(int(gd_p.{layout}.y), int(gd_p.{layout}.y), int(gd_p.{layout}.x))"),
+                Ty::Vector(Scalar::Int, 3),
+            ),
+            _ => {
+                self.note(Note::new(
+                    at,
+                    NoteKind::NeedsAgent,
+                    kind,
+                    format!("{kind}() of a volume has no engine equivalent; zero stands in"),
                 ));
                 Code::new("float4(0.0)", Ty::vec(4))
             }

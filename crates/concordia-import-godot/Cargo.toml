@@ -24,6 +24,7 @@ concordia-material-graph.workspace = true
 concordia-reflect.workspace = true
 concordia-rig.workspace = true
 concordia-scene.workspace = true
+concordia-script-guest.workspace = true
 concordia-script-protocol.workspace = true
 concordia-sparx.workspace = true
 concordia-ui.workspace = true

@@ -107,6 +107,38 @@ public float4 sample_layer_grad<D : IShaderData>(D d, uint k, float4 layout, flo
     return d.sample_grad(k, layer_uv(layout, uv, layer), dx * s, dy * s);
 }
 
+// Volume `k` packed as square slices (M21 21.59; Unreal's pseudo volume texture, layout as a
+// texture array's: slices, rows, gutter, mips) at `uvw`: the two slices around w, blended, so
+// depth filters linearly and wraps like the slices' own repeat.
+public float4 sample_volume<D : IShaderData>(D d, uint k, float4 layout, float3 uvw)
+{
+    float2 at = volume_slices(layout, uvw.z);
+    float l0 = floor(at.x);
+    float l1 = fmod(l0 + 1.0, max(floor(layout.x), 1.0));
+    float t = at.y;
+    return lerp(d.sample(k, layer_uv(layout, uvw.xy, l0)), d.sample(k, layer_uv(layout, uvw.xy, l1)), t);
+}
+
+// `sample_volume` at mip level `lod`.
+public float4 sample_volume_level<D : IShaderData>(D d, uint k, float4 layout, float3 uvw, float lod)
+{
+    float2 at = volume_slices(layout, uvw.z);
+    float l0 = floor(at.x);
+    float l1 = fmod(l0 + 1.0, max(floor(layout.x), 1.0));
+    return lerp(d.sample_level(k, layer_uv(layout, uvw.xy, l0), lod), d.sample_level(k, layer_uv(layout, uvw.xy, l1), lod), at.y);
+}
+
+// The lower slice of depth `w` (slice centres at (i + 0.5) / slices, wrapping) and the blend
+// toward the next.
+float2 volume_slices(float4 layout, float w)
+{
+    float slices = max(floor(layout.x), 1.0);
+    float z = frac(w) * slices - 0.5;
+    float lower = floor(z);
+    float t = z - lower;
+    return float2(lower < 0.0 ? slices - 1.0 : lower, t);
+}
+
 // How much of the packed texture's height one layer's V spans.
 float layer_v_scale(float4 layout)
 {

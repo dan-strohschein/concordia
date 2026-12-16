@@ -104,6 +104,21 @@ impl RunCtx<'_> {
         Ok(TextureArrayRef { id, layout })
     }
 
+    /// Binds volume texture `texture` (an imported `NoiseTexture3D`, packed as square slices) to
+    /// material instance `id`'s volume parameter `name` (a translated `sampler3D`; M21 21.59,
+    /// Unreal's `SetTextureParameterValue` with a volume texture): the texture and its layout,
+    /// read from its size. Reads the texture once: bind at setup, not every frame.
+    pub fn set_volume_texture_parameter(
+        &mut self,
+        id: TransientId,
+        name: &str,
+        texture: &str,
+    ) -> Result<(), String> {
+        let image = self.read_texture(texture)?;
+        let layout = ArrayLayout::volume(image.width, image.height)?;
+        self.set_params(id, layout.params(name, texture))
+    }
+
     /// Binds texture array `array` to material instance `id`'s array parameter `name` (a
     /// translated `sampler2DArray` uniform): the texture and its layout.
     pub fn set_texture_array_parameter(

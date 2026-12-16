@@ -8,6 +8,7 @@ mod data;
 mod engine;
 mod environment;
 mod nav;
+mod noise;
 mod nova;
 mod particles;
 mod post;

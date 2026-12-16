@@ -89,6 +89,9 @@ pub struct IxDocument {
     /// Particle systems saved as their own resources, played by path (since 1.36).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effects: Vec<super::effects::IxEffect>,
+    /// Textures baked from source resources' settings (since 1.46: noise textures).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub baked_textures: Vec<super::material::IxBakedTexture>,
     /// What the format importer itself could not express (merged into the import report).
     #[serde(default)]
     pub report: ImportReport,

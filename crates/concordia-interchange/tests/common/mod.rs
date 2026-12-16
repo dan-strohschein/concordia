@@ -36,6 +36,7 @@ pub fn doc() -> IxDocument {
         ui_themes: Vec::new(),
         data: Vec::new(),
         effects: Vec::new(),
+        baked_textures: Vec::new(),
         report: ImportReport::default(),
     }
 }
