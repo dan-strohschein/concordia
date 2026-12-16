@@ -55,6 +55,28 @@ impl ArrayLayout {
         layout.height().map(|_| layout)
     }
 
+    /// The layout of a volume [`TextureArray::pack_volume`] packed, from the packed image's size
+    /// (M21 21.59; Unreal's pseudo volume texture): square slices `width` texels a side, each
+    /// between one-row gutters, one mip.
+    pub fn volume(width: u32, height: u32) -> Result<Self, String> {
+        let stride = width
+            .checked_add(2)
+            .filter(|_| width > 0)
+            .ok_or("a volume's slices must not be empty")?;
+        if height == 0 || !height.is_multiple_of(stride) {
+            return Err(format!(
+                "a {width}×{height} image isn't a packed volume (square {width}-texel slices \
+                 with one-row gutters stack to a multiple of {stride} rows)"
+            ));
+        }
+        Ok(Self {
+            layers: height / stride,
+            rows: width,
+            gutter: 1,
+            mips: 1,
+        })
+    }
+
     /// Rows from one layer's start to the next.
     pub fn stride(&self) -> u32 {
         self.rows + 2 * self.gutter
@@ -99,7 +121,29 @@ pub struct TextureArray {
 impl TextureArray {
     /// Packs `layers`, which must share one size and format (1 to [`MAX_LAYERS`]).
     pub fn pack(layers: &[TextureImage]) -> Result<Self, String> {
-        let layout = ArrayLayout::of(layers)?;
+        Self::packed(layers, ArrayLayout::of(layers)?)
+    }
+
+    /// Packs `slices` as a volume (M21 21.59): square, one size and format, each between
+    /// one-row gutters and with no mips, so [`ArrayLayout::volume`] reads the layout back from
+    /// the packed image's size alone.
+    pub fn pack_volume(slices: &[TextureImage]) -> Result<Self, String> {
+        let layout = ArrayLayout {
+            gutter: 1,
+            mips: 1,
+            ..ArrayLayout::of(slices)?
+        };
+        if slices[0].width != slices[0].height {
+            return Err(format!(
+                "volume slices must be square, not {}×{}",
+                slices[0].width, slices[0].height
+            ));
+        }
+        layout.height()?;
+        Self::packed(slices, layout)
+    }
+
+    fn packed(layers: &[TextureImage], layout: ArrayLayout) -> Result<Self, String> {
         let first = &layers[0];
         let row = first.width as usize * first.format.bytes_per_pixel();
         let (height, gutter) = (layout.rows as usize, layout.gutter as usize);
@@ -206,6 +250,22 @@ mod tests {
             format: PixelFormat::R8,
             bytes,
         }
+    }
+
+    #[test]
+    fn a_packed_volume_s_size_gives_its_layout() {
+        let v = TextureArray::pack_volume(&[square(4, 0), square(4, 10), square(4, 20)]).unwrap();
+        assert_eq!((v.layout.gutter, v.layout.mips), (1, 1));
+        assert_eq!((v.image.width, v.image.height), (4, 18));
+        assert_eq!(ArrayLayout::volume(4, 18), Ok(v.layout));
+        // Slice 1: its last row above, its rows, its first row below.
+        let row = |r: usize| v.image.bytes[r * 4];
+        assert_eq!((row(6), row(7), row(10), row(11)), (13, 10, 13, 10));
+        assert!(ArrayLayout::volume(4, 17).is_err());
+        assert!(
+            TextureArray::pack_volume(&[layer(1, 2)]).is_err(),
+            "not square"
+        );
     }
 
     #[test]

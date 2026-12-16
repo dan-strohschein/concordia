@@ -15,15 +15,16 @@ fn refused(code: &str) -> (String, u32, String) {
 
 #[test]
 fn other_shader_types_are_refused_with_their_reason() {
-    let (f, line, why) = refused("// a\nshader_type canvas_item;\nvoid fragment() {}\n");
+    let (f, line, why) = refused("// a\nshader_type canvas_item;\nvoid vertex() {}\n");
     assert_eq!((f.as_str(), line), ("shader_type canvas_item", 2));
-    assert!(why.contains("2D"), "{why}");
+    assert!(why.contains("without fragment()"), "{why}");
     let (f, _, why) = refused("shader_type particles;\nvoid process() {}\n");
     assert_eq!(f, "shader_type particles");
     assert!(why.contains("Sparx"), "{why}");
-    // Sky and fog shaders translate since 21.17 (`domains.rs` covers them).
-    for kind in ["sky", "fog"] {
-        let t = run(&format!("shader_type {kind};\nvoid {kind}() {{}}\n"));
+    // Sky and fog shaders translate since 21.17 (`domains.rs` covers them), canvas items since
+    // 21.59 (`canvas.rs`).
+    for (kind, entry) in [("sky", "sky"), ("fog", "fog"), ("canvas_item", "fragment")] {
+        let t = run(&format!("shader_type {kind};\nvoid {entry}() {{}}\n"));
         assert!(
             !matches!(t.outcome, Outcome::Untranslated(_)),
             "shader_type {kind}: {:#?}",

@@ -2,12 +2,14 @@
 //! and the translation of spatial shaders into Slang materials (`translate`).
 
 pub mod ast;
+mod canvas;
 mod error;
 mod lexer;
 mod parser;
 mod preprocess;
 pub mod translate;
 
+pub use canvas::CANVAS_TEXTURE;
 pub use error::{At, ShaderProblem};
 pub use preprocess::{Source, preprocess, resolve_include};
 
@@ -20,15 +22,21 @@ pub fn read(
     file: &str,
     load: &dyn Fn(&str) -> Option<String>,
 ) -> Result<(Source, ast::Shader), (Source, ShaderProblem)> {
-    let source = preprocess(code, file, load).map_err(|p| {
+    let mut source = preprocess(code, file, load).map_err(|p| {
         let source = Source {
             files: vec![file.to_owned()],
             tokens: Vec::new(),
         };
         (source, p)
     })?;
+    let texture = canvas::is_canvas(&source.tokens) && canvas::rename_texture(&mut source.tokens);
     match parser::parse(&source.tokens) {
-        Ok(shader) => Ok((source, shader)),
+        Ok(mut shader) => {
+            if texture {
+                canvas::declare_texture(&mut shader);
+            }
+            Ok((source, shader))
+        }
         Err(p) => Err((source, p)),
     }
 }

@@ -10,7 +10,7 @@ use concordia_interchange::{
 };
 
 use super::style::linear;
-use super::ui::{C, element, image, image_mode, range, show, vec2};
+use super::ui::{C, canvas_material, element, image, image_mode, range, show, vec2};
 use crate::map::mappers::{boolean, float, int};
 use crate::map::registry::NodeMapper;
 use crate::map::view::{MappedNode, NodeView};
@@ -417,6 +417,7 @@ impl NodeMapper for Sprite2dInUi {
             modulate: None,
             self_modulate: None,
             focus: None,
+            material: canvas_material(node, out),
         };
         out.components.push(IxComponent::Ui(element));
     }

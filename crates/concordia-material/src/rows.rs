@@ -476,7 +476,8 @@ pub fn features(slab: &Slab) -> u32 {
     .fold(0, |bits, (_, bit)| bits | bit)
 }
 
-/// Textures a material references (every slab's, every mix texture and its shader graph's).
+/// Textures a material references (every slab's, every mix texture, its shader graph's and its
+/// Slang parameters').
 pub fn material_textures(material: &Material) -> Vec<AssetRef> {
     let shader = material
         .shader
@@ -510,6 +511,12 @@ pub fn material_textures(material: &Material) -> Vec<AssetRef> {
         _ => None,
     }));
     out.extend(shader);
+    // A Slang material's texture parameters (M21 21.59): its stand-in may not sample them.
+    let slang = material.slang.iter().flat_map(|s| s.values().into_values());
+    out.extend(slang.filter_map(|v| match v {
+        concordia_material_graph::ParamValue::Texture(t) => t.parse().ok(),
+        _ => None,
+    }));
     out
 }
 

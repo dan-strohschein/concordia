@@ -66,6 +66,14 @@ pub struct SlangShader {
     pub domain: concordia_assets::MaterialDomain,
 }
 
+impl SlangShader {
+    /// The one-slab material it becomes with its parameters' defaults (as an import checks it;
+    /// M21 21.59: for drawing a translation directly, e.g. into a render target).
+    pub fn material(&self) -> Result<concordia_assets::Material, String> {
+        verify::material(self)
+    }
+}
+
 /// What became of a shader.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Outcome {
@@ -154,11 +162,9 @@ fn scaffold(shader: &Shader, notes: &mut Vec<Note>) -> Result<ShaderKind, Unsupp
             }
             Ok(ShaderKind::Spatial)
         }
-        "sky" | "fog" => domains::scaffold(shader, &kind, notes).map_err(|why| refuse(&why)),
-        "canvas_item" => Err(refuse(
-            "a 2D canvas shader isn't translated yet: rebuild it as a Ui-domain material graph \
-             and fill the widget with it (Background::Material)",
-        )),
+        "sky" | "fog" | "canvas_item" => {
+            domains::scaffold(shader, &kind, notes).map_err(|why| refuse(&why))
+        }
         "particles" => Err(refuse(
             "a particle process shader: rewrite it as a Sparx effect's modules",
         )),

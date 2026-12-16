@@ -71,6 +71,7 @@ pub(crate) fn lower_materials(
         } else if let Some(domain) = domains
             .get(m.id.as_str())
             .copied()
+            .or_else(|| ui_shader(m))
             .or_else(|| super::domains::fitting_domain(&material))
         {
             super::domains::as_domain(m.id.as_str(), &mut material, domain, ctx);
@@ -509,4 +510,12 @@ fn custom_lit_by(material: &mut Material) {
     if let Some(MaterialNode::Slab(slab)) = material.nodes.get_mut(BASE_SLAB) {
         slab.light = Some(model);
     }
+}
+
+/// The Ui domain for a material whose shader draws UI (since 1.46: a `canvas_item` shader).
+fn ui_shader(m: &IxMaterial) -> Option<concordia_assets::MaterialDomain> {
+    m.slang
+        .as_ref()
+        .is_some_and(|s| s.ui)
+        .then_some(concordia_assets::MaterialDomain::Ui)
 }

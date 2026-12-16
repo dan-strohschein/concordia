@@ -7,6 +7,7 @@ mod curve;
 mod data;
 mod environment;
 mod nav;
+mod noise_texture;
 mod nova;
 mod particles;
 mod post;
@@ -65,6 +66,7 @@ pub(crate) fn project_mappers() -> Vec<Arc<dyn ProjectMapper>> {
         Arc::new(audio::AudioFiles),
         Arc::new(theme::Themes),
         Arc::new(data::DataResources),
+        Arc::new(noise_texture::NoiseTextures),
         Arc::new(text_files::TextFiles),
         Arc::new(referenced::ReferencedAssets),
     ]

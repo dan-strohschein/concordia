@@ -1790,6 +1790,59 @@
       "type": "object",
       "x-concordia-type": "IxAudioBusEffect"
     },
+    "IxBakedTexture": {
+      "additionalProperties": false,
+      "description": "A texture the importer generated from a source resource's settings (since 1.46: Godot's\n`NoiseTexture2D` and `NoiseTexture3D`, baked from their noise; Unreal's volume texture made\nfrom a noise material). It is written as a linear PNG registered under its source, so a script\nresolves it by the resource's path.",
+      "properties": {
+        "height": {
+          "description": "Height in texels (a volume's packed height).",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "$ref": "#/$defs/IxId",
+          "description": "The source resource's id (a whole file: the asset registry's source)."
+        },
+        "levels": {
+          "description": "Grey levels, one byte a texel, rows from the top, as standard base64.",
+          "type": "string"
+        },
+        "name": {
+          "description": "The file name stem.",
+          "type": "string"
+        },
+        "slices": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "maximum": 4294967295,
+              "minimum": 0,
+              "type": "integer"
+            }
+          ],
+          "description": "A volume packed as square slices with one-row gutters (`TextureArray::pack_volume`):\nhow many slices. Volumes get no mips (they would bleed across slices)."
+        },
+        "width": {
+          "description": "Width in texels.",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "width",
+        "height",
+        "levels"
+      ],
+      "title": "IxBakedTexture",
+      "type": "object",
+      "x-concordia-type": "IxBakedTexture"
+    },
     "IxBehaviorTrace": {
       "additionalProperties": false,
       "description": "Input and sampled properties recorded at a fixed rate in the source editor.",
@@ -8356,6 +8409,11 @@
           "default": {},
           "description": "This material's textures for the shader's texture parameters.",
           "type": "object"
+        },
+        "ui": {
+          "default": false,
+          "description": "The shader draws a UI widget's box or a render target (a Godot `canvas_item` shader;\nUnreal's User Interface domain): the material lowers in the Ui domain (since 1.46).",
+          "type": "boolean"
         }
       },
       "required": [
@@ -9475,6 +9533,17 @@
           "$ref": "#/$defs/IxUiLayout",
           "default": "Free",
           "description": "How the children lay out."
+        },
+        "material": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/IxId"
+            }
+          ],
+          "description": "A `Ui`-domain material filling the box (Godot's `CanvasItem.material` with a\n`canvas_item` shader; Unreal's widget material brush; since 1.46)."
         },
         "modulate": {
           "anyOf": [
@@ -14066,6 +14135,14 @@
       },
       "type": "array"
     },
+    "baked_textures": {
+      "default": [],
+      "description": "Textures baked from source resources' settings (since 1.46: noise textures).",
+      "items": {
+        "$ref": "#/$defs/IxBakedTexture"
+      },
+      "type": "array"
+    },
     "coordinate_system": {
       "$ref": "#/$defs/IxCoordSys",
       "description": "The coordinate system every transform and length in the document uses."
@@ -14142,7 +14219,7 @@
       "default": {
         "entries": [],
         "importer": "",
-        "schema_version": "1.45",
+        "schema_version": "1.46",
         "source": "",
         "summary": {
           "approximated": 0,
@@ -14237,6 +14314,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.45",
+  "x-concordia-schema-version": "1.46",
   "x-concordia-type": "IxDocument"
 }

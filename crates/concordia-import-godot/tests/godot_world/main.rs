@@ -3,11 +3,13 @@
 //! every mapped output is loaded back through its engine loader.
 
 mod audio;
+mod canvas_material;
 mod choice_widgets;
 mod data;
 mod engine;
 mod environment;
 mod nav;
+mod noise;
 mod nova;
 mod particles;
 mod post;

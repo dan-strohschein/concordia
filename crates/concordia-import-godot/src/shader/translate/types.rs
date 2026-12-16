@@ -34,7 +34,10 @@ pub enum SamplerKind {
     Tex2D,
     /// `sampler2DArray` (also integer): a texture array packed as one 2D texture (M21 21.40).
     Array2D,
-    /// 3D, cube and external samplers: no engine equivalent.
+    /// `sampler3D` (also integer): a volume packed as square slices in one 2D texture (M21
+    /// 21.59; Unreal's pseudo volume texture), read through the texture array's layout.
+    Volume3D,
+    /// Cube and external samplers: no engine equivalent.
     Other,
 }
 
@@ -94,6 +97,7 @@ impl Ty {
             "sampler2DArray" | "isampler2DArray" | "usampler2DArray" => {
                 Self::Sampler(SamplerKind::Array2D)
             }
+            "sampler3D" | "isampler3D" | "usampler3D" => Self::Sampler(SamplerKind::Volume3D),
             n if n.starts_with("sampler")
                 || n.starts_with("isampler")
                 || n.starts_with("usampler") =>

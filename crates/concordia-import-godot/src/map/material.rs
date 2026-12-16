@@ -118,7 +118,10 @@ impl Materials {
         match (translation.map(|t| t.outcome), &source) {
             (Some(Outcome::Slang(s)), Some(source)) => {
                 let mut pbr = shader_material::slab(s.alpha);
-                m.shader_render_modes(&modes, &mut pbr);
+                // A canvas item's render modes are noted by the translator (M21 21.59).
+                if s.domain != concordia_assets::MaterialDomain::Ui {
+                    m.shader_render_modes(&modes, &mut pbr);
+                }
                 shader_material::settle_alpha(s.alpha, &mut pbr);
                 let out = &mut *m.out;
                 let slang =

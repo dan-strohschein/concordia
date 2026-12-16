@@ -294,6 +294,122 @@ impl FastNoiseLite {
     }
 }
 
+impl FastNoiseLite {
+    /// The noise over a width × height × depth grid as one L8 image per depth slice (Godot's
+    /// `Noise.get_image_3d`; M21 21.59, what a `NoiseTexture3D` holds). Normalized maps the
+    /// whole volume's minimum to 0 and maximum to 255.
+    pub fn get_image_3d(
+        &self,
+        size: [u32; 3],
+        invert: bool,
+        normalize: bool,
+    ) -> Result<Vec<Image>, ImageError> {
+        self.images_3d(size, None, invert, normalize)
+    }
+
+    /// [`get_image_3d`](Self::get_image_3d) tiling in every axis (Godot's
+    /// `Noise.get_seamless_image` for volumes): near each far edge, over `skirt` of the size
+    /// (0.1 in Godot), the noise is cross-faded with the noise one size back, so the far edge
+    /// meets the near one.
+    pub fn get_seamless_image_3d(
+        &self,
+        size: [u32; 3],
+        invert: bool,
+        skirt: f32,
+        normalize: bool,
+    ) -> Result<Vec<Image>, ImageError> {
+        self.images_3d(size, Some(skirt), invert, normalize)
+    }
+
+    /// [`get_image`](Self::get_image) tiling in both axes (Godot's `Noise.get_seamless_image`),
+    /// cross-faded as [`get_seamless_image_3d`](Self::get_seamless_image_3d) is.
+    pub fn get_seamless_image(
+        &self,
+        [width, height]: [u32; 2],
+        invert: bool,
+        in_3d_space: bool,
+        skirt: f32,
+        normalize: bool,
+    ) -> Result<Image, ImageError> {
+        crate::image::byte_len(width, height, ImageFormat::L8)?;
+        let sample = |p: [f32; 3]| match in_3d_space {
+            true => self.get_noise_3d(p[0], p[1], 0.0),
+            false => self.get_noise_2d(p[0], p[1]),
+        };
+        let values = grid([width, height, 1], Some(skirt), &sample);
+        let bytes = inverted(levels(&values, normalize), invert);
+        Image::from_data(width, height, ImageFormat::L8, bytes)
+    }
+
+    fn images_3d(
+        &self,
+        [w, h, d]: [u32; 3],
+        skirt: Option<f32>,
+        invert: bool,
+        normalize: bool,
+    ) -> Result<Vec<Image>, ImageError> {
+        crate::image::byte_len(w, h, ImageFormat::L8)?;
+        let slice = w as usize * h as usize;
+        let values = grid([w, h, d], skirt, &|p| self.get_noise_3d(p[0], p[1], p[2]));
+        let bytes = inverted(levels(&values, normalize), invert);
+        bytes
+            .chunks(slice.max(1))
+            .map(|b| Image::from_data(w, h, ImageFormat::L8, b.to_vec()))
+            .collect()
+    }
+}
+
+/// `sample` over a w × h × d grid (x fastest), cross-faded toward tiling when `skirt` is given.
+fn grid(size: [u32; 3], skirt: Option<f32>, sample: &dyn Fn([f32; 3]) -> f32) -> Vec<f32> {
+    let [w, h, d] = size;
+    let mut out = Vec::with_capacity(w as usize * h as usize * d as usize);
+    for z in 0..d {
+        for y in 0..h {
+            for x in 0..w {
+                let p = [x, y, z].map(|v| v as f32);
+                out.push(match skirt {
+                    Some(s) => tiled(p, size, s, sample, 0),
+                    None => sample(p),
+                });
+            }
+        }
+    }
+    out
+}
+
+/// The noise at `p` cross-faded, from axis `axis` on, with the noise one size back near the far
+/// edge (axes of size 1 stay as they are).
+fn tiled(
+    p: [f32; 3],
+    size: [u32; 3],
+    skirt: f32,
+    sample: &dyn Fn([f32; 3]) -> f32,
+    axis: usize,
+) -> f32 {
+    if axis == 3 {
+        return sample(p);
+    }
+    let here = tiled(p, size, skirt, sample, axis + 1);
+    let n = size[axis] as f32;
+    let band = (skirt.clamp(0.0, 0.5) * n).max(1.0);
+    let into = p[axis] - (n - band);
+    if size[axis] <= 1 || into < 0.0 {
+        return here;
+    }
+    let mut back = p;
+    back[axis] -= n;
+    let w = (into + 1.0) / (band + 1.0);
+    let w = w * w * (3.0 - 2.0 * w);
+    here + (tiled(back, size, skirt, sample, axis + 1) - here) * w
+}
+
+fn inverted(levels: Vec<u8>, invert: bool) -> Vec<u8> {
+    match invert {
+        true => levels.into_iter().map(|l| 255 - l).collect(),
+        false => levels,
+    }
+}
+
 /// Godot's `Noise::_get_image` byte levels (truncated, as its `static_cast<uint8_t>`).
 fn levels(values: &[f32], normalize: bool) -> Vec<u8> {
     if !normalize {

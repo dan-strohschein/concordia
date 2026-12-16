@@ -144,9 +144,39 @@ pub(crate) fn element(
     if e.root {
         out.push(named(refs.ui_root));
     }
-    out.extend(widget(&e.widget, refs.assets, at, ctx));
-    if let Some(s) = &e.style {
-        out.push(named(style(s)));
+    let tint = e
+        .style
+        .as_ref()
+        .and_then(|s| s.background)
+        .map_or(WHITE, rgba);
+    let material = e
+        .material
+        .as_ref()
+        .and_then(|m| box_material(m, tint, refs, at, ctx));
+    match (&e.widget, &material) {
+        // The material draws the picture as its `TEXTURE` (Godot's `TextureRect` with a shader).
+        (IxUiWidget::Image { .. }, Some(_)) => {}
+        _ => out.extend(widget(&e.widget, refs.assets, at, ctx)),
+    }
+    let material = material.map(|mut m| {
+        if let (Background::Material { texture, .. }, IxUiWidget::Image { image: Some(i), .. }) =
+            (&mut m, &e.widget)
+        {
+            *texture = picture(i, refs.assets, at, ctx).map(|id| AssetRef::Asset { id, sub: None });
+        }
+        m
+    });
+    match (&e.style, material) {
+        (Some(s), Some(m)) => out.push(named(UiStyle {
+            background: Some(m),
+            ..style(s)
+        })),
+        (Some(s), None) => out.push(named(style(s))),
+        (None, Some(m)) => out.push(named(UiStyle {
+            background: Some(m),
+            ..UiStyle::default()
+        })),
+        (None, None) => {}
     }
     if let Some(t) = themed(e, scope, refs.themes, at, ctx) {
         out.push(named(t));
@@ -158,6 +188,33 @@ pub(crate) fn element(
         }));
     }
     Lowered::Mapped(out)
+}
+
+/// The background a box's material gives (since 1.46): the lowered `Ui` material tinted by the
+/// box's own colour (a `ColorRect`'s `color`, Godot's `COLOR` on entry); `None`, reported, when
+/// it isn't lowered.
+fn box_material(
+    m: &IxId,
+    tint: [f32; 4],
+    refs: &Refs<'_, '_>,
+    at: &SourceRef,
+    ctx: &mut Ctx<'_>,
+) -> Option<Background> {
+    let Some(material) = refs.materials.get(m.as_str()).cloned() else {
+        ctx.report(entry(
+            Severity::Dropped,
+            ReportCategory::Component,
+            at.clone(),
+            "ui_material",
+            format!("the box's material {m} isn't in the document; the box keeps its style"),
+        ));
+        return None;
+    };
+    Some(Background::Material {
+        material,
+        texture: None,
+        tint,
+    })
 }
 
 fn focus_mode(m: IxUiFocusMode) -> FocusMode {

@@ -105,6 +105,11 @@ fn alpha_mode(alpha: AlphaUse) -> AlphaMode {
 
 /// Problems with the module or its stand-in, joined.
 fn check(shader: &SlangShader) -> Result<(), String> {
+    material(shader).map(|_| ())
+}
+
+/// The one-slab material the translation becomes, checked as an import checks it.
+pub(super) fn material(shader: &SlangShader) -> Result<Material, String> {
     let module = read_slang_module(Path::new(FILE), &shader.code).map_err(|p| p.to_string())?;
     let mut material = slab_material(Some(shader.graph.clone()));
     material.alpha_mode = alpha_mode(shader.alpha);
@@ -120,5 +125,6 @@ fn check(shader: &SlangShader) -> Result<(), String> {
         stand_in: shader.stand_in.clone(),
         module: Some(module),
     });
-    material.validate().map_err(|e| e.to_string())
+    material.validate().map_err(|e| e.to_string())?;
+    Ok(material)
 }

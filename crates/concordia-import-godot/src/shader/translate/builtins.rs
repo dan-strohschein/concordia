@@ -27,6 +27,8 @@ pub enum Stage {
     Sky,
     /// `fog()` (M21 21.17).
     Fog,
+    /// A canvas item's `fragment()` (M21 21.59).
+    Canvas,
 }
 
 /// How a built-in is read and written.
@@ -128,13 +130,14 @@ pub fn lookup(stage: Stage, name: &str) -> Option<Builtin> {
     match stage {
         Stage::Sky => return super::domains::sky(name),
         Stage::Fog => return super::domains::fog(name),
+        Stage::Canvas => return super::domains::canvas(name),
         _ => {}
     }
     global(name).or_else(|| match stage {
         Stage::Vertex => vertex(name),
         Stage::Fragment => fragment(name),
         Stage::Light => light(name),
-        Stage::Function | Stage::Sky | Stage::Fog => None,
+        Stage::Function | Stage::Sky | Stage::Fog | Stage::Canvas => None,
     })
 }
 
@@ -403,9 +406,14 @@ pub fn vertex_init(name: &str, world: bool) -> &'static str {
     }
 }
 
-/// The default value of a fragment-state field (Godot's).
-pub fn fragment_init(name: &str) -> &'static str {
+/// The default value of a fragment-state field (Godot's) in `stage`.
+pub fn fragment_init(stage: Stage, name: &str) -> &'static str {
     match name {
+        // A canvas item's COLOR on entry: the box's tint (Godot's vertex colour; the texture's
+        // colour is multiplied in by the pixel entry when `TEXTURE` is read).
+        "COLOR" if stage == Stage::Canvas => "gd_cx.i.color",
+        "NORMAL" | "NORMAL_MAP" if stage == Stage::Canvas => "float3(0.0, 0.0, 1.0)",
+        "SHADOW_VERTEX" | "SPECULAR_SHININESS" if stage == Stage::Canvas => "0.0",
         "ALBEDO" => "float3(1.0)",
         "ALPHA" | "AO" | "ROUGHNESS" | "NORMAL_MAP_DEPTH" | "ALPHA_HASH_SCALE" => "1.0",
         "SPECULAR" | "ALPHA_SCISSOR_THRESHOLD" | "RIM_TINT" => "0.5",

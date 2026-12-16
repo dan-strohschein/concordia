@@ -86,6 +86,7 @@ pub(crate) fn lower_document(
     files.extend(theme_files);
     files.extend(audio::buses(&doc.audio_buses, &mut ctx));
     files.extend(data::data_docs(&doc.data, &mut ctx));
+    files.extend(super::baked::baked_files(&doc.baked_textures, &mut ctx));
     files.append(&mut ctx.generated);
     let registered = assets.registered(&ctx);
     let copies = assets.files(&ctx);

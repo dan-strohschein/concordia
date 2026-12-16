@@ -10,7 +10,8 @@ use crate::support::{fixtures, run};
 /// (refused).
 const EXPECTED: [(&str, Option<bool>); 14] = [
     ("brick", Some(false)),
-    ("canvas", None),
+    // canvas_item shaders translate to Ui materials since 21.59.
+    ("canvas", Some(true)),
     ("dissolve", Some(false)),
     ("flat_color", Some(true)),
     ("glass", Some(true)),

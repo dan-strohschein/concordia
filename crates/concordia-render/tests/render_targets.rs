@@ -9,6 +9,9 @@
 //! - **Bound:** an unlit cube whose material instance's base colour texture is a target drawn a
 //!   flat colour shows it in the same frame.
 //! - **Over the limit:** a 4097-wide target is refused before anything is queued.
+//! - **Canvas items (M21 21.59):** a translated Godot `canvas_item` shader stamping an array of
+//!   sources in a loop over the previous field draws on the GPU; a straight-line one matches
+//!   the CPU painter (its stand-in); a `sampler3D` reads a packed volume across its slices.
 //!
 //! GPU cases skip without a GPU unless CONCORDIA_REQUIRE_GPU=1.
 
@@ -35,6 +38,61 @@ const GRADIENT: &str = "asset:0193c1d4-0000-7000-8000-0000000057a0";
 const FEEDBACK: &str = "asset:0193c1d4-0000-7000-8000-0000000057a1";
 const SOLID: &str = "asset:0193c1d4-0000-7000-8000-0000000057a2";
 const SHOW: &str = "asset:0193c1d4-0000-7000-8000-0000000057a3";
+const ADVECT: &str = "asset:0193c1d4-0000-7000-8000-0000000057a4";
+const TINTED: &str = "asset:0193c1d4-0000-7000-8000-0000000057a5";
+const VOLUME: &str = "asset:0193c1d4-0000-7000-8000-0000000057a6";
+
+/// A feedback step in the reference port's manner: half the previous field, plus sources stamped
+/// in a loop; green = v.
+const ADVECT_GDSHADER: &str = "shader_type canvas_item;
+render_mode unshaded, blend_disabled;
+uniform sampler2D previous : repeat_disable;
+const int MAX_SOURCES = 4;
+uniform vec4 sources[MAX_SOURCES];
+uniform int source_count = 0;
+void fragment() {
+    vec4 prev = texture(previous, UV);
+    float stamp = 0.0;
+    for (int i = 0; i < MAX_SOURCES; i++) {
+        if (i >= source_count) {
+            break;
+        }
+        vec4 src = sources[i];
+        if (distance(UV, src.xy) < src.z) {
+            stamp = 1.0;
+            break;
+        }
+    }
+    COLOR = vec4(max(prev.r * 0.5, stamp), UV.y, 0.0, 1.0);
+}
+";
+
+/// Straight-line code the CPU stand-in follows: the UV, scaled by the tint.
+const TINTED_GDSHADER: &str = "shader_type canvas_item;
+uniform float scale = 0.5;
+void fragment() {
+    COLOR = vec4(UV.x, UV.y * scale, 0.25, 1.0) * COLOR;
+}
+";
+
+/// A volume read at depth `depth`.
+const VOLUME_GDSHADER: &str = "shader_type canvas_item;
+uniform sampler3D vol : repeat_enable;
+uniform float depth = 0.0;
+void fragment() {
+    COLOR = vec4(texture(vol, vec3(UV, depth)).rgb, 1.0);
+}
+";
+
+/// A translated canvas-item shader's material.
+fn canvas_material(code: &str) -> Material {
+    use concordia_import_godot::shader::translate::{Nearest, Outcome, translate};
+    let t = translate(code, "res://t.gdshader", &|_| None, &Nearest::default());
+    match t.outcome {
+        Outcome::Slang(s) => s.material().unwrap(),
+        other => panic!("not translated: {other:?}\n{:#?}", t.notes),
+    }
+}
 
 /// Red = u, opaque.
 const GRADIENT_RON: &str = r#"(
@@ -107,6 +165,9 @@ fn source() -> Source {
         (GRADIENT.to_owned(), ron(GRADIENT_RON)),
         (FEEDBACK.to_owned(), ron(FEEDBACK_RON)),
         (SOLID.to_owned(), ron(SOLID_RON)),
+        (ADVECT.to_owned(), canvas_material(ADVECT_GDSHADER)),
+        (TINTED.to_owned(), canvas_material(TINTED_GDSHADER)),
+        (VOLUME.to_owned(), canvas_material(VOLUME_GDSHADER)),
     ]);
     let shown = M1 {
         base_color: [1.0; 4],
@@ -377,4 +438,136 @@ fn a_render_target_over_the_limit_is_refused() {
         refused[0].error
     );
     assert!(world.resource::<GpuDraws>().unwrap().take().is_empty());
+}
+
+/// An instance of imported material `parent` with `params`.
+fn instance(n: u32, parent: &str, params: Vec<Param>) -> (TransientId, QueuedAsset) {
+    let id = TransientId::scripted(TransientKind::Material, 9, n);
+    let make = op(
+        Some(id),
+        AssetOp::CreateMaterial {
+            parent: parent.to_owned(),
+            params,
+        },
+    );
+    (id, make)
+}
+
+/// Linear channel `c` of texel (x, y) of an sRGB target `size` texels wide.
+fn linear(bytes: &[u8], size: u32, (x, y): (u32, u32), c: usize) -> f32 {
+    let i = ((y * size + x) * 4) as usize + c;
+    concordia_render_types::tonemap::srgb_decode(f32::from(bytes[i]) / 255.0)
+}
+
+#[test]
+fn a_translated_canvas_item_shader_stamps_its_sources_on_the_gpu() {
+    let Some(mut r) = renderer() else { return };
+    const SIZE: u32 = 64;
+    let mut world = play_world(true);
+    let (a, make_a) = target(0, SIZE);
+    let (b, make_b) = target(1, SIZE);
+    let params = vec![
+        Param::texture("previous", b.to_string()),
+        Param::vector("sources_0", &[-1.0, -1.0, 0.5, 0.0]),
+        Param::vector("sources_1", &[0.25, 0.25, 0.1, 0.0]),
+        Param::scalar("source_count", 2.0),
+    ];
+    let (step, make_step) = instance(2, ADVECT, params);
+    // Made one frame, drawn the next (a texture parameter binds once its texture is loaded).
+    run(&mut world, vec![make_a, make_b, make_step]);
+    let mut scene = empty_scene();
+    frame(&mut r, &mut scene, &world);
+    run(&mut world, vec![draw(a, step)]);
+    frame(&mut r, &mut scene, &world);
+    let got = r.read_render_target(&reference(a)).unwrap().unwrap();
+    let bytes = &got.mips[0];
+    // Source 0 lies off the target; source 1 stamps.
+    assert!(
+        linear(bytes, SIZE, (16, 16), 0) > 0.99,
+        "stamped at source 1"
+    );
+    assert!(
+        linear(bytes, SIZE, (48, 48), 0) < 0.01,
+        "the empty field halves to 0"
+    );
+    let v = (40.0 + 0.5) / SIZE as f32;
+    assert!(
+        (linear(bytes, SIZE, (8, 40), 1) - v).abs() < 0.02,
+        "green is v"
+    );
+}
+
+#[test]
+fn a_straight_line_canvas_item_matches_the_cpu_painter() {
+    let Some(mut r) = renderer() else { return };
+    const SIZE: u32 = 32;
+    let mut cpu = play_world(false);
+    let mut gpu = play_world(true);
+    for world in [&mut cpu, &mut gpu] {
+        let (a, make) = target(0, SIZE);
+        run(world, vec![make, draw(a, TINTED)]);
+    }
+    let mut scene = empty_scene();
+    frame(&mut r, &mut scene, &gpu);
+    let a = TransientId::scripted(TransientKind::Texture, 9, 0);
+    let want = cpu_texels(&cpu, a);
+    let got = r.read_render_target(&reference(a)).unwrap().unwrap();
+    let worst = want
+        .iter()
+        .zip(&got.mips[0])
+        .map(|(w, g)| w.abs_diff(*g))
+        .max()
+        .unwrap();
+    assert!(worst <= 2, "worst channel difference {worst}/255");
+    assert!(
+        (linear(&want, SIZE, (24, 8), 0) - 24.5 / 32.0).abs() < 0.02,
+        "red is u"
+    );
+}
+
+#[test]
+fn a_sampler3d_reads_a_packed_volume_across_its_slices() {
+    let Some(mut r) = renderer() else { return };
+    use concordia_script_protocol::asset::array::TextureArray;
+    const SIZE: u32 = 16;
+    // Four 4×4 slices, red = slice / 3.
+    let slices: Vec<TextureImage> = (0..4u8)
+        .map(|k| TextureImage {
+            width: 4,
+            height: 4,
+            format: PixelFormat::Rgba8Linear,
+            bytes: [k * 85, 0, 0, 255].repeat(16),
+        })
+        .collect();
+    let volume = TextureArray::pack_volume(&slices).unwrap();
+    let mut world = play_world(true);
+    let tex = TransientId::scripted(TransientKind::Texture, 9, 5);
+    let make_tex = op(Some(tex), AssetOp::CreateTexture(volume.image.clone()));
+    let mut targets = Vec::new();
+    let mut queue = vec![make_tex];
+    let mut draws = Vec::new();
+    // Slice centres sit at (k + 0.5) / 4; halfway between slices 1 and 2 blends them.
+    for (n, depth) in [(0u32, 0.125f32), (1, 0.375), (2, 0.5)] {
+        let (t, make) = target(10 + n, SIZE);
+        let mut params = volume.params("vol", &tex.to_string());
+        params.push(Param::scalar("depth", depth));
+        let (m, make_m) = instance(20 + n, VOLUME, params);
+        queue.extend([make, make_m]);
+        draws.push(draw(t, m));
+        targets.push(t);
+    }
+    run(&mut world, queue);
+    let mut scene = empty_scene();
+    frame(&mut r, &mut scene, &world);
+    run(&mut world, draws);
+    frame(&mut r, &mut scene, &world);
+    for (t, want) in targets.iter().zip([0.0f32, 85.0 / 255.0, 127.5 / 255.0]) {
+        let got = r.read_render_target(&reference(*t)).unwrap().unwrap();
+        let red = linear(&got.mips[0], SIZE, (8, 8), 0);
+        eprintln!(
+            "DBG vol {:?}",
+            &got.mips[0][(8 * 16 + 8) * 4..(8 * 16 + 8) * 4 + 4]
+        );
+        assert!((red - want).abs() < 0.02, "{t}: red {red}, want {want}");
+    }
 }

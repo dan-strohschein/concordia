@@ -1244,6 +1244,7 @@ dependencies = [
  "concordia-render-types",
  "concordia-rig",
  "concordia-scene",
+ "concordia-script-guest",
  "concordia-script-protocol",
  "concordia-sparx",
  "concordia-terra",
@@ -1344,6 +1345,7 @@ dependencies = [
 name = "concordia-interchange"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
  "blake3",
  "concordia-anim",
  "concordia-api",

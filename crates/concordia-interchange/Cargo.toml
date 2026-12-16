@@ -19,6 +19,7 @@ concordia-assets.workspace = true
 concordia-audio.workspace = true
 concordia-command.workspace = true
 concordia-core.workspace = true
+base64.workspace = true
 concordia-gen.workspace = true
 concordia-graph.workspace = true
 concordia-import-model.workspace = true

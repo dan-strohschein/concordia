@@ -5,6 +5,7 @@ mod support;
 
 mod arrays;
 mod builtins;
+mod canvas;
 mod corpus;
 mod domains;
 mod levels;
