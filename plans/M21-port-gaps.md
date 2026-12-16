@@ -598,6 +598,7 @@ It must import with no Blocked entries and play headless, with golden checks on 
   - **Protocol, WIT and SDK:** `SkinBind.parent: Option<u32>` (serde default), `SkinInfo::parent`; WIT `skin-bind.parent`; host and guest conversions.
   - **UI:** `focus::opts_in`; `focusable` accepts it; the hit test's widget, the tick's tracked states and Accept (`UiPressed`) include it. The Godot importer already writes `UiFocus` for any control's `focus_mode` (21.51); `nodes.ron` notes the container case.
   - **Godot map:** `Shader.new`, `Shader.code`, `Skeleton3D.get_bone_parent` Mapped; `Control.focus_mode` rule extended.
+  - **Port import:** 927 → 931 materials; four Info `script_shader_code` entries (the arrow and trail, translated to Slang with no notes, and two in a tools script); the 892 NeedsAgent entries are unchanged (the import report holds no per-call `Shader.new` entries: those are the translate map's, now Mapped).
   - **Tests:** import-godot `shader_code_a_script_holds_in_a_constant_becomes_a_material` (materials, report, registry, `asset_ref` with `#`), `a_containers_focus_mode_makes_it_a_focus_stop`, unit `finds_multi_line_and_one_line_shader_constants`, `an_unclosed_string_is_skipped`; anim `a_skins_binds_carry_their_parent_bind`; ui `a_plain_widget_opting_in_is_a_focus_stop`.
   Open:
   - Shader code built at run time (concatenated, formatted, one constant naming another) and constants in inner classes or functions aren't translated.
