@@ -208,7 +208,7 @@ pub(crate) fn mesh_at<'a>(
         "mesh",
         format!(
             "{what}: only instanced glTF, FBX and OBJ models, ArrayMesh resources and primitive \
-             meshes are mapped (binary .res meshes and .obj Mesh resources aren't read); the node \
+             meshes are mapped (.obj Mesh resources aren't read); the node \
              draws nothing"
         ),
     );

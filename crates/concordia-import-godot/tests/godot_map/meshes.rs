@@ -75,7 +75,7 @@ const QUAD: Quad = Quad {
 const QUAD_INDICES: [u16; 6] = [0, 1, 2, 0, 2, 3];
 
 /// The uncompressed surface dictionary of [`QUAD`] (normals up, tangents +X, red, indexed).
-fn plain_surface(material: Option<&str>) -> String {
+pub(crate) fn plain_surface(material: Option<&str>) -> String {
     let mut vertex = Vec::new();
     for p in QUAD.positions {
         vertex.extend(p.iter().flat_map(|c| c.to_le_bytes()));
@@ -95,7 +95,7 @@ fn plain_surface(material: Option<&str>) -> String {
 }
 
 /// [`QUAD`] compressed: positions in the AABB, the up/+X frame as axis +X and 90°.
-fn compressed_surface() -> String {
+pub(crate) fn compressed_surface() -> String {
     let aabb = [-1.0f32, 0.0, -1.0, 2.0, 0.0, 2.0];
     let mut vertex = Vec::new();
     for p in QUAD.positions {
