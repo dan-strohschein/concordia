@@ -42,6 +42,7 @@ mod primitive;
 mod property_track;
 mod script_data;
 mod script_materials;
+mod script_mesh_nodes;
 mod script_meshes;
 mod script_prefabs;
 mod script_textures;

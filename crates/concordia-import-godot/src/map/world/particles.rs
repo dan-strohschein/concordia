@@ -177,6 +177,31 @@ impl NodeMapper for Particles {
     }
 }
 
+/// Maps Godot's particle collider nodes (M21 21.53): no component; emitters with a collision
+/// mode collide with the scene's depth instead, which follows the camera as a heightfield
+/// following the camera does.
+pub(crate) struct ParticleCollider;
+
+impl NodeMapper for ParticleCollider {
+    fn name(&self) -> &'static str {
+        "particle_collider"
+    }
+
+    fn map(&self, node: &NodeView<'_>, out: &mut MappedNode) {
+        out.note(
+            Severity::Approximated,
+            C,
+            "particle_collider",
+            "particle_collider",
+            format!(
+                "{} is not placed: emitters with a collision mode collide with the scene's depth \
+                 as drawn (on screen, following the camera)",
+                node.type_name
+            ),
+        );
+    }
+}
+
 fn emitter(
     node: &NodeView<'_>,
     p: &Params<'_, '_>,
@@ -265,8 +290,8 @@ fn collision(p: &Params<'_, '_>, out: &mut MappedNode) -> Option<IxParticleForce
     out.note(
         Severity::Approximated,
         C,
-        &p.at("collision_mode"),
         "collision_mode",
+        &p.at("collision_mode"),
         "particles collide with the scene's depth as drawn (on screen, following the camera), \
          not with Godot's particle collider nodes",
     );
@@ -274,8 +299,8 @@ fn collision(p: &Params<'_, '_>, out: &mut MappedNode) -> Option<IxParticleForce
         out.note(
             Severity::Approximated,
             C,
-            &p.at("collision_use_scale"),
             "collision_use_scale",
+            &p.at("collision_use_scale"),
             "scene-depth collision tests each particle's centre",
         );
     }

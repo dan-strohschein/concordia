@@ -46,7 +46,7 @@ pub use ids::{ID_BYTES, ids_from_bytes, ids_to_bytes, spawn_id};
 pub use input_map::{InputMapEdit, InputMapOp};
 pub use level::LevelInfo;
 pub use log::LogLevel;
-pub use mesh::{MeshInfo, MeshSurface, SkinBind, SkinInfo};
+pub use mesh::{MeshInfo, MeshNode, MeshSurface, SkinBind, SkinInfo};
 pub use meta::NodeMeta;
 pub use overlap::{OverlapBegan, OverlapEnded, OverlapEvents};
 pub use overlay::MaterialOverlay;

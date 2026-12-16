@@ -48,6 +48,7 @@ pub(crate) fn node_mappers() -> Vec<Arc<dyn NodeMapper>> {
         Arc::new(ui_widgets::Sprite2dInUi),
         Arc::new(audio::StreamPlayer),
         Arc::new(particles::Particles),
+        Arc::new(particles::ParticleCollider),
         Arc::new(nova::NovaSystem),
         Arc::new(environment::WorldEnvironment),
     ]

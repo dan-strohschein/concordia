@@ -81,7 +81,7 @@ pub use concordia_script_protocol::input::{
 pub use concordia_script_protocol::input_map::{InputMapEdit, InputMapOp};
 pub use concordia_script_protocol::level::LevelInfo;
 pub use concordia_script_protocol::log::LogLevel;
-pub use concordia_script_protocol::mesh::{MeshInfo, MeshSurface, SkinBind, SkinInfo};
+pub use concordia_script_protocol::mesh::{MeshInfo, MeshNode, MeshSurface, SkinBind, SkinInfo};
 pub use concordia_script_protocol::meta::NodeMeta;
 pub use concordia_script_protocol::overlap::{OverlapBegan, OverlapEnded, OverlapEvents};
 pub use concordia_script_protocol::overlay::MaterialOverlay;
