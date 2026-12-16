@@ -6,7 +6,7 @@
 ## Context
 The reference port's actors translator hit two gaps (PORTING.md 72, 73).
 
-- **73:** the importer translated spatial, sky and fog shaders but refused `shader_type canvas_item`. Four port shaders are canvas items: a feedback-advect step drawn into a render target (an array uniform `sources[24]`, a loop with `break`/`continue`), a screen murk over the whole screen (a `hint_screen_texture` read), a boss bar and a realm map (`TEXTURE`). Unreal draws such a shader as a User Interface-domain material (`MD_UI`), into a render target (`DrawMaterialToRenderTarget`) or on a UMG brush.
+- **73:** the importer translated spatial, sky and fog shaders but refused `shader_type canvas_item`. Four port shaders are canvas items: a feedback-advect step drawn into a render target (an array uniform `sources[24]`, a loop with `break`/`continue`), a full-screen overlay (a `hint_screen_texture` read), a health bar and a map view (`TEXTURE`). Unreal draws such a shader as a User Interface-domain material (`MD_UI`), into a render target (`DrawMaterialToRenderTarget`) or on a UMG brush.
 - **72:** three port effects preload a `NoiseTexture3D` (a `FastNoiseLite` baked to a volume) and bind it to a `sampler3D`. Nothing was imported and `sampler3D` read zero. Unreal uses a volume texture asset (`UVolumeTexture`), or a pseudo volume texture (slices laid out in a 2D texture, read with the `PseudoVolumeTexture` material function) where real volumes aren't available.
 
 ## Decision
@@ -29,12 +29,12 @@ The reference port's actors translator hit two gaps (PORTING.md 72, 73).
    - The result travels as an `IxBakedTexture` (1.46). It lowers to a linear grey PNG under `textures/`, registered under the resource's path, so `asset_ref("res://….tres")` resolves it. Volumes get no mips.
 
 ## Consequences
-- All four port canvas shaders translate. The murk's screen read stands in and needs an agent.
+- All four port canvas shaders translate. The overlay's screen read stands in and needs an agent.
 - The three `NoiseTexture3D` sites have an asset to bind.
 - Open:
   - A canvas item's `vertex()` and `light()` aren't run.
   - Screen reads in UI materials have no scene behind them.
-  - The CPU stand-in doesn't follow loops, branches or calls, and widget boxes are baked on the CPU. A widget filled by such a shader (the boss bar) shows its constant stand-in until UI material boxes are drawn on the GPU. Drawing the material into a render target and showing that works today.
+  - The CPU stand-in doesn't follow loops, branches or calls, and widget boxes are baked on the CPU. A widget filled by such a shader shows its constant stand-in until UI material boxes are drawn on the GPU. Drawing the material into a render target and showing that works today.
   - Volumes are pseudo volume textures, not RHI 3D textures. They have one mip, and depth filtering is two bilinear taps.
   - Non-square volume slices are baked square.
   - A noise texture's `color_ramp` and `as_normal_map` aren't applied.

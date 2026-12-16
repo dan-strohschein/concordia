@@ -40,7 +40,7 @@ void fragment() {
 }
 ";
 
-/// A texture greyed by a mask, in the realm map's manner: straight-line code the CPU follows.
+/// A texture greyed by a mask, in the reference port's manner: straight-line code the CPU follows.
 const MASKED: &str = "shader_type canvas_item;
 uniform sampler2D mask : filter_linear, hint_default_black;
 void fragment() {
