@@ -857,3 +857,32 @@ text = "d"
     assert_eq!(mode("All"), concordia_ui::FocusMode::All);
     assert!(!has(entity(&s, "Plain"), "UiFocus"));
 }
+
+/// M21 21.55 (gap 70): `focus_mode = FOCUS_ALL` on a container keeps its `UiFocus`, so the
+/// row is a focus stop in play (Unreal's `SetIsFocusable(true)`).
+#[test]
+fn a_containers_focus_mode_makes_it_a_focus_stop() {
+    let p = Project::new();
+    p.write(
+        "scenes/rows.tscn",
+        r#"[gd_scene format=3]
+
+[node name="Root" type="Control"]
+
+[node name="Row" type="HBoxContainer" parent="."]
+focus_mode = 2
+
+[node name="Box" type="VBoxContainer" parent="."]
+"#,
+    );
+    let doc = p.read();
+    let level = scene(&doc, "scenes/rows.tscn");
+    assert_eq!(ui(level, "Row").focus, Some(IxUiFocusMode::All));
+    assert_eq!(ui(level, "Box").focus, None);
+    let plan = p.lower(&doc);
+    assert_no_silent_drop(&doc, &plan);
+    let s = read_scene(&plan, "rows");
+    let row = get::<concordia_ui::UiFocus>(entity(&s, "Row"), "UiFocus");
+    assert_eq!(row.mode, concordia_ui::FocusMode::All);
+    assert!(!has(entity(&s, "Box"), "UiFocus"));
+}

@@ -106,6 +106,10 @@ pub struct SkinBind {
     pub name: String,
     /// The inverse bind matrix, column-major: mesh space to the bone's space (Godot's bind pose).
     pub inverse_bind: [f32; 16],
+    /// The index of the nearest ancestor joint that is also bound, if any (M21 21.55; Unreal's
+    /// `FReferenceSkeleton::GetParentIndex`, Godot's `Skeleton3D.get_bone_parent`).
+    #[serde(default)]
+    pub parent: Option<u32>,
 }
 
 impl SkinBind {
@@ -131,5 +135,12 @@ impl SkinInfo {
     /// The index of bind `name` (Godot's `find_bone` over a skin), if any.
     pub fn find(&self, name: &str) -> Option<usize> {
         self.binds.iter().position(|b| b.name == name)
+    }
+
+    /// The parent bind of bind `i`, if `i` is a bind with a bound ancestor (Unreal's
+    /// `GetParentIndex`).
+    pub fn parent(&self, i: usize) -> Option<usize> {
+        let p = self.binds.get(i)?.parent? as usize;
+        (p < self.binds.len()).then_some(p)
     }
 }

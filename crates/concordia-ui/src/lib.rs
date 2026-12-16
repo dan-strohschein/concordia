@@ -86,7 +86,7 @@ pub use draw::{
 };
 pub use error::UiError;
 pub use focus::{
-    Dir, arrow, focusable, navigable, navigations, publish_navigation, step, tab_order,
+    Dir, arrow, focusable, navigable, navigations, opts_in, publish_navigation, step, tab_order,
 };
 pub use fonts::{Font, FontImporter, FontSource, NoFonts, UiFonts, font_families, read_font};
 pub use geom::{Edges, Rect};

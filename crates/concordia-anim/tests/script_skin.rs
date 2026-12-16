@@ -53,3 +53,24 @@ fn a_script_reads_a_skinned_mesh_s_weights_and_its_skin_s_binds() {
         "a mesh is not a skin"
     );
 }
+
+/// M21 21.55 (gap 68): each bind carries its nearest bound ancestor (Unreal's
+/// `FReferenceSkeleton::GetParentIndex`, Godot's `Skeleton3D.get_bone_parent`). SimpleSkin's two
+/// joints are a chain: the root joint has no bound parent, the second's parent is the first.
+#[test]
+fn a_skins_binds_carry_their_parent_bind() {
+    let mut p = Project::new();
+    let report = p.gltf("SimpleSkin", "glTF", "SimpleSkin.gltf");
+    let skin = p.skin(&report);
+    assert_eq!(skin.joints.len(), 2, "the fixture's chain");
+    let service = ScriptTextures::new(
+        AssetsModule::new(p.dir.path())
+            .with_importer(std::sync::Arc::new(concordia_import_gltf::GltfImporter)),
+    );
+    let info = service.skin(&Project::sub(&report, "skin/0")).unwrap();
+    let parents: Vec<Option<u32>> = info.binds.iter().map(|b| b.parent).collect();
+    assert_eq!(parents, [None, Some(0)]);
+    assert_eq!(info.parent(1), Some(0));
+    assert_eq!(info.parent(0), None);
+    assert_eq!(info.parent(7), None, "no such bind");
+}

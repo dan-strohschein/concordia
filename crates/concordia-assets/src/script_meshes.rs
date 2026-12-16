@@ -74,11 +74,19 @@ impl MeshService for ScriptTextures {
                     data.inverse_bind.len()
                 ));
             }
+            let parents = model_of(db, reference)
+                .map(|doc| crate::script_mesh_nodes::bind_parents(&doc, &data.joints))
+                .unwrap_or_default();
             let binds = data
                 .joint_names
                 .into_iter()
                 .zip(data.inverse_bind)
-                .map(|(name, inverse_bind)| SkinBind { name, inverse_bind })
+                .enumerate()
+                .map(|(i, (name, inverse_bind))| SkinBind {
+                    name,
+                    inverse_bind,
+                    parent: parents.get(i).copied().flatten(),
+                })
                 .collect();
             Ok(SkinInfo { binds })
         })?

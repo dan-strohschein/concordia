@@ -2,6 +2,7 @@
 //! transform and transform within the model, and the surfaces it draws (Unreal's component
 //! `GetRelativeTransform`; Godot's imported `MeshInstance3D` nodes), read from the model's prefab.
 //! A node's extra mesh parts (child entities `<node> primitive <p>`) fold into its surfaces.
+//! A skin's binds get their parent bind from the same prefab (M21 21.55).
 
 use std::collections::BTreeMap;
 
@@ -45,6 +46,34 @@ pub(crate) fn nodes_of(doc: &PrefabDoc, parts: &[AssetRef], whole: bool) -> Vec<
         .into_iter()
         .map(|(_, n)| n)
         .filter(|n| whole || n.surfaces.iter().any(|s| parts.contains(s)))
+        .collect()
+}
+
+/// Each joint's parent bind (M21 21.55): the index in `joints` of its nearest ancestor that is
+/// also a joint, walking the model's prefab (Unreal's `FReferenceSkeleton::GetParentIndex`).
+pub(crate) fn bind_parents(doc: &PrefabDoc, joints: &[EntityId]) -> Vec<Option<u32>> {
+    let parents: BTreeMap<EntityId, EntityId> = doc
+        .entities
+        .iter()
+        .filter_map(|e| Some((e.id, component::<Parent>(e, "Parent")?.0)))
+        .collect();
+    let index: BTreeMap<EntityId, u32> = (0u32..)
+        .zip(joints.iter().copied())
+        .map(|(i, id)| (id, i))
+        .collect();
+    joints
+        .iter()
+        .map(|joint| {
+            let mut at = parents.get(joint);
+            for _ in 0..parents.len() {
+                let id = at?;
+                if let Some(i) = index.get(id) {
+                    return Some(*i);
+                }
+                at = parents.get(id);
+            }
+            None
+        })
         .collect()
 }
 

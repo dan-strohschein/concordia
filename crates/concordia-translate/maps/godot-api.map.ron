@@ -698,6 +698,13 @@
             rule: "Bone queries take names; keep the name.",
         ),
         (
+            godot: "Skeleton3D.get_bone_parent",
+            status: Mapped,
+            engine: [Wit("queries.mesh-skin"), Rust("concordia_script_guest::RunCtx::mesh_skin")],
+            rule: "Over a skin's binds: `skin.parent(i)` (or `skin.binds[i].parent`), the index of the nearest ancestor joint that is also bound (Unreal's `FReferenceSkeleton::GetParentIndex`); `None` at a root. A bone that isn't bound has no index: walk binds, not the skeleton's bones.",
+            notes: "M21 21.55.",
+        ),
+        (
             godot: "Skeleton3D.get_bone_pose",
             status: Partial,
             engine: [Component("Pose")],
@@ -6742,7 +6749,7 @@
             status: Mapped,
             member: Property,
             engine: [Component("UiFocus.mode")],
-            rule: "`UiFocus.mode` (M21 21.51; Unreal's `SetIsFocusable`): `FOCUS_NONE` → `FocusMode::None` (never focused: clicks, Tab, arrows and `ctx.set_focus` pass it by), `FOCUS_CLICK` → `Click` (clicks and scripts only), `FOCUS_ALL` → `All` (the default). Scripts set it by writing the widget's `UiFocus`.",
+            rule: "`UiFocus.mode` (M21 21.51; Unreal's `SetIsFocusable`): `FOCUS_NONE` → `FocusMode::None` (never focused: clicks, Tab, arrows and `ctx.set_focus` pass it by), `FOCUS_CLICK` → `Click` (clicks and scripts only), `FOCUS_ALL` → `All` (the default). Scripts set it by writing the widget's `UiFocus`. On a non-interactive control (a container, a custom-drawn view) a `UiFocus` whose mode isn't `None` makes it a focus stop (M21 21.55; Unreal's `SetIsFocusable(true)`): it takes focus, raises `focus_entered`/`focus_exited`, is reached by Tab and the arrows, and Accept presses it (`UiPressed`).",
         ),
         (
             godot: "Control.mouse_entered",
