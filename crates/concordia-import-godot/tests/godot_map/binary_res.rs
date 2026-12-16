@@ -381,7 +381,9 @@ pose = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 5, 6)
 #[test]
 fn a_binary_array_mesh_reads_as_the_same_document_as_its_tres() {
     let text = ResourceDocument::parse(&mesh_tres()).unwrap();
-    let bytes = to_res(&text, false);
+    // The binary saver writes `script = null`, which the text saver leaves out.
+    let saved = ResourceDocument::parse(&format!("{}script = null\n", mesh_tres())).unwrap();
+    let bytes = to_res(&saved, false);
     assert!(is_binary(&bytes));
     let binary = ResourceDocument::from_bytes(&bytes).unwrap();
     assert_same(&text, &binary);

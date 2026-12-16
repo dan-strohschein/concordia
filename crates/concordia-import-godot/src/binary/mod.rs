@@ -288,9 +288,16 @@ fn read_properties(r: &mut Reader<'_>, tables: &mut Tables) -> Result<Vec<Proper
         let value = Decoder::new(tables)
             .variant(r)
             .map_err(|e| BinaryError::new(format!("property {key:?}: {}", e.0)))?;
-        out.push(property(&key, value));
+        if !is_unset_script(&key, &value) {
+            out.push(property(&key, value));
+        }
     }
     Ok(out)
+}
+
+/// `script = null`: the binary saver writes it, the text saver doesn't; both mean no script.
+fn is_unset_script(key: &str, value: &GodotVariant) -> bool {
+    key == "script" && *value == GodotVariant::Nil
 }
 
 /// The document a `.tres` of the same resource parses to.

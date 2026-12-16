@@ -81,7 +81,9 @@ fn name(res: &Res<'_>) -> String {
         _ => {
             let id = res.id();
             let tail = id.as_str().rsplit([':', '/']).next().unwrap_or("mesh");
-            tail.trim_end_matches(".tres").to_owned()
+            tail.trim_end_matches(".tres")
+                .trim_end_matches(".res")
+                .to_owned()
         }
     }
 }
