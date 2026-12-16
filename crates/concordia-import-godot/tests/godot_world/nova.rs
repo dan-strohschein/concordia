@@ -547,7 +547,8 @@ fn nova_effect_lowers_and_simulates() {
         trail.spawn,
         [SpawnRule::FromParticles {
             emitter: "Sparks".into(),
-            count: 1
+            count: 1,
+            on: Default::default()
         }]
     );
     assert!(matches!(trail.renderers[0], RendererDesc::Ribbon { .. }));
@@ -1109,7 +1110,8 @@ fn nova_trails_random_bursts_and_speed_scale_map_onto_sparx() {
         tail.spawn,
         [SpawnRule::FromParticles {
             emitter: "Shot".into(),
-            count: 1
+            count: 1,
+            on: Default::default()
         }]
     );
     assert_eq!(tail.sim_space, shot.sim_space);

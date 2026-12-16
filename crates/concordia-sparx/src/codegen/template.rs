@@ -18,7 +18,7 @@ use super::{
 };
 
 /// The template's version: part of every kernel key, bumped whenever the generated text changes.
-pub const TEMPLATE_VERSION: u32 = 7;
+pub const TEMPLATE_VERSION: u32 = 8;
 
 /// The first random stream of `Random` module arguments (`SPARX_ARGUMENT_STREAM` in Slang):
 /// argument `k` (in the descriptor's parameter order), component `c` draws stream
@@ -899,8 +899,9 @@ void sparx_spawn(uint3 tid : SV_DispatchThreadID, uniform SparxSimPush push)
 ";
 
 /// Spawn of an emitter spawning at another's particles (`SpawnRule::FromParticles`): as
-/// [`SPAWN_ENTRY`], its first `SOURCE_EACH` × the source slice's alive count new particles each
-/// at the source's `j / SOURCE_EACH`th listed particle (the record's source words).
+/// [`SPAWN_ENTRY`], its first `SOURCE_EACH` × the source slice's listed count new particles each
+/// at the source's `j / SOURCE_EACH`th listed particle (the record's source words; M21 21.52: live
+/// particles, or those killed in the source's last step).
 const SOURCED_SPAWN_ENTRY: &str = "
 [shader(\"compute\")]
 [numthreads(64, 1, 1)]
@@ -927,18 +928,15 @@ void sparx_spawn(uint3 tid : SV_DispatchThreadID, uniform SparxSimPush push)
         : asfloat(sparx_record(push, s, SPARX_RECORD_PLACE_REST));
     // The source particle this spawn is at (the first `each` × its alive count spawns).
     uint each = sparx_record(push, s, SPARX_RECORD_SOURCE_EACH);
-    uint from = sparx_record(push, s, SPARX_RECORD_SOURCE_SLICE);
     uint sourced = 0u;
     float3 at = float3(0.0, 0.0, 0.0);
     uint source_id = 0u;
     if (each != 0u)
     {
-        uint listed = sparx_buffer(sparx_record(push, s, SPARX_RECORD_SOURCE_COUNTERS))[from * SPARX_COUNTER_WORDS + SPARX_ALIVE];
-        if (j < each * listed)
+        if (j < each * sparx_source_listed(push, s))
         {
             sourced = 1u;
-            uint capacity = sparx_record(push, s, SPARX_RECORD_SOURCE_CAPACITY);
-            uint source_slot = sparx_buffer(sparx_record(push, s, SPARX_RECORD_SOURCE_ALIVE))[from * capacity + j / each];
+            uint source_slot = sparx_source_slot(push, s, j / each);
             uint* source = sparx_buffer(sparx_record(push, s, SPARX_RECORD_SOURCE_ATTRIBUTES));
             at = sparx_get_float3(source, sparx_record(push, s, SPARX_RECORD_SOURCE_POSITION) + source_slot * 16u);
             source_id = sparx_get_uint(source, sparx_record(push, s, SPARX_RECORD_SOURCE_ID) + source_slot * 4u);

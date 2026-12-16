@@ -102,6 +102,17 @@ impl Emitter {
         })
     }
 
+    /// Which source particles it spawns at (`Location` when it has no source).
+    pub fn source_event(&self) -> SourceEvent {
+        self.spawn
+            .iter()
+            .find_map(|s| match s {
+                SpawnRule::FromParticles { on, .. } => Some(*on),
+                _ => None,
+            })
+            .unwrap_or_default()
+    }
+
     /// Particles it spawns per source particle per step (0 when it has no source).
     pub fn per_source(&self) -> u32 {
         self.spawn
@@ -111,6 +122,28 @@ impl Emitter {
                 _ => None,
             })
             .unwrap_or(0)
+    }
+}
+
+/// The source particles a `FromParticles` emitter spawns at (Niagara's event handlers: location
+/// and death events; Godot's sub-emitter modes).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect)]
+pub enum SourceEvent {
+    /// Every live particle, each step (location events; Godot's `SUB_EMITTER_CONSTANT`).
+    #[default]
+    Location,
+    /// Each particle killed in the source's last step, once (death events; Godot's
+    /// `SUB_EMITTER_AT_END`).
+    Death,
+}
+
+impl SourceEvent {
+    /// Its record word (`SPARX_SOURCE_*` in `sparx_sim.slang`).
+    pub fn word(self) -> u32 {
+        match self {
+            Self::Location => 0,
+            Self::Death => 1,
+        }
     }
 }
 
@@ -177,6 +210,9 @@ pub enum SpawnRule {
         /// Particles per source particle per step (1..=64).
         #[reflect(range(min = 1.0, max = 64.0))]
         count: u32,
+        /// Which source particles it spawns at (M21 21.52; default: every live one).
+        #[serde(default)]
+        on: SourceEvent,
     },
     /// A count per metre the emitter travels.
     PerDistance {

@@ -21,7 +21,9 @@ use std::sync::Arc;
 use crate::codegen::{EmitterSource, KernelInputs, layout_for};
 use crate::contract::ALIVE;
 use crate::engine::fixed_seed;
-use crate::format::{AttrType, Effect, Emitter, ModuleUse, ParamValue, SimSpace, Value};
+use crate::format::{
+    AttrType, Effect, Emitter, ModuleUse, ParamValue, SimSpace, SourceEvent, Value,
+};
 use crate::interface::{
     CurveInterface, CurveMirror, EmitterResources, FrameData, FrameInputs, InstanceInputs,
     InterfaceRegistry, MirrorSet, TextureInterface, TransformInterface, TransformMirror,
@@ -163,6 +165,8 @@ struct EmitterSim {
     slots: Vec<BTreeMap<String, Value>>,
     alive: Vec<u32>,
     dead: Vec<u32>,
+    /// Slots killed in the last step, in list order (M21 21.52: death events).
+    died: Vec<u32>,
     counters: Counters,
 }
 
@@ -213,6 +217,7 @@ impl ReferenceSim {
                 slots: vec![blank; capacity as usize],
                 alive: Vec::new(),
                 dead: (0..capacity).rev().collect(),
+                died: Vec::new(),
                 counters: Counters {
                     dead: capacity,
                     spawned: run.first_id,
@@ -346,11 +351,12 @@ fn step_all(
             .map(|(n, _)| n.clone())
             .collect();
         for name in names {
-            let source: Option<Vec<SourceParticle>> = emitters[&name]
-                .emitter
+            let own = &emitters[&name].emitter;
+            let event = own.source_event();
+            let source: Option<Vec<SourceParticle>> = own
                 .source()
                 .and_then(|s| emitters.get(s))
-                .map(EmitterSim::source_particles);
+                .map(|s| s.source_particles(event));
             let sim = emitters.get_mut(&name).expect("listed above");
             let extra = bursts.get(&name).copied().unwrap_or(0);
             let own = step.scaled(sim.emitter.time_scale());
@@ -361,9 +367,14 @@ fn step_all(
 }
 
 impl EmitterSim {
-    /// Its live particles' positions and ids, in alive-list order.
-    fn source_particles(&self) -> Vec<SourceParticle> {
-        self.alive
+    /// Its live particles' (or for death events, its last step's kills') positions and ids, in
+    /// list order.
+    fn source_particles(&self, event: SourceEvent) -> Vec<SourceParticle> {
+        let listed = match event {
+            SourceEvent::Location => &self.alive,
+            SourceEvent::Death => &self.died,
+        };
+        listed
             .iter()
             .map(|&slot| {
                 let p = &self.slots[slot as usize];
@@ -428,7 +439,8 @@ impl EmitterSim {
             }
         }
         self.counters.killed = self.counters.killed.wrapping_add(killed.len() as u32);
-        self.dead.extend(killed);
+        self.dead.extend_from_slice(&killed);
+        self.died = killed;
         self.counters.alive = self.alive.len() as u32;
         self.counters.dead = self.dead.len() as u32;
         Ok(())

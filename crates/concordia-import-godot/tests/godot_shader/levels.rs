@@ -56,7 +56,8 @@ fn a_texture_read_at_a_level_moves_vertices() {
     );
     let (_, notes) = slang(
         "shader_type spatial;\nuniform sampler2D height;\n\
-         void vertex() {\nVERTEX.y += texture(height, UV).r;\n}\n",
+         void vertex() {\nVERTEX.y += texture(height, UV).r;\n}\n\
+         void fragment() {\nALBEDO = vec3(1.0);\n}\n",
     );
     assert!(
         !notes_of(&notes, NoteKind::NeedsAgent, "vertex_texture").is_empty(),

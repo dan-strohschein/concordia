@@ -276,7 +276,12 @@ fn custom0_reads_the_mesh_s_custom_stream() {
 
 /// A gdshader `code` translated (panicking when it isn't).
 fn translated_code(code: &str) -> SlangShader {
-    let t = translate(code, "res://inline.gdshader", &|_| None, &Nearest::default());
+    let t = translate(
+        code,
+        "res://inline.gdshader",
+        &|_| None,
+        &Nearest::default(),
+    );
     match t.outcome {
         Outcome::Slang(s) => *s,
         other => panic!("{other:?}\nnotes: {:#?}", t.notes),
@@ -306,7 +311,11 @@ fn explicit_levels_and_billboards_compile_with_slangc() {
         let vertex = program.vertex_drive().is_some();
         if let Err(problems) = compiler.compile(&emit_slang(&program), vertex) {
             let shown: Vec<String> = problems.iter().map(ToString::to_string).collect();
-            panic!("{name} fails slangc:\n{}\n--- code ---\n{}", shown.join("\n"), shader.code);
+            panic!(
+                "{name} fails slangc:\n{}\n--- code ---\n{}",
+                shown.join("\n"),
+                shader.code
+            );
         }
     }
 }
@@ -325,7 +334,10 @@ fn a_translated_billboard_faces_the_camera() {
     let red: fn([u8; 4]) -> bool = |p| p[0] > 200 && p[1] < 40 && p[2] < 40;
     let mut covered = Vec::new();
     for (name, code) in [
-        ("plain", BILLBOARD.replace("MODELVIEW_MATRIX = ", "mat4 unused = ")),
+        (
+            "plain",
+            BILLBOARD.replace("MODELVIEW_MATRIX = ", "mat4 unused = "),
+        ),
         ("billboard", BILLBOARD.to_owned()),
     ] {
         let shader = translated_code(&code);
@@ -351,7 +363,10 @@ fn a_translated_billboard_faces_the_camera() {
             .count();
         covered.push(count);
     }
-    assert!(covered[0] < 100, "edge-on, the plain quad is a sliver: {covered:?}");
+    assert!(
+        covered[0] < 100,
+        "edge-on, the plain quad is a sliver: {covered:?}"
+    );
     assert!(
         covered[1] > 800,
         "the billboard faces the camera: {covered:?}"
