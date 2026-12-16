@@ -100,6 +100,17 @@ impl<'o> Ctx<'o> {
             .map(|(id, _)| id)
     }
 
+    /// Notes that the generated file `key` (`generated:<path>`) holds source `origin` whole, so
+    /// the asset registry lists it (M21 21.58); a file already noted keeps its first origin.
+    pub fn note_origin(&mut self, key: &str, origin: &str) {
+        let path = key.strip_prefix("generated:").unwrap_or(key);
+        if let Some(f) = self.generated.iter_mut().find(|f| f.path == path)
+            && f.origin.is_none()
+        {
+            f.origin = Some(origin.to_owned());
+        }
+    }
+
     /// [`Ctx::generate`] for any content (generated meshes are bytes); also gives the source
     /// key (`generated:<path>`) the asset id derives from.
     pub fn generate_content(

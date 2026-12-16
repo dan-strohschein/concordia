@@ -257,6 +257,7 @@
         "Vector3i": "Vector3",
         "Vector4": "",
         "Viewport": "Node",
+        "ViewportTexture": "Texture2D",
         "VisualInstance3D": "Node3D",
         "WeakRef": "RefCounted",
         "Window": "Viewport",

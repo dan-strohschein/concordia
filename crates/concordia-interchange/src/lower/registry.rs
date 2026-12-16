@@ -90,6 +90,11 @@ fn classes(doc: &IxDocument) -> BTreeMap<&str, Vec<(&'static str, String)>> {
             .or_default()
             .push((".vfx.ron", "VfxEffect".into()));
     }
+    for m in &doc.meshes {
+        out.entry(m.id.as_str())
+            .or_default()
+            .push((".glb", "Mesh".into()));
+    }
     out
 }
 
