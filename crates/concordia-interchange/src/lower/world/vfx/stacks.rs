@@ -335,9 +335,9 @@ fn force(f: &IxParticleForce) -> ModuleUse {
             restitution,
             friction,
             size_reach,
-        } => module(
-            "collide_plane",
-            &[
+            kill,
+        } => {
+            let mut args = vec![
                 ("origin", f3(*origin)),
                 ("normal", f3(*normal)),
                 ("restitution", unit(*restitution)),
@@ -346,8 +346,26 @@ fn force(f: &IxParticleForce) -> ModuleUse {
                     "size_reach",
                     Value::F32(size_reach.clamp(0.0, 100.0) as f32),
                 ),
-            ],
-        ),
+            ];
+            args.extend(kill_on_contact(*kill));
+            module("collide_plane", &args)
+        }
+        IxParticleForce::SceneDepth {
+            restitution,
+            friction,
+            thickness,
+            kill,
+        } => {
+            let mut args = vec![
+                ("restitution", unit(*restitution)),
+                ("friction", unit(*friction)),
+            ];
+            if *thickness > 0.0 {
+                args.push(("thickness", length(*thickness)));
+            }
+            args.extend(kill_on_contact(*kill));
+            module("collide_depth", &args)
+        }
     }
 }
 
@@ -498,6 +516,11 @@ fn keyed(keys: &[(f64, Value)]) -> ParamValue {
         [(_, v)] => lit(*v),
         _ => ParamValue::Curve(curve_text(keys)),
     }
+}
+
+/// A collider's `kill` argument, when set (unset keeps the module's bounce default).
+fn kill_on_contact(kill: bool) -> Option<(&'static str, Value)> {
+    kill.then_some(("kill", Value::U32(1)))
 }
 
 fn f3(v: [f64; 3]) -> Value {

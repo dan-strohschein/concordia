@@ -563,6 +563,9 @@ fn force(b: &Basis, f: &mut IxParticleForce) {
             *origin = b.point(*origin);
             *normal = direction(b, *normal);
         }
+        IxParticleForce::SceneDepth { thickness, .. } => {
+            *thickness = b.length(*thickness);
+        }
     }
 }
 

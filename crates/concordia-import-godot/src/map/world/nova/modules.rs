@@ -391,6 +391,7 @@ fn plane(m: &mut Part<'_>, d: &mut Draft) {
         restitution: m.f("restitution", 0.3).clamp(0.0, 1.0),
         friction: m.f("friction", 0.5).clamp(0.0, 1.0),
         size_reach: m.f("radius_scale", 0.5).max(0.0),
+        kill: false,
     });
 }
 

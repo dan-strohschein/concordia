@@ -4,8 +4,8 @@
 use std::collections::BTreeSet;
 
 use concordia_interchange::{
-    IxComponent, IxEmission, IxGradientStop, IxId, IxParticles, IxTurbulence, ReportCategory,
-    Severity,
+    IxComponent, IxEmission, IxGradientStop, IxId, IxParticleForce, IxParticles, IxTurbulence,
+    ReportCategory, Severity,
 };
 
 use concordia_sparx::interface::Curve as SparxCurve;
@@ -26,7 +26,7 @@ const DEFAULT_AABB: [f64; 6] = [-4.0, -4.0, -4.0, 8.0, 8.0, 8.0];
 
 /// Process parameters the emitter reads, shared by both node types (CPU names its scale range
 /// `scale_amount_*` and its scale curve `scale_amount_curve`).
-const PROCESS_KEYS: [&str; 38] = [
+const PROCESS_KEYS: [&str; 42] = [
     "emission_shape",
     "emission_shape_offset",
     "emission_sphere_radius",
@@ -65,6 +65,10 @@ const PROCESS_KEYS: [&str; 38] = [
     "radial_velocity_curve",
     "velocity_pivot",
     "velocity_limit_curve",
+    "collision_mode",
+    "collision_friction",
+    "collision_bounce",
+    "collision_use_scale",
 ];
 
 /// Why a process parameter no Sparx built-in expresses is dropped.
@@ -82,6 +86,10 @@ fn unmapped_reason(key: &str) -> String {
     };
     why.to_owned()
 }
+
+/// Godot's `ParticleProcessMaterial.COLLISION_RIGID` and `COLLISION_HIDE_ON_CONTACT`.
+const COLLISION_RIGID: i64 = 1;
+const COLLISION_HIDE_ON_CONTACT: i64 = 2;
 
 /// Godot's `EMISSION_SHAPE_RING` (both node types).
 const SHAPE_RING: i64 = 6;
@@ -240,8 +248,43 @@ fn emitter(
         warmup: float(node, out, C, "preprocess", 0.0).clamp(0.0, 60.0),
         time_scale: Some(float(node, out, C, "speed_scale", 1.0))
             .filter(|s| s.is_finite() && *s > 0.0 && (s - 1.0).abs() > 1e-9),
+        forces: collision(p, out).into_iter().collect(),
         ..IxParticles::default()
     }
+}
+
+/// The process material's collision (M21 21.53): rigid bounces and hide-on-contact kills against
+/// the scene's depth, Niagara's scene-depth collision, standing in for Godot's collider nodes.
+fn collision(p: &Params<'_, '_>, out: &mut MappedNode) -> Option<IxParticleForce> {
+    let mode = p.get("collision_mode").and_then(number).unwrap_or(0.0) as i64;
+    let kill = match mode {
+        COLLISION_RIGID => false,
+        COLLISION_HIDE_ON_CONTACT => true,
+        _ => return None,
+    };
+    out.note(
+        Severity::Approximated,
+        C,
+        &p.at("collision_mode"),
+        "collision_mode",
+        "particles collide with the scene's depth as drawn (on screen, following the camera), \
+         not with Godot's particle collider nodes",
+    );
+    if p.get("collision_use_scale").and_then(GodotVariant::as_bool) == Some(true) {
+        out.note(
+            Severity::Approximated,
+            C,
+            &p.at("collision_use_scale"),
+            "collision_use_scale",
+            "scene-depth collision tests each particle's centre",
+        );
+    }
+    Some(IxParticleForce::SceneDepth {
+        restitution: p.float("collision_bounce", 0.0).clamp(0.0, 1.0),
+        friction: p.float("collision_friction", 0.0).clamp(0.0, 1.0),
+        thickness: 0.0,
+        kill,
+    })
 }
 
 /// Godot's turbulence as a noise flow (its influence and the noise's octaves are not modelled).

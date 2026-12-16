@@ -506,7 +506,8 @@ fn nova_looping_burst_forces_and_mesh_renderer_map() {
                 normal: [0.0, 1.0, 0.0],
                 restitution: 0.5,
                 friction: 0.5,
-                size_reach: 0.0
+                size_reach: 0.0,
+                kill: false
             }
         ]
     );
