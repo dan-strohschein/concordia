@@ -103,7 +103,7 @@ fn apply_queued(
             match drawn {
                 super::draw::Drawn::Texels(update) => Some(TransientOp::Update {
                     id: *target,
-                    update,
+                    update: *update,
                 }),
                 // The renderer draws it; the registry is unchanged.
                 super::draw::Drawn::Queued => return Ok(()),

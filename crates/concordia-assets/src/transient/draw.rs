@@ -124,7 +124,7 @@ impl std::fmt::Debug for Painter {
 #[derive(Debug)]
 pub(crate) enum Drawn {
     /// Painted on the CPU: the update replacing the target's texels.
-    Texels(TransientUpdate),
+    Texels(Box<TransientUpdate>),
     /// Queued for the renderer ([`GpuDraws`]).
     Queued,
 }
@@ -172,7 +172,7 @@ pub(crate) fn draw(
         .0
         .paint(&material, size, texture.format, time, &mut source)?;
     match [data.width, data.height] == size && data.format == texture.format {
-        true => Ok(Drawn::Texels(TransientUpdate::Texture(data))),
+        true => Ok(Drawn::Texels(Box::new(TransientUpdate::Texture(data)))),
         false => Err("the painter drew the wrong size or format".to_owned()),
     }
 }
