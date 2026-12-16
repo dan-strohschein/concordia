@@ -118,7 +118,7 @@ fn report(node: &NodeView<'_>, link: &Link, out: &mut MappedNode) {
             Severity::Approximated,
             C,
             "process_material/sub_emitter_frequency",
-            "sub_emitter",
+            "process_material/sub_emitter_frequency",
             format!(
                 "the sub-emitter spawns one particle per parent particle each step (Sparx \
                  location events), not {hz} per second"
@@ -130,7 +130,7 @@ fn report(node: &NodeView<'_>, link: &Link, out: &mut MappedNode) {
             Severity::Approximated,
             C,
             "process_material/sub_emitter_keep_velocity",
-            "sub_emitter",
+            "process_material/sub_emitter_keep_velocity",
             "sub-emitted particles start with their own spawn velocity, not their parent's",
         );
     }
@@ -154,7 +154,7 @@ pub(super) fn report_unmapped(node: &NodeView<'_>, out: &mut MappedNode) {
         Severity::Dropped,
         C,
         "process_material/sub_emitter_mode",
-        "sub_emitter",
+        "process_material/sub_emitter_mode",
         why,
     );
 }

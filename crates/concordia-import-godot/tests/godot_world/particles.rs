@@ -880,3 +880,141 @@ fn particle_collision_maps_to_scene_depth_with_kill_on_contact() {
     assert_eq!(lit(depth, "friction"), Value::F32(0.25));
     assert!(!args(depth).contains_key("kill"), "bounces by default");
 }
+
+const SUB_EMITTERS: &str = r#"[gd_scene format=3]
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_shell"]
+gravity = Vector3(0, -9.8, 0)
+collision_mode = 2
+sub_emitter_mode = 3
+sub_emitter_amount_at_collision = 5
+sub_emitter_keep_velocity = true
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_spark"]
+sub_emitter_mode = 2
+sub_emitter_amount_at_end = 3
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_comet"]
+sub_emitter_mode = 1
+sub_emitter_frequency = 30.0
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_starter"]
+sub_emitter_mode = 4
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_pop"]
+initial_velocity_min = 1.0
+initial_velocity_max = 2.0
+
+[node name="Fireworks" type="Node3D"]
+
+[node name="Shell" type="GPUParticles3D" parent="."]
+amount = 4
+sub_emitter = NodePath("../Flash")
+process_material = SubResource("ParticleProcessMaterial_shell")
+
+[node name="Flash" type="GPUParticles3D" parent="."]
+amount = 40
+emitting = false
+process_material = SubResource("ParticleProcessMaterial_pop")
+
+[node name="Spark" type="GPUParticles3D" parent="."]
+amount = 6
+sub_emitter = NodePath("Pop")
+process_material = SubResource("ParticleProcessMaterial_spark")
+
+[node name="Pop" type="GPUParticles3D" parent="Spark"]
+amount = 30
+process_material = SubResource("ParticleProcessMaterial_pop")
+
+[node name="Comet" type="GPUParticles3D" parent="."]
+sub_emitter = NodePath("../Tail")
+process_material = SubResource("ParticleProcessMaterial_comet")
+
+[node name="Tail" type="GPUParticles3D" parent="."]
+process_material = SubResource("ParticleProcessMaterial_pop")
+
+[node name="Starter" type="GPUParticles3D" parent="."]
+sub_emitter = NodePath("../Unused")
+process_material = SubResource("ParticleProcessMaterial_starter")
+
+[node name="Unused" type="GPUParticles3D" parent="."]
+process_material = SubResource("ParticleProcessMaterial_pop")
+"#;
+
+/// M21 21.56: a `GPUParticles3D`'s `sub_emitter` merges into its effect as an emitter spawning at
+/// its particles' collisions, deaths or live particles (Niagara's collision, death and location
+/// event handlers), and the sub-emitter node draws nothing of its own; `SUB_EMITTER_AT_START` is
+/// reported.
+#[test]
+fn sub_emitters_merge_into_their_parents_effect_as_event_spawned_emitters() {
+    use concordia_sparx::format::SourceEvent;
+    let p = Project::new();
+    p.write("scenes/fireworks.tscn", SUB_EMITTERS);
+    let doc = p.read();
+    let fx = scene(&doc, "scenes/fireworks.tscn");
+    let IxComponent::ParticleSystem(shell) = component(node(fx, "Shell"), "ParticleSystem") else {
+        unreachable!()
+    };
+    let names: Vec<&str> = shell.emitters.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(names, ["Shell", "Flash"]);
+    assert_eq!(
+        shell.emitters[1].spawn,
+        Some(IxSpawn::FromEmitter {
+            emitter: "Shell".to_owned(),
+            count: 5,
+            on: IxSpawnEvent::Collision
+        })
+    );
+    assert_eq!(shell.emitters[1].amount, 40);
+    for sub in ["Flash", "Spark/Pop", "Tail"] {
+        assert!(
+            !node(fx, sub).components.iter().any(|c| matches!(
+                c,
+                IxComponent::Particles(_) | IxComponent::ParticleSystem(_)
+            )),
+            "{sub} draws through its parent"
+        );
+    }
+    assert!(
+        node(fx, "Unused")
+            .components
+            .iter()
+            .any(|c| matches!(c, IxComponent::Particles(_))),
+        "an unmapped mode leaves the other node alone"
+    );
+    let entries = &doc.report.entries;
+    assert_reported(
+        entries,
+        "Shell",
+        "process_material/sub_emitter_keep_velocity",
+        Severity::Approximated,
+    );
+    assert_reported(
+        entries,
+        "Comet",
+        "process_material/sub_emitter_frequency",
+        Severity::Approximated,
+    );
+    assert_reported(
+        entries,
+        "Starter",
+        "process_material/sub_emitter_mode",
+        Severity::Dropped,
+    );
+    assert_reported(entries, "Flash", "sub_emitter", Severity::Info);
+
+    let plan = p.lower(&doc);
+    assert_no_silent_drop(&doc, &plan);
+    let s = read_scene(&plan, "fireworks");
+    let on = |name: &str, sub: &str| {
+        let (_, effect) = effect_of(&plan, &s, name);
+        assert_eq!(effect.emitters.len(), 2, "{name}");
+        let e = &effect.emitters[sub];
+        let source = effect.emitters.keys().find(|k| *k != sub).unwrap();
+        assert_eq!(e.source(), Some(source.as_str()));
+        (e.source_event(), e.per_source())
+    };
+    assert_eq!(on("Shell", "Flash"), (SourceEvent::Collision, 5));
+    assert_eq!(on("Spark", "Pop"), (SourceEvent::Death, 3));
+    assert_eq!(on("Comet", "Tail"), (SourceEvent::Location, 1));
+}
