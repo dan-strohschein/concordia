@@ -48,12 +48,17 @@ float4 draw_target_fs(SkyOut i, uniform DrawTargetPush push) : SV_Target0 {
     for (uint u = 0; u < SHAPE_DRIVE_USES; u++) {
         if (DRIVE_DST[u] != 0 || DRIVE_FIELD[u] != DRIVE_BASE) { continue; }
         float4 v = d[DRIVE_SRC[u]];
-        c = float4(drive_unit(v.x), drive_unit(v.y), drive_unit(v.z), drive_unit(v.w));
+        // A post-process material keeps the scene's HDR range: its colour isn't capped at 1.
+        c = push.scene == 0
+            ? float4(drive_unit(v.x), drive_unit(v.y), drive_unit(v.z), drive_unit(v.w))
+            : float4(drive_positive(v.x), drive_positive(v.y), drive_positive(v.z), drive_unit(v.w));
     }
 #endif
-    float4 unit = float4(target_unit(c.x), target_unit(c.y), target_unit(c.z), target_unit(c.w));
-    if (push.scene == 0) { return unit; }
+    if (push.scene == 0) {
+        return float4(target_unit(c.x), target_unit(c.y), target_unit(c.z), target_unit(c.w));
+    }
     // A post-process material (M21 21.61): mixed over the scene by its alpha (Godot's blend_mix).
     float3 scene = g_textures.tex[in_table(push.scene - 1)].SampleLevel(g_textures.samplers[SAMPLER_LINEAR_CLAMP], i.position.xy / push.size, 0).rgb;
-    return float4(lerp(scene, unit.rgb, unit.a), 1.0);
+    float3 rgb = float3(drive_positive(c.x), drive_positive(c.y), drive_positive(c.z));
+    return float4(lerp(scene, rgb, target_unit(c.w)), 1.0);
 }

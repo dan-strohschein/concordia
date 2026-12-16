@@ -15,6 +15,8 @@
 //! - **Widget boxes (M21 21.61):** a looping canvas shader (which the CPU stand-in can't follow)
 //!   filling a widget's box is drawn by the GPU and matches a render-target draw of the same
 //!   material within 1/255 a channel.
+//! - **Post-process (M21 21.61):** a canvas shader reading the screen, switched on by a widget,
+//!   runs over the scene before tone mapping: swapping red and green swaps the cleared scene's.
 //!
 //! GPU cases skip without a GPU unless CONCORDIA_REQUIRE_GPU=1.
 
@@ -45,6 +47,16 @@ const ADVECT: &str = "asset:0193c1d4-0000-7000-8000-0000000057a4";
 const TINTED: &str = "asset:0193c1d4-0000-7000-8000-0000000057a5";
 const VOLUME: &str = "asset:0193c1d4-0000-7000-8000-0000000057a6";
 const LOOPED: &str = "asset:0193c1d4-0000-7000-8000-0000000057a7";
+const SWAPPED: &str = "asset:0193c1d4-0000-7000-8000-0000000057a8";
+
+/// A full-screen overlay reading the screen: red and green swapped.
+const SWAPPED_GDSHADER: &str = "shader_type canvas_item;
+uniform sampler2D screen : hint_screen_texture, filter_linear;
+void fragment() {
+    vec3 s = texture(screen, SCREEN_UV).rgb;
+    COLOR = vec4(s.g, s.r, s.b, 1.0);
+}
+";
 
 /// A loop the CPU stand-in can't follow: red sums u in four steps, times the tint.
 const LOOPED_GDSHADER: &str = "shader_type canvas_item;
@@ -184,6 +196,7 @@ fn source() -> Source {
         (TINTED.to_owned(), canvas_material(TINTED_GDSHADER)),
         (VOLUME.to_owned(), canvas_material(VOLUME_GDSHADER)),
         (LOOPED.to_owned(), canvas_material(LOOPED_GDSHADER)),
+        (SWAPPED.to_owned(), canvas_material(SWAPPED_GDSHADER)),
     ]);
     let shown = M1 {
         base_color: [1.0; 4],
@@ -656,4 +669,42 @@ fn a_looping_canvas_shader_filling_a_widget_matches_its_render_target_draw() {
     assert!(worst <= 1, "the widget box differs from the target by {worst}/255");
     let right = pixel(&image, SIZE - 1, 0)[0];
     assert!(right > 240, "the loop ran on the GPU (red = u at the right edge: {right})");
+}
+
+/// A 32² frame of a scene cleared to `clear` with `ui` over it.
+fn cleared_frame(r: &mut Renderer, clear: [f32; 4], ui: concordia_api::UiDrawList) -> concordia_render::Image {
+    let mut scene = Scene::new();
+    scene.camera(Vec3::new(0.0, 0.0, 5.0), Vec3::ZERO, Camera { clear, ..camera() });
+    let rw = concordia_render::RenderWorld::extract(&scene.world);
+    let request = concordia_render::RenderRequest {
+        camera: None,
+        view: None,
+        width: 32,
+        height: 32,
+        overlays: None,
+        view_mode: concordia_render::ViewMode::lit,
+        debug: Vec::new(),
+        rigs: Vec::new(),
+        ui,
+    };
+    r.render(&rw, &mut source(), &request).expect("render")
+}
+
+#[test]
+fn a_screen_reading_canvas_item_runs_as_a_post_process_over_the_scene() {
+    let Some(mut r) = renderer() else { return };
+    let clear = [0.6, 0.2, 0.05, 1.0];
+    let plain = cleared_frame(&mut r, clear, concordia_api::UiDrawList::default());
+    let mut ui = material_box(SWAPPED, 32.0);
+    let fill = ui.textures.remove(0).material.unwrap();
+    ui.quads.clear();
+    ui.post.push(fill);
+    let swapped = cleared_frame(&mut r, clear, ui);
+    for (x, y) in [(0, 0), (16, 9), (31, 31)] {
+        let (p, s) = (pixel(&plain, x, y), pixel(&swapped, x, y));
+        assert!(p[0] > p[1] + 40, "the scene is red over green: {p:?}");
+        for (got, want) in [(s[0], p[1]), (s[1], p[0]), (s[2], p[2])] {
+            assert!(got.abs_diff(want) <= 2, "at ({x}, {y}): {s:?} is not {p:?} swapped");
+        }
+    }
 }

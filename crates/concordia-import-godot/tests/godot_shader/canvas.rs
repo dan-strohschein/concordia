@@ -2,7 +2,7 @@
 //! canvas_item` becomes a Ui-domain Slang material through the same translator, its `fragment()`
 //! writing `COLOR` (the base colour and alpha), reading `UV`, `TEXTURE` (the `ui_texture`
 //! parameter), `COLOR` on entry (the tint), `SCREEN_UV` and `TIME`; array uniforms are one
-//! parameter per element. A screen read has no scene behind it: it stands in, needing an agent.
+//! parameter per element. A screen read makes it a post-process material (M21 21.61).
 
 use concordia_assets::MaterialDomain;
 use concordia_import_godot::shader::CANVAS_TEXTURE;
@@ -102,8 +102,11 @@ fn texture_is_the_ui_texture_parameter_and_color_starts_as_the_tint() {
     );
 }
 
+/// M21 21.61: a canvas item reading the screen is a full-screen overlay, lowered to a
+/// post-process material reading the scene colour (Unreal's `PostProcessInput0`); 21.59 stood it
+/// in, needing an agent.
 #[test]
-fn a_screen_read_in_a_canvas_item_stands_in_and_needs_an_agent() {
+fn a_screen_read_in_a_canvas_item_becomes_a_post_process_material() {
     let code = "shader_type canvas_item;
 uniform sampler2D screen_texture : hint_screen_texture, filter_linear_mipmap;
 void fragment() {
@@ -112,12 +115,16 @@ void fragment() {
 }
 ";
     let (s, notes) = slang(code);
-    assert_eq!(s.domain, MaterialDomain::Ui);
-    let needs = notes_of(&notes, NoteKind::NeedsAgent, "textureLod");
-    assert_eq!(needs.len(), 1, "{notes:#?}");
-    assert!(needs[0].message.contains("post-process"), "{:?}", needs[0]);
-    assert!(!s.code.contains("scene_color"), "{}", s.code);
-    s.material().expect("it imports as a Ui material");
+    assert_eq!(s.domain, MaterialDomain::PostProcess);
+    assert!(
+        notes.iter().all(|n| n.kind != NoteKind::NeedsAgent),
+        "{notes:#?}"
+    );
+    let noted = notes_of(&notes, NoteKind::Approximated, "hint_screen_texture");
+    assert!(noted[0].message.contains("post-process"), "{noted:?}");
+    assert!(s.code.contains("scene_color"), "{}", s.code);
+    let m = s.material().expect("it imports as a post-process material");
+    assert_eq!(m.domain, MaterialDomain::PostProcess);
 }
 
 #[test]
