@@ -29,13 +29,14 @@ Save games and user settings (M21 21.26, ADR-0445), after Unreal's `USaveGame` /
 ## Don'ts
 - Don't read or write the folder from a replay; answers come from `ExternalInputs`.
 - Don't write without `write_atomically`.
-- Don't accept a path from a script; only slot names.
+- Don't accept a path from a script except a checked user-folder path (`check_user_path`; writes only under `reports/`, `check_report_path`); otherwise only slot names.
 
 ## References
 - Epic's public documentation: `USaveGame`; `UGameplayStatics::SaveGameToSlot`, `LoadGameFromSlot`, `AsyncSaveGameToSlot`, `AsyncLoadGameFromSlot`, `DoesSaveGameExist`, `DeleteGameInSlot` (slots and user index); `UGameUserSettings` (`SaveSettings`, `LoadSettings`, `ValidateSettings`, window mode, resolution, vsync, frame-rate limit, resolution scale, overall scalability). Concepts only; no engine source.
 - Godot's class reference: `FileAccess`, `DirAccess`, `ConfigFile`, `JSON`, `ResourceSaver`, `ResourceLoader`, and "Data paths" (`user://`). No Godot source.
 - The XDG Base Directory Specification (`XDG_DATA_HOME`); Apple's and Microsoft's public notes on Application Support and `%APPDATA%`.
 - M21 21.35 (ADR-0450): Epic's public docs on `UGameplayStatics::OpenLevel` and travel URLs (`ParseOption`, `HasOption`, `GetIntOption`), `UGameInstance` and `UGameInstanceSubsystem` lifetime, Level Streaming (`LoadStreamLevel`, `UnloadStreamLevel`) and the `PreLoadMap`/`PostLoadMapWithWorld` delegates; Godot's `SceneTree` class reference. No engine source was read.
+- M21 21.58 (ADR-0493): Epic's public docs on `FPaths::ProjectSavedDir`, `FPlatformProcess::UserDir`, `IPlatformFile` (`CreateDirectoryTree`, `CopyFile`, `IterateDirectory`) and `FFileHelper::SaveStringToFile`; Godot's `DirAccess`/`FileAccess` class reference. Report writes (`SaveStore::apply_report`, `write_report`, `user_path`, `files`) go only under `reports/` by checked relative paths, never through links; the snapshot lists the folder (`SaveCache.files`); captures are queued as `PendingCaptures` for the app's `ReportsModule`. Tests: `tests/reports.rs`.
 
 ## Status
 M21 21.26 (2026-12-12): built. M19 19.6 adds Engine API methods and settings applied to the window, renderer and mixer.

@@ -608,11 +608,11 @@ fn capture_image(
     check_layers(engine, p.debug.as_deref().unwrap_or_default())?;
     let debug = layer_geometry(
         engine,
-        &capture_layers(engine, &p),
+        &capture_layers(engine, p),
         p.world.unwrap_or_default(),
     );
-    let ui = capture_ui(engine, &p)?;
-    let overlays = capture_overlays(engine, &p);
+    let ui = capture_ui(engine, p)?;
+    let overlays = capture_overlays(engine, p);
     let rigs = crate::rig_views::for_overlays(engine, overlays.as_ref(), p.world);
     let world = engine.world(p.world.unwrap_or_default())?;
     let camera = p.camera.as_ref().map(|c| c.resolve(world)).transpose()?;

@@ -5,7 +5,9 @@
     "decimals": 0,
     "max": 100.0,
     "min": 0.0,
+    "prefix": "",
     "step": 1.0,
+    "suffix": "",
     "value": 0.0
   },
   "description": "A number typed or stepped; needs a `UiTextBox` on the same entity, which shows the value.",
@@ -24,9 +26,17 @@
       "description": "The low end.",
       "type": "number"
     },
+    "prefix": {
+      "description": "Shown before the value (M21 21.58; Godot's `prefix`); display only.",
+      "type": "string"
+    },
     "step": {
       "description": "What the arrows and keys add.",
       "type": "number"
+    },
+    "suffix": {
+      "description": "Shown after the value, e.g. `%` (M21 21.58; Godot's `suffix`, Unreal's unit display);\ndisplay only.",
+      "type": "string"
     },
     "value": {
       "description": "The value.",

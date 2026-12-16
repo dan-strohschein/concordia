@@ -17,9 +17,18 @@ export interface UiSpinBox {
    */
   min?: number;
   /**
+   * Shown before the value (M21 21.58; Godot's `prefix`); display only.
+   */
+  prefix?: string;
+  /**
    * What the arrows and keys add.
    */
   step?: number;
+  /**
+   * Shown after the value, e.g. `%` (M21 21.58; Godot's `suffix`, Unreal's unit display);
+   * display only.
+   */
+  suffix?: string;
   /**
    * The value.
    */

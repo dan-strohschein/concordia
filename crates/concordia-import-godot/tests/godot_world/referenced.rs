@@ -662,3 +662,59 @@ fn shader_code_a_script_holds_in_a_constant_becomes_a_material() {
         AssetRef::Asset { id, sub: None }
     );
 }
+
+const PILE: &str = r#"[gd_resource type="BoxMesh" format=3]
+
+[resource]
+size = Vector3(0.5, 0.25, 0.5)
+"#;
+
+const LOOT: &str = r#"extends Node3D
+
+const PILE := preload("res://props/pile.tres")
+
+func show_pile() -> void:
+	var m := MeshInstance3D.new()
+	m.mesh = PILE
+	add_child(m)
+"#;
+
+/// M21 21.58: a mesh resource only a script preloads (`preload("res://….tres")`, also binary
+/// `.res`) is imported as a mesh under its own path, so `asset_ref` finds it; one nothing names
+/// stays out.
+#[test]
+fn a_mesh_resource_only_a_script_preloads_is_imported_under_its_path() {
+    let p = Project::new();
+    p.write("loot/loot.gd", LOOT);
+    p.write("props/pile.tres", PILE);
+    p.write("props/unused.tres", PILE);
+    let doc = p.read();
+    let ids: Vec<&str> = doc.meshes.iter().map(|m| m.id.as_str()).collect();
+    assert!(ids.contains(&"godot:res://props/pile.tres"), "{ids:?}");
+    assert!(!ids.iter().any(|i| i.contains("unused")), "{ids:?}");
+    let e = doc
+        .report
+        .entries
+        .iter()
+        .find(|e| {
+            e.source_ref.object == "godot:res://props/pile.tres" && e.feature == "referenced_asset"
+        })
+        .unwrap_or_else(|| panic!("{:#?}", doc.report.entries));
+    assert_eq!(e.severity, Severity::Info);
+    assert_eq!(e.source_ref.file, "godot:res://loot/loot.gd");
+
+    let plan = p.lower(&doc);
+    let registry = read_registry(text(
+        &plan,
+        &format!("{DEST}/{}", concordia_assets::REGISTRY_FILE),
+    ))
+    .unwrap();
+    assert!(
+        registry
+            .entries
+            .iter()
+            .any(|e| e.source.contains("props/pile.tres")),
+        "registered under its source path: {:#?}",
+        registry.entries
+    );
+}

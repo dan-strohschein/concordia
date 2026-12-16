@@ -65,13 +65,16 @@ pub fn probe_machine(gpu: &str) -> MachineFacts {
     }
 }
 
+/// How a logged value is written and read back.
+type Codec<T> = (fn(&T) -> String, fn(&str) -> Result<T, String>);
+
 /// Seeds a once-per-session resource `T` read from outside the simulation: in a replay from the
 /// record at (`tick`, `source`) (the default when missing or unreadable), otherwise from `live`,
 /// logged there.
 fn seed_logged<T: concordia_terra::Resource + Clone + Default>(
     world: &mut World,
     (tick, source): (u64, &str),
-    (payload, from_payload): (fn(&T) -> String, fn(&str) -> Result<T, String>),
+    (payload, from_payload): Codec<T>,
     live: impl FnOnce() -> T,
 ) {
     if world.resource::<T>().is_some() {

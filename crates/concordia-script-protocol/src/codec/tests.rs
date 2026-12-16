@@ -57,6 +57,26 @@ fn every_command() -> Vec<Command> {
         Command::SetPaused(true),
         Command::SetPaused(false),
         Command::SetTimeDilation(0.25),
+        Command::Save(crate::save::SaveOp::Report(
+            crate::report::ReportOp::MakeDir {
+                path: "reports/a".into(),
+            },
+        )),
+        Command::Save(crate::save::SaveOp::Report(
+            crate::report::ReportOp::Write {
+                path: "reports/a/info.txt".into(),
+                bytes: b"cpu".to_vec(),
+            },
+        )),
+        Command::Save(crate::save::SaveOp::Report(crate::report::ReportOp::Copy {
+            from: "saves/0/s.sav.ron".into(),
+            to: "reports/a/s.sav.ron".into(),
+        })),
+        Command::Save(crate::save::SaveOp::Report(
+            crate::report::ReportOp::Capture {
+                path: "reports/a/shot.png".into(),
+            },
+        )),
         Command::ApplySettings(Box::new(crate::save::UserSettings {
             frame_rate_limit: 30.0,
             resolution_scale: 0.5,

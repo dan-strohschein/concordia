@@ -5,6 +5,11 @@
  */
 export interface UiDropdown {
   /**
+   * Each option's icon, drawn left of its text (M21 21.58; Godot's `set_item_icon`, Unreal's
+   * `OnGenerateWidget` item with an image); missing or none: no icon.
+   */
+  icons?: (null | string)[];
+  /**
    * Most rows the list shows at once.
    */
   max_visible?: number;

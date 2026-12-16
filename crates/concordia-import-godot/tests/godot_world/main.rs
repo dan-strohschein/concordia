@@ -3,6 +3,7 @@
 //! every mapped output is loaded back through its engine loader.
 
 mod audio;
+mod choice_widgets;
 mod data;
 mod engine;
 mod environment;
