@@ -6,6 +6,7 @@ pub mod fs;
 pub mod id;
 pub mod jobs;
 pub mod log;
+pub mod machine;
 pub mod math;
 pub mod patch;
 pub mod process;

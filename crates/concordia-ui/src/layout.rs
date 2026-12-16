@@ -22,9 +22,9 @@ use crate::fonts::UiFonts;
 use crate::geom::Rect;
 use crate::node::{Align, Direction, Justify, Layout, Length, Position, Track, UiNode};
 use crate::parts::{
-    CARET_MARGIN, CARET_W, Label, List, Parts, ROW_PAD, Row, SLIDER_SIZE, SPIN_W, TAB_PAD_X,
-    TAB_PAD_Y, TEXT_BOX_SIZE, TextBoxParts, Tip, clamp_offset, dropdown_arrow, first_row,
-    list_rect, scroll_bars, slider_parts, tip_rect, toggle_knob,
+    CARET_MARGIN, CARET_W, ICON_GAP, Label, List, Parts, ROW_PAD, ROW_TEXT_X, Row, SLIDER_SIZE,
+    SPIN_W, TAB_PAD_X, TAB_PAD_Y, TEXT_BOX_SIZE, TextBoxParts, Tip, clamp_offset, dropdown_arrow,
+    first_row, list_rect, scroll_bars, slider_parts, tip_rect, toggle_knob,
 };
 use crate::root::{CanvasMap, RootSpace, canvas_map};
 use crate::scene::{UiElement, UiScene, UiTree};
@@ -529,8 +529,12 @@ impl Pass<'_> {
                 .fold(0.0, f32::max);
             let gap = style.font_size * 0.5;
             let arrow = style.font_size * 0.5;
+            let icon = match dropdown.has_icons() {
+                true => self.line_height(&style) + ICON_GAP,
+                false => 0.0,
+            };
             return Some(Leaf::Fixed([
-                widest + gap + arrow,
+                icon + widest + gap + arrow,
                 self.line_height(&style),
             ]));
         }
@@ -744,6 +748,14 @@ impl Pass<'_> {
             .and_then(|i| dropdown.options.get(i as usize))
             .map(|o| self.label(o, style));
         let arrow = dropdown_arrow(plain, style.font_size);
+        let side = self.line_height(style);
+        let face_icon = dropdown
+            .selected
+            .and_then(|i| dropdown.icon(i))
+            .map(|icon| {
+                let at = Rect::new(plain.x, plain.y + (plain.h - side) / 2.0, side, side);
+                (icon.clone(), at)
+            });
         let count = dropdown.options.len() as u32;
         let list = (dropdown.open && count > 0).then(|| {
             let row_h = self.line_height(style) + 2.0 * ROW_PAD;
@@ -763,6 +775,12 @@ impl Pass<'_> {
                     index,
                     rect: Rect::new(list.x, list.y + i as f32 * row_h, list.w, row_h),
                     text: self.label(&dropdown.options[index as usize], style),
+                    icon: dropdown.icon(index).map(|icon| {
+                        let y = list.y + i as f32 * row_h + ROW_PAD;
+                        let side = row_h - 2.0 * ROW_PAD;
+                        let at = Rect::new(list.x + ROW_TEXT_X, y, side, side);
+                        (icon.clone(), at)
+                    }),
                 })
                 .collect();
             List {
@@ -771,7 +789,12 @@ impl Pass<'_> {
                 highlight,
             }
         });
-        Parts::Dropdown { face, arrow, list }
+        Parts::Dropdown {
+            face,
+            face_icon,
+            arrow,
+            list,
+        }
     }
 
     /// A text box's drawn text, caret, selection and scroll (and a spin box's arrows).

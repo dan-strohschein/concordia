@@ -47,6 +47,7 @@ The engine module that connects gameplay scripts (`concordia-script` and its WAS
 - Unreal Engine's public documentation on Live Coding and hot reload (the developer builds, the editor swaps code), concepts only; no Unreal source.
 - M21 21.35 (ADR-0450): Epic's public docs on `UGameplayStatics::OpenLevel` and travel URLs (`ParseOption`, `HasOption`, `GetIntOption`), `UGameInstance` and `UGameInstanceSubsystem` lifetime, Level Streaming (`LoadStreamLevel`, `UnloadStreamLevel`) and the `PreLoadMap`/`PostLoadMapWithWorld` delegates; Godot's `SceneTree` class reference. No engine source was read.
 - M21 21.46: Clean room (ADR-0481): Epic's public docs on the Unreal Header Tool and reflection system (every reflected type gathered before references resolve) and the Navigation System's runtime generation (`Dynamic`, dirty areas, tile rebuilds, `UNavigationSystemV1::Build`); Godot's class reference (`NavigationRegion3D.bake_navigation_mesh`), behaviour only. No engine code read.
+- M21 21.58 (ADR-0493): `seed_machine` / `probe_machine` seed `MachineFacts` once per session (logged as `machine.facts`, replayed from the log, carried across travel) through `seed_logged`, which the wall clock shares; Epic's public `FPlatformMisc` docs. Tests: `tests/machine.rs`.
 
 ## Status
 M2 phase 2.6d complete (2026-11-20); 2.8 added fingerprints.

@@ -305,6 +305,15 @@ interface save {
     /// Puts settings (a `UserSettings` as JSON) into effect at the end of the phase without
     /// saving them (M21 21.33; Unreal's `ApplyNonResolutionSettings`/`ApplyResolutionSettings`).
     apply-settings: func(settings: string) -> result<_, string>;
+    /// Makes a folder and its parents under the user folder's `reports/` (M21 21.58;
+    /// `IPlatformFile::CreateDirectoryTree`).
+    report-dir: func(path: string) -> result<_, string>;
+    /// Writes a file under `reports/`, making its folders (`FFileHelper::SaveArrayToFile`).
+    report-write: func(path: string, bytes: list<u8>) -> result<_, string>;
+    /// Copies a user-folder file into `reports/` (`IPlatformFile::CopyFile`).
+    report-copy: func(%from: string, to: string) -> result<_, string>;
+    /// Captures the play view as a PNG under `reports/` (`FScreenshotRequest::RequestScreenshot`).
+    report-capture: func(path: string) -> result<_, string>;
 }
 
 /// Synchronous reads of the play world during a run (M21 21.27), answered from state fixed
@@ -418,6 +427,14 @@ interface queries {
     /// The play world's level as the tick began (M21 21.35): its scene, travel URL options
     /// (`?key=value`), travels made, the tick it was entered on, a travel asked for and not yet
     /// made (a loading screen's cue), and the streamed scenes.
+    /// The machine a session runs on (M21 21.58); empty strings are unknown.
+    record machine-facts {
+        os: string,
+        os-version: string,
+        cpu: string,
+        gpu: string,
+    }
+
     record level-info {
         scene: string,
         options: string,
@@ -525,6 +542,10 @@ interface queries {
     /// Unix milliseconds as the tick began: the session's start, read from the wall clock once
     /// and logged for replays, plus its real time (M21 21.37); none before the first tick.
     date-time: func() -> option<s64>;
+    /// The machine the session runs on (M21 21.58; Unreal's `FPlatformMisc::GetOSVersions`,
+    /// `GetCPUBrand`, `GetPrimaryGPUBrand`): read once per session and logged for replays; none
+    /// before the first tick.
+    machine: func() -> option<machine-facts>;
     /// The asset reference (`asset:<id>[#sub]`) of what `reference` names (M21 21.39): the path
     /// it was imported from (`res://ui/icon.png`, optionally `#mesh/Body`) or its project path.
     asset-ref: func(reference: string) -> result<string, string>;

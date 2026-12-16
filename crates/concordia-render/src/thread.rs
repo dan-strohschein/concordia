@@ -119,6 +119,8 @@ enum Job {
 pub(crate) struct RenderThread {
     jobs: Option<mpsc::Sender<Job>>,
     thread: Option<JoinHandle<()>>,
+    /// The GPU's name, as its device reported it (M21 21.58).
+    gpu: String,
 }
 
 impl RenderThread {
@@ -135,7 +137,7 @@ impl RenderThread {
                 Ok(mut renderer) => {
                     // The editor viewport favours latency: its GPU frames are short.
                     let _ = renderer.set_frames_in_flight(1);
-                    let _ = ready.send(Ok(()));
+                    let _ = ready.send(Ok(renderer.device().caps().device_name.clone()));
                     Worker::new(renderer, last).run(&queue);
                 }
                 Err(e) => {
@@ -143,11 +145,17 @@ impl RenderThread {
                 }
             })
             .map_err(|e| RenderError::Gpu(RhiError::invalid("render thread", e.to_string())))?;
-        started.recv().map_err(|_| stopped())??;
+        let gpu = started.recv().map_err(|_| stopped())??;
         Ok(Self {
             jobs: Some(jobs),
             thread: Some(thread),
+            gpu,
         })
+    }
+
+    /// The GPU's name.
+    pub(crate) fn gpu(&self) -> &str {
+        &self.gpu
     }
 
     /// Queues a viewport frame; returns at once.

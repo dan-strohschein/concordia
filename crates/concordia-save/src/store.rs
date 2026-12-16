@@ -143,6 +143,10 @@ impl SaveStore {
             Ok(settings) => cache.settings = settings,
             Err(e) => problems.push(e),
         }
+        match self.files() {
+            Ok(files) => cache.files = files,
+            Err(e) => problems.push(e),
+        }
         (cache, problems)
     }
 

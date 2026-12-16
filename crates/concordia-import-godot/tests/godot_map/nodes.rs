@@ -226,8 +226,17 @@ patch_margin_left = 4
 
 [node name="First" type="Control" parent="Hud/Pages"]
 
+[node name="Choice" type="OptionButton" parent="Hud"]
+item_count = 1
+popup/item_0/text = "One"
+
+[node name="Spin" type="SpinBox" parent="Hud"]
+suffix = "%"
+
 [node name="Badge" type="Sprite2D" parent="Hud"]
 texture = ExtResource("5_icon")
+
+[node name="Heights" type="GPUParticlesCollisionHeightField3D" parent="."]
 
 [node name="Clock" type="Timer" parent="."]
 wait_time = 0.5
@@ -244,7 +253,7 @@ text = "Level one"
 "#;
 
 /// The node in `LEVEL` that shows each table type (for `Parent` targets, the shape node).
-const FIXTURES: [(&str, &str); 55] = [
+const FIXTURES: [(&str, &str); 58] = [
     ("Node", "Holder"),
     ("Node3D", "Pivot"),
     ("MeshInstance3D", "Pivot/Crate/mesh"),
@@ -295,8 +304,11 @@ const FIXTURES: [(&str, &str); 55] = [
     ("NinePatchRect", "Hud/Plate"),
     ("ScrollContainer", "Hud/Scroller"),
     ("TabContainer", "Hud/Pages"),
+    ("OptionButton", "Hud/Choice"),
+    ("SpinBox", "Hud/Spin"),
     ("Sprite2D", "Hud/Badge"),
     ("Timer", "Clock"),
+    ("GPUParticlesCollisionHeightField3D", "Heights"),
     ("Marker3D", "Mark"),
     ("Sprite3D", "Icon"),
     ("Label3D", "Tag"),

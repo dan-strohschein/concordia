@@ -116,8 +116,9 @@ pub use lighting::candela;
 pub use meshlet::{CompactPush, CullPush, MeshletPush, TaskPush};
 pub use module::{
     CaptureScreenshot, CaptureScreenshotParams, CaptureScreenshotResult, DeviceFactory,
-    RenderModule, ViewportControl, ViewportNavigateParams, attach_surface, detach_surface,
-    display_settings, navigate, set_frame_rate_limit, set_resolution_scale, viewport_control,
+    RenderModule, ViewportControl, ViewportNavigateParams, attach_surface, capture_view_png,
+    detach_surface, display_settings, gpu_name, navigate, set_frame_rate_limit,
+    set_resolution_scale, viewport_control,
 };
 pub use orbit::{OrbitCamera, Preset};
 pub use overlay::{

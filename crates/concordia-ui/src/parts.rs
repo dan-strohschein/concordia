@@ -2,6 +2,8 @@
 //! grabber, a dropdown's list, tab titles, scroll bars, tooltips) in UI space. Layout computes
 //! them once; drawing and hit tests both read them. Pure geometry.
 
+use concordia_assets::AssetRef;
+
 use crate::controls::{ToggleLook, UiScroll, UiSlider};
 use crate::geom::Rect;
 use crate::text::TextBlock;
@@ -15,6 +17,10 @@ pub const TRACK: f32 = 4.0;
 pub const SLIDER_SIZE: [f32; 2] = [160.0, 20.0];
 /// Space above and below a dropdown row's text.
 pub const ROW_PAD: f32 = 4.0;
+/// A dropdown row's text (or icon) inset from the list's left.
+pub const ROW_TEXT_X: f32 = 8.0;
+/// Space between a dropdown option's icon and its text.
+pub const ICON_GAP: f32 = 4.0;
 /// Space above and below a tab title.
 pub const TAB_PAD_Y: f32 = 6.0;
 /// Space left and right of a tab title.
@@ -44,6 +50,8 @@ pub struct Row {
     pub rect: Rect,
     /// Its label.
     pub text: TextBlock,
+    /// Its icon and the icon's box, left of the label (M21 21.58).
+    pub icon: Option<(AssetRef, Rect)>,
 }
 
 /// An open dropdown's list (drawn above everything).
@@ -111,8 +119,10 @@ pub enum Parts {
     },
     /// A dropdown.
     Dropdown {
-        /// The selected option's label (drawn at the content's left).
+        /// The selected option's label (drawn at the content's left, after its icon).
         face: Option<TextBlock>,
+        /// The selected option's icon and its box, at the content's left (M21 21.58).
+        face_icon: Option<(AssetRef, Rect)>,
         /// The arrow's box (a downward triangle).
         arrow: Rect,
         /// The list, when open.

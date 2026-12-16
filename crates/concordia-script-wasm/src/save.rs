@@ -3,6 +3,7 @@
 //! stages it with the rest. Nothing touches a file here.
 
 use concordia_script::protocol::Command;
+use concordia_script::protocol::report::ReportOp;
 use concordia_script::protocol::save::{SaveData, SaveFormat, SaveOp, UserSettings};
 
 use crate::bindings::concordia::game::save as w;
@@ -36,6 +37,22 @@ impl w::Host for crate::backend::RunState {
             .map(|s| SaveOp::WriteSettings(Box::new(s)))
             .map_err(|e| format!("settings: {e}"));
         self.push_save(op)
+    }
+
+    fn report_dir(&mut self, path: String) -> Result<(), String> {
+        self.push_save(Ok(SaveOp::Report(ReportOp::MakeDir { path })))
+    }
+
+    fn report_write(&mut self, path: String, bytes: Vec<u8>) -> Result<(), String> {
+        self.push_save(Ok(SaveOp::Report(ReportOp::Write { path, bytes })))
+    }
+
+    fn report_copy(&mut self, from: String, to: String) -> Result<(), String> {
+        self.push_save(Ok(SaveOp::Report(ReportOp::Copy { from, to })))
+    }
+
+    fn report_capture(&mut self, path: String) -> Result<(), String> {
+        self.push_save(Ok(SaveOp::Report(ReportOp::Capture { path })))
     }
 
     fn apply_settings(&mut self, settings: String) -> Result<(), String> {

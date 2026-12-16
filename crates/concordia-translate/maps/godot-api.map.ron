@@ -257,6 +257,7 @@
         "Vector3i": "Vector3",
         "Vector4": "",
         "Viewport": "Node",
+        "ViewportTexture": "Texture2D",
         "VisualInstance3D": "Node3D",
         "WeakRef": "RefCounted",
         "Window": "Viewport",
@@ -1453,8 +1454,8 @@
         (
             godot: "FileAccess.store_string",
             status: Mapped,
-            engine: [Wit("save.write")],
-            rule: "Append to the text the script builds; one `save.write` when the file closes.",
+            engine: [Wit("save.write"), Wit("save.report-write"), Rust("concordia_script_guest::RunCtx::write_report_text")],
+            rule: "Append to the text the script builds; one `save.write` when the file closes. A file under a report folder (M21 21.58): one `ctx.write_report_text(\"reports/<folder>/<file>\", &text)?` when it closes (`write_report_bytes` for `store_buffer`; Unreal's `FFileHelper::SaveStringToFile`).",
         ),
         (
             godot: "FileAccess.store_line",
@@ -1537,8 +1538,8 @@
         (
             godot: "DirAccess.get_files_at",
             status: Mapped,
-            engine: [Component("SaveCache.users"), Wit("queries.list-assets"), Rust("concordia_script_guest::RunCtx::list_assets")],
-            rule: "List the slots and keep those under the folder's prefix. `res://<folder>`: as `get_files` on `AssetQuery::in_folder(folder)`; `.recursive()` for a walk of subfolders, `.of_class(\"StatusEffect\")` to keep one class (Unreal's `GetAssetsByPath` with `bRecursive`, `GetAssetsByClass`).",
+            engine: [Component("SaveCache.users"), Component("SaveCache.files"), Wit("queries.list-assets"), Rust("concordia_script_guest::RunCtx::list_assets"), Rust("concordia_script_guest::RunCtx::list_user_dir")],
+            rule: "List the slots and keep those under the folder's prefix. Any user-folder folder (`user://logs`; M21 21.58): the non-`dir` entries of `ctx.list_user_dir(\"logs\")?` (Unreal's `IPlatformFile::IterateDirectory`). `res://<folder>`: as `get_files` on `AssetQuery::in_folder(folder)`; `.recursive()` for a walk of subfolders, `.of_class(\"StatusEffect\")` to keep one class (Unreal's `GetAssetsByPath` with `bRecursive`, `GetAssetsByClass`).",
         ),
         (
             godot: "DirAccess.get_directories",
@@ -1604,8 +1605,69 @@
         (
             godot: "DirAccess.make_dir_recursive_absolute",
             status: Mapped,
-            engine: [Wit("save.write")],
-            rule: "Nothing: a write makes the folders it needs.",
+            engine: [Wit("save.write"), Wit("save.report-dir"), Rust("concordia_script_guest::RunCtx::make_report_dir")],
+            rule: "Saves: nothing, a write makes the folders it needs. A report folder (`OS.get_system_dir(DESKTOP)` or `user://bug_reports/…`; M21 21.58, Unreal's `IPlatformFile::CreateDirectoryTree` under `ProjectSavedDir`): `ctx.make_report_dir(\"reports/<folder>\")?` (a path relative to the user folder, under `reports/`; `..`, absolute paths and other folders are refused).",
+        ),
+        // M21 21.58: a script's sandboxed report files, screenshot and machine facts (Godot's
+        // class reference: DirAccess, FileAccess, OS, RenderingServer, Viewport; Unreal's
+        // IPlatformFile, FFileHelper, FScreenshotRequest, FPlatformMisc). Scripts write only
+        // under the user folder's `reports/`; reads answer from `SaveCache.files`.
+        (
+            godot: "DirAccess.copy_absolute",
+            status: Mapped,
+            engine: [Component("SaveCache.files"), Wit("save.report-copy"), Rust("concordia_script_guest::RunCtx::copy_user_file")],
+            rule: "`ctx.copy_user_file(from, \"reports/<folder>/<file>\")?`: `from` is any file in the user folder (`saves/0/<slot>.sav.ron`, a log); the copy goes under `reports/` (Unreal's `IPlatformFile::CopyFile`). A missing source is an error at once.",
+        ),
+        (
+            godot: "DirAccess.copy",
+            status: Mapped,
+            engine: [Component("SaveCache.files"), Wit("save.report-copy"), Rust("concordia_script_guest::RunCtx::copy_user_file")],
+            rule: "As `copy_absolute`.",
+        ),
+        (
+            godot: "OS.get_system_dir",
+            status: Partial,
+            engine: [Component("SaveCache.files"), Rust("concordia_script_guest::RunCtx::user_folder")],
+            rule: "Scripts don't reach system folders: write reports under `reports/` in the user folder (Unreal's `ProjectSavedDir`), and show the player `ctx.user_folder()?` joined with that path.",
+            notes: "The Desktop isn't reachable by design (ADR-0493): gameplay only writes inside the game's user folder.",
+        ),
+        (
+            godot: "OS.get_user_data_dir",
+            status: Mapped,
+            engine: [Component("SaveCache.files"), Rust("concordia_script_guest::RunCtx::user_folder")],
+            rule: "`ctx.user_folder()?` (Unreal's `FPlatformProcess::UserDir`; declare `SaveCache`).",
+        ),
+        (
+            godot: "OS.get_name",
+            status: Mapped,
+            engine: [Wit("queries.machine"), Rust("concordia_script_guest::RunCtx::machine_facts")],
+            rule: "`ctx.machine_facts().map(|m| m.os)` (`Linux`, `macOS`, `Windows`; Unreal's `FPlatformMisc::GetOSVersions`); `None` before the first tick.",
+        ),
+        (
+            godot: "OS.get_version",
+            status: Mapped,
+            engine: [Wit("queries.machine"), Rust("concordia_script_guest::RunCtx::machine_facts")],
+            rule: "`ctx.machine_facts().map(|m| m.os_version)`.",
+            notes: "Linux reports the distribution's name and version (`/etc/os-release`), not the kernel's.",
+        ),
+        (
+            godot: "OS.get_processor_name",
+            status: Mapped,
+            engine: [Wit("queries.machine"), Rust("concordia_script_guest::RunCtx::machine_facts")],
+            rule: "`ctx.machine_facts().map(|m| m.cpu)` (Unreal's `FPlatformMisc::GetCPUBrand`).",
+        ),
+        (
+            godot: "RenderingServer.get_video_adapter_name",
+            status: Mapped,
+            engine: [Wit("queries.machine"), Rust("concordia_script_guest::RunCtx::machine_facts")],
+            rule: "`ctx.machine_facts().map(|m| m.gpu)` (Unreal's `FPlatformMisc::GetPrimaryGPUBrand`); empty without a renderer.",
+        ),
+        (
+            godot: "ViewportTexture.get_image",
+            status: Partial,
+            engine: [Wit("save.report-capture"), Rust("concordia_script_guest::RunCtx::capture_screenshot")],
+            rule: "To save a screenshot (`get_viewport().get_texture().get_image().save_png(path)`): `ctx.capture_screenshot(\"reports/<folder>/screenshot.png\")?` (Unreal's `FScreenshotRequest::RequestScreenshot`): the play view with its UI is written after the frame.",
+            notes: "The pixels aren't handed to the script; nothing is captured headless or in a replay.",
         ),
         (
             godot: "DirAccess.rename",
@@ -7099,6 +7161,18 @@
             rule: "`UiToggle.group` (one name per group).",
         ),
         (
+            godot: "OptionButton.set_item_icon",
+            status: Mapped,
+            engine: [Component("UiDropdown.icons")],
+            rule: "`UiDropdown.icons[index] = Some(texture_ref)` (M21 21.58; Unreal's `UComboBoxString` `OnGenerateWidget` item with an image): pad `icons` with `None` up to the index; the icon is drawn square, left of the option's text, in the list and on the face.",
+        ),
+        (
+            godot: "OptionButton.add_icon_item",
+            status: Mapped,
+            engine: [Component("UiDropdown.options"), Component("UiDropdown.icons")],
+            rule: "Push the label to `UiDropdown.options` and `Some(texture_ref)` to `UiDropdown.icons` at the same index (M21 21.58).",
+        ),
+        (
             godot: "OptionButton.add_item",
             status: Mapped,
             engine: [Component("UiDropdown.options")],
@@ -7286,6 +7360,20 @@
             member: Property,
             engine: [Component("UiSpinBox.value")],
             rule: "`UiSpinBox.value`.",
+        ),
+        (
+            godot: "SpinBox.suffix",
+            status: Mapped,
+            member: Property,
+            engine: [Component("UiSpinBox.suffix")],
+            rule: "`UiSpinBox.suffix` (M21 21.58; Unreal's `SSpinBox` unit display, e.g. `EUnit::Percent`): drawn right after the value, display only; typed text may carry it or not. Godot puts a space before it: write `\" %\"` to keep one.",
+        ),
+        (
+            godot: "SpinBox.prefix",
+            status: Mapped,
+            member: Property,
+            engine: [Component("UiSpinBox.prefix")],
+            rule: "`UiSpinBox.prefix` (M21 21.58): drawn right before the value, display only. Godot puts a space after it: write `\"$ \"` to keep one.",
         ),
         (
             godot: "TextureRect.texture",
@@ -7798,8 +7886,9 @@
         ),
         (
             godot: "Image.save_png",
-            status: Unmapped,
-            rule: "Gameplay writes no image files; baking textures is tool work (an import), not play.",
+            status: Partial,
+            engine: [Wit("save.report-capture"), Rust("concordia_script_guest::RunCtx::capture_screenshot")],
+            rule: "A viewport screenshot: `ctx.capture_screenshot(\"reports/<folder>/<file>.png\")?` (M21 21.58). Other images: gameplay writes no image files; baking textures is tool work (an import), not play.",
         ),
         (
             godot: "ImageTexture.create_from_image",

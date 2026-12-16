@@ -234,6 +234,36 @@ pub enum IxUiWidget {
         #[serde(default)]
         titles: Vec<String>,
     },
+    /// A button showing the chosen option; opens a list (since 1.45; Godot's `OptionButton`,
+    /// Unreal's `UComboBoxString`).
+    Dropdown {
+        /// The choices.
+        #[serde(default)]
+        options: Vec<String>,
+        /// The chosen one.
+        #[serde(default)]
+        selected: Option<u32>,
+        /// Each option's icon (none: no icon).
+        #[serde(default)]
+        icons: Vec<Option<IxId>>,
+    },
+    /// A number typed or stepped (since 1.45; Godot's `SpinBox`, Unreal's `SSpinBox`).
+    SpinBox {
+        /// The value.
+        value: f64,
+        /// The low end.
+        min: f64,
+        /// The high end.
+        max: f64,
+        /// What the arrows add.
+        step: f64,
+        /// Shown before the value.
+        #[serde(default)]
+        prefix: String,
+        /// Shown after the value (e.g. `%`).
+        #[serde(default)]
+        suffix: String,
+    },
 }
 
 /// When a scroll bar shows (since 1.29).

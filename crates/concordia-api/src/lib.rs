@@ -49,7 +49,7 @@ pub use engine::{DocumentEdit, Engine, EngineConfig};
 pub use error::{ApiError, ApiErrorKind, ErrorData};
 pub use events::{EventSink, Topic};
 pub use handle::{EngineHandle, join_engine};
-pub use image::{EncodedImage, image_fields};
+pub use image::{EncodedImage, image_fields, png_rgba8};
 pub use level::TRAVEL_SOURCE;
 pub use link::EngineLink;
 pub use method::{

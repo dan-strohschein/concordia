@@ -289,6 +289,81 @@ fn pages(node: &NodeView<'_>) -> Vec<String> {
         .collect()
 }
 
+/// Maps `OptionButton` (M21 21.58; Unreal's `UComboBoxString`): its items' texts and icons
+/// (`popup/item_<n>/text`, `popup/item_<n>/icon`) and the selection.
+pub(crate) struct OptionButton;
+
+impl NodeMapper for OptionButton {
+    fn name(&self) -> &'static str {
+        "option_button"
+    }
+
+    fn map(&self, node: &NodeView<'_>, out: &mut MappedNode) {
+        let count = int(node, out, C, "item_count", 0).clamp(0, MAX_ITEMS) as usize;
+        let mut options = Vec::with_capacity(count);
+        let mut icons = Vec::with_capacity(count);
+        for i in 0..count {
+            let text = node
+                .get(&format!("popup/item_{i}/text"))
+                .and_then(GodotVariant::as_str)
+                .unwrap_or_default();
+            options.push(text.to_owned());
+            let key = format!("popup/item_{i}/icon");
+            icons.push(node.get(&key).and_then(|_| image(node, out, &key)));
+        }
+        while icons.last().is_some_and(Option::is_none) {
+            icons.pop();
+        }
+        let selected = u32::try_from(int(node, out, C, "selected", -1))
+            .ok()
+            .filter(|&i| (i as usize) < options.len());
+        show(
+            out,
+            IxUiWidget::Dropdown {
+                options,
+                selected,
+                icons,
+            },
+        );
+    }
+}
+
+/// The most `OptionButton` items read.
+const MAX_ITEMS: i64 = 256;
+
+/// Maps `SpinBox` (M21 21.58; Unreal's `SSpinBox` with a unit display): its range, step, value
+/// and display prefix and suffix.
+pub(crate) struct SpinBox;
+
+impl NodeMapper for SpinBox {
+    fn name(&self) -> &'static str {
+        "spin_box"
+    }
+
+    fn map(&self, node: &NodeView<'_>, out: &mut MappedNode) {
+        let (value, min, max) = range(node, out);
+        let step = float(node, out, C, "step", 1.0);
+        let affix = |key: &str| {
+            node.get(key)
+                .and_then(GodotVariant::as_str)
+                .unwrap_or_default()
+                .to_owned()
+        };
+        let (prefix, suffix) = (affix("prefix"), affix("suffix"));
+        show(
+            out,
+            IxUiWidget::SpinBox {
+                value,
+                min,
+                max,
+                step,
+                prefix,
+                suffix,
+            },
+        );
+    }
+}
+
 /// Maps a `Sprite2D` whose parent is a `Control`: a picture box at its position and size (an
 /// anchored element). One outside a UI tree has no engine equivalent and is reported.
 pub(crate) struct Sprite2dInUi;

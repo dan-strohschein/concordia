@@ -37,6 +37,8 @@ pub struct UiDropdown {
     pub open: bool,
     /// Rows shown before scrolling.
     pub max_visible: u32,
+    /// Each option's icon.
+    pub icons: Vec<Option<concordia_script_guest::AssetRef>>,
 }
 
 /// The engine's slider `Orientation`.
@@ -68,7 +70,7 @@ pub struct UiSlider {
 }
 
 /// The engine's `UiSpinBox`.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[reflect(name = "UiSpinBox")]
 pub struct UiSpinBox {
     /// The value.
@@ -81,6 +83,10 @@ pub struct UiSpinBox {
     pub step: f32,
     /// Decimals shown.
     pub decimals: u32,
+    /// Shown before the value.
+    pub prefix: String,
+    /// Shown after the value.
+    pub suffix: String,
 }
 
 /// The engine's `UiTextBox`.

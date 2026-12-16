@@ -8,6 +8,7 @@
 use concordia_core::external::ExternalInputs;
 use concordia_script::{PlaySaveCache, SaveHandler};
 use concordia_script_protocol::QueuedSave;
+use concordia_script_protocol::report::ReportOp;
 use concordia_script_protocol::save::{AppliedSettings, SaveCache, SaveOp, UserSettings};
 use concordia_terra::World;
 
@@ -83,6 +84,7 @@ impl PlaySaves {
             SaveOp::Write { slot, user, data } => self.store.write(*user, slot, data),
             SaveOp::Delete { slot, user } => self.store.delete(*user, slot).map(drop),
             SaveOp::WriteSettings(settings) => self.store.write_settings(settings),
+            SaveOp::Report(report) => self.store.apply_report(report),
         }
     }
 }
@@ -122,6 +124,9 @@ impl SaveHandler for PlaySaves {
             return;
         }
         let QueuedSave { actor, tick, op } = save;
+        if let SaveOp::Report(ReportOp::Capture { path }) = &op {
+            crate::reports::request_capture(world, path.clone());
+        }
         match self.write(&op) {
             Ok(()) => {
                 tracing::info!(target: "concordia::saves", actor, tick, op = op.name(), "save written");

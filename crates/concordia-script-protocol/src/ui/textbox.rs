@@ -131,8 +131,11 @@ impl UiTextBox {
     }
 }
 
+/// The longest spin-box prefix or suffix, in characters.
+pub const MAX_AFFIX: usize = 32;
+
 /// A number typed or stepped; needs a `UiTextBox` on the same entity, which shows the value.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Reflect)]
 #[reflect(category = "UI", default)]
 #[serde(default, deny_unknown_fields)]
 pub struct UiSpinBox {
@@ -147,6 +150,11 @@ pub struct UiSpinBox {
     /// Digits after the point.
     #[reflect(range(min = 0.0, max = 6.0))]
     pub decimals: u32,
+    /// Shown before the value (M21 21.58; Godot's `prefix`); display only.
+    pub prefix: String,
+    /// Shown after the value, e.g. `%` (M21 21.58; Godot's `suffix`, Unreal's unit display);
+    /// display only.
+    pub suffix: String,
 }
 
 impl Default for UiSpinBox {
@@ -157,6 +165,8 @@ impl Default for UiSpinBox {
             max: 100.0,
             step: 1.0,
             decimals: 0,
+            prefix: String::new(),
+            suffix: String::new(),
         }
     }
 }
@@ -174,6 +184,15 @@ impl UiSpinBox {
         if !(self.step.is_finite() && self.step > 0.0) {
             return Err(UiError::field(NAME, "step", "must be positive"));
         }
+        for (field, text) in [("prefix", &self.prefix), ("suffix", &self.suffix)] {
+            if text.chars().count() > MAX_AFFIX || text.chars().any(char::is_control) {
+                return Err(UiError::field(
+                    NAME,
+                    field,
+                    format!("at most {MAX_AFFIX} characters, no control characters"),
+                ));
+            }
+        }
         match self.decimals <= 6 {
             true => Ok(()),
             false => Err(UiError::field(NAME, "decimals", "at most 6")),
@@ -186,9 +205,21 @@ impl UiSpinBox {
         ((v.clamp(self.min, self.max) * scale).round() / scale).clamp(self.min, self.max)
     }
 
-    /// The value as text.
+    /// The value as text, between the prefix and the suffix.
     pub fn format(&self, v: f32) -> String {
-        format!("{v:.*}", self.decimals as usize)
+        format!(
+            "{}{v:.*}{}",
+            self.prefix, self.decimals as usize, self.suffix
+        )
+    }
+
+    /// The value typed in `text`, with or without the prefix and suffix; `None` unless a finite
+    /// number.
+    pub fn parse(&self, text: &str) -> Option<f32> {
+        let text = text.trim();
+        let text = text.strip_prefix(self.prefix.as_str()).unwrap_or(text);
+        let text = text.strip_suffix(self.suffix.as_str()).unwrap_or(text);
+        text.trim().parse::<f32>().ok().filter(|v| v.is_finite())
     }
 }
 

@@ -3,12 +3,15 @@
 //! nodes; open lists and tooltips above every root.
 
 use concordia_api::{UiMask, UiPaint};
+use concordia_assets::AssetRef;
 
 use super::{Base, Drawer, Px, unbounded};
 use crate::controls::ToggleLook;
 use crate::geom::Rect;
 use crate::layout::{NodeLayout, UiLayout};
-use crate::parts::{Parts, ROW_PAD, TAB_PAD_X, TAB_PAD_Y, TIP_PAD, TextBoxParts};
+use crate::parts::{
+    ICON_GAP, Parts, ROW_PAD, ROW_TEXT_X, TAB_PAD_X, TAB_PAD_Y, TIP_PAD, TextBoxParts,
+};
 use crate::scene::UiElement;
 
 /// The focus ring's color (linear RGBA).
@@ -49,11 +52,21 @@ impl Drawer<'_> {
             Some(Parts::Slider { track, grabber }) => {
                 self.slider(*track, *grabber, el, c, base, px)
             }
-            Some(Parts::Dropdown { face, arrow, .. }) => {
+            Some(Parts::Dropdown {
+                face,
+                face_icon,
+                arrow,
+                ..
+            }) => {
+                let mut x = node.content.x;
+                if let Some((icon, at)) = face_icon {
+                    self.icon(icon, *at, base, px);
+                    x = at.x + at.w + ICON_GAP;
+                }
                 if let Some(face) = face {
                     let content = node.content;
                     let y = content.y + (content.h - face.height) / 2.0;
-                    self.glyphs(face, [content.x, y], base, px);
+                    self.glyphs(face, [x, y], base, px);
                 }
                 self.arrow(*arrow, c, base, px);
             }
@@ -178,6 +191,19 @@ impl Drawer<'_> {
     }
 
     /// A downward triangle: the box masked to a wedge about its bottom middle.
+    /// A dropdown option's icon (M21 21.58), stretched over `r`; nothing when it isn't loaded.
+    fn icon(&mut self, icon: &AssetRef, r: Rect, base: &Base, px: &Px) {
+        let Some((texture, _)) = self.texture(icon) else {
+            return;
+        };
+        let paint = UiPaint::Texture {
+            texture,
+            uv: [0.0, 0.0, 1.0, 1.0],
+            tint: [1.0; 4],
+        };
+        self.push(px.rect(r), paint, base);
+    }
+
     fn arrow(&mut self, r: Rect, c: [f32; 4], base: &Base, px: &Px) {
         self.triangle(r, false, c, base, px);
     }
@@ -307,8 +333,14 @@ impl Drawer<'_> {
                 if row.index == list.highlight {
                     self.push(px.rect(row.rect), UiPaint::Solid(alpha(c, 0.18)), &base);
                 }
-                let at = [row.rect.x + 8.0, row.rect.y + ROW_PAD];
-                self.glyphs(&row.text, at, &base, &px);
+                let x = match &row.icon {
+                    Some((icon, at)) => {
+                        self.icon(icon, *at, &base, &px);
+                        at.x + at.w + ICON_GAP
+                    }
+                    None => row.rect.x + ROW_TEXT_X,
+                };
+                self.glyphs(&row.text, [x, row.rect.y + ROW_PAD], &base, &px);
             }
         }
         for (id, tip) in &layout.tips {

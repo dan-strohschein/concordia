@@ -230,6 +230,9 @@ pub struct UiDropdown {
     /// Most rows the list shows at once.
     #[reflect(range(min = 1.0, max = 64.0))]
     pub max_visible: u32,
+    /// Each option's icon, drawn left of its text (M21 21.58; Godot's `set_item_icon`, Unreal's
+    /// `OnGenerateWidget` item with an image); missing or none: no icon.
+    pub icons: Vec<Option<AssetRef>>,
 }
 
 impl Default for UiDropdown {
@@ -239,12 +242,23 @@ impl Default for UiDropdown {
             selected: None,
             open: false,
             max_visible: 8,
+            icons: Vec::new(),
         }
     }
 }
 
 impl UiDropdown {
-    /// Checks the options, the selection and the list's height.
+    /// Option `index`'s icon, if it has one.
+    pub fn icon(&self, index: u32) -> Option<&AssetRef> {
+        self.icons.get(index as usize)?.as_ref()
+    }
+
+    /// Whether any option has an icon (the widget then leaves room for one).
+    pub fn has_icons(&self) -> bool {
+        self.icons.iter().any(Option::is_some)
+    }
+
+    /// Checks the options, the selection, the icons and the list's height.
     pub fn check(&self) -> Result<(), UiError> {
         const NAME: &str = "UiDropdown";
         labels(NAME, "options", &self.options, MAX_OPTIONS)?;
@@ -255,6 +269,17 @@ impl UiDropdown {
                 NAME,
                 "selected",
                 format!("{i} is past the {} options", self.options.len()),
+            ));
+        }
+        if self.icons.len() > self.options.len() {
+            return Err(UiError::field(
+                NAME,
+                "icons",
+                format!(
+                    "{} icons for {} options",
+                    self.icons.len(),
+                    self.options.len()
+                ),
             ));
         }
         match (1..=64).contains(&self.max_visible) {

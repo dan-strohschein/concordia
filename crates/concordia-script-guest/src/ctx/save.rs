@@ -6,6 +6,7 @@
 
 use concordia_reflect::Reflect;
 use concordia_script_protocol::Command;
+use concordia_script_protocol::report::{ReportOp, UserFileEntry, check_user_path};
 use concordia_script_protocol::save::{SaveCache, SaveData, SaveOp, UserSettings};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -83,6 +84,55 @@ impl RunCtx<'_> {
     /// Writes the player's settings (`UGameUserSettings::SaveSettings`).
     pub fn save_user_settings(&mut self, settings: &UserSettings) -> Result<(), String> {
         self.push_save(SaveOp::WriteSettings(Box::new(settings.clone())))
+    }
+
+    /// The user folder's absolute path, to show the player (Godot's `user://`; Unreal's
+    /// `FPlatformProcess::UserDir`; M21 21.58). Needs `SaveCache` declared, like every read.
+    pub fn user_folder(&mut self) -> Result<String, String> {
+        Ok(self.saves()?.files.root.clone())
+    }
+
+    /// The direct entries of a user-folder folder, sorted (`""`: the folder itself; Unreal's
+    /// `IPlatformFile::IterateDirectory`, Godot's `DirAccess.get_files_at`).
+    pub fn list_user_dir(&mut self, dir: &str) -> Result<Vec<UserFileEntry>, String> {
+        self.saves()?.files.list(dir)
+    }
+
+    /// Whether a user-folder file or folder exists (`FileExists`, `DirectoryExists`).
+    pub fn user_file_exists(&mut self, path: &str) -> Result<bool, String> {
+        check_user_path(path)?;
+        Ok(self.saves()?.files.exists(path))
+    }
+
+    /// Makes a folder and its parents under `reports/` (`IPlatformFile::CreateDirectoryTree`).
+    pub fn make_report_dir(&mut self, path: &str) -> Result<(), String> {
+        let path = path.to_owned();
+        self.push_save(SaveOp::Report(ReportOp::MakeDir { path }))
+    }
+
+    /// Writes text to a file under `reports/`, making its folders
+    /// (`FFileHelper::SaveStringToFile`).
+    pub fn write_report_text(&mut self, path: &str, text: &str) -> Result<(), String> {
+        self.write_report_bytes(path, text.as_bytes().to_vec())
+    }
+
+    /// Writes bytes to a file under `reports/` (`FFileHelper::SaveArrayToFile`).
+    pub fn write_report_bytes(&mut self, path: &str, bytes: Vec<u8>) -> Result<(), String> {
+        let path = path.to_owned();
+        self.push_save(SaveOp::Report(ReportOp::Write { path, bytes }))
+    }
+
+    /// Copies a user-folder file (a save, a log) into `reports/` (`IPlatformFile::CopyFile`).
+    pub fn copy_user_file(&mut self, from: &str, to: &str) -> Result<(), String> {
+        let (from, to) = (from.to_owned(), to.to_owned());
+        self.push_save(SaveOp::Report(ReportOp::Copy { from, to }))
+    }
+
+    /// Captures the play view as a PNG under `reports/` when the frame is drawn
+    /// (`FScreenshotRequest::RequestScreenshot`); nothing is captured without a renderer.
+    pub fn capture_screenshot(&mut self, path: &str) -> Result<(), String> {
+        let path = path.to_owned();
+        self.push_save(SaveOp::Report(ReportOp::Capture { path }))
     }
 
     /// This run's copy of the saves: the batch's, with this run's writes applied.

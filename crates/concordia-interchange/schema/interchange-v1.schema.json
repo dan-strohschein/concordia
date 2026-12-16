@@ -11002,6 +11002,106 @@
             "Tabs"
           ],
           "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A button showing the chosen option; opens a list (since 1.45; Godot's `OptionButton`,\nUnreal's `UComboBoxString`).",
+          "properties": {
+            "Dropdown": {
+              "additionalProperties": false,
+              "properties": {
+                "icons": {
+                  "default": [],
+                  "description": "Each option's icon (none: no icon).",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "$ref": "#/$defs/IxId"
+                      }
+                    ]
+                  },
+                  "type": "array"
+                },
+                "options": {
+                  "default": [],
+                  "description": "The choices.",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "selected": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "maximum": 4294967295,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  ],
+                  "description": "The chosen one."
+                }
+              },
+              "type": "object"
+            }
+          },
+          "required": [
+            "Dropdown"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A number typed or stepped (since 1.45; Godot's `SpinBox`, Unreal's `SSpinBox`).",
+          "properties": {
+            "SpinBox": {
+              "additionalProperties": false,
+              "properties": {
+                "max": {
+                  "description": "The high end.",
+                  "type": "number"
+                },
+                "min": {
+                  "description": "The low end.",
+                  "type": "number"
+                },
+                "prefix": {
+                  "default": "",
+                  "description": "Shown before the value.",
+                  "type": "string"
+                },
+                "step": {
+                  "description": "What the arrows add.",
+                  "type": "number"
+                },
+                "suffix": {
+                  "default": "",
+                  "description": "Shown after the value (e.g. `%`).",
+                  "type": "string"
+                },
+                "value": {
+                  "description": "The value.",
+                  "type": "number"
+                }
+              },
+              "required": [
+                "value",
+                "min",
+                "max",
+                "step"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "SpinBox"
+          ],
+          "type": "object"
         }
       ],
       "title": "IxUiWidget",
@@ -14042,7 +14142,7 @@
       "default": {
         "entries": [],
         "importer": "",
-        "schema_version": "1.44",
+        "schema_version": "1.45",
         "source": "",
         "summary": {
           "approximated": 0,
@@ -14137,6 +14237,6 @@
   ],
   "title": "IxDocument",
   "type": "object",
-  "x-concordia-schema-version": "1.44",
+  "x-concordia-schema-version": "1.45",
   "x-concordia-type": "IxDocument"
 }

@@ -42,6 +42,7 @@ The root of the dependency graph: typed UUID ids and generators, glam math re-ex
 - Glenn Fiedler, "Fix Your Timestep!" (Gaffer on Games).
 - D. J. Bernstein, ChaCha (via the `rand_chacha` crate).
 - rayon and tracing crate documentation.
+- M21 21.58 (ADR-0493): `machine` (`os_name`, `os_version`, `cpu_brand`, `parse_os_release`, `parse_cpuinfo`, `tool`) after Epic's public `FPlatformMisc::GetOSVersions`/`GetCPUBrand` docs, the freedesktop `os-release` specification and the Linux `/proc/cpuinfo` format. Tests: `tests/machine.rs`.
 
 ## Status
 M0 phase 0.1 complete. M5 5.1: `id::name_based`.

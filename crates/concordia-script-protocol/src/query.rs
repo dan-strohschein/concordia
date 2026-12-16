@@ -291,6 +291,11 @@ pub trait WorldQuery: Send + Sync {
     /// The wall-clock date as the tick began (M21 21.37): the session's recorded start plus its
     /// real time; `None` where the backend can't carry it or it isn't seeded yet.
     fn date_time(&self) -> Option<DateTime>;
+    /// The machine the session runs on (M21 21.58), once seeded; `None` where the backend can't
+    /// carry it.
+    fn machine(&self) -> Option<crate::report::MachineFacts> {
+        None
+    }
     /// The asset a soft path names (M21 21.39).
     fn asset_ref(&self, reference: &str) -> Result<AssetRef, String>;
     /// An imported mesh's bounds and surfaces (M21 21.39).
@@ -436,6 +441,8 @@ pub struct HostWorld {
     pub level: LevelInfo,
     /// The session's wall-clock start, once seeded (M21 21.37).
     pub wall_clock: Option<WallClock>,
+    /// The machine facts, once seeded (M21 21.58).
+    pub machine: Option<crate::report::MachineFacts>,
 }
 
 impl WorldQuery for HostWorld {
@@ -497,6 +504,10 @@ impl WorldQuery for HostWorld {
 
     fn date_time(&self) -> Option<DateTime> {
         self.wall_clock.map(|w| w.at(self.clock.real_time))
+    }
+
+    fn machine(&self) -> Option<crate::report::MachineFacts> {
+        self.machine.clone()
     }
 
     fn asset_ref(&self, reference: &str) -> Result<AssetRef, String> {

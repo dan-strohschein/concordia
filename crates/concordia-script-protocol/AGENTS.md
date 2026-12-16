@@ -72,6 +72,7 @@ The script protocol's data types (ADR-0062), shared by the engine side and the g
 - M21 21.53 (ADR-0488): `MeshNode`, `MeshInfo::{nodes, surface_named, node}`, `MeshSurface.name` after Epic's `MaterialSlotName` and `GetRelativeTransform` docs and Godot's `surface_get_name` / `surface_find_by_name`. Docs only (clean room).
 - M21 21.55 (ADR-0490): `SkinBind.parent` and `SkinInfo::parent` after Epic's `FReferenceSkeleton::GetParentIndex` and Godot's `Skeleton3D.get_bone_parent`.
 - M21 21.56 (ADR-0491): `MeshArrays::custom1`–`custom3` (`customs()`) after Godot's `Mesh.ARRAY_CUSTOM1`–`3` and Unreal's extra UV channels; the codec writes them after `custom0`.
+- M21 21.58 (ADR-0493): `report` (`ReportOp`, `UserFiles`, `MachineFacts`, `MachineGpu`, `check_user_path`, `check_report_path`), `SaveOp::Report` (codec save-op tag 3), `SaveCache.files`, `WorldQuery::machine`; `UiDropdown.icons`, `UiSpinBox.prefix`/`suffix` (`parse`). Epic's public docs: `IPlatformFile`, `FFileHelper`, `FScreenshotRequest`, `FPlatformMisc::GetOSVersions`/`GetCPUBrand`/`GetPrimaryGPUBrand`, `UComboBoxString`, `SSpinBox`/`TNumericUnitTypeInterface`; Godot's `OS`, `DirAccess`, `OptionButton`, `SpinBox` class reference. Tests: `tests/report.rs`.
 
 ## Status
 M21 21.26: the save cache and save commands. M21 21.11: instance edits. M2 phase 2.6b complete (2026-11-20); 2.6c added `codec`.

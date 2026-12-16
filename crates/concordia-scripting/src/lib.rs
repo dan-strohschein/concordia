@@ -39,4 +39,4 @@ pub use reload::{
     MigratedType, ReloadedModule, ScriptReload, ScriptReloadParams, ScriptReloadResult,
 };
 pub use signal_api::{ScriptSignal, ScriptSignalParams, ScriptSignalResult};
-pub use wall_clock::{WALL_CLOCK_SYSTEM, seed as seed_wall_clock};
+pub use wall_clock::{WALL_CLOCK_SYSTEM, probe_machine, seed as seed_wall_clock, seed_machine};

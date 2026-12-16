@@ -10,6 +10,7 @@ mod error;
 mod folder;
 mod module;
 mod play;
+mod reports;
 mod store;
 
 pub use concordia_script_protocol::save::{
@@ -20,4 +21,5 @@ pub use error::SaveError;
 pub use folder::{Os, PlatformEnv, UserFolder};
 pub use module::{SEED_SYSTEM, SavesModule, register_types};
 pub use play::{PlaySaves, SNAPSHOT_SOURCE};
+pub use reports::PendingCaptures;
 pub use store::{SETTINGS_FILE, SLOT_EXTENSION, SaveStore};
