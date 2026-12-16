@@ -49,4 +49,10 @@ impl RunCtx<'_> {
     pub fn date_time(&self) -> Option<DateTime> {
         self.world.date_time()
     }
+
+    /// The machine the session runs on (M21 21.58; Unreal's `FPlatformMisc::GetOSVersions`,
+    /// `GetCPUBrand`, `GetPrimaryGPUBrand`); `None` before the first tick or without a host.
+    pub fn machine_facts(&self) -> Option<concordia_script_protocol::report::MachineFacts> {
+        self.world.machine()
+    }
 }

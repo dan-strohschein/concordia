@@ -167,6 +167,8 @@ impl EngineModule for ScriptsModule {
     ) -> Result<(), ApiError> {
         change.carry::<concordia_script::protocol::AppliedSettings>();
         change.carry::<concordia_script::protocol::WallClock>();
+        change.carry::<concordia_script::protocol::report::MachineFacts>();
+        change.carry::<concordia_script::protocol::report::MachineGpu>();
         carry_subsystems(change.from, change.to, engine.registry())
             .map(|_| ())
             .map_err(|e| ApiError::new(ApiErrorKind::ScriptFailed, e.to_string()))

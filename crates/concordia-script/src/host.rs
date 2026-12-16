@@ -370,7 +370,8 @@ impl ScriptHost {
             .reads_resource::<concordia_scene::PrefabLibrary>()
             .reads_resource::<concordia_terra::GamePause>()
             .reads_resource::<concordia_terra::Level>()
-            .reads_resource::<concordia_script_protocol::WallClock>();
+            .reads_resource::<concordia_script_protocol::WallClock>()
+            .reads_resource::<concordia_script_protocol::report::MachineFacts>();
         let written: BTreeSet<&'static str> = writes
             .iter()
             .copied()

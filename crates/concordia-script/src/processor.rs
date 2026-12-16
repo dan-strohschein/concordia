@@ -207,6 +207,10 @@ impl ScriptProcessor {
             clock: clock.map(game_clock).unwrap_or_default(),
             level: view.resource::<Level>().map(level_info).unwrap_or_default(),
             wall_clock: view.resource::<WallClock>().ok().copied(),
+            machine: view
+                .resource::<concordia_script_protocol::report::MachineFacts>()
+                .ok()
+                .cloned(),
         });
         let report = self.shared.module().run_in(name, &tick_ctx, &batch, world);
         self.shared.log(name, tick, report.logs);

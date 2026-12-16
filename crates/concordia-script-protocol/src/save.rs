@@ -165,6 +165,8 @@ pub struct SaveCache {
     pub users: Vec<UserSlots>,
     /// The player's settings (defaults when none were saved).
     pub settings: UserSettings,
+    /// The user folder's files (M21 21.58).
+    pub files: crate::report::UserFiles,
 }
 
 impl SaveCache {
@@ -212,6 +214,7 @@ impl SaveCache {
                 }
             }
             SaveOp::WriteSettings(settings) => self.settings = (**settings).clone(),
+            SaveOp::Report(report) => self.files.apply(report)?,
         }
         Ok(())
     }
@@ -383,6 +386,8 @@ pub enum SaveOp {
     },
     /// Writes the settings (`UGameUserSettings::SaveSettings`).
     WriteSettings(Box<UserSettings>),
+    /// Writes under the user folder's reports (M21 21.58).
+    Report(crate::report::ReportOp),
 }
 
 impl SaveOp {
@@ -392,6 +397,7 @@ impl SaveOp {
             Self::Write { slot, data, .. } => check_slot(slot).and(data.check()),
             Self::Delete { slot, .. } => check_slot(slot),
             Self::WriteSettings(settings) => settings.check(),
+            Self::Report(report) => report.check(),
         }
     }
 
@@ -401,6 +407,7 @@ impl SaveOp {
             Self::Write { .. } => "write",
             Self::Delete { .. } => "delete",
             Self::WriteSettings(_) => "write-settings",
+            Self::Report(report) => report.name(),
         }
     }
 }

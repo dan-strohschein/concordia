@@ -669,6 +669,8 @@ impl Project {
         }
         if let Some(saves) = &self.manifest.saves {
             let store = concordia_save::SaveStore::new(self.user_folder(saves)?);
+            // Script captures and the GPU's name for machine facts (M21 21.58).
+            modules.push(Arc::new(crate::ReportsModule::new(store.clone())));
             modules.push(Arc::new(concordia_save::SavesModule::new(store)));
         }
         if self.manifest.replay.is_some() {

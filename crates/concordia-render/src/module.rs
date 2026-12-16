@@ -568,51 +568,7 @@ impl Method for CaptureScreenshot {
         ctx: &CallCtx,
         p: CaptureScreenshotParams,
     ) -> Result<CaptureScreenshotResult, ApiError> {
-        if p.camera.is_some() && p.view.is_some() {
-            return Err(ApiError::new(
-                ApiErrorKind::InvalidParams,
-                "pass either camera or view, not both",
-            )
-            .at("/view"));
-        }
-        p.view.as_ref().map(check_view).transpose()?;
-        if p.history == Some(crate::renderer::CAPTURE_VIEW) {
-            return Err(ApiError::new(
-                ApiErrorKind::InvalidParams,
-                "history u64::MAX is the settled captures' own view; pick another",
-            )
-            .at("/history"));
-        }
-        check_layers(engine, p.debug.as_deref().unwrap_or_default())?;
-        let debug = layer_geometry(
-            engine,
-            &capture_layers(engine, &p),
-            p.world.unwrap_or_default(),
-        );
-        let ui = capture_ui(engine, &p)?;
-        let overlays = capture_overlays(engine, &p);
-        let rigs = crate::rig_views::for_overlays(engine, overlays.as_ref(), p.world);
-        let world = engine.world(p.world.unwrap_or_default())?;
-        let camera = p.camera.as_ref().map(|c| c.resolve(world)).transpose()?;
-        let sim_tick = world.resource::<SimClock>().map_or(0, |c| c.tick.0);
-        let request = RenderRequest {
-            camera,
-            view: p.view.clone(),
-            width: p.width,
-            height: p.height,
-            overlays,
-            view_mode: p.view_mode.unwrap_or_default(),
-            debug,
-            rigs,
-            ui,
-        };
-        let scene = scene_update(engine, p.world.unwrap_or_default(), None)?;
-        let slot = scene.slot;
-        let captured = render_thread(engine).and_then(|t| {
-            t.capture(scene, request, (p.temporal_frames, p.history))
-                .map_err(api_error)
-        });
-        let (image, frame) = captured.inspect_err(|_| forget_scene(engine, slot))?;
+        let (image, sim_tick, frame) = capture_image(engine, &p)?;
         let actor = ctx
             .actor
             .as_ref()
@@ -627,6 +583,59 @@ impl Method for CaptureScreenshot {
             frame,
         })
     }
+}
+
+/// Renders a capture offscreen: the image, the world's sim tick and the renderer's frame.
+fn capture_image(
+    engine: &mut Engine,
+    p: &CaptureScreenshotParams,
+) -> Result<(Image, u64, u64), ApiError> {
+    if p.camera.is_some() && p.view.is_some() {
+        return Err(ApiError::new(
+            ApiErrorKind::InvalidParams,
+            "pass either camera or view, not both",
+        )
+        .at("/view"));
+    }
+    p.view.as_ref().map(check_view).transpose()?;
+    if p.history == Some(crate::renderer::CAPTURE_VIEW) {
+        return Err(ApiError::new(
+            ApiErrorKind::InvalidParams,
+            "history u64::MAX is the settled captures' own view; pick another",
+        )
+        .at("/history"));
+    }
+    check_layers(engine, p.debug.as_deref().unwrap_or_default())?;
+    let debug = layer_geometry(
+        engine,
+        &capture_layers(engine, &p),
+        p.world.unwrap_or_default(),
+    );
+    let ui = capture_ui(engine, &p)?;
+    let overlays = capture_overlays(engine, &p);
+    let rigs = crate::rig_views::for_overlays(engine, overlays.as_ref(), p.world);
+    let world = engine.world(p.world.unwrap_or_default())?;
+    let camera = p.camera.as_ref().map(|c| c.resolve(world)).transpose()?;
+    let sim_tick = world.resource::<SimClock>().map_or(0, |c| c.tick.0);
+    let request = RenderRequest {
+        camera,
+        view: p.view.clone(),
+        width: p.width,
+        height: p.height,
+        overlays,
+        view_mode: p.view_mode.unwrap_or_default(),
+        debug,
+        rigs,
+        ui,
+    };
+    let scene = scene_update(engine, p.world.unwrap_or_default(), None)?;
+    let slot = scene.slot;
+    let captured = render_thread(engine).and_then(|t| {
+        t.capture(scene, request, (p.temporal_frames, p.history))
+            .map_err(api_error)
+    });
+    let (image, frame) = captured.inspect_err(|_| forget_scene(engine, slot))?;
+    Ok((image, sim_tick, frame))
 }
 
 /// Sets the renderer's temporal resolve for the rest of the session (`render.set_temporal`).
@@ -670,6 +679,45 @@ pub fn set_frame_rate_limit(engine: &mut Engine, fps: f32) -> Result<(), ApiErro
         .pacer
         .set_limit(fps)
         .map_err(|e| ApiError::new(ApiErrorKind::InvalidParams, e.to_string()))
+}
+
+/// The primary GPU's name, once something has rendered (M21 21.58; Unreal's
+/// `GetPrimaryGPUBrand`).
+pub fn gpu_name(engine: &Engine) -> Option<String> {
+    let state = engine.state::<RenderState>()?;
+    state.thread.as_ref().map(|t| t.gpu().to_owned())
+}
+
+/// The play view as PNG bytes (M21 21.58; Unreal's `FScreenshotRequest::RequestScreenshot`):
+/// `world`'s scene camera with its in-game UI, at the native viewport's last size (1280×720
+/// without one).
+pub fn capture_view_png(engine: &mut Engine, world: WorldSel) -> Result<Vec<u8>, ApiError> {
+    let (width, height) = engine
+        .state::<RenderState>()
+        .and_then(|s| s.viewport)
+        .map_or((1280, 720), |(w, h, _)| {
+            (w.clamp(1, 8192), h.clamp(1, 8192))
+        });
+    let params = CaptureScreenshotParams {
+        camera: None,
+        view: None,
+        width,
+        height,
+        world: Some(world),
+        actor: None,
+        view_mode: None,
+        overlays: None,
+        skeleton: None,
+        rig: None,
+        debug: None,
+        ui: Some(true),
+        ui_scale: None,
+        temporal_frames: None,
+        history: None,
+    };
+    let (image, _, _) = capture_image(engine, &params)?;
+    concordia_api::png_rgba8(image.width, image.height, &image.rgba)
+        .map_err(|e| ApiError::new(ApiErrorKind::Internal, e))
 }
 
 /// The resolution scale and frame-rate limit in effect.

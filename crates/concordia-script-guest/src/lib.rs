@@ -92,6 +92,7 @@ pub use concordia_script_protocol::query::{
 };
 pub use concordia_script_protocol::reference::AssetRef;
 pub use concordia_script_protocol::registry::{AssetEntry, AssetQuery, TEXT_CLASS};
+pub use concordia_script_protocol::report::{MachineFacts, UserFileEntry, UserFiles};
 pub use concordia_script_protocol::save::{
     SaveCache, SaveData, SaveFormat, UserSettings, UserSlots, WindowMode,
 };

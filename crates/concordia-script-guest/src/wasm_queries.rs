@@ -124,6 +124,15 @@ impl WorldQuery for WasmWorld {
         w::date_time().map(|unix_ms| DateTime { unix_ms })
     }
 
+    fn machine(&self) -> Option<concordia_script_protocol::report::MachineFacts> {
+        w::machine().map(|m| concordia_script_protocol::report::MachineFacts {
+            os: m.os,
+            os_version: m.os_version,
+            cpu: m.cpu,
+            gpu: m.gpu,
+        })
+    }
+
     fn asset_ref(&self, reference: &str) -> Result<AssetRef, String> {
         parse_ref(&w::asset_ref(reference)?)
     }

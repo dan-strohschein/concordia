@@ -1,5 +1,6 @@
 //! `tests/perf/reference.ron`: the reference machine, and what this host is.
 
+use concordia_core::machine::tool;
 use concordia_reflect::Reflect;
 use concordia_rhi::RhiCaps;
 use serde::{Deserialize, Serialize};
@@ -119,26 +120,11 @@ impl HostProbe for SystemProbe {
                 .then(|| tool("sysctl", &["-n", "hw.memsize"]))
                 .flatten()
                 .and_then(|out| parse_memory_gb(&out)),
-            os: if mac { "macOS" } else { std::env::consts::OS }.to_owned(),
-            os_version: mac
-                .then(|| tool("sw_vers", &["-productVersion"]))
-                .flatten()
-                .map(|v| v.trim().to_owned())
-                .unwrap_or_default(),
+            os: concordia_core::machine::os_name(),
+            os_version: concordia_core::machine::os_version(),
             families: caps.feature_sets.clone(),
         }
     }
-}
-
-/// A tool's standard output, if it ran and succeeded.
-fn tool(program: &str, args: &[&str]) -> Option<String> {
-    let out = std::process::Command::new(program)
-        .args(args)
-        .output()
-        .ok()?;
-    out.status
-        .success()
-        .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 /// `"gpu-core-count" = 18` in `ioreg -rc AGXAccelerator -d1` output.

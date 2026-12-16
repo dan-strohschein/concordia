@@ -182,6 +182,16 @@ impl w::Host for crate::backend::RunState {
         self.world.date_time().map(|d| d.unix_ms)
     }
 
+    fn machine(&mut self) -> Option<w::MachineFacts> {
+        self.count_out();
+        self.world.machine().map(|m| w::MachineFacts {
+            os: m.os,
+            os_version: m.os_version,
+            cpu: m.cpu,
+            gpu: m.gpu,
+        })
+    }
+
     fn asset_ref(&mut self, reference: String) -> Result<String, String> {
         self.count_out();
         Ok(self.world.asset_ref(&reference)?.to_string())

@@ -28,6 +28,7 @@ pub mod prefab;
 pub mod query;
 pub mod reference;
 pub mod registry;
+pub mod report;
 pub mod save;
 pub mod subsystem;
 pub mod tween;
