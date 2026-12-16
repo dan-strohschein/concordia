@@ -32,7 +32,7 @@
 @type str
 @value "save:snapshot"
 @source_file crates/concordia-save/src/play.rs
-@source_line 16
+@source_line 17
 
 ---
 
@@ -166,7 +166,7 @@
 @fn UserFolder.for_game
 @purpose The platform's per-user folder for `game_id` (a safe folder name)
 @sig (game_id: str, env: PlatformEnv) -> UserFolder ! SaveError
-@calls [concordia-script-protocol.check_name, UserFolder.at, PlatformEnv.data_dir]
+@calls [concordia-script-protocol.save::check_name, UserFolder.at, PlatformEnv.data_dir]
 @source_file crates/concordia-save/src/folder.rs
 @source_line 95
 
@@ -193,7 +193,7 @@
 @purpose The saves engine module: registers the save types and gives each play world a [`PlaySaveCache`] over its store and a...
 @fields
   store: SaveStore
-@methods new, store, name, register_types, start_play
+@methods new, store, name, register_types, carry_level, start_play
 @implements [Debug, Clone, EngineModule]
 @source_file crates/concordia-save/src/module.rs
 @source_line 21
@@ -233,12 +233,22 @@
 
 ---
 
+@fn SavesModule.carry_level
+@purpose The seeded save cache outlives a level (M21 21.35; Unreal's game instance holds the loaded save), so a travel never...
+@sig (self, _: Engine, change: LevelChange) -> None ! ApiError
+@calls [concordia-api.LevelChange.carry]
+@trait_impl EngineModule
+@source_file crates/concordia-save/src/module.rs
+@source_line 55
+
+---
+
 @fn SavesModule.start_play
 @sig (self, world: World) -> PlaySetup ! ApiError
 @calls [PlaySaves.new, concordia-terra.World.insert_resource, concordia-script.PlaySaveCache.new, concordia-terra.World.resource, concordia-terra.Schedule.new, concordia-terra.system, PlaySaves.seed, concordia-terra.Schedule.add_in]
 @trait_impl EngineModule
 @source_file crates/concordia-save/src/module.rs
-@source_line 53
+@source_line 64
 
 ---
 
@@ -250,7 +260,7 @@
 @methods new, store, seed, load, write, apply
 @implements [Debug, Clone, SaveHandler]
 @source_file crates/concordia-save/src/play.rs
-@source_line 20
+@source_line 21
 
 ---
 
@@ -258,7 +268,7 @@
 @purpose Saves into `store`
 @sig (store: SaveStore) -> PlaySaves
 @source_file crates/concordia-save/src/play.rs
-@source_line 26
+@source_line 27
 
 ---
 
@@ -266,16 +276,16 @@
 @purpose The store
 @sig (self) -> SaveStore
 @source_file crates/concordia-save/src/play.rs
-@source_line 31
+@source_line 32
 
 ---
 
 @fn PlaySaves.seed
 @purpose Seeds `world`'s cache on `tick` unless it is already seeded: from the recording in a replay, otherwise from the...
 @sig (self, world: World, tick: u64) -> None
-@calls [concordia-terra.World.resource, concordia-terra.World.insert_resource, concordia-terra.World.resource_mut, recorded, PlaySaves.load, concordia-script.PlaySaveCache.new]
+@calls [concordia-terra.World.resource, concordia-terra.World.insert_resource, concordia-terra.World.resource_mut, recorded, PlaySaves.load, concordia-script.PlaySaveCache.new, apply_loaded]
 @source_file crates/concordia-save/src/play.rs
-@source_line 37
+@source_line 38
 
 ---
 
@@ -284,7 +294,7 @@
 @sig (self, log: ExternalInputs, tick: u64) -> SaveCache
 @calls [SaveStore.snapshot, concordia-core.ExternalInputs.apply]
 @source_file crates/concordia-save/src/play.rs
-@source_line 64
+@source_line 67
 
 ---
 
@@ -292,7 +302,7 @@
 @sig (self, op: SaveOp) -> None ! SaveError
 @calls [SaveStore.write, SaveStore.delete, SaveStore.write_settings]
 @source_file crates/concordia-save/src/play.rs
-@source_line 78
+@source_line 81
 
 ---
 
@@ -301,7 +311,7 @@
 @calls [concordia-terra.World.resource, PlaySaves.write]
 @trait_impl SaveHandler
 @source_file crates/concordia-save/src/play.rs
-@source_line 100
+@source_line 117
 
 ---
 
@@ -401,7 +411,7 @@
 @sig (self) -> (SaveCache, [SaveError])
 @calls [SaveStore.users, SaveStore.list, SaveStore.read, SaveStore.read_settings]
 @source_file crates/concordia-save/src/store.rs
-@source_line 119
+@source_line 122
 
 ---
 
@@ -410,7 +420,7 @@
 @sig (self) -> PathBuf
 @calls [UserFolder.root]
 @source_file crates/concordia-save/src/store.rs
-@source_line 147
+@source_line 150
 
 ---
 
@@ -419,7 +429,7 @@
 @sig (self) -> UserSettings ! SaveError
 @calls [SaveStore.settings_path, read_if_exists, concordia-script-protocol.UserSettings.default, concordia-scene.read_document, concordia-script-protocol.UserSettings.check]
 @source_file crates/concordia-save/src/store.rs
-@source_line 153
+@source_line 156
 
 ---
 
@@ -428,7 +438,7 @@
 @sig (self, settings: UserSettings) -> None ! SaveError
 @calls [concordia-script-protocol.UserSettings.check, concordia-scene.write_document, SaveStore.settings_path, concordia-core.write_atomically, SaveError.io]
 @source_file crates/concordia-save/src/store.rs
-@source_line 169
+@source_line 172
 
 ---
 
@@ -459,12 +469,21 @@
 
 ---
 
+@fn apply_loaded
+@purpose Puts the loaded settings into effect, as Unreal applies `UGameUserSettings` at start (M21 21.33); unreadable ones...
+@sig (world: World, settings: UserSettings) -> None
+@calls [concordia-terra.World.resource, concordia-terra.World.insert_resource]
+@source_file crates/concordia-save/src/play.rs
+@source_line 92
+
+---
+
 @fn recorded
 @purpose The recorded snapshot (an empty cache, with a warning, when the recording has none)
 @sig (log: ExternalInputs, tick: u64) -> SaveCache
 @calls [concordia-core.ExternalInputs.recorded]
 @source_file crates/concordia-save/src/play.rs
-@source_line 88
+@source_line 105
 
 ---
 
@@ -473,7 +492,7 @@
 @sig (path: Path) -> str? ! SaveError
 @calls [SaveError.io]
 @source_file crates/concordia-save/src/store.rs
-@source_line 182
+@source_line 185
 
 ---
 
@@ -482,4 +501,4 @@
 @sig (path: Path) -> str?
 @calls [concordia-script-protocol.check_slot]
 @source_file crates/concordia-save/src/store.rs
-@source_line 191
+@source_line 194

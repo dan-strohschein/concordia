@@ -1,0 +1,705 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-script-protocol/input
+@lang rust
+@version 0.0.0
+@purpose Input for gameplay (M21 21.28, shared with the guest SDK in 21.34): the device vocabulary, input events, action...
+@depends [concordia-core/math]
+@aid_version 0.2
+
+---
+
+@const MAX_INSERT_BYTES
+@purpose The longest insertion, in bytes
+@type usize
+@value 4096
+@source_file crates/concordia-script-protocol/src/input/event.rs
+@source_line 99
+
+---
+
+@type KeyCode
+@kind enum
+@purpose A physical key, named by its US-layout position
+@variants
+  | A
+  | B
+  | C
+  | D
+  | E
+  | F
+  | G
+  | H
+  | I
+  | J
+  | K
+  | L
+  | M
+  | N
+  | O
+  | P
+  | Q
+  | R
+  | S
+  | T
+  | U
+  | V
+  | W
+  | X
+  | Y
+  | Z
+  | Digit0
+  | Digit1
+  | Digit2
+  | Digit3
+  | Digit4
+  | Digit5
+  | Digit6
+  | Digit7
+  | Digit8
+  | Digit9
+  | F1
+  | F2
+  | F3
+  | F4
+  | F5
+  | F6
+  | F7
+  | F8
+  | F9
+  | F10
+  | F11
+  | F12
+  | Space
+  | Enter
+  | Escape
+  | Tab
+  | Backspace
+  | Delete
+  | Minus
+  | Equal
+  | Comma
+  | Period
+  | Slash
+  | ArrowUp
+  | ArrowDown
+  | ArrowLeft
+  | ArrowRight
+  | PageUp
+  | PageDown
+  | Home
+  | End
+  | ShiftLeft
+  | ShiftRight
+  | ControlLeft
+  | ControlRight
+  | AltLeft
+  | AltRight
+  | SuperLeft
+  | SuperRight
+@methods modifier
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/input/device.rs
+@source_line 12
+
+---
+
+@fn KeyCode.modifier
+@purpose The modifier this key acts as, if any
+@sig (self) -> Modifier?
+@source_file crates/concordia-script-protocol/src/input/device.rs
+@source_line 92
+
+---
+
+@type MouseButton
+@kind enum
+@purpose A mouse button
+@variants
+  | Left — Primary button
+  | Right — Secondary button
+  | Middle — Wheel button
+  | Back — Back side button
+  | Forward — Forward side button
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/input/device.rs
+@source_line 107
+
+---
+
+@type Modifier
+@kind enum
+@purpose A modifier, satisfied by either side's key
+@variants
+  | Shift — Either Shift
+  | Control — Either Control
+  | Alt — Either Alt / Option
+  | Super — Either Super / Command
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/input/device.rs
+@source_line 124
+
+---
+
+@type GamepadButton
+@kind enum
+@purpose A gamepad button on the standard layout, named by position (south is Xbox A, PlayStation cross)
+@variants
+  | South — Bottom face button
+  | East — Right face button
+  | West — Left face button
+  | North — Top face button
+  | LeftShoulder — Left bumper
+  | RightShoulder — Right bumper
+  | LeftStick — Left stick pressed in
+  | RightStick — Right stick pressed in
+  | DPadUp — D-pad up
+  | DPadDown — D-pad down
+  | DPadLeft — D-pad left
+  | DPadRight — D-pad right
+  | Start — Start / Options / Menu
+  | Select — Select / Back / Share / View
+  | Guide — Guide / Home / PS
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/input/device.rs
+@source_line 139
+
+---
+
+@type GamepadAxis
+@kind enum
+@purpose A gamepad axis on the standard layout: sticks are -1..1 with up and right positive, triggers 0..1.
+@variants
+  | LeftX — Left stick, right is +1
+  | LeftY — Left stick, up is +1
+  | RightX — Right stick, right is +1
+  | RightY — Right stick, up is +1
+  | LeftTrigger — Left trigger, released 0 to pulled 1
+  | RightTrigger — Right trigger, released 0 to pulled 1
+@methods index, is_trigger, check
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/input/device.rs
+@source_line 177
+
+---
+
+@fn GamepadAxis.index
+@purpose The axis's slot (declaration order), below [`COUNT`](Self::COUNT)
+@sig (self) -> usize
+@source_file crates/concordia-script-protocol/src/input/device.rs
+@source_line 197
+
+---
+
+@fn GamepadAxis.is_trigger
+@purpose Whether this is a trigger (0..1) rather than a stick axis (-1..1).
+@sig (self) -> bool
+@source_file crates/concordia-script-protocol/src/input/device.rs
+@source_line 202
+
+---
+
+@fn GamepadAxis.check
+@purpose Checks that `value` is finite and in the axis's range; the error says why not
+@sig (self, value: f32) -> None ! str
+@calls [GamepadAxis.is_trigger]
+@source_file crates/concordia-script-protocol/src/input/device.rs
+@source_line 207
+
+---
+
+@type InputEvent
+@kind enum
+@purpose One input event, from the OS or injected through `input.inject`.
+@variants
+  | Key(key: KeyCode, pressed: bool) — A key changed
+  | MouseButton(button: MouseButton, pressed: bool) — A mouse button changed
+  | PointerMove(x: f32, y: f32) — The pointer moved to a position in logical pixels (origin top-left of the viewport)
+  | PointerRay(origin: Vec3, direction: Vec3) — The pointer as a world-space ray, from the camera the pointer is over
+  | MouseMotion(dx: f32, dy: f32) — Relative mouse motion
+  | Scroll(dx: f32, dy: f32) — Scroll wheel or trackpad scroll
+  | Viewport(width: f32, height: f32) — The viewport's size in logical pixels (window open, resize, scale change); it holds until the next
+  | GamepadButton(gamepad: u32, button: GamepadButton, pressed: bool) — A gamepad button changed
+  | GamepadAxis(gamepad: u32, axis: GamepadAxis, value: f32) — A gamepad axis moved (sticks -1..1, up and right positive; triggers 0..1); it holds until the next
+  | GamepadDisconnected(gamepad: u32) — A gamepad was unplugged: its buttons release and its axes return to rest
+  | Text(TextInput) — Typed text or an editing command (text fields)
+  | Action(action: str, value: ActionValue) — Set an action's value directly, bypassing bindings (it holds until set again)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/input/event.rs
+@source_line 12
+
+---
+
+@type EditKey
+@kind enum
+@purpose An editing command
+@variants
+  | Left — One character back
+  | Right — One character on
+  | Up — The line above
+  | Down — The line below
+  | Home — The line's start
+  | End — The line's end
+  | Backspace — Delete back
+  | Delete — Delete on
+  | SelectAll — Select everything
+  | Copy — Copy the selection to the clipboard
+  | Cut — Cut the selection to the clipboard
+  | Paste — Insert the clipboard
+  | Enter — Submit, or a new line when multi-line
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/input/event.rs
+@source_line 103
+
+---
+
+@type TextInput
+@kind enum
+@purpose One piece of typed input
+@variants
+  | Insert(str) — Text to insert (typed characters or a paste)
+  | Edit(key: EditKey, select: bool) — An editing command; `select` extends the selection (Shift)
+@methods check
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/input/event.rs
+@source_line 134
+
+---
+
+@fn TextInput.check
+@purpose Checks an insertion: 1..=4096 bytes, no control characters but newline and tab
+@sig (self) -> None ! str
+@source_file crates/concordia-script-protocol/src/input/event.rs
+@source_line 148
+
+---
+
+@type ActionKind
+@kind enum
+@purpose What an action produces
+@variants
+  | Button — Pressed or not
+  | Axis1d — One value (keys give -1..1, scroll adds its delta)
+  | Axis2d — Two values (key axes are normalized; pointer is in logical pixels)
+  | Ray — A world-space ray (the pointer through the camera)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/input/event.rs
+@source_line 168
+
+---
+
+@type ActionValue
+@kind enum
+@purpose An action's value, shaped by its kind
+@variants
+  | Button(bool) — Button state
+  | Axis1d(f32) — One axis
+  | Axis2d(Vec2) — Two axes
+  | Ray(origin: Vec3, direction: Vec3) — A world-space ray (the direction is normalized; zero before any ray arrives)
+@methods zero, kind, is_active
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/input/event.rs
+@source_line 181
+
+---
+
+@fn ActionValue.zero
+@purpose The zero value of `kind`
+@sig (kind: ActionKind) -> ActionValue
+@source_file crates/concordia-script-protocol/src/input/event.rs
+@source_line 199
+
+---
+
+@fn ActionValue.kind
+@purpose The kind this value belongs to
+@sig (self) -> ActionKind
+@source_file crates/concordia-script-protocol/src/input/event.rs
+@source_line 212
+
+---
+
+@fn ActionValue.is_active
+@purpose True for a pressed button, a non-zero axis or a ray
+@sig (self) -> bool
+@source_file crates/concordia-script-protocol/src/input/event.rs
+@source_line 222
+
+---
+
+@type ActionState
+@kind struct
+@purpose One action's state for the current tick
+@fields
+  pressed: bool — Active at the end of the tick
+  just_pressed: bool — Became active during this tick (even if released again within it)
+  just_released: bool — Became inactive during this tick
+  value: ActionValue — Value at the end of the tick
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/input/event.rs
+@source_line 234
+
+---
+
+@type TriggerEvent
+@kind enum
+@purpose What happened to an action this tick (Enhanced Input's `ETriggerEvent`)
+@variants
+  | Started — Evaluation began (the first tick off `None`)
+  | Ongoing — Still being evaluated (e.g. a hold below its threshold)
+  | Triggered — The trigger fired
+  | Completed — It stopped after firing
+  | Canceled — It stopped without firing
+@implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/input/event.rs
+@source_line 249
+
+---
+
+@type ActionEvent
+@kind struct
+@purpose One action's trigger event this tick, with the action's value
+@fields
+  action: str — The action
+  trigger: TriggerEvent — What happened
+  value: ActionValue — The action's value this tick
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/input/event.rs
+@source_line 264
+
+---
+
+@type InputMessage
+@kind enum
+@purpose One input event as gameplay hears it
+@variants
+  | Device(event: InputEvent, actions: [str]) — A device event (Godot's `InputEventKey`, `InputEventMouseButton`, …; Unreal's `InputKey`), with the actions whose...
+  | Action(ActionEvent) — An action's trigger event (Enhanced Input's `ETriggerEvent`)
+@methods is_action_pressed, is_action_released, bound_to, pressed, as_text, action_name, is_key, is_pointer, is_gamepad
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/input/listener.rs
+@source_line 14
+
+---
+
+@fn InputMessage.is_action_pressed
+@purpose Whether this is a press of a button bound to `action` (Godot's `is_action_pressed`)
+@sig (self, action: str) -> bool
+@calls [InputMessage.bound_to, InputMessage.pressed]
+@source_file crates/concordia-script-protocol/src/input/listener.rs
+@source_line 29
+
+---
+
+@fn InputMessage.is_action_released
+@purpose Whether this is a release of a button bound to `action` (Godot's `is_action_released`)
+@sig (self, action: str) -> bool
+@calls [InputMessage.bound_to, InputMessage.pressed]
+@source_file crates/concordia-script-protocol/src/input/listener.rs
+@source_line 34
+
+---
+
+@fn InputMessage.bound_to
+@purpose Whether this device event is bound to `action` (Godot's `is_action`)
+@sig (self, action: str) -> bool
+@source_file crates/concordia-script-protocol/src/input/listener.rs
+@source_line 39
+
+---
+
+@fn InputMessage.pressed
+@purpose Down or up, for key and button events
+@sig (self) -> bool?
+@source_file crates/concordia-script-protocol/src/input/listener.rs
+@source_line 44
+
+---
+
+@fn InputMessage.as_text
+@purpose A short readable name (Godot's `as_text`): the key, button or action and what happened
+@sig (self) -> str
+@source_file crates/concordia-script-protocol/src/input/listener.rs
+@source_line 58
+
+---
+
+@fn InputMessage.action_name
+@purpose The action of a trigger event
+@sig (self) -> str?
+@source_file crates/concordia-script-protocol/src/input/listener.rs
+@source_line 75
+
+---
+
+@fn InputMessage.is_key
+@purpose Whether this is a keyboard event
+@sig (self) -> bool
+@source_file crates/concordia-script-protocol/src/input/listener.rs
+@source_line 83
+
+---
+
+@fn InputMessage.is_pointer
+@purpose Whether this is a pointer event: a button, move, motion or the wheel
+@sig (self) -> bool
+@source_file crates/concordia-script-protocol/src/input/listener.rs
+@source_line 94
+
+---
+
+@fn InputMessage.is_gamepad
+@purpose Whether this is a gamepad event
+@sig (self) -> bool
+@source_file crates/concordia-script-protocol/src/input/listener.rs
+@source_line 108
+
+---
+
+@type ListenerStage
+@kind enum
+@purpose When a listener hears input relative to the in-game UI
+@variants
+  | BeforeUi — Before the UI, hearing what it takes too (Godot's `_input`); it cannot stop the UI
+  | Gameplay — After the UI, without what the UI handled (gameplay; Godot's `_unhandled_input`)
+@implements [Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/input/listener.rs
+@source_line 125
+
+---
+
+@type DeviceFilter
+@kind enum
+@purpose Which device events a listener hears
+@variants
+  | All — Every device event
+  | Keys — Keyboard events only (Godot's `_unhandled_key_input`)
+  | None — None: action trigger events only
+@implements [Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/input/listener.rs
+@source_line 135
+
+---
+
+@type ConsumeRule
+@kind enum
+@purpose What a listener consumes of what it hears (Enhanced Input's `bConsumeInput`; Godot's `set_input_as_handled`): later...
+@variants
+  | All — Everything it hears
+  | Action(str) — An action's trigger events and the device events bound to it
+  | Key(KeyCode) — A key's events
+  | MouseButton(MouseButton) — A mouse button's events
+  | GamepadButton(GamepadButton) — A gamepad button's events, on any pad
+  | Keys — Every keyboard event
+  | Pointer — Every pointer event: buttons, moves, motion and the wheel
+  | Gamepad — Every gamepad event
+@methods takes
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/input/listener.rs
+@source_line 148
+
+---
+
+@fn ConsumeRule.takes
+@purpose Whether this rule takes `message`
+@sig (self, message: InputMessage) -> bool
+@calls [InputMessage.action_name, InputMessage.bound_to, InputMessage.is_key, InputMessage.is_pointer, InputMessage.is_gamepad]
+@source_file crates/concordia-script-protocol/src/input/listener.rs
+@source_line 169
+
+---
+
+@type InputListener
+@kind struct
+@purpose An entity that hears input events (Godot's `_input` family; Unreal's input component with its mapping contexts),...
+@fields
+  stage: ListenerStage — Before or after the UI
+  priority: i32 — Higher hears first within its stage (ties: lowest entity id first)
+  devices: DeviceFilter — Which device events it hears
+  actions: [str] — Actions whose trigger events it hears
+  consume: [ConsumeRule] — What it consumes of what it hears
+  events: [InputMessage] — This tick's events, in order (written by the engine)
+@methods hears, consumes, triggers_of
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/input/listener.rs
+@source_line 200
+
+---
+
+@fn InputListener.hears
+@purpose Whether it hears `message`
+@sig (self, message: InputMessage) -> bool
+@calls [InputMessage.is_key]
+@source_file crates/concordia-script-protocol/src/input/listener.rs
+@source_line 223
+
+---
+
+@fn InputListener.consumes
+@purpose Whether it consumes `message` (one it heard)
+@sig (self, message: InputMessage) -> bool
+@calls [ConsumeRule.takes]
+@source_file crates/concordia-script-protocol/src/input/listener.rs
+@source_line 235
+
+---
+
+@fn InputListener.triggers_of
+@purpose The trigger events of `action` it heard this tick
+@sig (self, action: str) -> impl Iterator[Item=TriggerEvent]
+@source_file crates/concordia-script-protocol/src/input/listener.rs
+@source_line 240
+
+---
+
+@type InputActions
+@kind struct
+@purpose The watched actions' states this tick, written by `input.actions`.
+@fields
+  watch: [str] — Action names to mirror (unknown names are left out of `states`)
+  states: dict[str, ActionState] — Their states this tick (consumed actions read as released)
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/input/state.rs
+@source_line 20
+
+---
+
+@type InputButton
+@kind struct
+@purpose One watched button action's state this tick as plain fields (M8 8.11b), written by `input.actions`, so graphs (which...
+@fields
+  action: str — The action's name (an unknown name reads released)
+  pressed: bool — Held this tick
+  just_pressed: bool — Went down this tick
+  just_released: bool — Went up this tick
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/input/state.rs
+@source_line 33
+
+---
+
+@type GamepadState
+@kind struct
+@purpose One gamepad's held buttons and raw axes (before dead zones, in `GamepadAxis` order)
+@fields
+  gamepad: u32 — The pad's id
+  buttons: [GamepadButton] — Held buttons, sorted
+  axes: [f32] — Raw axis values, indexed by `GamepadAxis::index`
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/input/state.rs
+@source_line 50
+
+---
+
+@type InputDevices
+@kind struct
+@purpose The devices' state at the end of this tick's input, written by `input.actions`.
+@fields
+  keys: [KeyCode] — Held keys, sorted
+  mouse_buttons: [MouseButton] — Held mouse buttons, sorted
+  pointer: Vec2 — Pointer position in logical pixels, origin top-left
+  viewport: Vec2 — Viewport size in logical pixels (zero until the window reports it)
+  gamepads: [GamepadState] — Connected gamepads that have sent input, by id
+@methods is_key_pressed, is_mouse_button_pressed, is_joy_button_pressed, joy_axis, connected_gamepads, pad
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/input/state.rs
+@source_line 63
+
+---
+
+@fn InputDevices.is_key_pressed
+@purpose Whether `key` is held
+@sig (self, key: KeyCode) -> bool
+@source_file crates/concordia-script-protocol/src/input/state.rs
+@source_line 83
+
+---
+
+@fn InputDevices.is_mouse_button_pressed
+@purpose Whether `button` is held
+@sig (self, button: MouseButton) -> bool
+@source_file crates/concordia-script-protocol/src/input/state.rs
+@source_line 88
+
+---
+
+@fn InputDevices.is_joy_button_pressed
+@purpose Whether pad `gamepad` holds `button` (false for an unknown pad)
+@sig (self, gamepad: u32, button: GamepadButton) -> bool
+@calls [InputDevices.pad]
+@source_file crates/concordia-script-protocol/src/input/state.rs
+@source_line 93
+
+---
+
+@fn InputDevices.joy_axis
+@purpose Pad `gamepad`'s raw `axis` (0 for an unknown pad)
+@sig (self, gamepad: u32, axis: GamepadAxis) -> f32
+@calls [InputDevices.pad, GamepadAxis.index]
+@source_file crates/concordia-script-protocol/src/input/state.rs
+@source_line 99
+
+---
+
+@fn InputDevices.connected_gamepads
+@purpose The ids of the pads that have sent input (Godot's `get_connected_joypads`)
+@sig (self) -> [u32]
+@source_file crates/concordia-script-protocol/src/input/state.rs
+@source_line 106
+
+---
+
+@fn InputDevices.pad
+@sig (self, gamepad: u32) -> GamepadState?
+@source_file crates/concordia-script-protocol/src/input/state.rs
+@source_line 110
+
+---
+
+@type ScreenView
+@kind struct
+@purpose The player's view this tick, written by `input.actions` on every entity that has one
+@fields
+  viewport: Vec2 — Viewport size in logical pixels (zero until the window reports it)
+  pointer: Vec2 — Pointer position in logical pixels, origin top-left
+  clip_from_world: Mat4? — The active camera's clip-from-world matrix (reverse-Z, Y-up); `None` without a camera or a viewport
+@methods project, deproject, pointer_ray, is_behind
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/input/state.rs
+@source_line 119
+
+---
+
+@fn ScreenView.project
+@purpose Where `point` appears on screen, or `None` behind the camera or without one
+@sig (self, point: Vec3) -> Vec2?
+@calls [concordia-core/math.project]
+@source_file crates/concordia-script-protocol/src/input/state.rs
+@source_line 134
+
+---
+
+@fn ScreenView.deproject
+@purpose The world ray under `position` (logical pixels), from the near plane
+@sig (self, position: Vec2) -> Ray?
+@calls [concordia-core/math.deproject]
+@source_file crates/concordia-script-protocol/src/input/state.rs
+@source_line 139
+
+---
+
+@fn ScreenView.pointer_ray
+@purpose The world ray under the pointer
+@sig (self) -> Ray?
+@calls [ScreenView.deproject]
+@source_file crates/concordia-script-protocol/src/input/state.rs
+@source_line 145
+
+---
+
+@fn ScreenView.is_behind
+@purpose Whether `point` is behind the camera (true without one)
+@sig (self, point: Vec3) -> bool
+@calls [concordia-core/math.is_behind]
+@source_file crates/concordia-script-protocol/src/input/state.rs
+@source_line 150

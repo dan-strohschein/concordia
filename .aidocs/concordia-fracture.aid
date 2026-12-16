@@ -6,7 +6,6 @@
 @purpose Fracture authoring (M8 8.1, ADR-0180): a closed mesh cut into pieces by a seeded pattern of convex cells, each...
 @depends [concordia-api, concordia-assets, concordia-core, concordia-scene, manifold-sys]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 

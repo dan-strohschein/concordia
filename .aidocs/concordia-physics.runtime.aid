@@ -1,0 +1,70 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-physics/runtime
+@lang rust
+@version 0.0.0
+@purpose The Jolt world beside a Terra world: sync in, step, sync out, events
+@depends [concordia-physics, concordia-terra]
+@aid_version 0.2
+
+---
+
+@fn PhysicsRuntime.raise_overlaps
+@purpose Updates every `OverlapEvents` list and raises the changes as signals
+@sig (self, world: World) -> None
+@calls [concordia-terra.World.iter, PhysicsRuntime.overlapping, PhysicsRuntime.apply_change]
+@source_file crates/concordia-physics/src/runtime/overlaps.rs
+@source_line 15
+
+---
+
+@fn PhysicsRuntime.overlapping
+@purpose What `sensor`'s shape overlaps now: solid bodies, characters and monitorable sensors on the layers its layer...
+@sig (self, world: World, sensor: EntityId) -> [EntityId]
+@calls [concordia-physics.PhysicsLayer.index, concordia-physics.JoltWorld.collide_body, PhysicsRuntime.seen_by_sensors]
+@source_file crates/concordia-physics/src/runtime/overlaps.rs
+@source_line 35
+
+---
+
+@fn PhysicsRuntime.seen_by_sensors
+@purpose Solid bodies and characters always; a sensor only when it is monitorable
+@sig (self, world: World, entity: EntityId) -> bool
+@calls [PhysicsRuntime.is_sensor, concordia-terra.World.get]
+@source_file crates/concordia-physics/src/runtime/overlaps.rs
+@source_line 70
+
+---
+
+@fn PhysicsRuntime.is_sensor
+@purpose Whether `entity`'s body is a sensor
+@sig (self, entity: EntityId) -> bool
+@source_file crates/concordia-physics/src/runtime/overlaps.rs
+@source_line 78
+
+---
+
+@fn PhysicsRuntime.apply_change
+@purpose Stores `now` as `sensor`'s list and raises what left, then what entered
+@sig (self, world: World, sensor: EntityId, now: [EntityId]) -> None
+@calls [concordia-terra.World.get, concordia-terra.World.get_mut, PhysicsRuntime.is_sensor, concordia-terra.World.signal]
+@source_file crates/concordia-physics/src/runtime/overlaps.rs
+@source_line 85
+
+---
+
+@fn PhysicsRuntime.follow
+@purpose Keeps an existing body on its entity's `Transform`: teleports a dynamic body moved from outside the step, and...
+@sig (mut self, id: BodyId, source: Source, t: Transform, teleport: Teleport?, dt: f32?) -> None
+@calls [concordia-physics.JoltWorld.state, concordia-physics.JoltWorld.teleport, concordia-physics.JoltWorld.move_kinematic]
+@source_file crates/concordia-physics/src/runtime/teleport.rs
+@source_line 19
+
+---
+
+@fn character
+@purpose Teleports a character whose `Transform` was moved from outside the step (or that carries a [`Teleport`])
+@sig (character: JoltCharacter, at: Vec3, teleport: Teleport?) -> None
+@calls [concordia-physics.JoltCharacter.position, concordia-physics.JoltCharacter.teleport]
+@source_file crates/concordia-physics/src/runtime/teleport.rs
+@source_line 53

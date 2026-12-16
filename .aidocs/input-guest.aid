@@ -6,7 +6,6 @@
 @purpose The input guest module (`inputg`, M2 phase 2.10a): a guest that reads player input through the engine's...
 @depends [concordia-script-guest]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -97,7 +96,7 @@
 @calls [walk]
 @trait_impl Module
 @source_file tests/fixtures/script/input-guest/src/lib.rs
-@source_line 100
+@source_line 101
 
 ---
 
@@ -105,4 +104,4 @@
 @sig (ctx: RunCtx) -> None ! str
 @calls [concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.write]
 @source_file tests/fixtures/script/input-guest/src/lib.rs
-@source_line 108
+@source_line 109

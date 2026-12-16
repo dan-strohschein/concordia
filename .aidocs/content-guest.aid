@@ -1,0 +1,94 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module content-guest
+@lang rust
+@version 0.0.0
+@purpose The content guest module (`content`, M21 21.36): imported content from a script
+@depends [concordia-script-guest, concordia-script-guest/ctx, concordia-script-protocol]
+@aid_version 0.2
+
+---
+
+@type Probe
+@kind struct
+@purpose What the script read
+@fields
+  done: bool — Whether it has read
+  quests: [str] — File names directly in the quest folder
+  all_quests: [str] — File names in the quest folder and its subfolders
+  texts: [str] — Godot paths of every text asset
+  first: str — The first quest's text
+  effects: [str] — The skill's effects' classes, in order
+  power: i64 — The skill's power
+  outside: str — Why reading outside the project failed
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/content-guest/src/lib.rs
+@source_line 17
+
+---
+
+@type Effect
+@kind enum
+@purpose A skill's effect, told apart by its class
+@variants
+  | BurnEffect(damage: i64)
+  | HealEffect(amount: i64)
+@implements [Debug, Deserialize]
+@source_file tests/fixtures/script/content-guest/src/lib.rs
+@source_line 39
+
+---
+
+@type Skill
+@kind struct
+@purpose The fields the script uses
+@fields
+  power: i64
+  effects: [Effect]
+@implements [Debug, Deserialize]
+@source_file tests/fixtures/script/content-guest/src/lib.rs
+@source_line 52
+
+---
+
+@type ContentProbe
+@kind struct
+@purpose The module
+@methods describe, run
+@implements [Module]
+@source_file tests/fixtures/script/content-guest/src/lib.rs
+@source_line 58
+
+---
+
+@fn ContentProbe.describe
+@sig () -> ModuleDesc
+@calls [concordia-script-guest.describe_type, concordia-script-guest.processor, concordia-script-guest.ProcessorBuilder.writes, concordia-script-guest.ProcessorBuilder.build]
+@trait_impl Module
+@source_file tests/fixtures/script/content-guest/src/lib.rs
+@source_line 61
+
+---
+
+@fn ContentProbe.run
+@sig (name: str, ctx: RunCtx) -> None ! str
+@calls [read]
+@trait_impl Module
+@source_file tests/fixtures/script/content-guest/src/lib.rs
+@source_line 75
+
+---
+
+@fn read
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.read, fill, concordia-script-guest.RunCtx.write]
+@source_file tests/fixtures/script/content-guest/src/lib.rs
+@source_line 83
+
+---
+
+@fn fill
+@sig (ctx: RunCtx, probe: Probe) -> None ! str
+@calls [concordia-script-guest/ctx.RunCtx.list_assets, concordia-script-protocol.AssetEntry.file_name, concordia-script-protocol.AssetQuery.in_folder, concordia-script-protocol.AssetQuery.recursive, concordia-script-protocol.AssetQuery.of_class, concordia-script-protocol.AssetEntry.res_path, concordia-script-guest/ctx.RunCtx.load_text, concordia-script-guest/ctx.RunCtx.load_data_as]
+@source_file tests/fixtures/script/content-guest/src/lib.rs
+@source_line 91

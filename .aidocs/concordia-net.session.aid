@@ -1,0 +1,1152 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-net/session
+@lang rust
+@version 0.0.0
+@purpose Sessions: join, tokens, reconnect, leave and the player cap (M22 22.1e). A [`SessionServer`] and a [`SessionClient`]...
+@depends [concordia-net, concordia-net-wire]
+@aid_version 0.2
+
+---
+
+@const DEFAULT_MAX_SNAPSHOT
+@purpose The default largest join snapshot a client accepts: 64 MiB
+@type usize
+@value 64 << 20
+@source_file crates/concordia-net/src/session/client.rs
+@source_line 12
+
+---
+
+@const TOKEN_LEN
+@purpose The encoded length of a [`SessionToken`]: slot (2) + generation (4) + expiry (8) + MAC (32)
+@type usize
+@value 2 + 4 + 8 + MAC_LEN
+@source_file crates/concordia-net/src/session/token.rs
+@source_line 10
+
+---
+
+@const MAC_LEN
+@type usize
+@value 32
+@source_file crates/concordia-net/src/session/token.rs
+@source_line 11
+
+---
+
+@const SECRET_LEN
+@type usize
+@value 32
+@source_file crates/concordia-net/src/session/token.rs
+@source_line 12
+
+---
+
+@const MAC_DOMAIN
+@type bytes
+@value b"concordia-net session token v1"
+@source_file crates/concordia-net/src/session/token.rs
+@source_line 13
+
+---
+
+@const VERSION
+@purpose The control format version this build speaks
+@type u8
+@value 1
+@source_file crates/concordia-net/src/session/wire.rs
+@source_line 12
+
+---
+
+@const MAX_REASON_LEN
+@purpose The longest refusal reason sent, in bytes; longer reasons are cut at a character boundary
+@type usize
+@value 512
+@source_file crates/concordia-net/src/session/wire.rs
+@source_line 14
+
+---
+
+@const CHUNK_HEADER_LEN
+@purpose A snapshot chunk's bytes before its payload
+@type usize
+@value 2 + 4 + 4 + 4
+@source_file crates/concordia-net/src/session/wire.rs
+@source_line 16
+
+---
+
+@const MIN_CONTROL_LEN
+@purpose The smallest control-channel limit sessions work with (fits the largest fixed message)
+@type usize
+@value 1024
+@source_file crates/concordia-net/src/session/wire.rs
+@source_line 18
+
+---
+
+@const TAG_HELLO
+@type u8
+@value 1
+@source_file crates/concordia-net/src/session/wire.rs
+@source_line 20
+
+---
+
+@const TAG_WELCOME
+@type u8
+@value 2
+@source_file crates/concordia-net/src/session/wire.rs
+@source_line 21
+
+---
+
+@const TAG_REFUSED
+@type u8
+@value 3
+@source_file crates/concordia-net/src/session/wire.rs
+@source_line 22
+
+---
+
+@const TAG_LEAVE
+@type u8
+@value 4
+@source_file crates/concordia-net/src/session/wire.rs
+@source_line 23
+
+---
+
+@const TAG_SNAPSHOT_CHUNK
+@type u8
+@value 5
+@source_file crates/concordia-net/src/session/wire.rs
+@source_line 24
+
+---
+
+@const TAG_TOKEN_REFRESH
+@type u8
+@value 6
+@source_file crates/concordia-net/src/session/wire.rs
+@source_line 25
+
+---
+
+@type ClientConfig
+@kind struct
+@purpose Client session settings
+@fields
+  control: ChannelId — The reserved reliable-ordered control channel (the server's must match)
+  build: BuildIdentity — This build's identity, which the server checks
+  token: SessionToken? — A token from an earlier session, to reclaim a held player slot
+  max_snapshot_bytes: usize — The largest join snapshot accepted, in bytes
+@methods new, with_token
+@implements [Clone, Debug]
+@source_file crates/concordia-net/src/session/client.rs
+@source_line 16
+
+---
+
+@fn ClientConfig.new
+@purpose Settings for a fresh join with a 64 MiB snapshot limit
+@sig (control: ChannelId, build: BuildIdentity) -> ClientConfig
+@source_file crates/concordia-net/src/session/client.rs
+@source_line 30
+
+---
+
+@fn ClientConfig.with_token
+@purpose The same settings, rejoining with `token`
+@sig (self, token: SessionToken) -> ClientConfig
+@source_file crates/concordia-net/src/session/client.rs
+@source_line 41
+
+---
+
+@type ClientEvent
+@kind enum
+@purpose Something a client session did since the last poll
+@variants
+  | Welcomed(player: PlayerId, token: SessionToken, server_tick: Tick) — The server admitted this client
+  | Snapshot(bytes: Bytes) — The full join snapshot arrived (opaque to the session layer)
+  | TokenRefreshed(token: SessionToken) — The server replaced the token; keep the new one (the old one no longer works)
+  | Refused(reason: str) — The server refused the join
+  | Disconnected(reason: DisconnectReason) — The connection to the server ended
+  | Message(channel: ChannelId, bytes: Bytes) — The server sent a message on a game channel
+@implements [Clone, Debug, PartialEq, Eq]
+@source_file crates/concordia-net/src/session/client.rs
+@source_line 49
+
+---
+
+@type ClientState
+@kind enum
+@variants
+  | Connecting
+  | AwaitingWelcome(server: PeerId)
+  | Joined(server: PeerId, player: PlayerId)
+  | Leaving(server: PeerId)
+  | Closed
+@implements [Clone, Copy, Debug, PartialEq, Eq]
+@source_file crates/concordia-net/src/session/client.rs
+@source_line 89
+
+---
+
+@type SessionClient
+@kind struct
+@purpose A client session over a transport connected (or connecting) to one server
+@generic_params T: Transport
+@fields
+  transport: T
+  config: ClientConfig
+  state: ClientState
+  snapshot: Reassembly
+  events: [ClientEvent]
+@methods new, poll, send, leave, player, token, transport, on_transport_event, on_connected, on_disconnected, on_control, on_welcome, on_chunk, fail, server, disconnect_quietly
+@implements [Debug]
+@source_file crates/concordia-net/src/session/client.rs
+@source_line 99
+
+---
+
+@fn SessionClient.new
+@purpose A client session; errors when the control channel is missing, unreliable or too small
+@sig (transport: T, config: ClientConfig) -> SessionClient ! NetError
+@calls [concordia-net.check_control_channel, concordia-net.control_max_len, Reassembly.new]
+@source_file crates/concordia-net/src/session/client.rs
+@source_line 109
+
+---
+
+@fn SessionClient.poll
+@purpose Processes transport events: sends the hello on connect and handles server replies
+@sig (mut self) -> [ClientEvent]
+@calls [concordia-net.Transport.poll, SessionClient.on_transport_event]
+@source_file crates/concordia-net/src/session/client.rs
+@source_line 128
+
+---
+
+@fn SessionClient.send
+@purpose Sends game bytes to the server once joined; the control channel is reserved
+@sig (mut self, channel: ChannelId, bytes: Bytes) -> None ! NetError
+@calls [concordia-net.Transport.send]
+@source_file crates/concordia-net/src/session/client.rs
+@source_line 136
+
+---
+
+@fn SessionClient.leave
+@purpose Leaves for good: the server frees the slot at once and won't hold it
+@sig (mut self) -> None ! NetError
+@calls [concordia-net.Transport.send, concordia-net.Transport.disconnect]
+@source_file crates/concordia-net/src/session/client.rs
+@source_line 149
+
+---
+
+@fn SessionClient.player
+@purpose This client's player number, once welcomed
+@sig (self) -> PlayerId?
+@source_file crates/concordia-net/src/session/client.rs
+@source_line 166
+
+---
+
+@fn SessionClient.token
+@purpose The latest token, to keep for a reconnect
+@sig (self) -> SessionToken?
+@source_file crates/concordia-net/src/session/client.rs
+@source_line 175
+
+---
+
+@fn SessionClient.transport
+@purpose The underlying transport, read-only
+@sig (self) -> T
+@source_file crates/concordia-net/src/session/client.rs
+@source_line 181
+
+---
+
+@fn SessionClient.on_transport_event
+@sig (mut self, event: TransportEvent) -> None
+@calls [SessionClient.on_connected, SessionClient.on_disconnected, SessionClient.server, SessionClient.on_control]
+@source_file crates/concordia-net/src/session/client.rs
+@source_line 185
+
+---
+
+@fn SessionClient.on_connected
+@sig (mut self, peer: PeerId) -> None
+@calls [concordia-net.Transport.send]
+@source_file crates/concordia-net/src/session/client.rs
+@source_line 206
+
+---
+
+@fn SessionClient.on_disconnected
+@sig (mut self, peer: PeerId, reason: DisconnectReason) -> None
+@calls [SessionClient.server]
+@source_file crates/concordia-net/src/session/client.rs
+@source_line 224
+
+---
+
+@fn SessionClient.on_control
+@sig (mut self, server: PeerId, bytes: bytes) -> None
+@calls [ControlMessage.decode, SessionClient.fail, SessionClient.on_welcome, SessionClient.disconnect_quietly, SessionClient.on_chunk]
+@source_file crates/concordia-net/src/session/client.rs
+@source_line 232
+
+---
+
+@fn SessionClient.on_welcome
+@sig (mut self, server: PeerId, player: PlayerId, token: SessionToken, server_tick: Tick) -> None
+@source_file crates/concordia-net/src/session/client.rs
+@source_line 270
+
+---
+
+@fn SessionClient.on_chunk
+@sig (mut self, server: PeerId, index: u32, total: u32, payload: bytes) -> None
+@calls [Reassembly.push, SessionClient.fail]
+@source_file crates/concordia-net/src/session/client.rs
+@source_line 286
+
+---
+
+@fn SessionClient.fail
+@purpose Ends the session after a server protocol violation
+@sig (mut self, server: PeerId, reason: str) -> None
+@calls [SessionClient.disconnect_quietly]
+@source_file crates/concordia-net/src/session/client.rs
+@source_line 295
+
+---
+
+@fn SessionClient.server
+@sig (self) -> PeerId?
+@source_file crates/concordia-net/src/session/client.rs
+@source_line 303
+
+---
+
+@fn SessionClient.disconnect_quietly
+@sig (mut self, peer: PeerId, reason: str) -> None
+@calls [concordia-net.Transport.disconnect]
+@source_file crates/concordia-net/src/session/client.rs
+@source_line 312
+
+---
+
+@type ServerConfig
+@kind struct
+@purpose Server session settings; spans are in caller ticks (the defaults assume 60 ticks a second)
+@fields
+  control: ChannelId — The reserved reliable-ordered control channel
+  build: BuildIdentity — The build every client must match
+  max_players: PlayerCap — The most players at once, counting slots held for a reconnect
+  grace: Ticks — How long a dropped player's slot is held for a reconnect
+  token_lifetime: Ticks — How long a token stays valid; connected players get a fresh one at half-life
+  hello_timeout: Ticks — How long a new peer may take to send its hello
+  refuse_linger: Ticks — How long a refused peer stays connected so the refusal can arrive
+@methods new, validate
+@implements [Clone, Debug]
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 17
+
+---
+
+@fn ServerConfig.new
+@purpose Settings with default spans: 30 s grace, 1 h tokens, 10 s hello timeout, 0.5 s linger
+@sig (control: ChannelId, build: BuildIdentity, max_players: PlayerCap) -> ServerConfig
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 37
+
+---
+
+@fn ServerConfig.validate
+@sig (self) -> None ! NetError
+@calls [concordia-net.Ticks.get]
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 49
+
+---
+
+@type LeaveReason
+@kind enum
+@purpose Why a player left for good
+@variants
+  | Left — The client sent a graceful leave
+  | GraceExpired — The player dropped and didn't reconnect within the grace period
+  | Kicked(str) — The server removed the player (a protocol violation or a kick), with why
+@implements [Clone, Debug, PartialEq, Eq]
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 63
+
+---
+
+@type ServerEvent
+@kind enum
+@purpose Something a server session did since the last poll
+@variants
+  | Joined(player: PlayerId, peer: PeerId) — A new player joined; attach a full snapshot with [`SessionServer::send_snapshot`]
+  | Reconnected(player: PlayerId, peer: PeerId) — A dropped player reclaimed its slot with its token; it also needs a full snapshot
+  | Dropped(player: PlayerId, reason: DisconnectReason) — A player's connection dropped; its slot is held for the grace period
+  | Left(player: PlayerId, reason: LeaveReason) — A player left for good and its slot is free
+  | Refused(peer: PeerId, reason: str) — A peer's join was refused
+  | Message(player: PlayerId, channel: ChannelId, bytes: Bytes) — A joined player sent a message on a game channel
+@implements [Clone, Debug, PartialEq, Eq]
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 74
+
+---
+
+@type PeerState
+@kind enum
+@variants
+  | AwaitingHello(since: Tick)
+  | Joined(PlayerId)
+  | Closing(until: Tick)
+@implements [Clone, Copy, Debug, PartialEq, Eq]
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 122
+
+---
+
+@type SlotState
+@kind enum
+@variants
+  | Free
+  | Connected(peer: PeerId)
+  | Held(until: Tick)
+@implements [Clone, Copy, Debug, PartialEq, Eq]
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 129
+
+---
+
+@type Slot
+@kind struct
+@fields
+  state: SlotState
+  generation: u32
+  token_expiry: Tick
+@implements [Clone, Copy, Debug]
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 136
+
+---
+
+@type SessionServer
+@kind struct
+@purpose A server session over a transport: join, tokens, reconnect, leave and the player cap
+@generic_params T: Transport
+@fields
+  transport: T
+  config: ServerConfig
+  secret: ServerSecret
+  control_max: usize
+  now: Tick
+  peers: dict[PeerId, PeerState]
+  slots: [Slot]
+  events: [ServerEvent]
+@methods new, poll, send_snapshot, send, kick, peer_of, is_held, occupied, now, config, transport, on_transport_event, on_disconnected, on_game_message, on_control, on_hello, join_fresh, reclaim, check_token, admit, rotate_token, on_leave, violation, refuse, expire_held_slots, expire_peers, refresh_tokens, free_slot, slot, slot_state, connected_peer, check_game_channel, send_control, disconnect_quietly
+@implements [Debug]
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 144
+
+---
+
+@fn SessionServer.new
+@purpose A server session; errors when the control channel is missing, unreliable or too small
+@sig (transport: T, config: ServerConfig, secret: ServerSecret) -> SessionServer ! NetError
+@calls [ServerConfig.validate, concordia-net.check_control_channel, concordia-net.control_max_len]
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 157
+
+---
+
+@fn SessionServer.poll
+@purpose Processes transport events and timers up to `now`; errors if `now` went backwards
+@sig (mut self, now: Tick) -> [ServerEvent] ! NetError
+@calls [concordia-net.Transport.poll, SessionServer.on_transport_event, SessionServer.expire_held_slots, SessionServer.expire_peers, SessionServer.refresh_tokens]
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 180
+
+---
+
+@fn SessionServer.send_snapshot
+@purpose Sends a full snapshot to a just-joined or reconnected player, chunked to fit
+@sig (mut self, player: PlayerId, payload: Bytes) -> None ! NetError
+@calls [SessionServer.connected_peer, split, concordia-net.Transport.send, ControlMessage.encode]
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 198
+
+---
+
+@fn SessionServer.send
+@purpose Sends game bytes to a connected player; the control channel is reserved
+@sig (mut self, player: PlayerId, channel: ChannelId, bytes: Bytes) -> None ! NetError
+@calls [SessionServer.check_game_channel, SessionServer.connected_peer, concordia-net.Transport.send]
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 208
+
+---
+
+@fn SessionServer.kick
+@purpose Removes a player at once (connected or held), freeing its slot; emits no event
+@sig (mut self, player: PlayerId, reason: str) -> None ! NetError
+@calls [SessionServer.slot, SessionServer.free_slot, concordia-net.Transport.disconnect]
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 220
+
+---
+
+@fn SessionServer.peer_of
+@purpose The transport peer of a connected player
+@sig (self, player: PlayerId) -> PeerId?
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 241
+
+---
+
+@fn SessionServer.is_held
+@purpose Whether `player`'s slot is held for a reconnect
+@sig (self, player: PlayerId) -> bool
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 250
+
+---
+
+@fn SessionServer.occupied
+@purpose Slots in use, connected or held
+@sig (self) -> usize
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 258
+
+---
+
+@fn SessionServer.now
+@purpose The tick of the last poll
+@sig (self) -> Tick
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 267
+
+---
+
+@fn SessionServer.config
+@purpose The settings
+@sig (self) -> ServerConfig
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 273
+
+---
+
+@fn SessionServer.transport
+@purpose The underlying transport, read-only
+@sig (self) -> T
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 279
+
+---
+
+@fn SessionServer.on_transport_event
+@sig (mut self, event: TransportEvent) -> None
+@calls [SessionServer.on_disconnected, SessionServer.on_control, SessionServer.on_game_message]
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 283
+
+---
+
+@fn SessionServer.on_disconnected
+@sig (mut self, peer: PeerId, reason: DisconnectReason) -> None
+@calls [concordia-net.Tick.after]
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 303
+
+---
+
+@fn SessionServer.on_game_message
+@sig (mut self, peer: PeerId, channel: ChannelId, bytes: Bytes) -> None
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 314
+
+---
+
+@fn SessionServer.on_control
+@sig (mut self, peer: PeerId, bytes: bytes) -> None
+@calls [ControlMessage.decode, SessionServer.violation, SessionServer.on_hello, SessionServer.disconnect_quietly, SessionServer.on_leave]
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 329
+
+---
+
+@fn SessionServer.on_hello
+@sig (mut self, peer: PeerId, build: BuildIdentity, token: SessionToken?) -> None
+@calls [concordia-net-wire.check, SessionServer.refuse, SessionServer.reclaim, SessionServer.join_fresh]
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 351
+
+---
+
+@fn SessionServer.join_fresh
+@sig (mut self, peer: PeerId) -> None ! str
+@calls [concordia-net.PlayerCap.get, SessionServer.admit]
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 364
+
+---
+
+@fn SessionServer.reclaim
+@sig (mut self, peer: PeerId, token: SessionToken) -> None ! str
+@calls [SessionServer.check_token, SessionServer.slot_state, SessionServer.disconnect_quietly, SessionServer.admit]
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 379
+
+---
+
+@fn SessionServer.check_token
+@purpose Checks a rejoin token; the error is the refusal reason
+@sig (self, token: SessionToken) -> PlayerId ! str
+@calls [SessionToken.player, ServerSecret.verify, SessionToken.expiry, SessionToken.generation]
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 391
+
+---
+
+@fn SessionServer.admit
+@purpose Gives `player`'s slot to `peer` with a fresh token and sends the welcome
+@sig (mut self, peer: PeerId, player: PlayerId) -> None
+@calls [SessionServer.rotate_token, SessionServer.send_control]
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 419
+
+---
+
+@fn SessionServer.rotate_token
+@purpose Issues `player`'s next-generation token (invalidating older ones) and sets its state
+@sig (mut self, player: PlayerId, state: SlotState) -> SessionToken
+@calls [concordia-net.Tick.after, ServerSecret.issue]
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 433
+
+---
+
+@fn SessionServer.on_leave
+@sig (mut self, peer: PeerId, player: PlayerId) -> None
+@calls [SessionServer.free_slot, SessionServer.disconnect_quietly]
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 451
+
+---
+
+@fn SessionServer.violation
+@sig (mut self, peer: PeerId, state: PeerState, reason: str) -> None
+@calls [SessionServer.refuse, SessionServer.free_slot, SessionServer.disconnect_quietly]
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 461
+
+---
+
+@fn SessionServer.refuse
+@sig (mut self, peer: PeerId, reason: str) -> None
+@calls [SessionServer.send_control, concordia-net.Tick.after]
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 477
+
+---
+
+@fn SessionServer.expire_held_slots
+@sig (mut self) -> None
+@calls [SessionServer.free_slot]
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 489
+
+---
+
+@fn SessionServer.expire_peers
+@sig (mut self) -> None
+@calls [concordia-net.Tick.after, SessionServer.disconnect_quietly]
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 504
+
+---
+
+@fn SessionServer.refresh_tokens
+@purpose Re-issues tokens to connected players once half their lifetime has passed
+@sig (mut self) -> None
+@calls [concordia-net.Ticks.get, SessionServer.rotate_token, SessionServer.send_control]
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 525
+
+---
+
+@fn SessionServer.free_slot
+@sig (mut self, player: PlayerId) -> None
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 545
+
+---
+
+@fn SessionServer.slot
+@sig (self, player: PlayerId) -> Slot ! NetError
+@calls [concordia-net.PlayerCap.get]
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 551
+
+---
+
+@fn SessionServer.slot_state
+@sig (self, player: PlayerId) -> SlotState
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 561
+
+---
+
+@fn SessionServer.connected_peer
+@sig (self, player: PlayerId) -> PeerId ! NetError
+@calls [SessionServer.slot]
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 567
+
+---
+
+@fn SessionServer.check_game_channel
+@sig (self, channel: ChannelId) -> None ! NetError
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 577
+
+---
+
+@fn SessionServer.send_control
+@purpose Sends a control message; a failure means the peer is going away, which polls report
+@sig (mut self, peer: PeerId, message: ControlMessage) -> None
+@calls [concordia-net.Transport.send, ControlMessage.encode]
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 587
+
+---
+
+@fn SessionServer.disconnect_quietly
+@sig (mut self, peer: PeerId, reason: str) -> None
+@calls [concordia-net.Transport.disconnect]
+@source_file crates/concordia-net/src/session/server.rs
+@source_line 596
+
+---
+
+@type Reassembly
+@kind struct
+@purpose Collects in-order snapshot chunks, bounded by a size limit
+@fields
+  limit: usize
+  expected: u32
+  total: u32
+  buf: BytesMut
+@methods new, push, check_order, reset
+@implements [Debug]
+@source_file crates/concordia-net/src/session/snapshot.rs
+@source_line 40
+
+---
+
+@fn Reassembly.new
+@purpose An empty reassembly accepting at most `limit` bytes
+@sig (limit: usize) -> Reassembly
+@source_file crates/concordia-net/src/session/snapshot.rs
+@source_line 49
+
+---
+
+@fn Reassembly.push
+@purpose Adds a chunk; returns the whole snapshot once its last chunk arrives
+@sig (mut self, index: u32, total: u32, payload: bytes) -> Bytes? ! NetError
+@calls [Reassembly.check_order, Reassembly.reset]
+@source_file crates/concordia-net/src/session/snapshot.rs
+@source_line 59
+
+---
+
+@fn Reassembly.check_order
+@sig (mut self, index: u32, total: u32) -> None ! NetError
+@calls [Reassembly.reset]
+@source_file crates/concordia-net/src/session/snapshot.rs
+@source_line 83
+
+---
+
+@fn Reassembly.reset
+@sig (mut self) -> None
+@source_file crates/concordia-net/src/session/snapshot.rs
+@source_line 100
+
+---
+
+@type ServerSecret
+@kind newtype
+@purpose A server's 32-byte token key; never leaves the server
+@fields
+  0: [u8; SECRET_LEN]
+@methods fmt, from_os_entropy, from_seed, from_rng, issue, verify, mac
+@implements [Clone, Debug]
+@source_file crates/concordia-net/src/session/token.rs
+@source_line 17
+
+---
+
+@fn ServerSecret.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-net/src/session/token.rs
+@source_line 20
+
+---
+
+@fn ServerSecret.from_os_entropy
+@purpose A fresh secret from a ChaCha20 generator seeded with OS entropy
+@sig () -> ServerSecret ! NetError
+@calls [os_random, ServerSecret.from_rng]
+@source_file crates/concordia-net/src/session/token.rs
+@source_line 27
+
+---
+
+@fn ServerSecret.from_seed
+@purpose A deterministic secret for tests and replays; never use it for a public server
+@sig (seed: u64) -> ServerSecret
+@calls [ServerSecret.from_rng]
+@source_file crates/concordia-net/src/session/token.rs
+@source_line 37
+
+---
+
+@fn ServerSecret.from_rng
+@sig (rng: ChaCha20Rng) -> ServerSecret
+@source_file crates/concordia-net/src/session/token.rs
+@source_line 41
+
+---
+
+@fn ServerSecret.issue
+@purpose Issues a token for `player`'s `generation`, valid until `expiry`
+@sig (self, player: PlayerId, generation: u32, expiry: Tick) -> SessionToken
+@calls [ServerSecret.mac]
+@source_file crates/concordia-net/src/session/token.rs
+@source_line 48
+
+---
+
+@fn ServerSecret.verify
+@purpose Whether `token`'s MAC is genuine, compared in constant time
+@sig (self, token: SessionToken) -> bool
+@calls [ServerSecret.mac, constant_time_eq]
+@source_file crates/concordia-net/src/session/token.rs
+@source_line 59
+
+---
+
+@fn ServerSecret.mac
+@sig (self, player: PlayerId, generation: u32, expiry: Tick) -> [u8; MAC_LEN]
+@source_file crates/concordia-net/src/session/token.rs
+@source_line 64
+
+---
+
+@type SessionToken
+@kind struct
+@purpose A session token: proof that the server gave this player slot to its holder
+@fields
+  player: PlayerId
+  generation: u32
+  expiry: Tick
+  mac: [u8; MAC_LEN]
+@methods fmt, player, expiry, generation, to_bytes, from_bytes
+@implements [Clone, PartialEq, Eq, Hash, Debug]
+@source_file crates/concordia-net/src/session/token.rs
+@source_line 89
+
+---
+
+@fn SessionToken.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-net/src/session/token.rs
+@source_line 97
+
+---
+
+@fn SessionToken.player
+@purpose The player slot the token claims
+@sig (self) -> PlayerId
+@source_file crates/concordia-net/src/session/token.rs
+@source_line 109
+
+---
+
+@fn SessionToken.expiry
+@purpose The server tick after which the token is refused
+@sig (self) -> Tick
+@source_file crates/concordia-net/src/session/token.rs
+@source_line 115
+
+---
+
+@fn SessionToken.generation
+@purpose The slot's token generation; a newer token for the slot invalidates older ones
+@sig (self) -> u32
+@source_file crates/concordia-net/src/session/token.rs
+@source_line 121
+
+---
+
+@fn SessionToken.to_bytes
+@purpose The token's bytes, for saving or sending
+@sig (self) -> [u8; TOKEN_LEN]
+@source_file crates/concordia-net/src/session/token.rs
+@source_line 127
+
+---
+
+@fn SessionToken.from_bytes
+@purpose Parses a token; errors unless `bytes` is exactly [`TOKEN_LEN`] long
+@sig (bytes: bytes) -> SessionToken ! NetError
+@calls [array]
+@source_file crates/concordia-net/src/session/token.rs
+@source_line 137
+
+---
+
+@type ControlMessage
+@kind enum
+@purpose One control message
+@variants
+  | Hello(build: BuildIdentity, token: SessionToken?) — Client to server: join (or rejoin with a token)
+  | Welcome(player: PlayerId, token: SessionToken, server_tick: Tick) — Server to client: joined as `player`
+  | Refused(reason: str) — Server to client: the join was refused
+  | Leave — Client to server: leaving for good
+  | SnapshotChunk(index: u32, total: u32, payload: Bytes) — Server to client: one piece of the join snapshot
+  | TokenRefresh(token: SessionToken) — Server to client: a replacement token (the old one is now invalid)
+@methods encode, decode
+@implements [Clone, Debug, PartialEq, Eq]
+@source_file crates/concordia-net/src/session/wire.rs
+@source_line 29
+
+---
+
+@fn ControlMessage.encode
+@purpose Encodes the message
+@sig (self) -> Bytes
+@calls [encode_hello, SessionToken.to_bytes, put_str, truncate, encode_chunk]
+@source_file crates/concordia-net/src/session/wire.rs
+@source_line 78
+
+---
+
+@fn ControlMessage.decode
+@purpose Decodes a message; never panics
+@sig (bytes: bytes) -> ControlMessage ! DecodeError
+@calls [Reader.u8, decode_hello, decode_welcome, Reader.str, decode_chunk, Reader.token, Reader.finish]
+@source_file crates/concordia-net/src/session/wire.rs
+@source_line 111
+
+---
+
+@type DecodeError
+@kind enum
+@purpose Why a control message couldn't be decoded
+@variants
+  | Version(u8) — The version byte isn't one this build speaks
+  | Malformed(str) — Anything else malformed, with what
+@methods fmt
+@implements [Clone, Debug, PartialEq, Eq, Display]
+@source_file crates/concordia-net/src/session/wire.rs
+@source_line 57
+
+---
+
+@fn DecodeError.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Display
+@source_file crates/concordia-net/src/session/wire.rs
+@source_line 65
+
+---
+
+@type Reader
+@kind newtype
+@purpose A bounds-checked cursor over a message
+@fields
+  0: bytes
+@methods take, array, u8, u16, u32, u64, str, token, finish
+@source_file crates/concordia-net/src/session/wire.rs
+@source_line 227
+
+---
+
+@fn Reader.take
+@sig (mut self, n: usize) -> bytes ! DecodeError
+@source_file crates/concordia-net/src/session/wire.rs
+@source_line 230
+
+---
+
+@fn Reader.array
+@sig [const N: usize](mut self) -> [u8; N] ! DecodeError
+@calls [Reader.take]
+@source_file crates/concordia-net/src/session/wire.rs
+@source_line 239
+
+---
+
+@fn Reader.u8
+@sig (mut self) -> u8 ! DecodeError
+@calls [Reader.array]
+@source_file crates/concordia-net/src/session/wire.rs
+@source_line 245
+
+---
+
+@fn Reader.u16
+@sig (mut self) -> u16 ! DecodeError
+@calls [Reader.array]
+@source_file crates/concordia-net/src/session/wire.rs
+@source_line 249
+
+---
+
+@fn Reader.u32
+@sig (mut self) -> u32 ! DecodeError
+@calls [Reader.array]
+@source_file crates/concordia-net/src/session/wire.rs
+@source_line 253
+
+---
+
+@fn Reader.u64
+@sig (mut self) -> u64 ! DecodeError
+@calls [Reader.array]
+@source_file crates/concordia-net/src/session/wire.rs
+@source_line 257
+
+---
+
+@fn Reader.str
+@sig (mut self, max: usize) -> str ! DecodeError
+@calls [Reader.u16, Reader.take]
+@source_file crates/concordia-net/src/session/wire.rs
+@source_line 261
+
+---
+
+@fn Reader.token
+@sig (mut self) -> SessionToken ! DecodeError
+@calls [SessionToken.from_bytes, Reader.take]
+@source_file crates/concordia-net/src/session/wire.rs
+@source_line 270
+
+---
+
+@fn Reader.finish
+@sig (self) -> None ! DecodeError
+@source_file crates/concordia-net/src/session/wire.rs
+@source_line 275
+
+---
+
+@fn split
+@purpose Splits `payload` into chunk messages that each fit `max_message_len`
+@sig (payload: Bytes, max_message_len: usize) -> [ControlMessage] ! NetError
+@calls [chunk]
+@source_file crates/concordia-net/src/session/snapshot.rs
+@source_line 9
+
+---
+
+@fn chunk
+@sig (payload: Bytes, index: u32, total: u32, room: usize) -> ControlMessage
+@source_file crates/concordia-net/src/session/snapshot.rs
+@source_line 28
+
+---
+
+@fn os_random
+@purpose The OS entropy source behind rustls's ring provider (the same one the QUIC transport uses)
+@sig () -> dyn SecureRandom
+@source_file crates/concordia-net/src/session/token.rs
+@source_line 77
+
+---
+
+@fn constant_time_eq
+@purpose Compares two MACs without an early exit
+@sig (a: [u8; MAC_LEN], b: [u8; MAC_LEN]) -> bool
+@source_file crates/concordia-net/src/session/token.rs
+@source_line 82
+
+---
+
+@fn array
+@purpose Copies a slice whose length the caller already fixed into an array
+@sig [const N: usize](slice: bytes) -> [u8; N]
+@source_file crates/concordia-net/src/session/token.rs
+@source_line 157
+
+---
+
+@fn encode_hello
+@sig (out: bytes, build: BuildIdentity, token: SessionToken?) -> None
+@calls [put_str, SessionToken.to_bytes]
+@source_file crates/concordia-net/src/session/wire.rs
+@source_line 133
+
+---
+
+@fn encode_chunk
+@sig (out: bytes, index: u32, total: u32, payload: bytes) -> None
+@source_file crates/concordia-net/src/session/wire.rs
+@source_line 147
+
+---
+
+@fn decode_hello
+@sig (r: Reader) -> ControlMessage ! DecodeError
+@calls [Reader.str, Reader.u32, concordia-net-wire.BuildIdentity.validate, Reader.u8, Reader.token]
+@source_file crates/concordia-net/src/session/wire.rs
+@source_line 157
+
+---
+
+@fn decode_welcome
+@sig (r: Reader) -> ControlMessage ! DecodeError
+@calls [Reader.u16, Reader.token, Reader.u64, SessionToken.player]
+@source_file crates/concordia-net/src/session/wire.rs
+@source_line 177
+
+---
+
+@fn decode_chunk
+@sig (r: Reader) -> ControlMessage ! DecodeError
+@calls [Reader.u32, Reader.take]
+@source_file crates/concordia-net/src/session/wire.rs
+@source_line 191
+
+---
+
+@fn put_str
+@sig (out: bytes, s: str) -> None
+@source_file crates/concordia-net/src/session/wire.rs
+@source_line 207
+
+---
+
+@fn truncate
+@purpose The longest prefix of `s` within `max` bytes that ends on a character boundary
+@sig (s: str, max: usize) -> str
+@source_file crates/concordia-net/src/session/wire.rs
+@source_line 215

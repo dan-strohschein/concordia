@@ -4,9 +4,8 @@
 @lang rust
 @version 0.0.0
 @purpose Logic translation tools (M5 5.7, ADR-0123): the engine serves agents structure, never translations
-@depends [concordia-api, concordia-assert, concordia-import-godot, concordia-import-unreal, concordia-interchange, concordia-scene, concordia-translate/gdscript, concordia-translate/methods, concordia-translate/scaffold]
+@depends [concordia-api, concordia-assert, concordia-import-godot, concordia-import-unreal, concordia-interchange, concordia-scene, concordia-translate/gdscript, concordia-translate/maps, concordia-translate/methods, concordia-translate/scaffold]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -24,7 +23,7 @@
 @type [str; 3]
 @value ["gd", "tscn", "tres"]
 @source_file crates/concordia-translate/src/project.rs
-@source_line 151
+@source_line 152
 
 ---
 
@@ -59,7 +58,16 @@
 @type [str; 4]
 @value ["x", "y", "z", "w"]
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 615
+@source_line 616
+
+---
+
+@const NOTE_MAX_CHARS
+@purpose The longest unit note, in characters
+@type usize
+@value 2000
+@source_file crates/concordia-translate/src/unit.rs
+@source_line 63
 
 ---
 
@@ -332,7 +340,7 @@
   | SceneResource — A scene or resource's other `ext_resource` (instanced scenes, resources)
 @implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/project.rs
-@source_line 17
+@source_line 18
 
 ---
 
@@ -345,7 +353,7 @@
   kind: EdgeKind — Why
 @implements [Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/project.rs
-@source_line 36
+@source_line 37
 
 ---
 
@@ -357,7 +365,7 @@
 @methods read
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/project.rs
-@source_line 48
+@source_line 49
 
 ---
 
@@ -366,7 +374,7 @@
 @sig (text: str) -> SliceManifest ! TranslateError
 @calls [concordia-scene.read_document, TranslateError.document]
 @source_file crates/concordia-translate/src/project.rs
-@source_line 55
+@source_line 56
 
 ---
 
@@ -379,7 +387,7 @@
 @methods edges_from, edges_to, closure, closure_scripts, add
 @implements [Debug, Clone, PartialEq, Default]
 @source_file crates/concordia-translate/src/project.rs
-@source_line 63
+@source_line 64
 
 ---
 
@@ -387,7 +395,7 @@
 @purpose The edges out of `from`, sorted
 @sig (self, from: str) -> impl Iterator[Item=Edge]
 @source_file crates/concordia-translate/src/project.rs
-@source_line 70
+@source_line 71
 
 ---
 
@@ -395,7 +403,7 @@
 @purpose The edges into `to`, sorted
 @sig (self, to: str) -> impl Iterator[Item=Edge]
 @source_file crates/concordia-translate/src/project.rs
-@source_line 75
+@source_line 76
 
 ---
 
@@ -404,7 +412,7 @@
 @sig (self, manifest: SliceManifest) -> [str] ! TranslateError
 @calls [DependencyGraph.edges_from]
 @source_file crates/concordia-translate/src/project.rs
-@source_line 80
+@source_line 81
 
 ---
 
@@ -413,7 +421,7 @@
 @sig (self, manifest: SliceManifest) -> [str] ! TranslateError
 @calls [DependencyGraph.closure]
 @source_file crates/concordia-translate/src/project.rs
-@source_line 100
+@source_line 101
 
 ---
 
@@ -421,7 +429,7 @@
 @purpose Adds an edge unless `from` already depends on `to`
 @sig (mut self, from: str, to: str, kind: EdgeKind) -> None
 @source_file crates/concordia-translate/src/project.rs
-@source_line 110
+@source_line 111
 
 ---
 
@@ -433,7 +441,7 @@
   lines: u32 — Its lines
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/project.rs
-@source_line 124
+@source_line 125
 
 ---
 
@@ -445,7 +453,7 @@
   total_lines: u32 — Their lines together
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/project.rs
-@source_line 133
+@source_line 134
 
 ---
 
@@ -458,36 +466,72 @@
   classes: dict[str, str]
   lines: dict[str, u32]
   graph: DependencyGraph
-@methods scan, script_edges, document_edges, scripts, autoloads, global_classes, graph, closure_report
+@methods scan, scan_tolerant, scan_with, scope, resolve_in_project, script_edges, document_edges, scripts, autoloads, global_classes, graph, closure_report
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-translate/src/project.rs
-@source_line 142
+@source_line 143
 
 ---
 
 @fn GodotProject.scan
-@purpose Scans the project at `root` (hidden folders such as `.godot` are skipped)
+@purpose Scans the project at `root` as Godot sees it: hidden folders such as `.godot`, folders with a `.gdignore` and nested...
 @sig (root: Path, api: ApiMap) -> GodotProject ! TranslateError
-@calls [concordia-import-godot.UidIndex.scan, TranslateError.io, autoloads, files, concordia-translate/gdscript.structure, GodotProject.script_edges, GodotProject.document_edges]
+@calls [GodotProject.scan_with]
 @source_file crates/concordia-translate/src/project.rs
-@source_line 155
+@source_line 175
+
+---
+
+@fn GodotProject.scan_tolerant
+@purpose Scans like [`Self::scan`], but leaves out the files it can't read or parse and lists them
+@sig (root: Path, api: ApiMap) -> (GodotProject, [Unreadable]) ! TranslateError
+@calls [GodotProject.scan_with]
+@source_file crates/concordia-translate/src/project.rs
+@source_line 180
+
+---
+
+@fn GodotProject.scan_with
+@sig (root: Path, api: ApiMap, on_unreadable: OnUnreadable) -> GodotProject ! TranslateError
+@calls [concordia-import-godot.UidIndex.scan, TranslateError.io, autoloads, files, parse_file, GodotProject.resolve_in_project, GodotProject.script_edges, GodotProject.document_edges]
+@source_file crates/concordia-translate/src/project.rs
+@source_line 195
+
+---
+
+@fn GodotProject.scope
+@purpose What the scripts see of the project: class names, autoloads and their members
+@sig (self) -> ProjectScope
+@calls [concordia-translate/gdscript.ScriptMembers.of]
+@source_file crates/concordia-translate/src/project.rs
+@source_line 249
+
+---
+
+@fn GodotProject.resolve_in_project
+@purpose Structures again, with calls into the project's own scripts resolved (`Project`)
+@sig (mut self, sources: [(str, str)], api: ApiMap) -> None ! TranslateError
+@calls [GodotProject.scope, concordia-translate/gdscript.structure_in]
+@source_file crates/concordia-translate/src/project.rs
+@source_line 262
 
 ---
 
 @fn GodotProject.script_edges
 @purpose Edges from each script: extends, preloads, loads, class names and autoloads
 @sig (mut self) -> None
+@calls [concordia-translate/gdscript.resolve_res]
 @source_file crates/concordia-translate/src/project.rs
-@source_line 199
+@source_line 276
 
 ---
 
 @fn GodotProject.document_edges
 @purpose Edges from a scene or resource to its `ext_resource`s
-@sig (mut self, res: str, text: str, uids: UidIndex) -> None ! TranslateError
-@calls [concordia-import-godot.ResourceDocument.parse, concordia-import-godot.UidIndex.resolve, DependencyGraph.add, concordia-import-godot.ResPath.as_str]
+@sig (mut self, res: str, doc: ResourceDocument, uids: UidIndex) -> None
+@calls [concordia-import-godot.UidIndex.resolve, DependencyGraph.add, concordia-import-godot.ResPath.as_str]
 @source_file crates/concordia-translate/src/project.rs
-@source_line 227
+@source_line 304
 
 ---
 
@@ -495,7 +539,7 @@
 @purpose Each script's structure by `res://` path
 @sig (self) -> impl Iterator[Item=(str, Structure)]
 @source_file crates/concordia-translate/src/project.rs
-@source_line 249
+@source_line 316
 
 ---
 
@@ -503,7 +547,7 @@
 @purpose Autoload names → their scripts or scenes
 @sig (self) -> dict[str, str]
 @source_file crates/concordia-translate/src/project.rs
-@source_line 254
+@source_line 321
 
 ---
 
@@ -511,7 +555,7 @@
 @purpose Global `class_name`s → their scripts (the first in path order wins)
 @sig (self) -> dict[str, str]
 @source_file crates/concordia-translate/src/project.rs
-@source_line 259
+@source_line 326
 
 ---
 
@@ -519,7 +563,7 @@
 @purpose The dependency graph
 @sig (self) -> DependencyGraph
 @source_file crates/concordia-translate/src/project.rs
-@source_line 264
+@source_line 331
 
 ---
 
@@ -528,7 +572,40 @@
 @sig (self, manifest: SliceManifest) -> str ! TranslateError
 @calls [DependencyGraph.closure, concordia-scene.write_document, TranslateError.document]
 @source_file crates/concordia-translate/src/project.rs
-@source_line 269
+@source_line 336
+
+---
+
+@type Unreadable
+@kind struct
+@purpose A file a tolerant scan left out: it couldn't be read or parsed
+@fields
+  path: str — `res://` path
+  problem: str — Why it couldn't be read
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-translate/src/project.rs
+@source_line 156
+
+---
+
+@type OnUnreadable
+@kind alias
+@purpose What a scan does with a file it can't read: fail, or record it and go on
+@fields
+  (alias): dyn fn(str, TranslateError) -> Result[None, TranslateError]
+@source_file crates/concordia-translate/src/project.rs
+@source_line 164
+
+---
+
+@type Parsed
+@kind enum
+@purpose One file's text, structured: a script or a scene/resource document
+@variants
+  | Script(str, Structure)
+  | Document(ResourceDocument)
+@source_file crates/concordia-translate/src/project.rs
+@source_line 167
 
 ---
 
@@ -705,7 +782,7 @@
   values: [(str, f64)]
   anchor: str?
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 572
+@source_line 573
 
 ---
 
@@ -719,7 +796,7 @@
   reason: str? — Why (required to reopen)
 @implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 15
+@source_line 16
 
 ---
 
@@ -736,10 +813,11 @@
   playtests: [str] — Playtests (`.playtest.ron`) that verify it, e.g. a converted trace's (M5 5.12).
   history: [UnitEvent] — Status changes, oldest first
   binding: ScriptBinding? — The component the translation became and its entity fields; an import attaches it to every node carrying the script...
+  note: str? — Why the unit stops short of its next status (an engine gap, say); a status change clears it unless the same change...
 @methods read, to_ron
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 30
+@source_line 31
 
 ---
 
@@ -748,7 +826,7 @@
 @sig (text: str) -> TranslationUnit ! TranslateError
 @calls [concordia-scene.read_document, TranslateError.document]
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 59
+@source_line 67
 
 ---
 
@@ -757,7 +835,7 @@
 @sig (self) -> str ! TranslateError
 @calls [concordia-scene.write_document, TranslateError.document]
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 64
+@source_line 72
 
 ---
 
@@ -768,19 +846,21 @@
   | Unchanged(status: UnitStatus) — The unit already has that status
   | Backward(from: UnitStatus, to: UnitStatus) — Backward without a reason
   | ReopenForward(from: UnitStatus, to: UnitStatus) — A reason was given for a forward move
+  | NoteOnVerified — A note on a verified unit: there is no next status to stop short of
+  | NoteTooLong(chars: usize, max: usize) — A note too long to read
 @implements [Debug, Clone, PartialEq, Eq, Error]
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 71
+@source_line 79
 
 ---
 
 @type TranslateUnits
 @kind struct
 @purpose Writes [`TranslationUnit`]s for an import (`ImportModule::with_units`)
-@methods unit, binding
+@methods unit, binding, slice
 @implements [Debug, Clone, Copy, Default, UnitWriter]
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 126
+@source_line 163
 
 ---
 
@@ -789,7 +869,7 @@
 @calls [concordia-interchange.unit_path, TranslationUnit.to_ron]
 @trait_impl UnitWriter
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 129
+@source_line 166
 
 ---
 
@@ -798,7 +878,17 @@
 @calls [TranslationUnit.read, concordia-translate/methods.check_binding]
 @trait_impl UnitWriter
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 146
+@source_line 184
+
+---
+
+@fn TranslateUnits.slice
+@purpose A Godot project's slice: the GDScripts reached from `scripts` (and the autoloads among them) through the dependency...
+@sig (self, source: Path, scripts: [IxScriptRef], report: ImportReport) -> [IxScriptRef] ! IxError
+@calls [concordia-translate/maps.Maps.builtin, GodotProject.scan_tolerant, concordia-interchange.ImportReport.push, unreadable_entry, slice_of]
+@trait_impl UnitWriter
+@source_file crates/concordia-translate/src/unit.rs
+@source_line 201
 
 ---
 
@@ -901,9 +991,18 @@
 @fn files
 @purpose `res://` path and file of every script, scene and resource, in path order
 @sig (root: Path) -> [(str, PathBuf)]
-@calls [concordia-import-godot.ResPath.from_fs, concordia-import-godot.ResPath.as_str]
+@calls [concordia-import-godot.project_files, concordia-import-godot.ResPath.from_fs, concordia-import-godot.ResPath.as_str]
 @source_file crates/concordia-translate/src/project.rs
-@source_line 288
+@source_line 355
+
+---
+
+@fn parse_file
+@purpose Reads and structures one file of the scan, with its line count
+@sig (res: str, file: Path, api: ApiMap) -> (u32, Parsed) ! TranslateError
+@calls [TranslateError.io, concordia-translate/gdscript.structure, concordia-import-godot.ResourceDocument.parse]
+@source_file crates/concordia-translate/src/project.rs
+@source_line 367
 
 ---
 
@@ -912,7 +1011,7 @@
 @sig (root: Path, uids: UidIndex) -> dict[str, str] ! TranslateError
 @calls [TranslateError.io, concordia-import-godot.ProjectSettings.parse, concordia-import-godot.Uid.parse, concordia-import-godot.UidIndex.get, concordia-import-godot.ResPath.as_str]
 @source_file crates/concordia-translate/src/project.rs
-@source_line 308
+@source_line 382
 
 ---
 
@@ -1009,7 +1108,7 @@
 @sig (out: Converted, bindings: TraceBindings, tick: u64, value: Value, unbound: set[(str, str)]) -> None
 @calls [concordia-assert.event, concordia-assert.at, concordia-assert.after, concordia-assert.within]
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 450
+@source_line 451
 
 ---
 
@@ -1018,7 +1117,7 @@
 @sig (out: Converted, key: str, (b,space): (PropertyBinding, TraceSpace), tick: u64, value: Value, unbound: set[(str, str)]) -> None
 @calls [flag, vector, lhs, concordia-assert.Expr.ge, concordia-assert.Pred.and, concordia-assert.Expr.le, concordia-assert.Expr.equals, concordia-assert.at]
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 481
+@source_line 482
 
 ---
 
@@ -1027,7 +1126,7 @@
 @sig (out: Converted, b: PropertyBinding, tick: u64, value: bool) -> None
 @calls [lhs, concordia-assert.at]
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 554
+@source_line 555
 
 ---
 
@@ -1036,7 +1135,7 @@
 @sig (b: PropertyBinding, field: str) -> Expr
 @calls [concordia-assert.any, Select.sel, concordia-assert.field]
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 563
+@source_line 564
 
 ---
 
@@ -1045,7 +1144,7 @@
 @sig (items: [Value], b: PropertyBinding, space: TraceSpace) -> Components?
 @calls [concordia-interchange.Basis.between, TraceSpace.coords, anchor_index]
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 580
+@source_line 581
 
 ---
 
@@ -1053,7 +1152,15 @@
 @purpose The component of unit quaternion `q` that decides its sign: w when |w| ≥ ½, else the largest (a unit quaternion...
 @sig (q: [f64; 4]) -> usize
 @source_file crates/concordia-translate/src/trace.rs
-@source_line 619
+@source_line 620
+
+---
+
+@fn check_note
+@purpose Whether a unit at `status` can carry `note` (blank means none)
+@sig (status: UnitStatus, note: str) -> None ! UnitError
+@source_file crates/concordia-translate/src/unit.rs
+@source_line 116
 
 ---
 
@@ -1062,7 +1169,7 @@
 @sig (from: UnitStatus, to: UnitStatus, reason: str?) -> None ! UnitError
 @calls [rank]
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 97
+@source_line 134
 
 ---
 
@@ -1070,4 +1177,22 @@
 @purpose A status's place in `untranslated → scaffolded → translated → verified`
 @sig (s: UnitStatus) -> u8
 @source_file crates/concordia-translate/src/unit.rs
-@source_line 115
+@source_line 152
+
+---
+
+@fn unreadable_entry
+@purpose The report entry for a file the slice couldn't read: nothing it references is followed
+@sig (file: Unreadable) -> ReportEntry
+@calls [concordia-interchange.ReportEntry.new]
+@source_file crates/concordia-translate/src/unit.rs
+@source_line 225
+
+---
+
+@fn slice_of
+@purpose `scripts` plus every `.gd` script the project graph reaches from them, sorted by unit id
+@sig (project: GodotProject, scripts: [IxScriptRef]) -> [IxScriptRef]
+@calls [GodotProject.scripts, GodotProject.graph, DependencyGraph.closure_scripts]
+@source_file crates/concordia-translate/src/unit.rs
+@source_line 244

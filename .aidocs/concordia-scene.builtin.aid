@@ -18,6 +18,15 @@
 
 ---
 
+@const OWNED
+@purpose Name of the system that despawns entities whose owner is gone
+@type str
+@value "scene.owned"
+@source_file crates/concordia-scene/src/builtin/owned.rs
+@source_line 14
+
+---
+
 @type Activity
 @kind struct
 @purpose Which entities aren't drawn and which aren't simulated, with the hierarchy applied
@@ -72,7 +81,7 @@
 
 ---
 
-@type Inputs
+@type activity::Inputs
 @kind struct
 @purpose What `scene.activity` last derived from: a world resource, never hashed (a cache)
 @fields
@@ -80,7 +89,7 @@
   links: [(EntityId, EntityId)]
 @implements [Debug, Clone, PartialEq, Eq]
 @source_file crates/concordia-scene/src/builtin/activity.rs
-@source_line 101
+@source_line 102
 
 ---
 
@@ -89,9 +98,9 @@
 @purpose The hierarchy as (parent, child) links sorted by parent
 @fields
   0: [(EntityId, EntityId)]
-@methods of, from_links, children, subtrees
+@methods of, with_owned, from_links, children, subtrees
 @source_file crates/concordia-scene/src/builtin/activity.rs
-@source_line 136
+@source_line 149
 
 ---
 
@@ -99,21 +108,30 @@
 @sig (world: World) -> Tree
 @calls [Tree.from_links, links]
 @source_file crates/concordia-scene/src/builtin/activity.rs
-@source_line 139
+@source_line 152
+
+---
+
+@fn Tree.with_owned
+@purpose The hierarchy with each owner linked to what it owns, as if a parent (despawns)
+@sig (world: World) -> Tree
+@calls [links, concordia-terra.World.iter, Tree.from_links]
+@source_file crates/concordia-scene/src/builtin/activity.rs
+@source_line 157
 
 ---
 
 @fn Tree.from_links
 @sig (links: [(EntityId, EntityId)]) -> Tree
 @source_file crates/concordia-scene/src/builtin/activity.rs
-@source_line 143
+@source_line 167
 
 ---
 
 @fn Tree.children
 @sig (self, id: EntityId) -> impl Iterator[Item=EntityId]
 @source_file crates/concordia-scene/src/builtin/activity.rs
-@source_line 148
+@source_line 172
 
 ---
 
@@ -122,7 +140,55 @@
 @sig (self, roots: [EntityId]) -> [EntityId]
 @calls [Tree.children]
 @source_file crates/concordia-scene/src/builtin/activity.rs
-@source_line 157
+@source_line 181
+
+---
+
+@type OwnedBy
+@kind newtype
+@purpose Despawned with the entity it names (and with that entity's subtree), though not its child
+@fields
+  0: EntityId
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-scene/src/builtin/owned.rs
+@source_line 20
+
+---
+
+@type PauseTick
+@kind enum
+@purpose How an entity ticks while paused
+@variants
+  | Pausable — Stops while paused (Godot's `PROCESS_MODE_PAUSABLE`; the default without a mode)
+  | Always — Ticks paused or not (Unreal's `bTickEvenWhenPaused`, Godot's `PROCESS_MODE_ALWAYS`)
+  | WhenPaused — Ticks only while paused (Godot's `PROCESS_MODE_WHEN_PAUSED`)
+  | Disabled — Never ticks, paused or not, while it stays visible and its physics bodies and sounds carry on (M21 21.48; Unreal's...
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-scene/src/builtin/pause.rs
+@source_line 17
+
+---
+
+@type PauseMode
+@kind struct
+@purpose The entity's and its subtree's pause behaviour, until a descendant sets its own
+@fields
+  mode: PauseTick — How it ticks while paused
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-scene/src/builtin/pause.rs
+@source_line 34
+
+---
+
+@type pause::Inputs
+@kind struct
+@purpose What the derivation last read: a world resource, never hashed (a cache)
+@fields
+  modes: [(EntityId, PauseTick)]
+  links: [(EntityId, EntityId)]
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-scene/src/builtin/pause.rs
+@source_line 41
 
 ---
 
@@ -147,7 +213,7 @@
 @fn propagate_activity
 @purpose The `scene.activity` system (first in `PrePhysics`): tags the inactive subtrees with `InactiveInHierarchy`, so...
 @sig (world: World, _: SystemCtx) -> None
-@calls [marked, concordia-terra.World.remove_resource, concordia-terra.set_inactive_in_hierarchy, concordia-terra.World.resource, link_iter, Tree.of, Tree.subtrees, links, concordia-terra.World.insert_resource]
+@calls [derive_pause, marked, concordia-terra.World.remove_resource, concordia-terra.set_inactive_in_hierarchy, concordia-terra.World.resource, link_iter, Tree.of, Tree.subtrees, links, concordia-terra.World.insert_resource]
 @source_file crates/concordia-scene/src/builtin/activity.rs
 @source_line 77
 
@@ -158,7 +224,7 @@
 @sig [C: Reflect](world: World) -> bool
 @calls [concordia-terra.World.stores, concordia-reflect.Reflect.type_info]
 @source_file crates/concordia-scene/src/builtin/activity.rs
-@source_line 107
+@source_line 108
 
 ---
 
@@ -167,7 +233,25 @@
 @sig (world: World, id: EntityId) -> impl Iterator[Item=EntityId]
 @calls [concordia-terra.World.get]
 @source_file crates/concordia-scene/src/builtin/activity.rs
-@source_line 112
+@source_line 113
+
+---
+
+@fn subtree
+@purpose `root` and every descendant through `Parent`, with what they own (`OwnedBy`, M21 21.45), sorted (a cycle is visited...
+@sig (world: World, root: EntityId) -> [EntityId]
+@calls [Tree.with_owned, Tree.subtrees]
+@source_file crates/concordia-scene/src/builtin/activity.rs
+@source_line 121
+
+---
+
+@fn is_self_or_ancestor
+@purpose Whether `ancestor` is `id` itself or one of its parents (parenting `ancestor` under `id` would make a cycle)
+@sig (world: World, ancestor: EntityId, id: EntityId) -> bool
+@calls [ancestry]
+@source_file crates/concordia-scene/src/builtin/activity.rs
+@source_line 127
 
 ---
 
@@ -176,7 +260,7 @@
 @sig [C: Component](world: World) -> [EntityId]
 @calls [concordia-terra.World.entities_with]
 @source_file crates/concordia-scene/src/builtin/activity.rs
-@source_line 119
+@source_line 132
 
 ---
 
@@ -185,7 +269,7 @@
 @sig (world: World) -> [(EntityId, EntityId)]
 @calls [link_iter]
 @source_file crates/concordia-scene/src/builtin/activity.rs
-@source_line 124
+@source_line 137
 
 ---
 
@@ -194,4 +278,76 @@
 @sig (world: World) -> impl Iterator[Item=(EntityId, EntityId)]
 @calls [concordia-terra.World.iter]
 @source_file crates/concordia-scene/src/builtin/activity.rs
-@source_line 129
+@source_line 142
+
+---
+
+@fn owned_by
+@purpose What goes when `ids` are despawned without their children: every entity they own, with its own subtree and what that...
+@sig (world: World, ids: [EntityId]) -> [EntityId]
+@calls [concordia-terra.World.stores, concordia-terra.World.iter, Tree.with_owned, Tree.subtrees]
+@source_file crates/concordia-scene/src/builtin/owned.rs
+@source_line 24
+
+---
+
+@fn orphaned
+@purpose Entities whose owner no longer exists, with their subtrees, sorted
+@sig (world: World) -> [EntityId]
+@calls [concordia-terra.World.stores, concordia-terra.World.iter, concordia-terra.World.contains, Tree.with_owned, Tree.subtrees]
+@source_file crates/concordia-scene/src/builtin/owned.rs
+@source_line 39
+
+---
+
+@fn despawn_orphaned
+@purpose Despawns [`orphaned`] entities; returns how many went
+@sig (world: World) -> usize
+@calls [orphaned, concordia-terra.World.contains, concordia-terra.World.despawn]
+@source_file crates/concordia-scene/src/builtin/owned.rs
+@source_line 55
+
+---
+
+@fn despawn_owned
+@purpose The `scene.owned` system (first in `PrePhysics`): whatever despawned an owner (a script, a network update, a level...
+@sig (world: World, _: SystemCtx) -> None
+@calls [despawn_orphaned]
+@source_file crates/concordia-scene/src/builtin/owned.rs
+@source_line 66
+
+---
+
+@fn derive_pause
+@purpose Tags entities that tick while paused (`TicksWhenPaused`), only then (`TicksOnlyWhenPaused`) or never (`TicksNever`)...
+@sig (world: World) -> None
+@calls [stores, concordia-terra.World.resource, concordia-terra.World.remove_resource, concordia-terra.set_tagged, modes, links, marked, Tree.of, Tree.subtrees, nearest, concordia-terra.World.insert_resource]
+@source_file crates/concordia-scene/src/builtin/pause.rs
+@source_line 49
+
+---
+
+@fn modes
+@purpose Every entity's own mode, in id order
+@sig (world: World) -> [(EntityId, PauseTick)]
+@calls [concordia-terra.World.iter]
+@source_file crates/concordia-scene/src/builtin/pause.rs
+@source_line 83
+
+---
+
+@fn nearest
+@purpose The mode of the nearest of `id` and its ancestors that has one
+@sig (world: World, id: EntityId) -> PauseTick
+@calls [ancestry, concordia-terra.World.get]
+@source_file crates/concordia-scene/src/builtin/pause.rs
+@source_line 93
+
+---
+
+@fn asleep
+@purpose The entities that don't tick now, sorted, for exclusive systems over many entities: none unless paused or some...
+@sig (world: World) -> [EntityId]
+@calls [concordia-terra.is_paused, concordia-terra.World.entity_ids_sorted, concordia-terra.ticks_now, concordia-terra.World.entities_with]
+@source_file crates/concordia-scene/src/builtin/pause.rs
+@source_line 101

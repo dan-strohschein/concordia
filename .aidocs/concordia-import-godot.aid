@@ -1163,7 +1163,7 @@
 @sig (mut self, root: Path, file: Path) -> None
 @calls [classify, declared_uid, UidIndex.insert]
 @source_file crates/concordia-import-godot/src/uid.rs
-@source_line 304
+@source_line 305
 
 ---
 
@@ -1445,7 +1445,7 @@
 @sig (root: Path) -> ProjectFiles
 @calls [SkippedFolder.of]
 @source_file crates/concordia-import-godot/src/uid.rs
-@source_line 240
+@source_line 241
 
 ---
 
@@ -1454,7 +1454,7 @@
 @sig (root: Path, file: Path) -> (UidSource, ResPath)?
 @calls [ResPath.from_fs, ResPath.relative, ResPath.strip_suffix]
 @source_file crates/concordia-import-godot/src/uid.rs
-@source_line 273
+@source_line 274
 
 ---
 
@@ -1463,4 +1463,4 @@
 @sig (source: UidSource, src: str) -> Uid? ! ParseError
 @calls [parse_uid_file, ImportFile.parse, concordia-import-godot/text.parse_document, uid]
 @source_file crates/concordia-import-godot/src/uid.rs
-@source_line 288
+@source_line 289

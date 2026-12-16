@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose Concordia animation (M2 phase 2.4, ADR-0074): skeletons from imported skins, a hashed `Pose` per character, clips...
-@depends [concordia-anim/clip_text, concordia-anim/property, concordia-api, concordia-api/methods, concordia-assets, concordia-assets/anim_graph_expr, concordia-core, concordia-reflect, concordia-scene, concordia-terra, concordia-terra/query]
+@depends [concordia-anim/clip_text, concordia-anim/property, concordia-api, concordia-api/methods, concordia-assets, concordia-assets/anim_graph_expr, concordia-core, concordia-reflect, concordia-scene, concordia-scene/builtin, concordia-script-protocol, concordia-terra, concordia-terra/query]
 @aid_version 0.2
 
 ---
@@ -14,7 +14,16 @@
 @type str
 @value "anim.attach"
 @source_file crates/concordia-anim/src/attach.rs
-@source_line 19
+@source_line 21
+
+---
+
+@const BONES
+@purpose `anim.bones`: publishes the poses bone queries read, after `anim.attach`.
+@type str
+@value "anim.bones"
+@source_file crates/concordia-anim/src/bones.rs
+@source_line 24
 
 ---
 
@@ -41,7 +50,7 @@
 @type f32
 @value 10_000.0
 @source_file crates/concordia-anim/src/events.rs
-@source_line 62
+@source_line 69
 
 ---
 
@@ -126,6 +135,15 @@
 
 ---
 
+@const MONTAGE
+@purpose `anim.montage`: plays montages over the sampled pose, after `anim.sample` and before `anim.attach`.
+@type str
+@value "anim.montage"
+@source_file crates/concordia-anim/src/montage.rs
+@source_line 26
+
+---
+
 @const NO_OFFSET
 @purpose An offset that changes nothing: no translation, the identity rotation, a scale ratio of 1
 @type Transform
@@ -148,7 +166,7 @@
 @type NonZeroUsize
 @value NonZeroUsize::new(64).unwrap()
 @source_file crates/concordia-anim/src/processors.rs
-@source_line 26
+@source_line 27
 
 ---
 
@@ -157,7 +175,7 @@
 @type str
 @value "anim.pose"
 @source_file crates/concordia-anim/src/processors.rs
-@source_line 29
+@source_line 30
 
 ---
 
@@ -166,16 +184,25 @@
 @type str
 @value "anim.sample"
 @source_file crates/concordia-anim/src/processors.rs
-@source_line 31
+@source_line 32
+
+---
+
+@const MAX_LAPS_PER_TICK
+@purpose Most laps one tick may play (a guard against tiny looping timelines)
+@type u32
+@value 1024
+@source_file crates/concordia-anim/src/timeline.rs
+@source_line 20
 
 ---
 
 @const TWEEN
-@purpose `anim.tween`: advances every entity's tweens (an exclusive system, before `anim.pose`).
+@purpose `anim.tween`: advances every entity's tweens and timelines (an exclusive system, before `anim.pose`).
 @type str
 @value "anim.tween"
 @source_file crates/concordia-anim/src/tween.rs
-@source_line 11
+@source_line 16
 
 ---
 
@@ -183,18 +210,70 @@
 @type f32
 @value 1.70158
 @source_file crates/concordia-anim/src/tween.rs
-@source_line 118
+@source_line 48
 
 ---
 
-@type BoneAttachment
+@type Wanted
 @kind struct
-@purpose Follows bone `bone` of the posed character that is this entity's `Parent`: its `Transform` becomes the bone's...
+@purpose One attachment: the entity, its parent (if any) and what it follows
 @fields
-  bone: str — The bone's name (a joint of the parent's skeleton)
-@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+  id: EntityId
+  parent: EntityId?
+  attachment: BoneAttachment
 @source_file crates/concordia-anim/src/attach.rs
-@source_line 26
+@source_line 41
+
+---
+
+@type Posed
+@kind struct
+@purpose One posed entity as published
+@fields
+  skeleton: Arc[Skeleton]
+  pose: Pose
+  world: Mat4
+@implements [Debug, Clone]
+@source_file crates/concordia-anim/src/bones.rs
+@source_line 28
+
+---
+
+@type BonePoses
+@kind newtype
+@purpose The last published poses (a play-world service; cloning shares it)
+@fields
+  0: Arc[RwLock[dict[EntityId, Posed]]]
+@methods publish, bone_matrix, bone
+@implements [Debug, Clone, Default, BoneService]
+@source_file crates/concordia-anim/src/bones.rs
+@source_line 36
+
+---
+
+@fn BonePoses.publish
+@purpose Replaces the snapshot with every posed entity of `world` whose skeleton `library` has
+@sig (self, world: World, library: AnimLibrary) -> None
+@calls [concordia-terra.World.iter, concordia-terra.World.get, AnimLibrary.shared_skeleton, concordia-scene.world_transform]
+@source_file crates/concordia-anim/src/bones.rs
+@source_line 40
+
+---
+
+@fn BonePoses.bone_matrix
+@purpose Bone `bone` of `entity` in `space`, from the snapshot
+@sig (self, entity: EntityId, bone: str, space: BoneSpace) -> Mat4 ! str
+@source_file crates/concordia-anim/src/bones.rs
+@source_line 70
+
+---
+
+@fn BonePoses.bone
+@sig (self, entity: EntityId, bone: str, space: BoneSpace) -> BonePose ! str
+@calls [matrix_transform, BonePoses.bone_matrix]
+@trait_impl BoneService
+@source_file crates/concordia-anim/src/bones.rs
+@source_line 99
 
 ---
 
@@ -334,7 +413,7 @@
 @purpose The clip importer: `*.clip.ron`, no settings, one `clip/<stem>` artifact
 @fields
   baker: Arc[dyn ClipBaker]?
-@methods with_baker, skeleton_clip, fmt, name, version, extensions, default_settings, dependencies, import
+@methods with_baker, skeleton_clip, fmt, name, keys_on_identity, version, extensions, default_settings, dependencies, import
 @implements [Clone, Default, Debug, Importer]
 @source_file crates/concordia-anim/src/clip_import.rs
 @source_line 46
@@ -374,12 +453,21 @@
 
 ---
 
+@fn ClipImporter.keys_on_identity
+@purpose The artifact is named from the file's stem and a bone clip targets the file's asset
+@sig (self) -> bool
+@trait_impl Importer
+@source_file crates/concordia-anim/src/clip_import.rs
+@source_line 89
+
+---
+
 @fn ClipImporter.version
 @sig (self) -> u32
 @calls [ClipBaker.version]
 @trait_impl Importer
 @source_file crates/concordia-anim/src/clip_import.rs
-@source_line 88
+@source_line 93
 
 ---
 
@@ -387,7 +475,7 @@
 @sig (self) -> [str]
 @trait_impl Importer
 @source_file crates/concordia-anim/src/clip_import.rs
-@source_line 93
+@source_line 98
 
 ---
 
@@ -395,7 +483,7 @@
 @sig (self) -> Value
 @trait_impl Importer
 @source_file crates/concordia-anim/src/clip_import.rs
-@source_line 97
+@source_line 102
 
 ---
 
@@ -404,7 +492,7 @@
 @calls [read_clip, ClipBaker.dependencies]
 @trait_impl Importer
 @source_file crates/concordia-anim/src/clip_import.rs
-@source_line 101
+@source_line 106
 
 ---
 
@@ -413,7 +501,7 @@
 @calls [read_clip, concordia-anim/clip_text.describe, stem, ClipImporter.skeleton_clip, validate_clip, concordia-assets.SubIds.id, concordia-assets.encode]
 @trait_impl Importer
 @source_file crates/concordia-anim/src/clip_import.rs
-@source_line 117
+@source_line 122
 
 ---
 
@@ -628,21 +716,6 @@
 
 ---
 
-@type AnimEvent
-@kind struct
-@purpose Raised on a skinned entity when its playback crosses a clip event; delivered next tick
-@fields
-  name: str — The event's name
-  clip: AssetRef — The clip it belongs to
-  node: str? — The graph's clip node that played it (none for an `AnimPlayer`)
-  time: f32 — The event's time in the clip, in seconds
-  weight: f32 — The clip's share of the pose when it fired (1 for an `AnimPlayer`)
-@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
-@source_file crates/concordia-anim/src/events.rs
-@source_line 12
-
----
-
 @type Crossing
 @kind struct
 @purpose One event a step crossed
@@ -651,7 +724,7 @@
   at: f32 — How far through the step it was crossed (0 at the start, 1 at the end)
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-anim/src/events.rs
-@source_line 27
+@source_line 9
 
 ---
 
@@ -695,7 +768,7 @@
   root: usize
   parameters: dict[str, Parameter]
   unmatched: [str]
-@methods bind, unmatched, initial_state, active_state, evaluate, evaluate_traced, node_names, run, index_of, initial, sanitize, fits
+@methods bind, unmatched, initial_state, active_state, evaluate, evaluate_traced, node_names, run, write_states, index_of, initial, sanitize, fits
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-anim/src/graph.rs
 @source_line 28
@@ -707,7 +780,7 @@
 @sig (graph: AnimGraph, skeleton: Skeleton, clips: dyn fn(AssetRef) -> Result[BoundClip, AnimError]) -> BoundGraph ! AnimError
 @calls [concordia-assets.AnimGraph.validate, bind_node]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 212
+@source_line 214
 
 ---
 
@@ -715,7 +788,7 @@
 @purpose Filter bone names the skeleton lacks (sorted, once each)
 @sig (self) -> [str]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 247
+@source_line 249
 
 ---
 
@@ -724,7 +797,7 @@
 @sig (self) -> AnimGraphState
 @calls [BoundGraph.initial]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 252
+@source_line 254
 
 ---
 
@@ -733,7 +806,7 @@
 @sig (self, state: AnimGraphState, machine: str) -> str?
 @calls [BoundGraph.index_of]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 259
+@source_line 261
 
 ---
 
@@ -742,7 +815,7 @@
 @sig (self, dt: f32, seed: GraphSeed, player: AnimGraphPlayer, state: AnimGraphState, skeleton: Skeleton, pose: Pose) -> [AnimEvent] ! AnimError
 @calls [BoundGraph.run]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 271
+@source_line 274
 
 ---
 
@@ -751,7 +824,7 @@
 @sig (self, dt: f32, seed: GraphSeed, player: AnimGraphPlayer, state: AnimGraphState, skeleton: Skeleton, pose: Pose) -> ([AnimEvent], [f32])
 @calls [BoundGraph.run]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 285
+@source_line 288
 
 ---
 
@@ -759,15 +832,23 @@
 @purpose The node names, in the order states and weights index them
 @sig (self) -> [str]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 298
+@source_line 301
 
 ---
 
 @fn BoundGraph.run
 @sig (self, dt: f32, seed: GraphSeed, player: AnimGraphPlayer, state: AnimGraphState, skeleton: Skeleton, pose: Pose, trace: bool) -> ([AnimEvent], [f32])
-@calls [BoundGraph.initial_state, BoundGraph.sanitize, Eval.new, Eval.traced, Eval.node, Eval.used_seeks, Eval.written_ints, Eval.weights, Eval.events]
+@calls [BoundGraph.initial_state, BoundGraph.sanitize, Eval.new, Eval.traced, Eval.node, Eval.used_seeks, Eval.written_ints, Eval.weights, Eval.events, BoundGraph.write_states]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 303
+@source_line 306
+
+---
+
+@fn BoundGraph.write_states
+@purpose Records each state machine's current state in the player (Godot's `get_current_node`)
+@sig (self, state: AnimGraphState, player: AnimGraphPlayer) -> None
+@source_file crates/concordia-anim/src/graph.rs
+@source_line 343
 
 ---
 
@@ -775,7 +856,7 @@
 @purpose The node named `name`
 @sig (self, name: str) -> usize?
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 337
+@source_line 363
 
 ---
 
@@ -783,7 +864,7 @@
 @purpose Node `n`'s starting playback
 @sig (self, n: usize) -> NodeState
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 342
+@source_line 368
 
 ---
 
@@ -792,14 +873,14 @@
 @sig (self, state: AnimGraphState) -> None
 @calls [BoundGraph.fits, BoundGraph.initial]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 359
+@source_line 390
 
 ---
 
 @fn BoundGraph.fits
 @sig (self, n: usize, s: NodeState) -> bool
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 367
+@source_line 398
 
 ---
 
@@ -807,7 +888,7 @@
 @kind enum
 @purpose A bound node; inputs are node indices, masks are per joint
 @variants
-  | Clip(clip: BoundClip, reference: AssetRef, looping: bool)
+  | Clip(clip: BoundClip, reference: AssetRef, looping: bool, start: f32)
   | Blend2(a: usize, b: usize, amount: str, mask: [bool]?)
   | BlendN(inputs: [usize], weights: [str])
   | OneShot(base: usize, shot: usize, request: str, fade_in: f32, fade_out: f32, fade_in_curve: BoundFade, fade_out_curve: BoundFade, break_loop_at_end: bool, mask: [bool]?, abort: str?, fade_out_request: str?, abort_on_reset: bool, autorestart: Restart?, mix: Mix)
@@ -826,7 +907,7 @@
 @purpose The nodes this one plays
 @sig (self) -> [usize]
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 883
+@source_line 885
 
 ---
 
@@ -839,7 +920,7 @@
 @methods bind, mode, apply
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 92
+@source_line 94
 
 ---
 
@@ -847,7 +928,7 @@
 @sig (mode: MixMode, skeleton: Skeleton, reference: BoundClip?) -> Mix ! str
 @calls [Skeleton.rest_pose, BoundClip.sample]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 101
+@source_line 103
 
 ---
 
@@ -855,7 +936,7 @@
 @purpose The format's mode
 @sig (self) -> MixMode
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 120
+@source_line 122
 
 ---
 
@@ -864,7 +945,7 @@
 @sig (self, out: Pose, overlay: Pose, w: f32, mask: [bool]?) -> None
 @calls [nlerp, Pose.add_offset]
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 962
+@source_line 974
 
 ---
 
@@ -878,7 +959,7 @@
   auto_advance: bool — After one play, move to the next input (M13 13.4).
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 130
+@source_line 132
 
 ---
 
@@ -890,7 +971,7 @@
   random: f32
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 141
+@source_line 143
 
 ---
 
@@ -903,7 +984,7 @@
 @methods new, draw
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 149
+@source_line 151
 
 ---
 
@@ -911,7 +992,7 @@
 @purpose The seed for `entity` in a world seeded with `sim`
 @sig (sim: [u8; 32], entity: EntityId) -> GraphSeed
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 158
+@source_line 160
 
 ---
 
@@ -919,7 +1000,7 @@
 @purpose A uniform draw in [0, 1): blake3(sim ‖ entity ‖ node index ‖ fires), its first 24 bits
 @sig (self, node: usize, fires: u32) -> f32
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 163
+@source_line 165
 
 ---
 
@@ -935,7 +1016,7 @@
   max_transitions: u32 — Transitions taken on one tick at most (≥ 1)
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 179
+@source_line 181
 
 ---
 
@@ -957,7 +1038,7 @@
   trigger: f32 — `AtEnd`: fire when this many seconds or fewer are left in the state's cycle
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 192
+@source_line 194
 
 ---
 
@@ -1412,11 +1493,11 @@
 ---
 
 @fn Eval.request_travel
-@purpose A travel request becomes a path, or a teleport when the target can't be reached
+@purpose A start request teleports (Godot's `start`, M21 21.39); else a travel request becomes a path, or a teleport when the...
 @sig (self, n: usize, m: Machine, state: [NodeState]) -> None
-@calls [travel_path, Eval.reset]
+@calls [teleport, Eval.reset, travel_path]
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 689
+@source_line 690
 
 ---
 
@@ -1425,7 +1506,7 @@
 @sig (self, n: usize, m: Machine, state: [NodeState]) -> None
 @calls [Eval.advance_expressions, Eval.choose, Eval.take]
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 718
+@source_line 720
 
 ---
 
@@ -1434,7 +1515,7 @@
 @sig (self, m: Machine, s: NodeState) -> usize
 @calls [Eval.params, concordia-assets/anim_graph_expr.CheckedExpr.eval]
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 735
+@source_line 737
 
 ---
 
@@ -1443,7 +1524,7 @@
 @sig (self, m: Machine, s: NodeState, hop: usize) -> u32?
 @calls [Playback.near_end, Eval.condition, expression_held]
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 757
+@source_line 759
 
 ---
 
@@ -1452,7 +1533,7 @@
 @sig (self, n: usize, m: Machine, e: u32, state: [NodeState]) -> None
 @calls [Eval.seek, Eval.reset]
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 787
+@source_line 789
 
 ---
 
@@ -1461,7 +1542,7 @@
 @sig (self, n: usize, state: [NodeState]) -> None
 @calls [Eval.reset_one_shot, BoundGraph.initial, Node.children]
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 806
+@source_line 808
 
 ---
 
@@ -1470,7 +1551,7 @@
 @sig (self, n: usize, base: usize, shot: usize, abort_on_reset: bool, state: [NodeState]) -> None
 @calls [stop_shot, Eval.reset]
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 825
+@source_line 827
 
 ---
 
@@ -1479,7 +1560,7 @@
 @sig (self, n: usize, position: f32, state: [NodeState]) -> None
 @calls [advance, BoundClip.duration, Node.children]
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 843
+@source_line 845
 
 ---
 
@@ -1488,7 +1569,7 @@
 @sig (self) -> GraphParams
 @calls [GraphParams.new]
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 853
+@source_line 855
 
 ---
 
@@ -1496,7 +1577,7 @@
 @sig (self, name: str) -> f32
 @calls [Eval.params, GraphParams.float]
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 857
+@source_line 859
 
 ---
 
@@ -1504,7 +1585,7 @@
 @sig (self, name: str) -> i32
 @calls [Eval.params, GraphParams.int]
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 861
+@source_line 863
 
 ---
 
@@ -1512,7 +1593,7 @@
 @purpose Writes int parameter `name` back to the player (after this evaluation)
 @sig (self, name: str, value: i32) -> None
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 866
+@source_line 868
 
 ---
 
@@ -1520,7 +1601,7 @@
 @sig (self, trigger: str) -> bool
 @calls [Eval.params, GraphParams.fired]
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 870
+@source_line 872
 
 ---
 
@@ -1529,7 +1610,7 @@
 @sig (self, name: str) -> bool
 @calls [Eval.params, GraphParams.bool, GraphParams.fired]
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 875
+@source_line 877
 
 ---
 
@@ -1601,31 +1682,6 @@
 
 ---
 
-@type AnimGraphPlayer
-@kind struct
-@purpose Plays an animation graph on this entity's skeleton (its `Skinned` skin), writing its `Pose`
-@fields
-  graph: AssetRef — The graph (`asset:<id>` of an `.animgraph.ron`).
-  floats: dict[str, f32] — Float parameters (missing ones use the graph's defaults)
-  ints: dict[str, i32] — Int parameters
-  bools: dict[str, bool] — Bool parameters
-  triggers: [str] — Triggers fired for the next evaluation (cleared after it)
-  travel: dict[str, str] — Travel requests: state machine node → target state (cleared after the next evaluation)
-@methods new
-@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
-@source_file crates/concordia-anim/src/graph_player.rs
-@source_line 15
-
----
-
-@fn AnimGraphPlayer.new
-@purpose Plays `graph` with its default parameters
-@sig (graph: AssetRef) -> AnimGraphPlayer
-@source_file crates/concordia-anim/src/graph_player.rs
-@source_line 37
-
----
-
 @type AnimGraphState
 @kind struct
 @purpose A graph's playback: one entry per graph node, in node name order
@@ -1633,7 +1689,7 @@
   nodes: [NodeState] — Per-node playback
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-anim/src/graph_player.rs
-@source_line 53
+@source_line 14
 
 ---
 
@@ -1659,7 +1715,7 @@
   expressions: [ExpressionResult] — State machine: the advance expressions of the `Auto` transitions out of each state the last tick considered, in the...
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-anim/src/graph_player.rs
-@source_line 62
+@source_line 24
 
 ---
 
@@ -1672,7 +1728,7 @@
   error: ExpressionError? — Why it had no value, if it failed
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-anim/src/graph_player.rs
-@source_line 101
+@source_line 63
 
 ---
 
@@ -1685,7 +1741,7 @@
 @methods fmt, from
 @implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect, Display, From[EvalError]]
 @source_file crates/concordia-anim/src/graph_player.rs
-@source_line 112
+@source_line 74
 
 ---
 
@@ -1693,7 +1749,7 @@
 @sig (self, f: Formatter) -> None ! fmt.Error
 @trait_impl Display
 @source_file crates/concordia-anim/src/graph_player.rs
-@source_line 126
+@source_line 88
 
 ---
 
@@ -1701,7 +1757,7 @@
 @sig (e: EvalError) -> ExpressionError
 @trait_impl From[EvalError]
 @source_file crates/concordia-anim/src/graph_player.rs
-@source_line 139
+@source_line 101
 
 ---
 
@@ -2043,7 +2099,7 @@
 @methods new, insert_skeleton, insert_clip, property_target, skeleton, shared_skeleton, insert_graph, graph, clip, load, load_graph, bind_graph, load_clip_file
 @implements [Debug, Default]
 @source_file crates/concordia-anim/src/library.rs
-@source_line 23
+@source_line 25
 
 ---
 
@@ -2051,7 +2107,7 @@
 @purpose An empty library
 @sig () -> AnimLibrary
 @source_file crates/concordia-anim/src/library.rs
-@source_line 47
+@source_line 49
 
 ---
 
@@ -2059,7 +2115,7 @@
 @purpose Adds the skeleton of `skin`
 @sig (mut self, skin: AssetRef, skeleton: Skeleton) -> None
 @source_file crates/concordia-anim/src/library.rs
-@source_line 52
+@source_line 54
 
 ---
 
@@ -2068,7 +2124,7 @@
 @sig (mut self, clip: AssetRef, skin: AssetRef, bound: BoundClip) -> None
 @calls [BoundClip.properties, concordia-anim/property.BoundProperty.key, concordia-anim/property.BoundProperty.target]
 @source_file crates/concordia-anim/src/library.rs
-@source_line 57
+@source_line 59
 
 ---
 
@@ -2076,7 +2132,7 @@
 @purpose The target of the property tracks with `key`, among the clips loaded
 @sig (self, key: u64) -> PropertyTarget?
 @source_file crates/concordia-anim/src/library.rs
-@source_line 65
+@source_line 67
 
 ---
 
@@ -2084,7 +2140,7 @@
 @purpose The skeleton of `skin`
 @sig (self, skin: AssetRef) -> Skeleton?
 @source_file crates/concordia-anim/src/library.rs
-@source_line 70
+@source_line 72
 
 ---
 
@@ -2092,7 +2148,7 @@
 @purpose The skeleton of `skin`, shared
 @sig (self, skin: AssetRef) -> Arc[Skeleton]?
 @source_file crates/concordia-anim/src/library.rs
-@source_line 75
+@source_line 77
 
 ---
 
@@ -2100,7 +2156,7 @@
 @purpose Adds `graph` bound to the skeleton of `skin`
 @sig (mut self, graph: AssetRef, skin: AssetRef, bound: BoundGraph) -> None
 @source_file crates/concordia-anim/src/library.rs
-@source_line 80
+@source_line 82
 
 ---
 
@@ -2108,7 +2164,7 @@
 @purpose `graph` bound to the skeleton of `skin`
 @sig (self, graph: AssetRef, skin: AssetRef) -> BoundGraph?
 @source_file crates/concordia-anim/src/library.rs
-@source_line 85
+@source_line 87
 
 ---
 
@@ -2116,16 +2172,16 @@
 @purpose `clip` bound to the skeleton of `skin`
 @sig (self, clip: AssetRef, skin: AssetRef) -> BoundClip?
 @source_file crates/concordia-anim/src/library.rs
-@source_line 90
+@source_line 92
 
 ---
 
 @fn AnimLibrary.load
-@purpose Loads every skin a `Skinned` entity uses; for every `AnimPlayer`, all clips of its clip's file; and for every...
+@purpose Loads every skin a `Skinned` entity uses; for every `AnimPlayer`, all clips of its clip's file (and of its queued...
 @sig (db: AssetDb, registry: TypeRegistry, world: World) -> (AnimLibrary, LoadReport) ! AnimError
 @calls [references, AnimLibrary.new, unskinned, AnimLibrary.insert_skeleton, Skeleton.new, load_skeleton, AnimLibrary.load_clip_file, AnimLibrary.load_graph]
 @source_file crates/concordia-anim/src/library.rs
-@source_line 98
+@source_line 101
 
 ---
 
@@ -2134,7 +2190,7 @@
 @sig (mut self, db: AssetDb, graph: AssetRef, skin: AssetRef, skeleton: Skeleton) -> None ! AnimError
 @calls [concordia-assets.AssetDb.load, AnimLibrary.bind_graph]
 @source_file crates/concordia-anim/src/library.rs
-@source_line 144
+@source_line 147
 
 ---
 
@@ -2143,7 +2199,7 @@
 @sig (mut self, db: AssetDb, graph: AssetRef, data: AnimGraph, skin: AssetRef, skeleton: Skeleton) -> None ! AnimError
 @calls [concordia-assets.AnimGraph.clips, AnimLibrary.clip, concordia-assets.AssetDb.load, BoundClip.bind, AnimLibrary.insert_clip, BoundGraph.bind, AnimLibrary.insert_graph]
 @source_file crates/concordia-anim/src/library.rs
-@source_line 157
+@source_line 160
 
 ---
 
@@ -2152,7 +2208,7 @@
 @sig (mut self, db: AssetDb, clip: AssetRef, skin: AssetRef, skeleton: Skeleton, report: LoadReport) -> None
 @calls [AnimLibrary.clip, clip_file, concordia-assets.AssetDb.load, BoundClip.bind, AnimLibrary.insert_clip]
 @source_file crates/concordia-anim/src/library.rs
-@source_line 200
+@source_line 203
 
 ---
 
@@ -2163,7 +2219,7 @@
   problems: [str] — One line per skin or clip that failed to load or bind
 @implements [Debug, Clone, PartialEq, Default]
 @source_file crates/concordia-anim/src/library.rs
-@source_line 40
+@source_line 42
 
 ---
 
@@ -2176,7 +2232,7 @@
   graphs: set[(AssetRef, AssetRef)]
   both: set[EntityId]
 @source_file crates/concordia-anim/src/library.rs
-@source_line 230
+@source_line 233
 
 ---
 
@@ -2423,34 +2479,10 @@
 
 @fn AnimModule.start_play_in
 @sig (self, engine: Engine, world: World) -> PlaySetup ! ApiError
-@calls [register_presentation, concordia-api.Engine.registry_and_state_mut, AnimLibrary.load, concordia-api.ApiError.new, insert_rest_poses, concordia-terra.World.insert_resource, add_tweens, add_processors, concordia-anim/property.add_property_writer]
+@calls [register_presentation, concordia-api.Engine.registry_and_state_mut, AnimLibrary.load, concordia-api.ApiError.new, insert_rest_poses, concordia-terra.World.insert_resource, add_tweens, add_processors, add_bones, concordia-anim/property.add_property_writer]
 @trait_impl EngineModule
 @source_file crates/concordia-anim/src/module.rs
 @source_line 91
-
----
-
-@type AnimPlayer
-@kind struct
-@purpose Plays `clip` on this entity's skeleton (its `Skinned` skin), writing its `Pose` each tick
-@fields
-  clip: AssetRef — The clip (`asset:<id>#clip/<name>`)
-  time: f32 — Playback position in seconds
-  speed: f32 — Playback rate (1 = as authored, negative plays backward)
-  looping: bool — Wraps at the end; otherwise holds the last pose
-@methods new
-@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
-@source_file crates/concordia-anim/src/player.rs
-@source_line 11
-
----
-
-@fn AnimPlayer.new
-@purpose Plays `clip` from 0 at normal speed, looping
-@sig (clip: AssetRef) -> AnimPlayer
-@calls [one, yes]
-@source_file crates/concordia-anim/src/player.rs
-@source_line 35
 
 ---
 
@@ -2848,6 +2880,28 @@
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-anim/src/preview.rs
 @source_line 218
+
+---
+
+@type Stepped
+@kind struct
+@purpose What one clip player's step raised: the clip events it crossed and, when its clip ended, the end
+@fields
+  events: [AnimEvent]
+  finished: AnimFinished?
+@methods raise
+@implements [Default]
+@source_file crates/concordia-anim/src/processors.rs
+@source_line 275
+
+---
+
+@fn Stepped.raise
+@purpose Raises the step's signals on `id`
+@sig (self, commands: CommandBuffer, id: EntityId) -> None
+@calls [concordia-terra.CommandBuffer.signal]
+@source_file crates/concordia-anim/src/processors.rs
+@source_line 282
 
 ---
 
@@ -3303,6 +3357,85 @@
 
 ---
 
+@type Player
+@kind struct
+@purpose Plays one entity's timelines into the world
+@fields
+  codecs: FieldCodecs
+  world: World
+  owner: EntityId
+@methods new, play, seek, sweep, write, fire
+@source_file crates/concordia-anim/src/timeline.rs
+@source_line 163
+
+---
+
+@fn Player.new
+@sig (codecs: FieldCodecs, world: World, owner: EntityId) -> Player
+@source_file crates/concordia-anim/src/timeline.rs
+@source_line 179
+
+---
+
+@fn Player.play
+@purpose Advances `timeline` by `dt` seconds times its play rate; true once its last lap ends
+@sig (mut self, timeline: Timeline, dt: f32) -> bool
+@calls [Player.sweep, new_lap]
+@source_file crates/concordia-anim/src/timeline.rs
+@source_line 188
+
+---
+
+@fn Player.seek
+@purpose Writes the property and value tracks at the timeline's position (no events)
+@sig (mut self, timeline: Timeline) -> None
+@calls [concordia-script-protocol.TimelineTrack.span, Player.write, drop_broken]
+@source_file crates/concordia-anim/src/timeline.rs
+@source_line 226
+
+---
+
+@fn Player.sweep
+@purpose Writes and sends the tracks `sweep` overlaps, then the events it crosses
+@sig (mut self, timeline: Timeline, sweep: Sweep) -> None
+@calls [concordia-script-protocol.TimelineTrack.span, overlaps, Player.write, Player.fire, drop_broken]
+@source_file crates/concordia-anim/src/timeline.rs
+@source_line 238
+
+---
+
+@fn Player.write
+@purpose Evaluates one property or value track at `time`; a broken property track is listed
+@sig (mut self, id: u64, track: TimelineTrack, time: f32, index: usize, broken: [usize]) -> None
+@calls [write_tween, progress, ease, concordia-terra.World.signal]
+@source_file crates/concordia-anim/src/timeline.rs
+@source_line 251
+
+---
+
+@fn Player.fire
+@purpose Raises a [`TweenCallback`] for each event key `sweep` crosses, in crossing order
+@sig (mut self, timeline: Timeline, sweep: Sweep) -> None
+@calls [crossed_times, concordia-terra.World.signal]
+@source_file crates/concordia-anim/src/timeline.rs
+@source_line 286
+
+---
+
+@type Sweep
+@kind struct
+@purpose One stretch of a lap a tick covers: from `a` to `b`, `reached` when it hits the lap's end
+@fields
+  a: f32
+  b: f32
+  reached: bool
+  reverse: bool
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-anim/src/timeline.rs
+@source_line 171
+
+---
+
 @type Tweens
 @kind struct
 @purpose The tweens animating this entity's fields; a tween dies with its entity
@@ -3310,62 +3443,7 @@
   tweens: [PropertyTween] — Running tweens, applied in order (on one field, the last wins); finished ones are removed
 @implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-anim/src/tween.rs
-@source_line 17
-
----
-
-@type PropertyTween
-@kind struct
-@purpose One field eased from its value toward `to`
-@fields
-  component: str — The component's name, e.g. "Transform"
-  field: str — JSON pointer to a number or an array of numbers in it, e.g. "/translation"
-  to: [f32] — Target value (one number per element)
-  from: [f32]? — Start value; captured from the field when the delay ends, unless given
-  duration: f32 — Seconds from start to target (0 jumps)
-  delay: f32 — Seconds to wait before starting
-  elapsed: f32 — Seconds since the tween was added (delay included)
-  transition: Transition — The curve's shape (default linear)
-  ease: Ease — Which end the shape applies to (default in-out)
-@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
-@source_file crates/concordia-anim/src/tween.rs
-@source_line 25
-
----
-
-@type Transition
-@kind enum
-@purpose A tween curve's shape (Godot's `Tween.TransitionType`).
-@variants
-  | Linear — Constant speed
-  | Sine — A quarter sine wave
-  | Quint — t⁵
-  | Quart — t⁴
-  | Quad — t²
-  | Expo — 2^(10(t − 1))
-  | Elastic — A spring that overshoots and settles
-  | Cubic — t³
-  | Circ — A quarter circle
-  | Bounce — Bounces at the end
-  | Back — Pulls back before going
-  | Spring — Godot's damped spring
-@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
-@source_file crates/concordia-anim/src/tween.rs
-@source_line 55
-
----
-
-@type Ease
-@kind enum
-@purpose Which end of the curve the shape applies to (Godot's `Tween.EaseType`).
-@variants
-  | In — Slow start
-  | Out — Slow end
-  | InOut — Slow at both ends
-  | OutIn — Fast at both ends
-@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
-@source_file crates/concordia-anim/src/tween.rs
-@source_line 85
+@source_line 22
 
 ---
 
@@ -3524,33 +3602,60 @@
 @sig (schedule: Schedule, library: Arc[AnimLibrary]) -> None
 @calls [concordia-terra.Schedule.add_processor, attach_all]
 @source_file crates/concordia-anim/src/attach.rs
-@source_line 32
+@source_line 24
 
 ---
 
 @fn attach_all
-@purpose Every attachment's bone transform, written to its `Transform`; ones that can't be placed keep theirs and are logged...
+@purpose Places every attachment whose character has a pose and the named bone; others keep their transform and are logged...
 @sig (library: AnimLibrary, warned: Mutex[set[EntityId]], view: View) -> None
-@calls [attachments, concordia-terra.View.query, concordia-terra.ViewQuery.for_each_of, AnimLibrary.skeleton, Skeleton.index_of, Skeleton.entity_matrix, matrix_transform, warn_unplaced]
+@calls [attachments, concordia-terra.View.query, concordia-terra.ViewQuery.for_each_of, AnimLibrary.skeleton, Skeleton.index_of, Skeleton.entity_matrix, offset_matrix, parent_spaces, matrix_transform, warn_unplaced]
 @source_file crates/concordia-anim/src/attach.rs
-@source_line 50
+@source_line 49
+
+---
+
+@fn offset_matrix
+@purpose The offset as a matrix (identity when it isn't valid)
+@sig (offset: BoneOffset) -> Mat4
+@calls [concordia-script-protocol.BoneOffset.is_valid]
+@source_file crates/concordia-anim/src/attach.rs
+@source_line 92
 
 ---
 
 @fn attachments
-@purpose Attachments grouped by parent (sorted), each with its bone name
-@sig (view: View) -> dict[EntityId, [(EntityId, str)]]
+@purpose Attachments grouped by the character they follow (sorted): the `target`, else the parent
+@sig (view: View) -> dict[EntityId, [Wanted]]
 @calls [concordia-terra.View.query, concordia-terra.ViewQuery.for_each]
 @source_file crates/concordia-anim/src/attach.rs
-@source_line 77
+@source_line 104
+
+---
+
+@fn parent_spaces
+@purpose For each attachment that follows a character other than its parent: the matrix from that character's space into the...
+@sig (view: View, wanted: dict[EntityId, [Wanted]]) -> dict[(EntityId, EntityId), Mat4]
+@calls [concordia-terra.View.query, concordia-terra.ViewQuery.for_each, concordia-scene.world_matrix_with]
+@source_file crates/concordia-anim/src/attach.rs
+@source_line 129
 
 ---
 
 @fn warn_unplaced
-@purpose Logs each attachment that couldn't be placed (no such bone, or a parent without a pose), once
-@sig (wanted: dict[EntityId, [(EntityId, str)]], placed: dict[EntityId, Transform], warned: Mutex[set[EntityId]]) -> None
+@purpose Logs each attachment that couldn't be placed (no such bone, or a character without a pose), once
+@sig (wanted: dict[EntityId, [Wanted]], placed: dict[EntityId, Transform], warned: Mutex[set[EntityId]]) -> None
 @source_file crates/concordia-anim/src/attach.rs
-@source_line 86
+@source_line 173
+
+---
+
+@fn add_bones
+@purpose Adds `anim.bones` to `FrameEnd` and makes its snapshot `world`'s bone service; returns it
+@sig (schedule: Schedule, world: World, library: Arc[AnimLibrary]) -> BonePoses
+@calls [concordia-terra.World.resource, concordia-terra.World.insert_resource, concordia-terra.Schedule.add_in, concordia-terra.system, concordia-terra.FnSystem.after_if_present]
+@source_file crates/concordia-anim/src/bones.rs
+@source_line 110
 
 ---
 
@@ -3675,7 +3780,7 @@
 @purpose The importers `[anim]` registers: `.clip.ron`, with no baker (the rig module adds one)
 @sig () -> [Arc[dyn Importer]]
 @source_file crates/concordia-anim/src/clip_import.rs
-@source_line 144
+@source_line 149
 
 ---
 
@@ -3683,7 +3788,7 @@
 @purpose The file name without `.clip.ron`.
 @sig (path: Path) -> str
 @source_file crates/concordia-anim/src/clip_import.rs
-@source_line 149
+@source_line 154
 
 ---
 
@@ -3691,7 +3796,7 @@
 @sig (clip: Clip) -> ClipDiagnostic
 @calls [bake_error, concordia-anim/clip_text.ClipDiagnostic.suggesting]
 @source_file crates/concordia-anim/src/clip_import.rs
-@source_line 158
+@source_line 163
 
 ---
 
@@ -3699,7 +3804,7 @@
 @sig (path: str, message: str) -> ClipDiagnostic
 @calls [concordia-anim/clip_text.ClipDiagnostic.new]
 @source_file crates/concordia-anim/src/clip_import.rs
-@source_line 173
+@source_line 178
 
 ---
 
@@ -3764,25 +3869,42 @@
 @fn crossed_events
 @purpose The events crossed by moving `delta` seconds from `time` through a clip of `duration`, in crossing order: forward...
 @sig (events: [ClipEvent], duration: f32, looping: bool, time: f32, delta: f32) -> [Crossing]
-@calls [laps, clamped]
+@calls [crossed]
+@source_file crates/concordia-anim/src/events.rs
+@source_line 19
+
+---
+
+@fn crossed_times
+@purpose [`crossed_events`] for keys at `times` (a timeline's event track, M21 21.30): `Crossing::event` indexes `times`
+@sig (times: [f32], duration: f32, looping: bool, time: f32, delta: f32) -> [Crossing]
+@calls [crossed]
 @source_file crates/concordia-anim/src/events.rs
 @source_line 37
 
 ---
 
+@fn crossed
+@sig [I: Iterator[Item=f32] + Clone](times: I, duration: f32, looping: bool, time: f32, delta: f32) -> [Crossing]
+@calls [laps, clamped]
+@source_file crates/concordia-anim/src/events.rs
+@source_line 47
+
+---
+
 @fn laps
 @purpose (fraction, lap, event) for a looping step: events repeat every `duration`, unwrapped
-@sig (events: [ClipEvent], duration: f32, from: f32, delta: f32) -> [(f32, u32, usize)]
+@sig (times: impl Iterator[Item=f32] + Clone, duration: f32, from: f32, delta: f32) -> [(f32, u32, usize)]
 @source_file crates/concordia-anim/src/events.rs
-@source_line 65
+@source_line 72
 
 ---
 
 @fn clamped
 @purpose (fraction, 0, event) for a clamped step, which also covers the end it reaches
-@sig (events: [ClipEvent], duration: f32, from: f32, delta: f32) -> [(f32, u32, usize)]
+@sig (times: impl Iterator[Item=f32], duration: f32, from: f32, delta: f32) -> [(f32, u32, usize)]
 @source_file crates/concordia-anim/src/events.rs
-@source_line 87
+@source_line 99
 
 ---
 
@@ -3807,23 +3929,23 @@
 @purpose The one-shot's reference clip, bound (none without one)
 @sig (reference: AssetRef?, clips: dyn fn(AssetRef) -> Result[BoundClip, AnimError]) -> BoundClip? ! str
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 397
+@source_line 428
 
 ---
 
 @fn bind_node
 @purpose Binds one node: names become indices, clips are bound, filters become joint masks; a clip that can't be bound is the...
 @sig (node: AnimNode, parameters: dict[str, Parameter], index: dyn fn(str) -> usize, skeleton: Skeleton, unmatched: set[str], clips: dyn fn(AssetRef) -> Result[BoundClip, AnimError]) -> Node ! str
-@calls [mask, fade, Mix.bind, bound_reference, input, machine]
+@calls [advance, mask, fade, Mix.bind, bound_reference, input, machine]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 408
+@source_line 439
 
 ---
 
 @fn input
 @sig (i: TransitionInput, index: dyn fn(str) -> usize) -> Input
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 520
+@source_line 560
 
 ---
 
@@ -3832,7 +3954,7 @@
 @sig (curve: FadeCurve) -> BoundFade ! str
 @calls [BoundFade.bind]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 530
+@source_line 570
 
 ---
 
@@ -3841,7 +3963,7 @@
 @sig (filter: [str], skeleton: Skeleton, unmatched: set[str]) -> [bool]?
 @calls [Skeleton.index_of]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 536
+@source_line 576
 
 ---
 
@@ -3849,7 +3971,7 @@
 @sig (states: dict[str, str], start: str, transitions: [StateTransition], index: dyn fn(str) -> usize, parameters: dict[str, Parameter]) -> Machine ! str
 @calls [concordia-assets.StateTransition.checked_expression, fade, concordia-assets.StateTransition.trigger_seconds]
 @source_file crates/concordia-anim/src/graph.rs
-@source_line 556
+@source_line 596
 
 ---
 
@@ -3871,11 +3993,19 @@
 
 ---
 
+@fn teleport
+@purpose Makes `to` a machine's current state at once, with no cross-fade or pending travel
+@sig (to: u32, s: NodeState) -> None
+@source_file crates/concordia-anim/src/graph_eval.rs
+@source_line 899
+
+---
+
 @fn travel_path
 @purpose The fewest transitions from `from` to `to` that aren't disabled; ties go to the path whose steps come first in...
 @sig (m: Machine, from: u32, to: u32) -> [u32]?
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 898
+@source_line 910
 
 ---
 
@@ -3883,7 +4013,7 @@
 @purpose A one-shot stops playing (any pending replay is the caller's to keep or clear)
 @sig (s: NodeState) -> None
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 930
+@source_line 942
 
 ---
 
@@ -3891,7 +4021,7 @@
 @purpose The fraction of a requested fade-out still to run after `elapsed` seconds (0: done; a zero fade-out is done at once)
 @sig (elapsed: f32, length: f32) -> f32
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 938
+@source_line 950
 
 ---
 
@@ -3899,7 +4029,7 @@
 @purpose Whether transition `e`'s expression held this tick (`advance_expressions` evaluated it)
 @sig (results: [ExpressionResult], e: u32) -> bool
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 947
+@source_line 959
 
 ---
 
@@ -3907,7 +4037,7 @@
 @purpose `x / length` clamped to 0..=1 (1 for no fade)
 @sig (x: f32, length: f32) -> f32
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 952
+@source_line 964
 
 ---
 
@@ -3916,7 +4046,7 @@
 @sig (out: Pose, to: Pose, w: f32, mask: [bool]?) -> None
 @calls [Pose.nlerp_toward]
 @source_file crates/concordia-anim/src/graph_eval.rs
-@source_line 974
+@source_line 986
 
 ---
 
@@ -3973,7 +4103,7 @@
 @fn bind
 @purpose `graph` bound to every skin; playback carries over from `old` while the nodes are the same
 @sig (engine: Engine, graph: AnimGraph, skins: [AssetRef], old: Session?, at: str) -> Session ! ApiError
-@calls [concordia-api.Engine.registry_and_state_mut, key_methods::invalid, concordia-api.ApiError.at, AnimLibrary.new, preview_ref, load_skeleton, AnimLibrary.bind_graph, AnimLibrary.insert_skeleton, AnimGraphPlayer.new]
+@calls [concordia-api.Engine.registry_and_state_mut, key_methods::invalid, concordia-api.ApiError.at, AnimLibrary.new, preview_ref, load_skeleton, AnimLibrary.bind_graph, AnimLibrary.insert_skeleton, concordia-script-protocol.AnimGraphPlayer.new]
 @source_file crates/concordia-anim/src/graph_preview.rs
 @source_line 297
 
@@ -3990,7 +4120,7 @@
 @fn restart
 @purpose Parameters back at their defaults and every node at its start
 @sig (session: Session) -> None
-@calls [AnimGraphPlayer.new, preview_ref]
+@calls [concordia-script-protocol.AnimGraphPlayer.new, preview_ref]
 @source_file crates/concordia-anim/src/graph_preview.rs
 @source_line 356
 
@@ -4162,7 +4292,7 @@
 @sig (registry: TypeRegistry) -> None ! RegistryError
 @calls [concordia-terra.register_component, concordia-reflect.TypeRegistry.register]
 @source_file crates/concordia-anim/src/lib.rs
-@source_line 112
+@source_line 123
 
 ---
 
@@ -4170,15 +4300,24 @@
 @purpose The skin players on entities without `Skinned` are bound under (an empty skeleton)
 @sig () -> AssetRef
 @source_file crates/concordia-anim/src/library.rs
-@source_line 31
+@source_line 33
 
 ---
 
 @fn references
 @sig (world: World) -> References ! AnimError
-@calls [concordia-terra.World.query, concordia-terra/query.QueryState.for_each, unskinned, concordia-terra.World.query_filtered]
+@calls [concordia-terra.World.query, concordia-terra/query.QueryState.for_each, queued_clips, unskinned, concordia-terra.World.query_filtered]
 @source_file crates/concordia-anim/src/library.rs
-@source_line 237
+@source_line 240
+
+---
+
+@fn queued_clips
+@purpose Adds the clips skinned entities may switch to in play (M21 21.39): their `ClipLibrary` libraries, montages and...
+@sig (world: World, clips: set[(AssetRef, AssetRef)]) -> None ! AnimError
+@calls [concordia-terra.World.query, concordia-terra/query.QueryState.for_each]
+@source_file crates/concordia-anim/src/library.rs
+@source_line 288
 
 ---
 
@@ -4187,7 +4326,7 @@
 @sig (db: AssetDb, registry: TypeRegistry, skin: AssetRef) -> Skeleton ! AnimError
 @calls [concordia-assets.AssetDb.load, concordia-assets.AssetDb.load_prefab_doc, skeleton_of]
 @source_file crates/concordia-anim/src/library.rs
-@source_line 283
+@source_line 315
 
 ---
 
@@ -4196,7 +4335,7 @@
 @sig (db: AssetDb, clip: AssetRef) -> [AssetRef]
 @calls [concordia-assets.AssetDb.list]
 @source_file crates/concordia-anim/src/library.rs
-@source_line 298
+@source_line 330
 
 ---
 
@@ -4284,17 +4423,48 @@
 
 ---
 
-@fn one
-@sig () -> f32
-@source_file crates/concordia-anim/src/player.rs
-@source_line 25
+@fn add_montages
+@purpose Adds `anim.montage` to `FrameEnd`
+@sig (schedule: Schedule, library: Arc[AnimLibrary]) -> None
+@calls [concordia-terra.Schedule.add_processor, play_all]
+@source_file crates/concordia-anim/src/montage.rs
+@source_line 29
 
 ---
 
-@fn yes
-@sig () -> bool
-@source_file crates/concordia-anim/src/player.rs
-@source_line 29
+@fn play_all
+@purpose Advances every due montage and blends it into its entity's pose, in parallel
+@sig (library: AnimLibrary, view: View, ctx: SystemCtx) -> None
+@calls [ids_with, concordia-terra.View.query, concordia-terra.ViewQuery.par_for_each_deferred_due, rest, play_one]
+@source_file crates/concordia-anim/src/montage.rs
+@source_line 47
+
+---
+
+@fn rest
+@purpose Resets the pose of an entity no player drives, so its montage blends from the rest pose
+@sig (library: AnimLibrary, skin: AssetRef, pose: Pose) -> None
+@calls [AnimLibrary.skeleton, Skeleton.reset]
+@source_file crates/concordia-anim/src/montage.rs
+@source_line 66
+
+---
+
+@fn play_one
+@purpose One montage's step: unknown clips hold (and are logged once at play start, like players'); a bad montage is removed...
+@sig (library: AnimLibrary, dt: f32, montage: AnimMontage, skin: AssetRef, pose: Pose, commands: CommandBuffer, id: EntityId) -> None
+@calls [concordia-script-protocol.AnimMontage.check, end, AnimLibrary.skeleton, AnimLibrary.clip, BoundClip.duration, reaches_end, crossed_events, BoundClip.events, concordia-terra.CommandBuffer.signal, advance, concordia-script-protocol.AnimMontage.blend_weight, Skeleton.rest_pose, BoundClip.sample, Pose.nlerp_toward]
+@source_file crates/concordia-anim/src/montage.rs
+@source_line 74
+
+---
+
+@fn end
+@purpose Removes the montage and raises `MontageEnded`
+@sig (montage: AnimMontage, interrupted: bool, commands: CommandBuffer, id: EntityId) -> None
+@calls [concordia-terra.CommandBuffer.remove, concordia-terra.CommandBuffer.signal]
+@source_file crates/concordia-anim/src/montage.rs
+@source_line 141
 
 ---
 
@@ -4302,7 +4472,15 @@
 @purpose The playback position after moving `delta` seconds through a clip of `duration`: wrapped when looping, else clamped...
 @sig (time: f32, delta: f32, duration: f32, looping: bool) -> f32
 @source_file crates/concordia-anim/src/player.rs
-@source_line 47
+@source_line 8
+
+---
+
+@fn reaches_end
+@purpose Whether a step from `time` by `delta` through a clip of `duration` that doesn't loop reaches its end (the far end...
+@sig (time: f32, delta: f32, duration: f32) -> bool
+@source_file crates/concordia-anim/src/player.rs
+@source_line 22
 
 ---
 
@@ -4493,16 +4671,16 @@
 @sig (library: AnimLibrary, world: World) -> None
 @calls [concordia-terra.World.query, concordia-terra/query.QueryState.for_each, AnimLibrary.skeleton, Skeleton.rest_pose, AnimLibrary.graph, BoundGraph.initial_state, unskinned, concordia-terra.World.query_filtered, concordia-terra.World.get, concordia-terra.World.insert]
 @source_file crates/concordia-anim/src/processors.rs
-@source_line 36
+@source_line 37
 
 ---
 
 @fn add_processors
-@purpose Adds `anim.pose`, `anim.sample` and then `anim.attach` to `FrameEnd`
+@purpose Adds `anim.pose`, `anim.sample`, `anim.montage` and then `anim.attach` to `FrameEnd`
 @sig (schedule: Schedule, library: Arc[AnimLibrary]) -> None
-@calls [concordia-terra.Schedule.add_processor, give_rest_poses, sample_all, add_attach]
+@calls [concordia-terra.Schedule.add_processor, give_rest_poses, sample_all, add_montages, add_attach]
 @source_file crates/concordia-anim/src/processors.rs
-@source_line 83
+@source_line 91
 
 ---
 
@@ -4511,7 +4689,7 @@
 @sig (library: AnimLibrary, view: View) -> None
 @calls [ids_with, AnimLibrary.skeleton, Skeleton.rest_pose, concordia-terra.View.query, concordia-terra.ViewQuery.for_each, AnimLibrary.graph, BoundGraph.initial_state, unskinned, concordia-terra.View.query_filtered, concordia-terra.View.commands, concordia-terra.CommandBuffer.insert]
 @source_file crates/concordia-anim/src/processors.rs
-@source_line 114
+@source_line 124
 
 ---
 
@@ -4520,16 +4698,16 @@
 @sig [T: Component](view: View) -> set[EntityId]
 @calls [concordia-terra.View.query, concordia-terra.ViewQuery.for_each]
 @source_file crates/concordia-anim/src/processors.rs
-@source_line 167
+@source_line 180
 
 ---
 
 @fn sample_all
 @purpose Advances every due posed player by its elapsed scaled time, in parallel: graph players evaluate their graph, then...
 @sig (library: AnimLibrary, view: View, ctx: SystemCtx) -> None
-@calls [concordia-terra.View.resource, concordia-terra.View.query, concordia-terra.ViewQuery.par_for_each_deferred_due, GraphSeed.new, evaluate_one, unskinned, concordia-terra.View.query_filtered, ids_with, sample_one]
+@calls [concordia-terra.View.resource, concordia-terra.View.query, concordia-terra.ViewQuery.par_for_each_deferred_due, GraphSeed.new, evaluate_one, unskinned, concordia-terra.View.query_filtered, ids_with, sample_one, Stepped.raise]
 @source_file crates/concordia-anim/src/processors.rs
-@source_line 179
+@source_line 192
 
 ---
 
@@ -4538,16 +4716,25 @@
 @sig (library: AnimLibrary, dt: f32, seed: GraphSeed, player: AnimGraphPlayer, state: AnimGraphState, skin: AssetRef, pose: Pose) -> [AnimEvent]
 @calls [AnimLibrary.skeleton, AnimLibrary.graph, BoundGraph.evaluate]
 @source_file crates/concordia-anim/src/processors.rs
-@source_line 242
+@source_line 253
 
 ---
 
 @fn sample_one
-@purpose One player, returning the events it crossed: unknown skeletons or clips hold the pose (the library reported them at...
-@sig (library: AnimLibrary, dt: f32, player: AnimPlayer, skin: AssetRef, pose: Pose) -> [AnimEvent]
-@calls [AnimLibrary.skeleton, AnimLibrary.clip, crossed_events, BoundClip.events, BoundClip.duration, advance, Skeleton.reset, BoundClip.sample]
+@purpose One player: unknown skeletons or clips hold the pose (the library reported them at play start)
+@sig (library: AnimLibrary, dt: f32, player: AnimPlayer, skin: AssetRef, pose: Pose) -> Stepped
+@calls [AnimLibrary.skeleton, AnimLibrary.clip, reaches_end, BoundClip.duration, crossed_events, BoundClip.events, advance, next_queued, Skeleton.reset]
 @source_file crates/concordia-anim/src/processors.rs
-@source_line 263
+@source_line 293
+
+---
+
+@fn next_queued
+@purpose Starts the first queued clip bound to `skin` (unbound ones are dropped), from its start (its end when playing backward)
+@sig (library: AnimLibrary, player: AnimPlayer, skin: AssetRef) -> BoundClip?
+@calls [AnimLibrary.clip, BoundClip.duration]
+@source_file crates/concordia-anim/src/processors.rs
+@source_line 346
 
 ---
 
@@ -4711,12 +4898,87 @@
 
 ---
 
+@fn tick_timelines
+@purpose Applies this tick's controls, then advances every active entity's timelines by `dt` scaled seconds (unscaled for...
+@sig (codecs: FieldCodecs, world: World, dt: f32) -> None
+@calls [apply_controls, concordia-terra.World.resource, concordia-terra.World.query_filtered, concordia-terra/query.QueryState.for_each, concordia-scene/builtin.asleep, concordia-terra.is_paused, concordia-terra.World.get, Player.new, Player.play, concordia-terra.World.signal, store]
+@source_file crates/concordia-anim/src/timeline.rs
+@source_line 24
+
+---
+
+@fn store
+@purpose Writes an entity's timelines back (the component stays when empty)
+@sig (world: World, id: EntityId, timelines: [Timeline]) -> None
+@calls [concordia-terra.World.insert]
+@source_file crates/concordia-anim/src/timeline.rs
+@source_line 79
+
+---
+
+@fn apply_controls
+@purpose Applies the delivered [`TweenControl`]s in delivery order
+@sig (codecs: FieldCodecs, world: World) -> None
+@calls [concordia-terra.World.signals, concordia-terra.World.contains, concordia-terra.World.get, warn, Player.new, Player.seek, control_one, store]
+@source_file crates/concordia-anim/src/timeline.rs
+@source_line 85
+
+---
+
+@fn control_one
+@purpose Play, reverse, pause, stop and play-rate changes of one timeline
+@sig (timeline: Timeline, op: TweenOp, id: EntityId) -> None
+@calls [new_lap, warn]
+@source_file crates/concordia-anim/src/timeline.rs
+@source_line 131
+
+---
+
+@fn warn
+@sig (id: EntityId, timeline: u64, reason: str) -> None
+@source_file crates/concordia-anim/src/timeline.rs
+@source_line 147
+
+---
+
+@fn new_lap
+@purpose Forgets the start values property tracks capture each lap
+@sig (timeline: Timeline) -> None
+@source_file crates/concordia-anim/src/timeline.rs
+@source_line 152
+
+---
+
+@fn drop_broken
+@purpose Removes the tracks at `broken` (ascending indices)
+@sig (timeline: Timeline, broken: [usize]) -> None
+@source_file crates/concordia-anim/src/timeline.rs
+@source_line 322
+
+---
+
+@fn overlaps
+@purpose Whether a span starting at `start` and lasting `duration` is touched by `sweep` and wasn't already finished at its...
+@sig (start: f32, duration: f32, sweep: Sweep) -> bool
+@source_file crates/concordia-anim/src/timeline.rs
+@source_line 330
+
+---
+
+@fn progress
+@purpose How far through a span `into` seconds is, 0..=1 (a zero-length span is done once reached)
+@sig (into: f32, duration: f32) -> f32
+@source_file crates/concordia-anim/src/timeline.rs
+@source_line 341
+
+---
+
 @fn ease
 @purpose Progress at `x` (0..=1 of the duration) for `transition` and `ease`: 0 at 0, 1 at 1 (Godot's easing equations, after...
 @sig (transition: Transition, ease: Ease, x: f32) -> f32
 @calls [ease_in, ease_out, ease_in_out]
 @source_file crates/concordia-anim/src/tween.rs
-@source_line 99
+@source_line 29
 
 ---
 
@@ -4724,7 +4986,7 @@
 @sig (t: Transition, x: f32) -> f32
 @calls [bounce_out, spring_out]
 @source_file crates/concordia-anim/src/tween.rs
-@source_line 120
+@source_line 50
 
 ---
 
@@ -4732,7 +4994,7 @@
 @sig (t: Transition, x: f32) -> f32
 @calls [bounce_out, spring_out]
 @source_file crates/concordia-anim/src/tween.rs
-@source_line 143
+@source_line 73
 
 ---
 
@@ -4741,14 +5003,14 @@
 @sig (t: Transition, x: f32) -> f32
 @calls [ease_in, ease_out]
 @source_file crates/concordia-anim/src/tween.rs
-@source_line 170
+@source_line 100
 
 ---
 
 @fn bounce_out
 @sig (x: f32) -> f32
 @source_file crates/concordia-anim/src/tween.rs
-@source_line 201
+@source_line 131
 
 ---
 
@@ -4756,31 +5018,40 @@
 @purpose Godot's damped spring
 @sig (x: f32) -> f32
 @source_file crates/concordia-anim/src/tween.rs
-@source_line 218
+@source_line 148
 
 ---
 
 @fn add_tweens
 @purpose Adds `anim.tween` to `FrameEnd`; every component in `registry` can be tweened
 @sig (schedule: Schedule, registry: TypeRegistry) -> None
-@calls [concordia-anim/property.FieldCodecs.new, concordia-terra.Schedule.add_in, concordia-terra.system, tick_tweens]
+@calls [concordia-anim/property.FieldCodecs.new, concordia-terra.Schedule.add_in, concordia-terra.system, tick_tweens, tick_timelines]
 @source_file crates/concordia-anim/src/tween.rs
-@source_line 224
+@source_line 154
 
 ---
 
 @fn tick_tweens
-@purpose Advances every active entity's tweens by `dt`, in entity order; finished and broken ones are removed
+@purpose Advances every active, unpaused entity's tweens by `dt`, in entity order; finished and broken ones are removed
 @sig (codecs: FieldCodecs, world: World, dt: f32) -> None
-@calls [concordia-terra.World.query_filtered, concordia-terra/query.QueryState.for_each, concordia-terra.World.get, step, concordia-terra.World.remove, concordia-terra.World.insert]
+@calls [concordia-terra.World.query_filtered, concordia-terra/query.QueryState.for_each, concordia-scene/builtin.asleep, concordia-terra.World.get, step, concordia-terra.World.remove, concordia-terra.World.insert]
 @source_file crates/concordia-anim/src/tween.rs
-@source_line 236
+@source_line 167
 
 ---
 
 @fn step
 @purpose Moves one tween `dt` on and writes its field; `Ok(true)` once it has reached its target
 @sig (codecs: FieldCodecs, world: World, id: EntityId, tween: PropertyTween, dt: f32) -> bool ! str
+@calls [write_tween]
+@source_file crates/concordia-anim/src/tween.rs
+@source_line 199
+
+---
+
+@fn write_tween
+@purpose Writes `tween`'s field at its `elapsed` time (clamped to its span), capturing `from` first if unset; `to` is an...
+@sig (codecs: FieldCodecs, world: World, id: EntityId, tween: PropertyTween, relative: bool) -> bool ! str
 @calls [concordia-anim/property.FieldCodecs.get, concordia-terra.World.get_json, concordia-anim/property.numbers, ease, concordia-anim/property.normalize, concordia-anim/property.put]
 @source_file crates/concordia-anim/src/tween.rs
-@source_line 266
+@source_line 220

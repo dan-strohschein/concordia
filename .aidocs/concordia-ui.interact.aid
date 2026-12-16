@@ -4,16 +4,15 @@
 @lang rust
 @version 0.0.0
 @purpose One tick of interaction (`ui.interact`, 2.7b.2): the `ui_*` actions move the pointer, press, drag, scroll and focus...
-@depends [concordia-ui]
+@depends [concordia-script-protocol/ui, concordia-ui]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
 @fn Tick.place_caret
 @purpose Puts `w`'s caret at UI point `q` (extending the selection when `extend`)
 @sig (mut self, w: EntityId, q: [f32; 2], extend: bool) -> None
-@calls [concordia-ui.byte_at, concordia-ui.UiTextBox.text_offset]
+@calls [concordia-ui.byte_at, concordia-script-protocol/ui.UiTextBox.text_offset]
 @source_file crates/concordia-ui/src/interact/entry.rs
 @source_line 15
 
@@ -31,7 +30,7 @@
 @fn Tick.set_spin
 @purpose Sets a spin box's value (signalling a change) and rewrites its text
 @sig (mut self, w: EntityId, v: f32) -> None
-@calls [concordia-ui.UiSpinBox.format, concordia-ui.Tick.cue]
+@calls [concordia-script-protocol/ui.UiSpinBox.format, concordia-ui.Tick.cue]
 @source_file crates/concordia-ui/src/interact/entry.rs
 @source_line 43
 
@@ -67,7 +66,7 @@
 @fn Tick.type_text
 @purpose Applies the tick's typed text to the focused, enabled text box
 @sig (mut self, inputs: [TextInput]) -> None
-@calls [concordia-ui.Tick.focused, concordia-ui.edit, Tick.commit]
+@calls [concordia-ui.Tick.focused, concordia-script-protocol/ui.edit, Tick.commit]
 @source_file crates/concordia-ui/src/interact/entry.rs
 @source_line 134
 

@@ -1,0 +1,121 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module reach-guest
+@lang rust
+@version 0.0.0
+@purpose The reach guest module (`reach`, M21 21.37): engine features a gameplay script reaches through the SDK, the Unreal way
+@depends [concordia-script-guest, concordia-script-guest/ctx, concordia-script-protocol/ui]
+@aid_version 0.2
+
+---
+
+@type Probe
+@kind struct
+@purpose What the probe read and which entities it acts on
+@fields
+  ticks: u32 — Ticks run
+  camera: EntityId? — The camera whose field of view it sets
+  pushed: EntityId? — The body it pushes with two impulses
+  forced: EntityId? — The body it pushes with a force
+  ghost: EntityId? — The body that ignores the floor
+  floor: EntityId? — The floor
+  projected: Vec3? — The navmesh point found (if any)
+  path: [Vec3] — The path's corners
+  path_length: f32 — The path's length
+  partial: bool — Whether the path is partial
+  dates: [i64] — The date each tick, Unix ms (-1: none)
+  errors: [str] — Errors the SDK returned
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/reach-guest/src/lib.rs
+@source_line 26
+
+---
+
+@type Hud
+@kind struct
+@purpose The HUD root's marker: ticks seen
+@fields
+  ticks: u32 — Ticks seen
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/reach-guest/src/lib.rs
+@source_line 56
+
+---
+
+@type Label
+@kind struct
+@purpose The label's marker: ticks seen
+@fields
+  ticks: u32 — Ticks seen
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/reach-guest/src/lib.rs
+@source_line 64
+
+---
+
+@type Reach
+@kind struct
+@purpose The module
+@methods describe, run
+@implements [Module]
+@source_file tests/fixtures/script/reach-guest/src/lib.rs
+@source_line 70
+
+---
+
+@fn Reach.describe
+@sig () -> ModuleDesc
+@calls [concordia-script-guest.describe_type, concordia-script-guest.processor, concordia-script-guest.ProcessorBuilder.writes, concordia-script-guest.ProcessorBuilder.build]
+@trait_impl Module
+@source_file tests/fixtures/script/reach-guest/src/lib.rs
+@source_line 73
+
+---
+
+@fn Reach.run
+@sig (name: str, ctx: RunCtx) -> None ! str
+@calls [drive, label, hud]
+@trait_impl Module
+@source_file tests/fixtures/script/reach-guest/src/lib.rs
+@source_line 97
+
+---
+
+@fn drive
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.read, concordia-script-guest/ctx.RunCtx.date_time, first_tick, concordia-script-guest.RunCtx.write]
+@source_file tests/fixtures/script/reach-guest/src/lib.rs
+@source_line 107
+
+---
+
+@fn first_tick
+@sig (ctx: RunCtx, probe: Probe) -> None
+@calls [concordia-script-guest/ctx.RunCtx.project_point_to_navigation, concordia-script-guest/ctx.RunCtx.find_path, build_hud, concordia-script-guest/ctx.RunCtx.set_field_of_view, concordia-script-guest/ctx.RunCtx.add_impulse, concordia-script-guest/ctx.RunCtx.add_force, concordia-script-guest/ctx.RunCtx.ignore_when_moving]
+@source_file tests/fixtures/script/reach-guest/src/lib.rs
+@source_line 120
+
+---
+
+@fn build_hud
+@purpose A screen root with a label and a button
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-protocol/ui.UiNode.default, concordia-script-guest/ctx.Widget.new, concordia-script-guest/ctx.Widget.with, concordia-script-protocol/ui.UiText.plain, concordia-script-guest/ctx.Widget.with_value, concordia-script-guest.ctx::value, concordia-script-protocol/ui.UiRoot.default, concordia-script-guest/ctx.Widget.root, concordia-script-guest/ctx.Widget.child, concordia-script-guest/ctx.RunCtx.create_widget]
+@source_file tests/fixtures/script/reach-guest/src/lib.rs
+@source_line 155
+
+---
+
+@fn label
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.insert, concordia-script-protocol/ui.UiText.plain, concordia-script-guest.RunCtx.write]
+@source_file tests/fixtures/script/reach-guest/src/lib.rs
+@source_line 174
+
+---
+
+@fn hud
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.ids, concordia-script-guest/ctx.RunCtx.remove_widget, concordia-script-guest.RunCtx.write]
+@source_file tests/fixtures/script/reach-guest/src/lib.rs
+@source_line 186

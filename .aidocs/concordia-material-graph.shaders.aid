@@ -1,0 +1,592 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-material-graph/shaders
+@lang slang
+@version 0.0.0
+@aid_version 0.2
+
+---
+
+@type CheckData
+@kind struct
+@methods slot, sample, sample_level, sample_grad, instance, scene_color, scene_depth
+@implements [IShaderData]
+@source_file crates/concordia-material-graph/shaders/shader_check.slang
+@source_line 7
+
+---
+
+@fn CheckData.slot
+@sig (n: uint) -> float4
+@source_file crates/concordia-material-graph/shaders/shader_check.slang
+@source_line 9
+
+---
+
+@fn CheckData.sample
+@sig (k: uint, uv: float2) -> float4
+@source_file crates/concordia-material-graph/shaders/shader_check.slang
+@source_line 10
+
+---
+
+@fn CheckData.sample_level
+@sig (k: uint, uv: float2, lod: float) -> float4
+@source_file crates/concordia-material-graph/shaders/shader_check.slang
+@source_line 11
+
+---
+
+@fn CheckData.sample_grad
+@sig (k: uint, uv: float2, dx: float2, dy: float2) -> float4
+@source_file crates/concordia-material-graph/shaders/shader_check.slang
+@source_line 12
+
+---
+
+@fn CheckData.instance
+@sig (k: uint) -> float4
+@source_file crates/concordia-material-graph/shaders/shader_check.slang
+@source_line 13
+
+---
+
+@fn CheckData.scene_color
+@sig (uv: float2) -> float3
+@source_file crates/concordia-material-graph/shaders/shader_check.slang
+@source_line 14
+
+---
+
+@fn CheckData.scene_depth
+@sig (uv: float2) -> float
+@source_file crates/concordia-material-graph/shaders/shader_check.slang
+@source_line 15
+
+---
+
+@type ShaderIn
+@kind struct
+@purpose The surface point (see `ShaderIn`).
+@fields
+  uv0: float2
+  uv1: float2
+  world: float3
+  object: float3
+  normal: float3
+  object_normal: float3
+  view: float3
+  camera: float3
+  time: float
+  random: float
+  color: float4 — The mesh's vertex colour, linear RGBA (white without one).
+  custom0: float4 — The mesh's custom vertex data (Godot's `CUSTOM0`; zero without any; M21 21.50).
+  model: float4x4 — Matrices store a column per row (`mul(v, m)` is m · v): object to world and its normal matrix, world to view and back, view to clip and back; the viewport in pixels.
+  model_normal: float3x3
+  view_matrix: float4x4
+  inv_view_matrix: float4x4
+  projection: float4x4
+  inv_projection: float4x4
+  viewport: float2
+  pixel: float2 — The pixel's position from the viewport's top left, centres at .5 (M21 21.15).
+  domain: [float4; 3] — The sky's or fog volume's own inputs (M21 21.17; `SkyIn`, `FogIn`): sky: eye direction, sun direction, sun colour × lux; fog: UVW, size, signed distance (x).
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 30
+
+---
+
+@type ShaderLight
+@kind struct
+@purpose One light at the surface point, for a light function (M21 21.16; `ShaderLight`): Godot's `light()` inputs.
+@fields
+  direction: float3
+  color: float3
+  attenuation: float
+  directional: float
+  normal: float3
+  albedo: float3
+  roughness: float
+  metallic: float
+  specular: float
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 64
+
+---
+
+@type ShaderCx
+@kind struct
+@generic_params D: IShaderData
+@fields
+  i: ShaderIn
+  d: D
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 77
+
+---
+
+@trait IShaderData
+@purpose What a caller supplies: the program's literal values and its textures.
+@requires
+  fn slot(n: uint) -> float4
+  fn sample(k: uint, uv: float2) -> float4
+  fn sample_level(k: uint, uv: float2, lod: float) -> float4
+  fn sample_grad(k: uint, uv: float2, dx: float2, dy: float2) -> float4
+  fn instance(k: uint) -> float4
+  fn scene_color(uv: float2) -> float3
+  fn scene_depth(uv: float2) -> float
+@implementors [CheckData, GraphData, FogData, MaterialData]
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 6
+
+---
+
+@fn IShaderData.slot
+@purpose Literal slot `n` (unused components zero).
+@sig (n: uint) -> float4
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 9
+
+---
+
+@fn IShaderData.sample
+@purpose Texture `k` of the program at `uv`, linear RGBA.
+@sig (k: uint, uv: float2) -> float4
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 11
+
+---
+
+@fn IShaderData.sample_level
+@purpose Texture `k` at `uv` at mip level `lod` (M21 21.52; Unreal's MipValueMode MipLevel, Godot's `textureLod`): needs no derivatives, so any stage may call it.
+@sig (k: uint, uv: float2, lod: float) -> float4
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 14
+
+---
+
+@fn IShaderData.sample_grad
+@purpose Texture `k` at `uv` with explicit UV gradients (M21 21.52; MipValueMode Derivative, Godot's `textureGrad`).
+@sig (k: uint, uv: float2, dx: float2, dy: float2) -> float4
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 17
+
+---
+
+@fn IShaderData.instance
+@purpose Row `k` of the drawn instance's block (M21 21.10): 0 its custom data, then its per-instance parameters (`ShaderProgram::instance_block`); zero without one.
+@sig (k: uint) -> float4
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 20
+
+---
+
+@fn IShaderData.scene_color
+@purpose The lit opaque scene's colour at screen UV `uv`, linear and exposed (M21 21.15; black where the pass has no copy).
+@sig (uv: float2) -> float3
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 23
+
+---
+
+@fn IShaderData.scene_depth
+@purpose The opaque scene's device depth at `uv` (reverse-Z: 0 is the far plane, and where the pass has no depth).
+@sig (uv: float2) -> float
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 26
+
+---
+
+@fn check_cx
+@sig (p: float4) -> ShaderCx[CheckData]
+@source_file crates/concordia-material-graph/shaders/shader_check.slang
+@source_line 18
+
+---
+
+@fn check_pixel
+@sig (p: float4) -> float4
+@calls [check_cx]
+@shader_stage fragment
+@semantics p: SV_Position, return: SV_Target
+@source_file crates/concordia-material-graph/shaders/shader_check.slang
+@source_line 45
+
+---
+
+@fn check_light
+@purpose The light function (M21 21.16), compiled in a fragment entry as the lighting loop runs it.
+@sig (p: float4) -> float4
+@calls [check_cx]
+@shader_stage fragment
+@semantics p: SV_Position, return: SV_Target
+@source_file crates/concordia-material-graph/shaders/shader_check.slang
+@source_line 57
+
+---
+
+@fn check_vertex
+@sig (p: float4) -> float4
+@calls [check_cx]
+@shader_stage vertex
+@semantics p: POSITION, return: SV_Position
+@source_file crates/concordia-material-graph/shaders/shader_check.slang
+@source_line 78
+
+---
+
+@fn sample_layer
+@purpose Layer `layer` (rounded, clamped) of the texture array packed in texture `k` at `uv`, as `concordia_script_protocol::asset::array::TextureArray` packs it: layers stacked top to bottom, each between gutters holding its wrapped edge rows (M...
+@sig [D: IShaderData](d: D, k: uint, layout: float4, uv: float2, layer: float) -> float4
+@calls [IShaderData.sample, layer_uv]
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 89
+
+---
+
+@fn sample_layer_level
+@purpose `sample_layer` at mip level `lod` (M21 21.52; the gutters keep layers apart to level mips - 1).
+@sig [D: IShaderData](d: D, k: uint, layout: float4, uv: float2, layer: float, lod: float) -> float4
+@calls [IShaderData.sample_level, layer_uv]
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 95
+
+---
+
+@fn sample_layer_grad
+@purpose `sample_layer` with explicit UV gradients `dx`, `dy` (M21 21.52), scaled into the packed texture.
+@sig [D: IShaderData](d: D, k: uint, layout: float4, uv: float2, layer: float, dx: float2, dy: float2) -> float4
+@calls [layer_v_scale, IShaderData.sample_grad, layer_uv]
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 101
+
+---
+
+@fn layer_v_scale
+@purpose How much of the packed texture's height one layer's V spans.
+@visibility internal
+@sig (layout: float4) -> float
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 108
+
+---
+
+@fn layer_uv
+@purpose Where `uv` of layer `layer` lies in the packed texture (`sample_layer`).
+@visibility internal
+@sig (layout: float4, uv: float2, layer: float) -> float2
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 117
+
+---
+
+@fn sg_sdiv
+@sig (a: float, b: float) -> float
+@sig [let N: int](a: vector[float, N], b: vector[float, N]) -> vector[float, N]
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 130
+
+---
+
+@fn sg_clamp_length
+@purpose `v` shortened to length `bound` when longer (World Position Offset; `stage::clamp_length`).
+@sig (v: float3, bound: float) -> float3
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 132
+
+---
+
+@fn sg_ssmooth
+@sig (lo: float, hi: float, x: float) -> float
+@sig [let N: int](lo: vector[float, N], hi: vector[float, N], x: vector[float, N]) -> vector[float, N]
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 144
+
+---
+
+@fn sg_snorm
+@sig (v: float) -> float
+@sig [let N: int](v: vector[float, N]) -> vector[float, N]
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 157
+
+---
+
+@fn sg_vlength
+@sig (v: float) -> float
+@sig [let N: int](v: vector[float, N]) -> float
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 164
+
+---
+
+@fn sg_vdot
+@sig (a: float, b: float) -> float
+@sig [let N: int](a: vector[float, N], b: vector[float, N]) -> float
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 167
+
+---
+
+@fn sg_equirect_uv
+@purpose The pixel's screen UV, 0..1 from the top left.
+@sig (d: float3) -> float2
+@calls [sg_snorm]
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 175
+
+---
+
+@fn sg_screen_uv
+@sig (i: ShaderIn) -> float2
+@calls [sg_sdiv]
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 181
+
+---
+
+@fn sg_linear_depth
+@purpose Metres ahead of the camera of device depth `z`, through the inverse projection.
+@sig (i: ShaderIn, z: float) -> float
+@calls [sg_sdiv]
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 183
+
+---
+
+@fn sg_pixel_depth
+@purpose Metres ahead of the camera of the surface itself.
+@sig (i: ShaderIn) -> float
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 189
+
+---
+
+@fn sg_pad3
+@sig (v: float) -> float3
+@sig (v: float2) -> float3
+@sig (v: float3) -> float3
+@sig (v: float4) -> float3
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 193
+
+---
+
+@fn sg_pad4
+@sig (v: float) -> float4
+@sig (v: float2) -> float4
+@sig (v: float3) -> float4
+@sig (v: float4) -> float4
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 197
+
+---
+
+@fn sg_overlay
+@sig (a: float, b: float) -> float
+@sig [let N: int](a: vector[float, N], b: vector[float, N]) -> vector[float, N]
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 204
+
+---
+
+@fn sg_soft_light
+@sig (a: float, b: float) -> float
+@sig [let N: int](a: vector[float, N], b: vector[float, N]) -> vector[float, N]
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 212
+
+---
+
+@fn sg_hue_shift
+@sig (c: float3, turns: float) -> float3
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 220
+
+---
+
+@fn sg_hash
+@sig (x: uint) -> uint
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 232
+
+---
+
+@fn sg_hash3
+@sig (i: int3) -> uint
+@calls [sg_hash]
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 241
+
+---
+
+@fn sg_unit_of
+@sig (h: uint) -> float
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 248
+
+---
+
+@fn sg_fade
+@visibility internal
+@sig (t: float) -> float
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 250
+
+---
+
+@fn sg_grad
+@visibility internal
+@sig (h: uint, d: float3) -> float
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 252
+
+---
+
+@fn sg_lattice
+@purpose Trilinear blend of corner values over the lattice cell of `p`; `gradient` picks the corner kind.
+@visibility internal
+@sig (p: float3, gradient: bool) -> float
+@calls [sg_hash3, sg_grad, sg_unit_of, sg_fade]
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 261
+
+---
+
+@fn sg_value_noise
+@sig (p: float3) -> float
+@calls [sg_lattice]
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 281
+
+---
+
+@fn sg_gradient_signed
+@sig (p: float3) -> float
+@calls [sg_lattice]
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 282
+
+---
+
+@fn sg_gradient_noise
+@sig (p: float3) -> float
+@calls [sg_gradient_signed]
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 283
+
+---
+
+@fn sg_fbm
+@sig (p: float3, octaves: float, lacunarity: float, gain: float) -> float
+@calls [sg_gradient_signed]
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 285
+
+---
+
+@fn sg_voronoi
+@sig (p: float3, jitter: float) -> float2
+@calls [sg_hash3, sg_hash, sg_unit_of]
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 300
+
+---
+
+@fn sg_checker
+@sig (p: float3) -> float
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 324
+
+---
+
+@fn sg_grid
+@sig (g: float2, width: float) -> float
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 330
+
+---
+
+@fn sg_rotate_uv
+@sig (uv: float2, center: float2, angle: float) -> float2
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 340
+
+---
+
+@fn sg_polar
+@sig (uv: float2, center: float2) -> float2
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 347
+
+---
+
+@fn sg_fresnel
+@sig (normal: float3, view: float3, exponent: float, base: float) -> float
+@calls [sg_snorm]
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 355
+
+---
+
+@fn sg_sample_tex
+@sig [D: IShaderData](cx: ShaderCx[D], k: uint, uv: float2) -> float4
+@calls [IShaderData.sample]
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 363
+
+---
+
+@fn sg_triplanar_weights
+@sig (n: float3, sharpness: float) -> float3
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 365
+
+---
+
+@fn sg_sample_triplanar
+@sig [D: IShaderData](cx: ShaderCx[D], k: uint, p: float3, n: float3, scale: float, sharpness: float) -> float4
+@calls [sg_triplanar_weights, IShaderData.sample]
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 372
+
+---
+
+@fn sg_sample_normal
+@sig [D: IShaderData](cx: ShaderCx[D], k: uint, uv: float2, strength: float) -> float3
+@calls [IShaderData.sample, sg_snorm]
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 378
+
+---
+
+@fn sg_normal_from_height
+@sig [D: IShaderData](cx: ShaderCx[D], k: uint, uv: float2, strength: float, step_: float) -> float3
+@calls [IShaderData.sample, sg_snorm]
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 384
+
+---
+
+@fn sg_default_in
+@purpose `ShaderIn::default()`: the origin of a mesh without vertex colours, identity matrices and a 1×1 viewport whose centre is the pixel.
+@sig () -> ShaderIn
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 396
+
+---
+
+@fn sg_sky_in
+@purpose `SkyIn::shader_in`: the sky toward unit `eye`, the sun toward `sun_dir` with colour × lux `sun_color`, seen from `camera` at `time`.
+@sig (eye: float3, sun_dir: float3, sun_color: float3, camera: float3, time: float) -> ShaderIn
+@calls [sg_default_in]
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 416
+
+---
+
+@fn sg_fog_in
+@purpose `FogIn::shader_in`: point `world` (`object` in the volume's metres, `uvw` in its box, `sdf` from its surface) of a volume of `size` placed by `model`, seen from `camera` at `time`.
+@sig (world: float3, object: float3, model: float4x4, uvw: float3, size: float3, sdf: float, camera: float3, time: float) -> ShaderIn
+@calls [sg_default_in, sg_snorm]
+@source_file crates/concordia-material-graph/shaders/shader_lib.slang
+@source_line 429

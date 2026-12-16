@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose Plugins in the engine (M6 6.5b, ADR-0143): [`PluginsModule`] loads the enabled `[plugins]` through a [`PluginHost`]...
-@depends [concordia-api, concordia-evolve, concordia-evolve-api, concordia-evolve/project, concordia-scene, concordia-studio, concordia-terra]
+@depends [concordia-api, concordia-assets, concordia-evolve, concordia-evolve-api, concordia-evolve/native, concordia-evolve/project, concordia-gen, concordia-scene, concordia-script, concordia-studio, concordia-terra]
 @aid_version 0.2
 
 ---
@@ -14,7 +14,16 @@
 @type usize
 @value 2_000
 @source_file crates/concordia-evolve/src/engine/check.rs
-@source_line 16
+@source_line 18
+
+---
+
+@const EMIT_LOGS
+@purpose The system that logs what plugin systems reported during a tick (exclusive, after them)
+@type str
+@value "plugins.emit_logs"
+@source_file crates/concordia-evolve/src/engine/mod.rs
+@source_line 34
 
 ---
 
@@ -23,7 +32,7 @@
 @type str
 @value "concordia.toml"
 @source_file crates/concordia-evolve/src/engine/state.rs
-@source_line 17
+@source_line 18
 
 ---
 
@@ -32,7 +41,7 @@
 @type str
 @value ".toml"
 @source_file crates/concordia-evolve/src/engine/state.rs
-@source_line 19
+@source_line 20
 
 ---
 
@@ -47,7 +56,7 @@
   suggestion: str — What to do
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-evolve/src/engine/check.rs
-@source_line 20
+@source_line 22
 
 ---
 
@@ -60,7 +69,7 @@
   entities: u32 — How many entities hold one of them
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-evolve/src/engine/check.rs
-@source_line 35
+@source_line 37
 
 ---
 
@@ -73,7 +82,7 @@
   missing: [MissingPlugin] — Plugins whose components the open scene keeps opaque, by id
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-evolve/src/engine/check.rs
-@source_line 46
+@source_line 48
 
 ---
 
@@ -85,7 +94,7 @@
 @methods check
 @implements [PluginCheck]
 @source_file crates/concordia-evolve/src/engine/check.rs
-@source_line 119
+@source_line 122
 
 ---
 
@@ -94,7 +103,235 @@
 @calls [tool_tokens]
 @trait_impl PluginCheck
 @source_file crates/concordia-evolve/src/engine/check.rs
-@source_line 124
+@source_line 127
+
+---
+
+@type Owners
+@kind struct
+@purpose Who serves each gen provider id and importer extension among the loaded plugins; anything registered that no plugin...
+@fields
+  providers: dict[str, Owner]
+  extensions: dict[str, Owner]
+@methods add, provider, extension
+@implements [Debug, Default]
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 24
+
+---
+
+@fn Owners.add
+@purpose Records what `plugin` serves: its forwarded providers and importers, then its in-process ones
+@sig (mut self, plugin: dyn LoadedPlugin, in_process: InProcess) -> None
+@calls [LoadedPlugin.desc, LoadedPlugin.extensions, concordia-gen.ContentProvider.id, concordia-assets.Importer.extensions]
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 38
+
+---
+
+@fn Owners.provider
+@purpose Who serves provider `id`: a plugin, else the engine
+@sig (self, id: str) -> str
+@calls [name]
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 61
+
+---
+
+@fn Owners.extension
+@purpose Who imports extension `ext`: a plugin, else the engine
+@sig (self, ext: str) -> str
+@calls [name]
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 66
+
+---
+
+@type Owner
+@kind struct
+@purpose A plugin serving a provider id or an extension, and whether it forwards it (WASM, process)
+@fields
+  plugin: PluginId
+  forwarded: bool
+@implements [Debug, Clone]
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 31
+
+---
+
+@type InProcess
+@kind struct
+@purpose What a plugin registered as it is (a linked plugin's in-process importers and gen providers, 6.7a), and the...
+@fields
+  importers: [Arc[dyn Importer]]
+  providers: [Arc[dyn ContentProvider]]
+  shadowed: [Arc[dyn ContentProvider]]
+@methods inherit
+@implements [Default]
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 199
+
+---
+
+@fn InProcess.inherit
+@purpose Takes over what `removed` shadowed in place of `removed`'s own providers, so removing this plugin later never...
+@sig (mut self, removed: InProcess) -> None
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 208
+
+---
+
+@type PluginImporter
+@kind struct
+@purpose An importer that forwards to a plugin's `import_asset`
+@fields
+  name: str
+  importer: str
+  version: u32
+  extensions: [str]
+  calls: Arc[dyn PluginCalls]
+@methods new, keys_on_identity, name, version, extensions, default_settings, import
+@implements [Importer]
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 324
+
+---
+
+@fn PluginImporter.new
+@sig (desc: PluginDesc, importer: ImporterDesc, version: Version, calls: Arc[dyn PluginCalls]) -> PluginImporter
+@calls [intern, importer_name, version_of, intern_list]
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 333
+
+---
+
+@fn PluginImporter.keys_on_identity
+@purpose The plugin sees the path, so its output may depend on it
+@sig (self) -> bool
+@trait_impl Importer
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 351
+
+---
+
+@fn PluginImporter.name
+@sig (self) -> str
+@trait_impl Importer
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 355
+
+---
+
+@fn PluginImporter.version
+@sig (self) -> u32
+@trait_impl Importer
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 359
+
+---
+
+@fn PluginImporter.extensions
+@sig (self) -> [str]
+@trait_impl Importer
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 363
+
+---
+
+@fn PluginImporter.default_settings
+@sig (self) -> Value
+@trait_impl Importer
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 367
+
+---
+
+@fn PluginImporter.import
+@sig (self, input: ImportInput) -> ImportOutput ! AssetError
+@calls [PluginCalls.import_asset, output]
+@trait_impl Importer
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 371
+
+---
+
+@type PluginProvider
+@kind struct
+@purpose A gen provider that forwards to a plugin's `generate`
+@fields
+  desc: GenDesc
+  kind: GenKind
+  version: u32
+  calls: Arc[dyn PluginCalls]
+@methods new, id, kind, version, extensions, request_schema, procedural, generate
+@implements [ContentProvider]
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 429
+
+---
+
+@fn PluginProvider.new
+@sig (plugin: PluginDesc, desc: GenDesc, version: Version, calls: Arc[dyn PluginCalls]) -> PluginProvider ! ApiError
+@calls [concordia-api.ApiError.new, provider_version]
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 437
+
+---
+
+@fn PluginProvider.id
+@sig (self) -> str
+@trait_impl ContentProvider
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 462
+
+---
+
+@fn PluginProvider.kind
+@sig (self) -> GenKind
+@trait_impl ContentProvider
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 466
+
+---
+
+@fn PluginProvider.version
+@sig (self) -> u32
+@trait_impl ContentProvider
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 470
+
+---
+
+@fn PluginProvider.extensions
+@sig (self) -> [str]
+@trait_impl ContentProvider
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 474
+
+---
+
+@fn PluginProvider.request_schema
+@sig (self) -> Value
+@trait_impl ContentProvider
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 478
+
+---
+
+@fn PluginProvider.procedural
+@sig (self) -> bool
+@trait_impl ContentProvider
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 482
+
+---
+
+@fn PluginProvider.generate
+@sig (self, request: Value, seed: u64, _ctx: GenContext) -> Generated ! GenError
+@calls [PluginCalls.generate, gen_error]
+@trait_impl ContentProvider
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 486
 
 ---
 
@@ -109,7 +346,7 @@
   root: Path — The project root
 @implements [Debug, Clone, Copy]
 @source_file crates/concordia-evolve/src/engine/host.rs
-@source_line 16
+@source_line 21
 
 ---
 
@@ -122,7 +359,7 @@
   methods: MethodRegistry — The engine's method registry (methods re-register when their declarations change)
 @implements [Debug]
 @source_file crates/concordia-evolve/src/engine/host.rs
-@source_line 31
+@source_line 36
 
 ---
 
@@ -247,7 +484,7 @@
 
 @fn PluginDisable.call
 @sig (engine: Engine, ctx: CallCtx, p: PluginToggleParams) -> PluginToggleResult ! ApiError
-@calls [plugin_id, PluginsHandle.of, project_text, entry, section_of, refuse_during_play, PluginsHandle.lock, LoadedPlugin.desc, concordia-evolve/project.with_plugin, concordia-api.Engine.write_text, Plugins.unload, Plugins.mark_inactive]
+@calls [plugin_id, PluginsHandle.of, project_text, entry, section_of, refuse_during_play, PluginsHandle.lock, LoadedPlugin.desc, concordia-evolve/project.with_plugin, concordia-api.Engine.write_text]
 @trait_impl Method
 @source_file crates/concordia-evolve/src/engine/methods.rs
 @source_line 257
@@ -260,16 +497,16 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-evolve/src/engine/methods.rs
-@source_line 341
+@source_line 342
 
 ---
 
 @fn PluginReload.call
 @sig (engine: Engine, _: CallCtx, p: PluginReloadParams) -> PluginReloadResult ! ApiError
-@calls [plugin_id, PluginsHandle.of, PluginsHandle.lock, Plugins.project, entry, concordia-evolve/project.PluginProject.plugins, concordia-evolve/project.PluginProject.plugin_dir, concordia-evolve/project.read_manifest, not_loaded, concordia-evolve/project.PluginProject.lock, concordia-api.Engine.methods, concordia-api.Engine.registry_and_play_mut]
+@calls [plugin_id, PluginsHandle.of, PluginsHandle.lock, Plugins.project, entry, concordia-evolve/project.PluginProject.plugins, concordia-evolve/project.PluginProject.plugin_dir, concordia-evolve/project.read_manifest, Plugins.owners, not_loaded, concordia-evolve/project.PluginProject.lock, concordia-api.Engine.methods, concordia-api.Engine.registry_and_play_mut, remove, remove_in_process, forward]
 @trait_impl Method
 @source_file crates/concordia-evolve/src/engine/methods.rs
-@source_line 368
+@source_line 369
 
 ---
 
@@ -281,7 +518,7 @@
   actor: Actor? — Who is asking
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-evolve/src/engine/methods.rs
-@source_line 346
+@source_line 347
 
 ---
 
@@ -293,7 +530,7 @@
   methods: [str] — Its methods after the reload
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-evolve/src/engine/methods.rs
-@source_line 355
+@source_line 356
 
 ---
 
@@ -303,7 +540,7 @@
 @methods call
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
 @source_file crates/concordia-evolve/src/engine/methods.rs
-@source_line 413
+@source_line 421
 
 ---
 
@@ -312,7 +549,7 @@
 @calls [run]
 @trait_impl Method
 @source_file crates/concordia-evolve/src/engine/methods.rs
-@source_line 431
+@source_line 439
 
 ---
 
@@ -323,7 +560,7 @@
   id: str? — Check only this plugin (all when absent)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-evolve/src/engine/methods.rs
-@source_line 418
+@source_line 426
 
 ---
 
@@ -332,10 +569,10 @@
 @purpose The `[plugins]` engine module: present only when `concordia.toml` has `[plugins]`
 @fields
   handle: PluginsHandle
-@methods fmt, new, with_host, name, methods, engine_state, started, documents_changed
+@methods fmt, new, with_host, with_first_party, name, methods, engine_state, started, poll, start_play_in, documents_changed
 @implements [Debug, EngineModule]
 @source_file crates/concordia-evolve/src/engine/mod.rs
-@source_line 27
+@source_line 37
 
 ---
 
@@ -344,7 +581,7 @@
 @calls [PluginsHandle.lock]
 @trait_impl Debug
 @source_file crates/concordia-evolve/src/engine/mod.rs
-@source_line 32
+@source_line 42
 
 ---
 
@@ -352,7 +589,7 @@
 @purpose The module for the project at `root`, with no hosts yet
 @sig (root: Path) -> PluginsModule
 @source_file crates/concordia-evolve/src/engine/mod.rs
-@source_line 43
+@source_line 53
 
 ---
 
@@ -361,16 +598,16 @@
 @sig (self, host: Arc[dyn PluginHost]) -> PluginsModule
 @calls [PluginsHandle.lock]
 @source_file crates/concordia-evolve/src/engine/mod.rs
-@source_line 56
+@source_line 68
 
 ---
 
 @fn PluginsModule.with_first_party
-@purpose Accepts engine approvals for `first_party`'s plugins at their pinned hashes (6.7a) in `plugin.list` and `plugin.check`
+@purpose Accepts engine approvals for `first_party`'s plugins at their pinned hashes (6.7a) in `plugin.list` and `plugin.check`.
 @sig (self, first_party: FirstParty) -> PluginsModule
 @calls [PluginsHandle.lock]
 @source_file crates/concordia-evolve/src/engine/mod.rs
-@source_line 74
+@source_line 76
 
 ---
 
@@ -378,7 +615,7 @@
 @sig (self) -> str
 @trait_impl EngineModule
 @source_file crates/concordia-evolve/src/engine/mod.rs
-@source_line 63
+@source_line 83
 
 ---
 
@@ -387,7 +624,7 @@
 @calls [all]
 @trait_impl EngineModule
 @source_file crates/concordia-evolve/src/engine/mod.rs
-@source_line 67
+@source_line 87
 
 ---
 
@@ -395,7 +632,7 @@
 @sig (self) -> dyn Any + Send?
 @trait_impl EngineModule
 @source_file crates/concordia-evolve/src/engine/mod.rs
-@source_line 71
+@source_line 91
 
 ---
 
@@ -405,7 +642,27 @@
 @calls [reconcile]
 @trait_impl EngineModule
 @source_file crates/concordia-evolve/src/engine/mod.rs
-@source_line 76
+@source_line 96
+
+---
+
+@fn PluginsModule.poll
+@purpose Unloads the plugins a reconcile kept during play, once the play world is gone
+@sig (self, engine: Engine) -> None
+@calls [PluginsHandle.lock, concordia-api.Engine.world, reconcile]
+@trait_impl EngineModule
+@source_file crates/concordia-evolve/src/engine/mod.rs
+@source_line 101
+
+---
+
+@fn PluginsModule.start_play_in
+@purpose Every loaded plugin's systems, in id order; faulted ones get a fresh start
+@sig (self, engine: Engine, _world: World) -> PlaySetup ! ApiError
+@calls [PluginsHandle.lock, LoadedPlugin.script_host, concordia-api.Engine.compiled_templates, concordia-script.schedule_hosts, concordia-api.Engine.registry, concordia-api.ApiError.new]
+@trait_impl EngineModule
+@source_file crates/concordia-evolve/src/engine/mod.rs
+@source_line 109
 
 ---
 
@@ -415,7 +672,142 @@
 @calls [reconcile]
 @trait_impl EngineModule
 @source_file crates/concordia-evolve/src/engine/mod.rs
-@source_line 81
+@source_line 138
+
+---
+
+@type ProcessHost
+@kind struct
+@purpose Loads plugins whose modules are `process` (after the D3 approval gate)
+@methods kind, load, reload
+@implements [Debug, Default, PluginHost]
+@source_file crates/concordia-evolve/src/engine/process.rs
+@source_line 19
+
+---
+
+@fn ProcessHost.kind
+@sig (self) -> ModuleKind
+@trait_impl PluginHost
+@source_file crates/concordia-evolve/src/engine/process.rs
+@source_line 22
+
+---
+
+@fn ProcessHost.load
+@sig (self, plugin: PluginSpec, _registry: TypeRegistry) -> dyn LoadedPlugin ! ApiError
+@calls [Build.new, describe]
+@trait_impl PluginHost
+@source_file crates/concordia-evolve/src/engine/process.rs
+@source_line 26
+
+---
+
+@fn ProcessHost.reload
+@purpose Re-approves the plugin and swaps in its current modules (same providers, new commands)
+@sig (self, loaded: dyn LoadedPlugin, plugin: PluginSpec, _ctx: ReloadCtx) -> None ! ApiError
+@calls [LoadedPlugin.as_any_mut, concordia-api.ApiError.new, Build.new, describe]
+@trait_impl PluginHost
+@source_file crates/concordia-evolve/src/engine/process.rs
+@source_line 43
+
+---
+
+@type Build
+@kind struct
+@purpose What one approval covers: the plugin folder, the lock it was approved in, and its providers
+@fields
+  dir: PluginDir
+  lock: Lockfile
+  providers: [PluginProvider]
+@methods new
+@source_file crates/concordia-evolve/src/engine/process.rs
+@source_line 91
+
+---
+
+@fn Build.new
+@purpose Opens and approves `plugin`, and maps its modules onto the runner
+@sig (plugin: PluginSpec) -> Build ! HostError
+@calls [concordia-evolve/native.PluginDir.open, concordia-evolve.process_providers]
+@source_file crates/concordia-evolve/src/engine/process.rs
+@source_line 99
+
+---
+
+@type ProcessPlugin
+@kind struct
+@purpose A loaded process plugin
+@fields
+  desc: PluginDesc
+  calls: Arc[ProcessCalls]
+@methods desc, register_methods, as_any_mut, extensions
+@implements [LoadedPlugin]
+@source_file crates/concordia-evolve/src/engine/process.rs
+@source_line 111
+
+---
+
+@fn ProcessPlugin.desc
+@sig (self) -> PluginDesc
+@trait_impl LoadedPlugin
+@source_file crates/concordia-evolve/src/engine/process.rs
+@source_line 117
+
+---
+
+@fn ProcessPlugin.register_methods
+@sig (self, _methods: MethodRegistry) -> [str] ! ApiError
+@trait_impl LoadedPlugin
+@source_file crates/concordia-evolve/src/engine/process.rs
+@source_line 121
+
+---
+
+@fn ProcessPlugin.as_any_mut
+@sig (mut self) -> dyn Any
+@trait_impl LoadedPlugin
+@source_file crates/concordia-evolve/src/engine/process.rs
+@source_line 125
+
+---
+
+@fn ProcessPlugin.extensions
+@sig (self) -> Arc[dyn PluginCalls]?
+@trait_impl LoadedPlugin
+@source_file crates/concordia-evolve/src/engine/process.rs
+@source_line 129
+
+---
+
+@type ProcessCalls
+@kind struct
+@purpose Runs a process plugin's providers in the project, re-checking the approval on every run
+@fields
+  root: PathBuf
+  build: RwLock[Build]
+@methods import_asset, generate
+@implements [PluginCalls]
+@source_file crates/concordia-evolve/src/engine/process.rs
+@source_line 135
+
+---
+
+@fn ProcessCalls.import_asset
+@sig (self, _importer: str, _path: str, _bytes: bytes, _settings: Value) -> ImportedAsset ! PluginError
+@calls [concordia-evolve-api.PluginError.unsupported]
+@trait_impl PluginCalls
+@source_file crates/concordia-evolve/src/engine/process.rs
+@source_line 141
+
+---
+
+@fn ProcessCalls.generate
+@sig (self, provider: str, request: Value, seed: u64) -> GeneratedFile ! PluginError
+@calls [concordia-evolve/native.PluginDir.id, concordia-evolve/native.require_approval, concordia-gen.PluginProvider.id, concordia-gen.GenContext.new]
+@trait_impl PluginCalls
+@source_file crates/concordia-evolve/src/engine/process.rs
+@source_line 151
 
 ---
 
@@ -425,8 +817,10 @@
 @fields
   plugin: dyn LoadedPlugin
   host: Arc[dyn PluginHost]
+  version: Version — Its version (part of its importers' and gen providers' versions)
+  in_process: InProcess — Its in-process importers and providers, as registered
 @source_file crates/concordia-evolve/src/engine/state.rs
-@source_line 22
+@source_line 23
 
 ---
 
@@ -438,9 +832,11 @@
   hosts: [Arc[dyn PluginHost]]
   loaded: dict[PluginId, Loaded]
   failed: dict[PluginId, str] — Enabled plugins that failed to load, with why (shown by `plugin.list`).
-@methods project, load, unload, host_for, reconcile, mark_inactive
+  deferred: bool — A reconcile left disabled plugins loaded because a play world ran
+  first_party: FirstParty — The first-party plugins whose engine approvals this build accepts (6.7a).
+@methods project, load, unload, owners, host_for, reconcile, mark_inactive
 @source_file crates/concordia-evolve/src/engine/state.rs
-@source_line 28
+@source_line 33
 
 ---
 
@@ -449,34 +845,42 @@
 @sig (self) -> PluginProject ! ApiError
 @calls [concordia-evolve/project.PluginProject.open]
 @source_file crates/concordia-evolve/src/engine/state.rs
-@source_line 56
+@source_line 65
 
 ---
 
 @fn Plugins.load
 @purpose Loads `id` (listed in `project`) and registers its types and methods; on an error nothing stays registered but its...
 @sig (mut self, engine: Engine, project: PluginProject, id: PluginId) -> None ! ApiError
-@calls [entry, concordia-evolve/project.PluginProject.plugins, concordia-evolve/project.PluginProject.plugin_dir, concordia-evolve/project.read_manifest, Plugins.host_for, concordia-evolve/project.PluginProject.lock, concordia-api.Engine.registry_and_play_mut, PluginHost.load, LoadedPlugin.desc, concordia-api.ApiError.new, LoadedPlugin.register_methods, concordia-api.Engine.methods, concordia-studio.offer_plugin, studio_offer]
+@calls [entry, concordia-evolve/project.PluginProject.plugins, concordia-evolve/project.PluginProject.plugin_dir, concordia-evolve/project.read_manifest, Plugins.host_for, concordia-evolve/project.PluginProject.lock, concordia-api.Engine.registry_and_play_mut, PluginHost.load, LoadedPlugin.desc, concordia-api.ApiError.new, LoadedPlugin.register_methods, concordia-api.Engine.methods, Plugins.owners, forward, concordia-api.MethodRegistry.remove_owner, concordia-evolve-api.PluginId.as_str, concordia-studio.offer_plugin, studio_offer]
 @source_file crates/concordia-evolve/src/engine/state.rs
-@source_line 62
+@source_line 73
 
 ---
 
 @fn Plugins.unload
 @purpose Removes `id`'s methods (its tools go at once); its types stay registered
 @sig (mut self, engine: Engine, id: PluginId) -> [str]
-@calls [concordia-studio.withdraw_plugin, concordia-evolve-api.PluginId.as_str, concordia-api.Engine.methods, concordia-api.MethodRegistry.remove_owner]
+@calls [InProcess.inherit, remove, LoadedPlugin.desc, remove_in_process, concordia-studio.withdraw_plugin, concordia-evolve-api.PluginId.as_str, concordia-api.Engine.methods, concordia-api.MethodRegistry.remove_owner]
 @source_file crates/concordia-evolve/src/engine/state.rs
-@source_line 95
+@source_line 121
+
+---
+
+@fn Plugins.owners
+@purpose What the loaded plugins other than `except` serve (gen provider ids, importer extensions)
+@sig (self, except: PluginId) -> Owners
+@source_file crates/concordia-evolve/src/engine/state.rs
+@source_line 138
 
 ---
 
 @fn Plugins.host_for
-@purpose The host for `manifest`'s first module whose kind has one
+@purpose The host for `manifest`'s modules, which must all be of one kind
 @sig (self, id: PluginId, manifest: PluginManifest) -> Arc[dyn PluginHost] ! ApiError
-@calls [PluginHost.kind, concordia-evolve.ModuleKind.as_str, concordia-api.ApiError.new]
+@calls [concordia-evolve.PluginManifest.mixed_kinds, concordia-api.ApiError.new, concordia-evolve.MixedKinds.message, concordia-api.ApiError.suggest, concordia-evolve.MixedKinds.suggestion, PluginHost.kind, concordia-evolve.ModuleKind.as_str]
 @source_file crates/concordia-evolve/src/engine/state.rs
-@source_line 107
+@source_line 147
 
 ---
 
@@ -485,7 +889,7 @@
 @sig (mut self, engine: Engine, project: PluginProject) -> None
 @calls [concordia-evolve/project.PluginProject.plugins, concordia-api.Engine.world, Plugins.unload, Plugins.load, Plugins.mark_inactive]
 @source_file crates/concordia-evolve/src/engine/state.rs
-@source_line 132
+@source_line 176
 
 ---
 
@@ -494,7 +898,7 @@
 @sig (self, engine: Engine) -> None
 @calls [concordia-api.Engine.known_plugins, concordia-api.Engine.set_inactive_plugins]
 @source_file crates/concordia-evolve/src/engine/state.rs
-@source_line 161
+@source_line 208
 
 ---
 
@@ -506,14 +910,14 @@
 @methods lock, of
 @implements [Clone]
 @source_file crates/concordia-evolve/src/engine/state.rs
-@source_line 38
+@source_line 47
 
 ---
 
 @fn PluginsHandle.lock
 @sig (self) -> MutexGuard[Plugins]
 @source_file crates/concordia-evolve/src/engine/state.rs
-@source_line 41
+@source_line 50
 
 ---
 
@@ -522,7 +926,86 @@
 @sig (engine: Engine) -> PluginsHandle ! ApiError
 @calls [concordia-api.Engine.state, concordia-api.ApiError.new]
 @source_file crates/concordia-evolve/src/engine/state.rs
-@source_line 46
+@source_line 55
+
+---
+
+@fn NativeHost.kind
+@sig (self) -> ModuleKind
+@trait_impl PluginHost
+@source_file crates/concordia-evolve/src/engine/native.rs
+@source_line 19
+
+---
+
+@fn NativeHost.load
+@sig (self, plugin: PluginSpec, registry: TypeRegistry) -> dyn LoadedPlugin ! ApiError
+@calls [concordia-evolve/native.NativeHost.is_linked, concordia-evolve/native.NativeHost.load_linked, concordia-evolve/native.PluginDir.open, concordia-evolve/native.NativeHost.load]
+@trait_impl PluginHost
+@source_file crates/concordia-evolve/src/engine/native.rs
+@source_line 23
+
+---
+
+@fn NativeHost.reload
+@sig (self, loaded: dyn LoadedPlugin, plugin: PluginSpec, ctx: ReloadCtx) -> None ! ApiError
+@calls [concordia-evolve/native.NativeHost.is_linked, concordia-api.ApiError.new, LoadedPlugin.as_any_mut, concordia-evolve/native.PluginDir.open, concordia-terra.World.new, concordia-evolve/native.NativeHost.reload]
+@trait_impl PluginHost
+@source_file crates/concordia-evolve/src/engine/native.rs
+@source_line 39
+
+---
+
+@fn NativePlugin.desc
+@sig (self) -> PluginDesc
+@calls [concordia-evolve/native.NativePlugin.desc]
+@trait_impl LoadedPlugin
+@source_file crates/concordia-evolve/src/engine/native.rs
+@source_line 81
+
+---
+
+@fn NativePlugin.register_methods
+@sig (self, methods: MethodRegistry) -> [str] ! ApiError
+@calls [concordia-evolve/native.NativePlugin.register_methods]
+@trait_impl LoadedPlugin
+@source_file crates/concordia-evolve/src/engine/native.rs
+@source_line 85
+
+---
+
+@fn NativePlugin.as_any_mut
+@sig (mut self) -> dyn Any
+@trait_impl LoadedPlugin
+@source_file crates/concordia-evolve/src/engine/native.rs
+@source_line 92
+
+---
+
+@fn NativePlugin.script_host
+@sig (self) -> ScriptHost?
+@calls [concordia-evolve/native.NativePlugin.host]
+@trait_impl LoadedPlugin
+@source_file crates/concordia-evolve/src/engine/native.rs
+@source_line 96
+
+---
+
+@fn NativePlugin.importers
+@sig (self) -> [Arc[dyn Importer]]
+@calls [concordia-evolve/native.NativePlugin.importers]
+@trait_impl LoadedPlugin
+@source_file crates/concordia-evolve/src/engine/native.rs
+@source_line 100
+
+---
+
+@fn NativePlugin.providers
+@sig (self) -> [Arc[dyn ContentProvider]]
+@calls [concordia-evolve/native.NativePlugin.providers]
+@trait_impl LoadedPlugin
+@source_file crates/concordia-evolve/src/engine/native.rs
+@source_line 104
 
 ---
 
@@ -533,8 +1016,9 @@
   fn kind(self) -> ModuleKind
   fn load(self, plugin: PluginSpec, registry: TypeRegistry) -> dyn LoadedPlugin ! ApiError
   fn reload(self, loaded: dyn LoadedPlugin, plugin: PluginSpec, ctx: ReloadCtx) -> None ! ApiError
+@implementors [NativeHost, ProcessHost, WasmPluginHost]
 @source_file crates/concordia-evolve/src/engine/host.rs
-@source_line 41
+@source_line 46
 
 ---
 
@@ -542,7 +1026,7 @@
 @purpose The module kind this host loads
 @sig (self) -> ModuleKind
 @source_file crates/concordia-evolve/src/engine/host.rs
-@source_line 43
+@source_line 48
 
 ---
 
@@ -550,7 +1034,7 @@
 @purpose Loads `plugin` and registers its types in `registry`; nothing else is registered yet
 @sig (self, plugin: PluginSpec, registry: TypeRegistry) -> dyn LoadedPlugin ! ApiError
 @source_file crates/concordia-evolve/src/engine/host.rs
-@source_line 46
+@source_line 51
 
 ---
 
@@ -558,7 +1042,7 @@
 @purpose Swaps in `plugin`'s current build (hot reload); on an error the old build keeps running
 @sig (self, loaded: dyn LoadedPlugin, plugin: PluginSpec, ctx: ReloadCtx) -> None ! ApiError
 @source_file crates/concordia-evolve/src/engine/host.rs
-@source_line 53
+@source_line 58
 
 ---
 
@@ -569,12 +1053,14 @@
   fn desc(self) -> PluginDesc
   fn register_methods(self, methods: MethodRegistry) -> [str] ! ApiError
   fn as_any_mut(mut self) -> dyn Any
-  fn extensions(self) -> dyn PluginCalls?
+@provided
   fn script_host(self) -> ScriptHost?
+  fn extensions(self) -> Arc[dyn PluginCalls]?
   fn importers(self) -> [Arc[dyn Importer]]
   fn providers(self) -> [Arc[dyn ContentProvider]]
+@implementors [NativePlugin, ProcessPlugin, LoadedWasm]
 @source_file crates/concordia-evolve/src/engine/host.rs
-@source_line 62
+@source_line 67
 
 ---
 
@@ -582,7 +1068,7 @@
 @purpose Everything it registered
 @sig (self) -> PluginDesc
 @source_file crates/concordia-evolve/src/engine/host.rs
-@source_line 64
+@source_line 69
 
 ---
 
@@ -590,7 +1076,7 @@
 @purpose Registers its methods in the dynamic tier, owned by its id; on a refusal none stay
 @sig (self, methods: MethodRegistry) -> [str] ! ApiError
 @source_file crates/concordia-evolve/src/engine/host.rs
-@source_line 67
+@source_line 72
 
 ---
 
@@ -598,23 +1084,83 @@
 @purpose The plugin as `Any`, so its host can reach its own type on reload
 @sig (mut self) -> dyn Any
 @source_file crates/concordia-evolve/src/engine/host.rs
-@source_line 70
+@source_line 75
+
+---
+
+@fn LoadedPlugin.script_host
+@purpose Its script host, whose processors run in play; `None` when it has no systems
+@sig (self) -> ScriptHost?
+@source_file crates/concordia-evolve/src/engine/host.rs
+@source_line 78
+
+---
+
+@fn LoadedPlugin.extensions
+@purpose Its importer and gen provider bodies, which the asset database and `gen` call; `None` when it has neither
+@sig (self) -> Arc[dyn PluginCalls]?
+@source_file crates/concordia-evolve/src/engine/host.rs
+@source_line 84
+
+---
+
+@fn LoadedPlugin.importers
+@purpose Its in-process importers (a linked plugin's), registered as they are, ahead of the built-in ones (6.7a).
+@sig (self) -> [Arc[dyn Importer]]
+@source_file crates/concordia-evolve/src/engine/host.rs
+@source_line 90
+
+---
+
+@fn LoadedPlugin.providers
+@purpose Its in-process gen providers (a linked plugin's), registered as they are (6.7a).
+@sig (self) -> [Arc[dyn ContentProvider]]
+@source_file crates/concordia-evolve/src/engine/host.rs
+@source_line 95
+
+---
+
+@trait PluginCalls
+@purpose A plugin's importer and gen provider bodies (what `Registrar::importer`/`gen_provider` declared), callable from any...
+@extends Send, Sync
+@requires
+  fn import_asset(self, importer: str, path: str, bytes: bytes, settings: Value) -> ImportedAsset ! PluginError
+  fn generate(self, provider: str, request: Value, seed: u64) -> GeneratedFile ! PluginError
+@implementors [ProcessCalls, WasmCalls]
+@source_file crates/concordia-evolve/src/engine/host.rs
+@source_line 102
+
+---
+
+@fn PluginCalls.import_asset
+@purpose Imports `bytes` (project-relative `path`) with its importer `importer`
+@sig (self, importer: str, path: str, bytes: bytes, settings: Value) -> ImportedAsset ! PluginError
+@source_file crates/concordia-evolve/src/engine/host.rs
+@source_line 104
+
+---
+
+@fn PluginCalls.generate
+@purpose Generates one file with its gen provider `provider`, with the provider's metadata
+@sig (self, provider: str, request: Value, seed: u64) -> GeneratedFile ! PluginError
+@source_file crates/concordia-evolve/src/engine/host.rs
+@source_line 113
 
 ---
 
 @fn run
 @purpose Runs every check (only `only`'s, when given)
 @sig (engine: Engine, only: PluginId?) -> PluginCheckResult ! ApiError
-@calls [PluginsHandle.of, PluginsHandle.lock, LoadedPlugin.desc, concordia-evolve/project.check_project, missing_plugins]
+@calls [PluginsHandle.of, PluginsHandle.lock, LoadedPlugin.desc, concordia-evolve/project.check_project_with, missing_plugins]
 @source_file crates/concordia-evolve/src/engine/check.rs
-@source_line 56
+@source_line 58
 
 ---
 
 @fn problem
 @sig (p: Problem) -> PluginProblem
 @source_file crates/concordia-evolve/src/engine/check.rs
-@source_line 79
+@source_line 82
 
 ---
 
@@ -623,7 +1169,7 @@
 @sig (engine: Engine, loaded: set[PluginId]) -> [MissingPlugin]
 @calls [concordia-api.Engine.world, concordia-terra.World.resource, concordia-api.Engine.scene_read_options, concordia-scene.ReadOptions.plugin_of]
 @source_file crates/concordia-evolve/src/engine/check.rs
-@source_line 91
+@source_line 94
 
 ---
 
@@ -631,7 +1177,145 @@
 @purpose A method's MCP tool definition size in tokens, estimated as its JSON length / 4
 @sig (method: MethodDecl) -> usize
 @source_file crates/concordia-evolve/src/engine/check.rs
-@source_line 148
+@source_line 151
+
+---
+
+@fn name
+@purpose `plugin <id>`, or `the engine` for no plugin
+@sig (owner: Owner?) -> str
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 72
+
+---
+
+@fn check_clashes
+@purpose Refuses `plugin` when it would take over a gen provider id or importer extension someone else serves (D5's rule for...
+@sig (engine: Engine, plugin: dyn LoadedPlugin, owners: Owners) -> None ! ApiError
+@calls [LoadedPlugin.desc, LoadedPlugin.extensions, check_forwarded, LoadedPlugin.providers, concordia-gen.ContentProvider.id, clash, Owners.provider, LoadedPlugin.importers, concordia-assets.Importer.extensions, Owners.extension]
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 83
+
+---
+
+@fn check_forwarded
+@purpose [`check_clashes`] for `desc`'s forwarded providers and importers, against everything registered
+@sig (engine: Engine, desc: PluginDesc, owners: Owners) -> None ! ApiError
+@calls [concordia-api.Engine.state, clash, Owners.provider, Owners.extension]
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 116
+
+---
+
+@fn clash
+@purpose `what` is served by both `held` and plugin `plugin` (NotPermitted, naming both owners)
+@sig (what: str, held: str, plugin: PluginId) -> ApiError
+@calls [concordia-api.ApiError.new, concordia-api.ApiError.suggest]
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 143
+
+---
+
+@fn add
+@purpose Registers `desc`'s importers and gen providers, forwarding to `calls`; a project without the assets or gen module...
+@sig (engine: Engine, desc: PluginDesc, version: Version, calls: Arc[dyn PluginCalls]) -> None ! ApiError
+@calls [PluginProvider.new, concordia-api.Engine.state_mut, PluginImporter.new]
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 155
+
+---
+
+@fn remove
+@purpose Removes what [`add`] registered for `desc`
+@sig (engine: Engine, desc: PluginDesc) -> None
+@calls [concordia-api.Engine.state_mut, importer_name]
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 182
+
+---
+
+@fn add_in_process
+@purpose Registers `importers` ahead of the built-in ones (which they shadow for shared extensions) and `providers` in place...
+@sig (engine: Engine, importers: [Arc[dyn Importer]], providers: [Arc[dyn ContentProvider]]) -> InProcess
+@calls [concordia-api.Engine.state_mut, concordia-gen.ContentProvider.id]
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 225
+
+---
+
+@fn remove_in_process
+@purpose Removes what [`add_in_process`] registered, by instance, and restores a shadowed provider whose id nothing else...
+@sig (engine: Engine, added: InProcess) -> None
+@calls [concordia-api.Engine.state_mut]
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 256
+
+---
+
+@fn importer_name
+@purpose The asset database name of a plugin importer: `<plugin-id>/<importer>`
+@sig (desc: PluginDesc, importer: ImporterDesc) -> str
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 278
+
+---
+
+@fn version_of
+@purpose A version that moves with the plugin's version and the item's own (so an update re-imports or regenerates)
+@sig (plugin: Version, item: u32) -> u32
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 284
+
+---
+
+@fn provider_version
+@purpose A gen provider's version: the one it declares, else its plugin's semver major, so a rebuild of the same declared...
+@sig (desc: GenDesc, plugin: Version) -> u32
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 292
+
+---
+
+@fn intern
+@purpose `text` with a `'static` lifetime, leaked once per distinct value (importer names and extensions are few, and the...
+@sig (text: str) -> str
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 299
+
+---
+
+@fn intern_list
+@purpose `list` as a `'static` slice, leaked once per distinct list
+@sig (list: [str]) -> [str]
+@calls [intern]
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 311
+
+---
+
+@fn output
+@purpose A plugin's import result as the asset database's
+@sig (imported: ImportedAsset) -> ImportOutput ! str
+@calls [asset_kind]
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 386
+
+---
+
+@fn asset_kind
+@purpose The asset kind a plugin names in snake case (`texture`, `anim_graph`)
+@sig (name: str) -> AssetKind?
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 411
+
+---
+
+@fn gen_error
+@purpose A plugin's generate error as `gen`'s: bad params name the request
+@sig (error: PluginError) -> GenError
+@calls [concordia-gen.GenError.invalid]
+@source_file crates/concordia-evolve/src/engine/extend.rs
+@source_line 506
 
 ---
 
@@ -657,7 +1341,7 @@
 @sig (engine: Engine, id: PluginId) -> None ! ApiError
 @calls [concordia-api.Engine.world, concordia-terra.World.entity_ids_sorted, concordia-terra.World.component_names, concordia-terra.World.resource, concordia-api.ApiError.new, concordia-api.ApiError.with, concordia-evolve-api.PluginId.as_str, concordia-api.ApiError.suggest]
 @source_file crates/concordia-evolve/src/engine/methods.rs
-@source_line 306
+@source_line 307
 
 ---
 
@@ -666,7 +1350,7 @@
 @sig (text: str) -> PluginId ! ApiError
 @calls [concordia-evolve-api.PluginId.new, concordia-api.ApiError.new, concordia-api.ApiError.at]
 @source_file crates/concordia-evolve/src/engine/methods.rs
-@source_line 442
+@source_line 450
 
 ---
 
@@ -675,7 +1359,7 @@
 @sig (engine: Engine) -> str ! ApiError
 @calls [concordia-api.Engine.read_text, concordia-api.ApiError.new]
 @source_file crates/concordia-evolve/src/engine/methods.rs
-@source_line 448
+@source_line 456
 
 ---
 
@@ -683,7 +1367,7 @@
 @sig (id: PluginId) -> ApiError
 @calls [concordia-api.ApiError.new, concordia-api.ApiError.at, concordia-api.ApiError.suggest]
 @source_file crates/concordia-evolve/src/engine/methods.rs
-@source_line 457
+@source_line 465
 
 ---
 
@@ -691,7 +1375,25 @@
 @sig (handle: PluginsHandle, engine: Engine) -> None
 @calls [PluginsHandle.lock, Plugins.project, Plugins.reconcile]
 @source_file crates/concordia-evolve/src/engine/mod.rs
-@source_line 88
+@source_line 145
+
+---
+
+@fn describe
+@purpose The plugin's descriptor: its process modules' gen providers, checked by the registrar
+@sig (dir: PluginDir) -> PluginDesc ! ApiError
+@calls [concordia-evolve-api.Registrar.new, concordia-evolve/native.PluginDir.id, concordia-evolve-api.Registrar.gen_provider, concordia-evolve.GenDecl.desc, concordia-api.ApiError.new, concordia-evolve-api.Registrar.desc]
+@source_file crates/concordia-evolve/src/engine/process.rs
+@source_line 78
+
+---
+
+@fn forward
+@purpose Registers `plugin`'s importers and gen providers (if it has any) at `version`: forwarded ones, then in-process ones...
+@sig (engine: Engine, plugin: dyn LoadedPlugin, version: Version, owners: Owners) -> InProcess ! ApiError
+@calls [check_clashes, LoadedPlugin.extensions, add, LoadedPlugin.desc, add_in_process, LoadedPlugin.importers, LoadedPlugin.providers]
+@source_file crates/concordia-evolve/src/engine/state.rs
+@source_line 222
 
 ---
 
@@ -700,7 +1402,7 @@
 @sig (section: PluginsSection, id: PluginId) -> PluginEntry ! ApiError
 @calls [concordia-api.ApiError.new, concordia-api.ApiError.at, concordia-api.ApiError.suggest]
 @source_file crates/concordia-evolve/src/engine/state.rs
-@source_line 173
+@source_line 240
 
 ---
 
@@ -709,7 +1411,7 @@
 @sig (text: str) -> PluginsSection ! ApiError
 @calls [concordia-evolve/project.plugins_section]
 @source_file crates/concordia-evolve/src/engine/state.rs
-@source_line 192
+@source_line 259
 
 ---
 
@@ -718,7 +1420,7 @@
 @sig (error: ProjectError) -> ApiError
 @calls [concordia-api.ApiError.new]
 @source_file crates/concordia-evolve/src/engine/state.rs
-@source_line 197
+@source_line 264
 
 ---
 
@@ -726,81 +1428,4 @@
 @purpose What a plugin offers Agent Studio: its role and skill files and its tools (D5)
 @sig (desc: PluginDesc) -> PluginOffer
 @source_file crates/concordia-evolve/src/engine/state.rs
-@source_line 202
-
----
-
-@fn LoadedPlugin.script_host
-@purpose Its script host, whose processors run in play; `None` when it has no systems
-@sig (self) -> ScriptHost?
-@source_file crates/concordia-evolve/src/engine/host.rs
-@source_line 76
-
----
-
-@trait PluginCalls
-@purpose A plugin's importer and gen provider bodies (what `Registrar::importer`/`gen_provider` declared), callable from any thread
-@extends Send, Sync
-@requires
-  fn import_asset(self, importer: str, path: str, bytes: bytes, settings: Value) -> ImportedAsset ! PluginError
-  fn generate(self, provider: str, request: Value, seed: u64) -> GeneratedFile ! PluginError
-@source_file crates/concordia-evolve/src/engine/host.rs
-@source_line 89
-
----
-
-@fn PluginsModule.start_play_in
-@purpose Every loaded plugin's systems, in id order; faulted ones get a fresh start
-@sig (self, engine: Engine, _world: World) -> PlaySetup ! ApiError
-@calls [PluginsHandle.lock, LoadedPlugin.script_host, concordia-api.Engine.compiled_templates, concordia-script.schedule_hosts, concordia-api.ApiError.new]
-@trait_impl EngineModule
-@source_file crates/concordia-evolve/src/engine/mod.rs
-@source_line 96
-
----
-
-@fn NativeHost.load
-@purpose Linked plugins load from the binary; others through 6.3's approval gate (`PluginDir::open`, `NativeHost::load`)
-@sig (self, plugin: PluginSpec, registry: TypeRegistry) -> dyn LoadedPlugin ! ApiError
-@calls [concordia-evolve/native.NativeHost.is_linked, concordia-evolve/native.NativeHost.load_linked, concordia-evolve/native.PluginDir.open, concordia-evolve/native.HostError.to_api_error]
-@trait_impl PluginHost
-@source_file crates/concordia-evolve/src/engine/native.rs
-@source_line 20
-
----
-
-@fn NativeHost.reload
-@purpose Swaps in the approved new build; a linked plugin is refused (`NotPermitted`), and with no play world an empty world migrates
-@sig (self, loaded: dyn LoadedPlugin, plugin: PluginSpec, ctx: ReloadCtx) -> None ! ApiError
-@calls [concordia-evolve/native.NativeHost.is_linked, concordia-evolve/native.PluginDir.open, concordia-evolve/native.NativeHost.reload]
-@trait_impl PluginHost
-@source_file crates/concordia-evolve/src/engine/native.rs
-@source_line 36
-
----
-
-@fn NativePlugin.script_host
-@purpose Its script host
-@sig (self) -> ScriptHost?
-@calls [concordia-evolve/native.NativePlugin.host]
-@trait_impl LoadedPlugin
-@source_file crates/concordia-evolve/src/engine/native.rs
-@source_line 90
-
----
-
-@fn provider_version
-@purpose A gen provider's version: the one it declares, else its plugin's semver major, so a rebuild of the same declared version keeps `inputs_hash` (and `gen.restore`) stable
-@sig (desc: GenDesc, plugin: Version) -> u32
-@source_file crates/concordia-evolve/src/engine/extend.rs
-@source_line 77
-
----
-
-@type ProcessHost
-@kind struct
-@purpose Loads plugins whose modules are `process` (after the D3 approval gate); their providers reach `gen` through `PluginCalls`, and every run re-checks the approval
-@methods kind, load, reload
-@implements [Debug, Default, PluginHost]
-@source_file crates/concordia-evolve/src/engine/process.rs
-@source_line 19
+@source_line 269

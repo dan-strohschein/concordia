@@ -4,9 +4,8 @@
 @lang rust
 @version 0.0.0
 @purpose The `mesh` provider: primitives, sweeps, heightfields and signed-distance shapes, as GLB
-@depends [concordia-assets, concordia-gen, concordia-gen/glb, concordia-reflect, concordia-sdf]
+@depends [concordia-assets, concordia-core/math, concordia-gen, concordia-gen/glb, concordia-reflect, concordia-sdf]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -415,7 +414,7 @@
 @fields
   (alias): ([f32; 2], [f32; 2])
 @source_file crates/concordia-gen/src/mesh/sweep.rs
-@source_line 12
+@source_line 13
 
 ---
 
@@ -486,7 +485,7 @@
 @fn build_with
 @purpose Builds the mesh for `request`, finding a cloth panel's wearer in `skins`
 @sig (request: MeshRequest, seed: u64, skins: Skins) -> MeshData ! GenError
-@calls [concordia-gen.Skins.get, concordia-gen.GenError.invalid, cloth_panel, positive, concordia-assets.cube, segments_ok, concordia-assets.sphere, capsule, cylinder, torus, extrude, lathe, heightfield, sdf, rock, tile]
+@calls [concordia-gen.Skins.get, concordia-gen.GenError.invalid, cloth_panel, positive, concordia-assets.cube, segments_ok, concordia-assets.shapes::sphere, capsule, cylinder, torus, extrude, lathe, heightfield, sdf, rock, tile]
 @source_file crates/concordia-gen/src/mesh/mod.rs
 @source_line 156
 
@@ -809,7 +808,7 @@
 @sig (rings: [[ProfilePoint]], segments: u32) -> MeshData
 @calls [on_axis]
 @source_file crates/concordia-gen/src/mesh/sweep.rs
-@source_line 15
+@source_line 16
 
 ---
 
@@ -817,7 +816,7 @@
 @purpose Whether a profile point lies on the Y axis
 @sig (p: [f32; 2]) -> bool
 @source_file crates/concordia-gen/src/mesh/sweep.rs
-@source_line 54
+@source_line 55
 
 ---
 
@@ -825,7 +824,7 @@
 @purpose Flat-shaded bands between consecutive profile points (each band its own normal)
 @sig (profile: [[f32; 2]]) -> [[ProfilePoint]]
 @source_file crates/concordia-gen/src/mesh/sweep.rs
-@source_line 59
+@source_line 60
 
 ---
 
@@ -833,7 +832,7 @@
 @sig (field: str, n: u32, least: u32) -> None ! GenError
 @calls [concordia-gen.GenError.invalid]
 @source_file crates/concordia-gen/src/mesh/sweep.rs
-@source_line 71
+@source_line 72
 
 ---
 
@@ -841,7 +840,7 @@
 @sig (field: str, v: f32) -> None ! GenError
 @calls [concordia-gen.GenError.invalid]
 @source_file crates/concordia-gen/src/mesh/sweep.rs
-@source_line 84
+@source_line 85
 
 ---
 
@@ -850,7 +849,7 @@
 @sig (profile: [[f32; 2]], segments: u32) -> MeshData ! GenError
 @calls [segments_ok, concordia-gen.GenError.invalid, revolve, flat_bands]
 @source_file crates/concordia-gen/src/mesh/sweep.rs
-@source_line 95
+@source_line 96
 
 ---
 
@@ -859,7 +858,7 @@
 @sig (radius: f32, height: f32, segments: u32) -> MeshData ! GenError
 @calls [positive, lathe]
 @source_file crates/concordia-gen/src/mesh/sweep.rs
-@source_line 110
+@source_line 111
 
 ---
 
@@ -868,7 +867,7 @@
 @sig (radius: f32, height: f32, segments: u32, rings: u32) -> MeshData ! GenError
 @calls [positive, concordia-gen.GenError.invalid, segments_ok, revolve]
 @source_file crates/concordia-gen/src/mesh/sweep.rs
-@source_line 118
+@source_line 119
 
 ---
 
@@ -877,29 +876,13 @@
 @sig (major: f32, minor: f32, segments: u32, sides: u32) -> MeshData ! GenError
 @calls [positive, concordia-gen.GenError.invalid, segments_ok, revolve]
 @source_file crates/concordia-gen/src/mesh/sweep.rs
-@source_line 152
+@source_line 153
 
 ---
 
 @fn extrude
 @purpose A counter-clockwise (or clockwise, reversed) simple polygon in XY extruded along +Z
 @sig (profile: [[f32; 2]], depth: f32) -> MeshData ! GenError
-@calls [positive, concordia-gen.GenError.invalid, area, ear_clip]
+@calls [positive, concordia-gen.GenError.invalid, concordia-core/math.signed_area2, concordia-core/math.ear_clip]
 @source_file crates/concordia-gen/src/mesh/sweep.rs
-@source_line 176
-
----
-
-@fn area
-@purpose Twice the signed area (positive: counter-clockwise)
-@sig (poly: [[f32; 2]]) -> f32
-@source_file crates/concordia-gen/src/mesh/sweep.rs
-@source_line 224
-
----
-
-@fn ear_clip
-@purpose Ear clipping of a counter-clockwise simple polygon into triangles (indices into it)
-@sig (poly: [[f32; 2]]) -> [[usize; 3]]?
-@source_file crates/concordia-gen/src/mesh/sweep.rs
-@source_line 234
+@source_line 177

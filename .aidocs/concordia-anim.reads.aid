@@ -1,0 +1,470 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-anim/reads
+@lang rust
+@version 0.0.0
+@purpose The animation editor's reads (M20 20.2, ADR-0420): one clip in full (`anim.clip_get`), a model's skeleton...
+@depends [concordia-anim, concordia-anim/clip_text, concordia-anim/edits, concordia-api, concordia-assets, concordia-script-protocol]
+@aid_version 0.2
+
+---
+
+@const MAX_CURVE_SAMPLES
+@purpose The most frames one call samples
+@type usize
+@value 65_536
+@source_file crates/concordia-anim/src/reads/curve_sample.rs
+@source_line 12
+
+---
+
+@type AnimClipGet
+@kind struct
+@purpose Read a clip for the animation editor: a .clip.ron path or an imported asset:<id>#clip/<name>
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-anim/src/reads/clip_get.rs
+@source_line 20
+
+---
+
+@fn AnimClipGet.call
+@sig (engine: Engine, _: CallCtx, p: ClipGetParams) -> ClipGetResult ! ApiError
+@calls [resolve_clip, text_result, concordia-anim/edits.imported_layout, imported_result, frame_range, chosen_bones, text_samples, imported_samples]
+@trait_impl Method
+@source_file crates/concordia-anim/src/reads/clip_get.rs
+@source_line 141
+
+---
+
+@type ClipGetParams
+@kind struct
+@purpose `anim.clip_get` params
+@fields
+  clip: str — The clip: a .clip.ron path or asset:<id>#clip/<name>
+  samples: bool — Include per-frame bone samples (default false: they can be large)
+  bones: [str]? — The bones to sample (default all the clip animates)
+  from: u32? — The first frame sampled (default 0)
+  to: u32? — The last frame sampled (default the clip's last)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/reads/clip_get.rs
+@source_line 25
+
+---
+
+@type ClipKind
+@kind enum
+@purpose Where a clip comes from
+@variants
+  | text — A .clip.ron: everything is editable
+  | imported — Imported from a model: its motion is read-only (Create Editable Copy), its events editable
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/reads/clip_get.rs
+@source_line 45
+
+---
+
+@type EventRow
+@kind struct
+@purpose One event firing (a notify)
+@fields
+  name: str — What happens
+  index: u32 — Which firing of `name` it is, in frame order (what edits address)
+  frame: f32 — When, in frames
+  track: str — Its notify track
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/reads/clip_get.rs
+@source_line 54
+
+---
+
+@type BonePart
+@kind struct
+@purpose One animated part of a bone and the frames it is keyed at
+@fields
+  part: str — "translation", "rotation" or "scale"
+  keys: [f32] — Keyed frames, ascending
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/reads/clip_get.rs
+@source_line 67
+
+---
+
+@type BoneRow
+@kind struct
+@purpose One bone the clip animates
+@fields
+  bone: str — The bone
+  parts: [BonePart] — Its animated parts
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/reads/clip_get.rs
+@source_line 76
+
+---
+
+@type BoneSamples
+@kind struct
+@purpose One bone's local transform at each frame from `from` (parts the clip doesn't animate absent)
+@fields
+  bone: str — The bone
+  from: u32 — The first frame
+  translation: [[f32; 3]]? — Translations, one per frame
+  rotation: [[f32; 3]]? — Rotations as Euler degrees, one per frame
+  scale: [[f32; 3]]? — Scales, one per frame
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/reads/clip_get.rs
+@source_line 85
+
+---
+
+@type ClipGetResult
+@kind struct
+@purpose `anim.clip_get` result
+@fields
+  kind: ClipKind — Text or imported
+  read_only: bool — Whether the motion is read-only (imported clips; events stay editable)
+  path: str? — The .clip.ron path (text clips)
+  asset: str? — The asset (imported clips)
+  rate: f32 — Frames per second
+  frames: f32 — Length in frames
+  looping: bool? — Whether it loops (text clips; imported clips loop as their player says)
+  rig: AssetRef? — The rig its control curves key (text clips)
+  tracks: [str] — Notify tracks, top to bottom
+  events: [EventRow] — Every event firing, by frame then name
+  curves: dict[str, [Key]] — Control curves by channel (text clips)
+  layers: dict[str, [Key]] — Additive bone layers by channel (text clips)
+  source: AssetRef? — The imported clip a copy was sampled from (text clips)
+  preview_mesh: AssetRef? — The model the editor previews it on (text clips)
+  bones: [BoneRow] — Animated bones, by name
+  samples: [BoneSamples] — Per-frame samples (with `samples`)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/reads/clip_get.rs
+@source_line 100
+
+---
+
+@type AnimClips
+@kind struct
+@purpose List the project's animation clips (imported model clips and .clip.ron files) for the animation editor's Asset Browser
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-anim/src/reads/clips.rs
+@source_line 21
+
+---
+
+@fn AnimClips.call
+@sig (engine: Engine, _: CallCtx, p: ClipsParams) -> ClipsResult ! ApiError
+@calls [concordia-anim.key_methods::invalid, concordia-api.ApiError.at, model_skin, concordia-anim.skin_skeleton, imported_rows, concordia-api.Engine.project, concordia-assets.project_paths, text_row]
+@trait_impl Method
+@source_file crates/concordia-anim/src/reads/clips.rs
+@source_line 68
+
+---
+
+@type ClipsParams
+@kind struct
+@purpose `anim.clips` params
+@fields
+  mesh: str? — A model to match bones against (asset:<id>)
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/reads/clips.rs
+@source_line 26
+
+---
+
+@type ClipRow
+@kind struct
+@purpose One clip
+@fields
+  name: str — Its name
+  clip: str — What opens it: the .clip.ron path, or asset:<id>#clip/<name>
+  kind: ClipKind — Text or imported
+  file: str — The file it comes from
+  frames: f32 — Length in frames
+  rate: f32 — Frames per second
+  matched: u32? — Bones it animates that the model has (with `mesh`)
+  unmatched: [str]? — Bones it animates that the model lacks (with `mesh`)
+  problem: str? — Why it couldn't be read, if it couldn't
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/reads/clips.rs
+@source_line 34
+
+---
+
+@type ClipsResult
+@kind struct
+@purpose `anim.clips` result
+@fields
+  clips: [ClipRow] — Every clip, by name then file
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/reads/clips.rs
+@source_line 57
+
+---
+
+@type AnimCurveSample
+@kind struct
+@purpose Sample control-curve keys at frames, exactly as playback does (the curve editor draws with it)
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-anim/src/reads/curve_sample.rs
+@source_line 16
+
+---
+
+@fn AnimCurveSample.call
+@sig (_: Engine, _: CallCtx, p: CurveSampleParams) -> CurveSampleResult ! ApiError
+@calls [concordia-anim.key_methods::invalid, concordia-api.ApiError.at, concordia-anim/clip_text.keys_curve]
+@trait_impl Method
+@source_file crates/concordia-anim/src/reads/curve_sample.rs
+@source_line 41
+
+---
+
+@type CurveSampleParams
+@kind struct
+@purpose `anim.curve_sample` params
+@fields
+  keys: [Key] — The keys, in frame order (at least one)
+  frames: [f32] — The (fractional) frames to sample at, at most 65,536
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/reads/curve_sample.rs
+@source_line 21
+
+---
+
+@type CurveSampleResult
+@kind struct
+@purpose `anim.curve_sample` result
+@fields
+  values: [f32] — The value at each frame (held before the first key and after the last)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/reads/curve_sample.rs
+@source_line 30
+
+---
+
+@type ResolvedClip
+@kind enum
+@purpose A clip as the editor reads it
+@variants
+  | Text(path: str, clip: Clip) — A text clip and its file
+  | Imported(asset: AssetRef, data: ClipData) — An imported clip (read-only for motion)
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-anim/src/reads/resolve.rs
+@source_line 11
+
+---
+
+@type AnimSkeleton
+@kind struct
+@purpose List a model's skeleton: every bone with its parent and rest pose, in joint order (the animation editor's Skeleton Tree)
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-anim/src/reads/skeleton.rs
+@source_line 14
+
+---
+
+@fn AnimSkeleton.call
+@sig (engine: Engine, _: CallCtx, p: SkeletonParams) -> SkeletonResult ! ApiError
+@calls [concordia-anim.key_methods::invalid, concordia-api.ApiError.at, model_skin, concordia-anim.skin_skeleton, concordia-anim.euler_degrees]
+@trait_impl Method
+@source_file crates/concordia-anim/src/reads/skeleton.rs
+@source_line 54
+
+---
+
+@type SkeletonParams
+@kind struct
+@purpose `anim.skeleton` params
+@fields
+  asset: str — The model (asset:<id>) or a skin (asset:<id>#skin/<n>)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/reads/skeleton.rs
+@source_line 19
+
+---
+
+@type SkeletonBone
+@kind struct
+@purpose One bone at rest
+@fields
+  name: str — Its name (clips bind by it)
+  parent: u32? — Its parent's index in `bones`, if any
+  translation: [f32; 3] — Rest translation, relative to its parent
+  rotation: [f32; 3] — Rest rotation as Euler degrees about x, y and z
+  scale: [f32; 3] — Rest scale
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/reads/skeleton.rs
+@source_line 26
+
+---
+
+@type SkeletonResult
+@kind struct
+@purpose `anim.skeleton` result
+@fields
+  skin: str — The skin read
+  bones: [SkeletonBone] — The bones in joint order
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/reads/skeleton.rs
+@source_line 41
+
+---
+
+@fn text_result
+@sig (path: str, clip: Clip) -> ClipGetResult
+@calls [event_rows, concordia-anim/clip_text.Notifies.of_text, text_parts]
+@source_file crates/concordia-anim/src/reads/clip_get.rs
+@source_line 165
+
+---
+
+@fn text_parts
+@purpose A text bone track's parts: one key per frame of each part it holds
+@sig (track: BoneTrack) -> [BonePart]
+@source_file crates/concordia-anim/src/reads/clip_get.rs
+@source_line 196
+
+---
+
+@fn imported_result
+@sig (asset: AssetRef, data: ClipData, layout: NotifyLayout) -> ClipGetResult
+@calls [imported_rate, event_rows, concordia-anim/clip_text.Notifies.of_imported, part_name]
+@source_file crates/concordia-anim/src/reads/clip_get.rs
+@source_line 211
+
+---
+
+@fn imported_rate
+@sig (data: ClipData) -> f32
+@source_file crates/concordia-anim/src/reads/clip_get.rs
+@source_line 250
+
+---
+
+@fn part_name
+@sig (path: ChannelPath) -> str?
+@source_file crates/concordia-anim/src/reads/clip_get.rs
+@source_line 256
+
+---
+
+@fn event_rows
+@purpose The notify tracks, and every firing with its index, by frame then name
+@sig (notifies: Notifies) -> ([str], [EventRow])
+@source_file crates/concordia-anim/src/reads/clip_get.rs
+@source_line 266
+
+---
+
+@fn frame_range
+@purpose The frames to sample, checked against the clip's length
+@sig (p: ClipGetParams, frames: f32) -> (u32, u32) ! ApiError
+@calls [concordia-anim.key_methods::invalid, concordia-api.ApiError.at]
+@source_file crates/concordia-anim/src/reads/clip_get.rs
+@source_line 292
+
+---
+
+@fn chosen_bones
+@purpose The bones asked for, each one the clip animates
+@sig (p: ClipGetParams, rows: [BoneRow]) -> [str] ! ApiError
+@calls [concordia-anim.key_methods::invalid, concordia-api.ApiError.at]
+@source_file crates/concordia-anim/src/reads/clip_get.rs
+@source_line 306
+
+---
+
+@fn text_samples
+@purpose A text clip's bone samples as it plays: layers folded in
+@sig (clip: Clip, bones: [str], (from,to): (u32, u32)) -> [BoneSamples]
+@calls [concordia-anim/clip_text.Clip.layered_bones, concordia-anim.euler_degrees]
+@source_file crates/concordia-anim/src/reads/clip_get.rs
+@source_line 320
+
+---
+
+@fn imported_samples
+@sig (data: ClipData, rate: f32, bones: [str], (from,to): (u32, u32)) -> [BoneSamples]
+@calls [concordia-anim.sample_channel, vectors, concordia-anim.euler_degrees]
+@source_file crates/concordia-anim/src/reads/clip_get.rs
+@source_line 344
+
+---
+
+@fn vectors
+@sig (values: [PartSample]) -> [[f32; 3]]
+@source_file crates/concordia-anim/src/reads/clip_get.rs
+@source_line 383
+
+---
+
+@fn imported_rows
+@purpose Every clip imported from a model (not from a .clip.ron).
+@sig (engine: Engine, skeleton: Skeleton?) -> [ClipRow] ! ApiError
+@calls [concordia-api.Engine.state_mut, concordia-anim.key_methods::invalid, blank, match_bones]
+@source_file crates/concordia-anim/src/reads/clips.rs
+@source_line 93
+
+---
+
+@fn text_row
+@purpose A .clip.ron's row, read from its text (imported or not yet); bone clips match by their tracks, control clips by...
+@sig (engine: Engine, path: str, skeleton: Skeleton?) -> ClipRow
+@calls [blank, concordia-anim.read_clip_file, stand_in, match_bones, concordia-anim/clip_text.describe, baked]
+@source_file crates/concordia-anim/src/reads/clips.rs
+@source_line 133
+
+---
+
+@fn baked
+@purpose A control clip's import (baked through its rig), if the asset database has one
+@sig (engine: Engine, path: str, name: str) -> ClipData?
+@calls [concordia-api.Engine.state_mut]
+@source_file crates/concordia-anim/src/reads/clips.rs
+@source_line 165
+
+---
+
+@fn stand_in
+@purpose An entity id standing in for a text clip's prefab entity
+@sig () -> EntityId
+@source_file crates/concordia-anim/src/reads/clips.rs
+@source_line 176
+
+---
+
+@fn blank
+@sig (name: str, clip: str, kind: ClipKind, file: str) -> ClipRow
+@source_file crates/concordia-anim/src/reads/clips.rs
+@source_line 183
+
+---
+
+@fn match_bones
+@purpose How many of `data`'s bones `skeleton` has, and which it lacks
+@sig (row: ClipRow, data: ClipData, skeleton: Skeleton) -> None
+@calls [concordia-anim.BoundClip.bind, concordia-anim.BoundClip.unmatched]
+@source_file crates/concordia-anim/src/reads/clips.rs
+@source_line 198
+
+---
+
+@fn resolve_clip
+@purpose The clip `name` names; an asset reference to a `.clip.ron` resolves to the text clip
+@sig (engine: Engine, name: str, at: str) -> ResolvedClip ! ApiError
+@calls [concordia-anim.existing, concordia-anim.key_methods::invalid, concordia-api.ApiError.at, concordia-api.Engine.state_mut, concordia-script-protocol.AssetRef.id]
+@source_file crates/concordia-anim/src/reads/resolve.rs
+@source_line 30
+
+---
+
+@fn model_skin
+@purpose The skin `asset` names: itself when it is a skin, else its model's first skinned mesh's
+@sig (engine: Engine, asset: AssetRef) -> AssetRef ! ApiError
+@calls [concordia-script-protocol.AssetRef.sub_path, concordia-assets.load_prefab, concordia-assets.prefab_skins, concordia-anim.key_methods::invalid, concordia-api.ApiError.at]
+@source_file crates/concordia-anim/src/reads/skeleton.rs
+@source_line 84

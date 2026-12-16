@@ -543,7 +543,7 @@
 @methods fmt, new, insert, get, pairs, set_world, world, is_empty, load
 @implements [Default, Clone, Debug]
 @source_file crates/concordia-rig/src/engine/library.rs
-@source_line 169
+@source_line 172
 
 ---
 
@@ -551,7 +551,7 @@
 @sig (self, f: Formatter) -> None ! fmt.Error
 @trait_impl Debug
 @source_file crates/concordia-rig/src/engine/library.rs
-@source_line 175
+@source_line 178
 
 ---
 
@@ -559,7 +559,7 @@
 @purpose An empty library
 @sig () -> RigLibrary
 @source_file crates/concordia-rig/src/engine/library.rs
-@source_line 193
+@source_line 196
 
 ---
 
@@ -567,7 +567,7 @@
 @purpose Adds `bound` for `rig` on `skin`
 @sig (mut self, rig: AssetRef, skin: AssetRef, bound: BoundRig) -> None
 @source_file crates/concordia-rig/src/engine/library.rs
-@source_line 198
+@source_line 201
 
 ---
 
@@ -575,7 +575,7 @@
 @purpose The rig `rig` bound to `skin`'s skeleton
 @sig (self, rig: AssetRef, skin: AssetRef) -> Arc[BoundRig]?
 @source_file crates/concordia-rig/src/engine/library.rs
-@source_line 203
+@source_line 206
 
 ---
 
@@ -583,7 +583,7 @@
 @purpose Every (rig, skin) pair, sorted
 @sig (self) -> impl Iterator[Item=(AssetRef, AssetRef)]
 @source_file crates/concordia-rig/src/engine/library.rs
-@source_line 208
+@source_line 211
 
 ---
 
@@ -591,7 +591,7 @@
 @purpose Lets the rigs' `GroundProbe`s cast into `world` (e.g. the play session's physics)
 @sig (mut self, world: Arc[dyn RigWorld]?) -> None
 @source_file crates/concordia-rig/src/engine/library.rs
-@source_line 213
+@source_line 216
 
 ---
 
@@ -599,7 +599,7 @@
 @purpose The world probes cast into, if any
 @sig (self) -> Arc[dyn RigWorld]?
 @source_file crates/concordia-rig/src/engine/library.rs
-@source_line 218
+@source_line 221
 
 ---
 
@@ -607,7 +607,7 @@
 @purpose Whether nothing is loaded
 @sig (self) -> bool
 @source_file crates/concordia-rig/src/engine/library.rs
-@source_line 223
+@source_line 226
 
 ---
 
@@ -616,7 +616,7 @@
 @sig (db: AssetDb, pairs: set[(AssetRef, AssetRef)], units: dyn UnitCatalog, skeleton: SkeletonSource) -> (RigLibrary, Problems)
 @calls [RigLibrary.new, concordia-assets.AssetDb.load, BoundRig.compile, RigLibrary.insert]
 @source_file crates/concordia-rig/src/engine/library.rs
-@source_line 229
+@source_line 232
 
 ---
 
@@ -626,7 +626,7 @@
 @fields
   (alias): [str]
 @source_file crates/concordia-rig/src/engine/library.rs
-@source_line 184
+@source_line 187
 
 ---
 
@@ -636,7 +636,7 @@
 @fields
   (alias): dyn fn(AssetDb, AssetRef) -> Result[Arc[Skeleton], str]
 @source_file crates/concordia-rig/src/engine/library.rs
-@source_line 188
+@source_line 191
 
 ---
 
@@ -1195,7 +1195,7 @@
 @sig (rig: Rig) -> str
 @calls [concordia-rig.write_rig]
 @source_file crates/concordia-rig/src/engine/library.rs
-@source_line 162
+@source_line 165
 
 ---
 
@@ -1204,7 +1204,7 @@
 @sig (world: World) -> dict[(AssetRef, AssetRef), bool]
 @calls [concordia-terra.World.entity_ids_sorted, concordia-terra.World.get]
 @source_file crates/concordia-rig/src/engine/library.rs
-@source_line 265
+@source_line 268
 
 ---
 

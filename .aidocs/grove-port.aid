@@ -6,7 +6,6 @@
 @purpose The Godot sample's GDScripts translated with the 5.7 workflow (M5 5.8), as the native module `grove`: [`pickup`],...
 @depends [concordia-script-guest]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -272,7 +271,7 @@
 @calls [mover::run, pickup::run, door::run, game_state::run, sound::run, pose::run]
 @trait_impl Module
 @source_file examples/godot-sample-port/scripts/grove-port/src/lib.rs
-@source_line 87
+@source_line 88
 
 ---
 

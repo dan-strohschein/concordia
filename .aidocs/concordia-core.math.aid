@@ -1,0 +1,68 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-core/math
+@lang rust
+@version 0.0.0
+@purpose Math types (re-exported from `glam`, so every crate uses one version) and rays
+@depends [concordia-core]
+@aid_version 0.2
+
+---
+
+@fn signed_area2
+@purpose Twice the signed area of `poly` (positive: counter-clockwise in a y-up frame)
+@sig (poly: [[f32; 2]]) -> f32
+@source_file crates/concordia-core/src/math/polygon.rs
+@source_line 5
+
+---
+
+@fn ear_clip
+@purpose Ear clipping of a counter-clockwise simple polygon into triangles (indices into it); `None` when it has under three...
+@sig (poly: [[f32; 2]]) -> [[usize; 3]]?
+@source_file crates/concordia-core/src/math/polygon.rs
+@source_line 16
+
+---
+
+@fn triangulate
+@purpose Triangulates a simple polygon of either winding (indices into it, each triangle wound as `poly` is); `None` when it...
+@sig (poly: [[f32; 2]]) -> [[usize; 3]]?
+@calls [signed_area2, ear_clip]
+@source_file crates/concordia-core/src/math/polygon.rs
+@source_line 49
+
+---
+
+@fn is_orthographic
+@purpose Whether `clip_from_world` is orthographic (its last row is `[0, 0, 0, 1]`)
+@sig (clip_from_world: Mat4) -> bool
+@source_file crates/concordia-core/src/math/screen.rs
+@source_line 8
+
+---
+
+@fn is_behind
+@purpose Whether `point` is behind the camera: behind its eye plane (perspective) or its near plane (orthographic)
+@sig (clip_from_world: Mat4, point: Vec3) -> bool
+@calls [is_orthographic]
+@source_file crates/concordia-core/src/math/screen.rs
+@source_line 14
+
+---
+
+@fn project
+@purpose The screen position of `point` in a `viewport` (logical pixels), or `None` when it is behind the camera or an input...
+@sig (clip_from_world: Mat4, viewport: Vec2, point: Vec3) -> Vec2?
+@calls [is_behind]
+@source_file crates/concordia-core/src/math/screen.rs
+@source_line 24
+
+---
+
+@fn deproject
+@purpose The world ray under `screen` (logical pixels) in a `viewport`, starting on the near plane; `world_from_clip` is the...
+@sig (world_from_clip: Mat4, viewport: Vec2, screen: Vec2) -> Ray ! MathError
+@calls [concordia-core.Ray.new]
+@source_file crates/concordia-core/src/math/screen.rs
+@source_line 39

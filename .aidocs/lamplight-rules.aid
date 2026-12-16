@@ -6,7 +6,6 @@
 @purpose Lamplight's rules module, `lamplight` (M2 phase 2.10c.1): the lamplighter walks and lights lamps, lamps burn oil and...
 @depends [concordia-script-guest, lamplight-types]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -607,7 +606,7 @@
 @calls [world::walk, body, lamps, wisps, numbers, wagons, night, screens, readouts, bars, records, spinners, dropdowns, textboxes, sliders, buttons, chase, snuffers]
 @trait_impl Module
 @source_file examples/m2-lamplight/scripts/lamplight-rules/src/lib.rs
-@source_line 513
+@source_line 514
 
 ---
 

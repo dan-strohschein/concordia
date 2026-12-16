@@ -6,7 +6,6 @@
 @purpose Dynamic diffuse GI from probes (M4 4.8, DDGI: Majercik et al. 2019 and 2021): the CPU model of the math the GPU...
 @depends [concordia-api, concordia-bvh, concordia-render, concordia-render-types, concordia-render/gi/photon, concordia-render/shaders, concordia-rhi, meshopt-sys]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -639,7 +638,7 @@
   scene: GiScene
   volume: ProbeVolume
   table: Slot — The volume as a one-cascade radiance cache table (M9 9.8b1: the froxel lighting volume's source)
-@methods new, name, configure, holds_mesh, add_mesh, add_material, ray_queries, needs, prepare
+@methods new, name, configure, holds_mesh, add_mesh, forget_mesh, add_material, ray_queries, needs, prepare
 @implements [Default, Technique]
 @source_file crates/concordia-render/src/gi/probe_technique.rs
 @source_line 14
@@ -690,12 +689,21 @@
 
 ---
 
+@fn ProbeTechnique.forget_mesh
+@sig (mut self, reference: AssetRef) -> None
+@calls [GiScene.remove_mesh]
+@trait_impl Technique
+@source_file crates/concordia-render/src/gi/probe_technique.rs
+@source_line 52
+
+---
+
 @fn ProbeTechnique.add_material
 @sig (mut self, reference: AssetRef, material: Material) -> None
 @calls [GiScene.add_material]
 @trait_impl Technique
 @source_file crates/concordia-render/src/gi/probe_technique.rs
-@source_line 52
+@source_line 56
 
 ---
 
@@ -704,7 +712,7 @@
 @calls [ProbeVolume.ray_queries]
 @trait_impl Technique
 @source_file crates/concordia-render/src/gi/probe_technique.rs
-@source_line 56
+@source_line 60
 
 ---
 
@@ -713,7 +721,7 @@
 @sig (self) -> ScreenInputs
 @trait_impl Technique
 @source_file crates/concordia-render/src/gi/probe_technique.rs
-@source_line 61
+@source_line 65
 
 ---
 
@@ -723,7 +731,7 @@
 @calls [GiScene.update, instances, ProbeVolume.prepare, GiFrame.physical_sky, ProbeVolume.params_index, concordia-render/gi/photon.table_rows, Slot.write, concordia-render/gi/photon.words, Slot.index]
 @trait_impl Technique
 @source_file crates/concordia-render/src/gi/probe_technique.rs
-@source_line 66
+@source_line 70
 
 ---
 
@@ -868,7 +876,7 @@
   accel: Accel
   placed: [(u32, Mat4)] — What the instance level was built over: (proxy, world) per instance
   instance_materials: [u32]
-@methods add_mesh, add_material, update, changed_bounds, world_bounds, look_of, mesh_version, has_mesh, accel, instance_materials, looks
+@methods add_mesh, remove_mesh, add_material, update, changed_bounds, world_bounds, look_of, mesh_version, has_mesh, accel, instance_materials, looks
 @implements [Debug, Default]
 @source_file crates/concordia-render/src/gi/scene.rs
 @source_line 48
@@ -884,12 +892,20 @@
 
 ---
 
+@fn GiScene.remove_mesh
+@purpose Drops `reference`'s proxy (a released mesh); false when it had none
+@sig (mut self, reference: AssetRef) -> bool
+@source_file crates/concordia-render/src/gi/scene.rs
+@source_line 166
+
+---
+
 @fn GiScene.add_material
 @purpose Adds (or replaces) `reference`'s look
 @sig (mut self, reference: AssetRef, look: Material) -> None
 @calls [material]
 @source_file crates/concordia-render/src/gi/scene.rs
-@source_line 166
+@source_line 183
 
 ---
 
@@ -898,7 +914,7 @@
 @sig (mut self, instances: [GiInstance]) -> UpdateReport
 @calls [GiScene.look_of, concordia-bvh.Accel.set_transforms, concordia-bvh.Accel.build, GiScene.changed_bounds]
 @source_file crates/concordia-render/src/gi/scene.rs
-@source_line 180
+@source_line 197
 
 ---
 
@@ -907,7 +923,7 @@
 @sig (self, placed: [(u32, Mat4)]) -> [(Vec3, Vec3)]
 @calls [GiScene.world_bounds]
 @source_file crates/concordia-render/src/gi/scene.rs
-@source_line 227
+@source_line 244
 
 ---
 
@@ -916,7 +932,7 @@
 @sig (self, (mesh,world): (u32, Mat4)) -> (Vec3, Vec3)?
 @calls [concordia-bvh.Bvh.bounds]
 @source_file crates/concordia-render/src/gi/scene.rs
-@source_line 250
+@source_line 267
 
 ---
 
@@ -924,7 +940,7 @@
 @purpose `reference`'s look index (the fallback's when GI doesn't know it)
 @sig (mut self, reference: AssetRef) -> u32
 @source_file crates/concordia-render/src/gi/scene.rs
-@source_line 267
+@source_line 284
 
 ---
 
@@ -932,7 +948,7 @@
 @purpose Changes whenever a proxy is added or replaced
 @sig (self) -> u64
 @source_file crates/concordia-render/src/gi/scene.rs
-@source_line 278
+@source_line 295
 
 ---
 
@@ -940,7 +956,7 @@
 @purpose Whether `reference` has a proxy
 @sig (self, reference: AssetRef) -> bool
 @source_file crates/concordia-render/src/gi/scene.rs
-@source_line 283
+@source_line 300
 
 ---
 
@@ -948,7 +964,7 @@
 @purpose The structure rays are traced against
 @sig (self) -> Accel
 @source_file crates/concordia-render/src/gi/scene.rs
-@source_line 288
+@source_line 305
 
 ---
 
@@ -956,7 +972,7 @@
 @purpose Per placed instance, its material's index in [`Self::looks`]
 @sig (self) -> [u32]
 @source_file crates/concordia-render/src/gi/scene.rs
-@source_line 293
+@source_line 310
 
 ---
 
@@ -964,7 +980,7 @@
 @purpose Every material's look, by index
 @sig (self) -> [GiLook]
 @source_file crates/concordia-render/src/gi/scene.rs
-@source_line 298
+@source_line 315
 
 ---
 
@@ -1083,7 +1099,7 @@
   technique: dyn Technique?
   resolved: Resolved? — What the settings resolved to on the device (`None` before the first `set`)
   stats: GiStats
-@methods set, ray_queries, needs, holds_mesh, add_mesh, add_material, prepare, sdf_clipmap, surface_cache, stats, note_passes
+@methods set, ray_queries, needs, holds_mesh, add_mesh, forget_mesh, add_material, prepare, sdf_clipmap, surface_cache, stats, note_passes
 @implements [Default]
 @source_file crates/concordia-render/src/gi/state.rs
 @source_line 11
@@ -1134,12 +1150,21 @@
 
 ---
 
+@fn GiState.forget_mesh
+@purpose Drops what GI holds of mesh `reference` (released)
+@sig (mut self, reference: AssetRef) -> None
+@calls [Technique.forget_mesh]
+@source_file crates/concordia-render/src/gi/state.rs
+@source_line 74
+
+---
+
 @fn GiState.add_material
 @purpose Gives GI a material (while on)
 @sig (mut self, reference: AssetRef, material: Material) -> None
 @calls [Technique.add_material]
 @source_file crates/concordia-render/src/gi/state.rs
-@source_line 74
+@source_line 81
 
 ---
 
@@ -1148,7 +1173,7 @@
 @sig (mut self, frame: GiFrame) -> Prepared? ! RenderError
 @calls [Technique.prepare, Technique.name, GiState.ray_queries, Technique.photon_stats]
 @source_file crates/concordia-render/src/gi/state.rs
-@source_line 82
+@source_line 89
 
 ---
 
@@ -1157,7 +1182,7 @@
 @sig (self) -> (Buffer, SdfClipmapInputs)?
 @calls [Technique.sdf_clipmap]
 @source_file crates/concordia-render/src/gi/state.rs
-@source_line 107
+@source_line 114
 
 ---
 
@@ -1166,7 +1191,7 @@
 @sig (mut self) -> SurfaceCache?
 @calls [Technique.surface_cache]
 @source_file crates/concordia-render/src/gi/state.rs
-@source_line 117
+@source_line 124
 
 ---
 
@@ -1174,7 +1199,7 @@
 @purpose What GI did last frame
 @sig (self) -> GiStats
 @source_file crates/concordia-render/src/gi/state.rs
-@source_line 141
+@source_line 148
 
 ---
 
@@ -1182,7 +1207,7 @@
 @purpose Adds the passes the frame added for the technique beyond its own (the surface cache's)
 @sig (mut self, passes: [str]) -> None
 @source_file crates/concordia-render/src/gi/state.rs
-@source_line 146
+@source_line 153
 
 ---
 
@@ -1263,7 +1288,7 @@
   tier_reason: str? — Why the tier that ran differs from the one asked for, if it does
 @implements [Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/gi/technique.rs
-@source_line 152
+@source_line 154
 
 ---
 
@@ -1281,7 +1306,7 @@
   stale: [str] — Entities with a card unlit for over `STALE_FRAMES` (its light lags changes)
 @implements [Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-render/src/gi/technique.rs
-@source_line 175
+@source_line 177
 
 ---
 
@@ -1340,6 +1365,7 @@
   fn configure(mut self, settings: GiSettings) -> None
   fn holds_mesh(self, reference: AssetRef) -> bool
   fn add_mesh(mut self, reference: AssetRef, mesh: MeshData) -> None ! RenderError
+  fn forget_mesh(mut self, reference: AssetRef) -> None
   fn add_material(mut self, reference: AssetRef, material: Material) -> None
   fn prepare(mut self, frame: GiFrame) -> Prepared? ! RenderError
   fn ray_queries(self) -> bool
@@ -1388,11 +1414,19 @@
 
 ---
 
+@fn Technique.forget_mesh
+@purpose Drops what it holds of mesh `reference` (released)
+@sig (mut self, reference: AssetRef) -> None
+@source_file crates/concordia-render/src/gi/technique.rs
+@source_line 93
+
+---
+
 @fn Technique.add_material
 @purpose Takes a material
 @sig (mut self, reference: AssetRef, material: Material) -> None
 @source_file crates/concordia-render/src/gi/technique.rs
-@source_line 93
+@source_line 95
 
 ---
 
@@ -1400,7 +1434,7 @@
 @purpose This frame's passes and parameter block (`None`: nothing this frame)
 @sig (mut self, frame: GiFrame) -> Prepared? ! RenderError
 @source_file crates/concordia-render/src/gi/technique.rs
-@source_line 95
+@source_line 97
 
 ---
 
@@ -1408,7 +1442,7 @@
 @purpose Whether it traces with ray queries
 @sig (self) -> bool
 @source_file crates/concordia-render/src/gi/technique.rs
-@source_line 97
+@source_line 99
 
 ---
 
@@ -1416,7 +1450,7 @@
 @purpose The screen inputs it reads
 @sig (self) -> ScreenInputs
 @source_file crates/concordia-render/src/gi/technique.rs
-@source_line 99
+@source_line 101
 
 ---
 
@@ -1424,7 +1458,7 @@
 @purpose Its surface cache's report (Photon; none for others)
 @sig (self) -> PhotonStats?
 @source_file crates/concordia-render/src/gi/technique.rs
-@source_line 101
+@source_line 103
 
 ---
 
@@ -1432,7 +1466,7 @@
 @purpose Its global distance field as Sparx's `scene_sdf` binds it (Photon; M11 11.8.2).
 @sig (self) -> (Buffer, SdfClipmapInputs)?
 @source_file crates/concordia-render/src/gi/technique.rs
-@source_line 105
+@source_line 107
 
 ---
 
@@ -1440,7 +1474,7 @@
 @purpose Its surface cache, whose cards the renderer captures each frame (M9 9.3b; none by default)
 @sig (mut self) -> SurfaceCache?
 @source_file crates/concordia-render/src/gi/technique.rs
-@source_line 114
+@source_line 116
 
 ---
 
@@ -1448,7 +1482,7 @@
 @purpose Its screen-space irradiance texture and size, if it keeps one (M9 9.6a; read back in tests)
 @sig (self) -> (Texture, (u32, u32))?
 @source_file crates/concordia-render/src/gi/technique.rs
-@source_line 119
+@source_line 121
 
 ---
 
@@ -1456,7 +1490,7 @@
 @purpose Its reflections texture for `lobe` and size, if it keeps one (M9 9.7a; read back in tests)
 @sig (self, _lobe: ReflectionLobe) -> (Texture, (u32, u32))?
 @source_file crates/concordia-render/src/gi/technique.rs
-@source_line 124
+@source_line 126
 
 ---
 
@@ -1622,7 +1656,7 @@
 @purpose The world's draws as GI's instances
 @sig (world: RenderWorld) -> [GiInstance]
 @source_file crates/concordia-render/src/gi/probe_technique.rs
-@source_line 98
+@source_line 102
 
 ---
 
@@ -1673,7 +1707,7 @@
 @sig (gi: Gi, caps: RhiCaps) -> (dyn Technique?, Resolved)
 @calls [resolve, ProbeTechnique.new]
 @source_file crates/concordia-render/src/gi/technique.rs
-@source_line 134
+@source_line 136
 
 ---
 

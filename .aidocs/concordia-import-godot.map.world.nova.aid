@@ -1,0 +1,723 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-import-godot/map/world/nova
+@lang rust
+@version 0.0.0
+@purpose A Niagara-style GDScript particle addon's system node → an interchange particle system
+@depends [concordia-import-godot/map, concordia-import-godot/map/mappers, concordia-import-godot/map/world, concordia-import-godot/text, concordia-interchange/model]
+@aid_version 0.2
+
+---
+
+@const MOST
+@purpose Most particles alive at once an emitter may ask for
+@type f64
+@value 4_194_304.0
+@source_file crates/concordia-import-godot/src/map/world/nova/draft.rs
+@source_line 9
+
+---
+
+@const draw::UP
+@type [f64; 3]
+@value [0.0, 1.0, 0.0]
+@source_file crates/concordia-import-godot/src/map/world/nova/draw.rs
+@source_line 194
+
+---
+
+@const BACK
+@type [f64; 3]
+@value [0.0, 0.0, 1.0]
+@source_file crates/concordia-import-godot/src/map/world/nova/draw.rs
+@source_line 195
+
+---
+
+@const DEFAULT_BOUNDS
+@purpose The addon's default emitter bounds: position, then size
+@type [f64; 6]
+@value [-4.0, -4.0, -4.0, 8.0, 8.0, 8.0]
+@source_file crates/concordia-import-godot/src/map/world/nova/emitter.rs
+@source_line 12
+
+---
+
+@const SYSTEM_SCRIPT
+@purpose The script file a system resource carries
+@type str
+@value "nova_system.gd"
+@source_file crates/concordia-import-godot/src/map/world/nova/mod.rs
+@source_line 30
+
+---
+
+@const C
+@type ReportCategory
+@value ReportCategory::Effects
+@source_file crates/concordia-import-godot/src/map/world/nova/mod.rs
+@source_line 32
+
+---
+
+@const TRAIL_STEPS_PER_SECOND
+@purpose Steps per second a trail's capacity allows for (the engine's default tick rate)
+@type f64
+@value 60.0
+@source_file crates/concordia-import-godot/src/map/world/nova/mod.rs
+@source_line 90
+
+---
+
+@const modules::UP
+@type [f64; 3]
+@value [0.0, 1.0, 0.0]
+@source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
+@source_line 15
+
+---
+
+@const RGB
+@type [bool; 4]
+@value [true, true, true, false]
+@source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
+@source_line 16
+
+---
+
+@const ALPHA
+@type [bool; 4]
+@value [false, false, false, true]
+@source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
+@source_line 17
+
+---
+
+@const SHAPE_KEYS
+@purpose The keys of every shape; only the chosen shape's matter
+@type [str; 11]
+@source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
+@source_line 152
+
+---
+
+@const part::C
+@type ReportCategory
+@value ReportCategory::Effects
+@source_file crates/concordia-import-godot/src/map/world/nova/part.rs
+@source_line 13
+
+---
+
+@const BOOKKEEPING
+@purpose Keys every resource carries that say nothing about the effect
+@type [str; 4]
+@source_file crates/concordia-import-godot/src/map/world/nova/part.rs
+@source_line 16
+
+---
+
+@type Draft
+@kind struct
+@purpose An emitter being read
+@fields
+  p: IxParticles — The emitter so far
+  colors: [Keys] — Colour factors over life (RGBA), multiplied together
+  sizes: [Keys] — Scale factors over life (x, y, z), multiplied together
+  replace_color: bool — A module replaces the spawn colour rather than multiplying it
+  frames: IxFrames? — How flipbook cells advance (none: they don't)
+  grid: [u32; 2] — The renderer's flipbook grid: columns, rows
+  params: [[[f64; 2]]?; 2] — Dynamic material parameters 1 and 2 a module writes, `(age, value)` keys
+  param_defaults: [f64; 2] — The renderer's values for parameters no module writes
+  custom_material: bool — The renderer draws with a custom material, which reads the particle's custom data
+@methods new, capacity, finish
+@source_file crates/concordia-import-godot/src/map/world/nova/draft.rs
+@source_line 12
+
+---
+
+@fn Draft.new
+@purpose An emitter named `name` with the addon's defaults: one-second particles at the origin, 0.1 wide, white, still
+@sig (name: str) -> Draft
+@calls [concordia-interchange/model.IxParticles.default]
+@source_file crates/concordia-import-godot/src/map/world/nova/draft.rs
+@source_line 36
+
+---
+
+@fn Draft.capacity
+@purpose Room for `alive` particles at once (at least one)
+@sig (mut self, alive: f64) -> None
+@source_file crates/concordia-import-godot/src/map/world/nova/draft.rs
+@source_line 57
+
+---
+
+@fn Draft.finish
+@purpose The finished emitter: factors multiplied into the colour ramp and per-axis scale curve, the flipbook from the grid...
+@sig (self) -> IxParticles
+@calls [product]
+@source_file crates/concordia-import-godot/src/map/world/nova/draft.rs
+@source_line 63
+
+---
+
+@type Keys
+@kind alias
+@purpose One factor's keys (empty: 1 everywhere)
+@fields
+  (alias): [(f64, [f64; 4])]
+@source_file crates/concordia-import-godot/src/map/world/nova/keys.rs
+@source_line 5
+
+---
+
+@type NovaSystem
+@kind struct
+@purpose Maps the addon's system node (`script:nova_system_node.gd` in the node table)
+@methods name, map
+@implements [NodeMapper]
+@source_file crates/concordia-import-godot/src/map/world/nova/mod.rs
+@source_line 35
+
+---
+
+@fn NovaSystem.name
+@sig (self) -> str
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/world/nova/mod.rs
+@source_line 38
+
+---
+
+@fn NovaSystem.map
+@sig (self, node: NodeView, out: MappedNode) -> None
+@calls [concordia-import-godot/map/mappers.boolean, concordia-import-godot/map/world.Res.of_node, concordia-import-godot/map.NodeView.get, concordia-import-godot/map.MappedNode.note, emitters]
+@trait_impl NodeMapper
+@source_file crates/concordia-import-godot/src/map/world/nova/mod.rs
+@source_line 42
+
+---
+
+@type Part
+@kind struct
+@purpose A resource of the addon, its report path and the keys read so far
+@fields
+  res: Res
+  at: str — Report path: `system/<emitter>/<part>`
+  read: set[str]
+@methods new, kind, mark, has, f, i, b, v2, v3, color, string, sub, list, consider, curve, note, finish
+@source_file crates/concordia-import-godot/src/map/world/nova/part.rs
+@source_line 24
+
+---
+
+@fn Part.new
+@sig (res: Res, at: str) -> Part
+@source_file crates/concordia-import-godot/src/map/world/nova/part.rs
+@source_line 32
+
+---
+
+@fn Part.kind
+@purpose The script file's stem (`spawn_burst` for `spawn_burst.gd`), the resource's kind
+@sig (self) -> str
+@calls [concordia-import-godot/map/world.Res.script_file]
+@source_file crates/concordia-import-godot/src/map/world/nova/part.rs
+@source_line 41
+
+---
+
+@fn Part.mark
+@sig (mut self, key: str) -> None
+@source_file crates/concordia-import-godot/src/map/world/nova/part.rs
+@source_line 48
+
+---
+
+@fn Part.has
+@sig (mut self, key: str) -> bool
+@calls [Part.mark, concordia-import-godot/map/world.Res.get]
+@source_file crates/concordia-import-godot/src/map/world/nova/part.rs
+@source_line 52
+
+---
+
+@fn Part.f
+@sig (mut self, key: str, default: f64) -> f64
+@calls [Part.mark, concordia-import-godot/map/world.Res.float]
+@source_file crates/concordia-import-godot/src/map/world/nova/part.rs
+@source_line 57
+
+---
+
+@fn Part.i
+@sig (mut self, key: str, default: i64) -> i64
+@calls [Part.mark, concordia-import-godot/map/world.Res.int]
+@source_file crates/concordia-import-godot/src/map/world/nova/part.rs
+@source_line 62
+
+---
+
+@fn Part.b
+@sig (mut self, key: str, default: bool) -> bool
+@calls [Part.mark, concordia-import-godot/map/world.Res.boolean]
+@source_file crates/concordia-import-godot/src/map/world/nova/part.rs
+@source_line 67
+
+---
+
+@fn Part.v2
+@sig (mut self, key: str, default: [f64; 2]) -> [f64; 2]
+@calls [Part.mark, concordia-import-godot/map/world.Res.vec2]
+@source_file crates/concordia-import-godot/src/map/world/nova/part.rs
+@source_line 72
+
+---
+
+@fn Part.v3
+@sig (mut self, key: str, default: [f64; 3]) -> [f64; 3]
+@calls [Part.mark, concordia-import-godot/map/world.Res.vec3]
+@source_file crates/concordia-import-godot/src/map/world/nova/part.rs
+@source_line 77
+
+---
+
+@fn Part.color
+@purpose A colour (nonlinear sRGB in the file) in linear RGBA
+@sig (mut self, key: str, default: [f64; 4]) -> [f64; 4]
+@calls [Part.mark, concordia-import-godot/map/world.linear, concordia-import-godot/map/world.Res.color]
+@source_file crates/concordia-import-godot/src/map/world/nova/part.rs
+@source_line 83
+
+---
+
+@fn Part.string
+@sig (mut self, key: str) -> str
+@calls [Part.mark, concordia-import-godot/map/world.Res.get, concordia-import-godot/text.GodotVariant.as_str]
+@source_file crates/concordia-import-godot/src/map/world/nova/part.rs
+@source_line 88
+
+---
+
+@fn Part.sub
+@purpose The resource `key` names, read as a part of its own at `<at>/<key>`
+@sig (mut self, key: str) -> Part?
+@calls [Part.mark, concordia-import-godot/map/world.Res.sub, Part.new]
+@source_file crates/concordia-import-godot/src/map/world/nova/part.rs
+@source_line 98
+
+---
+
+@fn Part.list
+@purpose The resources the array `key` lists, each a part at `<at>/<key>/<index>`
+@sig (mut self, key: str) -> [Part]
+@calls [Part.mark, concordia-import-godot/map/world.Res.list, Part.new]
+@source_file crates/concordia-import-godot/src/map/world/nova/part.rs
+@source_line 105
+
+---
+
+@fn Part.consider
+@purpose Marks `keys` read: they matter only in modes the resource is not in
+@sig (mut self, keys: [str]) -> None
+@calls [Part.mark]
+@source_file crates/concordia-import-godot/src/map/world/nova/part.rs
+@source_line 116
+
+---
+
+@fn Part.curve
+@purpose The `Curve` `key` names as `(age, value)` keys (empty when unset; Dropped when it doesn't read)
+@sig (mut self, key: str, out: MappedNode) -> [[f64; 2]]
+@calls [Part.mark, concordia-import-godot/map/world.Res.get, concordia-import-godot/map/world.Res.sub, concordia-import-godot/map/world.sampled, Part.note]
+@source_file crates/concordia-import-godot/src/map/world/nova/part.rs
+@source_line 124
+
+---
+
+@fn Part.note
+@purpose Reports `message` about `key`
+@sig (self, out: MappedNode, severity: Severity, key: str, message: impl Into[str]) -> None
+@calls [concordia-import-godot/map.MappedNode.note, Part.kind]
+@source_file crates/concordia-import-godot/src/map/world/nova/part.rs
+@source_line 140
+
+---
+
+@fn Part.finish
+@purpose Reports every key set in the file that was never read as Dropped, saying `why`
+@sig (self, out: MappedNode, why: str) -> None
+@calls [Part.note]
+@source_file crates/concordia-import-godot/src/map/world/nova/part.rs
+@source_line 152
+
+---
+
+@fn renderer
+@purpose Reads the renderer `r` into `d`
+@sig (r: Part, d: Draft, out: MappedNode) -> None
+@calls [shared, Part.kind, sprite, mesh, ribbon, Part.note, Part.finish]
+@source_file crates/concordia-import-godot/src/map/world/nova/draw.rs
+@source_line 15
+
+---
+
+@fn shared
+@purpose The custom material and draw order every renderer has
+@sig (r: Part, d: Draft) -> None
+@calls [Part.sub, concordia-import-godot/map/world.Res.id, Part.v2, Part.i]
+@source_file crates/concordia-import-godot/src/map/world/nova/draw.rs
+@source_line 31
+
+---
+
+@fn texture
+@purpose A texture with no custom material: the engine's textured sprite material draws it
+@sig (r: Part, d: Draft, out: MappedNode) -> None
+@calls [Part.consider, Part.has, concordia-import-godot/map/world.Res.get, concordia-import-godot/map/world.Res.external_path, concordia-import-godot/map.SpriteTexture.of, Part.note]
+@source_file crates/concordia-import-godot/src/map/world/nova/draw.rs
+@source_line 41
+
+---
+
+@fn shading
+@purpose Unshaded drawing and the emission energy scaling the colour
+@sig (r: Part, d: Draft) -> None
+@calls [Part.b, Part.f, constant]
+@source_file crates/concordia-import-godot/src/map/world/nova/draw.rs
+@source_line 63
+
+---
+
+@fn sprite
+@sig (r: Part, d: Draft, out: MappedNode) -> None
+@calls [texture, shading, Part.i, Part.consider, or, Part.v3, Part.v2, Part.f]
+@source_file crates/concordia-import-godot/src/map/world/nova/draw.rs
+@source_line 71
+
+---
+
+@fn ribbon
+@purpose A trail through the emitter's particles (a Sparx ribbon per source particle when it spawns at another emitter's):...
+@sig (r: Part, d: Draft, out: MappedNode) -> None
+@calls [texture, shading, Part.i, Part.f, Part.curve, spread, or, Part.v3, Part.consider]
+@source_file crates/concordia-import-godot/src/map/world/nova/draw.rs
+@source_line 103
+
+---
+
+@fn mesh
+@sig (r: Part, d: Draft, out: MappedNode) -> None
+@calls [texture, shading, Part.consider, Part.sub, concordia-import-godot/map/mappers.data_mesh, unread_mesh, Part.i, Part.f, Part.note, euler, Part.v3, or]
+@source_file crates/concordia-import-godot/src/map/world/nova/draw.rs
+@source_line 133
+
+---
+
+@fn or
+@purpose `v`, or `fallback` when it is zero
+@sig (v: [f64; 3], fallback: [f64; 3]) -> [f64; 3]
+@source_file crates/concordia-import-godot/src/map/world/nova/draw.rs
+@source_line 187
+
+---
+
+@fn unread_mesh
+@purpose A mesh the importer can't read: the particles draw as sprites (reported)
+@sig (r: Part, out: MappedNode) -> None
+@calls [Part.note]
+@source_file crates/concordia-import-godot/src/map/world/nova/draw.rs
+@source_line 198
+
+---
+
+@fn map
+@purpose The emitter `e` describes, or none when it can't spawn in Sparx (reported)
+@sig (e: Part, out: MappedNode) -> IxParticles?
+@calls [Part.string, Part.b, Part.note, Part.sub, Draft.new, settings, Part.list, modules::spawn, update, renderer, emitter::spawn, Part.finish, Draft.finish]
+@source_file crates/concordia-import-godot/src/map/world/nova/emitter.rs
+@source_line 15
+
+---
+
+@fn unsupported_spawner
+@purpose Why a spawner has no Sparx rule, if it hasn't
+@sig (s: Part) -> str?
+@calls [Part.kind]
+@source_file crates/concordia-import-godot/src/map/world/nova/emitter.rs
+@source_line 72
+
+---
+
+@fn settings
+@purpose Space, start delay, bounds and timing
+@sig (e: Part, d: Draft, out: MappedNode) -> None
+@calls [Part.b, Part.f, Part.note, Part.consider, concordia-import-godot/map/world.Res.get]
+@source_file crates/concordia-import-godot/src/map/world/nova/emitter.rs
+@source_line 80
+
+---
+
+@fn emitter::spawn
+@purpose The spawner's rule and the particles alive at once it implies
+@sig (s: Part, d: Draft) -> None
+@calls [Part.kind, Part.i, Part.b, Part.consider, Part.f, Draft.capacity, Part.string]
+@source_file crates/concordia-import-godot/src/map/world/nova/emitter.rs
+@source_line 106
+
+---
+
+@fn constant
+@purpose A constant factor
+@sig (v: [f64; 4]) -> Keys
+@source_file crates/concordia-import-godot/src/map/world/nova/keys.rs
+@source_line 8
+
+---
+
+@fn spread
+@purpose Scalar `(age, value)` keys spread into the channels `mask` selects (the others stay 1)
+@sig (keys: [[f64; 2]], mask: [bool; 4]) -> Keys
+@source_file crates/concordia-import-godot/src/map/world/nova/keys.rs
+@source_line 13
+
+---
+
+@fn scaled
+@purpose `keys` times a constant per channel
+@sig (keys: Keys, by: [f64; 4]) -> Keys
+@source_file crates/concordia-import-godot/src/map/world/nova/keys.rs
+@source_line 20
+
+---
+
+@fn product
+@purpose The product of `factors` at every time any of them has a key (empty when all are empty)
+@sig (factors: [Keys]) -> Keys
+@calls [sample]
+@source_file crates/concordia-import-godot/src/map/world/nova/keys.rs
+@source_line 27
+
+---
+
+@fn sample
+@purpose The factor at `t`: linear between keys, the end values beyond them
+@sig (keys: [(f64, [f64; 4])], t: f64) -> [f64; 4]
+@source_file crates/concordia-import-godot/src/map/world/nova/keys.rs
+@source_line 44
+
+---
+
+@fn emitters
+@purpose The system's emitters; none (reported) when no emitter maps
+@sig (system: Res, out: MappedNode) -> [IxParticles]?
+@calls [Part.new, Part.list, map, size_trails, Part.finish, concordia-import-godot/map.MappedNode.note]
+@source_file crates/concordia-import-godot/src/map/world/nova/mod.rs
+@source_line 64
+
+---
+
+@fn size_trails
+@purpose Room for every point of an emitter spawning at another's particles: `count` per source particle per step for a...
+@sig (emitters: [IxParticles]) -> None
+@source_file crates/concordia-import-godot/src/map/world/nova/mod.rs
+@source_line 94
+
+---
+
+@fn resources
+@purpose Every system resource file of the project as an effect addressed by its path (M21 21.47; Niagara's System asset), so...
+@sig (ctx: MapContext, extras: SceneExtras) -> None
+@calls [concordia-import-godot/map/world.Res.of_file, concordia-import-godot/map/world.Res.script_file, emitters, concordia-import-godot/map.file_id, concordia-import-godot/map.entry, concordia-import-godot/map/world.stem]
+@source_file crates/concordia-import-godot/src/map/world/nova/mod.rs
+@source_line 114
+
+---
+
+@fn modules::spawn
+@purpose Reads a spawn module into `d`
+@sig (m: Part, d: Draft, out: MappedNode) -> None
+@calls [Part.kind, initialize, shape, velocity, velocity_from_point, Part.note, Part.finish]
+@source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
+@source_line 20
+
+---
+
+@fn update
+@purpose Reads an update module into `d`
+@sig (m: Part, d: Draft, out: MappedNode) -> None
+@calls [Part.kind, Part.v3, Part.f, curl, nonzero, attraction, plane, color_over_life, scale_color, material_parameters, scale_over_life, cells, Part.curve, unmapped_update, Part.note, Part.finish]
+@source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
+@source_line 36
+
+---
+
+@fn unmapped_update
+@purpose Why an update module with no Sparx counterpart is dropped
+@sig (kind: str) -> str
+@source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
+@source_line 99
+
+---
+
+@fn initialize
+@purpose Lifetime, spawn colour, size and rotation
+@sig (m: Part, d: Draft) -> None
+@calls [Part.f, Part.consider, Part.b, Part.color, Part.v3]
+@source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
+@source_line 116
+
+---
+
+@fn shape
+@purpose Where particles spawn: point, sphere, box, cylinder, ring or torus
+@sig (m: Part, d: Draft, out: MappedNode) -> None
+@calls [Part.note, Part.v3, euler, Part.b, Part.f, Part.i, approximated_if, ring, arc, Part.v2, Part.consider]
+@source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
+@source_line 167
+
+---
+
+@fn ring
+@purpose A flat ring: a band `ring_thickness` wide, or the outer `disc_coverage` of a disc
+@sig (m: Part, out: MappedNode, offset: [f64; 3], axis: [f64; 3], radius: f64) -> IxEmission
+@calls [arc, Part.f]
+@source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
+@source_line 244
+
+---
+
+@fn arc
+@purpose Reports a partial arc: Sparx rings go all the way round
+@sig (m: Part, out: MappedNode) -> None
+@calls [Part.f, approximated_if]
+@source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
+@source_line 270
+
+---
+
+@fn approximated_if
+@purpose Reports `message` about `key` as Approximated when `when` holds
+@sig (m: Part, out: MappedNode, when: bool, key: str, message: str) -> None
+@calls [Part.note]
+@source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
+@source_line 283
+
+---
+
+@fn velocity
+@purpose A cone of directions at a speed range, or a velocity drawn per axis between two corners
+@sig (m: Part, d: Draft, out: MappedNode) -> None
+@calls [Part.consider, Part.i, Part.v3, Part.note, add, nonzero, Part.f]
+@source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
+@source_line 290
+
+---
+
+@fn velocity_from_point
+@purpose Speed straight away from a point
+@sig (m: Part, d: Draft, out: MappedNode) -> None
+@calls [Part.note, Part.v3, Part.f]
+@source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
+@source_line 337
+
+---
+
+@fn curl
+@purpose Curl noise: Sparx's analytic curl flow at the same strength, frequency and pan
+@sig (m: Part, d: Draft, out: MappedNode) -> None
+@calls [Part.note, Part.f, Part.v3]
+@source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
+@source_line 353
+
+---
+
+@fn attraction
+@sig (m: Part, d: Draft, out: MappedNode) -> None
+@calls [Part.f, approximated_if, Part.v3]
+@source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
+@source_line 371
+
+---
+
+@fn plane
+@sig (m: Part, d: Draft) -> None
+@calls [Part.f]
+@source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
+@source_line 387
+
+---
+
+@fn color_over_life
+@purpose A gradient over life, multiplying the spawn colour or replacing it
+@sig (m: Part, d: Draft, out: MappedNode) -> None
+@calls [Part.consider, Part.sub, Part.has, Part.note, concordia-import-godot/map/world.gradient, Part.i]
+@source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
+@source_line 399
+
+---
+
+@fn scale_color
+@purpose Curves times scales on the colour's RGB and alpha
+@sig (m: Part, d: Draft, out: MappedNode) -> None
+@calls [curve_or_one, Part.curve, Part.f, scaled, spread]
+@source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
+@source_line 423
+
+---
+
+@fn material_parameters
+@purpose The colour multiplier scales RGB; parameters 1 and 2 reach the material as the particle's custom data (`value`,...
+@sig (m: Part, d: Draft, out: MappedNode) -> None
+@calls [Part.consider, Part.b, Part.f, curve_or_one, Part.curve, scaled, spread]
+@source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
+@source_line 437
+
+---
+
+@fn scale_over_life
+@purpose A uniform curve, or one per axis, times a multiplier
+@sig (m: Part, d: Draft, out: MappedNode) -> None
+@calls [Part.consider, Part.f, Part.i, spread, curve_or_one, Part.curve, product, scaled]
+@source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
+@source_line 459
+
+---
+
+@fn cells
+@purpose How flipbook cells advance
+@sig (m: Part, d: Draft, out: MappedNode) -> None
+@calls [Part.consider, Part.i, Part.f, Part.b, approximated_if]
+@source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
+@source_line 488
+
+---
+
+@fn curve_or_one
+@purpose `keys`, or a constant 1 when empty
+@sig (keys: [[f64; 2]]) -> [[f64; 2]]
+@source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
+@source_line 507
+
+---
+
+@fn euler
+@purpose The rotation Godot's `Basis.from_euler` builds from degrees (YXZ order)
+@sig (deg: [f64; 3]) -> DQuat
+@source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
+@source_line 515
+
+---
+
+@fn nonzero
+@sig (v: [f64; 3]) -> [f64; 3]
+@source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
+@source_line 520
+
+---
+
+@fn add
+@sig (a: [f64; 3], b: [f64; 3]) -> [f64; 3]
+@source_file crates/concordia-import-godot/src/map/world/nova/modules.rs
+@source_line 527

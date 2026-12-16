@@ -23,7 +23,7 @@
 @type str
 @value "generate_if_missing"
 @source_file crates/concordia-import-obj/src/lib.rs
-@source_line 23
+@source_line 26
 
 ---
 
@@ -54,10 +54,19 @@
 @type ObjImporter
 @kind struct
 @purpose The OBJ importer
-@methods name, version, extensions, default_settings, import
-@implements [Debug, Clone, Copy, Default, Importer]
+@methods keys_on_identity, name, version, extensions, default_settings, companions, nested_companions, import, outline_extensions, outline, outline_at
+@implements [Debug, Clone, Copy, Default, Importer, OutlineReader]
 @source_file crates/concordia-import-obj/src/lib.rs
-@source_line 27
+@source_line 30
+
+---
+
+@fn ObjImporter.keys_on_identity
+@purpose The prefab and materials are named from the file's stem and reference its own sub-assets
+@sig (self) -> bool
+@trait_impl Importer
+@source_file crates/concordia-import-obj/src/lib.rs
+@source_line 34
 
 ---
 
@@ -65,7 +74,7 @@
 @sig (self) -> str
 @trait_impl Importer
 @source_file crates/concordia-import-obj/src/lib.rs
-@source_line 30
+@source_line 38
 
 ---
 
@@ -73,7 +82,7 @@
 @sig (self) -> u32
 @trait_impl Importer
 @source_file crates/concordia-import-obj/src/lib.rs
-@source_line 34
+@source_line 42
 
 ---
 
@@ -81,7 +90,7 @@
 @sig (self) -> [str]
 @trait_impl Importer
 @source_file crates/concordia-import-obj/src/lib.rs
-@source_line 39
+@source_line 48
 
 ---
 
@@ -90,16 +99,62 @@
 @calls [concordia-import-model.ModelSettings.defaults]
 @trait_impl Importer
 @source_file crates/concordia-import-obj/src/lib.rs
-@source_line 43
+@source_line 52
+
+---
+
+@fn ObjImporter.companions
+@purpose The `mtllib` files beside it
+@sig (self, path: Path, bytes: bytes) -> [str]
+@calls [beside, libraries]
+@trait_impl Importer
+@source_file crates/concordia-import-obj/src/lib.rs
+@source_line 59
+
+---
+
+@fn ObjImporter.nested_companions
+@purpose The textures beside it that a material library names (read, like the import, relative to the OBJ's folder); every...
+@sig (self, path: Path, _library: str, load: dyn fn() -> bytes?) -> [str]
+@calls [texture_names, mtl_materials, beside]
+@trait_impl Importer
+@source_file crates/concordia-import-obj/src/lib.rs
+@source_line 65
 
 ---
 
 @fn ObjImporter.import
 @sig (self, input: ImportInput) -> ImportOutput ! AssetError
-@calls [concordia-import-model.ModelSettings.from_json, with_obj_defaults, parse, group, mesh_names, concordia-import-model.unique_names, values, concordia-import-model.import_textures, concordia-import-model.import_materials, prefab, meshes, concordia-assets.SubIds.id]
+@calls [concordia-import-model.ModelSettings.from_json, with_obj_defaults, parse, group, stem, mesh_names, concordia-import-model.unique_names, values, concordia-import-model.import_textures, concordia-import-model.import_materials, prefab, meshes, concordia-assets.SubIds.id]
 @trait_impl Importer
 @source_file crates/concordia-import-obj/src/lib.rs
-@source_line 49
+@source_line 77
+
+---
+
+@fn ObjImporter.outline_extensions
+@sig (self) -> [str]
+@trait_impl OutlineReader
+@source_file crates/concordia-import-obj/src/outline.rs
+@source_line 12
+
+---
+
+@fn ObjImporter.outline
+@sig (self, bytes: bytes) -> ModelOutline ! str
+@calls [outline]
+@trait_impl OutlineReader
+@source_file crates/concordia-import-obj/src/outline.rs
+@source_line 16
+
+---
+
+@fn ObjImporter.outline_at
+@sig (self, path: Path, bytes: bytes) -> ModelOutline ! str
+@calls [outline, stem]
+@trait_impl OutlineReader
+@source_file crates/concordia-import-obj/src/outline.rs
+@source_line 20
 
 ---
 
@@ -112,7 +167,7 @@
 @methods of
 @implements [Default]
 @source_file crates/concordia-import-obj/src/material.rs
-@source_line 17
+@source_line 23
 
 ---
 
@@ -121,7 +176,7 @@
 @sig (mut self, statement: str?) -> usize?
 @calls [texture_path]
 @source_file crates/concordia-import-obj/src/material.rs
-@source_line 24
+@source_line 30
 
 ---
 
@@ -157,6 +212,16 @@
 
 ---
 
+@type Library
+@kind alias
+@purpose tobj's materials and their index by name
+@fields
+  (alias): ([Material], dict[str, usize])
+@source_file crates/concordia-import-obj/src/parse.rs
+@source_line 71
+
+---
+
 @fn group
 @purpose Groups models by name, then by material; empty models are skipped
 @sig (models: [Model]) -> [ObjMesh]
@@ -174,11 +239,36 @@
 
 ---
 
+@fn stem
+@purpose The file's stem, which names the prefab and faces outside any object or group
+@sig (path: Path) -> str
+@source_file crates/concordia-import-obj/src/lib.rs
+@source_line 147
+
+---
+
+@fn beside
+@purpose The `names` the OBJ at `path` can read beside it: absolute paths and ones climbing out of the folder they're...
+@sig (path: Path, names: [str]) -> [str]
+@calls [is_drive_path, concordia-assets.companion_path]
+@source_file crates/concordia-import-obj/src/lib.rs
+@source_line 153
+
+---
+
+@fn is_drive_path
+@purpose A Windows path with a drive letter (`C:/...`), which exporters often write into `.mtl` files
+@sig (name: str) -> bool
+@source_file crates/concordia-import-obj/src/lib.rs
+@source_line 161
+
+---
+
 @fn with_obj_defaults
 @purpose `settings` with the OBJ default for a missing or null `uvs` (sidecars written by version 1 lack it)
 @sig (settings: Value) -> Value
 @source_file crates/concordia-import-obj/src/lib.rs
-@source_line 124
+@source_line 168
 
 ---
 
@@ -191,11 +281,20 @@
 
 ---
 
+@fn texture_names
+@purpose The texture files `materials` read, relative to the OBJ's folder, in order of first use
+@sig (materials: [Material]) -> [str]
+@calls [values]
+@source_file crates/concordia-import-obj/src/material.rs
+@source_line 16
+
+---
+
 @fn material
 @sig (m: Material, files: Files) -> MaterialValues
 @calls [Files.of]
 @source_file crates/concordia-import-obj/src/material.rs
-@source_line 38
+@source_line 44
 
 ---
 
@@ -203,7 +302,7 @@
 @purpose Blinn-Phong exponent → GGX roughness, `sqrt(2 / (Ns + 2))` (NaN, i.e. the default, when `Ns` is negative or not finite)
 @sig (ns: f32) -> f32
 @source_file crates/concordia-import-obj/src/material.rs
-@source_line 57
+@source_line 63
 
 ---
 
@@ -211,7 +310,7 @@
 @purpose The file a texture statement names: the whole text, or after `-option value...` flags its last word (a path with...
 @sig (statement: str) -> str?
 @source_file crates/concordia-import-obj/src/material.rs
-@source_line 66
+@source_line 72
 
 ---
 
@@ -256,6 +355,24 @@
 
 ---
 
+@fn outline
+@purpose The outline of an OBJ whose faces outside any object or group are named `stem`
+@sig (bytes: bytes, stem: str) -> ModelOutline ! str
+@calls [used_materials, parse, group, mesh_names, concordia-import-model.unique_names, tree]
+@source_file crates/concordia-import-obj/src/outline.rs
+@source_line 27
+
+---
+
+@fn used_materials
+@purpose An MTL text defining each material a `usemtl` statement names, once, in order of first use
+@sig (bytes: bytes) -> str
+@calls [statements]
+@source_file crates/concordia-import-obj/src/outline.rs
+@source_line 44
+
+---
+
 @fn options
 @purpose Faces triangulated as fans, corners welded by (v, vt, vn), points and lines skipped
 @sig () -> LoadOptions
@@ -284,9 +401,52 @@
 @fn material_library
 @purpose One `mtllib`'s materials; a missing or malformed file warns and gives none
 @sig (path: Path, read_relative: dyn fn(str) -> Result[bytes, AssetError]) -> MTLLoadResult
-@calls [guarded]
+@calls [library_name, library]
 @source_file crates/concordia-import-obj/src/parse.rs
 @source_line 56
+
+---
+
+@fn library
+@purpose An MTL file's materials
+@sig (bytes: bytes) -> Library ! str
+@calls [guarded]
+@source_file crates/concordia-import-obj/src/parse.rs
+@source_line 77
+
+---
+
+@fn mtl_materials
+@purpose An MTL file's materials; a malformed one gives none
+@sig (bytes: bytes) -> [Material]
+@calls [library]
+@source_file crates/concordia-import-obj/src/parse.rs
+@source_line 83
+
+---
+
+@fn libraries
+@purpose The material libraries an OBJ's `mtllib` statements name, in file order, each once (the rest of the line, as tobj...
+@sig (bytes: bytes) -> [str]
+@calls [statements]
+@source_file crates/concordia-import-obj/src/parse.rs
+@source_line 89
+
+---
+
+@fn statements
+@purpose The rest of each line whose first word is `keyword`, trimmed and non-empty (lines that aren't UTF-8 are skipped)
+@sig (bytes: bytes, keyword: str) -> impl Iterator[Item=str]
+@source_file crates/concordia-import-obj/src/parse.rs
+@source_line 101
+
+---
+
+@fn library_name
+@purpose A library path as the importer reads it (`\` as `/`)
+@sig (path: str) -> str
+@source_file crates/concordia-import-obj/src/parse.rs
+@source_line 116
 
 ---
 
@@ -294,7 +454,7 @@
 @purpose Runs a tobj call, turning a parser panic (it indexes unchecked on some bad input) into an error
 @sig [T](what: str, f: fn() -> T) -> T ! str
 @source_file crates/concordia-import-obj/src/parse.rs
-@source_line 76
+@source_line 121
 
 ---
 
@@ -308,10 +468,11 @@
 ---
 
 @fn tree
+@purpose The prefab's nodes: one per mesh, at the origin
 @sig (meshes: [ObjMesh], names: [str], materials: [str]) -> ModelTree
 @calls [concordia-scene.Transform.default, parts]
 @source_file crates/concordia-import-obj/src/prefab.rs
-@source_line 22
+@source_line 23
 
 ---
 
@@ -320,4 +481,4 @@
 @sig (mesh: ObjMesh, name: str, materials: [str]) -> [MeshPart]
 @calls [part_sub]
 @source_file crates/concordia-import-obj/src/prefab.rs
-@source_line 40
+@source_line 41

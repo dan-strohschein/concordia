@@ -8,7 +8,6 @@
 @env
   CARGO_MANIFEST_DIR: str — read by shader_dir
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -69,7 +68,7 @@
 @purpose The standard 4x sample positions within a pixel (Vulkan's standard locations; Metal's default)
 @type [[f32; 2]; 4]
 @source_file crates/concordia-rhi/src/conformance/depth.rs
-@source_line 110
+@source_line 115
 
 ---
 
@@ -571,7 +570,7 @@
 @sig (device: dyn Device, h: Harness) -> None
 @calls [concordia-rhi.Device.create_texture, texture_desc, concordia-rhi.Device.texture_index, concordia-rhi.Device.destroy_texture, concordia-rhi.Device.wait_idle, concordia-rhi.Device.caps, graphics, target, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, pass, cases::clear, util::push, run, pixel, read_texture]
 @source_file crates/concordia-rhi/src/conformance/cases.rs
-@source_line 691
+@source_line 692
 
 ---
 
@@ -580,7 +579,7 @@
 @sig (device: dyn Device, h: Harness) -> None
 @calls [black_white_texture, graphics, target, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, pass, util::push, concordia-rhi.StaticSampler.index, run, pixel, read_texture]
 @source_file crates/concordia-rhi/src/conformance/cases.rs
-@source_line 729
+@source_line 730
 
 ---
 
@@ -589,7 +588,16 @@
 @sig (device: dyn Device, h: Harness) -> None
 @calls [graphics_blended, target, upload, vertices, triangle, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, pass, cases::clear, util::push, concordia-rhi.Device.buffer_index, run, pixel, read_texture]
 @source_file crates/concordia-rhi/src/conformance/cases.rs
-@source_line 789
+@source_line 790
+
+---
+
+@fn multiply_blend_scales_the_target_and_keeps_its_alpha
+@purpose Multiply blending scales the target's color by the draw's and keeps the target's alpha
+@sig (device: dyn Device, h: Harness) -> None
+@calls [graphics_blended, target, upload, vertices, triangle, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, pass, cases::clear, util::push, concordia-rhi.Device.buffer_index, run, pixel, read_texture]
+@source_file crates/concordia-rhi/src/conformance/cases.rs
+@source_line 824
 
 ---
 
@@ -598,7 +606,7 @@
 @sig (device: dyn Device, _: Harness) -> None
 @calls [target, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, pass, cases::clear, concordia-rhi.Device.submit_timed, concordia-rhi.Device.wait_idle]
 @source_file crates/concordia-rhi/src/conformance/cases.rs
-@source_line 824
+@source_line 857
 
 ---
 
@@ -607,7 +615,7 @@
 @sig (device: dyn Device, h: Harness) -> None
 @calls [target, upload, compute, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, pass, cases::clear, util::push, concordia-rhi.Device.buffer_index, concordia-rhi.Device.submit_timed, concordia-rhi.Device.wait_idle, util::words, download, concordia-rhi.Device.caps, concordia-rhi.TimestampGranularity.times_passes]
 @source_file crates/concordia-rhi/src/conformance/cases.rs
-@source_line 855
+@source_line 888
 
 ---
 
@@ -616,7 +624,7 @@
 @sig (device: dyn Device, h: Harness) -> None
 @calls [upload, compute, util::push, concordia-rhi.Device.buffer_index, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, concordia-rhi.compute_barrier, concordia-rhi.Device.submit_timed, concordia-rhi.Device.wait_idle, concordia-rhi.Device.caps, concordia-rhi.TimestampGranularity.times_passes]
 @source_file crates/concordia-rhi/src/conformance/cases.rs
-@source_line 925
+@source_line 958
 
 ---
 
@@ -625,7 +633,7 @@
 @sig (device: dyn Device, h: Harness) -> None
 @calls [vertices, concordia-rhi.Device.create_graphics_pipeline, ShaderProvider.shader, target, upload, concordia-rhi.Device.buffer_index, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, pass, cases::clear, util::push, run, read_texture, pixel]
 @source_file crates/concordia-rhi/src/conformance/cases.rs
-@source_line 979
+@source_line 1012
 
 ---
 
@@ -648,8 +656,16 @@
 
 @fn attachment
 @sig (texture: Texture, resolve: Texture?) -> DepthAttachment
+@calls [attachment_with]
 @source_file crates/concordia-rhi/src/conformance/depth.rs
 @source_line 66
+
+---
+
+@fn attachment_with
+@sig (texture: Texture, resolve: Texture?, filter: DepthResolve) -> DepthAttachment
+@source_file crates/concordia-rhi/src/conformance/depth.rs
+@source_line 70
 
 ---
 
@@ -658,7 +674,7 @@
 @sig (device: dyn Device, h: Harness, source: Texture) -> [f32]
 @calls [upload, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, compute_entry, util::push, concordia-rhi.Device.texture_index, concordia-rhi.Device.buffer_index, run, download]
 @source_file crates/concordia-rhi/src/conformance/depth.rs
-@source_line 79
+@source_line 84
 
 ---
 
@@ -666,7 +682,7 @@
 @purpose True if framebuffer point (x, y) (y down) lies inside the conformance triangle
 @sig (x: f32, y: f32) -> bool
 @source_file crates/concordia-rhi/src/conformance/depth.rs
-@source_line 118
+@source_line 123
 
 ---
 
@@ -675,7 +691,16 @@
 @sig (device: dyn Device, h: Harness) -> None
 @calls [concordia-rhi.Device.caps, depth_texture, run, draw_list, attachment, read_depth, inside, concordia-rhi.Device.submit, concordia-rhi.Device.wait_idle]
 @source_file crates/concordia-rhi/src/conformance/depth.rs
-@source_line 130
+@source_line 135
+
+---
+
+@fn depth_resolve_sample_zero_works_everywhere
+@purpose A 4x depth attachment resolved with sample zero works on every device (the renderer's fallback without min...
+@sig (device: dyn Device, h: Harness) -> None
+@calls [depth_texture, attachment_with, run, draw_list, read_depth, inside]
+@source_file crates/concordia-rhi/src/conformance/depth.rs
+@source_line 178
 
 ---
 
@@ -990,7 +1015,7 @@
 @sig (device: dyn Device, texture: Texture, size: u32) -> bytes
 @calls [buffer, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, run, concordia-rhi.Device.read_buffer]
 @source_file crates/concordia-rhi/src/conformance/regions.rs
-@source_line 240
+@source_line 241
 
 ---
 
@@ -998,14 +1023,14 @@
 @sig (src: Texture, s: TextureOrigin, dst: Texture, d: TextureOrigin, w: u32, h: u32) -> Command
 @calls [regions::nz]
 @source_file crates/concordia-rhi/src/conformance/regions.rs
-@source_line 260
+@source_line 261
 
 ---
 
 @fn regions::at
 @sig (mip: u32, x: u32, y: u32) -> TextureOrigin
 @source_file crates/concordia-rhi/src/conformance/regions.rs
-@source_line 270
+@source_line 271
 
 ---
 
@@ -1014,7 +1039,7 @@
 @sig (device: dyn Device, _: Harness) -> None
 @calls [regions::texture, regions::fill, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, copy, regions::at, run, read_mip0]
 @source_file crates/concordia-rhi/src/conformance/regions.rs
-@source_line 275
+@source_line 276
 
 ---
 
@@ -1023,7 +1048,25 @@
 @sig (device: dyn Device, _: Harness) -> None
 @calls [regions::texture, concordia-rhi.Device.destroy_texture, copy, regions::at, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, regions::submit, concordia-rhi.Device.wait_idle]
 @source_file crates/concordia-rhi/src/conformance/regions.rs
-@source_line 301
+@source_line 302
+
+---
+
+@fn copy_buffer_to_texture_writes_only_its_region
+@purpose A buffer copy with a region writes only that rectangle of the mip, reading rows `bytes_per_row` apart (wider than...
+@sig (device: dyn Device, _: Harness) -> None
+@calls [regions::texture, regions::fill, buffer, concordia-rhi.Device.write_buffer, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, rect, run, read_mip0]
+@source_file crates/concordia-rhi/src/conformance/regions.rs
+@source_line 329
+
+---
+
+@fn copy_buffer_to_texture_region_misuse_is_reported
+@purpose A region past the mip's edge, rows shorter than the region and a buffer short of its rows are errors (M21 21.8).
+@sig (device: dyn Device, _: Harness) -> None
+@calls [regions::texture, buffer, upload, rect, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, regions::submit, concordia-rhi.Device.wait_idle]
+@source_file crates/concordia-rhi/src/conformance/regions.rs
+@source_line 370
 
 ---
 
@@ -1195,14 +1238,14 @@
 @sig (device: dyn Device) -> Frame
 @calls [make, temporal::fill, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, run]
 @source_file crates/concordia-rhi/src/conformance/temporal.rs
-@source_line 64
+@source_line 65
 
 ---
 
 @fn scale
 @sig (scaler: TemporalScaler, f: Frame, output: Texture, reset: bool) -> Command
 @source_file crates/concordia-rhi/src/conformance/temporal.rs
-@source_line 107
+@source_line 108
 
 ---
 
@@ -1210,14 +1253,14 @@
 @sig (device: dyn Device, command: Command) -> None ! RhiError
 @calls [concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, concordia-rhi.Device.submit, concordia-rhi.Device.wait_idle]
 @source_file crates/concordia-rhi/src/conformance/temporal.rs
-@source_line 122
+@source_line 123
 
 ---
 
 @fn half
 @sig (bits: u16) -> f32
 @source_file crates/concordia-rhi/src/conformance/temporal.rs
-@source_line 135
+@source_line 136
 
 ---
 
@@ -1226,7 +1269,7 @@
 @sig (device: dyn Device, output: Texture) -> [[f32; 4]]
 @calls [buffer, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, run, concordia-rhi.Device.read_buffer, half]
 @source_file crates/concordia-rhi/src/conformance/temporal.rs
-@source_line 146
+@source_line 147
 
 ---
 
@@ -1235,7 +1278,7 @@
 @sig (device: dyn Device, _: Harness) -> None
 @calls [concordia-rhi.Device.caps, concordia-rhi.Device.create_temporal_scaler, temporal::desc, frame, temporal::submit, scale, read_output, make, concordia-rhi.Device.destroy_temporal_scaler]
 @source_file crates/concordia-rhi/src/conformance/temporal.rs
-@source_line 172
+@source_line 173
 
 ---
 
@@ -1416,7 +1459,7 @@
 @sig (device: dyn Device, texture: Texture, side: u32) -> [f32]
 @calls [buffer, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, run, floats, concordia-rhi.Device.read_buffer]
 @source_file crates/concordia-rhi/src/conformance/volume.rs
-@source_line 94
+@source_line 95
 
 ---
 
@@ -1425,7 +1468,7 @@
 @sig (device: dyn Device, _h: Harness) -> None
 @calls [volume, ramp, volume::fill, read_back, concordia-rhi.Device.destroy_texture]
 @source_file crates/concordia-rhi/src/conformance/volume.rs
-@source_line 115
+@source_line 116
 
 ---
 
@@ -1434,7 +1477,7 @@
 @sig (device: dyn Device, h: Harness) -> None
 @calls [volume, volume::fill, concordia-rhi.Device.texture_index, upload, compute_entry, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, util::push, concordia-rhi.Device.buffer_index, run, floats, download, concordia-rhi.Device.destroy_texture]
 @source_file crates/concordia-rhi/src/conformance/volume.rs
-@source_line 127
+@source_line 128
 
 ---
 
@@ -1443,7 +1486,7 @@
 @sig (device: dyn Device, h: Harness) -> None
 @calls [volume, concordia-rhi.Device.texture_index, upload, concordia-rhi.Device.buffer_index, compute_entry, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, util::push, run, floats, download, ramp, concordia-rhi.Device.destroy_texture]
 @source_file crates/concordia-rhi/src/conformance/volume.rs
-@source_line 151
+@source_line 152
 
 ---
 
@@ -1452,4 +1495,4 @@
 @sig (device: dyn Device, _h: Harness) -> None
 @calls [volume, ramp, volume::fill, concordia-rhi.CommandList.new, concordia-rhi.CommandList.push, volume::nz, run, read_back, concordia-rhi.Device.destroy_texture]
 @source_file crates/concordia-rhi/src/conformance/volume.rs
-@source_line 179
+@source_line 180

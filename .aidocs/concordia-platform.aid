@@ -560,7 +560,7 @@
 @purpose gilrs's analog trigger buttons as trigger axes
 @sig (button: Button) -> GamepadAxis?
 @source_file crates/concordia-platform/src/gamepad.rs
-@source_line 151
+@source_line 149
 
 ---
 
@@ -568,7 +568,7 @@
 @purpose A gilrs stick axis on the standard layout (gilrs already reports up as positive)
 @sig (axis: Axis) -> GamepadAxis?
 @source_file crates/concordia-platform/src/gamepad.rs
-@source_line 160
+@source_line 158
 
 ---
 

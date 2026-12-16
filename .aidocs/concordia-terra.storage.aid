@@ -6,7 +6,6 @@
 @purpose Archetype storage: one table of typed columns per distinct component set
 @depends [concordia-reflect, concordia-reflect/wire, concordia-terra]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -50,11 +49,13 @@
   table: Table
   by_name: [Slot] — Every component in stable-name order (for hashing and listing)
   changed: u64 — Change tick of the last write that touched every row (one tick per bulk write)
+  column_changed: [u64] — Per dense column: the tick it was last written (never hashed)
+  attributed: u64 — The latest `changed` already folded into `column_changed`; a newer `changed` came from a bulk write that named no...
   chunks: [(TypeId, dyn ChunkColumn)] — Chunk components by type; value `k` belongs to rows `k * CHUNK_ROWS ..`.
   add_edges: dict[ComponentId, usize]
   remove_edges: dict[ComponentId, usize]
   shared_edges: dict[(ComponentId, u32), usize]
-@methods new, column_index, shared_value, has, component_at, all_components, trim_chunks
+@methods new, column_index, shared_value, has, component_at, all_components, mark_column, mark_bulk, fold_unattributed, column_tick, trim_chunks
 @implements [Clone]
 @source_file crates/concordia-terra/src/storage/archetype.rs
 @source_line 27
@@ -65,7 +66,7 @@
 @sig (components: [ComponentId], shared: SharedKey, index: ComponentIndex) -> Archetype
 @calls [concordia-terra.ComponentIndex.info, concordia-terra.NewColumn.make]
 @source_file crates/concordia-terra/src/storage/archetype.rs
-@source_line 45
+@source_line 50
 
 ---
 
@@ -73,7 +74,7 @@
 @purpose Column index of dense `component`, if this archetype has it
 @sig (self, component: ComponentId) -> usize?
 @source_file crates/concordia-terra/src/storage/archetype.rs
-@source_line 79
+@source_line 87
 
 ---
 
@@ -81,7 +82,7 @@
 @purpose The value index of shared or tag `component`, if this archetype has it
 @sig (self, component: ComponentId) -> u32?
 @source_file crates/concordia-terra/src/storage/archetype.rs
-@source_line 84
+@source_line 92
 
 ---
 
@@ -90,7 +91,7 @@
 @sig (self, component: ComponentId) -> bool
 @calls [Archetype.column_index, Archetype.shared_value]
 @source_file crates/concordia-terra/src/storage/archetype.rs
-@source_line 92
+@source_line 100
 
 ---
 
@@ -98,7 +99,7 @@
 @purpose The component a name-order slot holds
 @sig (self, slot: Slot) -> ComponentId
 @source_file crates/concordia-terra/src/storage/archetype.rs
-@source_line 97
+@source_line 105
 
 ---
 
@@ -106,7 +107,40 @@
 @purpose Every component id (dense, then shared and tag)
 @sig (self) -> impl Iterator[Item=ComponentId]
 @source_file crates/concordia-terra/src/storage/archetype.rs
-@source_line 105
+@source_line 113
+
+---
+
+@fn Archetype.mark_column
+@purpose Records a write of dense column `col` at `tick` (one entity or many)
+@sig (mut self, col: usize, tick: u64) -> None
+@source_file crates/concordia-terra/src/storage/archetype.rs
+@source_line 121
+
+---
+
+@fn Archetype.mark_bulk
+@purpose Records a bulk write at `tick` of exactly the dense columns `cols` (a mutable query)
+@sig (mut self, tick: u64, cols: impl Iterator[Item=usize]) -> None
+@calls [Archetype.fold_unattributed, Archetype.mark_column]
+@source_file crates/concordia-terra/src/storage/archetype.rs
+@source_line 129
+
+---
+
+@fn Archetype.fold_unattributed
+@purpose Folds a bulk write that named no columns into every column's tick
+@sig (mut self) -> None
+@source_file crates/concordia-terra/src/storage/archetype.rs
+@source_line 139
+
+---
+
+@fn Archetype.column_tick
+@purpose The last tick dense column `col` may have been written (conservative)
+@sig (self, col: usize) -> u64
+@source_file crates/concordia-terra/src/storage/archetype.rs
+@source_line 149
 
 ---
 
@@ -115,7 +149,7 @@
 @sig (mut self) -> None
 @calls [ChunkColumn.truncate]
 @source_file crates/concordia-terra/src/storage/archetype.rs
-@source_line 113
+@source_line 161
 
 ---
 
@@ -128,7 +162,7 @@
 @methods new, get_or_create, with_added, with_removed, with_shared, move_row, remove_row
 @implements [Clone]
 @source_file crates/concordia-terra/src/storage/archetype.rs
-@source_line 123
+@source_line 171
 
 ---
 
@@ -136,7 +170,7 @@
 @sig () -> Archetypes
 @calls [Archetype.new]
 @source_file crates/concordia-terra/src/storage/archetype.rs
-@source_line 131
+@source_line 179
 
 ---
 
@@ -144,7 +178,7 @@
 @sig (mut self, components: [ComponentId], shared: SharedKey, index: ComponentIndex) -> usize
 @calls [Archetype.new]
 @source_file crates/concordia-terra/src/storage/archetype.rs
-@source_line 139
+@source_line 187
 
 ---
 
@@ -153,7 +187,7 @@
 @sig (mut self, src: usize, component: ComponentId, index: ComponentIndex) -> usize
 @calls [Archetypes.get_or_create]
 @source_file crates/concordia-terra/src/storage/archetype.rs
-@source_line 157
+@source_line 205
 
 ---
 
@@ -162,7 +196,7 @@
 @sig (mut self, src: usize, component: ComponentId, index: ComponentIndex) -> usize
 @calls [Archetypes.get_or_create]
 @source_file crates/concordia-terra/src/storage/archetype.rs
-@source_line 177
+@source_line 225
 
 ---
 
@@ -171,7 +205,7 @@
 @sig (mut self, src: usize, component: ComponentId, value: u32, index: ComponentIndex) -> usize
 @calls [Archetypes.get_or_create]
 @source_file crates/concordia-terra/src/storage/archetype.rs
-@source_line 196
+@source_line 244
 
 ---
 
@@ -179,7 +213,7 @@
 @purpose Moves `row` of `src` to the end of `dst`
 @sig (mut self, src: usize, row: usize, dst: usize, skip: usize?) -> (EntityId?, usize)
 @source_file crates/concordia-terra/src/storage/archetype.rs
-@source_line 222
+@source_line 270
 
 ---
 
@@ -188,7 +222,7 @@
 @sig (mut self, a: usize, row: usize) -> EntityId?
 @calls [Table.swap_remove_drop, Archetype.trim_chunks]
 @source_file crates/concordia-terra/src/storage/archetype.rs
-@source_line 250
+@source_line 298
 
 ---
 

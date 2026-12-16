@@ -36,10 +36,19 @@
 @type GltfImporter
 @kind struct
 @purpose The glTF importer
-@methods name, version, extensions, default_settings, companions, import, outline_extensions, outline
+@methods keys_on_identity, name, version, extensions, default_settings, companions, import, outline_extensions, outline
 @implements [Debug, Clone, Copy, Default, Importer, OutlineReader]
 @source_file crates/concordia-import-gltf/src/lib.rs
 @source_line 31
+
+---
+
+@fn GltfImporter.keys_on_identity
+@purpose The prefab and materials are named from the file's stem and reference its own sub-assets
+@sig (self) -> bool
+@trait_impl Importer
+@source_file crates/concordia-import-gltf/src/lib.rs
+@source_line 35
 
 ---
 
@@ -47,7 +56,7 @@
 @sig (self) -> str
 @trait_impl Importer
 @source_file crates/concordia-import-gltf/src/lib.rs
-@source_line 34
+@source_line 39
 
 ---
 
@@ -55,7 +64,7 @@
 @sig (self) -> u32
 @trait_impl Importer
 @source_file crates/concordia-import-gltf/src/lib.rs
-@source_line 38
+@source_line 43
 
 ---
 
@@ -63,7 +72,7 @@
 @sig (self) -> [str]
 @trait_impl Importer
 @source_file crates/concordia-import-gltf/src/lib.rs
-@source_line 47
+@source_line 54
 
 ---
 
@@ -72,7 +81,7 @@
 @calls [concordia-import-model.ModelSettings.defaults]
 @trait_impl Importer
 @source_file crates/concordia-import-gltf/src/lib.rs
-@source_line 51
+@source_line 58
 
 ---
 
@@ -81,7 +90,7 @@
 @calls [external_files]
 @trait_impl Importer
 @source_file crates/concordia-import-gltf/src/lib.rs
-@source_line 55
+@source_line 62
 
 ---
 
@@ -90,7 +99,7 @@
 @calls [buffers, Names.of, textures, concordia-import-model.ModelSettings.from_json, materials, meshes, lights_and_cameras, prefab, skins_and_clips, concordia-assets.SubIds.id]
 @trait_impl Importer
 @source_file crates/concordia-import-gltf/src/lib.rs
-@source_line 59
+@source_line 66
 
 ---
 
@@ -148,14 +157,14 @@
 @sig [F: Clone + fn(Buffer) -> bytes?](c: Channel, get: F, names: Names, entities: [EntityId]) -> Channel ! str
 @calls [entity]
 @source_file crates/concordia-import-gltf/src/anim.rs
-@source_line 83
+@source_line 84
 
 ---
 
 @fn entity
 @sig (entities: [EntityId], node: usize) -> EntityId ! str
 @source_file crates/concordia-import-gltf/src/anim.rs
-@source_line 124
+@source_line 125
 
 ---
 
@@ -187,7 +196,7 @@
 @fn materials
 @purpose Imports every material
 @sig (doc: Document, images: dict[usize, str], names: Names, emission_scale: f32, sub_ids: SubIds, out: ImportOutput) -> None ! AssetError
-@calls [concordia-assets.SubIds.parent, alpha_mode, concordia-assets.Material.from_slab, slab, concordia-assets.encode]
+@calls [concordia-assets.SubIds.parent, alpha_mode, concordia-assets.FaceCull.from_double_sided, concordia-assets.Material.from_slab, slab, concordia-assets.encode]
 @source_file crates/concordia-import-gltf/src/material.rs
 @source_line 77
 
@@ -316,11 +325,11 @@
 @sig (uri: str, read_relative: dyn fn(str) -> Result[bytes, AssetError]) -> bytes ! str
 @calls [percent_decode]
 @source_file crates/concordia-import-gltf/src/source.rs
-@source_line 56
+@source_line 58
 
 ---
 
 @fn percent_decode
 @sig (uri: str) -> str
 @source_file crates/concordia-import-gltf/src/source.rs
-@source_line 73
+@source_line 75

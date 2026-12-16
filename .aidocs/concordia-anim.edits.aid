@@ -1,0 +1,212 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-anim/edits
+@lang rust
+@version 0.0.0
+@purpose The animation editor's edits (M20 20.3, ADR-0421): `anim.clip_apply` (structured edits, one undo step per call, all...
+@depends [concordia-anim, concordia-anim/clip_text, concordia-anim/reads, concordia-api, concordia-assets, concordia-script-protocol]
+@aid_version 0.2
+
+---
+
+@type AnimClipApply
+@kind struct
+@purpose Apply structured edits to a clip (the Sequence editor's every change), all or nothing, as one undo step
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-anim/src/edits/apply.rs
+@source_line 15
+
+---
+
+@fn AnimClipApply.call
+@sig (engine: Engine, ctx: CallCtx, p: ClipApplyParams) -> ClipApplyResult ! ApiError
+@calls [concordia-anim.key_methods::invalid, concordia-api.ApiError.at, concordia-anim/reads.resolve_clip, apply_to_text, apply_to_imported]
+@trait_impl Method
+@source_file crates/concordia-anim/src/edits/apply.rs
+@source_line 45
+
+---
+
+@type ClipApplyParams
+@kind struct
+@purpose `anim.clip_apply` params
+@fields
+  clip: str — The clip: a .clip.ron path or asset:<id>#clip/<name>
+  edits: [ClipEdit] — The edits, applied in order
+  actor: Actor? — Who is editing (default: the session's actor)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/edits/apply.rs
+@source_line 20
+
+---
+
+@type ClipApplyResult
+@kind struct
+@purpose `anim.clip_apply` result
+@fields
+  path: str — The file written: the .clip.ron, or the model's .import.ron.
+  written: bool — Whether its text changed (false: the edits changed nothing)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/edits/apply.rs
+@source_line 32
+
+---
+
+@type AnimClipCopy
+@kind struct
+@purpose Create Editable Copy: sample an imported clip (asset:<id>#clip/<name>) at every frame into a new .clip.ron of bone...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-anim/src/edits/copy.rs
+@source_line 22
+
+---
+
+@fn AnimClipCopy.call
+@sig (engine: Engine, ctx: CallCtx, p: ClipCopyParams) -> ClipCopyResult ! ApiError
+@calls [concordia-api.Engine.read_text, concordia-anim.key_methods::invalid, concordia-api.ApiError.at, concordia-anim/reads.resolve_clip, copy_rate, copied, concordia-anim.write_clip, concordia-anim/clip_text.describe, concordia-api.Engine.write_text]
+@trait_impl Method
+@source_file crates/concordia-anim/src/edits/copy.rs
+@source_line 59
+
+---
+
+@type ClipCopyParams
+@kind struct
+@purpose `anim.clip_copy` params
+@fields
+  clip: str — The imported clip: asset:<id>#clip/<name>
+  path: str — The new .clip.ron (project-relative; must not exist)
+  rate: u32? — Frames per second (default the clip's own, else 30)
+  actor: Actor? — Who is editing (default: the session's actor)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/edits/copy.rs
+@source_line 27
+
+---
+
+@type ClipCopyResult
+@kind struct
+@purpose `anim.clip_copy` result
+@fields
+  path: str — The new clip
+  rate: u32 — Frames per second
+  frames: u32 — Length in frames
+  bones: u32 — Bones it animates
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-anim/src/edits/copy.rs
+@source_line 42
+
+---
+
+@fn apply_to_text
+@sig (engine: Engine, ctx: CallCtx, path: str, clip: Clip, edits: [ClipEdit]) -> ClipApplyResult ! ApiError
+@calls [apply_one, refused, concordia-anim.Clip.validate, concordia-anim.key_methods::invalid, concordia-anim/clip_text.describe, concordia-api.ApiError.at, concordia-anim.check_controls, concordia-anim.write_clip, concordia-api.Engine.write_text]
+@source_file crates/concordia-anim/src/edits/apply.rs
+@source_line 62
+
+---
+
+@fn apply_one
+@purpose One edit on a text clip: motion edits directly, notify edits through [`Notifies`]
+@sig (clip: Clip, edit: ClipEdit) -> None ! EditError
+@calls [concordia-anim/clip_text.ClipEdit.apply_motion, concordia-anim/clip_text.Notifies.of_text, concordia-anim/clip_text.Notifies.apply, concordia-anim/clip_text.Notifies.into_text]
+@source_file crates/concordia-anim/src/edits/apply.rs
+@source_line 83
+
+---
+
+@fn refused
+@purpose An edit's error at `/edits/<i><pointer>`
+@sig (i: usize, e: EditError) -> ApiError
+@calls [concordia-anim.key_methods::invalid, concordia-api.ApiError.at]
+@source_file crates/concordia-anim/src/edits/apply.rs
+@source_line 93
+
+---
+
+@fn copy_rate
+@purpose The copy's rate: the one asked for, else the clip's own rounded, else 30
+@sig (asked: u32?, data: ClipData) -> NonZeroU32 ! ApiError
+@calls [concordia-anim.key_methods::invalid, concordia-api.ApiError.at]
+@source_file crates/concordia-anim/src/edits/copy.rs
+@source_line 87
+
+---
+
+@fn copied
+@purpose `data` sampled on its model's skeleton, its notifies on whole frames in their tracks
+@sig (engine: Engine, asset: AssetRef, data: ClipData, rate: NonZeroU32) -> Clip ! ApiError
+@calls [concordia-anim/reads.model_skin, concordia-anim.skin_skeleton, concordia-anim.sampled_clip, concordia-anim.key_methods::invalid, concordia-api.ApiError.at, imported_layout, concordia-anim/clip_text.Notifies.of_imported, concordia-anim/clip_text.Notifies.into_text]
+@source_file crates/concordia-anim/src/edits/copy.rs
+@source_line 101
+
+---
+
+@fn apply_to_imported
+@purpose Applies notify `edits` to imported clip `asset` (motion edits are refused) as one edit of its model's sidecar
+@sig (engine: Engine, ctx: CallCtx, label: str, asset: AssetRef, data: ClipData, edits: [ClipEdit]) -> ClipApplyResult ! ApiError
+@calls [clip_name, model_path, read_sidecar, stored_layout, concordia-anim/clip_text.Notifies.of_imported, concordia-anim/clip_text.ClipEdit.is_motion, refused, concordia-anim/clip_text.EditError.at, concordia-anim/clip_text.Notifies.apply, concordia-anim/clip_text.Notifies.into_imported, store, concordia-assets.Sidecar.to_text, concordia-anim.key_methods::invalid, concordia-api.Engine.write_text]
+@source_file crates/concordia-anim/src/edits/imported.rs
+@source_line 17
+
+---
+
+@fn clip_name
+@purpose `<name>` of `asset:<id>#clip/<name>`
+@sig (asset: AssetRef) -> str ! ApiError
+@calls [concordia-script-protocol.AssetRef.sub_path, concordia-anim.key_methods::invalid, concordia-api.ApiError.at]
+@source_file crates/concordia-anim/src/edits/imported.rs
+@source_line 57
+
+---
+
+@fn model_path
+@purpose The project path of the model `asset` was imported from
+@sig (engine: Engine, asset: AssetRef) -> str ! ApiError
+@calls [concordia-api.Engine.state_mut, concordia-anim.key_methods::invalid, concordia-script-protocol.AssetRef.id, concordia-api.ApiError.at]
+@source_file crates/concordia-anim/src/edits/imported.rs
+@source_line 68
+
+---
+
+@fn read_sidecar
+@sig (engine: Engine, path: str) -> Sidecar ! ApiError
+@calls [concordia-api.Engine.read_text, concordia-anim.key_methods::invalid, concordia-api.ApiError.at, concordia-assets.Sidecar.from_text]
+@source_file crates/concordia-anim/src/edits/imported.rs
+@source_line 79
+
+---
+
+@fn stored_layout
+@purpose The clip's stored notify tracks (none yet: empty)
+@sig (settings: Value, clip: str) -> NotifyLayout ! ApiError
+@calls [concordia-anim.key_methods::invalid, concordia-api.ApiError.at]
+@source_file crates/concordia-anim/src/edits/imported.rs
+@source_line 87
+
+---
+
+@fn store
+@purpose Writes the clip's events and layout into the settings (an empty layout is left out)
+@sig (settings: Value, clip: str, events: Value, layout: NotifyLayout) -> None ! ApiError
+@calls [concordia-anim.key_methods::invalid, entry, concordia-assets.NotifyLayout.is_empty]
+@source_file crates/concordia-anim/src/edits/imported.rs
+@source_line 96
+
+---
+
+@fn entry
+@sig (object: Map[str, Value], key: str) -> Map[str, Value]
+@source_file crates/concordia-anim/src/edits/imported.rs
+@source_line 125
+
+---
+
+@fn imported_layout
+@purpose An imported clip's notify tracks, from its model's sidecar
+@sig (engine: Engine, asset: AssetRef) -> NotifyLayout ! ApiError
+@calls [clip_name, model_path, read_sidecar, stored_layout]
+@source_file crates/concordia-anim/src/edits/imported.rs
+@source_line 138

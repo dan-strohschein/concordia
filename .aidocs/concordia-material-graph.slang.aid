@@ -1,0 +1,682 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-material-graph/slang
+@lang rust
+@version 0.0.0
+@purpose Slang materials (M21 21.14a, ADR-0441): a material whose GPU code is a hand-written `.slang` file instead of a...
+@depends [concordia-material-graph]
+@aid_version 0.2
+
+---
+
+@const MAX_BOUND
+@purpose The largest World Position Offset bound, in metres (as a material's)
+@type f32
+@value 1000.0
+@source_file crates/concordia-material-graph/src/slang/check.rs
+@source_line 14
+
+---
+
+@const ALLOWED_IMPORT
+@purpose The one module a Slang material may import (generated code already does)
+@type str
+@value "shader_lib"
+@source_file crates/concordia-material-graph/src/slang/check.rs
+@source_line 17
+
+---
+
+@const PIXEL_SIGNATURE
+@purpose The pixel function's signature
+@type str
+@value "void material_pixel<D : IShaderData>(ShaderCx<D> cx, MaterialParams p, inout MaterialDrives o)"
+@source_file crates/concordia-material-graph/src/slang/check.rs
+@source_line 224
+
+---
+
+@const VERTEX_SIGNATURE
+@purpose The vertex function's signature
+@type str
+@value "float3 material_vertex<D : IShaderData>(ShaderCx<D> cx, MaterialParams p)"
+@source_file crates/concordia-material-graph/src/slang/check.rs
+@source_line 227
+
+---
+
+@const LIGHT_SIGNATURE
+@purpose The light function's signature (M21 21.16).
+@type str
+@source_file crates/concordia-material-graph/src/slang/check.rs
+@source_line 231
+
+---
+
+@const PIXEL_FUNCTION
+@purpose The function a Slang material defines to fill its pixel drives
+@type str
+@value "material_pixel"
+@source_file crates/concordia-material-graph/src/slang/emit.rs
+@source_line 14
+
+---
+
+@const VERTEX_FUNCTION
+@purpose The function a Slang material defines to offset its vertices (World Position Offset)
+@type str
+@value "material_vertex"
+@source_file crates/concordia-material-graph/src/slang/emit.rs
+@source_line 17
+
+---
+
+@const LIGHT_FUNCTION
+@purpose The function a Slang material defines for its light drives (M21 21.16).
+@type str
+@value "material_light"
+@source_file crates/concordia-material-graph/src/slang/emit.rs
+@source_line 20
+
+---
+
+@const HEADER_START
+@purpose How a Slang material's header block starts (a block comment)
+@type str
+@value "/* concordia:material"
+@source_file crates/concordia-material-graph/src/slang/source.rs
+@source_line 7
+
+---
+
+@const HEADER_END
+@purpose How it ends
+@type str
+@value "*/"
+@source_file crates/concordia-material-graph/src/slang/source.rs
+@source_line 10
+
+---
+
+@type SlangPart
+@kind struct
+@purpose A Slang material's GPU part of a [`ShaderProgram`]: its code and where its parameters sit
+@fields
+  file: str — The project-relative file (named in diagnostics through `#line`)
+  code: str — The whole source
+  params: [ParamSlot] — The parameters in name order, each with its value and its slot or texture index
+  per_frame: bool — Whether the code changes between frames on a still surface
+@methods shape
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-material-graph/src/slang/bind.rs
+@source_line 17
+
+---
+
+@fn SlangPart.shape
+@purpose A hash of what the GPU code depends on: the source, the file and the parameters' kinds and places (not their values)
+@sig (self) -> [u8; 32]
+@calls [ParamValue.kind]
+@source_file crates/concordia-material-graph/src/slang/bind.rs
+@source_line 42
+
+---
+
+@type ParamSlot
+@kind struct
+@purpose A parameter's place among a program's slots or textures
+@fields
+  name: str — Its name (a field of `MaterialParams`)
+  value: ParamValue — Its value (the kind fixes its Slang type)
+  index: usize — Its slot, or its texture index for a texture
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-material-graph/src/slang/bind.rs
+@source_line 30
+
+---
+
+@type SlangBindError
+@kind enum
+@purpose Why a Slang material can't bind to its stand-in or its values
+@variants
+  | StandInDrives(missing: [str], extra: [str]) — The stand-in drives other targets than the Slang declares
+  | UnknownParameter(name: str, known: str) — A value names no declared parameter
+  | ParameterKind(name: str, expected: str, found: str) — A value's kind differs from its parameter's
+  | NotFinite(name: str) — A value is not finite
+@implements [Debug, Clone, PartialEq, Eq, Error]
+@source_file crates/concordia-material-graph/src/slang/bind.rs
+@source_line 56
+
+---
+
+@type Checker
+@kind struct
+@fields
+  module: SlangModule
+  text: str — The code with comments blanked
+@methods at, at_name, drives, parameters, bound, functions, function, imports
+@source_file crates/concordia-material-graph/src/slang/check.rs
+@source_line 38
+
+---
+
+@fn Checker.at
+@purpose A problem at byte `offset` of the code
+@sig (self, offset: usize, message: impl Into[str]) -> SlangProblem
+@calls [position]
+@source_file crates/concordia-material-graph/src/slang/check.rs
+@source_line 46
+
+---
+
+@fn Checker.at_name
+@purpose A problem at the header's mention of `name` (quoted), else at the file's start
+@sig (self, name: str, message: impl Into[str]) -> SlangProblem
+@calls [Checker.at]
+@source_file crates/concordia-material-graph/src/slang/check.rs
+@source_line 57
+
+---
+
+@fn Checker.drives
+@purpose Declared drives exist in the drive table, once each, with field names Slang accepts
+@sig (self, targets: dict[str, u8], problems: [SlangProblem]) -> None
+@calls [Checker.at_name, is_identifier, drive_field]
+@source_file crates/concordia-material-graph/src/slang/check.rs
+@source_line 63
+
+---
+
+@fn Checker.parameters
+@purpose Parameters are Slang identifiers with finite defaults; only numbers have a range
+@sig (self, problems: [SlangProblem]) -> None
+@calls [Checker.at_name, is_identifier, ParamValue.is_finite]
+@source_file crates/concordia-material-graph/src/slang/check.rs
+@source_line 88
+
+---
+
+@fn Checker.bound
+@purpose The World Position Offset bound is in 0..=1000 m
+@sig (self, problems: [SlangProblem]) -> None
+@calls [Checker.at_name]
+@source_file crates/concordia-material-graph/src/slang/check.rs
+@source_line 112
+
+---
+
+@fn Checker.functions
+@purpose The pixel and vertex functions exist exactly when their drives are declared; the vertex function keeps to the vertex...
+@sig (self, problems: [SlangProblem]) -> None
+@calls [concordia-material-graph.Stage.of, Checker.function, concordia-material-graph.pixel_only_code, Checker.at, drive_field, tokens, Checker.at_name]
+@source_file crates/concordia-material-graph/src/slang/check.rs
+@source_line 125
+
+---
+
+@fn Checker.function
+@purpose Function `name`'s body when it is defined and `wanted`; a problem when one is missing or undeclared
+@sig (self, name: str, wanted: bool, signature: str, problems: [SlangProblem]) -> Range[usize]?
+@calls [function, Checker.at]
+@source_file crates/concordia-material-graph/src/slang/check.rs
+@source_line 163
+
+---
+
+@fn Checker.imports
+@purpose Only `shader_lib` may be imported, and nothing included: a material is one file
+@sig (self, problems: [SlangProblem]) -> None
+@calls [tokens, Checker.at]
+@source_file crates/concordia-material-graph/src/slang/check.rs
+@source_line 197
+
+---
+
+@type ParamValue
+@kind enum
+@purpose A parameter's kind with its value (a default in the header, an override in a material)
+@variants
+  | Float(f32) — A number (`float`)
+  | Vec2([f32; 2]) — Two numbers (`float2`)
+  | Vec3([f32; 3]) — Three numbers (`float3`)
+  | Vec4([f32; 4]) — Four numbers (`float4`)
+  | Color([f32; 4]) — A linear colour with alpha (`float4`), shown as a colour picker
+  | Texture(str) — A texture reference (`asset:<id>` or `builtin:texture/<name>`), read with `cx.d.sample(p.<name>, uv)` (its index is...
+@methods kind, slang_type, slot, is_finite, shaped_like
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-material-graph/src/slang/mod.rs
+@source_line 26
+
+---
+
+@fn ParamValue.kind
+@purpose The kind's name, as the header spells it
+@sig (self) -> str
+@source_file crates/concordia-material-graph/src/slang/mod.rs
+@source_line 44
+
+---
+
+@fn ParamValue.slang_type
+@purpose The Slang type of the parameter's field in `MaterialParams`
+@sig (self) -> str
+@source_file crates/concordia-material-graph/src/slang/mod.rs
+@source_line 56
+
+---
+
+@fn ParamValue.slot
+@purpose The value as a slot (unused components zero; `None` for a texture)
+@sig (self) -> [f32; 4]?
+@source_file crates/concordia-material-graph/src/slang/mod.rs
+@source_line 67
+
+---
+
+@fn ParamValue.is_finite
+@purpose Whether every number is finite
+@sig (self) -> bool
+@calls [ParamValue.slot]
+@source_file crates/concordia-material-graph/src/slang/mod.rs
+@source_line 78
+
+---
+
+@fn ParamValue.shaped_like
+@purpose `value` as a value of this one's kind (M21 21.40, Unreal's `Set*ParameterValue` by name): a number, 1 to 4 numbers...
+@sig (self, value: Value) -> ParamValue ! str
+@calls [ParamValue.kind, numbers]
+@source_file crates/concordia-material-graph/src/slang/mod.rs
+@source_line 85
+
+---
+
+@type SlangParam
+@kind struct
+@purpose A declared parameter: its default and how the editor shows it
+@fields
+  default: ParamValue — The kind and default value
+  label: str? — The editor's label (the name when absent)
+  docs: str? — A one-line description (the editor's tooltip)
+  min: f32? — The slider's lowest value (a `Float` only)
+  max: f32? — The slider's highest value (a `Float` only)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-material-graph/src/slang/mod.rs
+@source_line 141
+
+---
+
+@type SlangHeader
+@kind struct
+@purpose A Slang material's header block: what the code declares, read before it compiles
+@fields
+  parameters: dict[str, SlangParam] — Parameters by name (a Slang identifier); their values are material data
+  drives: [str] — The drive targets the code writes, as `<node>.<field>` (`vertex.world_position_offset` for the vertex function,...
+  per_frame: bool — The code changes between frames on a still surface (also found from its reads of `cx.i.time`, `cx.i.camera` and...
+  max_world_position_offset: f32? — The longest World Position Offset in metres (the material's own bound when absent)
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-material-graph/src/slang/mod.rs
+@source_line 161
+
+---
+
+@type SlangModule
+@kind struct
+@purpose A Slang material's source as imported: its file, its text and its header
+@fields
+  file: str — The project-relative path diagnostics name
+  code: str — The whole file (the header is a comment in it)
+  header: SlangHeader — The parsed header
+@methods check, per_frame, values
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-material-graph/src/slang/mod.rs
+@source_line 177
+
+---
+
+@fn SlangModule.check
+@purpose Every problem in the module for a material whose drivable inputs are `targets` (`<node>.<field>` → width); empty...
+@sig (self, targets: dict[str, u8]) -> [SlangProblem]
+@calls [blank_comments, Checker.drives, Checker.parameters, Checker.bound, Checker.functions, Checker.imports]
+@source_file crates/concordia-material-graph/src/slang/check.rs
+@source_line 22
+
+---
+
+@fn SlangModule.per_frame
+@purpose Whether the code changes between frames on a still surface: declared, or reading the per-frame inputs generated...
+@sig (self) -> bool
+@source_file crates/concordia-material-graph/src/slang/mod.rs
+@source_line 189
+
+---
+
+@fn SlangModule.values
+@purpose The effective parameter values: each default, overridden by `overrides`
+@sig (self, overrides: dict[str, ParamValue]) -> dict[str, ParamValue]
+@source_file crates/concordia-material-graph/src/slang/mod.rs
+@source_line 197
+
+---
+
+@type StandIn
+@kind enum
+@purpose How the CPU stand-in (the material's graph) compares with its Slang on the GPU
+@variants
+  | Matches(tolerance: f32) — It computes the same drives: the oracle checks the GPU against it within `tolerance` (per colour channel)
+  | Approximate(reason: str) — It only approximates the Slang (the CPU, the path tracer and the oracle say so)
+@methods default, tolerance
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-material-graph/src/slang/mod.rs
+@source_line 211
+
+---
+
+@fn StandIn.default
+@sig () -> StandIn
+@trait_impl Default
+@source_file crates/concordia-material-graph/src/slang/mod.rs
+@source_line 227
+
+---
+
+@fn StandIn.tolerance
+@purpose The oracle's tolerance (`None`: approximate, so the oracle reports instead of comparing)
+@sig (self) -> f32?
+@source_file crates/concordia-material-graph/src/slang/mod.rs
+@source_line 236
+
+---
+
+@type SlangProblem
+@kind struct
+@purpose A problem in a Slang material's source, at its file, line and column (1-based)
+@fields
+  file: str — The project-relative file
+  line: u32 — 1-based line
+  col: u32 — 1-based column
+  message: str — What's wrong
+@implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Error]
+@source_file crates/concordia-material-graph/src/slang/mod.rs
+@source_line 247
+
+---
+
+@fn ShaderProgram.with_slang
+@purpose `self` (a Slang material's compiled stand-in) with the material's GPU code: `module` with its parameters at...
+@sig (self, module: SlangModule, overrides: dict[str, ParamValue]) -> ShaderProgram ! SlangBindError
+@calls [check_overrides, ShaderProgram.check_drives, SlangModule.values, ParamValue.slot, push, ShaderProgram.shift, SlangModule.per_frame]
+@source_file crates/concordia-material-graph/src/slang/bind.rs
+@source_line 128
+
+---
+
+@fn ShaderProgram.check_drives
+@purpose The stand-in's drives must be exactly the declared ones
+@sig (self, module: SlangModule) -> None ! SlangBindError
+@source_file crates/concordia-material-graph/src/slang/bind.rs
+@source_line 159
+
+---
+
+@fn ShaderProgram.shift
+@purpose Moves every slot and texture argument past `slots` slots and `textures` textures
+@sig (mut self, slots: usize, textures: usize) -> None
+@source_file crates/concordia-material-graph/src/slang/bind.rs
+@source_line 175
+
+---
+
+@fn ShaderGraph.with_parameters
+@purpose This graph with each `param.*` node named like a parameter of `values` set to its value, so a Slang material's...
+@sig (self, values: dict[str, ParamValue]) -> ShaderGraph
+@calls [literal]
+@source_file crates/concordia-material-graph/src/slang/bind.rs
+@source_line 198
+
+---
+
+@trait SlangCompile
+@purpose Compiles a Slang material's generated module for every stage it runs in (the toolchain lives outside this crate: the...
+@extends Send, Sync
+@requires
+  fn compile(self, code: str, vertex: bool) -> None ! [SlangProblem]
+@implementors [SlangMaterialCompiler]
+@source_file crates/concordia-material-graph/src/slang/mod.rs
+@source_line 260
+
+---
+
+@fn SlangCompile.compile
+@purpose Compiles `code` (an `emit_slang` module); `vertex` when it has `shader_wpo`
+@sig (self, code: str, vertex: bool) -> None ! [SlangProblem]
+@source_file crates/concordia-material-graph/src/slang/mod.rs
+@source_line 263
+
+---
+
+@fn check_overrides
+@purpose Checks `overrides` against `module`'s declared parameters: known names, the same kinds, finite numbers
+@sig (module: SlangModule, overrides: dict[str, ParamValue]) -> None ! SlangBindError
+@calls [ParamValue.kind, ParamValue.is_finite]
+@source_file crates/concordia-material-graph/src/slang/bind.rs
+@source_line 98
+
+---
+
+@fn push
+@purpose Appends `value`; its index
+@sig [T](list: [T], value: T) -> usize
+@source_file crates/concordia-material-graph/src/slang/bind.rs
+@source_line 190
+
+---
+
+@fn literal
+@purpose A parameter value as a graph literal
+@sig (value: ParamValue) -> Literal
+@source_file crates/concordia-material-graph/src/slang/bind.rs
+@source_line 216
+
+---
+
+@fn is_identifier
+@purpose Whether `name` is a Slang identifier
+@sig (name: str) -> bool
+@source_file crates/concordia-material-graph/src/slang/check.rs
+@source_line 234
+
+---
+
+@fn drive_field
+@purpose The `MaterialDrives` field of drive `target` (`surface.base_color` → `surface_base_color`)
+@sig (target: str) -> str
+@source_file crates/concordia-material-graph/src/slang/emit.rs
+@source_line 23
+
+---
+
+@fn emit_material
+@purpose The generated module of a program whose GPU code is `part`
+@sig (program: ShaderProgram, part: SlangPart) -> str
+@calls [concordia-material-graph.header, params, drives, light_drives, reader, run, concordia-material-graph.ShaderProgram.vertex_drive, wpo, concordia-material-graph.ShaderProgram.lights, light]
+@source_file crates/concordia-material-graph/src/slang/emit.rs
+@source_line 28
+
+---
+
+@fn params
+@purpose `MaterialParams`: one field per parameter, in name order
+@sig (out: str, part: SlangPart) -> None
+@calls [ParamValue.slang_type]
+@source_file crates/concordia-material-graph/src/slang/emit.rs
+@source_line 52
+
+---
+
+@fn drives
+@purpose `MaterialDrives`: one field per pixel drive, at its target's width
+@sig (out: str, program: ShaderProgram) -> None
+@calls [pixel_drives, concordia-material-graph.slang_type, drive_field]
+@source_file crates/concordia-material-graph/src/slang/emit.rs
+@source_line 62
+
+---
+
+@fn light_drives
+@purpose `LightDrives`: the light drives the material declares (M21 21.16; none: no struct)
+@sig (out: str, program: ShaderProgram) -> None
+@calls [concordia-material-graph.ShaderProgram.lights, concordia-material-graph.ShaderProgram.light_drives, drive_field, concordia-material-graph.ShaderProgram.drives]
+@source_file crates/concordia-material-graph/src/slang/emit.rs
+@source_line 77
+
+---
+
+@fn reader
+@purpose `material_params`: each parameter from its slot or its texture index
+@sig (out: str, part: SlangPart) -> None
+@calls [ParamValue.slot, narrow, ParamValue.slang_type]
+@source_file crates/concordia-material-graph/src/slang/emit.rs
+@source_line 95
+
+---
+
+@fn narrow
+@purpose The swizzle reading a parameter's type from a `float4` slot
+@sig (ty: str) -> str
+@source_file crates/concordia-material-graph/src/slang/emit.rs
+@source_line 110
+
+---
+
+@fn run
+@purpose `shader_run`: the material's pixel function into named drives, then the drive array
+@sig (out: str, program: ShaderProgram) -> None
+@calls [pixel_drives, concordia-material-graph.ShaderProgram.drives, concordia-material-graph.Stage.of, concordia-material-graph.widen, drive_field]
+@source_file crates/concordia-material-graph/src/slang/emit.rs
+@source_line 120
+
+---
+
+@fn wpo
+@purpose `shader_wpo`: the material's vertex function, clamped to the bound after the slots
+@sig (out: str, program: ShaderProgram) -> None
+@calls [concordia-material-graph.ShaderProgram.slots]
+@source_file crates/concordia-material-graph/src/slang/emit.rs
+@source_line 142
+
+---
+
+@fn light
+@purpose `shader_light`: the material's light function into its light drives (M21 21.16).
+@sig (out: str, program: ShaderProgram) -> None
+@calls [concordia-material-graph.ShaderProgram.light_drives, drive_field, concordia-material-graph.ShaderProgram.drives]
+@source_file crates/concordia-material-graph/src/slang/emit.rs
+@source_line 157
+
+---
+
+@fn pixel_drives
+@purpose The drives that run per pixel
+@sig (program: ShaderProgram) -> impl Iterator[Item=Drive]
+@calls [concordia-material-graph.ShaderProgram.drives, concordia-material-graph.Stage.of]
+@source_file crates/concordia-material-graph/src/slang/emit.rs
+@source_line 171
+
+---
+
+@fn numbers
+@purpose A JSON number or array of numbers as `f32`s
+@sig (value: Value) -> [f32]?
+@source_file crates/concordia-material-graph/src/slang/mod.rs
+@source_line 128
+
+---
+
+@fn header_block
+@purpose The header block's RON text and the 1-based line it starts on (`None`: there is none)
+@sig (code: str) -> (str, u32)?
+@calls [position]
+@source_file crates/concordia-material-graph/src/slang/source.rs
+@source_line 13
+
+---
+
+@fn position
+@purpose The 1-based line and column of byte `offset` of `code`
+@sig (code: str, offset: usize) -> (u32, u32)
+@calls [floor_char, to_u32]
+@source_file crates/concordia-material-graph/src/slang/source.rs
+@source_line 20
+
+---
+
+@fn to_u32
+@sig (n: usize) -> u32
+@source_file crates/concordia-material-graph/src/slang/source.rs
+@source_line 27
+
+---
+
+@fn floor_char
+@purpose `offset` moved back to a char boundary of `text` (and into it)
+@sig (text: str, offset: usize) -> usize
+@source_file crates/concordia-material-graph/src/slang/source.rs
+@source_line 32
+
+---
+
+@fn blank_comments
+@purpose `code` with comments and string contents blanked to spaces (newlines kept), so searches don't match them and offsets...
+@sig (code: str) -> str
+@source_file crates/concordia-material-graph/src/slang/source.rs
+@source_line 42
+
+---
+
+@fn ident
+@purpose Whether `c` can be part of an identifier
+@sig (c: char) -> bool
+@source_file crates/concordia-material-graph/src/slang/source.rs
+@source_line 85
+
+---
+
+@fn tokens
+@purpose Byte offsets of whole-word occurrences of `word` in `text`
+@sig (text: str, word: str) -> impl Iterator[Item=usize]
+@source_file crates/concordia-material-graph/src/slang/source.rs
+@source_line 90
+
+---
+
+@fn function
+@purpose The definition of function `name` in `text` (comments blanked): its name's offset and its body, braces included
+@sig (text: str, name: str) -> (usize, Range[usize])?
+@calls [tokens, body_after]
+@source_file crates/concordia-material-graph/src/slang/source.rs
+@source_line 101
+
+---
+
+@fn body_after
+@purpose The body following a function name ending at `from`: optional generics, parameters, `{...}`.
+@sig (text: str, from: usize) -> Range[usize]?
+@calls [skip_space, matching]
+@source_file crates/concordia-material-graph/src/slang/source.rs
+@source_line 106
+
+---
+
+@fn skip_space
+@sig (text: str, from: usize) -> usize
+@source_file crates/concordia-material-graph/src/slang/source.rs
+@source_line 121
+
+---
+
+@fn matching
+@purpose The offset of the `close` matching the `open` at `at`
+@sig (text: str, at: usize, open: char, close: char) -> usize?
+@source_file crates/concordia-material-graph/src/slang/source.rs
+@source_line 126

@@ -1,0 +1,457 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-net-engine/driver
+@lang rust
+@version 0.0.0
+@purpose 22.2c: the session drivers
+@depends [concordia-core, concordia-net, concordia-net-engine, concordia-net-engine/bridge, concordia-net-engine/record, concordia-net-engine/rpc, concordia-net/session, concordia-replication, concordia-replication/snapshot]
+@aid_version 0.2
+
+---
+
+@type NetClient
+@kind struct
+@purpose The client side of a running session
+@fields
+  session: SessionClient[dyn Transport]
+  replica: ClientReplica
+  bridge: PropertyTable
+  rpc: RpcRegistry
+  map: NetMap
+  refused: str?
+@methods new, prepare, receive, send, player, token, refused, replica, property_table, map, leave, on_event, on_message, on_snapshot, on_check, send_on
+@source_file crates/concordia-net-engine/src/driver/client.rs
+@source_line 20
+
+---
+
+@fn NetClient.new
+@purpose A client over `transport` (connecting to the server), rejoining with `token` if given; the property table and RPCs...
+@sig (transport: dyn Transport, registry: TypeRegistry, build: BuildIdentity, token: SessionToken?) -> NetClient ! NetEngineError
+@calls [concordia-net/session.ClientConfig.new, concordia-net/session.ClientConfig.with_token, concordia-net-engine/bridge.PropertyTable.build, concordia-net/session.SessionClient.new, concordia-net-engine.replica_for, concordia-net-engine/rpc.RpcRegistry.from_registry]
+@source_file crates/concordia-net-engine/src/driver/client.rs
+@source_line 32
+
+---
+
+@fn NetClient.prepare
+@purpose Prepares `world` for playing (server RPCs are withheld locally and sent instead)
+@sig (self, world: World) -> None
+@calls [concordia-net-engine.rpc::prepare]
+@source_file crates/concordia-net-engine/src/driver/client.rs
+@source_line 54
+
+---
+
+@fn NetClient.receive
+@purpose Tick start: applies snapshots, server RPCs and checkpoints that arrived
+@sig (mut self, world: World) -> None ! NetEngineError
+@calls [concordia-net/session.SessionClient.poll, NetClient.on_check, concordia-net-engine.warn, NetClient.on_event]
+@source_file crates/concordia-net-engine/src/driver/client.rs
+@source_line 60
+
+---
+
+@fn NetClient.send
+@purpose Tick end: sends the server RPCs raised this tick, then acks for applied packets
+@sig (mut self, world: World) -> None ! NetEngineError
+@calls [concordia-net-engine.client_outgoing, concordia-net/session.SessionClient.player, concordia-net-engine/rpc.encode_call, NetClient.send_on, concordia-net-engine.rpc_channel, concordia-net-engine.encode_acks, concordia-replication/snapshot.ClientReplica.take_acks]
+@source_file crates/concordia-net-engine/src/driver/client.rs
+@source_line 82
+
+---
+
+@fn NetClient.player
+@purpose This client's player number, once joined
+@sig (self) -> PlayerId?
+@calls [concordia-net/session.SessionClient.player]
+@source_file crates/concordia-net-engine/src/driver/client.rs
+@source_line 102
+
+---
+
+@fn NetClient.token
+@purpose The latest session token, to keep for a reconnect
+@sig (self) -> SessionToken?
+@calls [concordia-net/session.SessionClient.token]
+@source_file crates/concordia-net-engine/src/driver/client.rs
+@source_line 107
+
+---
+
+@fn NetClient.refused
+@purpose Why the server refused the join, if it did
+@sig (self) -> str?
+@source_file crates/concordia-net-engine/src/driver/client.rs
+@source_line 112
+
+---
+
+@fn NetClient.replica
+@purpose What the server replicated to this client
+@sig (self) -> ClientReplica
+@source_file crates/concordia-net-engine/src/driver/client.rs
+@source_line 117
+
+---
+
+@fn NetClient.property_table
+@purpose The property table shared with the server
+@sig (self) -> PropertyTable
+@source_file crates/concordia-net-engine/src/driver/client.rs
+@source_line 122
+
+---
+
+@fn NetClient.map
+@purpose Entities and their network ids
+@sig (self) -> NetMap
+@source_file crates/concordia-net-engine/src/driver/client.rs
+@source_line 127
+
+---
+
+@fn NetClient.leave
+@purpose Leaves the session for good
+@sig (mut self) -> None ! NetEngineError
+@calls [concordia-net/session.SessionClient.leave]
+@source_file crates/concordia-net-engine/src/driver/client.rs
+@source_line 132
+
+---
+
+@fn NetClient.on_event
+@sig (mut self, world: World, event: ClientEvent) -> None
+@calls [NetClient.on_snapshot, NetClient.on_message]
+@source_file crates/concordia-net-engine/src/driver/client.rs
+@source_line 136
+
+---
+
+@fn NetClient.on_message
+@sig (mut self, world: World, channel: ChannelId, bytes: Bytes) -> None
+@calls [NetClient.on_snapshot, concordia-net-engine.is_rpc_channel, concordia-net-engine/rpc.decode_call, concordia-net-engine.client_deliver, NetClient.on_check, concordia-net-engine.warn]
+@source_file crates/concordia-net-engine/src/driver/client.rs
+@source_line 154
+
+---
+
+@fn NetClient.on_snapshot
+@purpose Applies a replication packet (the join snapshot or a tick's) to the replica and world
+@sig (mut self, world: World, bytes: Bytes) -> None
+@calls [concordia-replication/snapshot.ClientReplica.apply, concordia-net-engine/bridge.apply_to_world, concordia-net-engine/record.log_snapshot, concordia-net-engine.world_tick, concordia-net-engine.warn]
+@source_file crates/concordia-net-engine/src/driver/client.rs
+@source_line 173
+
+---
+
+@fn NetClient.on_check
+@purpose Compares a server checkpoint with this world; reports a mismatch back
+@sig (mut self, world: World, bytes: bytes) -> None ! NetEngineError
+@calls [concordia-net-engine.on_checkpoint, NetClient.send_on]
+@source_file crates/concordia-net-engine/src/driver/client.rs
+@source_line 192
+
+---
+
+@fn NetClient.send_on
+@sig (mut self, channel: ChannelId, bytes: Bytes) -> None
+@calls [concordia-net/session.SessionClient.send, concordia-net-engine.warn]
+@source_file crates/concordia-net-engine/src/driver/client.rs
+@source_line 201
+
+---
+
+@type NetServer
+@kind struct
+@purpose The server side of a running session
+@fields
+  session: SessionServer[dyn Transport]
+  replicator: Replicator
+  bridge: PropertyTable
+  rpc: RpcRegistry
+  map: NetMap
+  section: NetSection
+  budget: Budget
+  relevance: GridRelevance
+  stats: NetStats
+@methods new, prepare, receive, send, players, replicator, stats, property_table, rpcs, map, section, relevance, session, kick, on_event, on_message, on_acks, apply_input, connect, try_connect, disconnect, replicate, build_packets, route, audience, checkpoint, send_to
+@source_file crates/concordia-net-engine/src/driver/server.rs
+@source_line 25
+
+---
+
+@fn NetServer.new
+@purpose A server over `transport` (already listening) for `section`, ticking at `rate`; the property table and RPCs come...
+@sig (transport: dyn Transport, section: NetSection, registry: TypeRegistry, secret: ServerSecret, build: BuildIdentity, rate: TickRate) -> NetServer ! NetEngineError
+@calls [concordia-net-engine.NetSection.check, snapshot_budget, server_config, concordia-net-engine/bridge.PropertyTable.build, concordia-net/session.SessionServer.new, concordia-net-engine.replicator_for, concordia-net-engine/rpc.RpcRegistry.from_registry, concordia-net-engine.GridRelevance.from_section, concordia-net-engine.NetStats.new]
+@source_file crates/concordia-net-engine/src/driver/server.rs
+@source_line 40
+
+---
+
+@fn NetServer.prepare
+@purpose Prepares `world` for serving (signal export for multicast and client RPCs)
+@sig (self, world: World) -> None
+@calls [concordia-net-engine.rpc::prepare]
+@source_file crates/concordia-net-engine/src/driver/server.rs
+@source_line 66
+
+---
+
+@fn NetServer.receive
+@purpose Tick start: polls the session, admits and drops players, applies acks, and dispatches RPCs (through the replay log,...
+@sig (mut self, world: World) -> None ! NetEngineError
+@calls [concordia-net/session.SessionServer.poll, concordia-net-engine.session_tick, NetServer.on_event, concordia-net-engine.world_tick, concordia-net-engine.server_inputs, NetServer.apply_input]
+@source_file crates/concordia-net-engine/src/driver/server.rs
+@source_line 72
+
+---
+
+@fn NetServer.send
+@purpose Tick end: assigns network ids, replicates to each connection, sends multicast and client RPCs to their audience, and...
+@sig (mut self, world: World) -> None ! NetEngineError
+@calls [concordia-net-engine/bridge.assign_net_ids, NetServer.replicate, concordia-net-engine.server_outgoing, NetServer.route, NetServer.checkpoint]
+@source_file crates/concordia-net-engine/src/driver/server.rs
+@source_line 89
+
+---
+
+@fn NetServer.players
+@purpose Players with a live replication connection, in number order
+@sig (self) -> [PlayerId]
+@calls [concordia-replication/snapshot.Replicator.connections]
+@source_file crates/concordia-net-engine/src/driver/server.rs
+@source_line 101
+
+---
+
+@fn NetServer.replicator
+@purpose The replication state of every connection
+@sig (self) -> Replicator
+@source_file crates/concordia-net-engine/src/driver/server.rs
+@source_line 110
+
+---
+
+@fn NetServer.stats
+@purpose Bandwidth statistics
+@sig (self) -> NetStats
+@source_file crates/concordia-net-engine/src/driver/server.rs
+@source_line 115
+
+---
+
+@fn NetServer.property_table
+@purpose The property table shared with clients
+@sig (self) -> PropertyTable
+@source_file crates/concordia-net-engine/src/driver/server.rs
+@source_line 120
+
+---
+
+@fn NetServer.rpcs
+@purpose The RPC registry
+@sig (self) -> RpcRegistry
+@source_file crates/concordia-net-engine/src/driver/server.rs
+@source_line 125
+
+---
+
+@fn NetServer.map
+@purpose Entities and their network ids
+@sig (self) -> NetMap
+@source_file crates/concordia-net-engine/src/driver/server.rs
+@source_line 130
+
+---
+
+@fn NetServer.section
+@purpose The `[net]` settings
+@sig (self) -> NetSection
+@source_file crates/concordia-net-engine/src/driver/server.rs
+@source_line 135
+
+---
+
+@fn NetServer.relevance
+@purpose The relevance rule replication uses
+@sig (self) -> GridRelevance
+@source_file crates/concordia-net-engine/src/driver/server.rs
+@source_line 140
+
+---
+
+@fn NetServer.session
+@purpose The session (tokens, held slots, the transport)
+@sig (self) -> SessionServer[dyn Transport]
+@source_file crates/concordia-net-engine/src/driver/server.rs
+@source_line 145
+
+---
+
+@fn NetServer.kick
+@purpose Removes a player at once (no event follows), dropping its replication state
+@sig (mut self, player: PlayerId, reason: str) -> None ! NetEngineError
+@calls [concordia-net/session.SessionServer.kick, NetServer.disconnect]
+@source_file crates/concordia-net-engine/src/driver/server.rs
+@source_line 150
+
+---
+
+@fn NetServer.on_event
+@purpose Handles one session event; joins, leaves and RPCs become inputs to record
+@sig (mut self, world: World, event: ServerEvent) -> NetInput?
+@calls [NetServer.connect, NetServer.disconnect, concordia-net-engine.NetStats.remove, connection_of, NetServer.on_message]
+@source_file crates/concordia-net-engine/src/driver/server.rs
+@source_line 157
+
+---
+
+@fn NetServer.on_message
+@purpose A game-channel message: RPCs become inputs, acks and check reports apply at once
+@sig (mut self, world: World, player: PlayerId, channel: ChannelId, bytes: bytes) -> NetInput?
+@calls [concordia-net-engine.is_rpc_channel, concordia-net-engine/rpc.decode_call, concordia-net-engine.warn, NetServer.on_acks, concordia-net-engine.on_report]
+@source_file crates/concordia-net-engine/src/driver/server.rs
+@source_line 191
+
+---
+
+@fn NetServer.on_acks
+@purpose Applies a player's acks to its connection
+@sig (mut self, player: PlayerId, bytes: bytes) -> None ! NetEngineError
+@calls [connection_of, concordia-net-engine.decode_acks, concordia-replication/snapshot.Replicator.ack]
+@source_file crates/concordia-net-engine/src/driver/server.rs
+@source_line 218
+
+---
+
+@fn NetServer.apply_input
+@purpose Applies one recorded or live input: announces joins and leaves, dispatches RPCs
+@sig (mut self, world: World, input: NetInput) -> None
+@calls [concordia-net-engine.server_dispatch, concordia-net-engine/record.announce, concordia-net-engine.warn]
+@source_file crates/concordia-net-engine/src/driver/server.rs
+@source_line 227
+
+---
+
+@fn NetServer.connect
+@purpose (Re)creates a player's connection and sends it a full join snapshot
+@sig (mut self, world: World, player: PlayerId) -> None
+@calls [NetServer.try_connect, concordia-net-engine.warn]
+@source_file crates/concordia-net-engine/src/driver/server.rs
+@source_line 240
+
+---
+
+@fn NetServer.try_connect
+@sig (mut self, world: World, player: PlayerId) -> None ! NetEngineError
+@calls [connection_of, concordia-replication/snapshot.Replicator.remove_connection, concordia-net-engine/bridge.TerraSource.entities, concordia-net-engine.viewer_of, concordia-replication.Budget.new, concordia-replication/snapshot.Replicator.add_connection, concordia-replication/snapshot.Replicator.build_packet, concordia-replication/snapshot.Replicator.set_budget, record_packet, concordia-net/session.SessionServer.send_snapshot]
+@source_file crates/concordia-net-engine/src/driver/server.rs
+@source_line 246
+
+---
+
+@fn NetServer.disconnect
+@purpose Forgets a player's replication state (a reconnect starts again from a full snapshot)
+@sig (mut self, player: PlayerId) -> None
+@calls [concordia-replication/snapshot.Replicator.remove_connection, connection_of]
+@source_file crates/concordia-net-engine/src/driver/server.rs
+@source_line 270
+
+---
+
+@fn NetServer.replicate
+@purpose Builds and sends this tick's packet for every connection
+@sig (mut self, world: World) -> None ! NetEngineError
+@calls [NetServer.build_packets, NetServer.send_to]
+@source_file crates/concordia-net-engine/src/driver/server.rs
+@source_line 275
+
+---
+
+@fn NetServer.build_packets
+@purpose This tick's packet for every connection, viewers following their owned entities
+@sig (mut self, world: World) -> [(ConnectionId, bytes)] ! NetEngineError
+@calls [concordia-net-engine/bridge.TerraSource.entities, concordia-net-engine.update_viewers, concordia-replication/snapshot.Replicator.connections, concordia-replication/snapshot.Replicator.build_packet, record_packet]
+@source_file crates/concordia-net-engine/src/driver/server.rs
+@source_line 283
+
+---
+
+@fn NetServer.route
+@purpose Sends one outgoing RPC to its owner or to every client it is relevant to
+@sig (mut self, call: RpcCall, audience: Audience, world: World) -> None
+@calls [concordia-net-engine/rpc.encode_call, concordia-net-engine.warn, NetServer.audience, concordia-net-engine.NetStats.record_rpc, concordia-net-engine.world_tick, NetServer.send_to, concordia-net-engine.rpc_channel]
+@source_file crates/concordia-net-engine/src/driver/server.rs
+@source_line 306
+
+---
+
+@fn NetServer.audience
+@purpose The connections an outgoing RPC reaches
+@sig (self, call: RpcCall, audience: Audience, world: World) -> [ConnectionId]
+@calls [concordia-net-engine.NetMap.entity, concordia-net-engine.owner, concordia-replication/snapshot.Replicator.connections, concordia-replication/snapshot.Replicator.relevant_entities]
+@source_file crates/concordia-net-engine/src/driver/server.rs
+@source_line 319
+
+---
+
+@fn NetServer.checkpoint
+@purpose Sends each connection what it acknowledged, every `checkpoint_every` ticks
+@sig (mut self, world: World) -> None
+@calls [concordia-net-engine.world_tick, concordia-replication/snapshot.Replicator.connections, concordia-net-engine.checkpoint_for, NetServer.send_to, concordia-net-engine.warn]
+@source_file crates/concordia-net-engine/src/driver/server.rs
+@source_line 343
+
+---
+
+@fn NetServer.send_to
+@purpose Sends to a connection's player, logging (not failing) on a transport refusal
+@sig (mut self, connection: ConnectionId, channel: ChannelId, bytes: Bytes) -> None
+@calls [player_of, concordia-net/session.SessionServer.send, concordia-net-engine.warn]
+@source_file crates/concordia-net-engine/src/driver/server.rs
+@source_line 356
+
+---
+
+@fn record_packet
+@purpose Counts the packet just built for `connection` in `stats`
+@sig (replicator: Replicator, stats: NetStats, connection: ConnectionId) -> None ! NetEngineError
+@calls [concordia-replication/snapshot.Replicator.last_breakdown, concordia-net-engine.NetStats.record_packet]
+@source_file crates/concordia-net-engine/src/driver/server.rs
+@source_line 367
+
+---
+
+@fn snapshot_budget
+@purpose A connection's per-tick budget: `[net]`'s, capped to what one SNAPSHOTS message may carry
+@sig (section: NetSection, transport: dyn Transport) -> Budget ! NetEngineError
+@calls [concordia-net.Transport.max_message_len, concordia-replication.Budget.new]
+@source_file crates/concordia-net-engine/src/driver/server.rs
+@source_line 379
+
+---
+
+@fn server_config
+@purpose Session settings from `[net]`: the player cap and the reconnect grace in ticks at `rate`
+@sig (section: NetSection, build: BuildIdentity, rate: TickRate) -> ServerConfig ! NetEngineError
+@calls [concordia-net/session.ServerConfig.new, concordia-net.PlayerCap.new, concordia-core.TickRate.hz, concordia-net.Ticks.new, concordia-net.Ticks.get]
+@source_file crates/concordia-net-engine/src/driver/server.rs
+@source_line 391
+
+---
+
+@fn connection_of
+@purpose A player's replication connection (the same number)
+@sig (player: PlayerId) -> ConnectionId
+@source_file crates/concordia-net-engine/src/driver/server.rs
+@source_line 406
+
+---
+
+@fn player_of
+@purpose A connection's player, if the number fits
+@sig (connection: ConnectionId) -> PlayerId?
+@source_file crates/concordia-net-engine/src/driver/server.rs
+@source_line 411

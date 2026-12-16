@@ -1,0 +1,81 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module runtime-guest
+@lang rust
+@version 0.0.0
+@purpose The runtime guest module (`runtime`, M21 21.43): `runtime.warp` teleports physics-driven entities from a script;...
+@depends [concordia-script-guest, concordia-script-guest/ctx]
+@aid_version 0.2
+
+---
+
+@type Warp
+@kind struct
+@purpose A teleport to make once
+@fields
+  to: [f32; 3] — Where to
+  stop: bool — Drop the velocity too
+  done: bool — Whether it was made
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/runtime-guest/src/lib.rs
+@source_line 17
+
+---
+
+@type Measure
+@kind struct
+@purpose What a widget's script read of the layout
+@fields
+  other: EntityId? — Another widget to read through a lookup
+  own: UiGeometry — Its own geometry, as read
+  seen: UiGeometry — The other widget's, as read
+  ticks: u32 — Runs that saw the other widget's geometry
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/runtime-guest/src/lib.rs
+@source_line 29
+
+---
+
+@type Runtime
+@kind struct
+@purpose The module
+@methods describe, run
+@implements [Module]
+@source_file tests/fixtures/script/runtime-guest/src/lib.rs
+@source_line 41
+
+---
+
+@fn Runtime.describe
+@sig () -> ModuleDesc
+@calls [concordia-script-guest.describe_type, concordia-script-guest.processor, concordia-script-guest.ProcessorBuilder.reads, concordia-script-guest.ProcessorBuilder.writes, concordia-script-guest.ProcessorBuilder.build, concordia-script-guest.ProcessorBuilder.looks_up]
+@trait_impl Module
+@source_file tests/fixtures/script/runtime-guest/src/lib.rs
+@source_line 44
+
+---
+
+@fn Runtime.run
+@sig (name: str, ctx: RunCtx) -> None ! str
+@calls [warp, measure]
+@trait_impl Module
+@source_file tests/fixtures/script/runtime-guest/src/lib.rs
+@source_line 64
+
+---
+
+@fn warp
+@purpose Teleports each pending warp's entity, keeping its rotation and scale
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.ids, concordia-script-guest/ctx.RunCtx.teleport_and_stop, concordia-script-guest/ctx.RunCtx.teleport, concordia-script-guest.RunCtx.write]
+@source_file tests/fixtures/script/runtime-guest/src/lib.rs
+@source_line 74
+
+---
+
+@fn measure
+@purpose Copies each widget's own geometry and its `other`'s
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.read, concordia-script-guest/ctx.RunCtx.cached_geometry, concordia-script-guest.RunCtx.write]
+@source_file tests/fixtures/script/runtime-guest/src/lib.rs
+@source_line 96

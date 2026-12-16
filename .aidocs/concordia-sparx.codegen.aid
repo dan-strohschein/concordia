@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose Template code generation: one emitter to one Spawn and one Update kernel (ADR-0240 item 5)
-@depends [concordia-core, concordia-sparx, concordia-sparx/interface]
+@depends [concordia-core, concordia-script-protocol, concordia-sparx, concordia-sparx/interface]
 @aid_version 0.2
 
 ---
@@ -12,7 +12,7 @@
 @const TEMPLATE_VERSION
 @purpose The template's version: part of every kernel key, bumped whenever the generated text changes
 @type u32
-@value 6
+@value 8
 @source_file crates/concordia-sparx/src/codegen/template.rs
 @source_line 21
 
@@ -49,7 +49,7 @@
 @type u32
 @value 4
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 497
+@source_line 502
 
 ---
 
@@ -57,7 +57,7 @@
 @purpose What both entry points share: the ABI and the module context of a slice's record
 @type str
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 813
+@source_line 851
 
 ---
 
@@ -65,7 +65,15 @@
 @purpose Spawn: thread `t` is the `j`th new particle of its slice; it pops the dead stack's `dead - 1 - j`th slot, takes `Id`...
 @type str
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 834
+@source_line 872
+
+---
+
+@const SOURCED_SPAWN_ENTRY
+@purpose Spawn of an emitter spawning at another's particles (`SpawnRule::FromParticles`): as [`SPAWN_ENTRY`], its first...
+@type str
+@source_file crates/concordia-sparx/src/codegen/template.rs
+@source_line 905
 
 ---
 
@@ -73,7 +81,7 @@
 @purpose Update: thread `t` is the `i`th listed particle of its slice; it writes its survival flag (a paused slice's...
 @type str
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 865
+@source_line 951
 
 ---
 
@@ -423,7 +431,7 @@
   resources: EmitterResources
 @methods error, module, params, argument
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 254
+@source_line 259
 
 ---
 
@@ -431,7 +439,7 @@
 @sig (self, call: Call, path: str, message: str) -> VfxDiagnostic
 @calls [concordia-sparx.Stage.stack, EmitterSource.error]
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 262
+@source_line 267
 
 ---
 
@@ -440,7 +448,7 @@
 @sig (self, call: Call, errors: [VfxDiagnostic]) -> None
 @calls [concordia-sparx.is_identifier, Checker.error, concordia-sparx.AttributeLayout.region]
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 269
+@source_line 274
 
 ---
 
@@ -449,16 +457,16 @@
 @sig (self, call: Call, errors: [VfxDiagnostic]) -> [str]?
 @calls [Checker.error, concordia-sparx.is_identifier, literal, Checker.argument]
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 317
+@source_line 322
 
 ---
 
 @fn Checker.argument
 @purpose The Slang expression of an argument of type `ty`, the parameter's `ordinal`-th
 @sig (self, value: ParamValue, ty: AttrType, ordinal: usize) -> str ! str
-@calls [concordia-sparx.Value.ty, literal, scaled, param_field, random, concordia-sparx/interface.EmitterResources.curve_slot, concordia-sparx/interface.EmitterResources.texture_slot]
+@calls [concordia-script-protocol.vfx::Value.ty, literal, scaled, param_field, random, concordia-sparx/interface.EmitterResources.curve_slot, concordia-sparx/interface.EmitterResources.texture_slot]
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 357
+@source_line 362
 
 ---
 
@@ -468,9 +476,10 @@
 @fields
   curves: bool — A `Curve` argument samples at the particle's normalized age (Update loads `lifetime`)
   placed: bool — Spawned particles are placed in the world ([`places_spawns`])
+  sourced: bool — The emitter spawns at another emitter's particles (`SpawnRule::FromParticles`)
 @implements [Debug, Clone, Copy]
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 625
+@source_line 630
 
 ---
 
@@ -482,14 +491,14 @@
 @methods push, glue_line, header, interfaces, module, glue, call, entry
 @implements [Default]
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 634
+@source_line 641
 
 ---
 
 @fn Text.push
 @sig (mut self, text: str) -> None
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 637
+@source_line 644
 
 ---
 
@@ -497,7 +506,7 @@
 @purpose `#line` naming the glue at the next line's real number
 @sig (mut self) -> None
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 642
+@source_line 649
 
 ---
 
@@ -505,7 +514,7 @@
 @sig (mut self, stage: Stage) -> None
 @calls [Text.glue_line, Text.push]
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 647
+@source_line 654
 
 ---
 
@@ -513,7 +522,7 @@
 @sig (mut self, interfaces: dict[str, InterfaceCode]) -> None
 @calls [Text.push, interface_declarations]
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 658
+@source_line 665
 
 ---
 
@@ -521,7 +530,7 @@
 @sig (mut self, name: str, call: Call) -> None
 @calls [Text.push, module_structs, ensure_newline, Text.glue_line]
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 662
+@source_line 669
 
 ---
 
@@ -530,7 +539,7 @@
 @sig (mut self, layout: AttributeLayout, stage: Stage, calls: [Call], params: [[str]], base: usize, needs: Needs) -> None
 @calls [concordia-sparx.AttributeLayout.regions, concordia-sparx.slang_type, local, type_suffix, Text.call, Text.push]
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 673
+@source_line 680
 
 ---
 
@@ -539,16 +548,16 @@
 @sig (mut self, call: Call, params: [str], base: usize) -> None
 @calls [concordia-sparx.pascal_case, local, Text.push]
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 773
+@source_line 810
 
 ---
 
 @fn Text.entry
 @purpose The entry point: one particle per thread of an indirect dispatch over every instance of the definition...
-@sig (mut self, stage: Stage) -> None
+@sig (mut self, stage: Stage, sourced: bool) -> None
 @calls [Text.push]
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 803
+@source_line 840
 
 ---
 
@@ -710,7 +719,7 @@
 @fn kernel
 @purpose One stage's kernel, or every problem found generating it
 @sig (source: EmitterSource, emitter: Emitter, layout: AttributeLayout, inputs: KernelInputs, stage: Stage) -> GeneratedKernel ! [VfxDiagnostic]
-@calls [stack, resolve, concordia-sparx/interface.EmitterResources.of, Checker.module, Checker.params, distinct_functions, places_spawns, interfaces, EmitterSource.error, concordia-sparx.AttributeLayout.slang_declarations, effect_params, key, EmitterSource.glue_file, entry_name]
+@calls [stack, resolve, concordia-sparx/interface.EmitterResources.of, Checker.module, Checker.params, distinct_functions, places_spawns, concordia-sparx.Emitter.source, interfaces, EmitterSource.error, concordia-sparx.AttributeLayout.slang_declarations, effect_params, key, EmitterSource.glue_file, entry_name]
 @source_file crates/concordia-sparx/src/codegen/template.rs
 @source_line 102
 
@@ -720,7 +729,7 @@
 @purpose Whether `stage`'s glue places spawned particles in the world: a `World` emitter's Spawn stack writes...
 @sig (emitter: Emitter, stage: Stage) -> bool
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 215
+@source_line 220
 
 ---
 
@@ -728,7 +737,7 @@
 @purpose The entry point of `stage`'s kernel
 @sig (stage: Stage) -> str
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 220
+@source_line 225
 
 ---
 
@@ -736,7 +745,7 @@
 @sig (stage: Stage, normalized: str, interfaces: dict[str, InterfaceCode], defines: dict[str, str]) -> str
 @calls [entry_name]
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 227
+@source_line 232
 
 ---
 
@@ -745,7 +754,7 @@
 @sig (checker: Checker, calls: [Call], errors: [VfxDiagnostic]) -> [(str, Call)]
 @calls [Checker.error]
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 415
+@source_line 420
 
 ---
 
@@ -754,16 +763,16 @@
 @sig (checker: Checker, calls: [Call], inputs: KernelInputs, errors: [VfxDiagnostic]) -> dict[str, InterfaceCode]
 @calls [Checker.error]
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 439
+@source_line 444
 
 ---
 
 @fn effect_params
 @purpose The effect's parameters as the struct each instance's values are read from
 @sig (source: EmitterSource) -> str
-@calls [param_field, concordia-sparx.Value.ty, slang_struct, type_suffix]
+@calls [param_field, concordia-script-protocol.vfx::Value.ty, slang_struct, type_suffix]
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 470
+@source_line 475
 
 ---
 
@@ -771,16 +780,16 @@
 @purpose Words of one instance's parameter block for `effect` (at least one parameter's worth)
 @sig (effect: Effect) -> u32
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 500
+@source_line 505
 
 ---
 
 @fn param_words
 @purpose An instance's parameter block: each of `effect`'s parameters (in name order) as [`PARAM_WORDS`] little-endian words,...
 @sig (effect: Effect, values: dict[str, Value]) -> [u32]
-@calls [concordia-sparx.Value.ty]
+@calls [concordia-script-protocol.vfx::Value.ty]
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 506
+@source_line 511
 
 ---
 
@@ -789,14 +798,14 @@
 @sig (name: str, index: usize) -> str
 @calls [concordia-sparx.is_identifier]
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 528
+@source_line 533
 
 ---
 
 @fn float
 @sig (v: f32) -> str
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 535
+@source_line 540
 
 ---
 
@@ -804,7 +813,7 @@
 @sig (name: str, v: [f32]) -> str
 @calls [float]
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 542
+@source_line 547
 
 ---
 
@@ -813,7 +822,7 @@
 @sig (v: Value) -> str
 @calls [float, vector]
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 548
+@source_line 553
 
 ---
 
@@ -822,30 +831,30 @@
 @sig (expr: str, ty: AttrType, scale: f32) -> str
 @calls [float]
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 561
+@source_line 566
 
 ---
 
 @fn random
 @purpose A uniform draw between `min` and `max` from the argument's own streams
 @sig (min: Value, max: Value, ordinal: usize) -> str
-@calls [literal, concordia-sparx.Value.ty, width]
+@calls [literal, concordia-script-protocol.vfx::Value.ty, width]
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 574
+@source_line 579
 
 ---
 
 @fn width
 @sig (ty: AttrType) -> usize
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 591
+@source_line 596
 
 ---
 
 @fn ensure_newline
 @sig (text: str) -> str
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 600
+@source_line 605
 
 ---
 
@@ -853,11 +862,11 @@
 @purpose The local holding attribute `name` in the glue
 @sig (name: str) -> str
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 608
+@source_line 613
 
 ---
 
 @fn type_suffix
 @sig (ty: AttrType) -> str
 @source_file crates/concordia-sparx/src/codegen/template.rs
-@source_line 612
+@source_line 617

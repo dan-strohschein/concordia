@@ -4,9 +4,8 @@
 @lang rust
 @version 0.0.0
 @purpose Concordia reflection: every engine type describes its shape, docs, defaults and ranges, so tools and agents can...
-@depends [concordia-core, concordia-reflect/wire]
+@depends [concordia-core, concordia-reflect/wire, concordia-scene]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -15,7 +14,7 @@
 @type str
 @value "<dynamic>"
 @source_file crates/concordia-reflect/src/desc.rs
-@source_line 282
+@source_line 298
 
 ---
 
@@ -183,19 +182,30 @@
   widget: str? — Editor widget hint
   category: str? — Discovery category
   default: Value? — The whole value's default
-@methods to_info
+  presentation: bool — Presentation-only (never hashed, off limits to simulation; ADR-0063)
+  rpc: Rpc? — Sent across the network as an RPC signal (M22)
+@methods named_refs, to_info
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-reflect/src/desc.rs
 @source_line 15
 
 ---
 
+@fn TypeDesc.named_refs
+@purpose The named types this description refers to, sorted, each once
+@sig (self) -> [str]
+@calls [named_refs]
+@source_file crates/concordia-reflect/src/desc.rs
+@source_line 302
+
+---
+
 @fn TypeDesc.to_info
 @purpose Builds a `TypeInfo` (leaked: types live as long as the process), resolving named references in `registry`
 @sig (self, registry: TypeRegistry) -> TypeInfo ! RegistryError
-@calls [Builder.check_name, Builder.shape, TypeInfo.named, leak, Builder.check_default]
+@calls [Builder.check_name, Builder.shape, TypeInfo.named, leak, TypeInfo.with_rpc, Builder.check_default]
 @source_file crates/concordia-reflect/src/desc.rs
-@source_line 287
+@source_line 314
 
 ---
 
@@ -217,7 +227,7 @@
   | Any — Any JSON value
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-reflect/src/desc.rs
-@source_line 36
+@source_line 46
 
 ---
 
@@ -244,7 +254,7 @@
   | Pattern(str) — A string matching a regular expression
 @implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize]
 @source_file crates/concordia-reflect/src/desc.rs
-@source_line 83
+@source_line 93
 
 ---
 
@@ -256,7 +266,7 @@
   | Structural(ShapeDesc) — A structural type (`Option`, list, map, array, tuple) described inline
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-reflect/src/desc.rs
-@source_line 106
+@source_line 116
 
 ---
 
@@ -271,9 +281,10 @@
   range: RangeDesc? — Inclusive numeric bounds
   widget: str? — Editor widget hint
   optional: bool — May be absent on input
+  replicated: Replicated? — Sent to clients (M22)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-reflect/src/desc.rs
-@source_line 116
+@source_line 126
 
 ---
 
@@ -285,7 +296,7 @@
   max: f64 — Upper bound
 @implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-reflect/src/desc.rs
-@source_line 140
+@source_line 153
 
 ---
 
@@ -298,7 +309,7 @@
   shape: VariantShapeDesc — Payload
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-reflect/src/desc.rs
-@source_line 150
+@source_line 163
 
 ---
 
@@ -312,7 +323,7 @@
   | Struct([FieldDesc]) — Named fields
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-reflect/src/desc.rs
-@source_line 162
+@source_line 175
 
 ---
 
@@ -324,14 +335,14 @@
   owner: str
 @methods invalid, check_name, check_unique, check_default, shape, reference, refs, fields, field, variants
 @source_file crates/concordia-reflect/src/desc.rs
-@source_line 310
+@source_line 341
 
 ---
 
 @fn Builder.invalid
 @sig (self, message: str) -> RegistryError
 @source_file crates/concordia-reflect/src/desc.rs
-@source_line 316
+@source_line 347
 
 ---
 
@@ -339,7 +350,7 @@
 @sig (self, name: str, what: str) -> None ! RegistryError
 @calls [Builder.invalid]
 @source_file crates/concordia-reflect/src/desc.rs
-@source_line 323
+@source_line 354
 
 ---
 
@@ -347,7 +358,7 @@
 @sig (self, names: impl Iterator[Item=str], what: str) -> None ! RegistryError
 @calls [Builder.check_name, Builder.invalid]
 @source_file crates/concordia-reflect/src/desc.rs
-@source_line 330
+@source_line 361
 
 ---
 
@@ -355,7 +366,7 @@
 @sig (self, default: Value, info: TypeInfo, at: str) -> None ! RegistryError
 @calls [validate_json, Builder.invalid]
 @source_file crates/concordia-reflect/src/desc.rs
-@source_line 345
+@source_line 376
 
 ---
 
@@ -363,7 +374,7 @@
 @sig (self, shape: ShapeDesc) -> Shape ! RegistryError
 @calls [desc::primitive, Builder.fields, Builder.invalid, Builder.refs, Builder.reference, Builder.variants]
 @source_file crates/concordia-reflect/src/desc.rs
-@source_line 355
+@source_line 386
 
 ---
 
@@ -371,7 +382,7 @@
 @sig (self, r: TypeRefDesc) -> TypeRef ! RegistryError
 @calls [TypeRegistry.get_by_name, TypeRef.to, TypeRegistration.info, builtin, Builder.shape, structural_name, TypeInfo.structural, leak]
 @source_file crates/concordia-reflect/src/desc.rs
-@source_line 396
+@source_line 427
 
 ---
 
@@ -379,7 +390,7 @@
 @sig (self, refs: [TypeRefDesc]) -> [TypeRef] ! RegistryError
 @calls [Builder.reference]
 @source_file crates/concordia-reflect/src/desc.rs
-@source_line 419
+@source_line 450
 
 ---
 
@@ -387,15 +398,15 @@
 @sig (self, fields: [FieldDesc]) -> [FieldInfo] ! RegistryError
 @calls [Builder.check_unique, Builder.field]
 @source_file crates/concordia-reflect/src/desc.rs
-@source_line 423
+@source_line 454
 
 ---
 
 @fn Builder.field
 @sig (self, f: FieldDesc) -> FieldInfo ! RegistryError
-@calls [Builder.reference, Builder.invalid, Builder.check_default, TypeRef.info, leak]
+@calls [Builder.reference, Builder.invalid, Builder.check_default, TypeRef.info, NetQuantize.validate, leak]
 @source_file crates/concordia-reflect/src/desc.rs
-@source_line 428
+@source_line 459
 
 ---
 
@@ -403,7 +414,7 @@
 @sig (self, variants: [VariantDesc]) -> [VariantInfo] ! RegistryError
 @calls [Builder.check_unique, leak, Builder.reference, Builder.refs, Builder.fields]
 @source_file crates/concordia-reflect/src/desc.rs
-@source_line 457
+@source_line 495
 
 ---
 
@@ -1234,7 +1245,8 @@
   default: DefaultValue? — `#[reflect(default)]` or `#[reflect(default = ..)]`: the whole value's default as JSON
   presentation: bool — `#[reflect(presentation)]`: a presentation-only component (never hashed, off limits to simulation; ADR-0063)
   signal: bool — `#[reflect(signal)]`: raised and received as a signal (M4 4.9's node library)
-@methods to_desc, named, with_widget, with_category, with_signal, with_presentation, with_default, structural, is_definition
+  rpc: Rpc? — `#[reflect(rpc(..))]`: a signal sent across the network (M22, ADR-0461)
+@methods to_desc, named, with_widget, with_category, with_signal, with_rpc, with_presentation, with_default, structural, is_definition
 @implements [Debug]
 @source_file crates/concordia-reflect/src/info.rs
 @source_line 10
@@ -1246,7 +1258,7 @@
 @sig (self) -> TypeDesc
 @calls [shape_desc, DefaultValue.get]
 @source_file crates/concordia-reflect/src/desc.rs
-@source_line 175
+@source_line 188
 
 ---
 
@@ -1254,7 +1266,7 @@
 @purpose A named type with its own registry entry
 @sig (name: str, rust_path: str, docs: str, shape: Shape) -> TypeInfo
 @source_file crates/concordia-reflect/src/info.rs
-@source_line 61
+@source_line 63
 
 ---
 
@@ -1262,7 +1274,7 @@
 @purpose The same type with an editor widget hint
 @sig (self, widget: str) -> TypeInfo
 @source_file crates/concordia-reflect/src/info.rs
-@source_line 82
+@source_line 85
 
 ---
 
@@ -1270,7 +1282,7 @@
 @purpose The same type in a discovery category
 @sig (self, category: str) -> TypeInfo
 @source_file crates/concordia-reflect/src/info.rs
-@source_line 88
+@source_line 91
 
 ---
 
@@ -1278,7 +1290,15 @@
 @purpose The same type, marked a signal
 @sig (self) -> TypeInfo
 @source_file crates/concordia-reflect/src/info.rs
-@source_line 95
+@source_line 98
+
+---
+
+@fn TypeInfo.with_rpc
+@purpose The same type, sent across the network as an RPC (implies a signal)
+@sig (self, rpc: Rpc) -> TypeInfo
+@source_file crates/concordia-reflect/src/info.rs
+@source_line 104
 
 ---
 
@@ -1286,7 +1306,7 @@
 @purpose The same type, presentation-only
 @sig (self) -> TypeInfo
 @source_file crates/concordia-reflect/src/info.rs
-@source_line 101
+@source_line 111
 
 ---
 
@@ -1294,7 +1314,7 @@
 @purpose The same type with a default value
 @sig (self, default: fn() -> Value) -> TypeInfo
 @source_file crates/concordia-reflect/src/info.rs
-@source_line 107
+@source_line 117
 
 ---
 
@@ -1302,7 +1322,7 @@
 @purpose A structural type that is always inlined in schemas
 @sig (name: str, rust_path: str, shape: Shape) -> TypeInfo
 @source_file crates/concordia-reflect/src/info.rs
-@source_line 113
+@source_line 123
 
 ---
 
@@ -1310,7 +1330,7 @@
 @purpose True for user-defined data types (structs and enums), which schemas emit as `$defs`
 @sig (self) -> bool
 @source_file crates/concordia-reflect/src/info.rs
-@source_line 129
+@source_line 140
 
 ---
 
@@ -1323,7 +1343,7 @@
 @methods get, fmt
 @implements [Clone, Copy, Debug]
 @source_file crates/concordia-reflect/src/info.rs
-@source_line 36
+@source_line 38
 
 ---
 
@@ -1331,7 +1351,7 @@
 @purpose The default as JSON
 @sig (self) -> Value
 @source_file crates/concordia-reflect/src/info.rs
-@source_line 45
+@source_line 47
 
 ---
 
@@ -1340,7 +1360,7 @@
 @calls [DefaultValue.get]
 @trait_impl Debug
 @source_file crates/concordia-reflect/src/info.rs
-@source_line 54
+@source_line 56
 
 ---
 
@@ -1363,7 +1383,7 @@
 @methods refs
 @implements [Debug]
 @source_file crates/concordia-reflect/src/info.rs
-@source_line 144
+@source_line 155
 
 ---
 
@@ -1372,7 +1392,7 @@
 @sig (self) -> [TypeRef]
 @calls [VariantShape.refs]
 @source_file crates/concordia-reflect/src/info.rs
-@source_line 364
+@source_line 377
 
 ---
 
@@ -1400,7 +1420,7 @@
 @methods int_bounds
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-reflect/src/info.rs
-@source_line 197
+@source_line 208
 
 ---
 
@@ -1408,7 +1428,7 @@
 @purpose Integer bounds, if this is an integer type
 @sig (self) -> (i128, i128)?
 @source_file crates/concordia-reflect/src/info.rs
-@source_line 236
+@source_line 247
 
 ---
 
@@ -1423,9 +1443,10 @@
   range: Range? — `#[reflect(range(..))]`.
   widget: str? — `#[reflect(widget = "..")]`: editor widget hint, overriding the type's
   optional: bool — May be absent on input (`#[serde(default)]`, `skip_serializing_if`, or `Option`)
+  replicated: Replicated? — `#[reflect(replicated(..))]`: sent to clients (M22, ADR-0461)
 @implements [Debug]
 @source_file crates/concordia-reflect/src/info.rs
-@source_line 256
+@source_line 267
 
 ---
 
@@ -1437,7 +1458,7 @@
   max: f64 — Upper bound
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-reflect/src/info.rs
-@source_line 275
+@source_line 288
 
 ---
 
@@ -1450,7 +1471,7 @@
   shape: VariantShape — Payload shape
 @implements [Debug]
 @source_file crates/concordia-reflect/src/info.rs
-@source_line 284
+@source_line 297
 
 ---
 
@@ -1465,14 +1486,14 @@
 @methods refs
 @implements [Debug]
 @source_file crates/concordia-reflect/src/info.rs
-@source_line 295
+@source_line 308
 
 ---
 
 @fn VariantShape.refs
 @sig (self) -> [TypeRef]
 @source_file crates/concordia-reflect/src/info.rs
-@source_line 380
+@source_line 393
 
 ---
 
@@ -1484,7 +1505,7 @@
 @methods of, to, info, name, register, fmt
 @implements [Clone, Copy, Debug]
 @source_file crates/concordia-reflect/src/info.rs
-@source_line 309
+@source_line 322
 
 ---
 
@@ -1492,7 +1513,7 @@
 @purpose Reference to `T`
 @sig [T: Reflect]() -> TypeRef
 @source_file crates/concordia-reflect/src/info.rs
-@source_line 322
+@source_line 335
 
 ---
 
@@ -1500,7 +1521,7 @@
 @purpose Reference to an already-built type (a dynamic type, or one resolved from a registry)
 @sig (info: TypeInfo) -> TypeRef
 @source_file crates/concordia-reflect/src/info.rs
-@source_line 330
+@source_line 343
 
 ---
 
@@ -1508,7 +1529,7 @@
 @purpose The referenced type's info
 @sig (self) -> TypeInfo
 @source_file crates/concordia-reflect/src/info.rs
-@source_line 335
+@source_line 348
 
 ---
 
@@ -1517,7 +1538,7 @@
 @sig (self) -> str
 @calls [TypeRef.info]
 @source_file crates/concordia-reflect/src/info.rs
-@source_line 343
+@source_line 356
 
 ---
 
@@ -1525,7 +1546,7 @@
 @purpose Registers a Rust type; direct references were resolved from (or into) a registry already
 @sig (self, reg: TypeRegistry) -> None ! RegistryError
 @source_file crates/concordia-reflect/src/info.rs
-@source_line 348
+@source_line 361
 
 ---
 
@@ -1534,7 +1555,7 @@
 @calls [TypeRef.name]
 @trait_impl Debug
 @source_file crates/concordia-reflect/src/info.rs
-@source_line 357
+@source_line 370
 
 ---
 
@@ -1545,7 +1566,82 @@
   | Info(TypeInfo)
 @implements [Clone, Copy]
 @source_file crates/concordia-reflect/src/info.rs
-@source_line 312
+@source_line 325
+
+---
+
+@type NetCondition
+@kind enum
+@purpose Who receives a replicated field
+@variants
+  | All — Every client the entity is relevant to
+  | OwnerOnly — Only the owning client
+  | SkipOwner — Every relevant client except the owner (the owner predicts it)
+  | InitialOnly — Sent once, when the entity first becomes relevant
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize]
+@source_file crates/concordia-reflect/src/net.rs
+@source_line 9
+
+---
+
+@type NetQuantize
+@kind enum
+@purpose How a replicated field is quantized on the wire
+@variants
+  | Exact — Sent exactly
+  | Range(min: f32, max: f32, bits: u8) — Each component clamped to `[min, max]` in `bits` bits
+  | Unit(bits: u8) — Each component in `[-1, 1]` in `bits` bits
+  | Rotation(bits: u8) — A unit quaternion, smallest-three, `bits` bits per component
+@methods validate
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-reflect/src/net.rs
+@source_line 24
+
+---
+
+@fn NetQuantize.validate
+@purpose Checks the bit counts and bounds
+@sig (self) -> None ! str
+@calls [check_bits]
+@source_file crates/concordia-reflect/src/net.rs
+@source_line 51
+
+---
+
+@type Replicated
+@kind struct
+@purpose `#[reflect(replicated(..))]` on a component field
+@fields
+  condition: NetCondition — Who receives it
+  quantize: NetQuantize — How it is quantized
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-reflect/src/net.rs
+@source_line 79
+
+---
+
+@type RpcKind
+@kind enum
+@purpose Where an RPC runs
+@variants
+  | Server — Called by a client, runs on the server (validated, as `player:<n>`)
+  | Client — Called by the server, runs on the owning client
+  | Multicast — Called by the server, runs on every client the target is relevant to
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize]
+@source_file crates/concordia-reflect/src/net.rs
+@source_line 91
+
+---
+
+@type Rpc
+@kind struct
+@purpose `#[reflect(rpc(..))]` on a signal type: it is sent across the network
+@fields
+  kind: RpcKind — Where it runs
+  reliable: bool — Sent on the reliable ordered channel (`false`: may drop)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize]
+@source_file crates/concordia-reflect/src/net.rs
+@source_line 103
 
 ---
 
@@ -1564,6 +1660,7 @@
 @variants
   | NameCollision(name: str, existing: str, new: str) — Two different Rust types claim the same stable name
   | UnknownType(name: str, referenced_by: str) — A dynamic type refers to a name that is not registered
+  | Cycle(cycle: [str]) — Dynamic types refer to each other in a cycle (they can't be recursive)
   | InvalidDesc(name: str, message: str) — A dynamic type's description is invalid
 @implements [Debug, Clone, PartialEq, Eq, Error]
 @source_file crates/concordia-reflect/src/registry.rs
@@ -1576,7 +1673,7 @@
 @fields
   (alias): fn(Value) -> Result[dyn DynReflect, ReflectError]
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 48
+@source_line 58
 
 ---
 
@@ -1585,7 +1682,7 @@
 @fields
   (alias): fn(dyn Deserializer) -> Result[dyn DynReflect, erased_serde.Error]
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 49
+@source_line 59
 
 ---
 
@@ -1597,7 +1694,7 @@
   | Dynamic — A runtime-described type; values are [`DynamicValue`]s
 @implements [Clone, Copy]
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 54
+@source_line 64
 
 ---
 
@@ -1610,7 +1707,7 @@
 @methods info, from_json, fmt
 @implements [Clone, Copy, Debug]
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 66
+@source_line 76
 
 ---
 
@@ -1618,7 +1715,7 @@
 @purpose The type's info
 @sig (self) -> TypeInfo
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 73
+@source_line 83
 
 ---
 
@@ -1627,7 +1724,7 @@
 @sig (self, value: Value) -> dyn DynReflect ! ReflectError
 @calls [DynamicValue.from_json]
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 78
+@source_line 88
 
 ---
 
@@ -1635,7 +1732,7 @@
 @sig (self, f: Formatter) -> None ! fmt.Error
 @trait_impl Debug
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 87
+@source_line 97
 
 ---
 
@@ -1651,7 +1748,7 @@
 @methods of, dynamic, info, desc, is_dynamic, deserialize, type_id, from_json, json_builder, insert_data, data, fmt
 @implements [Debug]
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 95
+@source_line 105
 
 ---
 
@@ -1659,14 +1756,14 @@
 @sig [T: Reflect]() -> TypeRegistration
 @calls [Reflect.type_info]
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 113
+@source_line 123
 
 ---
 
 @fn TypeRegistration.dynamic
 @sig (info: TypeInfo) -> TypeRegistration
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 128
+@source_line 138
 
 ---
 
@@ -1674,7 +1771,7 @@
 @purpose The type's info
 @sig (self) -> TypeInfo
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 139
+@source_line 149
 
 ---
 
@@ -1682,7 +1779,7 @@
 @purpose The description the current version was built from (dynamic types only)
 @sig (self) -> TypeDesc?
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 144
+@source_line 154
 
 ---
 
@@ -1690,7 +1787,7 @@
 @purpose True for a type described at runtime (see [`TypeRegistry::register_dynamic`])
 @sig (self) -> bool
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 152
+@source_line 162
 
 ---
 
@@ -1699,7 +1796,7 @@
 @sig (self, deserializer: dyn Deserializer) -> dyn DynReflect ! erased_serde.Error
 @calls [TypeRegistration.from_json]
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 157
+@source_line 167
 
 ---
 
@@ -1707,7 +1804,7 @@
 @purpose The Rust `TypeId` (that of [`DynamicValue`] for every dynamic type)
 @sig (self) -> TypeId
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 172
+@source_line 182
 
 ---
 
@@ -1716,7 +1813,7 @@
 @sig (self, value: Value) -> dyn DynReflect ! ReflectError
 @calls [TypeRegistration.json_builder, JsonBuilder.from_json]
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 177
+@source_line 187
 
 ---
 
@@ -1724,7 +1821,7 @@
 @purpose A copyable handle that builds this type's current version from JSON, without the registry
 @sig (self) -> JsonBuilder
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 182
+@source_line 192
 
 ---
 
@@ -1732,7 +1829,7 @@
 @purpose Attaches extension data (e.g. ECS component operations), replacing any previous `D`
 @sig [D: Any + Send + Sync](mut self, data: D) -> None
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 190
+@source_line 200
 
 ---
 
@@ -1740,7 +1837,7 @@
 @purpose Extension data of type `D`, if attached
 @sig [D: Any](self) -> D?
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 195
+@source_line 205
 
 ---
 
@@ -1748,7 +1845,7 @@
 @sig (self, f: Formatter) -> None ! fmt.Error
 @trait_impl Debug
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 201
+@source_line 211
 
 ---
 
@@ -1760,7 +1857,18 @@
   deps: [(str, usize)]
   info: TypeInfo
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 106
+@source_line 116
+
+---
+
+@type DynamicSnapshot
+@kind newtype
+@purpose Dynamic types' versions before a batch of registrations (see [`TypeRegistry::dynamic_snapshot`])
+@fields
+  0: [(str, TypeInfo?)]
+@implements [Debug, Clone]
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 248
 
 ---
 
@@ -1771,10 +1879,10 @@
   entries: [TypeRegistration]
   by_name: dict[str, usize]
   by_id: dict[TypeId, usize]
-@methods new, register, insert, claim_name, register_dynamic, dependency_versions, get, get_mut, get_by_type_id, get_by_name, get_by_name_mut, names, from_json, schema_for, schema_index
-@implements [Debug, Default]
+@methods new, register, insert, claim_name, register_dynamic, dependency_versions, dynamic_snapshot, restore_dynamic, get, get_mut, get_by_type_id, get_by_name, get_by_name_mut, names, from_json, schema_for, schema_index, component, component_names
+@implements [Debug, Default, ComponentTypes]
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 237
+@source_line 252
 
 ---
 
@@ -1782,7 +1890,7 @@
 @purpose An empty registry
 @sig () -> TypeRegistry
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 245
+@source_line 260
 
 ---
 
@@ -1791,7 +1899,7 @@
 @sig [T: Reflect](mut self) -> TypeRegistration ! RegistryError
 @calls [TypeRegistry.insert]
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 250
+@source_line 265
 
 ---
 
@@ -1799,14 +1907,14 @@
 @sig [T: Reflect](mut self) -> usize ! RegistryError
 @calls [Reflect.type_info, TypeRegistry.claim_name, TypeRegistration.of, Shape.refs, TypeRef.register]
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 258
+@source_line 273
 
 ---
 
 @fn TypeRegistry.claim_name
 @sig [T: Reflect](self, info: TypeInfo) -> None ! RegistryError
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 276
+@source_line 291
 
 ---
 
@@ -1815,16 +1923,34 @@
 @sig (mut self, desc: TypeDesc) -> TypeRegistration ! RegistryError
 @calls [TypeRegistration.is_dynamic, TypeRegistry.dependency_versions, TypeDesc.to_info, TypeRegistration.dynamic]
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 293
+@source_line 308
 
 ---
 
 @fn TypeRegistry.dependency_versions
 @purpose The current version (by address) of every named type `desc` refers to; 0 if unknown
 @sig (self, desc: TypeDesc) -> [(str, usize)]
-@calls [named_refs, TypeRegistry.get_by_name, TypeRegistration.info]
+@calls [TypeDesc.named_refs, TypeRegistry.get_by_name, TypeRegistration.info]
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 346
+@source_line 361
+
+---
+
+@fn TypeRegistry.dynamic_snapshot
+@purpose What each of `names` resolves to now, for [`TypeRegistry::restore_dynamic`] to put back when a batch of dynamic...
+@sig (self, names: impl IntoIterator[Item=str]) -> DynamicSnapshot
+@calls [TypeRegistry.get_by_name]
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 375
+
+---
+
+@fn TypeRegistry.restore_dynamic
+@purpose Puts dynamic types back as `snapshot` found them: a name it didn't know is unregistered, a known one gets its...
+@sig (mut self, snapshot: DynamicSnapshot) -> None
+@calls [TypeRegistration.is_dynamic]
+@source_file crates/concordia-reflect/src/registry.rs
+@source_line 389
 
 ---
 
@@ -1832,7 +1958,7 @@
 @purpose Lookup by Rust type
 @sig [T](self) -> TypeRegistration?
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 365
+@source_line 407
 
 ---
 
@@ -1840,7 +1966,7 @@
 @purpose Mutable lookup by Rust type (to attach type data)
 @sig [T](mut self) -> TypeRegistration?
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 372
+@source_line 414
 
 ---
 
@@ -1848,7 +1974,7 @@
 @purpose Lookup by `TypeId`
 @sig (self, id: TypeId) -> TypeRegistration?
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 378
+@source_line 420
 
 ---
 
@@ -1856,7 +1982,7 @@
 @purpose Lookup by stable name
 @sig (self, name: str) -> TypeRegistration?
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 383
+@source_line 425
 
 ---
 
@@ -1864,7 +1990,7 @@
 @purpose Mutable lookup by stable name (to attach type data to dynamic types)
 @sig (mut self, name: str) -> TypeRegistration?
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 388
+@source_line 430
 
 ---
 
@@ -1872,7 +1998,7 @@
 @purpose Stable names of named types, sorted
 @sig (self) -> impl Iterator[Item=str]
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 394
+@source_line 436
 
 ---
 
@@ -1881,7 +2007,7 @@
 @sig (self, name: str, value: Value) -> dyn DynReflect ! ReflectError
 @calls [TypeRegistry.get_by_name]
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 399
+@source_line 441
 
 ---
 
@@ -1890,7 +2016,7 @@
 @sig (self, name: str) -> Value?
 @calls [TypeRegistry.get_by_name, schema_for]
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 408
+@source_line 450
 
 ---
 
@@ -1899,7 +2025,7 @@
 @sig (self) -> Value
 @calls [index_entry]
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 413
+@source_line 455
 
 ---
 
@@ -1908,7 +2034,7 @@
 @purpose Marks a registration as a signal when its type can't say so itself (a script module's signals, M4 4.9).
 @implements [Debug, Clone, Copy, Default]
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 426
+@source_line 468
 
 ---
 
@@ -2012,9 +2138,9 @@
 @fn DynamicValue.from_json
 @purpose Validates `json` against `info` and encodes it
 @sig (info: TypeInfo, json: Value) -> DynamicValue ! ReflectError
-@calls [validate_json, concordia-reflect/wire.encode]
+@calls [with_defaults, validate_json, concordia-reflect/wire.encode]
 @source_file crates/concordia-reflect/src/value.rs
-@source_line 23
+@source_line 24
 
 ---
 
@@ -2023,7 +2149,7 @@
 @sig (info: TypeInfo, bytes: bytes) -> DynamicValue ! WireError
 @calls [concordia-reflect/wire.validate]
 @source_file crates/concordia-reflect/src/value.rs
-@source_line 36
+@source_line 38
 
 ---
 
@@ -2032,7 +2158,7 @@
 @sig (self) -> TypeInfo
 @trait_impl DynReflect
 @source_file crates/concordia-reflect/src/value.rs
-@source_line 45
+@source_line 47
 
 ---
 
@@ -2040,7 +2166,7 @@
 @purpose The canonical wire bytes
 @sig (self) -> bytes
 @source_file crates/concordia-reflect/src/value.rs
-@source_line 50
+@source_line 52
 
 ---
 
@@ -2048,7 +2174,7 @@
 @sig (self, other: DynamicValue) -> bool
 @trait_impl PartialEq
 @source_file crates/concordia-reflect/src/value.rs
-@source_line 56
+@source_line 80
 
 ---
 
@@ -2056,7 +2182,7 @@
 @sig (self, f: Formatter) -> None ! fmt.Error
 @trait_impl Debug
 @source_file crates/concordia-reflect/src/value.rs
-@source_line 62
+@source_line 86
 
 ---
 
@@ -2065,7 +2191,7 @@
 @calls [concordia-reflect/wire.serialize_value]
 @trait_impl Serialize
 @source_file crates/concordia-reflect/src/value.rs
-@source_line 73
+@source_line 97
 
 ---
 
@@ -2073,7 +2199,7 @@
 @sig (self) -> dyn Any
 @trait_impl DynReflect
 @source_file crates/concordia-reflect/src/value.rs
-@source_line 83
+@source_line 107
 
 ---
 
@@ -2081,7 +2207,7 @@
 @sig (mut self) -> dyn Any
 @trait_impl DynReflect
 @source_file crates/concordia-reflect/src/value.rs
-@source_line 87
+@source_line 111
 
 ---
 
@@ -2089,7 +2215,7 @@
 @sig (self) -> dyn Any
 @trait_impl DynReflect
 @source_file crates/concordia-reflect/src/value.rs
-@source_line 91
+@source_line 115
 
 ---
 
@@ -2097,7 +2223,7 @@
 @sig (self) -> dyn DynReflect
 @trait_impl DynReflect
 @source_file crates/concordia-reflect/src/value.rs
-@source_line 95
+@source_line 119
 
 ---
 
@@ -2106,7 +2232,7 @@
 @calls [DynReflect.as_any]
 @trait_impl DynReflect
 @source_file crates/concordia-reflect/src/value.rs
-@source_line 99
+@source_line 123
 
 ---
 
@@ -2114,7 +2240,7 @@
 @sig (self) -> dyn Serialize
 @trait_impl DynReflect
 @source_file crates/concordia-reflect/src/value.rs
-@source_line 103
+@source_line 127
 
 ---
 
@@ -2126,7 +2252,7 @@
   removed: [str] — Fields the new type dropped (their values are lost)
 @implements [Debug, Clone, Default, PartialEq, Eq]
 @source_file crates/concordia-reflect/src/value.rs
-@source_line 110
+@source_line 134
 
 ---
 
@@ -2208,7 +2334,7 @@
 @extends Serialize, DeserializeOwned, Clone, PartialEq, Send, Sync
 @requires
   fn type_info() -> TypeInfo
-@implementors [EntityRef, AssetRef, Actor]
+@implementors [EntityRef, TransientRef, Actor, AssetRef]
 @source_file crates/concordia-reflect/src/reflect.rs
 @source_line 15
 
@@ -2222,18 +2348,25 @@
 
 ---
 
+@fn is_false
+@sig (b: bool) -> bool
+@source_file crates/concordia-reflect/src/desc.rs
+@source_line 40
+
+---
+
 @fn shape_desc
 @sig (shape: Shape) -> ShapeDesc
 @calls [primitive_desc, refs_desc, ref_desc]
 @source_file crates/concordia-reflect/src/desc.rs
-@source_line 187
+@source_line 202
 
 ---
 
 @fn primitive_desc
 @sig (p: Primitive) -> PrimitiveDesc
 @source_file crates/concordia-reflect/src/desc.rs
-@source_line 216
+@source_line 231
 
 ---
 
@@ -2241,14 +2374,14 @@
 @sig (r: TypeRef) -> TypeRefDesc
 @calls [TypeRef.info, shape_desc]
 @source_file crates/concordia-reflect/src/desc.rs
-@source_line 238
+@source_line 253
 
 ---
 
 @fn refs_desc
 @sig (refs: [TypeRef]) -> [TypeRefDesc]
 @source_file crates/concordia-reflect/src/desc.rs
-@source_line 247
+@source_line 262
 
 ---
 
@@ -2256,7 +2389,7 @@
 @sig (f: FieldInfo) -> FieldDesc
 @calls [ref_desc, DefaultValue.get]
 @source_file crates/concordia-reflect/src/desc.rs
-@source_line 251
+@source_line 266
 
 ---
 
@@ -2264,14 +2397,14 @@
 @sig (v: VariantInfo) -> VariantDesc
 @calls [ref_desc, refs_desc]
 @source_file crates/concordia-reflect/src/desc.rs
-@source_line 266
+@source_line 282
 
 ---
 
 @fn leak
 @sig (s: str) -> str
 @source_file crates/concordia-reflect/src/desc.rs
-@source_line 305
+@source_line 336
 
 ---
 
@@ -2279,7 +2412,7 @@
 @sig (p: PrimitiveDesc) -> Primitive
 @calls [leak]
 @source_file crates/concordia-reflect/src/desc.rs
-@source_line 479
+@source_line 517
 
 ---
 
@@ -2288,7 +2421,7 @@
 @sig (shape: Shape) -> str
 @calls [TypeRef.name]
 @source_file crates/concordia-reflect/src/desc.rs
-@source_line 502
+@source_line 540
 
 ---
 
@@ -2297,7 +2430,7 @@
 @sig (name: str) -> TypeRef?
 @calls [TypeRef.of]
 @source_file crates/concordia-reflect/src/desc.rs
-@source_line 517
+@source_line 555
 
 ---
 
@@ -2384,7 +2517,7 @@
 @sig (info: TypeInfo) -> TypeInfo
 @calls [TypeRef.info]
 @source_file crates/concordia-reflect/src/lib.rs
-@source_line 62
+@source_line 67
 
 ---
 
@@ -2392,7 +2525,38 @@
 @purpose Serializes a field default for schemas (`null` if it cannot serialize)
 @sig [T: Serialize](value: T) -> Value
 @source_file crates/concordia-reflect/src/lib.rs
-@source_line 74
+@source_line 79
+
+---
+
+@fn check_bits
+@sig (bits: u8, min: u8) -> None ! str
+@source_file crates/concordia-reflect/src/net.rs
+@source_line 68
+
+---
+
+@fn yes
+@sig () -> bool
+@source_file crates/concordia-reflect/src/net.rs
+@source_line 111
+
+---
+
+@fn dependency_order
+@purpose `descs` ordered so every type comes after the types of the batch it names; ties keep the given order, and names...
+@sig (descs: [TypeDesc]) -> [TypeDesc] ! RegistryError
+@calls [TypeDesc.named_refs, cycle]
+@source_file crates/concordia-reflect/src/order.rs
+@source_line 13
+
+---
+
+@fn cycle
+@purpose The cycle reached by following unplaced references from the first unplaced type
+@sig (descs: [TypeDesc], deps: [[usize]], placed: [bool]) -> RegistryError
+@source_file crates/concordia-reflect/src/order.rs
+@source_line 44
 
 ---
 
@@ -2416,7 +2580,7 @@
 @sig [T: Reflect](value: Value) -> dyn DynReflect ! ReflectError
 @calls [validate_json, Reflect.type_info]
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 209
+@source_line 219
 
 ---
 
@@ -2424,7 +2588,7 @@
 @purpose Every `{"Named": name}` reference in a serialized description
 @sig (json: Value, out: [str]) -> None
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 220
+@source_line 230
 
 ---
 
@@ -2433,7 +2597,7 @@
 @sig (registration: TypeRegistration) -> bool
 @calls [TypeRegistration.info, TypeRegistration.data]
 @source_file crates/concordia-reflect/src/registry.rs
-@source_line 429
+@source_line 471
 
 ---
 
@@ -2692,12 +2856,21 @@
 
 ---
 
+@fn with_defaults
+@purpose `json` with its struct's missing fields filled from the declared defaults
+@sig (info: TypeInfo, json: Value) -> Value
+@calls [DefaultValue.get]
+@source_file crates/concordia-reflect/src/value.rs
+@source_line 58
+
+---
+
 @fn migrate
 @purpose Converts `value` to the type `to` (a new version of its type): kept fields keep their values, added fields take...
 @sig (value: DynamicValue, to: TypeInfo) -> (DynamicValue, MigrationReport) ! ReflectError
 @calls [adapt, wire_shape, DynamicValue.from_json]
 @source_file crates/concordia-reflect/src/value.rs
-@source_line 119
+@source_line 143
 
 ---
 
@@ -2706,7 +2879,7 @@
 @sig (json: Value, shape: Shape, at: str, report: MigrationReport) -> Value ! ReflectError
 @calls [wire_shape, TypeRef.info, added]
 @source_file crates/concordia-reflect/src/value.rs
-@source_line 134
+@source_line 158
 
 ---
 
@@ -2715,4 +2888,4 @@
 @sig (field: FieldInfo, pointer: str) -> Value ! ReflectError
 @calls [DefaultValue.get, wire_shape, TypeRef.info]
 @source_file crates/concordia-reflect/src/value.rs
-@source_line 167
+@source_line 191

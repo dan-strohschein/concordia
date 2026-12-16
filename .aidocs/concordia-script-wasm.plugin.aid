@@ -184,7 +184,7 @@
 @sig (self) -> ModuleStats
 @trait_impl ScriptModule
 @source_file crates/concordia-script-wasm/src/plugin/component.rs
-@source_line 269
+@source_line 271
 
 ---
 

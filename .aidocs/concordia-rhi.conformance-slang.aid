@@ -7,7 +7,6 @@
 @global_state
   s_payload: Payload — groupshared (mesh.slang:14)
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 

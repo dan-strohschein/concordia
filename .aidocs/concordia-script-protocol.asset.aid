@@ -4,4 +4,199 @@
 @lang rust
 @version 0.0.0
 @purpose Asset commands (M21 21.9, ADR-0440): meshes, material instances and textures a script makes at run time
+@depends [concordia-script-protocol]
 @aid_version 0.2
+
+---
+
+@const MAX_LAYERS
+@purpose The most layers an array holds
+@type u32
+@value 256
+@source_file crates/concordia-script-protocol/src/asset/array.rs
+@source_line 14
+
+---
+
+@const MAX_ARRAY_MIPS
+@purpose The most mip levels an array gets (mip 0 included)
+@type u32
+@value 8
+@source_file crates/concordia-script-protocol/src/asset/array.rs
+@source_line 16
+
+---
+
+@type ArrayLayout
+@kind struct
+@purpose How a texture array is packed (the material's `<name>_layout`)
+@fields
+  layers: u32 — How many layers
+  rows: u32 — Rows per layer (the layers' height)
+  gutter: u32 — Gutter rows above and below each layer
+  mips: u32 — Mip levels (mip 0 included)
+@methods of, stride, height, params
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-script-protocol/src/asset/array.rs
+@source_line 20
+
+---
+
+@fn ArrayLayout.of
+@purpose The layout of `layers`, which must share one size and format (1 to [`MAX_LAYERS`])
+@sig (layers: [TextureImage]) -> ArrayLayout ! str
+@calls [check_layer, array_mips, ArrayLayout.height]
+@source_file crates/concordia-script-protocol/src/asset/array.rs
+@source_line 33
+
+---
+
+@fn ArrayLayout.stride
+@purpose Rows from one layer's start to the next
+@sig (self) -> u32
+@source_file crates/concordia-script-protocol/src/asset/array.rs
+@source_line 59
+
+---
+
+@fn ArrayLayout.height
+@purpose The packed image's height
+@sig (self) -> u32 ! str
+@calls [ArrayLayout.stride]
+@source_file crates/concordia-script-protocol/src/asset/array.rs
+@source_line 64
+
+---
+
+@fn ArrayLayout.params
+@purpose The parameters that bind texture `reference` (an array with this layout) to a material's array parameter `name`: the...
+@sig (self, name: str, reference: str) -> [Param]
+@calls [concordia-script-protocol.Param.texture, concordia-script-protocol.Param.vector, layout_name]
+@source_file crates/concordia-script-protocol/src/asset/array.rs
+@source_line 81
+
+---
+
+@type TextureArray
+@kind struct
+@purpose A packed texture array: its mip-0 image and layout (the host makes the mips)
+@fields
+  image: TextureImage — The packed image (`layers × (rows + 2 × gutter)` rows)
+  layout: ArrayLayout — How it is packed
+@methods pack, params
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-script-protocol/src/asset/array.rs
+@source_line 92
+
+---
+
+@fn TextureArray.pack
+@purpose Packs `layers`, which must share one size and format (1 to [`MAX_LAYERS`])
+@sig (layers: [TextureImage]) -> TextureArray ! str
+@calls [ArrayLayout.of, concordia-script-protocol.PixelFormat.bytes_per_pixel, wrap, ArrayLayout.height]
+@source_file crates/concordia-script-protocol/src/asset/array.rs
+@source_line 101
+
+---
+
+@fn TextureArray.params
+@purpose The parameters that bind texture `reference` (this array, made) to a material's array parameter `name`: the texture...
+@sig (self, name: str, reference: str) -> [Param]
+@calls [ArrayLayout.params]
+@source_file crates/concordia-script-protocol/src/asset/array.rs
+@source_line 126
+
+---
+
+@type MaterialValues
+@kind struct
+@purpose Every parameter a material answers to, with its current value: its named parameters (a Slang file's, a graph's...
+@fields
+  params: [Param] — The parameters, by name
+@methods new, get, scalar, vector, texture, names
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/asset/values.rs
+@source_line 14
+
+---
+
+@fn MaterialValues.new
+@purpose `params` sorted by name (later duplicates dropped)
+@sig (params: [Param]) -> MaterialValues
+@source_file crates/concordia-script-protocol/src/asset/values.rs
+@source_line 21
+
+---
+
+@fn MaterialValues.get
+@purpose Parameter `name`'s value
+@sig (self, name: str) -> ParamValue?
+@source_file crates/concordia-script-protocol/src/asset/values.rs
+@source_line 28
+
+---
+
+@fn MaterialValues.scalar
+@purpose Scalar parameter `name` (`GetScalarParameterValue`); a one-number vector reads too
+@sig (self, name: str) -> f32?
+@calls [MaterialValues.get]
+@source_file crates/concordia-script-protocol/src/asset/values.rs
+@source_line 36
+
+---
+
+@fn MaterialValues.vector
+@purpose Vector or colour parameter `name` (`GetVectorParameterValue`), padded to four numbers (missing components 0, alpha...
+@sig (self, name: str) -> [f32; 4]?
+@calls [MaterialValues.get]
+@source_file crates/concordia-script-protocol/src/asset/values.rs
+@source_line 46
+
+---
+
+@fn MaterialValues.texture
+@purpose Texture parameter `name` (`GetTextureParameterValue`): its reference, `""` when unset
+@sig (self, name: str) -> str?
+@calls [MaterialValues.get]
+@source_file crates/concordia-script-protocol/src/asset/values.rs
+@source_line 59
+
+---
+
+@fn MaterialValues.names
+@purpose The parameters' names, sorted
+@sig (self) -> impl Iterator[Item=str]
+@source_file crates/concordia-script-protocol/src/asset/values.rs
+@source_line 67
+
+---
+
+@fn wrap
+@purpose The layer row the `g`-th of `gutter` rows above it repeats: its last rows, wrapped
+@sig (g: usize, gutter: usize, height: usize) -> usize
+@source_file crates/concordia-script-protocol/src/asset/array.rs
+@source_line 132
+
+---
+
+@fn array_mips
+@purpose Mip levels for layers `width` × `rows` of `format`: halving while both stay whole and the gutters (2^(mips − 1) rows...
+@sig (width: u32, rows: u32, format: PixelFormat) -> u32
+@source_file crates/concordia-script-protocol/src/asset/array.rs
+@source_line 139
+
+---
+
+@fn layout_name
+@purpose The name of an array parameter's layout parameter
+@sig (name: str) -> str
+@source_file crates/concordia-script-protocol/src/asset/array.rs
+@source_line 157
+
+---
+
+@fn check_layer
+@purpose Checks layer `i` matches the first layer's size and format and holds `len` bytes
+@sig (i: usize, layer: TextureImage, first: TextureImage, len: usize) -> None ! str
+@source_file crates/concordia-script-protocol/src/asset/array.rs
+@source_line 162
