@@ -6,7 +6,6 @@
 @purpose Ray queries against the hierarchy `src/gpu.rs` packs (M4 4.8a; moved from the path tracer's kernel): the CPU's traversal step for step (`src/bvh.rs`, `src/accel.rs`).
 @depends [concordia-shaders/shaders]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 

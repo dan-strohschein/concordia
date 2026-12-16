@@ -12,7 +12,7 @@
 @const ACTOR_PATTERN
 @purpose JSON Schema pattern for actor strings (instances above `u32::MAX` are rejected by the parser only)
 @type str
-@value "^(human|agent|system|tool|script|plugin):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$"
+@value "^(human|agent|system|tool|script|plugin|player):[a-z0-9][a-z0-9._-]{0,63}(#[1-9][0-9]*)?$"
 @source_file crates/concordia-command/src/actor.rs
 @source_line 10
 
@@ -53,6 +53,7 @@
   | Tool — A tool or script outside the engine (CLI, importers)
   | Script — Gameplay script code
   | Plugin — An Evolve plugin, named by its id (`plugin:acme.hello`); only the plugin host records it
+  | Player — A networked player, by number (`player:3`); only the server's RPC dispatch records it (M22)
 @methods as_str, parse
 @implements [Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord]
 @source_file crates/concordia-command/src/actor.rs
@@ -64,14 +65,14 @@
 @purpose The grammar keyword
 @sig (self) -> str
 @source_file crates/concordia-command/src/actor.rs
-@source_line 44
+@source_line 47
 
 ---
 
 @fn ActorKind.parse
 @sig (text: str) -> ActorKind?
 @source_file crates/concordia-command/src/actor.rs
-@source_line 51
+@source_line 54
 
 ---
 
@@ -82,7 +83,7 @@
   | Malformed(input: str, hint: str) — The input is not `<kind>:<name>[#n]`
 @implements [Debug, Clone, PartialEq, Eq, Error]
 @source_file crates/concordia-command/src/actor.rs
-@source_line 58
+@source_line 61
 
 ---
 
@@ -93,10 +94,10 @@
   kind: ActorKind
   name: str
   instance: NonZeroU32?
-@methods new, kind, name, instance, is_human, is_plugin, fmt, from_str, serialize, deserialize, type_info
+@methods new, kind, name, instance, is_human, is_plugin, is_player, player, fmt, from_str, serialize, deserialize, type_info
 @implements [Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Display, FromStr, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-command/src/actor.rs
-@source_line 71
+@source_line 74
 
 ---
 
@@ -105,7 +106,7 @@
 @sig (kind: ActorKind, name: str, instance: NonZeroU32?) -> Actor ! ActorError
 @calls [ActorKind.as_str, validate_name, malformed]
 @source_file crates/concordia-command/src/actor.rs
-@source_line 79
+@source_line 82
 
 ---
 
@@ -113,7 +114,7 @@
 @purpose The kind
 @sig (self) -> ActorKind
 @source_file crates/concordia-command/src/actor.rs
-@source_line 94
+@source_line 97
 
 ---
 
@@ -121,7 +122,7 @@
 @purpose The name
 @sig (self) -> str
 @source_file crates/concordia-command/src/actor.rs
-@source_line 99
+@source_line 102
 
 ---
 
@@ -129,7 +130,7 @@
 @purpose The instance number, if any
 @sig (self) -> NonZeroU32?
 @source_file crates/concordia-command/src/actor.rs
-@source_line 104
+@source_line 107
 
 ---
 
@@ -137,7 +138,7 @@
 @purpose True for `human:*` actors
 @sig (self) -> bool
 @source_file crates/concordia-command/src/actor.rs
-@source_line 109
+@source_line 112
 
 ---
 
@@ -145,7 +146,23 @@
 @purpose True for `plugin:*` actors
 @sig (self) -> bool
 @source_file crates/concordia-command/src/actor.rs
-@source_line 114
+@source_line 117
+
+---
+
+@fn Actor.is_player
+@purpose True for `player:*` actors
+@sig (self) -> bool
+@source_file crates/concordia-command/src/actor.rs
+@source_line 122
+
+---
+
+@fn Actor.player
+@purpose `player:<number>`, the actor a networked player's server RPCs run as
+@sig (number: u32) -> Actor
+@source_file crates/concordia-command/src/actor.rs
+@source_line 127
 
 ---
 
@@ -154,7 +171,7 @@
 @calls [ActorKind.as_str]
 @trait_impl Display
 @source_file crates/concordia-command/src/actor.rs
-@source_line 120
+@source_line 137
 
 ---
 
@@ -163,7 +180,7 @@
 @calls [malformed, ActorKind.parse, parse_instance, validate_name]
 @trait_impl FromStr
 @source_file crates/concordia-command/src/actor.rs
-@source_line 132
+@source_line 149
 
 ---
 
@@ -171,7 +188,7 @@
 @sig [S: Serializer](self, s: S) -> Ok ! S.Error
 @trait_impl Serialize
 @source_file crates/concordia-command/src/actor.rs
-@source_line 193
+@source_line 210
 
 ---
 
@@ -179,7 +196,7 @@
 @sig [D: Deserializer](d: D) -> Actor ! D.Error
 @trait_impl Deserialize
 @source_file crates/concordia-command/src/actor.rs
-@source_line 199
+@source_line 216
 
 ---
 
@@ -187,7 +204,7 @@
 @sig () -> TypeInfo
 @trait_impl Reflect
 @source_file crates/concordia-command/src/actor.rs
-@source_line 206
+@source_line 223
 
 ---
 
@@ -200,7 +217,7 @@
 @methods from
 @implements [Debug, Clone, PartialEq, Eq, From[Actor]]
 @source_file crates/concordia-command/src/actor.rs
-@source_line 218
+@source_line 235
 
 ---
 
@@ -208,7 +225,7 @@
 @sig (actor: Actor) -> Author
 @trait_impl From[Actor]
 @source_file crates/concordia-command/src/actor.rs
-@source_line 226
+@source_line 243
 
 ---
 
@@ -1292,7 +1309,7 @@
 @generic_params T: ?Sized
 @requires
   fn apply(self, target: T, stamp: PlayStamp) -> Output ! Self.Error
-@implementors [TransientOp]
+@implementors [TransientOp, RaiseRpc]
 @source_file crates/concordia-command/src/play.rs
 @source_line 10
 
@@ -1310,21 +1327,21 @@
 @purpose A positive integer without leading zeros (so `Display` round-trips)
 @sig (text: str) -> NonZeroU32?
 @source_file crates/concordia-command/src/actor.rs
-@source_line 162
+@source_line 179
 
 ---
 
 @fn validate_name
 @sig (name: str) -> None ! str
 @source_file crates/concordia-command/src/actor.rs
-@source_line 167
+@source_line 184
 
 ---
 
 @fn malformed
 @sig (input: str, hint: str) -> ActorError
 @source_file crates/concordia-command/src/actor.rs
-@source_line 185
+@source_line 202
 
 ---
 

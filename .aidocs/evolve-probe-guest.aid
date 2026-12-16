@@ -14,7 +14,7 @@
 @type u64
 @value 100_000
 @source_file tests/fixtures/script/evolve-probe-guest/src/lib.rs
-@source_line 77
+@source_line 95
 
 ---
 
@@ -49,9 +49,9 @@
 @fn Probe.run
 @sig (self, processor: str, ctx: RunCtx) -> None ! str
 @calls [concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.signals, spin, invoke_from_run]
-@trait_impl WasmPlugin
+@trait_impl Plugin
 @source_file tests/fixtures/script/evolve-probe-guest/src/lib.rs
-@source_line 80
+@source_line 75
 
 ---
 

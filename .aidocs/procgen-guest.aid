@@ -1,0 +1,274 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module procgen-guest
+@lang rust
+@version 0.0.0
+@purpose The procgen guest module (`procgen`, M21 21.9): a level made at run time
+@depends [concordia-script-guest, concordia-script-guest/ctx]
+@aid_version 0.2
+
+---
+
+@const DECAL_AT
+@purpose The decal's place: a corner of the grid
+@type [f32; 3]
+@value [1.4, 0.0, 1.4]
+@source_file tests/fixtures/script/procgen-guest/src/lib.rs
+@source_line 122
+
+---
+
+@const HALF
+@purpose The grid's half width in metres
+@type f32
+@value 2.0
+@source_file tests/fixtures/script/procgen-guest/src/lib.rs
+@source_line 125
+
+---
+
+@const COLOR
+@purpose The grid's base colour (linear)
+@type [f32; 4]
+@value [0.9, 0.35, 0.1, 1.0]
+@source_file tests/fixtures/script/procgen-guest/src/lib.rs
+@source_line 127
+
+---
+
+@const PAIR
+@purpose The pair's surface colours (linear): left red, right green
+@type [[f32; 4]; 2]
+@value [[0.8, 0.0, 0.0, 1.0], [0.0, 0.8, 0.0, 1.0]]
+@source_file tests/fixtures/script/procgen-guest/src/lib.rs
+@source_line 129
+
+---
+
+@const LIGHTS
+@purpose The lights' positions
+@type [[f32; 3]; 3]
+@value [[-1.5, 1.2, 0.0], [0.0, 1.2, -1.0], [1.5, 1.2, 0.5]]
+@source_file tests/fixtures/script/procgen-guest/src/lib.rs
+@source_line 131
+
+---
+
+@type Level
+@kind struct
+@purpose A level to build: its grid size and, once built, its assets
+@fields
+  size: u32 — Quads per side of the grid
+  record_waves: bool — Whether the per-tick height rewrites are recorded in the play session's log
+  mesh: str — The grid mesh (`transient:mesh/…`), once built
+  material: str — Its material instance, once built
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/procgen-guest/src/lib.rs
+@source_line 23
+
+---
+
+@type Pair
+@kind struct
+@purpose A two-surface mesh to show on this entity: its surfaces' meshes and materials once shown
+@fields
+  meshes: [str] — The surfaces' meshes (`transient:mesh/…`), once shown
+  materials: [str] — The surfaces' materials, once shown
+  release: bool — Release the surfaces (and stop drawing them)
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/procgen-guest/src/lib.rs
+@source_line 37
+
+---
+
+@type PcfKernel
+@kind enum
+@purpose The engine's `PcfKernel`, mirrored
+@variants
+  | X3 — 3×3
+  | X5 — 5×5
+@implements [Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/procgen-guest/src/lib.rs
+@source_line 49
+
+---
+
+@type LocalShadowSettings
+@kind struct
+@purpose The engine's `LocalShadowSettings`, mirrored
+@fields
+  depth_bias: f32 — Depth bias
+  normal_bias: f32 — Normal bias
+  pcf: PcfKernel — Filter
+@implements [Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/procgen-guest/src/lib.rs
+@source_line 60
+
+---
+
+@type PointLight
+@kind struct
+@purpose The engine's `PointLight`, mirrored
+@fields
+  color: [f32; 3] — Linear colour
+  intensity_lumens: f32 — Lumens
+  range: f32 — Range
+  shadows: LocalShadowSettings? — Shadows
+  source_radius: f32 — Source radius
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/procgen-guest/src/lib.rs
+@source_line 72
+
+---
+
+@type DecalDistanceFade
+@kind struct
+@purpose The engine's `DecalDistanceFade`, mirrored
+@fields
+  begin: f32 — Fully shown up to here
+  length: f32 — Gone this much further
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/procgen-guest/src/lib.rs
+@source_line 88
+
+---
+
+@type Decal
+@kind struct
+@purpose The engine's `Decal`, mirrored (M21 21.18).
+@fields
+  material: str — Its Decal-domain material
+  size: [f32; 3] — The box's size; it projects along the entity's −Y
+  sort_order: i32 — Lowest first
+  albedo_mix: f32 — How much of the base colour it replaces
+  modulate: [f32; 4] — Linear tint; alpha scales coverage
+  emission_energy: f32 — Emission scale
+  normal_fade: f32 — Angle fade (0: off)
+  upper_fade: f32 — Top fade share
+  lower_fade: f32 — Bottom fade share
+  distance_fade: DecalDistanceFade? — Camera distance fade
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/procgen-guest/src/lib.rs
+@source_line 98
+
+---
+
+@type Procgen
+@kind struct
+@purpose The module
+@methods describe, run
+@implements [Module]
+@source_file tests/fixtures/script/procgen-guest/src/lib.rs
+@source_line 134
+
+---
+
+@fn Procgen.describe
+@sig () -> ModuleDesc
+@calls [concordia-script-guest.describe_type, concordia-script-guest.processor, concordia-script-guest.ProcessorBuilder.writes, concordia-script-guest.ProcessorBuilder.build, concordia-script-guest.ProcessorBuilder.reads, concordia-script-guest.ProcessorBuilder.after]
+@trait_impl Module
+@source_file tests/fixtures/script/procgen-guest/src/lib.rs
+@source_line 137
+
+---
+
+@fn Procgen.run
+@sig (name: str, ctx: RunCtx) -> None ! str
+@calls [build, wave, pair]
+@trait_impl Module
+@source_file tests/fixtures/script/procgen-guest/src/lib.rs
+@source_line 158
+
+---
+
+@fn build
+@purpose Builds every level not built yet
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.read, grid, concordia-script-guest.MeshBuilder.commit, concordia-script-guest.albedo, concordia-script-guest.roughness, concordia-script-guest/ctx.RunCtx.create_material, concordia-script-guest.MeshRenderer.new, concordia-script-guest.RunCtx.spawn, concordia-script-guest.ctx::value, at, concordia-script-guest.RunCtx.write]
+@source_file tests/fixtures/script/procgen-guest/src/lib.rs
+@source_line 169
+
+---
+
+@fn wave
+@purpose Rewrites every built level's heights: one patch of all its positions
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.time, concordia-script-guest/ctx.RunCtx.set_recording, heights, concordia-script-guest/ctx.RunCtx.patch_mesh]
+@source_file tests/fixtures/script/procgen-guest/src/lib.rs
+@source_line 209
+
+---
+
+@fn pair
+@purpose Shows each pair not shown yet; releases each pair asked to
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.ids, show_pair, release_pair, concordia-script-guest.RunCtx.write]
+@source_file tests/fixtures/script/procgen-guest/src/lib.rs
+@source_line 225
+
+---
+
+@fn show_pair
+@purpose Two quads side by side facing +z, one surface each, drawn unlit in [`PAIR`]'s colours
+@sig (ctx: RunCtx, pair: Pair, id: EntityId) -> None ! str
+@calls [concordia-script-guest.SurfaceMesh.new, concordia-script-guest.albedo, concordia-script-guest.unlit, concordia-script-guest/ctx.RunCtx.create_material, concordia-script-guest.SurfaceMesh.add_surface, quad, concordia-script-guest.SurfaceMesh.show, concordia-script-guest.SurfaceMesh.surfaces]
+@source_file tests/fixtures/script/procgen-guest/src/lib.rs
+@source_line 239
+
+---
+
+@fn release_pair
+@purpose Stops drawing surface 0 and releases every surface's mesh and the pair's materials
+@sig (ctx: RunCtx, pair: Pair, id: EntityId) -> None ! str
+@calls [concordia-script-guest.RunCtx.remove, concordia-script-guest.SurfaceMesh.from_surfaces, concordia-script-guest.SurfaceMesh.release, concordia-script-guest/ctx.RunCtx.release]
+@source_file tests/fixtures/script/procgen-guest/src/lib.rs
+@source_line 257
+
+---
+
+@fn quad
+@purpose A unit quad on z = 0 from x = `left`, counter-clockwise seen from +z
+@sig (left: f32) -> MeshArrays
+@source_file tests/fixtures/script/procgen-guest/src/lib.rs
+@source_line 283
+
+---
+
+@fn at
+@sig (p: [f32; 3]) -> Transform
+@source_file tests/fixtures/script/procgen-guest/src/lib.rs
+@source_line 297
+
+---
+
+@fn grid
+@purpose The flat grid: `(size + 1)²` vertices on y = 0, two counter-clockwise triangles per quad
+@sig (size: u32) -> MeshBuilder
+@calls [concordia-script-guest.MeshBuilder.new, cells, concordia-script-guest.MeshBuilder.set_uv, concordia-script-guest.MeshBuilder.add_vertex, position, concordia-script-guest.MeshBuilder.add_index, concordia-script-guest.MeshBuilder.generate_normals]
+@source_file tests/fixtures/script/procgen-guest/src/lib.rs
+@source_line 306
+
+---
+
+@fn heights
+@purpose Every vertex position at `time`: a travelling wave in y
+@sig (size: u32, time: f64) -> [[f32; 3]]
+@calls [cells, position]
+@source_file tests/fixtures/script/procgen-guest/src/lib.rs
+@source_line 324
+
+---
+
+@fn cells
+@purpose `(x, z)` for `z` in `0..n`, then `x` in `0..n`.
+@sig (n: u32) -> impl Iterator[Item=(u32, u32)]
+@source_file tests/fixtures/script/procgen-guest/src/lib.rs
+@source_line 334
+
+---
+
+@fn position
+@sig (x: u32, z: u32, size: u32, y: f32) -> [f32; 3]
+@calls [at]
+@source_file tests/fixtures/script/procgen-guest/src/lib.rs
+@source_line 338

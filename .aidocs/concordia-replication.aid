@@ -1,0 +1,576 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-replication
+@lang rust
+@version 0.0.0
+@purpose The replication core (M22, ADR-0461): which entities and properties each connection gets, as snapshots and deltas...
+@depends [concordia-net-wire]
+@aid_version 0.2
+
+---
+
+@const MAX_CELLS_PER_AXIS
+@purpose Cells further than this from the centre on either axis are never scanned (bounds the work of one query whatever the...
+@type i64
+@value 64
+@source_file crates/concordia-replication/src/grid.rs
+@source_line 12
+
+---
+
+@type ReplicationError
+@kind enum
+@purpose A replication error; each names what was wrong
+@variants
+  | Invalid(str) — A setting is out of range
+  | UnknownConnection(ConnectionId) — The connection isn't known
+  | Packet(WireError) — A packet didn't decode
+@implements [Debug, Error]
+@source_file crates/concordia-replication/src/error.rs
+@source_line 5
+
+---
+
+@type SpatialGrid
+@kind struct
+@purpose Network ids bucketed into square XZ cells, in id order within a cell
+@fields
+  cell: f32
+  cells: dict[(i32, i32), [NetId]]
+@methods new, cell, insert, around, cell_of
+@implements [Clone, Debug, PartialEq]
+@source_file crates/concordia-replication/src/grid.rs
+@source_line 16
+
+---
+
+@fn SpatialGrid.new
+@purpose An empty grid of cells `cell` metres wide; errors unless `cell` is finite and above zero
+@sig (cell: f32) -> SpatialGrid ! ReplicationError
+@source_file crates/concordia-replication/src/grid.rs
+@source_line 23
+
+---
+
+@fn SpatialGrid.cell
+@purpose The cell width in metres
+@sig (self) -> f32
+@source_file crates/concordia-replication/src/grid.rs
+@source_line 36
+
+---
+
+@fn SpatialGrid.insert
+@purpose Adds `id` at `position`; a non-finite position is skipped (it is never near anything)
+@sig (mut self, id: NetId, position: [f32; 3]) -> None
+@calls [SpatialGrid.cell_of]
+@source_file crates/concordia-replication/src/grid.rs
+@source_line 41
+
+---
+
+@fn SpatialGrid.around
+@purpose Every id in the cells overlapping the square `center ± range` (a superset of those within `range`), in ascending id...
+@sig (self, center: [f32; 3], range: f32) -> set[NetId]
+@calls [SpatialGrid.cell_of, span]
+@source_file crates/concordia-replication/src/grid.rs
+@source_line 54
+
+---
+
+@fn SpatialGrid.cell_of
+@sig (self, x: f32, z: f32) -> (i32, i32)
+@source_file crates/concordia-replication/src/grid.rs
+@source_line 76
+
+---
+
+@type PriorityWeights
+@kind struct
+@purpose The weights behind each entity's priority
+@fields
+  owned: f32 — Added when the connection owns the entity
+  near: f32 — The closeness weight at distance zero; it halves at `falloff_distance`
+  falloff_distance: f32 — The distance at which the closeness weight halves; above zero
+  starvation_per_tick: f32 — Added per tick the entity waited
+@methods default, validate, base_weight, priority, starvation_weight, closeness
+@implements [Clone, Copy, Debug, PartialEq, Default]
+@source_file crates/concordia-replication/src/priority.rs
+@source_line 11
+
+---
+
+@fn PriorityWeights.default
+@sig () -> PriorityWeights
+@trait_impl Default
+@source_file crates/concordia-replication/src/priority.rs
+@source_line 23
+
+---
+
+@fn PriorityWeights.validate
+@purpose Errors unless every weight is finite and non-negative and the falloff is above zero
+@sig (self) -> None ! ReplicationError
+@source_file crates/concordia-replication/src/priority.rs
+@source_line 35
+
+---
+
+@fn PriorityWeights.base_weight
+@purpose The base weight: the owned bonus plus closeness (zero for a non-finite distance)
+@sig (self, owned: bool, distance: f32) -> f32
+@calls [PriorityWeights.closeness]
+@source_file crates/concordia-replication/src/priority.rs
+@source_line 58
+
+---
+
+@fn PriorityWeights.priority
+@purpose The full priority: base weight plus starvation
+@sig (self, owned: bool, distance: f32, starvation: u32) -> f32
+@calls [PriorityWeights.base_weight, PriorityWeights.starvation_weight]
+@source_file crates/concordia-replication/src/priority.rs
+@source_line 64
+
+---
+
+@fn PriorityWeights.starvation_weight
+@purpose The weight starvation alone adds
+@sig (self, starvation: u32) -> f32
+@source_file crates/concordia-replication/src/priority.rs
+@source_line 69
+
+---
+
+@fn PriorityWeights.closeness
+@sig (self, distance: f32) -> f32
+@source_file crates/concordia-replication/src/priority.rs
+@source_line 73
+
+---
+
+@type Candidate
+@kind struct
+@purpose One entity waiting to be written, with its priority this tick
+@fields
+  id: NetId — The entity
+  priority: f32 — Its priority; higher goes first
+@implements [Clone, Copy, Debug, PartialEq]
+@source_file crates/concordia-replication/src/priority.rs
+@source_line 83
+
+---
+
+@type AlwaysRelevant
+@kind struct
+@purpose Every entity is relevant to every connection
+@methods is_relevant
+@implements [Clone, Copy, Debug, Default, PartialEq, Eq, Relevance]
+@source_file crates/concordia-replication/src/relevance.rs
+@source_line 7
+
+---
+
+@fn AlwaysRelevant.is_relevant
+@sig (self, _: ConnectionId, _: [f32; 3], _: ReplicatedEntity) -> bool
+@trait_impl Relevance
+@source_file crates/concordia-replication/src/relevance.rs
+@source_line 10
+
+---
+
+@type OwnerOnly
+@kind struct
+@purpose An entity is relevant only to the connection that owns it
+@methods is_relevant
+@implements [Clone, Copy, Debug, Default, PartialEq, Eq, Relevance]
+@source_file crates/concordia-replication/src/relevance.rs
+@source_line 17
+
+---
+
+@fn OwnerOnly.is_relevant
+@sig (self, connection: ConnectionId, _: [f32; 3], entity: ReplicatedEntity) -> bool
+@trait_impl Relevance
+@source_file crates/concordia-replication/src/relevance.rs
+@source_line 20
+
+---
+
+@type Distance
+@kind struct
+@purpose An entity is relevant within `radius` of the viewer, and always to its owner
+@fields
+  radius: f32
+@methods new, radius, is_relevant
+@implements [Clone, Copy, Debug, PartialEq, Relevance]
+@source_file crates/concordia-replication/src/relevance.rs
+@source_line 32
+
+---
+
+@fn Distance.new
+@purpose A distance rule; errors unless `radius` is finite and above zero
+@sig (radius: f32) -> Distance ! ReplicationError
+@source_file crates/concordia-replication/src/relevance.rs
+@source_line 38
+
+---
+
+@fn Distance.radius
+@purpose The radius
+@sig (self) -> f32
+@sig (self) -> f32?
+@trait_impl Relevance
+@source_file crates/concordia-replication/src/relevance.rs
+@source_line 48
+
+---
+
+@fn Distance.is_relevant
+@sig (self, connection: ConnectionId, viewer: [f32; 3], entity: ReplicatedEntity) -> bool
+@calls [distance_squared]
+@trait_impl Relevance
+@source_file crates/concordia-replication/src/relevance.rs
+@source_line 54
+
+---
+
+@type AnyOf
+@kind struct
+@purpose Relevant if any of the inner rules says so (an empty list is never relevant)
+@fields
+  rules: [dyn Relevance]
+@methods new, is_relevant, radius
+@implements [Relevance]
+@source_file crates/concordia-replication/src/relevance.rs
+@source_line 73
+
+---
+
+@fn AnyOf.new
+@purpose Combines `rules`
+@sig (rules: [dyn Relevance]) -> AnyOf
+@source_file crates/concordia-replication/src/relevance.rs
+@source_line 79
+
+---
+
+@fn AnyOf.is_relevant
+@sig (self, connection: ConnectionId, viewer: [f32; 3], entity: ReplicatedEntity) -> bool
+@calls [Relevance.is_relevant]
+@trait_impl Relevance
+@source_file crates/concordia-replication/src/relevance.rs
+@source_line 85
+
+---
+
+@fn AnyOf.radius
+@purpose The largest inner radius, only if every inner rule has one
+@sig (self) -> f32?
+@calls [Relevance.radius]
+@trait_impl Relevance
+@source_file crates/concordia-replication/src/relevance.rs
+@source_line 97
+
+---
+
+@type CustomRelevance
+@kind struct
+@purpose A custom rule from a closure
+@generic_params F
+@fields
+  rule: F
+@methods new, is_relevant
+@implements [Relevance]
+@source_file crates/concordia-replication/src/relevance.rs
+@source_line 109
+
+---
+
+@fn CustomRelevance.new
+@purpose Wraps `rule`
+@sig (rule: F) -> CustomRelevance
+@source_file crates/concordia-replication/src/relevance.rs
+@source_line 118
+
+---
+
+@fn CustomRelevance.is_relevant
+@sig (self, connection: ConnectionId, viewer: [f32; 3], entity: ReplicatedEntity) -> bool
+@trait_impl Relevance
+@source_file crates/concordia-replication/src/relevance.rs
+@source_line 127
+
+---
+
+@type RuleTable
+@kind struct
+@purpose `PropertyId` to quantize rule
+@fields
+  rules: dict[PropertyId, Quantize]
+@methods new, packed, get, len, is_empty, pack, read_packed
+@implements [Clone, Debug, Default, PartialEq]
+@source_file crates/concordia-replication/src/rules.rs
+@source_line 15
+
+---
+
+@fn RuleTable.new
+@purpose A table of `rules`; errors on an invalid rule or a property listed twice
+@sig (rules: impl IntoIterator[Item=(PropertyId, Quantize)]) -> RuleTable ! ReplicationError
+@source_file crates/concordia-replication/src/rules.rs
+@source_line 21
+
+---
+
+@fn RuleTable.packed
+@purpose The packing rule of `id`, if it has one other than `Exact`
+@sig (self, id: PropertyId) -> Quantize?
+@source_file crates/concordia-replication/src/rules.rs
+@source_line 37
+
+---
+
+@fn RuleTable.get
+@purpose The rule listed for `id`, if any
+@sig (self, id: PropertyId) -> Quantize?
+@source_file crates/concordia-replication/src/rules.rs
+@source_line 42
+
+---
+
+@fn RuleTable.len
+@purpose Number of listed properties
+@sig (self) -> usize
+@source_file crates/concordia-replication/src/rules.rs
+@source_line 47
+
+---
+
+@fn RuleTable.is_empty
+@purpose True if nothing is listed
+@sig (self) -> bool
+@source_file crates/concordia-replication/src/rules.rs
+@source_line 52
+
+---
+
+@fn RuleTable.pack
+@purpose The bytes that travel for `id`'s (already quantized) canonical `value` (packed or not)
+@sig (self, id: PropertyId, value: Bytes) -> (Bytes, bool) ! ReplicationError
+@calls [RuleTable.packed, concordia-net-wire.BitWriter.new, concordia-net-wire.encode_value, concordia-net-wire.BitWriter.finish]
+@source_file crates/concordia-replication/src/rules.rs
+@source_line 58
+
+---
+
+@fn RuleTable.read_packed
+@purpose Reads `id`'s packed value from `r` (then skips the padding to the next byte), as canonical bytes; `None` if `id`...
+@sig (self, id: PropertyId, r: BitReader) -> Bytes? ! WireError
+@calls [RuleTable.packed, concordia-net-wire.decode_value, concordia-net-wire.BitReader.remaining_bits, concordia-net-wire.BitReader.read_bits]
+@source_file crates/concordia-replication/src/rules.rs
+@source_line 73
+
+---
+
+@type NetId
+@kind newtype
+@purpose An entity's network id: assigned by the server, the same on every client, never reused within a session
+@fields
+  0: u32
+@implements [Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash]
+@source_file crates/concordia-replication/src/types.rs
+@source_line 9
+
+---
+
+@type ConnectionId
+@kind newtype
+@purpose One client connection on the server
+@fields
+  0: u32
+@implements [Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash]
+@source_file crates/concordia-replication/src/types.rs
+@source_line 13
+
+---
+
+@type PropertyId
+@kind newtype
+@purpose A replicated property within an entity, stable for the session (component and field index)
+@fields
+  0: u16
+@implements [Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash]
+@source_file crates/concordia-replication/src/types.rs
+@source_line 17
+
+---
+
+@type PropertyCondition
+@kind enum
+@purpose Who receives a property
+@variants
+  | All — Every connection the entity is relevant to
+  | OwnerOnly — Only the owning connection
+  | SkipOwner — Every relevant connection except the owner (the owner predicts it)
+  | InitialOnly — Sent once, when the entity first becomes relevant
+@implements [Clone, Copy, Debug, PartialEq, Eq, Hash]
+@source_file crates/concordia-replication/src/types.rs
+@source_line 21
+
+---
+
+@type ReplicatedProperty
+@kind struct
+@purpose One replicated property's current state
+@fields
+  id: PropertyId — Its id
+  value: Bytes — Its value as `concordia-reflect` canonical wire bytes
+  changed_tick: u64 — The tick it last changed (from Terra's change ticks)
+  condition: PropertyCondition — Who receives it
+  quantize: Quantize — How it is squeezed onto the wire
+@implements [Clone, Debug, PartialEq]
+@source_file crates/concordia-replication/src/types.rs
+@source_line 34
+
+---
+
+@type ReplicatedEntity
+@kind struct
+@purpose One replicated entity's current state
+@fields
+  id: NetId — Its network id
+  owner: ConnectionId? — The connection that owns it, if any
+  position: [f32; 3] — Its world position, for distance relevance and priority
+  archetype: str — Its prefab or type name, sent on spawn so the client can create it
+  properties: [ReplicatedProperty] — Its replicated properties, in `PropertyId` order
+@implements [Clone, Debug, PartialEq]
+@source_file crates/concordia-replication/src/types.rs
+@source_line 49
+
+---
+
+@type Budget
+@kind struct
+@purpose The bytes one connection may receive per tick
+@fields
+  bytes_per_tick: u32 — Bytes per tick, at least 64
+@methods new
+@implements [Clone, Copy, Debug, PartialEq, Eq]
+@source_file crates/concordia-replication/src/types.rs
+@source_line 95
+
+---
+
+@fn Budget.new
+@purpose A budget of `bytes_per_tick`; errors below 64 bytes
+@sig (bytes_per_tick: u32) -> Budget ! ReplicationError
+@source_file crates/concordia-replication/src/types.rs
+@source_line 102
+
+---
+
+@trait ReplicationSource
+@purpose The world as replication sees it (implemented over Terra in wave 2, by fixtures in tests)
+@requires
+  fn tick(self) -> u64
+  fn entities(self) -> [ReplicatedEntity]
+@implementors [TerraSource]
+@source_file crates/concordia-replication/src/types.rs
+@source_line 63
+
+---
+
+@fn ReplicationSource.tick
+@purpose The current simulation tick
+@sig (self) -> u64
+@source_file crates/concordia-replication/src/types.rs
+@source_line 65
+
+---
+
+@fn ReplicationSource.entities
+@purpose Every replicated entity, in `NetId` order
+@sig (self) -> [ReplicatedEntity]
+@source_file crates/concordia-replication/src/types.rs
+@source_line 67
+
+---
+
+@trait Relevance
+@purpose Decides whether an entity is relevant to a connection (always, owner only, distance, custom)
+@extends Send, Sync
+@requires
+  fn is_relevant(self, connection: ConnectionId, viewer: [f32; 3], entity: ReplicatedEntity) -> bool
+@provided
+  fn radius(self) -> f32?
+  fn distance(self, viewer: [f32; 3], position: [f32; 3]) -> f32
+@implementors [GridRelevance, AlwaysRelevant, OwnerOnly, Distance, AnyOf, CustomRelevance]
+@source_file crates/concordia-replication/src/types.rs
+@source_line 71
+
+---
+
+@fn Relevance.is_relevant
+@purpose True if `connection`, whose viewpoint is at `viewer`, should receive `entity`
+@sig (self, connection: ConnectionId, viewer: [f32; 3], entity: ReplicatedEntity) -> bool
+@source_file crates/concordia-replication/src/types.rs
+@source_line 73
+
+---
+
+@fn Relevance.radius
+@purpose A radius beyond which (by [`Relevance::distance`]) no entity the connection doesn't own is ever relevant, if the...
+@sig (self) -> f32?
+@source_file crates/concordia-replication/src/types.rs
+@source_line 83
+
+---
+
+@fn Relevance.distance
+@purpose The distance this rule measures from a viewer to a position (straight-line by default)
+@sig (self, viewer: [f32; 3], position: [f32; 3]) -> f32
+@calls [distance_squared]
+@source_file crates/concordia-replication/src/types.rs
+@source_line 88
+
+---
+
+@fn span
+@sig (a: i32, b: i32) -> i64
+@source_file crates/concordia-replication/src/grid.rs
+@source_line 85
+
+---
+
+@fn order_by_priority
+@purpose Sorts highest priority first, ties (and NaN) broken by ascending `NetId`, deterministically
+@sig (candidates: [Candidate]) -> None
+@calls [sanitize]
+@source_file crates/concordia-replication/src/priority.rs
+@source_line 91
+
+---
+
+@fn distance
+@purpose Euclidean distance between two points
+@sig (a: [f32; 3], b: [f32; 3]) -> f32
+@calls [distance_squared]
+@source_file crates/concordia-replication/src/priority.rs
+@source_line 100
+
+---
+
+@fn sanitize
+@sig (p: f32) -> f32
+@source_file crates/concordia-replication/src/priority.rs
+@source_line 104
+
+---
+
+@fn distance_squared
+@purpose Squared distance between two points (non-finite if either is)
+@sig (a: [f32; 3], b: [f32; 3]) -> f32
+@source_file crates/concordia-replication/src/relevance.rs
+@source_line 138

@@ -1,0 +1,1765 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-net-engine
+@lang rust
+@version 0.0.0
+@purpose The `[net]` engine module (M22 wave 2, ADR-0460): a server-authoritative session over `concordia-net`, replicating...
+@depends [concordia-api, concordia-api/methods, concordia-command, concordia-core, concordia-net, concordia-net-engine/bridge, concordia-net-engine/checks, concordia-net-engine/driver, concordia-net-engine/record, concordia-net-engine/rpc, concordia-net-wire, concordia-net/quic, concordia-net/session, concordia-reflect, concordia-reflect/wire, concordia-replication, concordia-replication/snapshot, concordia-terra]
+@aid_version 0.2
+
+---
+
+@const DEFAULT_MISMATCHES
+@purpose Mismatch reports the server keeps by default
+@type usize
+@value 64
+@source_file crates/concordia-net-engine/src/checks.rs
+@source_line 31
+
+---
+
+@const PROTOCOL
+@purpose The network protocol version peers must share (in the build identity)
+@type u32
+@value 1
+@source_file crates/concordia-net-engine/src/config.rs
+@source_line 113
+
+---
+
+@const CONTROL
+@purpose The session's control channel (joins, tokens, the join snapshot)
+@type ChannelId
+@value ChannelId(0)
+@source_file crates/concordia-net-engine/src/config.rs
+@source_line 116
+
+---
+
+@const RPC_RELIABLE
+@purpose Reliable, ordered RPCs
+@type ChannelId
+@value ChannelId(1)
+@source_file crates/concordia-net-engine/src/config.rs
+@source_line 118
+
+---
+
+@const RPC_UNRELIABLE
+@purpose Unreliable RPCs
+@type ChannelId
+@value ChannelId(2)
+@source_file crates/concordia-net-engine/src/config.rs
+@source_line 120
+
+---
+
+@const SNAPSHOTS
+@purpose Replication packets, server to client (unreliable)
+@type ChannelId
+@value ChannelId(3)
+@source_file crates/concordia-net-engine/src/config.rs
+@source_line 122
+
+---
+
+@const ACKS
+@purpose Snapshot acks, client to server (unreliable)
+@type ChannelId
+@value ChannelId(4)
+@source_file crates/concordia-net-engine/src/config.rs
+@source_line 124
+
+---
+
+@const CHECKS
+@purpose World-hash checkpoints and mismatch reports (reliable)
+@type ChannelId
+@value ChannelId(5)
+@source_file crates/concordia-net-engine/src/config.rs
+@source_line 126
+
+---
+
+@const MAX_JOIN_SNAPSHOT
+@purpose The largest join snapshot the server builds, in bytes (the client's default limit)
+@type u32
+@value 64 << 20
+@source_file crates/concordia-net-engine/src/driver.rs
+@source_line 21
+
+---
+
+@const ACKS_PER_MESSAGE
+@purpose Acks per ACKS message (8 bytes each), well inside the smallest datagram
+@type usize
+@value 128
+@source_file crates/concordia-net-engine/src/driver.rs
+@source_line 24
+
+---
+
+@const DEFAULT_TOP
+@purpose Entries `net.stats` lists per table by default
+@type u32
+@value 20
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 21
+
+---
+
+@const NET_SOURCE
+@purpose The `ExternalInputs` source the server records its network inputs under
+@type str
+@value "net"
+@source_file crates/concordia-net-engine/src/record.rs
+@source_line 19
+
+---
+
+@type MismatchRecord
+@kind struct
+@purpose One client's report, as the server received it
+@fields
+  player: PlayerId — The reporting player
+  report: MismatchReport — What it found
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-net-engine/src/checks.rs
+@source_line 133
+
+---
+
+@type NetMismatches
+@kind struct
+@purpose The server's newest mismatch reports (a world resource, not hashed)
+@fields
+  records: [MismatchRecord]
+  capacity: usize
+  total: u64
+@methods default, new, push, iter, total, is_empty
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-net-engine/src/checks.rs
+@source_line 142
+
+---
+
+@fn NetMismatches.default
+@sig () -> NetMismatches
+@trait_impl Default
+@source_file crates/concordia-net-engine/src/checks.rs
+@source_line 149
+
+---
+
+@fn NetMismatches.new
+@purpose A log keeping the newest `capacity` reports; errors on zero
+@sig (capacity: usize) -> NetMismatches ! NetEngineError
+@calls [NetMismatches.default]
+@source_file crates/concordia-net-engine/src/checks.rs
+@source_line 160
+
+---
+
+@fn NetMismatches.push
+@purpose Adds a report, dropping the oldest beyond the capacity
+@sig (mut self, record: MismatchRecord) -> None
+@source_file crates/concordia-net-engine/src/checks.rs
+@source_line 173
+
+---
+
+@fn NetMismatches.iter
+@purpose The kept reports, oldest first
+@sig (self) -> impl Iterator[Item=MismatchRecord]
+@source_file crates/concordia-net-engine/src/checks.rs
+@source_line 182
+
+---
+
+@fn NetMismatches.total
+@purpose Reports received this session, including dropped ones
+@sig (self) -> u64
+@source_file crates/concordia-net-engine/src/checks.rs
+@source_line 187
+
+---
+
+@fn NetMismatches.is_empty
+@purpose True if no report was ever received
+@sig (self) -> bool
+@source_file crates/concordia-net-engine/src/checks.rs
+@source_line 192
+
+---
+
+@type NetRole
+@kind enum
+@purpose Which side of a session this engine is
+@variants
+  | Standalone — One machine, no network: exactly today's engine and world hashes
+  | Server — The authority: runs the simulation and replicates it
+  | Client — A player: sends RPCs and shows what the server replicates
+@implements [Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize]
+@source_file crates/concordia-net-engine/src/config.rs
+@source_line 11
+
+---
+
+@type NetSection
+@kind struct
+@purpose `[net]` in `concordia.toml`.
+@fields
+  role: NetRole — This engine's role
+  bind: str — The server's listen address (`server`)
+  connect: str — The server to join (`client`)
+  max_players: u16 — Players the server admits (1–255)
+  budget_bytes_per_tick: u32 — Bytes each connection may receive per tick (at least 64)
+  relevance_radius: f32 — Distance relevance radius in metres; the owner's entities are always relevant
+  dormant_after_ticks: u32 — Ticks without change before an entity goes dormant (0 turns dormancy off)
+  checkpoint_every: u32 — Ticks between world-hash checkpoints sent to clients (0 turns them off)
+  reconnect_grace_secs: u32 — Seconds a dropped player's slot is held for a reconnect
+  pin_file: str — The server's certificate (DER), relative to the project: the server writes it, a client pins exactly it
+@methods default, check
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Default]
+@source_file crates/concordia-net-engine/src/config.rs
+@source_line 24
+
+---
+
+@fn NetSection.default
+@sig () -> NetSection
+@trait_impl Default
+@source_file crates/concordia-net-engine/src/config.rs
+@source_line 49
+
+---
+
+@fn NetSection.check
+@purpose Checks every value; the error names the field and its allowed range
+@sig (self) -> None ! NetEngineError
+@source_file crates/concordia-net-engine/src/config.rs
+@source_line 67
+
+---
+
+@type NetDriver
+@kind enum
+@purpose A running session driver: the server or a client
+@variants
+  | Server(NetServer) — The authority
+  | Client(NetClient) — A player
+@methods role, receive, send, server, client
+@source_file crates/concordia-net-engine/src/driver.rs
+@source_line 27
+
+---
+
+@fn NetDriver.role
+@purpose This driver's role
+@sig (self) -> NetRole
+@source_file crates/concordia-net-engine/src/driver.rs
+@source_line 36
+
+---
+
+@fn NetDriver.receive
+@purpose Runs the tick-start half: poll the session and apply what arrived
+@sig (mut self, world: World) -> None ! NetEngineError
+@calls [concordia-net-engine/driver.NetServer.receive, concordia-net-engine/driver.NetClient.receive]
+@source_file crates/concordia-net-engine/src/driver.rs
+@source_line 44
+
+---
+
+@fn NetDriver.send
+@purpose Runs the tick-end half: replicate (server) or send RPCs and acks (client)
+@sig (mut self, world: World) -> None ! NetEngineError
+@calls [concordia-net-engine/driver.NetServer.send, concordia-net-engine/driver.NetClient.send]
+@source_file crates/concordia-net-engine/src/driver.rs
+@source_line 52
+
+---
+
+@fn NetDriver.server
+@purpose The server, if this is one
+@sig (self) -> NetServer?
+@source_file crates/concordia-net-engine/src/driver.rs
+@source_line 60
+
+---
+
+@fn NetDriver.client
+@purpose The client, if this is one
+@sig (self) -> NetClient?
+@source_file crates/concordia-net-engine/src/driver.rs
+@source_line 68
+
+---
+
+@type NetEngineError
+@kind enum
+@purpose Something the network engine module refused or failed to do
+@variants
+  | Config(str) — A configuration value is out of range or inconsistent
+  | Marks(str) — A type's networking marks are inconsistent (e.g. a replicated presentation component)
+  | Roles(str) — A schedule's role tags contradict its access
+  | Rpc(str) — An RPC was refused (validation, ownership, unknown type)
+  | World(str) — A world read or write failed
+  | Net(NetError) — The transport or session failed
+  | Replication(ReplicationError) — Replication failed
+  | Wire(WireError) — The wire codec failed
+@implements [Debug, Error]
+@source_file crates/concordia-net-engine/src/error.rs
+@source_line 7
+
+---
+
+@type SessionRole
+@kind enum
+@purpose Which side of a session to start
+@variants
+  | server — The authority: listens on `bind` and replicates the play world
+  | client — A player: joins the server at `connect`
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 26
+
+---
+
+@type NetSessionStart
+@kind struct
+@purpose Start a network session in this engine: a server (listening on bind) or a client (joining connect)
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 35
+
+---
+
+@fn NetSessionStart.call
+@sig (engine: Engine, _: CallCtx, p: NetSessionStartParams) -> NetSessionStartResult ! ApiError
+@calls [handle, NetHandle.is_running, invalid, session_section, build_identity, start_driver, concordia-api.Engine.registry, concordia-api.Engine.sim_rate, concordia-api.Engine.project, concordia-api.Engine.state_and_play_mut, methods::prepare, NetHandle.set, session_role, internal_msg]
+@trait_impl Method
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 232
+
+---
+
+@type NetSessionStartParams
+@kind struct
+@purpose `net.session.start` params
+@fields
+  role: SessionRole? — server or client (default: [net] role)
+  bind: str? — The server's listen address, e.g. "0.0.0.0:7777" (default: [net] bind)
+  connect: str? — The server a client joins, e.g. "127.0.0.1:7777" (default: [net] connect)
+  actor: Actor? — Who is starting it (required; logged)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 40
+
+---
+
+@type NetSessionStartResult
+@kind struct
+@purpose `net.session.start` result
+@fields
+  role: SessionRole — The role started
+  address: str — The address listened on (server) or joined (client)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 53
+
+---
+
+@type NetSessionStop
+@kind struct
+@purpose Stop the running network session (a client leaves the server; a server drops every player)
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 62
+
+---
+
+@fn NetSessionStop.call
+@sig (engine: Engine, _: CallCtx, _: NetSessionStopParams) -> NetSessionStopResult ! ApiError
+@calls [handle, NetHandle.take, session_role, NetDriver.role, concordia-net-engine/driver.NetClient.player, concordia-net-engine/driver.NetClient.leave]
+@trait_impl Method
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 272
+
+---
+
+@type NetSessionStopParams
+@kind struct
+@purpose `net.session.stop` params
+@fields
+  actor: Actor? — Who is stopping it (required; logged)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 67
+
+---
+
+@type NetSessionStopResult
+@kind struct
+@purpose `net.session.stop` result
+@fields
+  stopped: SessionRole? — The role that stopped, if a session was running
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 74
+
+---
+
+@type NetInspect
+@kind struct
+@purpose Explain what one player's client sees of an entity and why (server only): sent, not relevant (with the distance and...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 81
+
+---
+
+@fn NetInspect.call
+@sig (engine: Engine, _: CallCtx, p: NetInspectParams) -> NetInspectResult ! ApiError
+@calls [handle, NetHandle.lock, server_of, concordia-api.Engine.world, concordia-api/methods.EntityRef.resolve, connected, owner, concordia-net-engine/driver.NetServer.map, NetMap.net, concordia-net-engine/driver.NetServer.replicator, concordia-replication/snapshot.Replicator.explain, concordia-net-engine/driver.NetServer.relevance, internal, inspect_result, entity_net]
+@trait_impl Method
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 295
+
+---
+
+@type NetInspectParams
+@kind struct
+@purpose `net.inspect` params
+@fields
+  player: u16 — The player's number (net.stats lists connected players)
+  entity: EntityRef — The entity, in the server's play world
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 86
+
+---
+
+@type SeenAs
+@kind enum
+@purpose What a client sees of an entity
+@variants
+  | sent — The client has it, up to date or with its latest changes on the way
+  | not_relevant — Outside the player's relevance radius
+  | dormant — The client has it; unchanged for a while, so it costs nothing until it changes
+  | starved — Changes wait behind higher-priority entities in the bandwidth budget
+  | over_budget — Its next record is bigger than the whole per-tick budget
+  | not_replicated — No replicated field: the server never sends it
+  | unknown — Not in the last replicated tick (just created or despawned)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 96
+
+---
+
+@type NetInspectResult
+@kind struct
+@purpose `net.inspect` result
+@fields
+  seen: SeenAs — What the client sees
+  reason: str — Why, in plain words, with what to change
+  net_id: u32? — The entity's network id, if it has one
+  owner: u16? — The player owning the entity, if any (owners always see their entities)
+  distance: f32? — Metres from the player's view point on the XZ plane (not_relevant only)
+  radius: f32? — The relevance radius in metres ([net] relevance_radius)
+  priority: f32? — Its priority last tick (starved only; it rises each tick it waits)
+  budget_bytes_per_tick: u32 — The player's bytes per tick ([net] budget_bytes_per_tick)
+  relevant_entities: u32 — Entities this player's client currently holds
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 115
+
+---
+
+@type NetStatsMethod
+@kind struct
+@purpose Bandwidth per player (server only): bytes and packets on the last tick and the whole session, the entities and...
+@methods call
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Method]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 138
+
+---
+
+@fn NetStatsMethod.call
+@sig (engine: Engine, _: CallCtx, p: NetStatsParams) -> NetStatsResult ! ApiError
+@calls [handle, NetHandle.lock, connected, connection, player_bandwidth]
+@trait_impl Method
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 331
+
+---
+
+@type NetStatsParams
+@kind struct
+@purpose `net.stats` params
+@fields
+  player: u16? — One player's number (default: every connected player)
+  top: u32? — Rows per table, largest first (default 20)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 143
+
+---
+
+@type NetStatsResult
+@kind struct
+@purpose `net.stats` result
+@fields
+  role: SessionRole — This engine's role
+  players: [PlayerBandwidth] — Per player, in number order (empty on a client: statistics are kept on the server)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 152
+
+---
+
+@type PlayerBandwidth
+@kind struct
+@purpose One player's bandwidth
+@fields
+  player: u16 — The player's number
+  budget_bytes_per_tick: u32? — Its bytes per tick, if still connected
+  tick: u64? — The tick `last_tick` covers
+  last_tick: Bandwidth — The last tick
+  total: Bandwidth — The whole session
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 161
+
+---
+
+@type Bandwidth
+@kind struct
+@purpose Bytes over a span of ticks
+@fields
+  bytes: u64 — Replication bytes
+  packets: u64 — Replication packets
+  rpc_bytes: u64 — RPC bytes
+  rpcs: u64 — RPCs sent
+  entities: [EntityBandwidth] — The costliest entities
+  properties: [PropertyBandwidth] — The costliest properties, summed over entities
+  rpc_types: [RpcBandwidth] — RPC traffic per RPC type
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 176
+
+---
+
+@type EntityBandwidth
+@kind struct
+@purpose One entity's bytes
+@fields
+  net_id: u32 — Its network id
+  archetype: str — Its replicated components
+  bytes: u64 — Its bytes
+  records: u64 — Its records (spawns, updates, despawns)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 195
+
+---
+
+@type PropertyBandwidth
+@kind struct
+@purpose One property's bytes
+@fields
+  property: str — Component.field.
+  bytes: u64 — Its bytes
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 208
+
+---
+
+@type RpcBandwidth
+@kind struct
+@purpose One RPC type's bytes
+@fields
+  rpc: str — The RPC type
+  calls: u64 — Calls sent
+  bytes: u64 — Their bytes
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 217
+
+---
+
+@type NetHandle
+@kind struct
+@purpose The running session's driver and the project's `[net]`, shared by the schedule's systems and the `net.*` tools
+@fields
+  driver: Arc[Mutex[NetDriver?]]
+  section: Arc[NetSection]
+@methods new, section, lock, set, take, is_running, with, fmt
+@implements [Clone, Default, Debug]
+@source_file crates/concordia-net-engine/src/module.rs
+@source_line 22
+
+---
+
+@fn NetHandle.new
+@purpose A handle for `section` with no session
+@sig (section: NetSection) -> NetHandle
+@source_file crates/concordia-net-engine/src/module.rs
+@source_line 29
+
+---
+
+@fn NetHandle.section
+@purpose The project's `[net]` settings
+@sig (self) -> NetSection
+@source_file crates/concordia-net-engine/src/module.rs
+@source_line 37
+
+---
+
+@fn NetHandle.lock
+@purpose Locks the driver slot (a poisoned lock is recovered: the driver holds no invariants a panic could break half-way...
+@sig (self) -> MutexGuard[NetDriver?]
+@source_file crates/concordia-net-engine/src/module.rs
+@source_line 43
+
+---
+
+@fn NetHandle.set
+@purpose Installs `driver`, dropping (closing) any earlier one
+@sig (self, driver: NetDriver) -> None
+@calls [NetHandle.lock]
+@source_file crates/concordia-net-engine/src/module.rs
+@source_line 50
+
+---
+
+@fn NetHandle.take
+@purpose Removes and returns the driver
+@sig (self) -> NetDriver?
+@calls [NetHandle.lock]
+@source_file crates/concordia-net-engine/src/module.rs
+@source_line 55
+
+---
+
+@fn NetHandle.is_running
+@purpose True while a session runs
+@sig (self) -> bool
+@calls [NetHandle.lock]
+@source_file crates/concordia-net-engine/src/module.rs
+@source_line 60
+
+---
+
+@fn NetHandle.with
+@purpose Runs `f` on the driver, if a session runs
+@sig [R](self, f: fn(NetDriver) -> R) -> R?
+@calls [NetHandle.lock]
+@source_file crates/concordia-net-engine/src/module.rs
+@source_line 65
+
+---
+
+@fn NetHandle.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@calls [NetHandle.with]
+@trait_impl Debug
+@source_file crates/concordia-net-engine/src/module.rs
+@source_line 71
+
+---
+
+@type NetModule
+@kind struct
+@purpose The `[net]` module
+@fields
+  section: NetSection
+  handle: NetHandle
+@methods new, section, handle, start, setup, name, register_types, methods, engine_state, start_play, start_play_in, stop_play
+@implements [Debug, Clone, EngineModule]
+@source_file crates/concordia-net-engine/src/module.rs
+@source_line 79
+
+---
+
+@fn NetModule.new
+@purpose The module for `section` (checked)
+@sig (section: NetSection) -> NetModule ! NetEngineError
+@calls [NetSection.check, NetHandle.new]
+@source_file crates/concordia-net-engine/src/module.rs
+@source_line 86
+
+---
+
+@fn NetModule.section
+@purpose Its configuration
+@sig (self) -> NetSection
+@source_file crates/concordia-net-engine/src/module.rs
+@source_line 95
+
+---
+
+@fn NetModule.handle
+@purpose The handle the play schedule and the tools share
+@sig (self) -> NetHandle
+@source_file crates/concordia-net-engine/src/module.rs
+@source_line 100
+
+---
+
+@fn NetModule.start
+@purpose Opens the session, prepares `world` and returns the role-tagged schedule
+@sig (self, engine: Engine, world: World) -> None ! NetEngineError
+@calls [concordia-api.Engine.registry, check_presentation, concordia-net-engine/bridge.PropertyTable.build, concordia-terra.World.insert_resource, concordia-net-engine/bridge.PropertyTable.component_names, build_identity, start_driver, concordia-api.Engine.sim_rate, concordia-api.Engine.project, concordia-net-engine/driver.NetServer.prepare, concordia-net-engine/driver.NetClient.prepare, NetHandle.set]
+@source_file crates/concordia-net-engine/src/module.rs
+@source_line 105
+
+---
+
+@fn NetModule.setup
+@purpose The play schedule's net systems (idle while no driver runs) and the shared handle
+@sig (self) -> PlaySetup
+@calls [play_schedule]
+@source_file crates/concordia-net-engine/src/module.rs
+@source_line 129
+
+---
+
+@fn NetModule.name
+@sig (self) -> str
+@trait_impl EngineModule
+@source_file crates/concordia-net-engine/src/module.rs
+@source_line 138
+
+---
+
+@fn NetModule.register_types
+@sig (self, registry: TypeRegistry) -> None ! RegistryError
+@calls [register_types]
+@trait_impl EngineModule
+@source_file crates/concordia-net-engine/src/module.rs
+@source_line 142
+
+---
+
+@fn NetModule.methods
+@sig (self) -> [MethodInfo]
+@calls [methods]
+@trait_impl EngineModule
+@source_file crates/concordia-net-engine/src/module.rs
+@source_line 146
+
+---
+
+@fn NetModule.engine_state
+@sig (self) -> dyn Any + Send?
+@trait_impl EngineModule
+@source_file crates/concordia-net-engine/src/module.rs
+@source_line 150
+
+---
+
+@fn NetModule.start_play
+@sig (self, _world: World) -> PlaySetup ! ApiError
+@trait_impl EngineModule
+@source_file crates/concordia-net-engine/src/module.rs
+@source_line 154
+
+---
+
+@fn NetModule.start_play_in
+@sig (self, engine: Engine, world: World) -> PlaySetup ! ApiError
+@calls [NetModule.start, concordia-api.ApiError.new, NetModule.setup]
+@trait_impl EngineModule
+@source_file crates/concordia-net-engine/src/module.rs
+@source_line 158
+
+---
+
+@fn NetModule.stop_play
+@sig (self, _engine: Engine, _world: World) -> None
+@calls [NetHandle.take, concordia-net-engine/driver.NetClient.player, concordia-net-engine/driver.NetClient.leave]
+@trait_impl EngineModule
+@source_file crates/concordia-net-engine/src/module.rs
+@source_line 168
+
+---
+
+@type NetInput
+@kind enum
+@purpose One input the network gave the server on a tick, in the order it was applied
+@variants
+  | Joined(player: PlayerId) — A player joined (a new slot, not a reconnect)
+  | Left(player: PlayerId) — A player left for good (graceful leave, grace expired or kicked)
+  | Rpc(player: PlayerId, call: RpcCall) — A player's server RPC
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-net-engine/src/record.rs
+@source_line 23
+
+---
+
+@type NetViewer
+@kind struct
+@purpose Marks the entity a player views the world from (a camera rig or its character)
+@implements [Debug, Clone, Copy, Default, PartialEq, Eq, Reflect, Serialize, Deserialize]
+@source_file crates/concordia-net-engine/src/relevance.rs
+@source_line 19
+
+---
+
+@type GridRelevance
+@kind struct
+@purpose An entity is relevant within `radius` metres of the viewer on the XZ plane (height is ignored), and always to its owner
+@fields
+  radius: f32
+@methods new, from_section, radius_m, is_relevant, radius, distance
+@implements [Debug, Clone, Copy, PartialEq, Relevance]
+@source_file crates/concordia-net-engine/src/relevance.rs
+@source_line 24
+
+---
+
+@fn GridRelevance.new
+@purpose A rule of `radius` metres; errors unless it is finite and above zero
+@sig (radius: f32) -> GridRelevance ! NetEngineError
+@source_file crates/concordia-net-engine/src/relevance.rs
+@source_line 30
+
+---
+
+@fn GridRelevance.from_section
+@purpose The rule `[net] relevance_radius` describes
+@sig (section: NetSection) -> GridRelevance ! NetEngineError
+@calls [GridRelevance.new]
+@source_file crates/concordia-net-engine/src/relevance.rs
+@source_line 40
+
+---
+
+@fn GridRelevance.radius_m
+@purpose The radius in metres
+@sig (self) -> f32
+@source_file crates/concordia-net-engine/src/relevance.rs
+@source_line 45
+
+---
+
+@fn GridRelevance.is_relevant
+@sig (self, connection: ConnectionId, viewer: [f32; 3], entity: ReplicatedEntity) -> bool
+@calls [planar_distance]
+@trait_impl Relevance
+@source_file crates/concordia-net-engine/src/relevance.rs
+@source_line 51
+
+---
+
+@fn GridRelevance.radius
+@sig (self) -> f32?
+@trait_impl Relevance
+@source_file crates/concordia-net-engine/src/relevance.rs
+@source_line 64
+
+---
+
+@fn GridRelevance.distance
+@sig (self, viewer: [f32; 3], position: [f32; 3]) -> f32
+@calls [planar_distance]
+@trait_impl Relevance
+@source_file crates/concordia-net-engine/src/relevance.rs
+@source_line 68
+
+---
+
+@type RpcCall
+@kind struct
+@purpose One RPC on the wire: its type, its target entity and its arguments (canonical wire bytes)
+@fields
+  rpc: str — The signal type's name
+  target: NetId — The entity it is raised on
+  args: Bytes — The signal value as `concordia-reflect` wire bytes
+  reliable: bool — Sent on the reliable channel
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-net-engine/src/rpc.rs
+@source_line 34
+
+---
+
+@type Audience
+@kind enum
+@purpose Who a server-side outgoing RPC goes to
+@variants
+  | Owner — The target's owner (a client RPC)
+  | Relevant — Every client the target is relevant to (a multicast)
+@implements [Debug, Clone, Copy, PartialEq, Eq]
+@source_file crates/concordia-net-engine/src/rpc.rs
+@source_line 47
+
+---
+
+@type NetStats
+@kind struct
+@purpose Every connection's traffic
+@fields
+  connections: dict[ConnectionId, ConnectionStats]
+@methods new, record_packet, record_bytes, record_rpc, remove, connection, connections, at_tick
+@implements [Debug, Clone, Default, PartialEq]
+@source_file crates/concordia-net-engine/src/stats.rs
+@source_line 11
+
+---
+
+@fn NetStats.new
+@purpose Empty statistics
+@sig () -> NetStats
+@source_file crates/concordia-net-engine/src/stats.rs
+@source_line 67
+
+---
+
+@fn NetStats.record_packet
+@purpose Counts one replication packet to `connection`, by entity and property
+@sig (mut self, connection: ConnectionId, breakdown: PacketBreakdown) -> None
+@calls [NetStats.at_tick]
+@source_file crates/concordia-net-engine/src/stats.rs
+@source_line 72
+
+---
+
+@fn NetStats.record_bytes
+@purpose Counts one packet of `bytes` without a breakdown (e.g. what a client received)
+@sig (mut self, connection: ConnectionId, tick: u64, bytes: usize) -> None
+@calls [NetStats.at_tick]
+@source_file crates/concordia-net-engine/src/stats.rs
+@source_line 80
+
+---
+
+@fn NetStats.record_rpc
+@purpose Counts one RPC of type `rpc` and `bytes` sent to `connection` on `tick`
+@sig (mut self, connection: ConnectionId, tick: u64, rpc: str, bytes: usize) -> None
+@calls [NetStats.at_tick]
+@source_file crates/concordia-net-engine/src/stats.rs
+@source_line 89
+
+---
+
+@fn NetStats.remove
+@purpose Forgets a connection (it left)
+@sig (mut self, connection: ConnectionId) -> None
+@source_file crates/concordia-net-engine/src/stats.rs
+@source_line 101
+
+---
+
+@fn NetStats.connection
+@purpose One connection's traffic
+@sig (self, connection: ConnectionId) -> ConnectionStats?
+@source_file crates/concordia-net-engine/src/stats.rs
+@source_line 106
+
+---
+
+@fn NetStats.connections
+@purpose Every connection's traffic, in id order
+@sig (self) -> impl Iterator[Item=(ConnectionId, ConnectionStats)]
+@source_file crates/concordia-net-engine/src/stats.rs
+@source_line 111
+
+---
+
+@fn NetStats.at_tick
+@purpose The connection's stats, starting a new last-tick tally when `tick` moved on
+@sig (mut self, connection: ConnectionId, tick: u64) -> ConnectionStats
+@source_file crates/concordia-net-engine/src/stats.rs
+@source_line 116
+
+---
+
+@type ConnectionStats
+@kind struct
+@purpose One connection's traffic: the last tick's and the session's
+@fields
+  tick: u64? — The tick `last_tick` covers
+  last_tick: Tally — What was sent on that tick
+  total: Tally — What was sent since the connection's first record
+@implements [Debug, Clone, Default, PartialEq]
+@source_file crates/concordia-net-engine/src/stats.rs
+@source_line 17
+
+---
+
+@type Tally
+@kind struct
+@purpose Bytes and counts over some span of ticks
+@fields
+  bytes: u64 — Replication bytes (whole packets)
+  packets: u64 — Replication packets
+  rpc_bytes: u64 — RPC bytes
+  rpcs: u64 — RPCs sent
+  entities: dict[NetId, EntityTally] — Replication bytes per entity
+  rpc_types: dict[str, RpcTally] — RPC bytes and calls per RPC type
+@methods add_packet, by_property
+@implements [Debug, Clone, Default, PartialEq]
+@source_file crates/concordia-net-engine/src/stats.rs
+@source_line 28
+
+---
+
+@fn Tally.add_packet
+@sig (mut self, breakdown: PacketBreakdown) -> None
+@source_file crates/concordia-net-engine/src/stats.rs
+@source_line 127
+
+---
+
+@fn Tally.by_property
+@purpose Bytes per property across every entity, in id order
+@sig (self) -> dict[PropertyId, u64]
+@source_file crates/concordia-net-engine/src/stats.rs
+@source_line 144
+
+---
+
+@type EntityTally
+@kind struct
+@purpose One entity's replication bytes
+@fields
+  archetype: str — Its archetype as last sent
+  bytes: u64 — Its records' bytes
+  records: u64 — Its records
+  properties: dict[PropertyId, u64] — Bytes per property value carried
+@implements [Debug, Clone, Default, PartialEq]
+@source_file crates/concordia-net-engine/src/stats.rs
+@source_line 45
+
+---
+
+@type RpcTally
+@kind struct
+@purpose One RPC type's traffic
+@fields
+  calls: u64 — Calls sent
+  bytes: u64 — Their bytes
+@implements [Debug, Clone, Copy, Default, PartialEq, Eq]
+@source_file crates/concordia-net-engine/src/stats.rs
+@source_line 58
+
+---
+
+@type NetOwner
+@kind struct
+@purpose The player that owns an entity: only that player's server RPCs may target it
+@fields
+  player: u16 — The owning player's number
+@implements [Debug, Clone, Copy, PartialEq, Eq, Reflect, Serialize, Deserialize]
+@source_file crates/concordia-net-engine/src/types.rs
+@source_line 13
+
+---
+
+@type NetEntity
+@kind struct
+@purpose An entity's network id, the same on the server and every client
+@fields
+  id: u32 — The id
+@implements [Debug, Clone, Copy, PartialEq, Eq, Reflect, Serialize, Deserialize]
+@source_file crates/concordia-net-engine/src/types.rs
+@source_line 22
+
+---
+
+@type NetMap
+@kind struct
+@purpose Both directions between local entities and network ids (one per world)
+@fields
+  by_net: dict[NetId, EntityId]
+  by_entity: dict[EntityId, NetId]
+@methods insert, entity, net, remove_net, remove_entity, iter, len, is_empty
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-net-engine/src/types.rs
+@source_line 29
+
+---
+
+@fn NetMap.insert
+@purpose Links `entity` and `net`, replacing older links of either
+@sig (mut self, net: NetId, entity: EntityId) -> None
+@calls [NetMap.remove_net, NetMap.remove_entity]
+@source_file crates/concordia-net-engine/src/types.rs
+@source_line 36
+
+---
+
+@fn NetMap.entity
+@purpose The local entity for `net`
+@sig (self, net: NetId) -> EntityId?
+@source_file crates/concordia-net-engine/src/types.rs
+@source_line 44
+
+---
+
+@fn NetMap.net
+@purpose The network id of `entity`
+@sig (self, entity: EntityId) -> NetId?
+@source_file crates/concordia-net-engine/src/types.rs
+@source_line 49
+
+---
+
+@fn NetMap.remove_net
+@purpose Unlinks `net`; returns its entity
+@sig (mut self, net: NetId) -> EntityId?
+@source_file crates/concordia-net-engine/src/types.rs
+@source_line 54
+
+---
+
+@fn NetMap.remove_entity
+@purpose Unlinks `entity`; returns its id
+@sig (mut self, entity: EntityId) -> NetId?
+@source_file crates/concordia-net-engine/src/types.rs
+@source_line 61
+
+---
+
+@fn NetMap.iter
+@purpose Every link, in `NetId` order
+@sig (self) -> impl Iterator[Item=(NetId, EntityId)]
+@source_file crates/concordia-net-engine/src/types.rs
+@source_line 68
+
+---
+
+@fn NetMap.len
+@purpose Number of links
+@sig (self) -> usize
+@source_file crates/concordia-net-engine/src/types.rs
+@source_line 73
+
+---
+
+@fn NetMap.is_empty
+@purpose True with no links
+@sig (self) -> bool
+@source_file crates/concordia-net-engine/src/types.rs
+@source_line 78
+
+---
+
+@fn check_presentation
+@purpose Errors if any presentation-only component (including runtime-described ones in `world`) has a replicated field
+@sig (registry: TypeRegistry, world: World) -> None ! NetEngineError
+@calls [concordia-net-engine/bridge.replicated_components, concordia-reflect.TypeRegistration.info, concordia-terra.World.is_presentation, concordia-net-engine/bridge.presentation_error]
+@source_file crates/concordia-net-engine/src/bridge.rs
+@source_line 24
+
+---
+
+@fn digest
+@purpose FNV-1a 64 of `bytes` (the checkpoint digest; stable across builds and platforms)
+@sig (bytes: bytes) -> u64
+@source_file crates/concordia-net-engine/src/checks.rs
+@source_line 34
+
+---
+
+@fn is_due
+@purpose True on ticks a checkpoint is due (`every` 0 turns checkpoints off)
+@sig (tick: u64, every: u32) -> bool
+@source_file crates/concordia-net-engine/src/checks.rs
+@source_line 43
+
+---
+
+@fn checkpoint_for
+@purpose Server: the checkpoint for `connection` on `tick`, when one is due and it has acknowledged anything; send it on CHECKS
+@sig (replicator: Replicator, connection: ConnectionId, tick: u64, every: u32) -> Bytes? ! NetEngineError
+@calls [is_due, concordia-replication/snapshot.Replicator.acked_baseline, digest, concordia-net-engine/checks.encode_checkpoint]
+@source_file crates/concordia-net-engine/src/checks.rs
+@source_line 49
+
+---
+
+@fn on_checkpoint
+@purpose Client: checks a received checkpoint; returns the report to send back on CHECKS, if anything differed
+@sig (world: World, replica: ClientReplica, table: PropertyTable, map: NetMap, bytes: bytes) -> Bytes? ! NetEngineError
+@calls [concordia-net-engine/checks.decode_checkpoint, concordia-net-engine/checks.against_checkpoint, concordia-net-engine/checks.against_world, component_name, concordia-net-engine/checks.encode_report]
+@source_file crates/concordia-net-engine/src/checks.rs
+@source_line 76
+
+---
+
+@fn on_report
+@purpose Server: stores and logs a client's mismatch report; errors on malformed bytes
+@sig (world: World, player: PlayerId, bytes: bytes) -> None ! NetEngineError
+@calls [concordia-net-engine/checks.decode_report, concordia-terra.World.resource, concordia-terra.World.insert_resource, NetMismatches.default, concordia-terra.World.resource_mut]
+@source_file crates/concordia-net-engine/src/checks.rs
+@source_line 102
+
+---
+
+@fn component_name
+@purpose The component a property belongs to, for a report
+@sig (table: PropertyTable, property: PropertyId) -> str
+@calls [concordia-net-engine/bridge.PropertyTable.property]
+@source_file crates/concordia-net-engine/src/checks.rs
+@source_line 124
+
+---
+
+@fn channels
+@purpose The channel table every role uses
+@sig () -> ChannelTable ! NetEngineError
+@calls [concordia-net.ChannelTable.new]
+@source_file crates/concordia-net-engine/src/config.rs
+@source_line 129
+
+---
+
+@fn world_tick
+@purpose The world's tick (completed ticks on its `SimClock`; 0 without one)
+@sig (world: World) -> u64
+@calls [concordia-terra.World.resource]
+@source_file crates/concordia-net-engine/src/driver.rs
+@source_line 77
+
+---
+
+@fn session_tick
+@purpose The world's tick as a session `Tick`
+@sig (world: World) -> Tick
+@calls [world_tick]
+@source_file crates/concordia-net-engine/src/driver.rs
+@source_line 82
+
+---
+
+@fn rpc_channel
+@purpose The channel an RPC travels on
+@sig (call: RpcCall) -> ChannelId
+@source_file crates/concordia-net-engine/src/driver.rs
+@source_line 87
+
+---
+
+@fn is_rpc_channel
+@purpose True for either RPC channel
+@sig (channel: ChannelId) -> bool
+@source_file crates/concordia-net-engine/src/driver.rs
+@source_line 96
+
+---
+
+@fn encode_acks
+@purpose Acks as ACKS messages: little-endian `u64` sequences, [`ACKS_PER_MESSAGE`] at most each
+@sig (sequences: [u64]) -> [Bytes]
+@source_file crates/concordia-net-engine/src/driver.rs
+@source_line 101
+
+---
+
+@fn decode_acks
+@purpose Decodes an ACKS message; errors unless it is a whole number of `u64`s
+@sig (bytes: bytes) -> [u64] ! NetEngineError
+@source_file crates/concordia-net-engine/src/driver.rs
+@source_line 112
+
+---
+
+@fn warn
+@purpose Logs a per-message failure the driver survives (a bad packet, a refused RPC)
+@sig (what: str, error: NetEngineError) -> None
+@source_file crates/concordia-net-engine/src/driver.rs
+@source_line 130
+
+---
+
+@fn register_types
+@purpose Registers the module's component and signal types
+@sig (registry: TypeRegistry) -> None ! RegistryError
+@calls [concordia-terra.register_component]
+@source_file crates/concordia-net-engine/src/lib.rs
+@source_line 29
+
+---
+
+@fn methods
+@purpose The `net.*` methods, for `NetModule::methods`
+@sig () -> [MethodInfo]
+@calls [concordia-api.MethodInfo.of]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 363
+
+---
+
+@fn handle
+@purpose The module's handle (cloned: it is shared)
+@sig (engine: Engine) -> NetHandle ! ApiError
+@calls [concordia-api.Engine.state, invalid]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 373
+
+---
+
+@fn session_section
+@purpose `[net]` with the call's overrides; errors when the result names no role or is invalid
+@sig (engine: Engine, p: NetSessionStartParams) -> NetSection ! ApiError
+@calls [handle, NetHandle.section, invalid, concordia-api.ApiError.at, NetSection.check]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 380
+
+---
+
+@fn methods::prepare
+@sig (driver: NetDriver, world: World) -> None
+@calls [concordia-net-engine/driver.NetServer.prepare, concordia-net-engine/driver.NetClient.prepare]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 401
+
+---
+
+@fn session_role
+@sig (role: NetRole) -> SessionRole?
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 408
+
+---
+
+@fn server_of
+@sig (driver: NetDriver?, method: str) -> NetServer ! ApiError
+@calls [invalid]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 416
+
+---
+
+@fn connected
+@purpose The player's connection; errors naming the connected players when it isn't one of them
+@sig (server: NetServer, player: u16) -> ConnectionId ! ApiError
+@calls [concordia-net-engine/driver.NetServer.players, connection, invalid, concordia-api.ApiError.at]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 426
+
+---
+
+@fn connection
+@sig (player: u16) -> ConnectionId
+@calls [concordia-net-engine/driver.connection_of]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 443
+
+---
+
+@fn entity_net
+@sig (server: NetServer, entity: EntityId) -> u32?
+@calls [concordia-net-engine/driver.NetServer.map, NetMap.net]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 447
+
+---
+
+@fn inspect_result
+@sig (server: NetServer, connection: ConnectionId, player: u16, visibility: Visibility, owner: u16?, net_id: u32?) -> NetInspectResult
+@calls [concordia-net-engine/driver.NetServer.replicator, concordia-net-engine/driver.NetServer.section, concordia-replication/snapshot.Replicator.budget, concordia-replication/snapshot.Replicator.relevant_entities, explain_in_words]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 451
+
+---
+
+@fn explain_in_words
+@purpose The reason, in plain words, with what to change
+@sig (player: u16, v: Visibility, budget: u32, section: NetSection) -> str
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 493
+
+---
+
+@fn player_bandwidth
+@sig (server: NetServer, connection: ConnectionId, stats: ConnectionStats, top: usize) -> PlayerBandwidth?
+@calls [concordia-net-engine/driver.player_of, concordia-net-engine/driver.NetServer.property_table, concordia-net-engine/driver.NetServer.replicator, concordia-replication/snapshot.Replicator.budget, bandwidth]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 537
+
+---
+
+@fn bandwidth
+@sig (tally: Tally, table: PropertyTable, top: usize) -> Bandwidth
+@calls [archetype_name, Tally.by_property, property_name]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 558
+
+---
+
+@fn archetype_name
+@sig (table: PropertyTable, archetype: str) -> str
+@calls [concordia-net-engine/bridge.PropertyTable.archetype_names]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 603
+
+---
+
+@fn property_name
+@sig (table: PropertyTable, id: PropertyId) -> str
+@calls [concordia-net-engine/bridge.PropertyTable.property]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 610
+
+---
+
+@fn not_running
+@sig () -> ApiError
+@calls [invalid]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 617
+
+---
+
+@fn invalid
+@sig (message: impl Into[str]) -> ApiError
+@calls [concordia-api.ApiError.new]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 621
+
+---
+
+@fn internal
+@sig (e: NetEngineError) -> ApiError
+@calls [concordia-api.ApiError.new]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 625
+
+---
+
+@fn internal_msg
+@sig (what: str) -> ApiError
+@calls [concordia-api.ApiError.new]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 629
+
+---
+
+@fn start_error
+@purpose A session that failed to open is the caller's to fix (address in use, no pin file, …)
+@sig (e: NetEngineError) -> ApiError
+@calls [invalid, internal]
+@source_file crates/concordia-net-engine/src/methods.rs
+@source_line 634
+
+---
+
+@fn play_schedule
+@purpose The systems the module adds: `net.receive` first in `PrePhysics`, `net.send` after the tick (both idle without a...
+@sig (role: NetRole, handle: NetHandle) -> Schedule
+@calls [concordia-terra.Schedule.new, concordia-terra.Schedule.add_in, concordia-terra.system, run, concordia-terra.Schedule.add_tick_end_system, concordia-terra.Schedule.set_net_role, run_role]
+@source_file crates/concordia-net-engine/src/module.rs
+@source_line 180
+
+---
+
+@fn run
+@purpose Runs one driver half, logging a failure (the session keeps going next tick)
+@sig (handle: NetHandle, half: str, f: fn(NetDriver) -> Result[None, NetEngineError]) -> None
+@calls [NetHandle.with]
+@source_file crates/concordia-net-engine/src/module.rs
+@source_line 204
+
+---
+
+@fn start_driver
+@purpose Opens a QUIC session for `section` (a server listening on `bind`, writing its certificate to `pin_file`; or a client...
+@sig (section: NetSection, registry: TypeRegistry, build: BuildIdentity, rate: TickRate, project: Path) -> NetDriver ! NetEngineError
+@calls [NetSection.check, concordia-net/quic.QuicConfig.builder, channels, concordia-net/quic.QuicConfigBuilder.build, concordia-net.QuicTransport.server, parse_addr, write_pin, concordia-net/session.ServerSecret.from_os_entropy, concordia-net-engine/driver.NetServer.new, read_pin, concordia-net.QuicTransport.client, concordia-net-engine/driver.NetClient.new]
+@source_file crates/concordia-net-engine/src/module.rs
+@source_line 216
+
+---
+
+@fn build_identity
+@purpose This build's identity: the engine version, the protocol and every module's fingerprints (the replay header's code...
+@sig (engine: Engine) -> BuildIdentity ! NetEngineError
+@calls [concordia-api.Engine.fingerprints, concordia-net-wire.BuildIdentity.new, concordia-core.version]
+@source_file crates/concordia-net-engine/src/module.rs
+@source_line 250
+
+---
+
+@fn parse_addr
+@sig (text: str) -> SocketAddr ! NetEngineError
+@source_file crates/concordia-net-engine/src/module.rs
+@source_line 263
+
+---
+
+@fn write_pin
+@purpose Writes the server's certificate where clients read it
+@sig (path: Path, pin: CertificatePin) -> None ! NetEngineError
+@calls [concordia-net/quic.CertificatePin.der]
+@source_file crates/concordia-net-engine/src/module.rs
+@source_line 269
+
+---
+
+@fn read_pin
+@purpose Reads the certificate a client pins
+@sig (path: Path) -> CertificatePin ! NetEngineError
+@calls [concordia-net/quic.CertificatePin.from_der]
+@source_file crates/concordia-net-engine/src/module.rs
+@source_line 280
+
+---
+
+@fn server_inputs
+@purpose Server: this tick's network inputs
+@sig (world: World, tick: u64, live: fn() -> [NetInput]) -> [NetInput] ! NetEngineError
+@calls [ensure_log, concordia-terra.World.resource_mut, refuse_repeat, recorded, concordia-net-engine/record.encode]
+@source_file crates/concordia-net-engine/src/record.rs
+@source_line 46
+
+---
+
+@fn ensure_log
+@purpose Adds an empty `ExternalInputs` when the world has none
+@sig (world: World) -> None
+@calls [concordia-terra.World.resource, concordia-terra.World.insert_resource]
+@source_file crates/concordia-net-engine/src/record.rs
+@source_line 67
+
+---
+
+@fn recorded
+@purpose The recorded inputs for `tick` (none when nothing was recorded)
+@sig (log: ExternalInputs, tick: u64) -> [NetInput] ! NetEngineError
+@calls [concordia-core.ExternalInputs.recorded, concordia-net-engine/record.decode]
+@source_file crates/concordia-net-engine/src/record.rs
+@source_line 74
+
+---
+
+@fn refuse_repeat
+@purpose Errors if `tick`'s network inputs were already recorded (one record per tick and source)
+@sig (log: ExternalInputs, tick: u64) -> None ! NetEngineError
+@source_file crates/concordia-net-engine/src/record.rs
+@source_line 80
+
+---
+
+@fn planar_distance
+@purpose Distance on the XZ plane
+@sig (a: [f32; 3], b: [f32; 3]) -> f32
+@source_file crates/concordia-net-engine/src/relevance.rs
+@source_line 74
+
+---
+
+@fn replicator_for
+@purpose The server's replicator for `section`: dormancy from `dormant_after_ticks`, values bit-packed by the property...
+@sig (section: NetSection, table: PropertyTable) -> Replicator ! NetEngineError
+@calls [concordia-replication/snapshot.Replicator.new, concordia-replication/snapshot.Replicator.with_rules, concordia-net-engine/bridge.PropertyTable.rules, concordia-replication/snapshot.Replicator.with_dormancy]
+@source_file crates/concordia-net-engine/src/relevance.rs
+@source_line 82
+
+---
+
+@fn replica_for
+@purpose A client's replica, unpacking values by the property table's rules
+@sig (table: PropertyTable) -> ClientReplica ! NetEngineError
+@calls [concordia-replication/snapshot.ClientReplica.new, concordia-replication/snapshot.ClientReplica.with_rules, concordia-net-engine/bridge.PropertyTable.rules]
+@source_file crates/concordia-net-engine/src/relevance.rs
+@source_line 92
+
+---
+
+@fn viewer_of
+@purpose Where `connection` views from: its `NetViewer` entity if it owns one, else its lowest-id owned entity with a...
+@sig (world: World, map: NetMap, entities: [ReplicatedEntity], connection: ConnectionId) -> [f32; 3]?
+@calls [NetMap.entity, concordia-terra.World.get, has_transform]
+@source_file crates/concordia-net-engine/src/relevance.rs
+@source_line 98
+
+---
+
+@fn update_viewers
+@purpose Points every connection's viewer at [`viewer_of`]; a connection without one keeps its last
+@sig (replicator: Replicator, world: World, map: NetMap, entities: [ReplicatedEntity]) -> None ! NetEngineError
+@calls [concordia-replication/snapshot.Replicator.connections, viewer_of, concordia-replication/snapshot.Replicator.set_viewer]
+@source_file crates/concordia-net-engine/src/relevance.rs
+@source_line 118
+
+---
+
+@fn has_transform
+@sig (world: World, entity: EntityId) -> bool
+@calls [concordia-terra.World.get_dyn]
+@source_file crates/concordia-net-engine/src/relevance.rs
+@source_line 132
+
+---
+
+@fn run_role
+@purpose The Terra run role for a `[net]` role
+@sig (role: NetRole) -> NetRunRole
+@source_file crates/concordia-net-engine/src/roles.rs
+@source_line 12
+
+---
+
+@fn check_role_tags
+@purpose Errors if a client-only processor writes a component with replicated (server-authoritative) fields, naming both
+@sig (schedule: Schedule, table: PropertyTable) -> None ! NetEngineError
+@calls [concordia-net-engine/bridge.PropertyTable.component_names, concordia-terra.Schedule.side_access]
+@source_file crates/concordia-net-engine/src/roles.rs
+@source_line 22
+
+---
+
+@fn owns
+@purpose True if `player` owns the entity (`NetOwner`), so its input and server RPCs may act on it
+@sig (world: World, player: PlayerId, entity: EntityId) -> bool
+@calls [owner]
+@source_file crates/concordia-net-engine/src/roles.rs
+@source_line 40
+
+---
+
+@fn owner
+@purpose The player owning `entity`, if it has a `NetOwner`
+@sig (world: World, entity: EntityId) -> PlayerId?
+@calls [concordia-terra.World.get]
+@source_file crates/concordia-net-engine/src/roles.rs
+@source_line 45
+
+---
+
+@fn rpc::prepare
+@purpose Sets up `world`'s signal export for `role` (call once at session start; the outgoing functions repeat it, so types...
+@sig (world: World, rpcs: RpcRegistry, role: NetRole) -> None
+@calls [withhold_server_rpcs, copy_remote_rpcs]
+@source_file crates/concordia-net-engine/src/rpc.rs
+@source_line 56
+
+---
+
+@fn withhold_server_rpcs
+@sig (world: World, rpcs: RpcRegistry) -> None
+@calls [concordia-net-engine/rpc.RpcRegistry.of_kind, concordia-terra.World.withhold_signals]
+@source_file crates/concordia-net-engine/src/rpc.rs
+@source_line 64
+
+---
+
+@fn copy_remote_rpcs
+@sig (world: World, rpcs: RpcRegistry) -> None
+@calls [concordia-net-engine/rpc.RpcRegistry.iter, concordia-terra.World.export_signal_copies]
+@source_file crates/concordia-net-engine/src/rpc.rs
+@source_line 70
+
+---
+
+@fn client_outgoing
+@purpose Client: server RPCs raised locally since the last call, to send to the server
+@sig (world: World, rpcs: RpcRegistry, map: NetMap) -> [RpcCall] ! NetEngineError
+@calls [withhold_server_rpcs, concordia-net-engine/rpc.RpcRegistry.of_kind, outgoing_calls]
+@source_file crates/concordia-net-engine/src/rpc.rs
+@source_line 78
+
+---
+
+@fn server_outgoing
+@purpose Server: client and multicast RPCs raised since the last call, with their audience
+@sig (world: World, rpcs: RpcRegistry, map: NetMap) -> [(RpcCall, Audience)] ! NetEngineError
+@calls [copy_remote_rpcs, concordia-net-engine/rpc.RpcRegistry.iter, outgoing_calls]
+@source_file crates/concordia-net-engine/src/rpc.rs
+@source_line 93
+
+---
+
+@fn outgoing_calls
+@purpose Takes `entry`'s exported signals as calls, logging and dropping any that can't be sent
+@sig (world: World, entry: RpcEntry, map: NetMap) -> [RpcCall]
+@calls [concordia-terra.World.take_exported_signals, concordia-net-engine/rpc.RpcEntry.name, outgoing_call]
+@source_file crates/concordia-net-engine/src/rpc.rs
+@source_line 116
+
+---
+
+@fn outgoing_call
+@sig (entry: RpcEntry, target: EntityId, payload: dyn DynReflect, map: NetMap) -> RpcCall ! str
+@calls [NetMap.net, concordia-net-engine/rpc.RpcEntry.name, wire_bytes, concordia-net-engine/rpc.RpcEntry.info, concordia-net-engine/rpc.RpcEntry.rpc]
+@source_file crates/concordia-net-engine/src/rpc.rs
+@source_line 132
+
+---
+
+@fn wire_bytes
+@purpose A payload's canonical wire bytes
+@sig (payload: dyn DynReflect, info: TypeInfo) -> bytes ! str
+@calls [concordia-reflect.DynReflect.as_any, concordia-reflect/wire.encode, concordia-reflect.DynReflect.as_serialize]
+@source_file crates/concordia-net-engine/src/rpc.rs
+@source_line 150
+
+---
+
+@fn server_dispatch
+@purpose Server: validates `call` from `caller` and raises it; a refusal changes nothing, is logged in [`RpcLog`] and returns...
+@sig (world: World, rpcs: RpcRegistry, caller: PlayerId, call: RpcCall, map: NetMap) -> None ! NetEngineError
+@calls [concordia-command.Actor.player, concordia-net-engine/rpc.delivery_tick, check_server_call, concordia-net-engine/rpc.apply, concordia-net-engine/rpc.log]
+@source_file crates/concordia-net-engine/src/rpc.rs
+@source_line 160
+
+---
+
+@fn check_server_call
+@purpose Every check a server RPC must pass before it is raised; `Err` names the first failure
+@sig (world: World, rpcs: RpcRegistry, caller: PlayerId, actor: Actor, call: RpcCall, map: NetMap) -> (RpcEntry, EntityId) ! str
+@calls [known, mapped, owns, arguments, concordia-net-engine/rpc.RpcRegistry.hook, concordia-net-engine/rpc.RpcEntry.name, concordia-net-engine/rpc.RpcValidator.validate]
+@source_file crates/concordia-net-engine/src/rpc.rs
+@source_line 200
+
+---
+
+@fn client_deliver
+@purpose Client: raises a client or multicast RPC received from the server
+@sig (world: World, rpcs: RpcRegistry, call: RpcCall, map: NetMap) -> None ! NetEngineError
+@calls [known, mapped, arguments, concordia-net-engine/rpc.raise]
+@source_file crates/concordia-net-engine/src/rpc.rs
+@source_line 225
+
+---
+
+@fn known
+@purpose The registered RPC `call` names, if it is one of `kinds` and on its declared channel
+@sig (rpcs: RpcRegistry, call: RpcCall, kinds: [RpcKind]) -> RpcEntry ! str
+@calls [concordia-net-engine/rpc.RpcRegistry.get, channel]
+@source_file crates/concordia-net-engine/src/rpc.rs
+@source_line 244
+
+---
+
+@fn channel
+@sig (reliable: bool) -> str
+@source_file crates/concordia-net-engine/src/rpc.rs
+@source_line 270
+
+---
+
+@fn mapped
+@purpose The live local entity for `net`
+@sig (world: World, map: NetMap, net: NetId) -> EntityId ! str
+@calls [NetMap.entity, concordia-terra.World.contains]
+@source_file crates/concordia-net-engine/src/rpc.rs
+@source_line 275
+
+---
+
+@fn arguments
+@purpose The call's arguments, checked to be exactly one canonical value of the type
+@sig (entry: RpcEntry, args: bytes) -> DynamicValue ! str
+@calls [concordia-reflect.DynamicValue.from_wire, concordia-net-engine/rpc.RpcEntry.info, concordia-net-engine/rpc.RpcEntry.name]
+@source_file crates/concordia-net-engine/src/rpc.rs
+@source_line 282

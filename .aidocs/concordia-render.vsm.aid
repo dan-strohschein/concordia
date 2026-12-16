@@ -6,7 +6,6 @@
 @purpose Virtual shadow maps (M4 4.7, ADR-0091): page-based shadows for the sun (a clipmap) with a physical page pool, page...
 @depends [concordia-api, concordia-render, concordia-render-types, concordia-render/graph, concordia-rhi]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -1171,7 +1170,7 @@
 @fields
   meshlet_bins: MeshletBins?
   unit_bins: UnitBins?
-  m1: [(bytes, CasterKind)] — Per M1 caster draw: its push constants (`VsmPagePush`) and how it is drawn (M10 10.3).
+  m1: [(bytes, CasterKind, Pipeline?)] — Per M1 caster draw: its push constants (`VsmPagePush`), how it is drawn (M10 10.3) and the pipeline running its...
   meshlet_push: bytes — The meshlet pairs' push constants (`MeshletPagePush`)
 @methods bin, draw, totals
 @implements [Default]
@@ -1185,7 +1184,7 @@
 @sig (self) -> impl Iterator[Item=Command]
 @calls [MeshletBins.commands, UnitBins.commands]
 @source_file crates/concordia-render/src/vsm/job.rs
-@source_line 456
+@source_line 461
 
 ---
 
@@ -1193,7 +1192,7 @@
 @purpose The layer's page draws, inside a 128 × 128 attachment-less pass: each M1 draw with its kind's pipeline (opaque,...
 @sig (self, pipelines: VsmCasters) -> [Command]
 @source_file crates/concordia-render/src/vsm/job.rs
-@source_line 463
+@source_line 468
 
 ---
 
@@ -1201,7 +1200,7 @@
 @purpose The pair totals' buffers (for the stats)
 @sig (self) -> impl Iterator[Item=Buffer]
 @source_file crates/concordia-render/src/vsm/job.rs
-@source_line 498
+@source_line 503
 
 ---
 
@@ -1286,7 +1285,7 @@
 @purpose A caster as the frame sees it: its state, whether it is skinned, and its hint
 @fields
   state: CasterState — Sphere and shape
-  skinned: bool — Skinned casters are always dynamic
+  skinned: bool — Skinned casters (and those whose shader graph redraws them every frame, ADR-0386) are always dynamic
   hint: Mobility — `MeshRenderer.mobility`.
 @implements [Debug, Clone, Copy, PartialEq]
 @source_file crates/concordia-render/src/vsm/ledger.rs
@@ -1306,7 +1305,7 @@
 @methods default
 @implements [Debug, Clone, PartialEq, Default]
 @source_file crates/concordia-render/src/vsm/ledger.rs
-@source_line 36
+@source_line 37
 
 ---
 
@@ -1314,7 +1313,7 @@
 @sig () -> LedgerFrame
 @trait_impl Default
 @source_file crates/concordia-render/src/vsm/ledger.rs
-@source_line 48
+@source_line 49
 
 ---
 
@@ -1326,7 +1325,7 @@
   moved_at: u64?
 @implements [Debug, Clone, Copy]
 @source_file crates/concordia-render/src/vsm/ledger.rs
-@source_line 59
+@source_line 60
 
 ---
 
@@ -1340,7 +1339,7 @@
 @methods default, update, clear
 @implements [Debug, Clone, Default]
 @source_file crates/concordia-render/src/vsm/ledger.rs
-@source_line 67
+@source_line 68
 
 ---
 
@@ -1348,7 +1347,7 @@
 @sig () -> CasterLedger
 @trait_impl Default
 @source_file crates/concordia-render/src/vsm/ledger.rs
-@source_line 73
+@source_line 74
 
 ---
 
@@ -1357,7 +1356,7 @@
 @sig (mut self, now: impl IntoIterator[Item=(K, CasterInput)]) -> LedgerFrame[K]
 @calls [LedgerFrame.default, same]
 @source_file crates/concordia-render/src/vsm/ledger.rs
-@source_line 83
+@source_line 84
 
 ---
 
@@ -1365,7 +1364,7 @@
 @purpose Forgets every caster (the cache was cleared)
 @sig (mut self) -> None
 @source_file crates/concordia-render/src/vsm/ledger.rs
-@source_line 138
+@source_line 139
 
 ---
 
@@ -2201,7 +2200,7 @@
 @sig (graph: RenderGraph, draws: CasterDraws) -> None
 @calls [concordia-render.MeshletJob.add_named_pass, concordia-render/graph.RenderGraph.add_pass_recorded, concordia-rhi.CommandList.push, pool_written]
 @source_file crates/concordia-render/src/vsm/job.rs
-@source_line 506
+@source_line 511
 
 ---
 
@@ -2209,7 +2208,7 @@
 @purpose Fragment writes of the pool before the composite's and `forward`'s reads and the next draws
 @sig (pool: [Buffer]) -> Command
 @source_file crates/concordia-render/src/vsm/job.rs
-@source_line 556
+@source_line 561
 
 ---
 
@@ -2235,7 +2234,7 @@
 @purpose A caster's box for invalidation: its mesh's bounds `aabb` grown to hold each meshlet sphere (centre, radius) in...
 @sig (aabb: (Vec3, Vec3), spheres: impl IntoIterator[Item=(Vec3, f32)]) -> (Vec3, Vec3)
 @source_file crates/concordia-render/src/vsm/ledger.rs
-@source_line 145
+@source_line 146
 
 ---
 
@@ -2243,7 +2242,7 @@
 @purpose Whether two states are the same bit for bit
 @sig (a: CasterState, b: CasterState) -> bool
 @source_file crates/concordia-render/src/vsm/ledger.rs
-@source_line 155
+@source_line 156
 
 ---
 

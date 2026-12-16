@@ -1,0 +1,604 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-net/quic
+@lang rust
+@version 0.0.0
+@purpose The QUIC `Transport` over quinn and rustls (M22 22.1a). Reliable ordered channels are one long-lived unidirectional...
+@depends [concordia-net]
+@aid_version 0.2
+
+---
+
+@const MIN_KEEP_ALIVE
+@purpose The shortest keep-alive interval accepted
+@type Duration
+@value Duration::from_millis(50)
+@source_file crates/concordia-net/src/quic/config.rs
+@source_line 9
+
+---
+
+@const MAX_KEEP_ALIVE
+@purpose The longest keep-alive interval accepted
+@type Duration
+@value Duration::from_secs(60)
+@source_file crates/concordia-net/src/quic/config.rs
+@source_line 11
+
+---
+
+@const MIN_IDLE_TIMEOUT
+@purpose The shortest idle timeout accepted
+@type Duration
+@value Duration::from_millis(200)
+@source_file crates/concordia-net/src/quic/config.rs
+@source_line 13
+
+---
+
+@const MAX_IDLE_TIMEOUT
+@purpose The longest idle timeout accepted
+@type Duration
+@value Duration::from_secs(600)
+@source_file crates/concordia-net/src/quic/config.rs
+@source_line 15
+
+---
+
+@const DEFAULT_KEEP_ALIVE
+@purpose The default keep-alive (heartbeat) interval
+@type Duration
+@value Duration::from_secs(1)
+@source_file crates/concordia-net/src/quic/config.rs
+@source_line 17
+
+---
+
+@const DEFAULT_IDLE_TIMEOUT
+@purpose The default idle timeout
+@type Duration
+@value Duration::from_secs(10)
+@source_file crates/concordia-net/src/quic/config.rs
+@source_line 19
+
+---
+
+@const MAX_CERT_LEN
+@purpose The largest certificate a pin accepts, in bytes
+@type usize
+@value 64 * 1024
+@source_file crates/concordia-net/src/quic/pin.rs
+@source_line 13
+
+---
+
+@const DEV_SERVER_NAME
+@purpose The name the development certificate is issued for, and clients dial
+@type str
+@value "localhost"
+@source_file crates/concordia-net/src/quic/pin.rs
+@source_line 15
+
+---
+
+@const CLOSE_NORMAL
+@purpose The application close code for a normal close
+@type u32
+@value 0
+@source_file crates/concordia-net/src/quic/worker.rs
+@source_line 21
+
+---
+
+@const CLOSE_PROTOCOL
+@purpose The application close code for a peer that broke the framing rules
+@type u32
+@value 1
+@source_file crates/concordia-net/src/quic/worker.rs
+@source_line 23
+
+---
+
+@type QuicConfig
+@kind struct
+@purpose Validated settings for a [`super::QuicTransport`]
+@fields
+  channels: ChannelTable
+  keep_alive: Duration
+  idle_timeout: Duration
+@methods builder, channels, keep_alive, idle_timeout
+@implements [Clone, Debug, PartialEq, Eq]
+@source_file crates/concordia-net/src/quic/config.rs
+@source_line 23
+
+---
+
+@fn QuicConfig.builder
+@purpose Starts a builder over `channels`, with the default keep-alive and idle timeout
+@sig (channels: ChannelTable) -> QuicConfigBuilder
+@source_file crates/concordia-net/src/quic/config.rs
+@source_line 31
+
+---
+
+@fn QuicConfig.channels
+@purpose The channel table
+@sig (self) -> ChannelTable
+@source_file crates/concordia-net/src/quic/config.rs
+@source_line 40
+
+---
+
+@fn QuicConfig.keep_alive
+@purpose How often an otherwise idle connection sends a heartbeat
+@sig (self) -> Duration
+@source_file crates/concordia-net/src/quic/config.rs
+@source_line 45
+
+---
+
+@fn QuicConfig.idle_timeout
+@purpose How long a silent peer has before it times out
+@sig (self) -> Duration
+@source_file crates/concordia-net/src/quic/config.rs
+@source_line 50
+
+---
+
+@type QuicConfigBuilder
+@kind struct
+@purpose Builds a [`QuicConfig`]; [`QuicConfigBuilder::build`] validates every setting
+@fields
+  channels: ChannelTable
+  keep_alive: Duration
+  idle_timeout: Duration
+@methods keep_alive, idle_timeout, build
+@implements [Clone, Debug]
+@source_file crates/concordia-net/src/quic/config.rs
+@source_line 57
+
+---
+
+@fn QuicConfigBuilder.keep_alive
+@purpose Sets the heartbeat interval (`MIN_KEEP_ALIVE..=MAX_KEEP_ALIVE`).
+@sig (self, interval: Duration) -> QuicConfigBuilder
+@source_file crates/concordia-net/src/quic/config.rs
+@source_line 65
+
+---
+
+@fn QuicConfigBuilder.idle_timeout
+@purpose Sets the idle timeout (`MIN_IDLE_TIMEOUT..=MAX_IDLE_TIMEOUT`, at least twice the keep-alive)
+@sig (self, timeout: Duration) -> QuicConfigBuilder
+@source_file crates/concordia-net/src/quic/config.rs
+@source_line 71
+
+---
+
+@fn QuicConfigBuilder.build
+@purpose Validates the settings and builds the config
+@sig (self) -> QuicConfig ! NetError
+@calls [check_duration, check_heartbeat_fits]
+@source_file crates/concordia-net/src/quic/config.rs
+@source_line 77
+
+---
+
+@type CertificatePin
+@kind struct
+@purpose The exact certificate (DER) a client accepts from its server
+@fields
+  der: bytes
+@methods from_der, der, fingerprint, matches, fmt
+@implements [Clone, PartialEq, Eq, Debug]
+@source_file crates/concordia-net/src/quic/pin.rs
+@source_line 19
+
+---
+
+@fn CertificatePin.from_der
+@purpose Pins a DER certificate; errors on an empty or oversized one
+@sig (der: bytes) -> CertificatePin ! NetError
+@source_file crates/concordia-net/src/quic/pin.rs
+@source_line 25
+
+---
+
+@fn CertificatePin.der
+@purpose The pinned certificate's DER bytes
+@sig (self) -> bytes
+@source_file crates/concordia-net/src/quic/pin.rs
+@source_line 36
+
+---
+
+@fn CertificatePin.fingerprint
+@purpose A BLAKE3 fingerprint of the certificate, for display and comparison
+@sig (self) -> [u8; 32]
+@source_file crates/concordia-net/src/quic/pin.rs
+@source_line 41
+
+---
+
+@fn CertificatePin.matches
+@purpose Whether `cert` is exactly the pinned certificate
+@sig (self, cert: CertificateDer) -> bool
+@source_file crates/concordia-net/src/quic/pin.rs
+@source_line 46
+
+---
+
+@fn CertificatePin.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@calls [CertificatePin.fingerprint]
+@trait_impl Debug
+@source_file crates/concordia-net/src/quic/pin.rs
+@source_line 52
+
+---
+
+@type DevCertificate
+@kind struct
+@purpose A freshly generated self-signed certificate and its private key
+@fields
+  cert: CertificateDer — The certificate
+  key: PrivateKeyDer — Its PKCS#8 private key
+@source_file crates/concordia-net/src/quic/pin.rs
+@source_line 62
+
+---
+
+@type PinnedVerifier
+@kind struct
+@purpose Accepts exactly the pinned certificate, ignoring CA chains and names; signatures still verify
+@fields
+  pin: CertificatePin
+  algorithms: WebPkiSupportedAlgorithms
+@methods new, verify_server_cert, verify_tls12_signature, verify_tls13_signature, supported_verify_schemes
+@implements [Debug, ServerCertVerifier]
+@source_file crates/concordia-net/src/quic/pin.rs
+@source_line 82
+
+---
+
+@fn PinnedVerifier.new
+@purpose A verifier for `pin`, checking handshake signatures with `algorithms`
+@sig (pin: CertificatePin, algorithms: WebPkiSupportedAlgorithms) -> Arc[PinnedVerifier]
+@source_file crates/concordia-net/src/quic/pin.rs
+@source_line 89
+
+---
+
+@fn PinnedVerifier.verify_server_cert
+@sig (self, end_entity: CertificateDer, _intermediates: [CertificateDer], _server_name: ServerName, _ocsp_response: bytes, _now: UnixTime) -> ServerCertVerified ! rustls.Error
+@calls [CertificatePin.matches]
+@trait_impl ServerCertVerifier
+@source_file crates/concordia-net/src/quic/pin.rs
+@source_line 95
+
+---
+
+@fn PinnedVerifier.verify_tls12_signature
+@sig (self, message: bytes, cert: CertificateDer, dss: DigitallySignedStruct) -> HandshakeSignatureValid ! rustls.Error
+@trait_impl ServerCertVerifier
+@source_file crates/concordia-net/src/quic/pin.rs
+@source_line 112
+
+---
+
+@fn PinnedVerifier.verify_tls13_signature
+@sig (self, message: bytes, cert: CertificateDer, dss: DigitallySignedStruct) -> HandshakeSignatureValid ! rustls.Error
+@trait_impl ServerCertVerifier
+@source_file crates/concordia-net/src/quic/pin.rs
+@source_line 121
+
+---
+
+@fn PinnedVerifier.supported_verify_schemes
+@sig (self) -> [SignatureScheme]
+@trait_impl ServerCertVerifier
+@source_file crates/concordia-net/src/quic/pin.rs
+@source_line 130
+
+---
+
+@type Internal
+@kind enum
+@purpose What the async side tells the synchronous transport
+@variants
+  | Connected(peer: PeerId, commands: UnboundedSender[PeerCommand]) — A connection is up; commands for it go to `commands`
+  | Lost(peer: PeerId, reason: DisconnectReason) — A connection (or a dial) ended
+  | Message(peer: PeerId, channel: ChannelId, bytes: Bytes) — A message arrived
+@source_file crates/concordia-net/src/quic/worker.rs
+@source_line 26
+
+---
+
+@type PeerCommand
+@kind enum
+@purpose What the synchronous transport tells one connection
+@variants
+  | Send(channel: ChannelId, delivery: Delivery, bytes: Bytes) — Send one message, already validated against the channel table
+  | Close(str) — Close the connection with this reason
+@source_file crates/concordia-net/src/quic/worker.rs
+@source_line 46
+
+---
+
+@type Shared
+@kind struct
+@purpose State every task of one transport shares
+@fields
+  channels: ChannelTable
+  events: UnboundedSender[Internal]
+  next_peer: AtomicU64
+@methods new, next_peer, emit
+@source_file crates/concordia-net/src/quic/worker.rs
+@source_line 58
+
+---
+
+@fn Shared.new
+@purpose Shared state over `channels`, and the receiver the synchronous side polls
+@sig (channels: ChannelTable) -> (Arc[Shared], UnboundedReceiver[Internal])
+@source_file crates/concordia-net/src/quic/worker.rs
+@source_line 66
+
+---
+
+@fn Shared.next_peer
+@purpose The next peer id; monotonic and never reused
+@sig (self) -> PeerId
+@source_file crates/concordia-net/src/quic/worker.rs
+@source_line 77
+
+---
+
+@fn Shared.emit
+@purpose Reports to the synchronous side; a dropped transport just discards it
+@sig (self, event: Internal) -> None
+@source_file crates/concordia-net/src/quic/worker.rs
+@source_line 82
+
+---
+
+@type StreamFault
+@kind enum
+@purpose Why reading a stream stopped early
+@variants
+  | Lost — The stream or connection went away
+  | Protocol(str) — The peer broke the framing rules
+@source_file crates/concordia-net/src/quic/worker.rs
+@source_line 250
+
+---
+
+@fn check_duration
+@purpose Errors unless `min <= value <= max`
+@sig (what: str, value: Duration, min: Duration, max: Duration) -> None ! NetError
+@source_file crates/concordia-net/src/quic/config.rs
+@source_line 100
+
+---
+
+@fn check_heartbeat_fits
+@purpose Errors unless at least two heartbeats fit in the idle timeout, so one lost heartbeat is survivable
+@sig (keep_alive: Duration, idle_timeout: Duration) -> None ! NetError
+@source_file crates/concordia-net/src/quic/config.rs
+@source_line 115
+
+---
+
+@fn generate_dev_certificate
+@purpose Generates a self-signed development certificate for [`DEV_SERVER_NAME`]
+@sig () -> DevCertificate ! NetError
+@source_file crates/concordia-net/src/quic/pin.rs
+@source_line 70
+
+---
+
+@fn provider
+@purpose The ring crypto provider; aws-lc is not allowed by the workspace's licence policy
+@sig () -> Arc[CryptoProvider]
+@source_file crates/concordia-net/src/quic/tls.rs
+@source_line 16
+
+---
+
+@fn tls_error
+@purpose Wraps a TLS error with what was being built
+@sig (what: str, e: impl Display) -> NetError
+@source_file crates/concordia-net/src/quic/tls.rs
+@source_line 21
+
+---
+
+@fn transport_config
+@purpose The QUIC transport parameters both sides use: keep-alive, idle timeout, stream limits
+@sig (config: QuicConfig) -> Arc[TransportConfig] ! NetError
+@calls [QuicConfig.idle_timeout, QuicConfig.channels, concordia-net.ChannelTable.reliable_count, QuicConfig.keep_alive]
+@source_file crates/concordia-net/src/quic/tls.rs
+@source_line 26
+
+---
+
+@fn server_config
+@purpose A server config with a fresh development certificate, and the pin clients need
+@sig (config: QuicConfig) -> (ServerConfig, CertificatePin) ! NetError
+@calls [generate_dev_certificate, CertificatePin.from_der, provider, tls_error, transport_config]
+@source_file crates/concordia-net/src/quic/tls.rs
+@source_line 41
+
+---
+
+@fn client_config
+@purpose A client config that trusts exactly `pin`
+@sig (config: QuicConfig, pin: CertificatePin) -> ClientConfig ! NetError
+@calls [provider, PinnedVerifier.new, tls_error, transport_config]
+@source_file crates/concordia-net/src/quic/tls.rs
+@source_line 59
+
+---
+
+@fn reason_of
+@purpose Maps quinn's close cause to the transport's reason
+@sig (error: ConnectionError) -> DisconnectReason
+@source_file crates/concordia-net/src/quic/worker.rs
+@source_line 88
+
+---
+
+@fn accept_loop
+@purpose Accepts connections until the endpoint closes, each with a fresh peer id
+@sig async (endpoint: Endpoint, shared: Arc[Shared]) -> None
+@calls [accept_one]
+@source_file crates/concordia-net/src/quic/worker.rs
+@source_line 100
+
+---
+
+@fn accept_one
+@purpose Finishes one handshake and runs the connection
+@sig async (incoming: Incoming, shared: Arc[Shared]) -> None
+@calls [Shared.next_peer, run_connection]
+@source_file crates/concordia-net/src/quic/worker.rs
+@source_line 107
+
+---
+
+@fn dial
+@purpose Dials the server as `peer` and runs the connection; a failed dial reports `Lost`
+@sig async (endpoint: Endpoint, server: SocketAddr, peer: PeerId, shared: Arc[Shared]) -> None
+@calls [Shared.emit, run_connection, reason_of]
+@source_file crates/concordia-net/src/quic/worker.rs
+@source_line 118
+
+---
+
+@fn run_connection
+@purpose Announces the connection, starts its readers, serves commands until it ends, reports why
+@sig async (conn: Connection, peer: PeerId, shared: Arc[Shared]) -> None
+@calls [Shared.emit, read_streams, read_datagrams, serve_commands]
+@source_file crates/concordia-net/src/quic/worker.rs
+@source_line 142
+
+---
+
+@fn serve_commands
+@purpose Runs commands until the connection closes or the transport drops its handle
+@sig async (conn: Connection, commands: UnboundedReceiver[PeerCommand]) -> DisconnectReason
+@source_file crates/concordia-net/src/quic/worker.rs
+@source_line 152
+
+---
+
+@fn close
+@purpose Closes the connection with `reason`
+@sig (conn: Connection, reason: str) -> DisconnectReason
+@source_file crates/concordia-net/src/quic/worker.rs
+@source_line 172
+
+---
+
+@fn send_message
+@purpose Sends one message: a datagram, or a frame on the channel's stream (opened on first use)
+@sig (conn: Connection, writers: dict[ChannelId, UnboundedSender[Bytes]], channel: ChannelId, delivery: Delivery, bytes: Bytes) -> None
+@calls [send_datagram, spawn_stream_writer]
+@source_file crates/concordia-net/src/quic/worker.rs
+@source_line 178
+
+---
+
+@fn send_datagram
+@purpose Sends `bytes` as one datagram prefixed with its channel id (RFC 9221); failures just drop it
+@sig (conn: Connection, channel: ChannelId, bytes: bytes) -> None
+@source_file crates/concordia-net/src/quic/worker.rs
+@source_line 197
+
+---
+
+@fn spawn_stream_writer
+@purpose Starts the task that owns `channel`'s outgoing stream
+@sig (conn: Connection, channel: ChannelId) -> UnboundedSender[Bytes]
+@calls [write_stream]
+@source_file crates/concordia-net/src/quic/worker.rs
+@source_line 207
+
+---
+
+@fn write_stream
+@purpose Opens one unidirectional stream, writes the channel id, then length-prefixed frames in order
+@sig async (conn: Connection, channel: ChannelId, messages: UnboundedReceiver[Bytes]) -> None
+@calls [write_frame]
+@source_file crates/concordia-net/src/quic/worker.rs
+@source_line 214
+
+---
+
+@fn write_frame
+@purpose Writes a 4-byte big-endian length and then the bytes
+@sig async (stream: SendStream, bytes: bytes) -> None ! io.Error
+@source_file crates/concordia-net/src/quic/worker.rs
+@source_line 234
+
+---
+
+@fn read_streams
+@purpose Accepts the peer's streams (one per reliable channel) and reads each in its own task
+@sig async (conn: Connection, peer: PeerId, shared: Arc[Shared]) -> None
+@calls [read_stream]
+@source_file crates/concordia-net/src/quic/worker.rs
+@source_line 243
+
+---
+
+@fn read_stream
+@purpose Reads one stream to its end; a framing violation closes the connection
+@sig async (conn: Connection, stream: RecvStream, peer: PeerId, shared: Arc[Shared]) -> None
+@calls [read_frames]
+@source_file crates/concordia-net/src/quic/worker.rs
+@source_line 258
+
+---
+
+@fn read_frames
+@purpose Reads the channel header, then emits each frame as a message
+@sig async (stream: RecvStream, peer: PeerId, shared: Shared) -> None ! StreamFault
+@calls [read_header, concordia-net.ChannelTable.max_len_of, read_len, Shared.emit]
+@source_file crates/concordia-net/src/quic/worker.rs
+@source_line 266
+
+---
+
+@fn read_header
+@purpose Reads the stream's channel id and checks it names a reliable channel
+@sig async (stream: RecvStream, channels: ChannelTable) -> ChannelId ! StreamFault
+@calls [concordia-net.ChannelTable.delivery]
+@source_file crates/concordia-net/src/quic/worker.rs
+@source_line 294
+
+---
+
+@fn read_len
+@purpose Reads a frame length; `None` when the stream ended cleanly between frames
+@sig async (stream: RecvStream) -> usize? ! StreamFault
+@source_file crates/concordia-net/src/quic/worker.rs
+@source_line 313
+
+---
+
+@fn read_datagrams
+@purpose Reads datagrams until the connection ends, emitting the well-formed ones
+@sig async (conn: Connection, peer: PeerId, shared: Arc[Shared]) -> None
+@calls [parse_datagram, Shared.emit]
+@source_file crates/concordia-net/src/quic/worker.rs
+@source_line 328
+
+---
+
+@fn parse_datagram
+@purpose Splits a datagram into its channel and body; `None` (dropped) if malformed
+@sig (channels: ChannelTable, datagram: Bytes) -> (ChannelId, Bytes)?
+@calls [concordia-net.ChannelTable.max_len_of, concordia-net.ChannelTable.delivery]
+@source_file crates/concordia-net/src/quic/worker.rs
+@source_line 341

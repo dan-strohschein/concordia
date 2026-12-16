@@ -1,0 +1,1120 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-net
+@lang rust
+@version 0.0.0
+@purpose Networking transport for Concordia (M22, ADR-0460): a synchronous, tick-driven [`Transport`] trait with QUIC...
+@depends [concordia-net/link, concordia-net/quic]
+@aid_version 0.2
+
+---
+
+@const MAX_UNRELIABLE_LEN
+@purpose The largest unreliable message any transport accepts: one QUIC datagram at the 1200-byte minimum path MTU (RFC 9000...
+@type usize
+@value 1149
+@source_file crates/concordia-net/src/channels.rs
+@source_line 9
+
+---
+
+@const DEFAULT_MAX_RELIABLE_LEN
+@purpose The default cap on one reliable message
+@type usize
+@value 1 << 20
+@source_file crates/concordia-net/src/channels.rs
+@source_line 11
+
+---
+
+@const MAX_RELIABLE_LEN
+@purpose The largest reliable-message cap a table accepts
+@type usize
+@value 64 << 20
+@source_file crates/concordia-net/src/channels.rs
+@source_line 13
+
+---
+
+@const MAX_REASON_LEN
+@purpose The longest disconnect reason a transport sends, in bytes (it rides in one close frame)
+@type usize
+@value 256
+@source_file crates/concordia-net/src/channels.rs
+@source_line 117
+
+---
+
+@const SERVER_PEER
+@purpose The peer id every client of a pair or hub gives the other side
+@type PeerId
+@value PeerId(1)
+@source_file crates/concordia-net/src/memory.rs
+@source_line 18
+
+---
+
+@const DROPPED_REASON
+@purpose The reason peers see when an endpoint is dropped without disconnecting
+@type str
+@value "transport dropped"
+@source_file crates/concordia-net/src/memory.rs
+@source_line 20
+
+---
+
+@const SHUTDOWN_GRACE
+@purpose How long dropping a transport waits for close frames to leave
+@type Duration
+@value Duration::from_millis(100)
+@source_file crates/concordia-net/src/quic.rs
+@source_line 39
+
+---
+
+@const RUNTIME_THREADS
+@purpose Worker threads on the transport's own runtime
+@type usize
+@value 2
+@source_file crates/concordia-net/src/quic.rs
+@source_line 41
+
+---
+
+@const MAX_PLAYERS
+@purpose The largest player cap a server accepts
+@type u16
+@value 1024
+@source_file crates/concordia-net/src/session.rs
+@source_line 20
+
+---
+
+@const MAX_TICKS
+@purpose The longest span in ticks any session setting accepts (keeps tick arithmetic overflow-free)
+@type u64
+@value 1 << 48
+@source_file crates/concordia-net/src/session.rs
+@source_line 22
+
+---
+
+@const MAX_BUILD_PART_LEN
+@purpose The longest part of a build identity, in bytes
+@type usize
+@value 256
+@source_file crates/concordia-net/src/session.rs
+@source_line 24
+
+---
+
+@type ChannelTable
+@kind struct
+@purpose Channels with their delivery modes and per-mode message caps; validated on build
+@fields
+  channels: dict[ChannelId, Delivery]
+  max_reliable_len: usize
+  max_unreliable_len: usize
+@methods new, with_max_reliable_len, with_max_unreliable_len, delivery, max_message_len, max_len_of, check, iter, reliable_count
+@implements [Clone, Debug, PartialEq, Eq]
+@source_file crates/concordia-net/src/channels.rs
+@source_line 17
+
+---
+
+@fn ChannelTable.new
+@purpose Builds a table from `(channel, delivery)` pairs; errors on none or a duplicate channel
+@sig (channels: impl IntoIterator[Item=(ChannelId, Delivery)]) -> ChannelTable ! NetError
+@source_file crates/concordia-net/src/channels.rs
+@source_line 25
+
+---
+
+@fn ChannelTable.with_max_reliable_len
+@purpose Sets the reliable-message cap, in `1..=MAX_RELIABLE_LEN` bytes
+@sig (self, len: usize) -> ChannelTable ! NetError
+@calls [check_range]
+@source_file crates/concordia-net/src/channels.rs
+@source_line 49
+
+---
+
+@fn ChannelTable.with_max_unreliable_len
+@purpose Sets the unreliable-message cap, in `1..=MAX_UNRELIABLE_LEN` bytes
+@sig (self, len: usize) -> ChannelTable ! NetError
+@calls [check_range]
+@source_file crates/concordia-net/src/channels.rs
+@source_line 56
+
+---
+
+@fn ChannelTable.delivery
+@purpose The delivery mode of `channel`, if configured
+@sig (self, channel: ChannelId) -> Delivery?
+@source_file crates/concordia-net/src/channels.rs
+@source_line 63
+
+---
+
+@fn ChannelTable.max_message_len
+@purpose The largest message `channel` accepts, if configured
+@sig (self, channel: ChannelId) -> usize?
+@calls [ChannelTable.delivery, ChannelTable.max_len_of]
+@source_file crates/concordia-net/src/channels.rs
+@source_line 68
+
+---
+
+@fn ChannelTable.max_len_of
+@purpose The cap for a delivery mode
+@sig (self, delivery: Delivery) -> usize
+@source_file crates/concordia-net/src/channels.rs
+@source_line 73
+
+---
+
+@fn ChannelTable.check
+@purpose Checks that `channel` exists and accepts `len` bytes; returns its delivery mode
+@sig (self, channel: ChannelId, len: usize) -> Delivery ! NetError
+@calls [ChannelTable.delivery, ChannelTable.max_len_of]
+@source_file crates/concordia-net/src/channels.rs
+@source_line 81
+
+---
+
+@fn ChannelTable.iter
+@purpose The configured channels in id order
+@sig (self) -> impl Iterator[Item=(ChannelId, Delivery)]
+@source_file crates/concordia-net/src/channels.rs
+@source_line 93
+
+---
+
+@fn ChannelTable.reliable_count
+@purpose How many channels are reliable ordered
+@sig (self) -> usize
+@source_file crates/concordia-net/src/channels.rs
+@source_line 98
+
+---
+
+@type NetError
+@kind enum
+@purpose A networking error; each names what was wrong
+@variants
+  | UnknownPeer(PeerId) — The peer isn't connected
+  | UnknownChannel(ChannelId) — The channel isn't configured on this transport
+  | TooLarge(channel: ChannelId, len: usize, max: usize) — The message is larger than the channel allows
+  | Invalid(str) — A setting is out of range
+  | Refused(str) — The session refused something (bad token, full server, wrong build)
+  | Transport(str) — A transport-level failure (sockets, TLS, QUIC)
+@implements [Debug, Error]
+@source_file crates/concordia-net/src/error.rs
+@source_line 7
+
+---
+
+@type Outgoing
+@kind enum
+@purpose Something this side asked the wrapped transport to do, held until the link delivers it
+@variants
+  | Send(peer: PeerId, channel: ChannelId, bytes: Bytes) — A message to send
+  | Disconnect(peer: PeerId, reason: str) — A disconnect to forward
+@implements [Clone, Debug]
+@source_file crates/concordia-net/src/link.rs
+@source_line 34
+
+---
+
+@type LinkSimulator
+@kind struct
+@purpose A [`Transport`] that passes traffic through a simulated, seeded, imperfect link
+@generic_params T: Transport
+@fields
+  inner: T
+  now: Duration
+  default_link: PeerLink
+  peer_links: dict[PeerId, PeerLink]
+  outgoing: Shaper[Outgoing]
+  incoming: Shaper[TransportEvent]
+  closing: set[PeerId]
+  send_errors: u64
+@methods new, with_link, set_default_link, set_peer_link, clear_peer_link, link_for, now, advance, set_now, poll_at, stats, pending_outgoing, pending_incoming, inner, inner_mut, into_inner, check_send, flush_outgoing, receive_from_inner, incoming_offer, note_delivered, send, poll, disconnect, delivery, max_message_len
+@implements [Debug, Transport]
+@source_file crates/concordia-net/src/link.rs
+@source_line 47
+
+---
+
+@fn LinkSimulator.new
+@purpose Wraps `inner` with a perfect link by default; `seed` fixes every random draw
+@sig (inner: T, seed: u64) -> LinkSimulator
+@calls [concordia-net/link.Shaper.new, concordia-net/link.Chance.new]
+@source_file crates/concordia-net/src/link.rs
+@source_line 60
+
+---
+
+@fn LinkSimulator.with_link
+@purpose Wraps `inner` with `link` as every peer's default
+@sig (inner: T, seed: u64, link: PeerLink) -> LinkSimulator ! NetError
+@calls [LinkSimulator.new, LinkSimulator.set_default_link]
+@source_file crates/concordia-net/src/link.rs
+@source_line 74
+
+---
+
+@fn LinkSimulator.set_default_link
+@purpose Sets the link used by peers without their own settings
+@sig (mut self, link: PeerLink) -> None ! NetError
+@calls [concordia-net/link.PeerLink.validate]
+@source_file crates/concordia-net/src/link.rs
+@source_line 81
+
+---
+
+@fn LinkSimulator.set_peer_link
+@purpose Gives `peer` its own link settings; they apply to traffic offered from now on
+@sig (mut self, peer: PeerId, link: PeerLink) -> None ! NetError
+@calls [concordia-net/link.PeerLink.validate]
+@source_file crates/concordia-net/src/link.rs
+@source_line 88
+
+---
+
+@fn LinkSimulator.clear_peer_link
+@purpose Returns `peer` to the default link
+@sig (mut self, peer: PeerId) -> None
+@source_file crates/concordia-net/src/link.rs
+@source_line 95
+
+---
+
+@fn LinkSimulator.link_for
+@purpose The link settings `peer` uses
+@sig (self, peer: PeerId) -> PeerLink
+@source_file crates/concordia-net/src/link.rs
+@source_line 100
+
+---
+
+@fn LinkSimulator.now
+@purpose The simulated clock, from zero at construction
+@sig (self) -> Duration
+@source_file crates/concordia-net/src/link.rs
+@source_line 108
+
+---
+
+@fn LinkSimulator.advance
+@purpose Moves the simulated clock forward by `dt`
+@sig (mut self, dt: Duration) -> None ! NetError
+@source_file crates/concordia-net/src/link.rs
+@source_line 113
+
+---
+
+@fn LinkSimulator.set_now
+@purpose Sets the simulated clock to `now`, which may not be earlier than the current time
+@sig (mut self, now: Duration) -> None ! NetError
+@source_file crates/concordia-net/src/link.rs
+@source_line 122
+
+---
+
+@fn LinkSimulator.poll_at
+@purpose Sets the clock to `now`, then polls
+@sig (mut self, now: Duration) -> [TransportEvent] ! NetError
+@calls [LinkSimulator.set_now, LinkSimulator.poll]
+@source_file crates/concordia-net/src/link.rs
+@source_line 134
+
+---
+
+@fn LinkSimulator.stats
+@purpose The counters for both directions
+@sig (self) -> LinkStats
+@calls [concordia-net/link.Shaper.stats]
+@source_file crates/concordia-net/src/link.rs
+@source_line 140
+
+---
+
+@fn LinkSimulator.pending_outgoing
+@purpose Sends and disconnects still in flight
+@sig (self) -> usize
+@calls [concordia-net/link.Shaper.pending]
+@source_file crates/concordia-net/src/link.rs
+@source_line 149
+
+---
+
+@fn LinkSimulator.pending_incoming
+@purpose Received events still in flight
+@sig (self) -> usize
+@calls [concordia-net/link.Shaper.pending]
+@source_file crates/concordia-net/src/link.rs
+@source_line 154
+
+---
+
+@fn LinkSimulator.inner
+@purpose The wrapped transport
+@sig (self) -> T
+@source_file crates/concordia-net/src/link.rs
+@source_line 159
+
+---
+
+@fn LinkSimulator.inner_mut
+@purpose The wrapped transport, mutably (traffic sent through it bypasses the link)
+@sig (mut self) -> T
+@source_file crates/concordia-net/src/link.rs
+@source_line 164
+
+---
+
+@fn LinkSimulator.into_inner
+@purpose Unwraps the transport, discarding anything still in flight
+@sig (self) -> T
+@source_file crates/concordia-net/src/link.rs
+@source_line 169
+
+---
+
+@fn LinkSimulator.check_send
+@purpose Checks a send before it enters the link, as the wrapped transport would
+@sig (self, peer: PeerId, channel: ChannelId, len: usize) -> Kind ! NetError
+@calls [Transport.delivery, Transport.max_message_len, kind_of]
+@source_file crates/concordia-net/src/link.rs
+@source_line 174
+
+---
+
+@fn LinkSimulator.flush_outgoing
+@purpose Hands every due send and disconnect to the wrapped transport
+@sig (mut self) -> None
+@calls [concordia-net/link.Shaper.take_due, Transport.send, Transport.disconnect]
+@source_file crates/concordia-net/src/link.rs
+@source_line 193
+
+---
+
+@fn LinkSimulator.receive_from_inner
+@purpose Puts every new event from the wrapped transport into the incoming link
+@sig (mut self) -> None
+@calls [Transport.poll, LinkSimulator.incoming_offer, LinkSimulator.link_for, concordia-net/link.Shaper.offer]
+@source_file crates/concordia-net/src/link.rs
+@source_line 211
+
+---
+
+@fn LinkSimulator.incoming_offer
+@purpose How the incoming link treats `event`
+@sig (self, event: TransportEvent) -> Offer
+@calls [Transport.delivery, kind_of]
+@source_file crates/concordia-net/src/link.rs
+@source_line 220
+
+---
+
+@fn LinkSimulator.note_delivered
+@purpose Forgets closing peers whose disconnect has been delivered
+@sig (mut self, events: [TransportEvent]) -> None
+@source_file crates/concordia-net/src/link.rs
+@source_line 248
+
+---
+
+@fn LinkSimulator.send
+@sig (mut self, peer: PeerId, channel: ChannelId, bytes: Bytes) -> None ! NetError
+@calls [LinkSimulator.check_send, LinkSimulator.link_for, concordia-net/link.Shaper.offer, LinkSimulator.flush_outgoing]
+@trait_impl Transport
+@source_file crates/concordia-net/src/link.rs
+@source_line 258
+
+---
+
+@fn LinkSimulator.poll
+@sig (mut self) -> [TransportEvent]
+@calls [LinkSimulator.flush_outgoing, LinkSimulator.receive_from_inner, concordia-net/link.Shaper.take_due, LinkSimulator.note_delivered]
+@trait_impl Transport
+@source_file crates/concordia-net/src/link.rs
+@source_line 276
+
+---
+
+@fn LinkSimulator.disconnect
+@sig (mut self, peer: PeerId, reason: str) -> None ! NetError
+@calls [LinkSimulator.link_for, concordia-net/link.Shaper.offer, LinkSimulator.flush_outgoing]
+@trait_impl Transport
+@source_file crates/concordia-net/src/link.rs
+@source_line 284
+
+---
+
+@fn LinkSimulator.delivery
+@sig (self, channel: ChannelId) -> Delivery?
+@calls [Transport.delivery]
+@trait_impl Transport
+@source_file crates/concordia-net/src/link.rs
+@source_line 303
+
+---
+
+@fn LinkSimulator.max_message_len
+@sig (self, channel: ChannelId) -> usize?
+@calls [Transport.max_message_len]
+@trait_impl Transport
+@source_file crates/concordia-net/src/link.rs
+@source_line 307
+
+---
+
+@type Link
+@kind struct
+@purpose The way to one remote endpoint
+@fields
+  to: Sender[Envelope] — The remote endpoint's inbox
+  remote_id: PeerId — The id the remote endpoint knows this side by
+@source_file crates/concordia-net/src/memory.rs
+@source_line 23
+
+---
+
+@type Envelope
+@kind enum
+@purpose What lands in an endpoint's inbox; `peer` is in the receiver's numbering
+@variants
+  | Connected(peer: PeerId, link: Link) — A link to a new peer
+  | Message(peer: PeerId, channel: ChannelId, bytes: Bytes) — A message from a peer
+  | Closed(peer: PeerId, reason: str) — The peer closed the link
+@source_file crates/concordia-net/src/memory.rs
+@source_line 31
+
+---
+
+@type MemoryTransport
+@kind struct
+@purpose One in-memory endpoint; learns its peers only through its inbox, so events stay ordered
+@fields
+  channels: ChannelTable
+  inbox: Receiver[Envelope]
+  peers: dict[PeerId, Link]
+  pending: [TransportEvent]
+@methods pair, endpoint, peers, channels, drain, apply, send, poll, disconnect, delivery, max_message_len, drop, fmt
+@implements [Transport, Drop, Debug]
+@source_file crates/concordia-net/src/memory.rs
+@source_line 45
+
+---
+
+@fn MemoryTransport.pair
+@purpose Two endpoints connected to each other; each sees the other as `PeerId(1)`
+@sig (channels: ChannelTable) -> (MemoryTransport, MemoryTransport)
+@calls [MemoryTransport.endpoint, link]
+@source_file crates/concordia-net/src/memory.rs
+@source_line 54
+
+---
+
+@fn MemoryTransport.endpoint
+@purpose A fresh endpoint and the sender for its inbox
+@sig (channels: ChannelTable) -> (Sender[Envelope], MemoryTransport)
+@source_file crates/concordia-net/src/memory.rs
+@source_line 63
+
+---
+
+@fn MemoryTransport.peers
+@purpose The connected peers, in id order, as of the last poll
+@sig (self) -> [PeerId]
+@source_file crates/concordia-net/src/memory.rs
+@source_line 75
+
+---
+
+@fn MemoryTransport.channels
+@purpose The channel table this transport was built with
+@sig (self) -> ChannelTable
+@source_file crates/concordia-net/src/memory.rs
+@source_line 82
+
+---
+
+@fn MemoryTransport.drain
+@purpose Moves everything in the inbox into `pending`
+@sig (mut self) -> None
+@calls [MemoryTransport.apply]
+@source_file crates/concordia-net/src/memory.rs
+@source_line 87
+
+---
+
+@fn MemoryTransport.apply
+@purpose Updates peer state for one envelope and queues the public event, if any
+@sig (mut self, envelope: Envelope) -> None
+@source_file crates/concordia-net/src/memory.rs
+@source_line 94
+
+---
+
+@fn MemoryTransport.send
+@sig (mut self, peer: PeerId, channel: ChannelId, bytes: Bytes) -> None ! NetError
+@calls [ChannelTable.check]
+@trait_impl Transport
+@source_file crates/concordia-net/src/memory.rs
+@source_line 125
+
+---
+
+@fn MemoryTransport.poll
+@sig (mut self) -> [TransportEvent]
+@calls [MemoryTransport.drain]
+@trait_impl Transport
+@source_file crates/concordia-net/src/memory.rs
+@source_line 137
+
+---
+
+@fn MemoryTransport.disconnect
+@sig (mut self, peer: PeerId, reason: str) -> None ! NetError
+@calls [check_reason, MemoryTransport.drain]
+@trait_impl Transport
+@source_file crates/concordia-net/src/memory.rs
+@source_line 142
+
+---
+
+@fn MemoryTransport.delivery
+@sig (self, channel: ChannelId) -> Delivery?
+@calls [ChannelTable.delivery]
+@trait_impl Transport
+@source_file crates/concordia-net/src/memory.rs
+@source_line 160
+
+---
+
+@fn MemoryTransport.max_message_len
+@sig (self, channel: ChannelId) -> usize?
+@calls [ChannelTable.max_message_len]
+@trait_impl Transport
+@source_file crates/concordia-net/src/memory.rs
+@source_line 164
+
+---
+
+@fn MemoryTransport.drop
+@sig (mut self) -> None
+@calls [MemoryTransport.drain]
+@trait_impl Drop
+@source_file crates/concordia-net/src/memory.rs
+@source_line 170
+
+---
+
+@fn MemoryTransport.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@calls [MemoryTransport.peers]
+@trait_impl Debug
+@source_file crates/concordia-net/src/memory.rs
+@source_line 184
+
+---
+
+@type MemoryHub
+@kind struct
+@purpose Hands out clients connected to one server endpoint; server-side peer ids count up from 1
+@fields
+  channels: ChannelTable
+  server_inbox: Sender[Envelope]
+  next_peer: u64
+@methods new, connect, allocate_peer, fmt
+@implements [Debug]
+@source_file crates/concordia-net/src/memory.rs
+@source_line 192
+
+---
+
+@fn MemoryHub.new
+@purpose A hub and its server endpoint
+@sig (channels: ChannelTable) -> (MemoryHub, MemoryTransport)
+@calls [MemoryTransport.endpoint]
+@source_file crates/concordia-net/src/memory.rs
+@source_line 200
+
+---
+
+@fn MemoryHub.connect
+@purpose A new client connected to the server; it sees the server as `PeerId(1)`
+@sig (mut self) -> MemoryTransport ! NetError
+@calls [MemoryHub.allocate_peer, MemoryTransport.endpoint, link]
+@source_file crates/concordia-net/src/memory.rs
+@source_line 211
+
+---
+
+@fn MemoryHub.allocate_peer
+@purpose The next server-side peer id; monotonic and never reused
+@sig (mut self) -> PeerId ! NetError
+@source_file crates/concordia-net/src/memory.rs
+@source_line 219
+
+---
+
+@fn MemoryHub.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-net/src/memory.rs
+@source_line 230
+
+---
+
+@type QuicTransport
+@kind struct
+@purpose A QUIC [`Transport`]: a server accepting many peers, or a client with one (the server)
+@fields
+  channels: ChannelTable
+  events: UnboundedReceiver[Internal]
+  peers: dict[PeerId, UnboundedSender[PeerCommand]]
+  dialing: PeerId?
+  pending: [TransportEvent]
+  endpoint: Endpoint
+  runtime: Runtime?
+@methods server, client, new, local_addr, peers, channels, drain, apply, on_connected, on_lost, on_message, send, poll, disconnect, delivery, max_message_len, drop, fmt
+@implements [Transport, Drop, Debug]
+@source_file crates/concordia-net/src/quic.rs
+@source_line 44
+
+---
+
+@fn QuicTransport.server
+@purpose Listens on `bind` with a fresh development certificate; returns the pin clients need
+@sig (config: QuicConfig, bind: SocketAddr) -> (QuicTransport, CertificatePin) ! NetError
+@calls [concordia-net/quic.server_config, build_runtime, concordia-net/quic.Shared.new, concordia-net/quic.QuicConfig.channels, concordia-net/quic.accept_loop, QuicTransport.new]
+@source_file crates/concordia-net/src/quic.rs
+@source_line 56
+
+---
+
+@fn QuicTransport.client
+@purpose Dials `server`, trusting only `pin`; the result arrives as `Connected` or `Disconnected`
+@sig (config: QuicConfig, server: SocketAddr, pin: CertificatePin) -> QuicTransport ! NetError
+@calls [check_server_addr, concordia-net/quic.client_config, build_runtime, any_local, concordia-net/quic.Shared.new, concordia-net/quic.QuicConfig.channels, concordia-net/quic.Shared.next_peer, concordia-net/quic.dial, QuicTransport.new]
+@source_file crates/concordia-net/src/quic.rs
+@source_line 73
+
+---
+
+@fn QuicTransport.new
+@purpose Assembles the synchronous side
+@sig (config: QuicConfig, events: UnboundedReceiver[Internal], endpoint: Endpoint, runtime: Runtime, dialing: PeerId?) -> QuicTransport
+@calls [concordia-net/quic.QuicConfig.channels]
+@source_file crates/concordia-net/src/quic.rs
+@source_line 94
+
+---
+
+@fn QuicTransport.local_addr
+@purpose The local socket address (the real port when bound to port 0)
+@sig (self) -> SocketAddr ! NetError
+@source_file crates/concordia-net/src/quic.rs
+@source_line 113
+
+---
+
+@fn QuicTransport.peers
+@purpose The connected peers, in id order, as of the last poll
+@sig (self) -> [PeerId]
+@source_file crates/concordia-net/src/quic.rs
+@source_line 120
+
+---
+
+@fn QuicTransport.channels
+@purpose The channel table this transport was built with
+@sig (self) -> ChannelTable
+@source_file crates/concordia-net/src/quic.rs
+@source_line 127
+
+---
+
+@fn QuicTransport.drain
+@purpose Moves everything the async side reported into `pending`
+@sig (mut self) -> None
+@calls [QuicTransport.apply]
+@source_file crates/concordia-net/src/quic.rs
+@source_line 132
+
+---
+
+@fn QuicTransport.apply
+@purpose Updates peer state for one report and queues the public event, if any
+@sig (mut self, event: Internal) -> None
+@calls [QuicTransport.on_connected, QuicTransport.on_lost, QuicTransport.on_message]
+@source_file crates/concordia-net/src/quic.rs
+@source_line 139
+
+---
+
+@fn QuicTransport.on_connected
+@purpose Records a new peer
+@sig (mut self, peer: PeerId, commands: UnboundedSender[PeerCommand]) -> None
+@source_file crates/concordia-net/src/quic.rs
+@source_line 152
+
+---
+
+@fn QuicTransport.on_lost
+@purpose Forgets a peer (or a failed dial); a peer already disconnected locally stays silent
+@sig (mut self, peer: PeerId, reason: DisconnectReason) -> None
+@source_file crates/concordia-net/src/quic.rs
+@source_line 161
+
+---
+
+@fn QuicTransport.on_message
+@purpose Queues a message from a current peer; late messages from a gone peer are dropped
+@sig (mut self, peer: PeerId, channel: ChannelId, bytes: Bytes) -> None
+@source_file crates/concordia-net/src/quic.rs
+@source_line 173
+
+---
+
+@fn QuicTransport.send
+@sig (mut self, peer: PeerId, channel: ChannelId, bytes: Bytes) -> None ! NetError
+@calls [ChannelTable.check]
+@trait_impl Transport
+@source_file crates/concordia-net/src/quic.rs
+@source_line 185
+
+---
+
+@fn QuicTransport.poll
+@sig (mut self) -> [TransportEvent]
+@calls [QuicTransport.drain]
+@trait_impl Transport
+@source_file crates/concordia-net/src/quic.rs
+@source_line 197
+
+---
+
+@fn QuicTransport.disconnect
+@sig (mut self, peer: PeerId, reason: str) -> None ! NetError
+@calls [check_reason, QuicTransport.drain]
+@trait_impl Transport
+@source_file crates/concordia-net/src/quic.rs
+@source_line 202
+
+---
+
+@fn QuicTransport.delivery
+@sig (self, channel: ChannelId) -> Delivery?
+@calls [ChannelTable.delivery]
+@trait_impl Transport
+@source_file crates/concordia-net/src/quic.rs
+@source_line 217
+
+---
+
+@fn QuicTransport.max_message_len
+@sig (self, channel: ChannelId) -> usize?
+@calls [ChannelTable.max_message_len]
+@trait_impl Transport
+@source_file crates/concordia-net/src/quic.rs
+@source_line 221
+
+---
+
+@fn QuicTransport.drop
+@sig (mut self) -> None
+@trait_impl Drop
+@source_file crates/concordia-net/src/quic.rs
+@source_line 227
+
+---
+
+@fn QuicTransport.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@calls [QuicTransport.peers]
+@trait_impl Debug
+@source_file crates/concordia-net/src/quic.rs
+@source_line 244
+
+---
+
+@type Tick
+@kind newtype
+@purpose A point on the caller's clock (a simulation tick); it must never go backwards
+@fields
+  0: u64
+@methods after
+@implements [Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash]
+@source_file crates/concordia-net/src/session.rs
+@source_line 28
+
+---
+
+@fn Tick.after
+@purpose This tick plus `span`, saturating at `u64::MAX`
+@sig (self, span: Ticks) -> Tick
+@calls [Ticks.get]
+@source_file crates/concordia-net/src/session.rs
+@source_line 33
+
+---
+
+@type Ticks
+@kind newtype
+@purpose A validated span of ticks, in `1..=MAX_TICKS`.
+@fields
+  0: u64
+@methods new, get
+@implements [Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash]
+@source_file crates/concordia-net/src/session.rs
+@source_line 40
+
+---
+
+@fn Ticks.new
+@purpose A span of `n` ticks; errors on zero or more than [`MAX_TICKS`]
+@sig (n: u64) -> Ticks ! NetError
+@source_file crates/concordia-net/src/session.rs
+@source_line 44
+
+---
+
+@fn Ticks.get
+@purpose The span in ticks
+@sig (self) -> u64
+@source_file crates/concordia-net/src/session.rs
+@source_line 55
+
+---
+
+@type PlayerId
+@kind newtype
+@purpose A player's number (its slot on the server), stable across reconnects
+@fields
+  0: u16
+@implements [Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash]
+@source_file crates/concordia-net/src/session.rs
+@source_line 62
+
+---
+
+@type PlayerCap
+@kind newtype
+@purpose A validated player cap, in `1..=MAX_PLAYERS`.
+@fields
+  0: u16
+@methods new, get
+@implements [Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash]
+@source_file crates/concordia-net/src/session.rs
+@source_line 66
+
+---
+
+@fn PlayerCap.new
+@purpose A cap of `n` players; errors outside `1..=MAX_PLAYERS`.
+@sig (n: u16) -> PlayerCap ! NetError
+@source_file crates/concordia-net/src/session.rs
+@source_line 70
+
+---
+
+@fn PlayerCap.get
+@purpose The cap
+@sig (self) -> u16
+@source_file crates/concordia-net/src/session.rs
+@source_line 81
+
+---
+
+@type PeerId
+@kind newtype
+@purpose One connected peer, unique for the life of a transport (never reused)
+@fields
+  0: u64
+@implements [Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash]
+@source_file crates/concordia-net/src/types.rs
+@source_line 7
+
+---
+
+@type ChannelId
+@kind newtype
+@purpose A logical channel; each has one [`Delivery`] mode, fixed when the transport is built
+@fields
+  0: u8
+@implements [Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash]
+@source_file crates/concordia-net/src/types.rs
+@source_line 11
+
+---
+
+@type Delivery
+@kind enum
+@purpose How a channel delivers messages
+@variants
+  | ReliableOrdered — Every message arrives once, in send order (a QUIC stream)
+  | Unreliable — A message may be lost, but never arrives corrupted or twice (QUIC datagrams)
+@implements [Clone, Copy, Debug, PartialEq, Eq, Hash]
+@source_file crates/concordia-net/src/types.rs
+@source_line 15
+
+---
+
+@type DisconnectReason
+@kind enum
+@purpose Why a peer went away
+@variants
+  | Local — This side closed it
+  | Remote(str) — The other side closed it, with its reason text
+  | TimedOut — Nothing arrived within the timeout
+  | Failed(str) — The connection failed (handshake, certificate, transport error)
+@implements [Clone, Debug, PartialEq, Eq]
+@source_file crates/concordia-net/src/types.rs
+@source_line 24
+
+---
+
+@type TransportEvent
+@kind enum
+@purpose Something that happened since the last [`Transport::poll`]
+@variants
+  | Connected(peer: PeerId) — A peer connected
+  | Disconnected(peer: PeerId, reason: DisconnectReason) — A peer disconnected
+  | Message(peer: PeerId, channel: ChannelId, bytes: Bytes) — A message arrived
+@implements [Clone, Debug, PartialEq, Eq]
+@source_file crates/concordia-net/src/types.rs
+@source_line 37
+
+---
+
+@trait Transport
+@purpose A message transport polled once per simulation tick; it never blocks
+@extends Send
+@requires
+  fn send(mut self, peer: PeerId, channel: ChannelId, bytes: Bytes) -> None ! NetError
+  fn poll(mut self) -> [TransportEvent]
+  fn disconnect(mut self, peer: PeerId, reason: str) -> None ! NetError
+  fn delivery(self, channel: ChannelId) -> Delivery?
+  fn max_message_len(self, channel: ChannelId) -> usize?
+@implementors [LinkSimulator, MemoryTransport, QuicTransport]
+@source_file crates/concordia-net/src/types.rs
+@source_line 62
+
+---
+
+@fn Transport.send
+@purpose Queues `bytes` for `peer` on `channel`
+@sig (mut self, peer: PeerId, channel: ChannelId, bytes: Bytes) -> None ! NetError
+@source_file crates/concordia-net/src/types.rs
+@source_line 65
+
+---
+
+@fn Transport.poll
+@purpose Returns the events since the last poll, in the order they happened
+@sig (mut self) -> [TransportEvent]
+@source_file crates/concordia-net/src/types.rs
+@source_line 72
+
+---
+
+@fn Transport.disconnect
+@purpose Closes the connection to `peer` with a reason the other side sees
+@sig (mut self, peer: PeerId, reason: str) -> None ! NetError
+@source_file crates/concordia-net/src/types.rs
+@source_line 74
+
+---
+
+@fn Transport.delivery
+@purpose The delivery mode of `channel`, or `None` if it isn't configured
+@sig (self, channel: ChannelId) -> Delivery?
+@source_file crates/concordia-net/src/types.rs
+@source_line 76
+
+---
+
+@fn Transport.max_message_len
+@purpose The largest message `channel` accepts, in bytes
+@sig (self, channel: ChannelId) -> usize?
+@source_file crates/concordia-net/src/types.rs
+@source_line 78
+
+---
+
+@fn check_range
+@purpose Errors unless `1 <= value <= max`
+@sig (what: str, value: usize, max: usize) -> None ! NetError
+@source_file crates/concordia-net/src/channels.rs
+@source_line 107
+
+---
+
+@fn check_reason
+@purpose Errors if a disconnect reason is too long to send
+@sig (reason: str) -> None ! NetError
+@source_file crates/concordia-net/src/channels.rs
+@source_line 120
+
+---
+
+@fn kind_of
+@purpose The link treatment for a channel's delivery mode
+@sig (delivery: Delivery, channel: ChannelId) -> Kind
+@source_file crates/concordia-net/src/link.rs
+@source_line 313
+
+---
+
+@fn link
+@purpose Connects two inboxes: `a` sees the other as `a_sees_b`, `b` sees `a` as `b_sees_a`
+@sig (a: Sender[Envelope], a_sees_b: PeerId, b: Sender[Envelope], b_sees_a: PeerId) -> None ! NetError
+@source_file crates/concordia-net/src/memory.rs
+@source_line 238
+
+---
+
+@fn build_runtime
+@purpose The transport's own multi-threaded tokio runtime
+@sig () -> Runtime ! NetError
+@source_file crates/concordia-net/src/quic.rs
+@source_line 254
+
+---
+
+@fn check_server_addr
+@purpose Errors unless `server` is a dialable address (a real IP and a non-zero port)
+@sig (server: SocketAddr) -> None ! NetError
+@source_file crates/concordia-net/src/quic.rs
+@source_line 264
+
+---
+
+@fn any_local
+@purpose An ephemeral local address in the same family as `server`
+@sig (server: SocketAddr) -> SocketAddr
+@source_file crates/concordia-net/src/quic.rs
+@source_line 274
+
+---
+
+@fn check_control_channel
+@purpose Checks that `channel` exists on `transport` and is reliable-ordered
+@sig [T: Transport](transport: T, channel: ChannelId) -> None ! NetError
+@calls [Transport.delivery]
+@source_file crates/concordia-net/src/session.rs
+@source_line 90
+
+---
+
+@fn control_max_len
+@purpose The control channel's message limit, which must fit the largest fixed control message
+@sig [T: Transport](transport: T, channel: ChannelId) -> usize ! NetError
+@calls [Transport.max_message_len]
+@source_file crates/concordia-net/src/session.rs
+@source_line 101

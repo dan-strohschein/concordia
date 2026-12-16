@@ -1,0 +1,141 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module effects-guest
+@lang rust
+@version 0.0.0
+@purpose The effects guest module (`effects`, M21 21.40): custom materials and particle effects driven from a script
+@depends [concordia-script-guest, concordia-script-guest/ctx, concordia-script-protocol]
+@aid_version 0.2
+
+---
+
+@const GLOW
+@purpose The `glow` colour set on the instance (linear)
+@type [f32; 3]
+@value [1.0, 0.5, 0.25]
+@source_file tests/fixtures/script/effects-guest/src/lib.rs
+@source_line 44
+
+---
+
+@const SPEED
+@purpose The `speed` set on the instance
+@type f32
+@value 2.0
+@source_file tests/fixtures/script/effects-guest/src/lib.rs
+@source_line 46
+
+---
+
+@const LAYERS
+@purpose The layers' colours (sRGB bytes): red, then green
+@type [[u8; 4]; 2]
+@value [[255, 0, 0, 255], [0, 255, 0, 255]]
+@source_file tests/fixtures/script/effects-guest/src/lib.rs
+@source_line 48
+
+---
+
+@const SIZE
+@purpose The effect parameter `param` sets
+@type f32
+@value 3.0
+@source_file tests/fixtures/script/effects-guest/src/lib.rs
+@source_line 50
+
+---
+
+@const AWAY
+@purpose Where the free effect is spawned
+@type [f32; 3]
+@value [2.0, 0.0, 0.0]
+@source_file tests/fixtures/script/effects-guest/src/lib.rs
+@source_line 52
+
+---
+
+@type Look
+@kind struct
+@purpose A material instance to make: its parent and, once made, the instance and its texture array
+@fields
+  parent: str — The parent material (with parameters `glow`, `speed` and the array `tiles`)
+  material: str — The instance (`transient:material/…`), once made
+  array: str — The texture array (`transient:texture/…`), once made
+  layers: u32 — Its layer count
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/effects-guest/src/lib.rs
+@source_line 20
+
+---
+
+@type Show
+@kind struct
+@purpose Effects to show around this entity, and one command for its own effect
+@fields
+  effect: str — The `.vfx.ron` effect
+  spawned: bool — Whether the effects were spawned
+  command: str — `off`, `on`, `restart`, `param` or `burst`, run once (then cleared)
+@implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/effects-guest/src/lib.rs
+@source_line 34
+
+---
+
+@type Effects
+@kind struct
+@purpose The module
+@methods describe, run
+@implements [Module]
+@source_file tests/fixtures/script/effects-guest/src/lib.rs
+@source_line 55
+
+---
+
+@fn Effects.describe
+@sig () -> ModuleDesc
+@calls [concordia-script-guest.describe_type, concordia-script-guest.processor, concordia-script-guest.ProcessorBuilder.writes, concordia-script-guest.ProcessorBuilder.build]
+@trait_impl Module
+@source_file tests/fixtures/script/effects-guest/src/lib.rs
+@source_line 58
+
+---
+
+@fn Effects.run
+@sig (name: str, ctx: RunCtx) -> None ! str
+@calls [look, show]
+@trait_impl Module
+@source_file tests/fixtures/script/effects-guest/src/lib.rs
+@source_line 75
+
+---
+
+@fn look
+@purpose Makes each look's instance, sets its parameters by name and binds its texture array
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.read, concordia-script-guest/ctx.RunCtx.create_material, concordia-script-guest/ctx.RunCtx.set_parameter, layer, concordia-script-guest/ctx.RunCtx.create_texture_array, concordia-script-guest/ctx.RunCtx.set_texture_array_parameter, concordia-script-guest/ctx.TextureArrayRef.layers, concordia-script-guest.RunCtx.write]
+@source_file tests/fixtures/script/effects-guest/src/lib.rs
+@source_line 85
+
+---
+
+@fn layer
+@purpose A 2×2 layer of one colour
+@sig (color: [u8; 4]) -> TextureImage
+@source_file tests/fixtures/script/effects-guest/src/lib.rs
+@source_line 102
+
+---
+
+@fn show
+@purpose Spawns each show's effects once, then runs its command on the entity's own effect
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.insert, concordia-script-protocol.VfxEffect.new, concordia-script-protocol.VfxEffect.with_finish, concordia-script-guest/ctx.RunCtx.spawn_effect_attached, at, concordia-script-guest/ctx.RunCtx.spawn_effect, concordia-script-guest/ctx.RunCtx.set_effect_active, concordia-script-guest/ctx.RunCtx.restart_effect, concordia-script-guest/ctx.RunCtx.set_effect_parameter, concordia-script-guest/ctx.RunCtx.burst_effect, concordia-script-guest.RunCtx.write]
+@source_file tests/fixtures/script/effects-guest/src/lib.rs
+@source_line 112
+
+---
+
+@fn at
+@sig (p: [f32; 3]) -> Transform
+@source_file tests/fixtures/script/effects-guest/src/lib.rs
+@source_line 139

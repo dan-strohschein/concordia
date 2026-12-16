@@ -135,7 +135,7 @@
   contents: str — File contents
 @implements [Debug, Clone, PartialEq, Eq, Serialize, Deserialize]
 @source_file crates/concordia-evolve-api/src/desc.rs
-@source_line 98
+@source_line 101
 
 ---
 
@@ -155,7 +155,7 @@
 @methods new, to_json, from_json, validate, method_name, add_component, add_resource, add_system, add_method, add_importer, add_gen, add_studio, check_type
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize]
 @source_file crates/concordia-evolve-api/src/desc.rs
-@source_line 109
+@source_line 112
 
 ---
 
@@ -164,7 +164,7 @@
 @sig (id: PluginId) -> PluginDesc
 @calls [PluginId.as_str]
 @source_file crates/concordia-evolve-api/src/desc.rs
-@source_line 138
+@source_line 141
 
 ---
 
@@ -172,7 +172,7 @@
 @purpose The descriptor as JSON (the form that crosses the native ABI and WIT)
 @sig (self) -> str
 @source_file crates/concordia-evolve-api/src/desc.rs
-@source_line 157
+@source_line 160
 
 ---
 
@@ -181,7 +181,7 @@
 @sig (text: str) -> PluginDesc ! RegisterError
 @calls [PluginDesc.validate]
 @source_file crates/concordia-evolve-api/src/desc.rs
-@source_line 162
+@source_line 165
 
 ---
 
@@ -190,7 +190,7 @@
 @sig (self) -> None ! RegisterError
 @calls [PluginDesc.new, PluginDesc.check_type, PluginDesc.add_component, PluginDesc.add_resource, PluginDesc.add_system, PluginDesc.method_name, PluginDesc.add_method, PluginDesc.add_importer, PluginDesc.add_gen, PluginDesc.add_studio, concordia-script-protocol.ModuleDesc.validate]
 @source_file crates/concordia-evolve-api/src/desc.rs
-@source_line 174
+@source_line 177
 
 ---
 
@@ -199,7 +199,7 @@
 @sig (self, verb: str) -> str
 @calls [PluginId.last_segment]
 @source_file crates/concordia-evolve-api/src/desc.rs
-@source_line 222
+@source_line 225
 
 ---
 
@@ -207,7 +207,7 @@
 @sig (mut self, ty: TypeDesc) -> None ! RegisterError
 @calls [PluginDesc.check_type]
 @source_file crates/concordia-evolve-api/src/desc.rs
-@source_line 226
+@source_line 229
 
 ---
 
@@ -215,7 +215,7 @@
 @sig (mut self, ty: TypeDesc) -> None ! RegisterError
 @calls [PluginDesc.check_type]
 @source_file crates/concordia-evolve-api/src/desc.rs
-@source_line 232
+@source_line 235
 
 ---
 
@@ -223,7 +223,7 @@
 @sig (mut self, p: ProcessorDesc) -> None ! RegisterError
 @calls [namespaced, PluginId.as_str, ordering, duplicate]
 @source_file crates/concordia-evolve-api/src/desc.rs
-@source_line 238
+@source_line 241
 
 ---
 
@@ -231,7 +231,7 @@
 @sig (mut self, desc: MethodDesc) -> str ! RegisterError
 @calls [verb, PluginDesc.method_name, non_empty, object_schema, duplicate]
 @source_file crates/concordia-evolve-api/src/desc.rs
-@source_line 250
+@source_line 253
 
 ---
 
@@ -239,7 +239,7 @@
 @sig (mut self, desc: ImporterDesc) -> None ! RegisterError
 @calls [slug, extensions, duplicate]
 @source_file crates/concordia-evolve-api/src/desc.rs
-@source_line 266
+@source_line 269
 
 ---
 
@@ -247,7 +247,7 @@
 @sig (mut self, desc: GenDesc) -> None ! RegisterError
 @calls [slug, extensions, object_schema, duplicate]
 @source_file crates/concordia-evolve-api/src/desc.rs
-@source_line 276
+@source_line 279
 
 ---
 
@@ -255,7 +255,7 @@
 @sig (mut self, what: str, file: StudioFile) -> None ! RegisterError
 @calls [slug, non_empty, duplicate]
 @source_file crates/concordia-evolve-api/src/desc.rs
-@source_line 297
+@source_line 300
 
 ---
 
@@ -263,7 +263,7 @@
 @sig (self, what: str, ty: TypeDesc) -> None ! RegisterError
 @calls [namespaced, PluginId.as_str, duplicate]
 @source_file crates/concordia-evolve-api/src/desc.rs
-@source_line 315
+@source_line 318
 
 ---
 
@@ -436,7 +436,7 @@
 @fields
   (alias): dyn fn(Value, dyn HostApi) -> Result[Value, PluginError] + Send + Sync
 @source_file crates/concordia-evolve-api/src/host.rs
-@source_line 24
+@source_line 30
 
 ---
 
@@ -537,6 +537,18 @@
 @implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
 @source_file crates/concordia-evolve-api/src/import.rs
 @source_line 16
+
+---
+
+@type GeneratedFile
+@kind struct
+@purpose A gen provider's result: the file and what the provider reports about it
+@fields
+  bytes: bytes — The file's bytes
+  info: Value — Provider metadata (`gen.run`'s `info`); `{}` when it reports none
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
+@source_file crates/concordia-evolve-api/src/import.rs
+@source_line 25
 
 ---
 
@@ -718,7 +730,7 @@
   fn log(mut self, message: str) -> None
 @provided
   fn mutates(self, method: str) -> bool?
-  fn is_pure_read(self, method: str) -> bool  — default false (fail-closed): a gated host asks for `api.mutate`
+  fn is_pure_read(self, method: str) -> bool
 @implementors [EngineHost, GuestHost, NoHost]
 @source_file crates/concordia-evolve-api/src/host.rs
 @source_line 10
@@ -749,6 +761,14 @@
 
 ---
 
+@fn HostApi.is_pure_read
+@purpose Whether `method` is a pure query (the engine's `Method::PURE`), which `api.read` covers; `false` if unknown, so a...
+@sig (self, method: str) -> bool
+@source_file crates/concordia-evolve-api/src/host.rs
+@source_line 23
+
+---
+
 @trait Plugin
 @purpose What a plugin adds to the engine: it registers everything through the [`Registrar`], and runs its systems' bodies
 @extends Send, Sync
@@ -756,7 +776,7 @@
   fn register(self, r: Registrar) -> None ! RegisterError
 @provided
   fn run(self, system: str, ctx: RunCtx) -> None ! str
-@implementors [HelloNative, HelloWasm, Nothing, Probe, Defaults, Faults]
+@implementors [ObjPlugin, SfxPlugin, HelloNative, HelloWasm, Nothing, Probe, Defaults, Faults]
 @source_file crates/concordia-evolve-api/src/lib.rs
 @source_line 41
 
@@ -812,7 +832,7 @@
 @fn duplicate
 @sig (what: str, name: str) -> RegisterError
 @source_file crates/concordia-evolve-api/src/desc.rs
-@source_line 332
+@source_line 335
 
 ---
 
@@ -939,15 +959,3 @@
 @calls [concordia-script-guest.RunCtx.new, Plugin.run, concordia-script-guest.RunCtx.finish]
 @source_file crates/concordia-evolve-api/src/run.rs
 @source_line 10
-
----
-
-@type GeneratedFile
-@kind struct
-@purpose A gen provider's result: the file and what the provider reports about it
-@fields
-  bytes: bytes — The file's bytes
-  info: Value — Provider metadata (`gen.run`'s `info`); `{}` when it reports none
-@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize]
-@source_file crates/concordia-evolve-api/src/import.rs
-@source_line 25

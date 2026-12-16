@@ -4,20 +4,11 @@
 @lang rust
 @version 0.0.0
 @purpose Evolve's plugin model: `evolve.toml` manifests, `[plugins]` sources, resolution, `evolve.lock` and licences (M6 6.1,...
-@depends [concordia-core, concordia-evolve-api, concordia-evolve/lock, concordia-evolve/native, concordia-evolve/project]
+@depends [concordia-core, concordia-evolve-api, concordia-evolve/lock, concordia-evolve/native, concordia-evolve/project, concordia-gen]
 @env
   CARGO: str — read by plan_build
   CARGO_PKG_VERSION: str — read by Environment.current, variables
 @aid_version 0.2
-
----
-
-@const FIRST_PARTY_APPROVER
-@purpose Who approves a first-party plugin: the engine binary that links its code, not a human
-@type str
-@value "engine:first-party"
-@source_file crates/concordia-evolve/src/first_party.rs
-@source_line 9
 
 ---
 
@@ -27,6 +18,59 @@
 @value "wasm32-wasip2"
 @source_file crates/concordia-evolve/src/build.rs
 @source_line 11
+
+---
+
+@const TRUST_PATHS
+@purpose What no `fs.*` grant may reach (ADR-0141): the files and folders that decide which code runs
+@type [str; 7]
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 156
+
+---
+
+@const PROJECT_ROOT
+@purpose How errors name the whole project, which holds every trust path
+@type str
+@value "the project root"
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 167
+
+---
+
+@const CONFIRM_ENV
+@purpose The environment variable that carries the test confirmation
+@type str
+@value "CONCORDIA_HUMAN_CONFIRM"
+@source_file crates/concordia-evolve/src/confirm.rs
+@source_line 10
+
+---
+
+@const CONFIRM_SECRET
+@purpose The project-relative file holding the per-run secret (path-gated: no agent may write it)
+@type str
+@value ".concordia/human-confirm.secret"
+@source_file crates/concordia-evolve/src/confirm.rs
+@source_line 12
+
+---
+
+@const SECRET_LEN
+@purpose Hex characters in a valid secret (256 bits)
+@type usize
+@value 64
+@source_file crates/concordia-evolve/src/confirm.rs
+@source_line 14
+
+---
+
+@const FIRST_PARTY_APPROVER
+@purpose Who approves a first-party plugin: the engine binary that links its code, not a human
+@type str
+@value "engine:first-party"
+@source_file crates/concordia-evolve/src/first_party.rs
+@source_line 9
 
 ---
 
@@ -195,12 +239,21 @@
 
 ---
 
+@fn Capability.check_trust
+@purpose Refuses an `fs.*` scope that reaches the whole project or a [`TRUST_PATHS`] entry (other capabilities pass): checked...
+@sig (self, scope: Scope) -> None ! CapabilityError
+@calls [trust_path_of, dir_of]
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 93
+
+---
+
 @fn Capability.check_scope
 @purpose Checks a whole scope for this capability
 @sig (self, scope: Scope) -> None ! CapabilityError
 @calls [Capability.check_item]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 92
+@source_line 111
 
 ---
 
@@ -209,7 +262,7 @@
 @calls [Capability.as_str]
 @trait_impl Display
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 115
+@source_line 134
 
 ---
 
@@ -218,7 +271,7 @@
 @calls [concordia-core.did_you_mean]
 @trait_impl FromStr
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 123
+@source_line 142
 
 ---
 
@@ -227,10 +280,11 @@
 @purpose A bad capability name or scope
 @variants
   | Unknown(name: str, suggestion: str?) — No such capability
+  | TrustPath(capability: Capability, item: str, trust: str) — An `fs.*` scope that reaches a trust path or the whole project
   | Invalid(capability: Capability, item: str, reason: str) — A scope item the capability cannot take
 @implements [Debug, Clone, PartialEq, Eq, Error]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 138
+@source_line 183
 
 ---
 
@@ -243,7 +297,7 @@
 @methods covers, union, without, cli_text, fmt, serialize
 @implements [Debug, Clone, PartialEq, Eq, Display, Serialize]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 164
+@source_line 223
 
 ---
 
@@ -251,7 +305,7 @@
 @purpose Whether `self` reaches at least as far as `other`
 @sig (self, other: Scope) -> bool
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 173
+@source_line 232
 
 ---
 
@@ -260,7 +314,7 @@
 @sig (self, other: Scope) -> Scope
 @calls [sorted]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 184
+@source_line 243
 
 ---
 
@@ -268,7 +322,7 @@
 @purpose `self` without `other`'s items; `None` when nothing is left
 @sig (self, other: Scope) -> Scope?
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 193
+@source_line 252
 
 ---
 
@@ -276,7 +330,7 @@
 @purpose The CLI spelling after `=`: `true`, or the items joined by commas
 @sig (self) -> str
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 209
+@source_line 268
 
 ---
 
@@ -284,7 +338,7 @@
 @sig (self, f: Formatter) -> None ! fmt.Error
 @trait_impl Display
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 260
+@source_line 319
 
 ---
 
@@ -292,7 +346,7 @@
 @sig [S: Serializer](self, s: S) -> Ok ! S.Error
 @trait_impl Serialize
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 269
+@source_line 328
 
 ---
 
@@ -304,7 +358,7 @@
   | List([str])
 @implements [Deserialize]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 280
+@source_line 339
 
 ---
 
@@ -317,14 +371,14 @@
 @methods is_empty
 @implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 323
+@source_line 382
 
 ---
 
 @fn FsCaps.is_empty
 @sig (self) -> bool
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 378
+@source_line 437
 
 ---
 
@@ -337,14 +391,14 @@
 @methods is_empty
 @implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 335
+@source_line 394
 
 ---
 
 @fn ApiCaps.is_empty
 @sig (self) -> bool
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 384
+@source_line 443
 
 ---
 
@@ -356,14 +410,14 @@
 @methods is_empty
 @implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 350
+@source_line 409
 
 ---
 
 @fn AssetsCaps.is_empty
 @sig (self) -> bool
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 390
+@source_line 449
 
 ---
 
@@ -378,7 +432,7 @@
 @methods get, set, is_empty
 @implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 362
+@source_line 421
 
 ---
 
@@ -386,7 +440,7 @@
 @purpose The scope of `capability`, if any
 @sig (self, capability: Capability) -> Scope?
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 397
+@source_line 456
 
 ---
 
@@ -394,7 +448,7 @@
 @purpose Sets (or clears) the scope of `capability`
 @sig (mut self, capability: Capability, scope: Scope?) -> None
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 409
+@source_line 468
 
 ---
 
@@ -403,7 +457,19 @@
 @sig (self) -> bool
 @calls [Capabilities.get]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 422
+@source_line 481
+
+---
+
+@type ConfirmError
+@kind enum
+@purpose Why a test confirmation was refused
+@variants
+  | NoSecret — The project holds no valid secret, so the stand-in is off
+  | Mismatch — The value given is not the project's secret
+@implements [Debug, Error, PartialEq, Eq]
+@source_file crates/concordia-evolve/src/confirm.rs
+@source_line 18
 
 ---
 
@@ -885,11 +951,11 @@
 ---
 
 @fn Lockfile.upsert
-@purpose Re-locks `entry`, keeping a previous entry's approval and, only when its source and hash are unchanged, its grants; returns the grants it dropped
-@sig (mut self, entry: LockEntry) -> Option<Capabilities>
-@calls [Lockfile.insert]
+@purpose Re-locks `entry`, keeping a previous entry's approval (tied to the hash it approved, so a changed hash needs...
+@sig (mut self, entry: LockEntry) -> Capabilities?
+@calls [Capabilities.is_empty, Lockfile.insert]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 360
+@source_line 361
 
 ---
 
@@ -897,7 +963,7 @@
 @purpose Removes `id`'s entry
 @sig (mut self, id: PluginId) -> LockEntry?
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 369
+@source_line 377
 
 ---
 
@@ -906,7 +972,7 @@
 @sig (self, id: PluginId, current: ContentHash) -> Verdict
 @calls [Lockfile.verdict_with]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 375
+@source_line 383
 
 ---
 
@@ -915,7 +981,7 @@
 @sig (self, id: PluginId, current: ContentHash, first_party: FirstParty) -> Verdict
 @calls [FirstParty.vouches_for]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 381
+@source_line 389
 
 ---
 
@@ -924,14 +990,14 @@
 @sig (self, id: PluginId, current: ContentHash) -> Verdict
 @calls [is_engine]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 409
+@source_line 416
 
 ---
 
 @fn Lockfile.entry_mut
 @sig (mut self, id: PluginId) -> LockEntry ! LockError
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 428
+@source_line 435
 
 ---
 
@@ -955,7 +1021,7 @@
   dependencies: dict[PluginId, VersionReq] — `[dependencies]`: plugin id to semver requirement
   capabilities: Capabilities — `[capabilities]` the plugin asks for (WASM plugins get only what is granted)
   provides: Provides — `[provides]`: the extension points it uses, declaratively
-@methods parse, validate
+@methods parse, validate, module_kinds, mixed_kinds, validate_generators
 @implements [Debug, Clone, PartialEq, Eq, Deserialize]
 @source_file crates/concordia-evolve/src/manifest.rs
 @source_line 19
@@ -967,14 +1033,41 @@
 @sig (text: str) -> PluginManifest ! ManifestError
 @calls [refuse_reserved, ManifestError.from, classify, PluginManifest.validate]
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 255
+@source_line 361
 
 ---
 
 @fn PluginManifest.validate
 @sig (self) -> None ! ManifestError
+@calls [PluginManifest.validate_generators]
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 263
+@source_line 369
+
+---
+
+@fn PluginManifest.module_kinds
+@purpose The distinct module kinds, in declaration order; each kind needs its own host
+@sig (self) -> [ModuleKind]
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 391
+
+---
+
+@fn PluginManifest.mixed_kinds
+@purpose Why the plugin can't load when its modules need more than one host (M6 loads a plugin through one host, and refuses...
+@sig (self) -> MixedKinds?
+@calls [PluginManifest.module_kinds]
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 403
+
+---
+
+@fn PluginManifest.validate_generators
+@purpose Checks each process module's `gen` with the registrar's own rules (one definition)
+@sig (self) -> None ! str
+@calls [concordia-evolve-api.Registrar.new, concordia-evolve-api.Registrar.gen_provider]
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 442
 
 ---
 
@@ -1046,10 +1139,10 @@
 
 @fn ModuleDecl.try_from
 @sig (raw: RawModule) -> ModuleDecl ! str
-@calls [check_inside]
+@calls [check_inside, RawModule.process]
 @trait_impl TryFrom[RawModule]
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 112
+@source_line 203
 
 ---
 
@@ -1064,50 +1157,6 @@
 @implements [Debug, Clone, PartialEq, Eq]
 @source_file crates/concordia-evolve/src/manifest.rs
 @source_line 105
-
----
-
-@fn PluginManifest.module_kinds
-@purpose The distinct module kinds, in declaration order; each kind needs its own host
-@sig (self) -> [ModuleKind]
-@source_file crates/concordia-evolve/src/manifest.rs
-@source_line 391
-
----
-
-@fn PluginManifest.mixed_kinds
-@purpose Why the plugin can't load when its modules need more than one host (refused, never partly loaded); `None` otherwise
-@sig (self) -> MixedKinds?
-@source_file crates/concordia-evolve/src/manifest.rs
-@source_line 403
-
----
-
-@type MixedKinds
-@kind struct
-@purpose A plugin whose modules need more than one host: refused whole in M6
-@fields
-  kinds: [ModuleKind] — The kinds, in declaration order
-@methods message, suggestion
-@implements [Debug, Clone, PartialEq, Eq]
-@source_file crates/concordia-evolve/src/manifest.rs
-@source_line 411
-
----
-
-@fn MixedKinds.message
-@purpose The refusal, naming `id` and the kinds
-@sig (self, id: PluginId) -> str
-@source_file crates/concordia-evolve/src/manifest.rs
-@source_line 423
-
----
-
-@fn MixedKinds.suggestion
-@purpose The fix: one plugin per kind
-@sig (self) -> str
-@source_file crates/concordia-evolve/src/manifest.rs
-@source_line 432
 
 ---
 
@@ -1127,18 +1176,9 @@
 
 @fn GenDecl.desc
 @purpose As the registrar's descriptor: out of process, its request defined by the program
-@sig (self) -> concordia_evolve_api.GenDesc
+@sig (self) -> GenDesc
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 408
-
----
-
-@fn process_providers
-@purpose The gen providers of `plugin`'s process modules, if `lock` approves its current content hash (which covers the executable or script each module runs)
-@sig (plugin: PluginDir, lock: Lockfile) -> [concordia_gen.PluginProvider] ! HostError
-@calls [concordia-evolve/native.require_approval, concordia-gen.PluginProvider.new, concordia-gen.PluginProvider.owned_by]
-@source_file crates/concordia-evolve/src/process.rs
-@source_line 11
+@source_line 459
 
 ---
 
@@ -1148,10 +1188,23 @@
   kind: ModuleKind
   path: str
   targets: [Target]
-@methods from
+  launcher: [str]
+  args: [str]
+  timeout_s: u32?
+  generator: GenDecl?
+@methods process, from
 @implements [Serialize, Deserialize, From[ModuleDecl]]
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 103
+@source_line 130
+
+---
+
+@fn RawModule.process
+@purpose Its process fields, checked against its kind
+@sig (self) -> ProcessDecl? ! str
+@calls [check_process_path]
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 146
 
 ---
 
@@ -1159,7 +1212,7 @@
 @sig (module: ModuleDecl) -> RawModule
 @trait_impl From[ModuleDecl]
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 132
+@source_line 225
 
 ---
 
@@ -1177,7 +1230,7 @@
   studio_skills: [str] — Studio skills
 @implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize]
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 155
+@source_line 261
 
 ---
 
@@ -1191,7 +1244,7 @@
 @methods from
 @implements [Debug, Clone, PartialEq, Eq, Error, From[Problem]]
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 176
+@source_line 282
 
 ---
 
@@ -1199,7 +1252,45 @@
 @sig (problem: Problem) -> ManifestError
 @trait_impl From[Problem]
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 227
+@source_line 333
+
+---
+
+@type MixedKinds
+@kind struct
+@purpose A plugin whose modules need more than one host: refused whole in M6
+@fields
+  kinds: [ModuleKind] — The kinds, in declaration order
+@methods names, message, suggestion
+@implements [Debug, Clone, PartialEq, Eq]
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 411
+
+---
+
+@fn MixedKinds.names
+@sig (self) -> str
+@calls [ModuleKind.as_str]
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 417
+
+---
+
+@fn MixedKinds.message
+@purpose The refusal, naming `id`, the kinds and the fix
+@sig (self, id: PluginId) -> str
+@calls [MixedKinds.names]
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 423
+
+---
+
+@fn MixedKinds.suggestion
+@purpose The fix
+@sig (self) -> str
+@calls [MixedKinds.names]
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 432
 
 ---
 
@@ -1255,12 +1346,13 @@
 
 @type ApiAccess
 @kind enum
-@purpose What an Engine API call does, for the gate: a pure query (`api.read`) or anything else (`api.mutate`)
+@purpose What an Engine API call does, for the gate: a pure query (`api.read`) or anything else
 @variants
-  | Read — A pure query (the method's PURE)
-  | Effect — A mutation or a side effect
+  | Read — A pure query (the method's `PURE`): no world, file, session, scene or simulation change
+  | Effect — Any other call: a mutation or a side effect (needs `api.mutate`).
 @implements [Debug, Clone, Copy, PartialEq, Eq]
 @source_file crates/concordia-evolve/src/policy.rs
+@source_line 45
 
 ---
 
@@ -1273,7 +1365,7 @@
 @methods new, none, from_lock, for_content, plugin, check_api, check_importer, check_net, dirs, check_item, deny
 @implements [Debug, Clone, PartialEq, Eq]
 @source_file crates/concordia-evolve/src/policy.rs
-@source_line 45
+@source_line 54
 
 ---
 
@@ -1282,7 +1374,7 @@
 @sig (plugin: PluginId, grants: Capabilities) -> Policy
 @calls [Capabilities.set]
 @source_file crates/concordia-evolve/src/policy.rs
-@source_line 52
+@source_line 61
 
 ---
 
@@ -1291,7 +1383,7 @@
 @sig (plugin: PluginId) -> Policy
 @calls [Policy.new]
 @source_file crates/concordia-evolve/src/policy.rs
-@source_line 58
+@source_line 67
 
 ---
 
@@ -1300,7 +1392,16 @@
 @sig (entry: LockEntry) -> Policy
 @calls [Policy.new]
 @source_file crates/concordia-evolve/src/policy.rs
-@source_line 63
+@source_line 72
+
+---
+
+@fn Policy.for_content
+@purpose The grants `lock` records for `id` when its locked hash is `current` (the plugin's content now); nothing when it...
+@sig (lock: Lockfile, id: PluginId, current: ContentHash) -> Policy
+@calls [Lockfile.get, Policy.from_lock, Policy.none]
+@source_file crates/concordia-evolve/src/policy.rs
+@source_line 78
 
 ---
 
@@ -1308,16 +1409,16 @@
 @purpose The plugin
 @sig (self) -> PluginId
 @source_file crates/concordia-evolve/src/policy.rs
-@source_line 68
+@source_line 86
 
 ---
 
 @fn Policy.check_api
-@purpose Whether the plugin may call Engine API `method`: `asset.import` needs `assets.import`, pure queries `api.read`, every other method a matching `api.mutate` glob
+@purpose Whether the plugin may call Engine API `method`: `asset.import` needs `assets.import`, pure queries `api.read`, and...
 @sig (self, method: str, access: ApiAccess) -> None ! Denial
 @calls [Capabilities.get, Policy.deny, Policy.check_item]
 @source_file crates/concordia-evolve/src/policy.rs
-@source_line 74
+@source_line 92
 
 ---
 
@@ -1326,7 +1427,7 @@
 @sig (self, importer: str) -> None ! Denial
 @calls [Policy.check_item]
 @source_file crates/concordia-evolve/src/policy.rs
-@source_line 90
+@source_line 107
 
 ---
 
@@ -1335,16 +1436,16 @@
 @sig (self) -> None ! Denial
 @calls [Policy.deny]
 @source_file crates/concordia-evolve/src/policy.rs
-@source_line 97
+@source_line 114
 
 ---
 
 @fn Policy.dirs
-@purpose The project-relative directories `capability` (`fs.read` or `fs.write`) grants; `""` is the whole project (`true`)
+@purpose The project-relative directories `capability` (`fs.read` or `fs.write`) grants
 @sig (self, capability: Capability) -> [str] ! CapabilityError
-@calls [Capabilities.get, Capability.check_scope, dir_of]
+@calls [Capabilities.get, Capability.check_scope, Capability.check_trust, dir_of]
 @source_file crates/concordia-evolve/src/policy.rs
-@source_line 105
+@source_line 122
 
 ---
 
@@ -1352,14 +1453,14 @@
 @sig (self, capability: Capability, item: str, matches: fn(str, str) -> bool) -> None ! Denial
 @calls [Capabilities.get, Policy.deny]
 @source_file crates/concordia-evolve/src/policy.rs
-@source_line 120
+@source_line 138
 
 ---
 
 @fn Policy.deny
 @sig (self, capability: Capability, scope: str?) -> Denial
 @source_file crates/concordia-evolve/src/policy.rs
-@source_line 138
+@source_line 156
 
 ---
 
@@ -1747,10 +1848,18 @@
 
 ---
 
+@fn trust_path_of
+@purpose The trust path project-relative directory `dir` is or lies inside ([`TRUST_PATHS`], matched case-insensitively), or...
+@sig (dir: str) -> str?
+@source_file crates/concordia-evolve/src/capability.rs
+@source_line 171
+
+---
+
 @fn sorted
 @sig (items: impl Iterator[Item=str]) -> Scope
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 217
+@source_line 276
 
 ---
 
@@ -1759,30 +1868,7 @@
 @sig (text: str) -> (Capability, Scope?) ! CapabilityError
 @calls [Capability.normalize, sorted, Capability.check_scope]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 229
-
----
-
-@fn trust_path_of
-@purpose The trust path project-relative directory `dir` is or lies inside (TRUST_PATHS, case-insensitive), or "the project root" for ""
-@sig (dir: str) -> Option<str>
-@source_file crates/concordia-evolve/src/capability.rs
-
----
-
-@fn Capability.check_trust
-@purpose Refuses an `fs.*` scope that reaches the whole project or a TRUST_PATHS entry; checked at grant and at load
-@sig (self, scope: Scope) -> Result<(), CapabilityError>
-@calls [trust_path_of]
-@source_file crates/concordia-evolve/src/capability.rs
-
----
-
-@fn Policy.for_content
-@purpose The grants `lock` records for `id` when its locked hash is `current`; nothing when it isn't locked or changed since
-@sig (lock: Lockfile, id: PluginId, current: ContentHash) -> Policy
-@calls [Policy.from_lock, Policy.none]
-@source_file crates/concordia-evolve/src/policy.rs
+@source_line 288
 
 ---
 
@@ -1791,7 +1877,7 @@
 @sig (id: PluginId, capability: Capability, scope: Scope) -> str
 @calls [Scope.cli_text]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 249
+@source_line 308
 
 ---
 
@@ -1799,7 +1885,7 @@
 @sig [D: Deserializer](d: D, capability: Capability) -> Scope? ! D.Error
 @calls [Capability.check_scope]
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 285
+@source_line 344
 
 ---
 
@@ -1807,7 +1893,7 @@
 @purpose A project-relative directory: `/`-separated, no `.`/`..`, not absolute; `*` only as a trailing `/**` (the directory...
 @sig (item: str) -> None ! str
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 429
+@source_line 488
 
 ---
 
@@ -1815,7 +1901,7 @@
 @purpose Whether directory scope `declared` contains `granted` (itself or a subdirectory)
 @sig (declared: str, granted: str) -> bool
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 447
+@source_line 506
 
 ---
 
@@ -1823,7 +1909,7 @@
 @purpose A method glob: lowercase letters, digits, `.`, `_`, `-` and `*`
 @sig (item: str) -> None ! str
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 457
+@source_line 516
 
 ---
 
@@ -1831,7 +1917,49 @@
 @purpose A non-blank name without whitespace
 @sig (item: str) -> None ! str
 @source_file crates/concordia-evolve/src/capability.rs
-@source_line 466
+@source_line 525
+
+---
+
+@fn check_test_confirmation
+@purpose Accepts `given` only if it equals the valid secret in `root`'s [`CONFIRM_SECRET`]
+@sig (root: Path, given: str) -> None ! ConfirmError
+@calls [is_secret]
+@source_file crates/concordia-evolve/src/confirm.rs
+@source_line 28
+
+---
+
+@fn create_test_secret
+@purpose Writes a fresh random secret to `root`'s [`CONFIRM_SECRET`] and returns it
+@sig (root: Path) -> str ! io.Error
+@calls [random_secret]
+@source_file crates/concordia-evolve/src/confirm.rs
+@source_line 44
+
+---
+
+@fn confirm_for_tests
+@purpose Lets `command` (a `concordia plugin …` run in project `root`) confirm as the test's human: creates the project's...
+@sig (command: Command, root: Path) -> None ! io.Error
+@calls [is_secret, create_test_secret]
+@source_file crates/concordia-evolve/src/confirm.rs
+@source_line 56
+
+---
+
+@fn is_secret
+@sig (text: str) -> bool
+@source_file crates/concordia-evolve/src/confirm.rs
+@source_line 65
+
+---
+
+@fn random_secret
+@purpose 256 random bits as lowercase hex, from the OS-seeded keys of `RandomState`
+@sig () -> str
+@source_file crates/concordia-evolve/src/confirm.rs
+@source_line 73
 
 ---
 
@@ -1841,15 +1969,6 @@
 @calls [ContentHasher.new, content_files, ContentHasher.add, read_content_file, ContentHasher.finish]
 @source_file crates/concordia-evolve/src/hash.rs
 @source_line 107
-
----
-
-@fn manifest_folder_hash
-@purpose The [`content_hash`] of a folder holding only `evolve.toml` with `text` (a first-party plugin's folder as `concordia...
-@sig (text: str) -> ContentHash
-@calls [ContentHasher.new, ContentHasher.add, ContentHasher.finish]
-@source_file crates/concordia-evolve/src/hash.rs
-@source_line 120
 
 ---
 
@@ -1870,11 +1989,20 @@
 
 ---
 
+@fn manifest_folder_hash
+@purpose The [`content_hash`] of a folder holding only `evolve.toml` with `text` (a first-party plugin's folder as `concordia...
+@sig (text: str) -> ContentHash
+@calls [ContentHasher.new, ContentHasher.add, ContentHasher.finish]
+@source_file crates/concordia-evolve/src/hash.rs
+@source_line 161
+
+---
+
 @fn library_hash
 @purpose Hashes one built library file: its bytes, length-prefixed, under a domain tag of its own (so it never equals a...
 @sig (path: Path) -> ContentHash ! HashError
 @source_file crates/concordia-evolve/src/hash.rs
-@source_line 162
+@source_line 170
 
 ---
 
@@ -1882,7 +2010,7 @@
 @purpose Appends the `/`-separated relative paths of the files under `dir/prefix`
 @sig (root: Path, prefix: str, out: [str]) -> None ! HashError
 @source_file crates/concordia-evolve/src/hash.rs
-@source_line 175
+@source_line 183
 
 ---
 
@@ -1921,7 +2049,7 @@
 @sig (lock: Lockfile, id: PluginId, by: str, at: str) -> None ! LockError
 @calls [record_approval]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 437
+@source_line 444
 
 ---
 
@@ -1930,7 +2058,7 @@
 @sig (lock: Lockfile, id: PluginId, by: str, at: str, library: ContentHash) -> None ! LockError
 @calls [record_approval]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 443
+@source_line 450
 
 ---
 
@@ -1939,7 +2067,7 @@
 @sig (lock: Lockfile, id: PluginId, at: str, first_party: FirstParty) -> None ! LockError
 @calls [check_timestamp, Lockfile.entry_mut, FirstParty.vouches_for]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 455
+@source_line 462
 
 ---
 
@@ -1947,16 +2075,16 @@
 @sig (lock: Lockfile, id: PluginId, by: str, at: str, library_hash: ContentHash?) -> None ! LockError
 @calls [check_human, check_timestamp, Lockfile.entry_mut]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 475
+@source_line 482
 
 ---
 
 @fn grant
 @purpose Grants `manifest`'s plugin `capability` with `scope`, within what it declares
 @sig (lock: Lockfile, manifest: PluginManifest, capability: Capability, scope: Scope) -> None ! LockError
-@calls [Lockfile.entry_mut, Capability.grantable, Capability.check_scope, Capabilities.get, Capability.covers, Capabilities.set]
+@calls [Lockfile.entry_mut, Capability.grantable, Capability.check_scope, Capabilities.get, Capability.covers, Capability.check_trust, Capabilities.set]
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 495
+@source_line 502
 
 ---
 
@@ -1964,7 +2092,7 @@
 @purpose Whether `approval` is the engine's (a first-party plugin's)
 @sig (approval: Approval?) -> bool
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 527
+@source_line 535
 
 ---
 
@@ -1972,7 +2100,7 @@
 @purpose `human:<name>`, with a non-empty lowercase actor name
 @sig (by: str) -> None ! LockError
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 532
+@source_line 540
 
 ---
 
@@ -1980,7 +2108,15 @@
 @purpose `YYYY-MM-DDTHH:MM:SSZ`
 @sig (at: str) -> None ! LockError
 @source_file crates/concordia-evolve/src/lock.rs
-@source_line 542
+@source_line 550
+
+---
+
+@fn check_process_path
+@purpose A process module's executable must be where the content hash looks (D3 approval covers it)
+@sig (path: str) -> None ! str
+@source_file crates/concordia-evolve/src/manifest.rs
+@source_line 187
 
 ---
 
@@ -1988,14 +2124,14 @@
 @purpose A plugin-relative path that stays inside the plugin
 @sig (path: str) -> None ! str
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 142
+@source_line 248
 
 ---
 
 @fn list
 @sig (names: [str]) -> str
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 215
+@source_line 321
 
 ---
 
@@ -2003,7 +2139,7 @@
 @purpose Refuses `[provides] editor_panels` and `render_passes` before anything else
 @sig (text: str) -> None ! ManifestError
 @source_file crates/concordia-evolve/src/manifest.rs
-@source_line 283
+@source_line 472
 
 ---
 
@@ -2044,7 +2180,7 @@
 @purpose The directory a `fs.*` scope item names (`a/b/**` is `a/b`)
 @sig (item: str) -> str
 @source_file crates/concordia-evolve/src/policy.rs
-@source_line 148
+@source_line 166
 
 ---
 
@@ -2052,7 +2188,42 @@
 @purpose Whether method glob `pattern` matches `name`; `*` matches any run of characters
 @sig (pattern: str, name: str) -> bool
 @source_file crates/concordia-evolve/src/policy.rs
-@source_line 153
+@source_line 171
+
+---
+
+@fn process_providers
+@purpose The gen providers of `plugin`'s process modules, if `lock` approves its current content hash (which covers the...
+@sig (plugin: PluginDir, lock: Lockfile) -> [PluginProvider] ! HostError
+@calls [concordia-evolve/native.require_approval, provider]
+@source_file crates/concordia-evolve/src/process.rs
+@source_line 11
+
+---
+
+@fn provider
+@purpose One module as the runner's config, owned by the plugin (its errors name the plugin)
+@sig (plugin: PluginDir, module: ModuleDecl, process: ProcessDecl) -> PluginProvider ! HostError
+@calls [gen_kind, command, concordia-gen.PluginProvider.new, concordia-gen.PluginProvider.owned_by, concordia-evolve/native.PluginDir.id, concordia-evolve-api.PluginId.as_str]
+@source_file crates/concordia-evolve/src/process.rs
+@source_line 26
+
+---
+
+@fn command
+@purpose `launcher… <plugin dir>/<path> args…`
+@sig (plugin: PluginDir, module: ModuleDecl, process: ProcessDecl) -> [str] ! HostError
+@source_file crates/concordia-evolve/src/process.rs
+@source_line 43
+
+---
+
+@fn gen_kind
+@purpose The declared kind as `concordia-gen`'s `GenKind`
+@sig (plugin: PluginDir, generator: GenDecl) -> GenKind ! HostError
+@calls [concordia-evolve/native.PluginDir.id]
+@source_file crates/concordia-evolve/src/process.rs
+@source_line 63
 
 ---
 
@@ -2345,85 +2516,3 @@
 @sig (days: u64) -> (u64, u64, u64)
 @source_file crates/concordia-evolve/src/time.rs
 @source_line 19
-
-
----
-
-@const CONFIRM_ENV
-@purpose The environment variable that carries the test confirmation
-@type str
-@value "CONCORDIA_HUMAN_CONFIRM"
-@source_file crates/concordia-evolve/src/confirm.rs
-@source_line 10
-
----
-
-@const CONFIRM_SECRET
-@purpose The project-relative file holding the per-run secret (path-gated: no agent may write it)
-@type str
-@value ".concordia/human-confirm.secret"
-@source_file crates/concordia-evolve/src/confirm.rs
-@source_line 12
-
----
-
-@const SECRET_LEN
-@purpose Hex characters in a valid secret (256 bits)
-@type usize
-@value 64
-@source_file crates/concordia-evolve/src/confirm.rs
-@source_line 14
-
----
-
-@type ConfirmError
-@kind enum
-@purpose Why a test confirmation was refused
-@variants
-  | NoSecret — The project holds no valid secret, so the stand-in is off
-  | Mismatch — The value given is not the project's secret
-@implements [Debug, Error, PartialEq, Eq]
-@source_file crates/concordia-evolve/src/confirm.rs
-@source_line 18
-
----
-
-@fn check_test_confirmation
-@purpose Accepts `given` only if it equals the valid secret in `root`'s [`CONFIRM_SECRET`]
-@sig (root: Path, given: str) -> None ! ConfirmError
-@calls [is_secret]
-@source_file crates/concordia-evolve/src/confirm.rs
-@source_line 28
-
----
-
-@fn create_test_secret
-@purpose Writes a fresh random secret to `root`'s [`CONFIRM_SECRET`] and returns it
-@sig (root: Path) -> str ! io.Error
-@calls [random_secret]
-@source_file crates/concordia-evolve/src/confirm.rs
-@source_line 44
-
----
-
-@fn confirm_for_tests
-@purpose Lets `command` (a `concordia plugin …` run in project `root`) confirm as the test's human: creates the project's...
-@sig (command: Command, root: Path) -> None ! io.Error
-@calls [is_secret, create_test_secret]
-@source_file crates/concordia-evolve/src/confirm.rs
-@source_line 56
-
----
-
-@fn is_secret
-@sig (text: str) -> bool
-@source_file crates/concordia-evolve/src/confirm.rs
-@source_line 65
-
----
-
-@fn random_secret
-@purpose 256 random bits as lowercase hex, from the OS-seeded keys of `RandomState`
-@sig () -> str
-@source_file crates/concordia-evolve/src/confirm.rs
-@source_line 73

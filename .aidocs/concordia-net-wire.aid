@@ -1,0 +1,1012 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-net-wire
+@lang rust
+@version 0.0.0
+@purpose The network wire format (M22, ADR-0461)
+@depends [concordia-reflect, concordia-reflect/wire]
+@aid_version 0.2
+
+---
+
+@const MAX_VALUE_BYTES
+@purpose The largest value, in canonical wire bytes, the codec sends
+@type usize
+@value 1 << 20
+@source_file crates/concordia-net-wire/src/codec.rs
+@source_line 17
+
+---
+
+@const MAX_FLOATS
+@purpose The most floats a `Range`/`Unit` value holds
+@type usize
+@value 4
+@source_file crates/concordia-net-wire/src/codec.rs
+@source_line 20
+
+---
+
+@const QUAT_BYTES
+@purpose Bytes in one quaternion
+@type usize
+@value 16
+@source_file crates/concordia-net-wire/src/codec.rs
+@source_line 23
+
+---
+
+@const MAX_SLOTS
+@purpose The most property slots one delta can address
+@type usize
+@value u16::MAX as usize + 1
+@source_file crates/concordia-net-wire/src/delta.rs
+@source_line 17
+
+---
+
+@const HELLO_MAGIC
+@purpose The bytes every Hello starts with
+@type [u8; 4]
+@value *b"CNH1"
+@source_file crates/concordia-net-wire/src/handshake.rs
+@source_line 12
+
+---
+
+@const MAX_ENGINE_LEN
+@purpose The longest engine version string accepted
+@type usize
+@value 128
+@source_file crates/concordia-net-wire/src/handshake.rs
+@source_line 15
+
+---
+
+@const HASH_BYTES
+@purpose Bytes in a BLAKE3 hash
+@type usize
+@value 32
+@source_file crates/concordia-net-wire/src/handshake.rs
+@source_line 18
+
+---
+
+@const SMALL_COMPONENT
+@purpose The bound of the three smaller components of a unit quaternion: `1 / sqrt(2)`
+@type f64
+@value std::f64::consts::FRAC_1_SQRT_2
+@source_file crates/concordia-net-wire/src/quantize.rs
+@source_line 32
+
+---
+
+@const MIN_QUAT_LEN
+@purpose Quaternions shorter than this cannot be normalised
+@type f64
+@value 1e-6
+@source_file crates/concordia-net-wire/src/quantize.rs
+@source_line 35
+
+---
+
+@type BitWriter
+@kind struct
+@purpose Appends values bit by bit; [`BitWriter::finish`] pads the last byte with zeros
+@fields
+  bytes: bytes
+  bits: usize
+@methods new, write_bits, write_bool, write_bytes, write_varint, bit_len, finish, push_byte, push_bit
+@implements [Debug, Default, Clone]
+@source_file crates/concordia-net-wire/src/bits.rs
+@source_line 7
+
+---
+
+@fn BitWriter.new
+@purpose An empty writer
+@sig () -> BitWriter
+@source_file crates/concordia-net-wire/src/bits.rs
+@source_line 14
+
+---
+
+@fn BitWriter.write_bits
+@purpose Writes the low `count` bits of `value` (`count` at most 64)
+@sig (mut self, value: u64, count: u32) -> None ! WireError
+@calls [BitWriter.push_bit]
+@source_file crates/concordia-net-wire/src/bits.rs
+@source_line 19
+
+---
+
+@fn BitWriter.write_bool
+@purpose Writes one bit
+@sig (mut self, value: bool) -> None
+@calls [BitWriter.push_bit]
+@source_file crates/concordia-net-wire/src/bits.rs
+@source_line 30
+
+---
+
+@fn BitWriter.write_bytes
+@purpose Writes whole bytes, bit-aligned to the current position
+@sig (mut self, bytes: bytes) -> None
+@calls [BitWriter.push_byte]
+@source_file crates/concordia-net-wire/src/bits.rs
+@source_line 35
+
+---
+
+@fn BitWriter.write_varint
+@purpose Writes an unsigned integer in 7-bit groups (small numbers take one byte)
+@sig (mut self, value: u64) -> None
+@calls [BitWriter.push_byte]
+@source_file crates/concordia-net-wire/src/bits.rs
+@source_line 42
+
+---
+
+@fn BitWriter.bit_len
+@purpose Bits written so far
+@sig (self) -> usize
+@source_file crates/concordia-net-wire/src/bits.rs
+@source_line 55
+
+---
+
+@fn BitWriter.finish
+@purpose The bytes, with the last one zero-padded
+@sig (self) -> bytes
+@source_file crates/concordia-net-wire/src/bits.rs
+@source_line 60
+
+---
+
+@fn BitWriter.push_byte
+@sig (mut self, b: u8) -> None
+@calls [BitWriter.push_bit]
+@source_file crates/concordia-net-wire/src/bits.rs
+@source_line 64
+
+---
+
+@fn BitWriter.push_bit
+@sig (mut self, bit: bool) -> None
+@source_file crates/concordia-net-wire/src/bits.rs
+@source_line 70
+
+---
+
+@type BitReader
+@kind struct
+@purpose Reads what a [`BitWriter`] wrote, in the same order
+@fields
+  bytes: bytes
+  pos: usize
+@methods new, read_bits, read_bool, read_bytes, read_varint, remaining_bits, need, take_byte, take_bit
+@implements [Debug, Clone]
+@source_file crates/concordia-net-wire/src/bits.rs
+@source_line 84
+
+---
+
+@fn BitReader.new
+@purpose A reader at the start of `bytes`
+@sig (bytes: bytes) -> BitReader
+@source_file crates/concordia-net-wire/src/bits.rs
+@source_line 91
+
+---
+
+@fn BitReader.read_bits
+@purpose Reads `count` bits (at most 64) into the low bits of the result
+@sig (mut self, count: u32) -> u64 ! WireError
+@calls [BitReader.need, BitReader.take_bit]
+@source_file crates/concordia-net-wire/src/bits.rs
+@source_line 96
+
+---
+
+@fn BitReader.read_bool
+@purpose Reads one bit
+@sig (mut self) -> bool ! WireError
+@calls [BitReader.need, BitReader.take_bit]
+@source_file crates/concordia-net-wire/src/bits.rs
+@source_line 111
+
+---
+
+@fn BitReader.read_bytes
+@purpose Reads `len` whole bytes
+@sig (mut self, len: usize) -> bytes ! WireError
+@calls [BitReader.need, BitReader.take_byte]
+@source_file crates/concordia-net-wire/src/bits.rs
+@source_line 117
+
+---
+
+@fn BitReader.read_varint
+@purpose Reads a [`BitWriter::write_varint`] value; refuses more than ten groups
+@sig (mut self) -> u64 ! WireError
+@calls [BitReader.need, BitReader.take_byte]
+@source_file crates/concordia-net-wire/src/bits.rs
+@source_line 123
+
+---
+
+@fn BitReader.remaining_bits
+@purpose Bits not yet read (including the last byte's padding)
+@sig (self) -> usize
+@source_file crates/concordia-net-wire/src/bits.rs
+@source_line 137
+
+---
+
+@fn BitReader.need
+@sig (self, bits: usize) -> None ! WireError
+@calls [BitReader.remaining_bits]
+@source_file crates/concordia-net-wire/src/bits.rs
+@source_line 141
+
+---
+
+@fn BitReader.take_byte
+@sig (mut self) -> u8
+@calls [BitReader.take_bit]
+@source_file crates/concordia-net-wire/src/bits.rs
+@source_line 151
+
+---
+
+@fn BitReader.take_bit
+@sig (mut self) -> bool
+@source_file crates/concordia-net-wire/src/bits.rs
+@source_line 161
+
+---
+
+@type ValueShape
+@kind enum
+@purpose What a reflected type looks like to the numeric quantize rules
+@variants
+  | Opaque — Anything the numeric rules cannot take; only `Exact` applies
+  | Floats(u8) — `n` consecutive `f32`s (1..=4): `f32`, glam `Vec2`/`Vec3`/`Vec4`, `[f32; n]`
+  | Quat — A glam `Quat` (`[x, y, z, w]`)
+@methods of
+@implements [Clone, Copy, Debug, PartialEq, Eq]
+@source_file crates/concordia-net-wire/src/codec.rs
+@source_line 27
+
+---
+
+@fn ValueShape.of
+@purpose The shape of `info`, looking through newtype wrappers
+@sig (info: TypeInfo) -> ValueShape
+@calls [peel, is_f32, concordia-reflect.TypeRef.info]
+@source_file crates/concordia-net-wire/src/codec.rs
+@source_line 38
+
+---
+
+@type PropertyIndex
+@kind newtype
+@purpose A replicated property's index within its entity, stable for the session
+@fields
+  0: u16
+@implements [Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash]
+@source_file crates/concordia-net-wire/src/delta.rs
+@source_line 21
+
+---
+
+@type PropertyValues
+@kind alias
+@purpose Property values as canonical wire bytes, by index
+@fields
+  (alias): dict[PropertyIndex, Bytes]
+@source_file crates/concordia-net-wire/src/delta.rs
+@source_line 24
+
+---
+
+@type Baseline
+@kind struct
+@purpose A property set both peers hold, named by the tick it was taken on (none: the empty set)
+@fields
+  tick: u64?
+  values: PropertyValues
+@methods empty, at, tick, values, into_values
+@implements [Clone, Debug, Default, PartialEq, Eq]
+@source_file crates/concordia-net-wire/src/delta.rs
+@source_line 28
+
+---
+
+@fn Baseline.empty
+@purpose The empty baseline every peer starts from
+@sig () -> Baseline
+@source_file crates/concordia-net-wire/src/delta.rs
+@source_line 35
+
+---
+
+@fn Baseline.at
+@purpose The property set taken on `tick`
+@sig (tick: u64, values: PropertyValues) -> Baseline
+@source_file crates/concordia-net-wire/src/delta.rs
+@source_line 40
+
+---
+
+@fn Baseline.tick
+@purpose The tick it was taken on; `None` for the empty baseline
+@sig (self) -> u64?
+@source_file crates/concordia-net-wire/src/delta.rs
+@source_line 48
+
+---
+
+@fn Baseline.values
+@purpose Its values
+@sig (self) -> PropertyValues
+@source_file crates/concordia-net-wire/src/delta.rs
+@source_line 53
+
+---
+
+@fn Baseline.into_values
+@purpose Consumes it, returning its values
+@sig (self) -> PropertyValues
+@source_file crates/concordia-net-wire/src/delta.rs
+@source_line 58
+
+---
+
+@type DeltaHeader
+@kind struct
+@purpose The header naming a delta's baseline and the tick it brings the receiver to
+@fields
+  baseline: u64? — The baseline's tick; `None` for the empty baseline (a full state)
+  tick: u64 — The tick of the state the delta produces
+@implements [Clone, Copy, Debug, PartialEq, Eq]
+@source_file crates/concordia-net-wire/src/delta.rs
+@source_line 65
+
+---
+
+@type Written
+@kind struct
+@purpose What [`write_delta`] wrote
+@fields
+  next: Baseline — The baseline the receiver will hold after applying it (quantized values as received)
+  changed: [PropertyIndex] — The properties it sent, ascending
+@implements [Clone, Debug, PartialEq, Eq]
+@source_file crates/concordia-net-wire/src/delta.rs
+@source_line 74
+
+---
+
+@type WireError
+@kind enum
+@purpose A wire encoding or decoding error; decoding never panics on any input
+@variants
+  | Truncated(needed: usize) — The input ended before the value did
+  | Invalid(str) — A value is outside what its encoding allows
+  | BuildMismatch(str) — The peer's build differs from ours
+  | Reflect(str) — An error from `concordia-reflect`'s wire codec
+  | BaselineMismatch(str) — A delta was made against a different baseline than the one it is applied to
+@methods from
+@implements [Debug, Error, From[WireError]]
+@source_file crates/concordia-net-wire/src/error.rs
+@source_line 5
+
+---
+
+@fn WireError.from
+@sig (e: WireError) -> WireError
+@trait_impl From[WireError]
+@source_file crates/concordia-net-wire/src/error.rs
+@source_line 27
+
+---
+
+@type BuildIdentity
+@kind struct
+@purpose What a peer runs: the engine version, a protocol version and a hash of the game's code and content (from the replay...
+@fields
+  engine: str — Engine version
+  protocol: u32 — The network protocol version
+  content: str — BLAKE3 of the game's code and content fingerprints, hex
+@methods new, validate
+@implements [Clone, Debug, PartialEq, Eq]
+@source_file crates/concordia-net-wire/src/handshake.rs
+@source_line 23
+
+---
+
+@fn BuildIdentity.new
+@purpose An identity whose content hash covers `fingerprints` (name, hash) in any order
+@sig [N: AsRef[str], H: AsRef[str]](engine: impl Into[str], protocol: u32, fingerprints: [(N, H)]) -> BuildIdentity ! WireError
+@calls [content_hash, BuildIdentity.validate]
+@source_file crates/concordia-net-wire/src/handshake.rs
+@source_line 34
+
+---
+
+@fn BuildIdentity.validate
+@purpose Checks the engine version (1..=128 bytes) and that `content` is 64 lowercase hex digits
+@sig (self) -> None ! WireError
+@calls [check_engine, content_bytes]
+@source_file crates/concordia-net-wire/src/handshake.rs
+@source_line 49
+
+---
+
+@type Quantize
+@kind enum
+@purpose A quantization rule for one replicated number; `None`-like `Exact` sends the full value
+@variants
+  | Exact — The value's own canonical wire bytes, unchanged
+  | Range(min: f32, max: f32, bits: u32) — A float in `[min, max]` stored in `bits` bits (1..=32); error at most half a step
+  | Unit(bits: u32) — A float in `[-1, 1]` (normals, unit directions) in `bits` bits
+  | Rotation(bits: u32) — A unit quaternion in "smallest three" form, `bits` bits per component
+@methods validate, is_exact, max_error, encode_f32, decode_f32, encode_rotation, decode_rotation, linear
+@implements [Clone, Copy, Debug, PartialEq]
+@source_file crates/concordia-net-wire/src/quantize.rs
+@source_line 7
+
+---
+
+@fn Quantize.validate
+@purpose Checks the rule: bits in range (1..=32; rotations 2..=32), finite `min < max`
+@sig (self) -> None ! WireError
+@calls [Quantize.linear, check_bits]
+@source_file crates/concordia-net-wire/src/quantize.rs
+@source_line 111
+
+---
+
+@fn Quantize.is_exact
+@purpose True for `Exact`
+@sig (self) -> bool
+@source_file crates/concordia-net-wire/src/quantize.rs
+@source_line 120
+
+---
+
+@fn Quantize.max_error
+@purpose The largest error one quantized float (or rotation component) may have; zero for `Exact`
+@sig (self) -> f32 ! WireError
+@calls [Quantize.validate, Quantize.linear, Linear.half_step, Linear.centred]
+@source_file crates/concordia-net-wire/src/quantize.rs
+@source_line 125
+
+---
+
+@fn Quantize.encode_f32
+@purpose Writes one float: raw bits for `Exact`, fixed point for `Range`/`Unit` (clamped)
+@sig (self, w: BitWriter, value: f32) -> None ! WireError
+@calls [BitWriter.write_bits, Quantize.linear, Linear.encode, not_a_float_rule]
+@source_file crates/concordia-net-wire/src/quantize.rs
+@source_line 137
+
+---
+
+@fn Quantize.decode_f32
+@purpose Reads one float written by [`Quantize::encode_f32`] with the same rule
+@sig (self, r: BitReader) -> f32 ! WireError
+@calls [BitReader.read_bits, Quantize.linear, Linear.decode, not_a_float_rule]
+@source_file crates/concordia-net-wire/src/quantize.rs
+@source_line 146
+
+---
+
+@fn Quantize.encode_rotation
+@purpose Writes a quaternion `[x, y, z, w]`: raw for `Exact`, "smallest three" for `Rotation`
+@sig (self, w: BitWriter, q: [f32; 4]) -> None ! WireError
+@calls [BitWriter.write_bits, encode_smallest_three, not_a_rotation_rule]
+@source_file crates/concordia-net-wire/src/quantize.rs
+@source_line 155
+
+---
+
+@fn Quantize.decode_rotation
+@purpose Reads a quaternion written by [`Quantize::encode_rotation`] with the same rule
+@sig (self, r: BitReader) -> [f32; 4] ! WireError
+@calls [BitReader.read_bits, decode_smallest_three, not_a_rotation_rule]
+@source_file crates/concordia-net-wire/src/quantize.rs
+@source_line 166
+
+---
+
+@fn Quantize.linear
+@sig (self) -> Linear ! WireError
+@calls [Linear.new, not_a_float_rule]
+@source_file crates/concordia-net-wire/src/quantize.rs
+@source_line 180
+
+---
+
+@type Linear
+@kind struct
+@purpose A validated linear mapping of `[min, max]` onto `bits`-bit integers
+@fields
+  min: f64
+  max: f64
+  bits: u32
+  centred: bool — An even step count, so the range's midpoint (zero, for symmetric ranges) is exact
+@methods new, centred, steps, half_step, encode, decode
+@implements [Clone, Copy, Debug]
+@source_file crates/concordia-net-wire/src/quantize.rs
+@source_line 39
+
+---
+
+@fn Linear.new
+@sig (min: f64, max: f64, bits: u32) -> Linear ! WireError
+@calls [check_bits]
+@source_file crates/concordia-net-wire/src/quantize.rs
+@source_line 48
+
+---
+
+@fn Linear.centred
+@purpose Like [`Linear::new`], but with an even step count (at least 2 bits), so the midpoint is a level: a quaternion's zero...
+@sig (min: f64, max: f64, bits: u32) -> Linear ! WireError
+@calls [check_bits, Linear.new]
+@source_file crates/concordia-net-wire/src/quantize.rs
+@source_line 65
+
+---
+
+@fn Linear.steps
+@sig (self) -> u64
+@source_file crates/concordia-net-wire/src/quantize.rs
+@source_line 73
+
+---
+
+@fn Linear.half_step
+@sig (self) -> f64
+@calls [Linear.steps]
+@source_file crates/concordia-net-wire/src/quantize.rs
+@source_line 77
+
+---
+
+@fn Linear.encode
+@sig (self, w: BitWriter, value: f64) -> None ! WireError
+@calls [Linear.steps, BitWriter.write_bits]
+@source_file crates/concordia-net-wire/src/quantize.rs
+@source_line 81
+
+---
+
+@fn Linear.decode
+@sig (self, r: BitReader) -> f64 ! WireError
+@calls [BitReader.read_bits, Linear.steps]
+@source_file crates/concordia-net-wire/src/quantize.rs
+@source_line 92
+
+---
+
+@fn peel
+@sig (info: TypeInfo) -> TypeInfo
+@calls [concordia-reflect.TypeRef.info]
+@source_file crates/concordia-net-wire/src/codec.rs
+@source_line 53
+
+---
+
+@fn is_f32
+@sig (info: TypeInfo) -> bool
+@calls [peel]
+@source_file crates/concordia-net-wire/src/codec.rs
+@source_line 60
+
+---
+
+@fn check_rule
+@purpose Checks that `rule` is valid and fits a value of `shape`
+@sig (shape: ValueShape, rule: Quantize) -> None ! WireError
+@calls [Quantize.validate]
+@source_file crates/concordia-net-wire/src/codec.rs
+@source_line 65
+
+---
+
+@fn encode_value
+@purpose Writes one value's canonical wire `bytes` under `rule`
+@sig (w: BitWriter, bytes: bytes, rule: Quantize) -> None ! WireError
+@calls [Quantize.validate, encode_exact, encode_floats, Quantize.encode_rotation, quat_from_bytes]
+@source_file crates/concordia-net-wire/src/codec.rs
+@source_line 84
+
+---
+
+@fn decode_value
+@purpose Reads one value written by [`encode_value`] with the same rule, as canonical wire bytes
+@sig (r: BitReader, rule: Quantize) -> bytes ! WireError
+@calls [Quantize.validate, decode_exact, decode_floats, quat_to_bytes, Quantize.decode_rotation]
+@source_file crates/concordia-net-wire/src/codec.rs
+@source_line 94
+
+---
+
+@fn decode_checked
+@purpose Reads one value and checks it is a valid canonical value of `info`
+@sig (r: BitReader, rule: Quantize, info: TypeInfo) -> bytes ! WireError
+@calls [decode_value, concordia-reflect/wire.validate]
+@source_file crates/concordia-net-wire/src/codec.rs
+@source_line 104
+
+---
+
+@fn round_trip
+@purpose The bytes a receiver gets for `bytes` under `rule` (what the sender keeps as its baseline)
+@sig (bytes: bytes, rule: Quantize) -> bytes ! WireError
+@calls [Quantize.is_exact, check_len, BitWriter.new, encode_value, BitWriter.finish, decode_value, BitReader.new]
+@source_file crates/concordia-net-wire/src/codec.rs
+@source_line 115
+
+---
+
+@fn check_len
+@sig (len: usize) -> None ! WireError
+@source_file crates/concordia-net-wire/src/codec.rs
+@source_line 126
+
+---
+
+@fn encode_exact
+@sig (w: BitWriter, bytes: bytes) -> None ! WireError
+@calls [check_len, BitWriter.write_varint, BitWriter.write_bytes]
+@source_file crates/concordia-net-wire/src/codec.rs
+@source_line 135
+
+---
+
+@fn decode_exact
+@sig (r: BitReader) -> bytes ! WireError
+@calls [BitReader.read_varint, check_len, BitReader.read_bytes]
+@source_file crates/concordia-net-wire/src/codec.rs
+@source_line 142
+
+---
+
+@fn floats_from_bytes
+@sig (bytes: bytes) -> [f32] ! WireError
+@source_file crates/concordia-net-wire/src/codec.rs
+@source_line 149
+
+---
+
+@fn encode_floats
+@sig (w: BitWriter, bytes: bytes, rule: Quantize) -> None ! WireError
+@calls [floats_from_bytes, BitWriter.write_bits, Quantize.encode_f32]
+@source_file crates/concordia-net-wire/src/codec.rs
+@source_line 161
+
+---
+
+@fn decode_floats
+@sig (r: BitReader, rule: Quantize) -> bytes ! WireError
+@calls [BitReader.read_bits, Quantize.decode_f32]
+@source_file crates/concordia-net-wire/src/codec.rs
+@source_line 167
+
+---
+
+@fn quat_from_bytes
+@sig (bytes: bytes) -> [f32; 4] ! WireError
+@source_file crates/concordia-net-wire/src/codec.rs
+@source_line 176
+
+---
+
+@fn quat_to_bytes
+@sig (q: [f32; 4]) -> bytes
+@source_file crates/concordia-net-wire/src/codec.rs
+@source_line 190
+
+---
+
+@fn write_delta
+@purpose Writes the delta that brings `baseline` to `current` at `tick`; `rule` gives each quantization
+@sig (w: BitWriter, baseline: Baseline, tick: u64, current: PropertyValues, rule: fn(PropertyIndex) -> Quantize) -> Written ! WireError
+@calls [check_order, changed_values, write_header, write_indices, encode_value, Baseline.at]
+@source_file crates/concordia-net-wire/src/delta.rs
+@source_line 82
+
+---
+
+@fn read_delta_header
+@purpose Reads a delta's header, so the receiver can find the baseline it names
+@sig (r: BitReader) -> DeltaHeader ! WireError
+@calls [BitReader.read_bool, BitReader.read_varint, check_order]
+@source_file crates/concordia-net-wire/src/delta.rs
+@source_line 110
+
+---
+
+@fn apply_delta
+@purpose Applies the rest of a delta (after `header`) to `baseline`; refuses a different baseline
+@sig (r: BitReader, header: DeltaHeader, baseline: Baseline, rule: fn(PropertyIndex) -> Quantize) -> Baseline ! WireError
+@calls [check_baseline, read_indices, decode_value, Baseline.at]
+@source_file crates/concordia-net-wire/src/delta.rs
+@source_line 125
+
+---
+
+@fn read_delta
+@purpose Reads a whole delta and applies it to `baseline`
+@sig (r: BitReader, baseline: Baseline, rule: fn(PropertyIndex) -> Quantize) -> Baseline ! WireError
+@calls [read_delta_header, apply_delta]
+@source_file crates/concordia-net-wire/src/delta.rs
+@source_line 141
+
+---
+
+@fn check_order
+@sig (header: DeltaHeader) -> None ! WireError
+@source_file crates/concordia-net-wire/src/delta.rs
+@source_line 150
+
+---
+
+@fn check_baseline
+@sig (header: DeltaHeader, baseline: Baseline) -> None ! WireError
+@calls [describe]
+@source_file crates/concordia-net-wire/src/delta.rs
+@source_line 160
+
+---
+
+@fn describe
+@sig (tick: u64?) -> str
+@source_file crates/concordia-net-wire/src/delta.rs
+@source_line 171
+
+---
+
+@fn changed_values
+@purpose The properties whose received value would differ from the baseline, with that value
+@sig (baseline: Baseline, current: PropertyValues, rule: fn(PropertyIndex) -> Quantize) -> [(PropertyIndex, Bytes)] ! WireError
+@calls [received_bytes]
+@source_file crates/concordia-net-wire/src/delta.rs
+@source_line 176
+
+---
+
+@fn received_bytes
+@sig (bytes: Bytes, rule: Quantize) -> Bytes ! WireError
+@calls [Quantize.is_exact, round_trip]
+@source_file crates/concordia-net-wire/src/delta.rs
+@source_line 191
+
+---
+
+@fn write_header
+@sig (w: BitWriter, header: DeltaHeader) -> None
+@calls [BitWriter.write_bool, BitWriter.write_varint]
+@source_file crates/concordia-net-wire/src/delta.rs
+@source_line 204
+
+---
+
+@fn varint_bits
+@sig (value: u64) -> usize
+@source_file crates/concordia-net-wire/src/delta.rs
+@source_line 212
+
+---
+
+@fn gaps
+@purpose The gaps an ascending index list is sent as: the first index, then each step minus one
+@sig (indices: [PropertyIndex]) -> impl Iterator[Item=u64]
+@source_file crates/concordia-net-wire/src/delta.rs
+@source_line 218
+
+---
+
+@fn mask_bits
+@sig (indices: [PropertyIndex]) -> usize
+@calls [varint_bits]
+@source_file crates/concordia-net-wire/src/delta.rs
+@source_line 225
+
+---
+
+@fn list_bits
+@sig (indices: [PropertyIndex]) -> usize
+@calls [varint_bits, gaps]
+@source_file crates/concordia-net-wire/src/delta.rs
+@source_line 230
+
+---
+
+@fn write_indices
+@sig (w: BitWriter, indices: [PropertyIndex]) -> None
+@calls [list_bits, mask_bits, BitWriter.write_bool, BitWriter.write_varint, gaps]
+@source_file crates/concordia-net-wire/src/delta.rs
+@source_line 234
+
+---
+
+@fn read_count
+@sig (r: BitReader, what: str) -> usize ! WireError
+@calls [BitReader.read_varint]
+@source_file crates/concordia-net-wire/src/delta.rs
+@source_line 255
+
+---
+
+@fn read_indices
+@sig (r: BitReader) -> [PropertyIndex] ! WireError
+@calls [BitReader.read_bool, read_index_list, read_mask]
+@source_file crates/concordia-net-wire/src/delta.rs
+@source_line 263
+
+---
+
+@fn read_mask
+@sig (r: BitReader) -> [PropertyIndex] ! WireError
+@calls [read_count, BitReader.read_bool, to_index]
+@source_file crates/concordia-net-wire/src/delta.rs
+@source_line 271
+
+---
+
+@fn read_index_list
+@sig (r: BitReader) -> [PropertyIndex] ! WireError
+@calls [read_count, BitReader.read_varint, to_index]
+@source_file crates/concordia-net-wire/src/delta.rs
+@source_line 282
+
+---
+
+@fn to_index
+@sig (value: u64) -> PropertyIndex ! WireError
+@source_file crates/concordia-net-wire/src/delta.rs
+@source_line 299
+
+---
+
+@fn content_hash
+@purpose BLAKE3 over the fingerprints sorted by name; each string is length-prefixed
+@sig [N: AsRef[str], H: AsRef[str]](fingerprints: [(N, H)]) -> str ! WireError
+@calls [hash_str]
+@source_file crates/concordia-net-wire/src/handshake.rs
+@source_line 56
+
+---
+
+@fn hash_str
+@sig (hasher: Hasher, s: str) -> None
+@source_file crates/concordia-net-wire/src/handshake.rs
+@source_line 77
+
+---
+
+@fn check_engine
+@sig (engine: str) -> None ! WireError
+@source_file crates/concordia-net-wire/src/handshake.rs
+@source_line 82
+
+---
+
+@fn content_bytes
+@sig (content: str) -> [u8; HASH_BYTES] ! WireError
+@calls [hex_digit]
+@source_file crates/concordia-net-wire/src/handshake.rs
+@source_line 92
+
+---
+
+@fn hex_digit
+@sig (c: u8) -> u8?
+@source_file crates/concordia-net-wire/src/handshake.rs
+@source_line 108
+
+---
+
+@fn to_hex
+@sig (bytes: bytes) -> str
+@source_file crates/concordia-net-wire/src/handshake.rs
+@source_line 116
+
+---
+
+@fn encode_hello
+@purpose Encodes a Hello carrying `identity`
+@sig (identity: BuildIdentity) -> bytes ! WireError
+@calls [BuildIdentity.validate, BitWriter.new, BitWriter.write_bytes, BitWriter.write_varint, content_bytes, BitWriter.finish]
+@source_file crates/concordia-net-wire/src/handshake.rs
+@source_line 121
+
+---
+
+@fn decode_hello
+@purpose Decodes a Hello; refuses a wrong magic, bad fields or trailing bytes
+@sig (bytes: bytes) -> BuildIdentity ! WireError
+@calls [BitReader.new, BitReader.read_bytes, read_engine, read_protocol, to_hex, BitReader.remaining_bits]
+@source_file crates/concordia-net-wire/src/handshake.rs
+@source_line 133
+
+---
+
+@fn read_engine
+@sig (r: BitReader) -> str ! WireError
+@calls [BitReader.read_varint, BitReader.read_bytes]
+@source_file crates/concordia-net-wire/src/handshake.rs
+@source_line 152
+
+---
+
+@fn read_protocol
+@sig (r: BitReader) -> u32 ! WireError
+@calls [BitReader.read_varint]
+@source_file crates/concordia-net-wire/src/handshake.rs
+@source_line 163
+
+---
+
+@fn check
+@purpose Refuses `theirs` unless it matches `ours`, naming every part that differs
+@sig (ours: BuildIdentity, theirs: BuildIdentity) -> None ! WireError
+@calls [short]
+@source_file crates/concordia-net-wire/src/handshake.rs
+@source_line 169
+
+---
+
+@fn short
+@sig (hash: str) -> str
+@source_file crates/concordia-net-wire/src/handshake.rs
+@source_line 196
+
+---
+
+@fn check_bits
+@sig (bits: u32, lowest: u32) -> None ! WireError
+@source_file crates/concordia-net-wire/src/quantize.rs
+@source_line 99
+
+---
+
+@fn not_a_float_rule
+@sig () -> WireError
+@source_file crates/concordia-net-wire/src/quantize.rs
+@source_line 189
+
+---
+
+@fn not_a_rotation_rule
+@sig () -> WireError
+@source_file crates/concordia-net-wire/src/quantize.rs
+@source_line 193
+
+---
+
+@fn canonical_quat
+@purpose Normalises `q` and flips it so its largest component is positive; returns it and that index
+@sig (q: [f32; 4]) -> ([f64; 4], usize) ! WireError
+@source_file crates/concordia-net-wire/src/quantize.rs
+@source_line 198
+
+---
+
+@fn encode_smallest_three
+@sig (w: BitWriter, q: [f32; 4], bits: u32) -> None ! WireError
+@calls [Linear.centred, canonical_quat, BitWriter.write_bits, Linear.encode]
+@source_file crates/concordia-net-wire/src/quantize.rs
+@source_line 218
+
+---
+
+@fn decode_smallest_three
+@sig (r: BitReader, bits: u32) -> [f32; 4] ! WireError
+@calls [Linear.centred, BitReader.read_bits, Linear.decode]
+@source_file crates/concordia-net-wire/src/quantize.rs
+@source_line 227

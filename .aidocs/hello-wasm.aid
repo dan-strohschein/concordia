@@ -14,7 +14,7 @@
 @type str
 @value "concordia.hello-wasm.count"
 @source_file examples/plugins/hello-wasm/src/lib.rs
-@source_line 38
+@source_line 39
 
 ---
 
@@ -23,7 +23,7 @@
 @type str
 @value "hello-wasm.noise"
 @source_file examples/plugins/hello-wasm/src/lib.rs
-@source_line 40
+@source_line 41
 
 ---
 
@@ -32,7 +32,7 @@
 @type u64
 @value 44_100
 @source_file examples/plugins/hello-wasm/src/lib.rs
-@source_line 42
+@source_line 43
 
 ---
 
@@ -41,7 +41,7 @@
 @type u32
 @value 22_050
 @source_file examples/plugins/hello-wasm/src/lib.rs
-@source_line 44
+@source_line 45
 
 ---
 
@@ -52,7 +52,7 @@
   count: u32 — The current count
 @implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/plugins/hello-wasm/src/lib.rs
-@source_line 17
+@source_line 18
 
 ---
 
@@ -63,7 +63,7 @@
   start: u32 — The counter's first value
 @implements [Debug, Clone, Default, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/plugins/hello-wasm/src/lib.rs
-@source_line 25
+@source_line 26
 
 ---
 
@@ -74,7 +74,7 @@
   id: str — The spawned entity's id
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file examples/plugins/hello-wasm/src/lib.rs
-@source_line 32
+@source_line 33
 
 ---
 
@@ -84,7 +84,7 @@
 @methods register, run, generate
 @implements [Debug, Default, Plugin, WasmPlugin]
 @source_file examples/plugins/hello-wasm/src/lib.rs
-@source_line 48
+@source_line 49
 
 ---
 
@@ -93,16 +93,16 @@
 @calls [concordia-evolve-api.Registrar.component, concordia-script-guest.describe_type, concordia-evolve-api.Registrar.system, concordia-script-guest.processor, concordia-script-guest.ProcessorBuilder.writes, concordia-script-guest.ProcessorBuilder.build, concordia-evolve-api.Registrar.method, concordia-evolve-api.MethodDesc.new, concordia-evolve-api.MethodDesc.mutating, concordia-evolve-api.MethodDesc.params, concordia-evolve-api.MethodDesc.result, concordia-evolve-api.Registrar.gen_provider]
 @trait_impl Plugin
 @source_file examples/plugins/hello-wasm/src/lib.rs
-@source_line 51
+@source_line 52
 
 ---
 
 @fn HelloWasm.run
 @sig (self, processor: str, ctx: RunCtx) -> None ! str
 @calls [concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.rng, concordia-core.SimRng.next_u32, concordia-script-guest.RunCtx.write]
-@trait_impl WasmPlugin
+@trait_impl Plugin
 @source_file examples/plugins/hello-wasm/src/lib.rs
-@source_line 83
+@source_line 89
 
 ---
 
@@ -111,7 +111,7 @@
 @calls [noise_wav, samples]
 @trait_impl WasmPlugin
 @source_file examples/plugins/hello-wasm/src/lib.rs
-@source_line 95
+@source_line 103
 
 ---
 
@@ -120,7 +120,7 @@
 @sig (params: Value, host: dyn HostApi) -> Value ! PluginError
 @calls [concordia-evolve-api.HostApi.invoke, concordia-evolve-api.HostApi.log]
 @source_file examples/plugins/hello-wasm/src/lib.rs
-@source_line 106
+@source_line 114
 
 ---
 
@@ -128,7 +128,7 @@
 @purpose The request's `samples` (default 2205), checked against [`MAX_SAMPLES`]
 @sig (request: Value) -> u32 ! PluginError
 @source_file examples/plugins/hello-wasm/src/lib.rs
-@source_line 121
+@source_line 129
 
 ---
 
@@ -137,4 +137,4 @@
 @sig (samples: u32, seed: u64) -> bytes
 @calls [concordia-core.SimRng.new, concordia-core.SimRng.next_u32]
 @source_file examples/plugins/hello-wasm/src/lib.rs
-@source_line 135
+@source_line 143

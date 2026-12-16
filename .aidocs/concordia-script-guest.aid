@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose The guest SDK for Concordia gameplay modules (ADR-0062)
-@depends [concordia-core, concordia-reflect, concordia-reflect/wire, concordia-script-abi, concordia-script-guest/ctx, concordia-script-protocol]
+@depends [concordia-core, concordia-reflect, concordia-reflect/wire, concordia-script-abi, concordia-script-guest/ctx, concordia-script-protocol, concordia-script-protocol/asset]
 @aid_version 0.2
 
 ---
@@ -31,10 +31,12 @@
   made: u32 — Assets created so far (names the next one, [`TransientId::scripted`])
   recording: bool — Whether asset commands are recorded in the play session's log
   saves: SaveCache? — The batch's saves with this run's writes applied (decoded on first use)
-@methods set_recording, create_mesh, replace_mesh, patch_mesh, create_material, set_params, create_texture, patch_texture, release, add_instances, set_instances, remove_instances, clear_instances, set_visible_instances, edit_instances, create, change, push_asset, save_game_to_slot, save_json_to_slot, load_game_from_slot, load_json_from_slot, does_save_game_exist, list_save_games, delete_game_in_slot, load_user_settings, save_user_settings, saves, push_save, fmt, new, tick, dt, time, rng, ids, read, write, signals, spawn, spawn_template, next_pending, insert, remove, despawn, signal, log, finish
+  world: dyn WorldQuery — What the run may ask the world (M21 21.27).
+  tweens: u32 — Tweens created so far (names the next one, M21 21.30).
+@methods play_clip, play_clips, play_named, named_clip, stop_clip, seek_clip, set_clip_speed, set_anim_float, set_anim_int, set_anim_bool, fire_anim_triggers, travel_state, start_state, montage_play, montage_stop, montage, attach_to_bone, detach_from_bone, graph_patch, set_recording, create_mesh, create_effect, replace_mesh, patch_mesh, create_material, set_params, set_texture_parameter, set_parameter, create_texture_array, set_texture_array_parameter, create_texture, create_render_target, draw_material_to_render_target, patch_texture, release, add_instances, set_instances, remove_instances, clear_instances, set_visible_instances, edit_instances, create, change, push_asset, play_sound_2d, play_sound_at_location, spawn_sound_attached, play_sound_on, stop_sound, set_bus_volume_db, set_bus_mute, set_bus_effect, set_static_collision, teleport, teleport_and_stop, teleport_with, add_impulse, add_impulse_at, add_angular_impulse, add_force, add_force_at, add_torque, ignore_when_moving, body, set_parent, clear_parent, despawn_tree, patch, set_field_of_view, clock, game_time_seconds, unpaused_time_seconds, real_time_seconds, real_dt, ticks_msec, ticks_usec, time_dilation, set_time_dilation, log_at, error, warning, apply_user_settings, apply_user_settings_unsaved, edit_input_map, level, open_level, reload_level, load_stream_level, unload_stream_level, travel, stream, set_material_overlay, clear_material_overlay, set_material_scalar, set_material_color, flash_material_scalar, meta_of, get_meta, has_meta, set_meta, remove_meta, project_point_to_navigation, project_point_to_navigation_within, find_path, rebuild_navigation, date_time, spawn_prefab, spawn_prefab_with, spawn_prefab_actor, line_trace, line_trace_multi, sweep, sweep_multi, trace, overlap, bone_transform, is_paused, read_texture, texture_image, load_data, load_data_as, list_assets, load_text, asset_ref, mesh_info, mesh_arrays, material_values, entity_material_values, mesh_skin, skin_pose, set_paused, save_game_to_slot, save_json_to_slot, load_game_from_slot, load_json_from_slot, does_save_game_exist, list_save_games, delete_game_in_slot, load_user_settings, save_user_settings, saves, push_save, subsystem, subsystem_id, set_subsystem, lookup, find_component, subsystem_row, create_tween, play_tween, control_tween, kill_tween, spawn_effect, spawn_effect_attached, set_effect_parameter, set_effect_active, restart_effect, burst_effect, create_widget, cached_geometry, set_focus, clear_focus, focused_widget, has_focus, focus_neighbor, remove_widget, spawn_widget, fmt, new, with_world, tick, dt, time, rng, ids, read, write, signals, spawn, spawn_template, spawn_actor, spawn_template_actor, reserve, next_pending, insert, remove, despawn, signal, log, finish
 @implements [Debug]
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 14
+@source_line 16
 
 ---
 
@@ -42,7 +44,7 @@
 @sig (self, f: Formatter) -> None ! fmt.Error
 @trait_impl Debug
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 30
+@source_line 36
 
 ---
 
@@ -51,7 +53,15 @@
 @sig (tick: TickContext, batch: Batch, log: dyn fn(str) -> None) -> RunCtx
 @calls [concordia-core.SimRng.new]
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 84
+@source_line 101
+
+---
+
+@fn RunCtx.with_world
+@purpose The context with `world` answering its world queries
+@sig (self, world: dyn WorldQuery) -> RunCtx
+@source_file crates/concordia-script-guest/src/ctx.rs
+@source_line 118
 
 ---
 
@@ -59,7 +69,7 @@
 @purpose The tick being simulated
 @sig (self) -> u64
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 99
+@source_line 123
 
 ---
 
@@ -67,7 +77,7 @@
 @purpose Simulated seconds this tick
 @sig (self) -> f32
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 104
+@source_line 128
 
 ---
 
@@ -75,7 +85,7 @@
 @purpose Simulated seconds since play started
 @sig (self) -> f64
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 109
+@source_line 133
 
 ---
 
@@ -83,7 +93,7 @@
 @purpose This processor's random stream for this tick (seeded by the engine)
 @sig (mut self) -> SimRng
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 114
+@source_line 138
 
 ---
 
@@ -91,34 +101,34 @@
 @purpose The matched entities; row `i` of every column belongs to `ids()[i]`
 @sig (self) -> [EntityId]
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 119
+@source_line 143
 
 ---
 
 @fn RunCtx.read
 @purpose Every row of component `T` (a declared read or write)
 @sig [T: Reflect + DeserializeOwned](self) -> [T] ! str
-@calls [concordia-reflect.Reflect.type_info, concordia-script-protocol.Batch.column, decode]
+@calls [concordia-reflect.Reflect.type_info, concordia-script-protocol.Batch.column, ctx::decode]
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 124
+@source_line 148
 
 ---
 
 @fn RunCtx.write
 @purpose Writes component `T` for every row (a declared write)
 @sig [T: Reflect + Serialize](mut self, values: [T]) -> None ! str
-@calls [concordia-reflect.Reflect.type_info, encode]
+@calls [concordia-reflect.Reflect.type_info, ctx::encode]
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 134
+@source_line 158
 
 ---
 
 @fn RunCtx.signals
 @purpose The delivered signals of type `T`, by entity then raise order
 @sig [T: Reflect + DeserializeOwned](self) -> [(EntityId, T)] ! str
-@calls [concordia-reflect.Reflect.type_info, concordia-script-protocol.Batch.signal, decode]
+@calls [concordia-reflect.Reflect.type_info, concordia-script-protocol.Batch.signal, ctx::decode]
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 155
+@source_line 179
 
 ---
 
@@ -127,7 +137,7 @@
 @sig (mut self, components: [Value]) -> Target
 @calls [RunCtx.next_pending]
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 165
+@source_line 189
 
 ---
 
@@ -136,14 +146,41 @@
 @sig (mut self, name: str) -> Target
 @calls [RunCtx.next_pending]
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 171
+@source_line 195
+
+---
+
+@fn RunCtx.spawn_actor
+@purpose Spawns an entity with `components` and returns its id now (Unreal's `SpawnActor`, M21 21.38): the id is reserved...
+@sig (mut self, components: [Value]) -> EntityId
+@calls [RunCtx.spawn, RunCtx.reserve]
+@source_file crates/concordia-script-guest/src/ctx.rs
+@source_line 205
+
+---
+
+@fn RunCtx.spawn_template_actor
+@purpose Spawns an entity from template `name` and returns its id now (as [`Self::spawn_actor`])
+@sig (mut self, name: str) -> EntityId
+@calls [RunCtx.spawn_template, RunCtx.reserve]
+@source_file crates/concordia-script-guest/src/ctx.rs
+@source_line 211
+
+---
+
+@fn RunCtx.reserve
+@purpose Reserves the id of this run's spawn `target` (a pending target)
+@sig (mut self, target: Target) -> EntityId
+@calls [concordia-script-protocol.spawn_id]
+@source_file crates/concordia-script-guest/src/ctx.rs
+@source_line 217
 
 ---
 
 @fn RunCtx.next_pending
 @sig (mut self) -> Target
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 178
+@source_line 226
 
 ---
 
@@ -152,7 +189,7 @@
 @sig [T: Reflect + Serialize](mut self, target: impl Into[Target], component: T) -> None ! str
 @calls [ctx::value]
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 185
+@source_line 233
 
 ---
 
@@ -161,7 +198,7 @@
 @sig [T: Reflect](mut self, target: impl Into[Target]) -> None
 @calls [concordia-reflect.Reflect.type_info]
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 196
+@source_line 244
 
 ---
 
@@ -169,7 +206,7 @@
 @purpose Despawns `target`
 @sig (mut self, target: impl Into[Target]) -> None
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 202
+@source_line 250
 
 ---
 
@@ -178,7 +215,7 @@
 @sig [T: Reflect + Serialize](mut self, target: impl Into[Target], signal: T) -> None ! str
 @calls [ctx::value]
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 207
+@source_line 255
 
 ---
 
@@ -186,7 +223,7 @@
 @purpose Logs a line, attributed to the module
 @sig (mut self, message: str) -> None
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 218
+@source_line 266
 
 ---
 
@@ -194,7 +231,7 @@
 @purpose The run's output
 @sig (self) -> RunOutput
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 223
+@source_line 271
 
 ---
 
@@ -203,7 +240,7 @@
 @purpose Declares a processor's access with Rust types; finish with [`build`](Self::build)
 @fields
   0: ProcessorDesc
-@methods reads, writes, with, without, receives, reads_named, writes_named, after, before, build
+@methods reads, writes, with, without, receives, reads_subsystem, writes_subsystem, looks_up, reads_named, writes_named, after, before, build
 @implements [Debug, Clone]
 @source_file crates/concordia-script-guest/src/describe.rs
 @source_line 22
@@ -255,11 +292,38 @@
 
 ---
 
+@fn ProcessorBuilder.reads_subsystem
+@purpose Reads subsystem `T` (Unreal's `GetSubsystem<T>()`, a Godot autoload): its one row is in the batch beside the query's...
+@sig [T: Reflect](self) -> ProcessorBuilder
+@calls [concordia-script-protocol.subsystem_access, concordia-reflect.Reflect.type_info]
+@source_file crates/concordia-script-guest/src/describe.rs
+@source_line 67
+
+---
+
+@fn ProcessorBuilder.writes_subsystem
+@purpose Reads and writes subsystem `T` ([`RunCtx::set_subsystem`](crate::RunCtx::set_subsystem)); the scheduler runs its...
+@sig [T: Reflect](self) -> ProcessorBuilder
+@calls [concordia-script-protocol.subsystem_access, concordia-reflect.Reflect.type_info]
+@source_file crates/concordia-script-guest/src/describe.rs
+@source_line 75
+
+---
+
+@fn ProcessorBuilder.looks_up
+@purpose Reads every entity's component `T` by id, read only ([`RunCtx::find_component`](crate::RunCtx::find_component))
+@sig [T: Reflect](self) -> ProcessorBuilder
+@calls [concordia-script-protocol.lookup_access, concordia-reflect.Reflect.type_info]
+@source_file crates/concordia-script-guest/src/describe.rs
+@source_line 83
+
+---
+
 @fn ProcessorBuilder.reads_named
 @purpose Reads a component by stable name (e.g. an engine component)
 @sig (self, name: str) -> ProcessorBuilder
 @source_file crates/concordia-script-guest/src/describe.rs
-@source_line 66
+@source_line 90
 
 ---
 
@@ -267,7 +331,7 @@
 @purpose Writes a component by stable name
 @sig (self, name: str) -> ProcessorBuilder
 @source_file crates/concordia-script-guest/src/describe.rs
-@source_line 73
+@source_line 97
 
 ---
 
@@ -275,7 +339,7 @@
 @purpose Runs after processor `name`
 @sig (self, name: str) -> ProcessorBuilder
 @source_file crates/concordia-script-guest/src/describe.rs
-@source_line 80
+@source_line 104
 
 ---
 
@@ -283,7 +347,7 @@
 @purpose Runs before processor `name`
 @sig (self, name: str) -> ProcessorBuilder
 @source_file crates/concordia-script-guest/src/describe.rs
-@source_line 87
+@source_line 111
 
 ---
 
@@ -291,7 +355,254 @@
 @purpose The finished description
 @sig (self) -> ProcessorDesc
 @source_file crates/concordia-script-guest/src/describe.rs
-@source_line 93
+@source_line 117
+
+---
+
+@type Color
+@kind alias
+@purpose A colour as Godot's `Color`: r, g, b, a, unclamped for float formats
+@fields
+  (alias): [f32; 4]
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 17
+
+---
+
+@type ImageFormat
+@kind enum
+@purpose A texel layout (Godot's `Image.Format` values the port uses; `FImage`'s `ERawImageFormat`)
+@variants
+  | L8 — One 8-bit luminance channel; reads as (l, l, l, 1)
+  | La8 — 8-bit luminance and alpha
+  | R8 — One 8-bit red channel; reads as (r, 0, 0, 1)
+  | Rg8 — 8-bit red and green; reads as (r, g, 0, 1)
+  | Rgb8 — 8-bit red, green and blue
+  | Rgba8 — 8-bit red, green, blue and alpha
+  | Rf — One 32-bit float red channel
+  | Rgbaf — Four 32-bit float channels
+  | Rgbah — Four 16-bit float channels
+@methods bytes_per_pixel, is_float
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 22
+
+---
+
+@fn ImageFormat.bytes_per_pixel
+@purpose Bytes per texel
+@sig (self) -> usize
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 46
+
+---
+
+@fn ImageFormat.is_float
+@sig (self) -> bool
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 57
+
+---
+
+@type ColorSpace
+@kind enum
+@purpose How a texture made from an image is sampled: as stored (masks, data, normals) or decoded from sRGB (colour; Godot's...
+@variants
+  | Linear — Sampled as stored
+  | Srgb — Decoded from sRGB when sampled
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default]
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 65
+
+---
+
+@type ImageError
+@kind enum
+@purpose Why an image call was refused
+@variants
+  | Size(u32, u32) — A side is 0 or above the texture limit
+  | DataLength(width: u32, height: u32, format: ImageFormat, expected: usize, got: usize) — The data doesn't hold exactly width × height texels
+  | OutOfBounds(i64, i64, u32, u32) — A texel outside the image
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 75
+
+---
+
+@type Image
+@kind struct
+@purpose A CPU image: rows from the top, tightly packed
+@fields
+  width: u32
+  height: u32
+  format: ImageFormat
+  data: bytes
+@methods new, from_data, from_texture, width, height, format, data, pixel, set_pixel, fill, fill_rect, to_texture, to_patch, to_patch_rect, offset, out_of_bounds, texel, fill_texels, gpu_texels
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 101
+
+---
+
+@fn Image.new
+@purpose A black, transparent image (Godot's `Image.create_empty`).
+@sig (width: u32, height: u32, format: ImageFormat) -> Image ! ImageError
+@calls [byte_len]
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 110
+
+---
+
+@fn Image.from_data
+@purpose An image over `data` (Godot's `Image.create_from_data`).
+@sig (width: u32, height: u32, format: ImageFormat, data: bytes) -> Image ! ImageError
+@calls [byte_len]
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 121
+
+---
+
+@fn Image.from_texture
+@purpose Mip 0 of a texture as an image: 8-bit RGBA (sRGB bytes stay encoded, as Godot's `get_image` keeps them), R8, or...
+@sig (texture: TextureImage) -> Image ! ImageError
+@calls [Image.from_data]
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 147
+
+---
+
+@fn Image.width
+@purpose Width
+@sig (self) -> u32
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 157
+
+---
+
+@fn Image.height
+@purpose Height
+@sig (self) -> u32
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 162
+
+---
+
+@fn Image.format
+@purpose Texel format
+@sig (self) -> ImageFormat
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 167
+
+---
+
+@fn Image.data
+@purpose The texels (Godot's `get_data`)
+@sig (self) -> bytes
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 172
+
+---
+
+@fn Image.pixel
+@purpose Texel (x, y) (Godot's `get_pixel`)
+@sig (self, x: i64, y: i64) -> Color ! ImageError
+@calls [Image.offset, Image.texel, Image.out_of_bounds]
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 177
+
+---
+
+@fn Image.set_pixel
+@purpose Writes texel (x, y) in the image's format (Godot's `set_pixel`)
+@sig (mut self, x: i64, y: i64, color: Color) -> None ! ImageError
+@calls [Image.offset, ImageFormat.bytes_per_pixel, image::encode, Image.out_of_bounds]
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 183
+
+---
+
+@fn Image.fill
+@purpose Sets every texel to `color` (Godot's `fill`)
+@sig (mut self, color: Color) -> None
+@calls [Image.fill_texels]
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 197
+
+---
+
+@fn Image.fill_rect
+@purpose Sets the texels of a rectangle, clipped to the image, to `color` (Godot's `fill_rect`)
+@sig (mut self, x: i64, y: i64, width: i64, height: i64, color: Color) -> None
+@calls [Image.fill_texels]
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 202
+
+---
+
+@fn Image.to_texture
+@purpose The image as a texture to create (Godot's `ImageTexture.create_from_image`). Texels expand to how Godot samples...
+@sig (self, space: ColorSpace) -> TextureImage ! ImageError
+@calls [Image.gpu_texels]
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 219
+
+---
+
+@fn Image.to_patch
+@purpose The whole image as new texels for the texture made from it (Godot's `ImageTexture.update`).
+@sig (self, space: ColorSpace) -> TexturePatch ! ImageError
+@calls [Image.to_patch_rect]
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 230
+
+---
+
+@fn Image.to_patch_rect
+@purpose A rectangle of the image as new texels for the texture made from it (Unreal's `UpdateTextureRegions`): send only...
+@sig (self, x: u32, y: u32, width: u32, height: u32, space: ColorSpace) -> TexturePatch ! ImageError
+@calls [Image.gpu_texels]
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 236
+
+---
+
+@fn Image.offset
+@sig (self, x: i64, y: i64) -> usize ! ImageError
+@calls [Image.out_of_bounds, ImageFormat.bytes_per_pixel]
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 264
+
+---
+
+@fn Image.out_of_bounds
+@sig (self, x: i64, y: i64) -> ImageError
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 273
+
+---
+
+@fn Image.texel
+@sig (self, at: usize) -> Color?
+@calls [ImageFormat.bytes_per_pixel, image::decode]
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 277
+
+---
+
+@fn Image.fill_texels
+@sig (mut self, x: u32, y: u32, width: u32, height: u32, color: Color) -> None
+@calls [ImageFormat.bytes_per_pixel, image::encode]
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 282
+
+---
+
+@fn Image.gpu_texels
+@purpose The texels of a rectangle in the GPU format the image uploads as
+@sig (self, x: u32, y: u32, width: u32, height: u32, space: ColorSpace) -> (PixelFormat, bytes) ! ImageError
+@calls [byte_len, gpu_format, concordia-script-protocol.PixelFormat.bytes_per_pixel, Image.offset, ImageFormat.bytes_per_pixel, push_gpu_texel]
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 297
 
 ---
 
@@ -538,6 +849,376 @@
 
 ---
 
+@type NoiseType
+@kind enum
+@purpose Godot's `FastNoiseLite.NoiseType`.
+@variants
+  | Simplex — `TYPE_SIMPLEX` (OpenSimplex2)
+  | SimplexSmooth — `TYPE_SIMPLEX_SMOOTH` (OpenSimplex2S), Godot's default
+  | Cellular — `TYPE_CELLULAR` (Worley)
+  | Perlin — `TYPE_PERLIN`
+  | ValueCubic — `TYPE_VALUE_CUBIC`
+  | Value — `TYPE_VALUE`
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-guest/src/noise.rs
+@source_line 20
+
+---
+
+@type FractalType
+@kind enum
+@purpose Godot's `FastNoiseLite.FractalType`.
+@variants
+  | None — `FRACTAL_NONE`
+  | Fbm — `FRACTAL_FBM`, Godot's default
+  | Ridged — `FRACTAL_RIDGED`
+  | PingPong — `FRACTAL_PING_PONG`
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-guest/src/noise.rs
+@source_line 39
+
+---
+
+@type CellularDistance
+@kind enum
+@purpose Godot's `FastNoiseLite.CellularDistanceFunction`.
+@variants
+  | Euclidean — `DISTANCE_EUCLIDEAN`, Godot's default
+  | EuclideanSquared — `DISTANCE_EUCLIDEAN_SQUARED`
+  | Manhattan — `DISTANCE_MANHATTAN`
+  | Hybrid — `DISTANCE_HYBRID`
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-guest/src/noise.rs
+@source_line 54
+
+---
+
+@type CellularReturn
+@kind enum
+@purpose Godot's `FastNoiseLite.CellularReturnType`.
+@variants
+  | CellValue — `RETURN_CELL_VALUE`
+  | Distance — `RETURN_DISTANCE`, Godot's default
+  | Distance2 — `RETURN_DISTANCE2`
+  | Distance2Add — `RETURN_DISTANCE2_ADD`
+  | Distance2Sub — `RETURN_DISTANCE2_SUB`
+  | Distance2Mul — `RETURN_DISTANCE2_MUL`
+  | Distance2Div — `RETURN_DISTANCE2_DIV`
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-guest/src/noise.rs
+@source_line 69
+
+---
+
+@type DomainWarpType
+@kind enum
+@purpose Godot's `FastNoiseLite.DomainWarpType`.
+@variants
+  | Simplex — `DOMAIN_WARP_SIMPLEX`, Godot's default
+  | SimplexReduced — `DOMAIN_WARP_SIMPLEX_REDUCED`
+  | BasicGrid — `DOMAIN_WARP_BASIC_GRID`
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-guest/src/noise.rs
+@source_line 90
+
+---
+
+@type DomainWarpFractal
+@kind enum
+@purpose Godot's `FastNoiseLite.DomainWarpFractalType`.
+@variants
+  | None — `DOMAIN_WARP_FRACTAL_NONE`
+  | Progressive — `DOMAIN_WARP_FRACTAL_PROGRESSIVE`, Godot's default
+  | Independent — `DOMAIN_WARP_FRACTAL_INDEPENDENT`
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-guest/src/noise.rs
+@source_line 103
+
+---
+
+@type NoiseSettings
+@kind struct
+@purpose A `FastNoiseLite` resource's properties, with Godot's names and defaults
+@fields
+  noise_type: NoiseType — `noise_type`
+  seed: i32 — `seed` (also the warp's)
+  frequency: f32 — `frequency`
+  offset: [f32; 3] — `offset`, added to every sample position
+  fractal_type: FractalType — `fractal_type`
+  fractal_octaves: i32 — `fractal_octaves`
+  fractal_lacunarity: f32 — `fractal_lacunarity`
+  fractal_gain: f32 — `fractal_gain`
+  fractal_weighted_strength: f32 — `fractal_weighted_strength`
+  fractal_ping_pong_strength: f32 — `fractal_ping_pong_strength`
+  cellular_distance_function: CellularDistance — `cellular_distance_function`
+  cellular_return_type: CellularReturn — `cellular_return_type`
+  cellular_jitter: f32 — `cellular_jitter`
+  domain_warp_enabled: bool — `domain_warp_enabled`
+  domain_warp_type: DomainWarpType — `domain_warp_type`
+  domain_warp_amplitude: f32 — `domain_warp_amplitude`
+  domain_warp_frequency: f32 — `domain_warp_frequency`
+  domain_warp_fractal_type: DomainWarpFractal — `domain_warp_fractal_type`
+  domain_warp_fractal_octaves: i32 — `domain_warp_fractal_octaves`
+  domain_warp_fractal_lacunarity: f32 — `domain_warp_fractal_lacunarity`
+  domain_warp_fractal_gain: f32 — `domain_warp_fractal_gain`
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-script-guest/src/noise.rs
+@source_line 116
+
+---
+
+@fn NoiseSettings.default
+@sig () -> NoiseSettings
+@trait_impl Default
+@source_file crates/concordia-script-guest/src/noise.rs
+@source_line 162
+
+---
+
+@type FastNoiseLite
+@kind struct
+@purpose A noise sampler (Godot's `FastNoiseLite`): settings plus the generator and warp they build
+@fields
+  settings: NoiseSettings
+  noise: FastNoiseLite
+  warp: FastNoiseLite
+@methods fmt, clone, default, from, new, settings, set_settings, get_noise_1d, get_noise_2d, get_noise_3d, get_image
+@implements [Debug, Clone, Default, From[NoiseSettings]]
+@source_file crates/concordia-script-guest/src/noise.rs
+@source_line 190
+
+---
+
+@fn FastNoiseLite.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-script-guest/src/noise.rs
+@source_line 197
+
+---
+
+@fn FastNoiseLite.clone
+@sig (self) -> FastNoiseLite
+@calls [FastNoiseLite.new]
+@trait_impl Clone
+@source_file crates/concordia-script-guest/src/noise.rs
+@source_line 205
+
+---
+
+@fn FastNoiseLite.default
+@sig () -> FastNoiseLite
+@calls [FastNoiseLite.new, NoiseSettings.default]
+@trait_impl Default
+@source_file crates/concordia-script-guest/src/noise.rs
+@source_line 211
+
+---
+
+@fn FastNoiseLite.from
+@sig (settings: NoiseSettings) -> FastNoiseLite
+@calls [FastNoiseLite.new]
+@trait_impl From[NoiseSettings]
+@source_file crates/concordia-script-guest/src/noise.rs
+@source_line 217
+
+---
+
+@fn FastNoiseLite.new
+@purpose A sampler for `settings` (any values: Godot accepts every one, and none panics)
+@sig (settings: NoiseSettings) -> FastNoiseLite
+@calls [generator, warp]
+@source_file crates/concordia-script-guest/src/noise.rs
+@source_line 224
+
+---
+
+@fn FastNoiseLite.settings
+@purpose Its settings
+@sig (self) -> NoiseSettings
+@source_file crates/concordia-script-guest/src/noise.rs
+@source_line 233
+
+---
+
+@fn FastNoiseLite.set_settings
+@purpose Changes its settings (Godot's property setters)
+@sig (mut self, settings: NoiseSettings) -> None
+@calls [FastNoiseLite.new]
+@source_file crates/concordia-script-guest/src/noise.rs
+@source_line 238
+
+---
+
+@fn FastNoiseLite.get_noise_1d
+@purpose Noise at `x` in about [-1, 1] (Godot's `get_noise_1d`: y = 0)
+@sig (self, x: f32) -> f32
+@calls [FastNoiseLite.get_noise_2d]
+@source_file crates/concordia-script-guest/src/noise.rs
+@source_line 243
+
+---
+
+@fn FastNoiseLite.get_noise_2d
+@purpose Noise at (x, y) in about [-1, 1] (Godot's `get_noise_2d`)
+@sig (self, x: f32, y: f32) -> f32
+@source_file crates/concordia-script-guest/src/noise.rs
+@source_line 252
+
+---
+
+@fn FastNoiseLite.get_noise_3d
+@purpose Noise at (x, y, z) in about [-1, 1] (Godot's `get_noise_3d`)
+@sig (self, x: f32, y: f32, z: f32) -> f32
+@source_file crates/concordia-script-guest/src/noise.rs
+@source_line 261
+
+---
+
+@fn FastNoiseLite.get_image
+@purpose The noise over a width × height grid as an L8 image (Godot's `Noise.get_image`; Godot's defaults are `invert` false,...
+@sig (self, width: u32, height: u32, invert: bool, in_3d_space: bool, normalize: bool) -> Image ! ImageError
+@calls [byte_len, FastNoiseLite.get_noise_3d, FastNoiseLite.get_noise_2d, levels, Image.from_data]
+@source_file crates/concordia-script-guest/src/noise.rs
+@source_line 273
+
+---
+
+@type BodyKind
+@kind enum
+@purpose The engine's `BodyKind`
+@variants
+  | Static — Never moves
+  | Dynamic — Moved by the simulation
+  | Kinematic — Follows its `Transform`
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-guest/src/physics.rs
+@source_line 19
+
+---
+
+@type RigidBody
+@kind struct
+@purpose The engine's `RigidBody` (needs a `Transform` and a `Collider`; root entities only)
+@fields
+  kind: BodyKind — Static, dynamic or kinematic
+  mass: f32? — Mass in kg (default: from the shape)
+  friction: f32 — Friction coefficient
+  restitution: f32 — Bounciness
+  linear_damping: f32 — Linear damping per second
+  angular_damping: f32 — Angular damping per second
+  gravity_scale: f32 — Multiplier on gravity
+  ccd: bool — Continuous collision detection
+@methods of, fixed
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-guest/src/physics.rs
+@source_line 32
+
+---
+
+@fn RigidBody.of
+@purpose A body of `kind` with the engine's defaults
+@sig (kind: BodyKind) -> RigidBody
+@source_file crates/concordia-script-guest/src/physics.rs
+@source_line 53
+
+---
+
+@fn RigidBody.fixed
+@purpose A static body (Godot's `StaticBody3D`)
+@sig () -> RigidBody
+@calls [RigidBody.of]
+@source_file crates/concordia-script-guest/src/physics.rs
+@source_line 67
+
+---
+
+@type PhysicsLayer
+@kind newtype
+@purpose The engine's `PhysicsLayer` (0..=15; which layers collide is the project's layer matrix, which an import builds from...
+@fields
+  0: u8
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-guest/src/physics.rs
+@source_line 77
+
+---
+
+@type ColliderShape
+@kind enum
+@purpose The engine's `ColliderShape`
+@variants
+  | Box(half_extents: Vec3) — A box of these half extents
+  | Sphere(radius: f32) — A sphere
+  | Capsule(half_height: f32, radius: f32) — A Y-aligned capsule
+  | Cylinder(half_height: f32, radius: f32) — A Y-aligned cylinder
+  | ConvexHull(points: [Vec3]) — The convex hull of points (at least 4, not flat)
+  | Compound(parts: [[Vec3]]) — Several convex hulls
+  | TriMesh(vertices: [Vec3], triangles: [[u32; 3]]) — A triangle mesh (static or kinematic bodies only)
+  | HeightField(width: u32, depth: u32, cell_size: f32, heights: [f32]) — A grid of heights centred on the entity (static or kinematic bodies only)
+@methods tri_mesh, from_faces, convex_hull, height_field
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-guest/src/physics.rs
+@source_line 82
+
+---
+
+@fn ColliderShape.tri_mesh
+@purpose A triangle mesh from a mesh's positions and indices (Unreal's complex-as-simple collision, Godot's...
+@sig (mesh: MeshArrays) -> ColliderShape ! str
+@source_file crates/concordia-script-guest/src/physics.rs
+@source_line 140
+
+---
+
+@fn ColliderShape.from_faces
+@purpose A triangle mesh from a flat list of corners, three per face (Godot's `ConcavePolygonShape3D.set_faces`).
+@sig (faces: [Vec3]) -> ColliderShape ! str
+@source_file crates/concordia-script-guest/src/physics.rs
+@source_line 159
+
+---
+
+@fn ColliderShape.convex_hull
+@purpose The convex hull of a mesh's positions (Godot's `create_convex_collision`)
+@sig (mesh: MeshArrays) -> ColliderShape
+@source_file crates/concordia-script-guest/src/physics.rs
+@source_line 176
+
+---
+
+@fn ColliderShape.height_field
+@purpose A height field (Godot's `HeightMapShape3D` with `map_width`, `map_depth`, `map_data`; Godot's cells are 1 m, scaled...
+@sig (width: u32, depth: u32, cell_size: f32, heights: [f32]) -> ColliderShape ! str
+@source_file crates/concordia-script-guest/src/physics.rs
+@source_line 189
+
+---
+
+@type Collider
+@kind struct
+@purpose The engine's `Collider`
+@fields
+  shape: ColliderShape — Geometry
+  layer: PhysicsLayer — Collision layer (0..=15).
+  is_sensor: bool — Detects overlaps without pushing
+  offset: Vec3 — Offset from the entity's origin
+@methods new
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-guest/src/physics.rs
+@source_line 219
+
+---
+
+@fn Collider.new
+@purpose A solid collider of `shape` on `layer`
+@sig (shape: ColliderShape, layer: u8) -> Collider
+@source_file crates/concordia-script-guest/src/physics.rs
+@source_line 232
+
+---
+
 @type Name
 @kind newtype
 @purpose The engine's `Name`
@@ -615,6 +1296,17 @@
 @sig (mesh: impl Into[str], material: impl Into[str]) -> MeshRenderer
 @source_file crates/concordia-script-guest/src/scene.rs
 @source_line 72
+
+---
+
+@type Skinned
+@kind struct
+@purpose The engine's `Skinned` (M21 21.50): the skin deforming the entity's mesh, which...
+@fields
+  skin: AssetRef — The skin sub-asset (`asset:<id>#skin/<index>`)
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-guest/src/scene.rs
+@source_line 87
 
 ---
 
@@ -737,14 +1429,178 @@
 
 ---
 
+@type WasmWorld
+@kind struct
+@purpose The host's world, asked through imports
+@methods trace, overlap, bone, paused, texture, clock, data, assets, text, level, nav_project, nav_path, date_time, asset_ref, mesh, mesh_arrays, material_values, skin
+@implements [WorldQuery]
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 26
+
+---
+
+@fn WasmWorld.trace
+@sig (self, q: TraceQuery) -> [TraceHit] ! str
+@calls [shape, vec3, quat, filter]
+@trait_impl WorldQuery
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 29
+
+---
+
+@fn WasmWorld.overlap
+@sig (self, q: OverlapQuery) -> [EntityId] ! str
+@calls [shape, vec3, quat, filter]
+@trait_impl WorldQuery
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 41
+
+---
+
+@fn WasmWorld.bone
+@sig (self, e: EntityId, bone: str, space: BoneSpace) -> BonePose ! str
+@calls [from_pose, wit_id]
+@trait_impl WorldQuery
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 51
+
+---
+
+@fn WasmWorld.paused
+@sig (self) -> bool
+@trait_impl WorldQuery
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 59
+
+---
+
+@fn WasmWorld.texture
+@sig (self, reference: str) -> TextureImage ! str
+@calls [texture]
+@trait_impl WorldQuery
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 63
+
+---
+
+@fn WasmWorld.clock
+@sig (self) -> GameClock?
+@trait_impl WorldQuery
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 67
+
+---
+
+@fn WasmWorld.data
+@sig (self, reference: str) -> DataDoc ! str
+@trait_impl WorldQuery
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 78
+
+---
+
+@fn WasmWorld.assets
+@sig (self, query: AssetQuery) -> [AssetEntry] ! str
+@trait_impl WorldQuery
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 82
+
+---
+
+@fn WasmWorld.text
+@sig (self, reference: str) -> str ! str
+@trait_impl WorldQuery
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 94
+
+---
+
+@fn WasmWorld.level
+@sig (self) -> LevelInfo?
+@trait_impl WorldQuery
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 98
+
+---
+
+@fn WasmWorld.nav_project
+@sig (self, point: Vec3, extent: Vec3?) -> Vec3? ! str
+@calls [vec3]
+@trait_impl WorldQuery
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 110
+
+---
+
+@fn WasmWorld.nav_path
+@sig (self, from: Vec3, to: Vec3) -> NavRoute ! str
+@calls [vec3]
+@trait_impl WorldQuery
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 114
+
+---
+
+@fn WasmWorld.date_time
+@sig (self) -> DateTime?
+@trait_impl WorldQuery
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 123
+
+---
+
+@fn WasmWorld.asset_ref
+@sig (self, reference: str) -> AssetRef ! str
+@calls [parse_ref]
+@trait_impl WorldQuery
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 127
+
+---
+
+@fn WasmWorld.mesh
+@sig (self, reference: AssetRef) -> MeshInfo ! str
+@calls [parse_ref, from_vec3, from_pose]
+@trait_impl WorldQuery
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 131
+
+---
+
+@fn WasmWorld.mesh_arrays
+@sig (self, reference: AssetRef) -> MeshArrays ! str
+@calls [mesh_arrays]
+@trait_impl WorldQuery
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 173
+
+---
+
+@fn WasmWorld.material_values
+@sig (self, reference: AssetRef) -> MaterialValues ! str
+@calls [concordia-script-protocol/asset.MaterialValues.new, from_list]
+@trait_impl WorldQuery
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 177
+
+---
+
+@fn WasmWorld.skin
+@sig (self, reference: AssetRef) -> SkinInfo ! str
+@trait_impl WorldQuery
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 182
+
+---
+
 @trait Module
 @purpose A gameplay module
 @requires
   fn describe() -> ModuleDesc
   fn run(processor: str, ctx: RunCtx) -> None ! str
-@implementors [Systems, GroveModule, ShardTimer, FogModule, Lamplight, Wanderers, AudioGuest, Conformance, InputGuest, NavGuest, Procgen, Saver]
+@implementors [Systems, GroveModule, ShardTimer, FogModule, Lamplight, Wanderers, AudioGuest, Conformance, ContentProbe, Effects, EngineProbe, InputGuest, NavGuest, Play, Procgen, Puppet, Reach, Runtime, Saver, Spawner]
 @source_file crates/concordia-script-guest/src/lib.rs
-@source_line 49
+@source_line 116
 
 ---
 
@@ -752,7 +1608,7 @@
 @purpose Declares the module's types, traits and processors
 @sig () -> ModuleDesc
 @source_file crates/concordia-script-guest/src/lib.rs
-@source_line 51
+@source_line 118
 
 ---
 
@@ -760,43 +1616,52 @@
 @purpose Runs processor `processor` once for this tick
 @sig (processor: str, ctx: RunCtx) -> None ! str
 @source_file crates/concordia-script-guest/src/lib.rs
-@source_line 55
+@source_line 122
 
 ---
 
 @fn ctx::value
 @purpose Encodes `value` as a one-row wire value of its type
 @sig [T: Reflect + Serialize](value: T) -> Value ! str
-@calls [concordia-reflect.Reflect.type_info, encode]
+@calls [concordia-reflect.Reflect.type_info, ctx::encode]
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 39
+@source_line 45
 
 ---
 
-@fn encode
+@fn ctx::encode
 @purpose Encodes `values` as one wire column of `T`
 @sig [T: Reflect + Serialize](values: [T]) -> bytes ! str
 @calls [concordia-reflect.Reflect.type_info, concordia-reflect/wire.ColumnWriter.new]
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 47
+@source_line 53
 
 ---
 
-@fn decode
+@fn ctx::decode
 @purpose Decodes all `rows` rows of a column of `info` into `T`s
 @sig [T: DeserializeOwned](info: TypeInfo, rows: usize, data: bytes) -> [T] ! str
 @calls [concordia-reflect/wire.WireColumn.from_bytes]
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 58
+@source_line 64
 
 ---
 
 @fn run_module
-@purpose Runs `M`'s processor `processor` on `batch`; log lines go to `log`
+@purpose Runs `M`'s processor `processor` on `batch`; log lines go to `log`; no world queries
 @sig [M: Module](processor: str, tick: TickContext, batch: Batch, log: dyn fn(str) -> None) -> RunOutput ! str
-@calls [RunCtx.new, Module.run, RunCtx.finish]
+@calls [run_module_in]
 @source_file crates/concordia-script-guest/src/ctx.rs
-@source_line 71
+@source_line 77
+
+---
+
+@fn run_module_in
+@purpose [`run_module`] with `world` answering the run's world queries
+@sig [M: Module](processor: str, tick: TickContext, batch: Batch, log: dyn fn(str) -> None, world: dyn WorldQuery) -> RunOutput ! str
+@calls [RunCtx.new, RunCtx.with_world, Module.run, RunCtx.finish]
+@source_file crates/concordia-script-guest/src/ctx.rs
+@source_line 87
 
 ---
 
@@ -822,6 +1687,97 @@
 @calls [concordia-reflect.Reflect.type_info]
 @source_file crates/concordia-script-guest/src/describe.rs
 @source_line 24
+
+---
+
+@fn byte_len
+@purpose The bytes a width × height image of `format` holds, or why it can't exist
+@sig (width: u32, height: u32, format: ImageFormat) -> usize ! ImageError
+@calls [ImageFormat.bytes_per_pixel]
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 330
+
+---
+
+@fn unorm8
+@purpose Godot 4.7's 8-bit write: the value times 255 in double precision, clamped to [0, 255] and truncated (so 0.5 is 127)
+@sig (v: f32) -> u8
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 340
+
+---
+
+@fn unit
+@purpose Godot's 8-bit read: the byte over 255 in double precision, narrowed
+@sig (b: u8) -> f32
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 345
+
+---
+
+@fn image::value
+@purpose Godot's `Color.get_v`: the largest of r, g and b
+@sig (c: Color) -> f32
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 350
+
+---
+
+@fn f32_at
+@sig (t: bytes, i: usize) -> f32
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 354
+
+---
+
+@fn f16_at
+@sig (t: bytes, i: usize) -> f32
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 358
+
+---
+
+@fn half_bits
+@purpose A half float as Godot 4.7 stores one (measured): the mantissa truncated, values too small for a normal half zero,...
+@sig (f: f32) -> u16
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 364
+
+---
+
+@fn image::decode
+@purpose A texel of `format` as Godot's `get_pixel` reads it
+@sig (format: ImageFormat, t: bytes) -> Color
+@calls [unit, f32_at, f16_at]
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 381
+
+---
+
+@fn image::encode
+@purpose `color` as a texel of `format` (the first `bytes_per_pixel` bytes), as Godot's `set_pixel`
+@sig (format: ImageFormat, c: Color) -> [u8; 16]
+@calls [unorm8, image::value, half_bits]
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 396
+
+---
+
+@fn gpu_format
+@purpose The texture format an image of `format` uploads as
+@sig (format: ImageFormat, space: ColorSpace) -> PixelFormat
+@calls [ImageFormat.is_float]
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 421
+
+---
+
+@fn push_gpu_texel
+@purpose Appends one texel of `from` in GPU format `to`, expanded as Godot samples it
+@sig (out: bytes, from: ImageFormat, to: PixelFormat, t: bytes) -> None
+@calls [image::decode, half_bits]
+@source_file crates/concordia-script-guest/src/image.rs
+@source_line 431
 
 ---
 
@@ -868,12 +1824,57 @@
 
 ---
 
+@fn normal_texture
+@purpose The tangent-space normal map (`normal_texture`; M21 21.37).
+@sig (reference: str) -> Param
+@calls [concordia-script-protocol.Param.texture]
+@source_file crates/concordia-script-guest/src/material.rs
+@source_line 49
+
+---
+
+@fn normal_scale
+@purpose The normal map's strength (`normal_scale`)
+@sig (value: f32) -> Param
+@calls [concordia-script-protocol.Param.scalar]
+@source_file crates/concordia-script-guest/src/material.rs
+@source_line 54
+
+---
+
+@fn metallic_roughness_texture
+@purpose The metallic (B) and roughness (G) texture (Godot's `metallic_texture` and `roughness_texture` packed as glTF packs...
+@sig (reference: str) -> Param
+@calls [concordia-script-protocol.Param.texture]
+@source_file crates/concordia-script-guest/src/material.rs
+@source_line 60
+
+---
+
+@fn occlusion_texture
+@purpose The ambient occlusion texture (R; `ao_texture`)
+@sig (reference: str) -> Param
+@calls [concordia-script-protocol.Param.texture]
+@source_file crates/concordia-script-guest/src/material.rs
+@source_line 65
+
+---
+
+@fn emission_texture
+@purpose The emission texture (sRGB; `emission_texture`)
+@sig (reference: str) -> Param
+@calls [concordia-script-protocol.Param.texture]
+@source_file crates/concordia-script-guest/src/material.rs
+@source_line 70
+
+---
+
 @fn roughness
 @purpose Perceptual roughness
 @sig (value: f32) -> Param
 @calls [concordia-script-protocol.Param.scalar]
 @source_file crates/concordia-script-guest/src/material.rs
-@source_line 49
+@source_line 75
 
 ---
 
@@ -882,7 +1883,7 @@
 @sig (value: f32) -> Param
 @calls [concordia-script-protocol.Param.scalar]
 @source_file crates/concordia-script-guest/src/material.rs
-@source_line 54
+@source_line 80
 
 ---
 
@@ -891,7 +1892,7 @@
 @sig (rgb: [f32; 3]) -> Param
 @calls [concordia-script-protocol.Param.vector]
 @source_file crates/concordia-script-guest/src/material.rs
-@source_line 59
+@source_line 85
 
 ---
 
@@ -900,7 +1901,7 @@
 @sig (value: f32) -> Param
 @calls [concordia-script-protocol.Param.scalar]
 @source_file crates/concordia-script-guest/src/material.rs
-@source_line 64
+@source_line 90
 
 ---
 
@@ -909,7 +1910,7 @@
 @sig (blend: Blend) -> Param
 @calls [concordia-script-protocol.Param.json]
 @source_file crates/concordia-script-guest/src/material.rs
-@source_line 69
+@source_line 95
 
 ---
 
@@ -918,7 +1919,7 @@
 @sig (cull: Cull) -> Param
 @calls [concordia-script-protocol.Param.json]
 @source_file crates/concordia-script-guest/src/material.rs
-@source_line 82
+@source_line 108
 
 ---
 
@@ -927,7 +1928,7 @@
 @sig (on: bool) -> Param
 @calls [concordia-script-protocol.Param.json]
 @source_file crates/concordia-script-guest/src/material.rs
-@source_line 92
+@source_line 118
 
 ---
 
@@ -936,7 +1937,7 @@
 @sig (on: bool) -> Param
 @calls [concordia-script-protocol.Param.json]
 @source_file crates/concordia-script-guest/src/material.rs
-@source_line 97
+@source_line 123
 
 ---
 
@@ -945,7 +1946,16 @@
 @sig (on: bool?) -> Param
 @calls [concordia-script-protocol.Param.json]
 @source_file crates/concordia-script-guest/src/material.rs
-@source_line 102
+@source_line 128
+
+---
+
+@fn depth_prepass
+@purpose A translucent surface's depth pre-pass (Godot's `depth_prepass_alpha` and ALPHA_DEPTH_PRE_PASS; Unreal's "Output...
+@sig () -> Param
+@calls [concordia-script-protocol.Param.json]
+@source_file crates/concordia-script-guest/src/material.rs
+@source_line 139
 
 ---
 
@@ -954,6 +1964,30 @@
 @sig [T: Copy](stream: [T], value: T?, n: usize) -> None
 @source_file crates/concordia-script-guest/src/mesh.rs
 @source_line 135
+
+---
+
+@fn levels
+@purpose Godot's `Noise::_get_image` byte levels (truncated, as its `static_cast<uint8_t>`)
+@sig (values: [f32], normalize: bool) -> bytes
+@source_file crates/concordia-script-guest/src/noise.rs
+@source_line 298
+
+---
+
+@fn generator
+@purpose The generator `settings` describe (Godot's `_noise`)
+@sig (s: NoiseSettings) -> FastNoiseLite
+@source_file crates/concordia-script-guest/src/noise.rs
+@source_line 318
+
+---
+
+@fn warp
+@purpose The domain warp `settings` describe (Godot's `_domain_warp_noise`)
+@sig (s: NoiseSettings) -> FastNoiseLite
+@source_file crates/concordia-script-guest/src/noise.rs
+@source_line 361
 
 ---
 
@@ -984,50 +2018,50 @@
 @fn describe
 @purpose `describe`, converted to WIT types
 @sig [M: Module]() -> ModuleDesc
-@calls [Module.describe]
+@calls [Module.describe, concordia-script-protocol.subsystems_as_traits]
 @source_file crates/concordia-script-guest/src/wasm.rs
 @source_line 22
 
 ---
 
 @fn run
-@purpose `run`, converted from and to WIT types, for worlds without the `assets` and `save` imports (Evolve's plugin world):...
+@purpose `run`, converted from and to WIT types, for worlds without the `assets`, `save` and `queries` imports (Evolve's...
 @sig [M: Module](processor: str, ctx: TickContext, batch: Batch) -> RunOutput ! str
 @calls [run_with]
 @source_file crates/concordia-script-guest/src/wasm.rs
-@source_line 40
+@source_line 46
 
 ---
 
 @fn run_gameplay
-@purpose `run` for the gameplay world: asset and save commands go out through their imports, in order
+@purpose `run` for the gameplay world: world queries, asset and save commands and pauses go through its `queries`, `assets`...
 @sig [M: Module](processor: str, ctx: TickContext, batch: Batch) -> RunOutput ! str
-@calls [run_with, wasm_assets::send, wasm_save::send]
+@calls [run_with, wasm_assets::send, wasm_save::send, set_paused, set_time_dilation, apply_settings, open_level, stream_level, body, set_parent, despawn_tree, wasm_queries::patch, reserve_id, spawn_prefab]
 @source_file crates/concordia-script-guest/src/wasm.rs
-@source_line 51
+@source_line 63
 
 ---
 
 @fn run_with
-@purpose Runs `M`, sending each asset and save command through `side` and returning the other commands
-@sig [M: Module](processor: str, ctx: TickContext, batch: Batch, side: dyn fn(Command) -> Result[None, str]) -> RunOutput ! str
-@calls [from_batch, run_module, command]
+@purpose Runs `M` with `world`, sending each asset, save and pause command through `aside` and returning the other commands
+@sig [M: Module](processor: str, ctx: TickContext, batch: Batch, world: dyn WorldQuery, aside: dyn fn(Command) -> Result[None, str]) -> RunOutput ! str
+@calls [from_batch, run_module_in, command]
 @source_file crates/concordia-script-guest/src/wasm.rs
-@source_line 66
+@source_line 107
 
 ---
 
 @fn trait_desc
 @sig (t: TraitDesc) -> TraitDesc
 @source_file crates/concordia-script-guest/src/wasm.rs
-@source_line 94
+@source_line 148
 
 ---
 
 @fn phase
 @sig (phase: Phase) -> Phase
 @source_file crates/concordia-script-guest/src/wasm.rs
-@source_line 103
+@source_line 157
 
 ---
 
@@ -1035,7 +2069,7 @@
 @sig (d: ProcessorDesc) -> ProcessorDesc
 @calls [phase]
 @source_file crates/concordia-script-guest/src/wasm.rs
-@source_line 113
+@source_line 167
 
 ---
 
@@ -1043,52 +2077,52 @@
 @sig (b: Batch) -> Batch ! str
 @calls [concordia-script-protocol.ids_from_bytes]
 @source_file crates/concordia-script-guest/src/wasm.rs
-@source_line 127
+@source_line 181
 
 ---
 
 @fn column
 @sig (c: Column) -> Column
 @source_file crates/concordia-script-guest/src/wasm.rs
-@source_line 151
+@source_line 205
 
 ---
 
 @fn wasm::value
 @sig (v: Value) -> Value
 @source_file crates/concordia-script-guest/src/wasm.rs
-@source_line 158
+@source_line 212
 
 ---
 
-@fn entity
+@fn wasm::entity
 @sig (id: EntityId) -> EntityId
 @source_file crates/concordia-script-guest/src/wasm.rs
-@source_line 165
+@source_line 219
 
 ---
 
-@fn target
+@fn wasm::target
 @sig (t: Target) -> Target
-@calls [entity]
+@calls [wasm::entity]
 @source_file crates/concordia-script-guest/src/wasm.rs
-@source_line 173
+@source_line 227
 
 ---
 
 @fn command
-@purpose A command as the WIT variant (asset and save commands cross through their imports instead)
+@purpose A command as the WIT variant (asset, save and pause commands cross through imports instead)
 @sig (c: Command) -> Command?
-@calls [target, wasm::value]
+@calls [wasm::target, wasm::value]
 @source_file crates/concordia-script-guest/src/wasm.rs
-@source_line 181
+@source_line 235
 
 ---
 
 @fn wasm_assets::send
 @purpose Sends `asset` (the run seeded `seed` has made `made` assets so far)
 @sig (asset: AssetCommand, seed: u64, made: u32) -> None ! str
-@calls [concordia-script-protocol.AssetOp.creates, concordia-core.TransientId.scripted, mesh, none, patch, list, format, entity_id, instance_edit]
+@calls [concordia-script-protocol.AssetOp.creates, concordia-core.TransientId.scripted, mesh, none, wasm_assets::patch, list, format, entity_id, instance_edit]
 @source_file crates/concordia-script-guest/src/wasm_assets.rs
 @source_line 13
 
@@ -1097,7 +2131,7 @@
 @fn entity_id
 @sig (id: EntityId) -> EntityId
 @source_file crates/concordia-script-guest/src/wasm_assets.rs
-@source_line 64
+@source_line 80
 
 ---
 
@@ -1105,55 +2139,267 @@
 @sig (e: InstanceEdit) -> InstanceEdit
 @calls [concordia-script-protocol.InstanceData.flatten]
 @source_file crates/concordia-script-guest/src/wasm_assets.rs
-@source_line 72
+@source_line 88
 
 ---
 
 @fn none
 @sig (result: Result[None, str]) -> str? ! str
 @source_file crates/concordia-script-guest/src/wasm_assets.rs
-@source_line 84
+@source_line 100
 
 ---
 
 @fn mesh
 @sig (m: MeshArrays) -> MeshArrays
 @source_file crates/concordia-script-guest/src/wasm_assets.rs
-@source_line 88
+@source_line 104
 
 ---
 
-@fn patch
+@fn wasm_assets::patch
 @sig (p: MeshPatch) -> MeshPatch
 @source_file crates/concordia-script-guest/src/wasm_assets.rs
-@source_line 100
+@source_line 119
+
+---
+
+@fn from_list
+@purpose Parameters the host sent (M21 21.49's material values)
+@sig (params: [Param]) -> [Param]
+@calls [concordia-script-protocol.Param.new]
+@source_file crates/concordia-script-guest/src/wasm_assets.rs
+@source_line 134
 
 ---
 
 @fn list
 @sig (params: [Param]) -> [Param]
 @source_file crates/concordia-script-guest/src/wasm_assets.rs
-@source_line 114
+@source_line 150
 
 ---
 
 @fn format
 @sig (f: PixelFormat) -> PixelFormat
 @source_file crates/concordia-script-guest/src/wasm_assets.rs
-@source_line 130
+@source_line 166
+
+---
+
+@fn mesh_arrays
+@purpose A mesh's arrays from the WIT record (M21 21.39's `queries.mesh-arrays` answer)
+@sig (m: MeshArrays) -> MeshArrays ! str
+@calls [concordia-script-protocol.mesh_items]
+@source_file crates/concordia-script-guest/src/wasm_assets.rs
+@source_line 176
+
+---
+
+@fn texture
+@purpose A texture from the WIT record (M21 21.29's `queries.texture` answer)
+@sig (t: TextureImage) -> TextureImage
+@source_file crates/concordia-script-guest/src/wasm_assets.rs
+@source_line 192
+
+---
+
+@fn from_pose
+@purpose A transform the host sent as a bone pose
+@sig (p: BonePose) -> BonePose
+@calls [from_vec3]
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 199
+
+---
+
+@fn parse_ref
+@purpose An asset reference the host sent as text
+@sig (text: str) -> AssetRef ! str
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 208
+
+---
+
+@fn set_parent
+@purpose Sends a parent change
+@sig (child: Target, parent: Target?) -> None ! str
+@calls [wasm_queries::target]
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 213
+
+---
+
+@fn despawn_tree
+@purpose Sends a subtree despawn
+@sig (entity: Target) -> None ! str
+@calls [wasm_queries::target]
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 218
+
+---
+
+@fn wasm_queries::patch
+@purpose Sends a component patch
+@sig (entity: Target, component: str, patch: str) -> None ! str
+@calls [wasm_queries::target]
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 223
+
+---
+
+@fn reserve_id
+@purpose Sends a spawn's reserved id (M21 21.38).
+@sig (spawn: u32, id: EntityId) -> None ! str
+@calls [wit_id]
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 228
+
+---
+
+@fn spawn_prefab
+@purpose Sends a prefab spawn (M21 21.41).
+@sig (spawn: PrefabSpawn) -> None ! str
+@calls [vec3, quat, wasm_queries::target]
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 233
+
+---
+
+@fn body
+@purpose Sends a body change
+@sig (op: BodyOp) -> None ! str
+@calls [wit_id, vec3]
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 260
+
+---
+
+@fn wasm_queries::target
+@sig (t: Target) -> WitTarget
+@calls [wit_id]
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 280
+
+---
+
+@fn open_level
+@purpose Sends a travel
+@sig (scene: str, options: str) -> None
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 288
+
+---
+
+@fn stream_level
+@purpose Sends a streaming change
+@sig (scene: str, load: bool) -> None
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 293
+
+---
+
+@fn set_paused
+@purpose Sends a pause change
+@sig (paused: bool) -> None
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 298
+
+---
+
+@fn set_time_dilation
+@purpose Sends a time-dilation change
+@sig (dilation: f32) -> None
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 303
+
+---
+
+@fn shape
+@sig (s: QueryShape) -> QueryShape
+@calls [vec3]
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 307
+
+---
+
+@fn filter
+@sig (f: QueryFilter) -> QueryFilter
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 316
+
+---
+
+@fn hit
+@sig (h: Hit) -> TraceHit ! str
+@calls [wasm_queries::entity, from_vec3]
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 326
+
+---
+
+@fn vec3
+@sig (v: Vec3) -> Vec3
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 335
+
+---
+
+@fn from_vec3
+@sig (v: Vec3) -> Vec3
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 343
+
+---
+
+@fn quat
+@sig (q: Quat) -> Quat
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 347
+
+---
+
+@fn wit_id
+@sig (id: EntityId) -> WitId
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 356
+
+---
+
+@fn wasm_queries::entity
+@sig (id: WitId) -> EntityId ! str
+@calls [concordia-script-protocol.ids_from_bytes]
+@source_file crates/concordia-script-guest/src/wasm_queries.rs
+@source_line 364
 
 ---
 
 @fn wasm_save::send
 @purpose Sends `op`
 @sig (op: SaveOp) -> None ! str
-@calls [save_data]
+@calls [save_data, settings_json]
 @source_file crates/concordia-script-guest/src/wasm_save.rs
 @source_line 9
+
+---
+
+@fn apply_settings
+@purpose Sends settings to put into effect (M21 21.33).
+@sig (settings: UserSettings) -> None ! str
+@calls [settings_json]
+@source_file crates/concordia-script-guest/src/wasm_save.rs
+@source_line 18
+
+---
+
+@fn settings_json
+@sig (settings: UserSettings) -> str ! str
+@source_file crates/concordia-script-guest/src/wasm_save.rs
+@source_line 22
 
 ---
 
 @fn save_data
 @sig (d: SaveData) -> SaveData
 @source_file crates/concordia-script-guest/src/wasm_save.rs
-@source_line 20
+@source_line 26

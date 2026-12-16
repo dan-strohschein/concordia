@@ -4,6 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose Automatic UV unwrapping and the UV quality metrics it is measured with
+@depends [concordia-core, concordia-uv-metrics]
 @aid_version 0.2
 
 ---
@@ -12,7 +13,7 @@
 @purpose Most bisection levels evaluated per round (15 midpoints)
 @type u32
 @value 4
-@source_file src/bisect.rs
+@source_file crates/concordia-unwrap/src/bisect.rs
 @source_line 8
 
 ---
@@ -21,7 +22,7 @@
 @purpose Unset entries of the elimination tree and its work arrays
 @type usize
 @value usize::MAX
-@source_file src/cholesky.rs
+@source_file crates/concordia-unwrap/src/cholesky.rs
 @source_line 21
 
 ---
@@ -30,7 +31,7 @@
 @purpose A pivot must exceed this fraction of its matrix diagonal entry, or the matrix counts as singular
 @type f64
 @value 1e-12
-@source_file src/cholesky.rs
+@source_file crates/concordia-unwrap/src/cholesky.rs
 @source_line 24
 
 ---
@@ -39,7 +40,7 @@
 @purpose Boundary gaps narrower than this share of the piece's extent count as touching (packing's `f32` rounding can close them)
 @type f64
 @value 1e-4
-@source_file src/flatten.rs
+@source_file crates/concordia-unwrap/src/flatten.rs
 @source_line 294
 
 ---
@@ -47,7 +48,7 @@
 @const TUNING
 @purpose The tuning every unwrap uses
 @type Tuning
-@source_file src/input.rs
+@source_file crates/concordia-unwrap/src/input.rs
 @source_line 58
 
 ---
@@ -56,7 +57,7 @@
 @purpose The factor may hold at most this many times the matrix's entries before the solve falls back to CG
 @type usize
 @value 32
-@source_file src/lscm.rs
+@source_file crates/concordia-unwrap/src/lscm.rs
 @source_line 292
 
 ---
@@ -65,7 +66,7 @@
 @purpose Hull fills closer than this count as equal: two exactly solved rectangles and their union all fill 1, up to rounding
 @type f64
 @value 1e-9
-@source_file src/merge.rs
+@source_file crates/concordia-unwrap/src/merge.rs
 @source_line 265
 
 ---
@@ -74,7 +75,7 @@
 @purpose Regions this small are ordered as they are, ascending
 @type usize
 @value 64
-@source_file src/order.rs
+@source_file crates/concordia-unwrap/src/order.rs
 @source_line 7
 
 ---
@@ -83,7 +84,7 @@
 @purpose Texels of slack around every triangle edge, so the `f32` rounding of the final UVs never leaves the mask
 @type f64
 @value 1.0 / 256.0
-@source_file src/outline.rs
+@source_file crates/concordia-unwrap/src/outline.rs
 @source_line 6
 
 ---
@@ -92,8 +93,17 @@
 @purpose Bisection steps of the grid's scale search
 @type u32
 @value 8
-@source_file src/pack.rs
+@source_file crates/concordia-unwrap/src/pack.rs
 @source_line 105
+
+---
+
+@const MAX_HALVINGS
+@purpose Halvings of the rectangle search's bound before it gives up on a first fit
+@type u32
+@value 64
+@source_file crates/concordia-unwrap/src/pack.rs
+@source_line 309
 
 ---
 
@@ -101,8 +111,8 @@
 @purpose Bisection steps of the rectangle scale search, once a fitting scale is found
 @type u32
 @value 24
-@source_file src/pack.rs
-@source_line 322
+@source_file crates/concordia-unwrap/src/pack.rs
+@source_line 333
 
 ---
 
@@ -110,7 +120,7 @@
 @purpose How much more crossing an edge costs per unit of `1 - cos` of its dihedral angle
 @type f64
 @value 10.0
-@source_file src/split.rs
+@source_file crates/concordia-unwrap/src/split.rs
 @source_line 11
 
 ---
@@ -119,7 +129,7 @@
 @purpose Border smoothing passes at most
 @type usize
 @value 8
-@source_file src/split.rs
+@source_file crates/concordia-unwrap/src/split.rs
 @source_line 14
 
 ---
@@ -128,7 +138,7 @@
 @purpose No neighbour across an edge (boundary, non-manifold or inconsistently wound)
 @type u32
 @value u32::MAX
-@source_file src/topology.rs
+@source_file crates/concordia-unwrap/src/topology.rs
 @source_line 6
 
 ---
@@ -137,7 +147,7 @@
 @purpose Version of the unwrap's output; bump on any change to it (it goes into derived-cache keys)
 @type u32
 @value 4
-@source_file src/unwrap.rs
+@source_file crates/concordia-unwrap/src/unwrap.rs
 @source_line 34
 
 ---
@@ -150,7 +160,7 @@
   areas: [f64] — Triangle area
   centroids: [V3] — Triangle centroid
 @implements [Debug, Clone]
-@source_file src/chart.rs
+@source_file crates/concordia-unwrap/src/chart.rs
 @source_line 11
 
 ---
@@ -162,7 +172,7 @@
   max_angle_degrees: f64 — Largest normal deviation from the chart's average normal, in degrees
   compactness: f64 — A face joins only within this many radii (of a disk with the chart's area) of the seed
 @implements [Debug, Clone, Copy, PartialEq]
-@source_file src/chart.rs
+@source_file crates/concordia-unwrap/src/chart.rs
 @source_line 50
 
 ---
@@ -174,7 +184,7 @@
   | NotPositiveDefinite(row: usize) — A pivot was not clearly positive (the matrix is singular or indefinite) at this permuted row
   | TooMuchFill(entries: usize) — The factor would hold more than the allowed number of entries
 @implements [Debug, Clone, Copy, PartialEq, Eq]
-@source_file src/cholesky.rs
+@source_file crates/concordia-unwrap/src/cholesky.rs
 @source_line 7
 
 ---
@@ -189,7 +199,7 @@
   vals: [f64] — Value of each entry
 @methods factor, numeric, solve
 @implements [Debug, Clone]
-@source_file src/cholesky.rs
+@source_file crates/concordia-unwrap/src/cholesky.rs
 @source_line 28
 
 ---
@@ -198,7 +208,7 @@
 @purpose Factors `a` (symmetric) in `order` (`order[new] = old`, a permutation); refuses factors over `max_entries` entries
 @sig (a: Csr, order: [u32], max_entries: usize) -> Cholesky ! FactorError
 @calls [Csr.rows, is_permutation, elimination_tree, row_pattern, Cholesky.numeric]
-@source_file src/cholesky.rs
+@source_file crates/concordia-unwrap/src/cholesky.rs
 @source_line 113
 
 ---
@@ -207,7 +217,7 @@
 @purpose Fills the factor's values row by row
 @sig (mut self, m: Permuted, parent: [usize], mark: [usize]) -> None ! FactorError
 @calls [row_pattern, Permuted.lower]
-@source_file src/cholesky.rs
+@source_file crates/concordia-unwrap/src/cholesky.rs
 @source_line 161
 
 ---
@@ -215,7 +225,7 @@
 @fn Cholesky.solve
 @purpose Solves `A x = b`
 @sig (self, b: [f64]) -> [f64]
-@source_file src/cholesky.rs
+@source_file crates/concordia-unwrap/src/cholesky.rs
 @source_line 209
 
 ---
@@ -228,7 +238,7 @@
   order: [u32]
   inverse: [u32]
 @methods lower
-@source_file src/cholesky.rs
+@source_file crates/concordia-unwrap/src/cholesky.rs
 @source_line 40
 
 ---
@@ -237,7 +247,7 @@
 @purpose Entries `(column, value)` of permuted row `k` at or left of the diagonal
 @sig (self, k: usize) -> impl Iterator[Item=(usize, f64)]
 @calls [Csr.row]
-@source_file src/cholesky.rs
+@source_file crates/concordia-unwrap/src/cholesky.rs
 @source_line 48
 
 ---
@@ -252,7 +262,7 @@
   uvs: [V2] — UV of each local vertex, in 3D units
   area: f64 — Total 3D area of the faces
 @implements [Debug, Clone, PartialEq]
-@source_file src/flatten.rs
+@source_file crates/concordia-unwrap/src/flatten.rs
 @source_line 13
 
 ---
@@ -266,7 +276,7 @@
   hull_fill_min_area: f64 — Pieces with less 3D area than this skip the hull-fill test (small pieces pack anywhere)
   max_split_depth: u32 — Splits deeper than this keep any valid piece; an invalid one becomes single triangles
 @implements [Debug, Clone, Copy, PartialEq]
-@source_file src/flatten.rs
+@source_file crates/concordia-unwrap/src/flatten.rs
 @source_line 28
 
 ---
@@ -276,7 +286,7 @@
 @purpose A 3D vector in `f64`
 @fields
   (alias): [f64; 3]
-@source_file src/geom.rs
+@source_file crates/concordia-unwrap/src/geom.rs
 @source_line 4
 
 ---
@@ -286,7 +296,7 @@
 @purpose A 2D vector in `f64`
 @fields
   (alias): [f64; 2]
-@source_file src/geom.rs
+@source_file crates/concordia-unwrap/src/geom.rs
 @source_line 6
 
 ---
@@ -298,7 +308,7 @@
   positions: [[f32; 3]] — Vertex positions in 3D
   indices: [u32] — Triangle list indices into `positions`
 @implements [Debug, Clone, Copy]
-@source_file src/input.rs
+@source_file crates/concordia-unwrap/src/input.rs
 @source_line 5
 
 ---
@@ -311,7 +321,7 @@
   padding_texels: u32 — Empty texels kept around each chart (at most `resolution / 8`; default 2)
 @methods default
 @implements [Debug, Clone, Copy, PartialEq, Eq, Hash, Default]
-@source_file src/input.rs
+@source_file crates/concordia-unwrap/src/input.rs
 @source_line 14
 
 ---
@@ -319,7 +329,7 @@
 @fn UnwrapSettings.default
 @sig () -> UnwrapSettings
 @trait_impl Default
-@source_file src/input.rs
+@source_file crates/concordia-unwrap/src/input.rs
 @source_line 22
 
 ---
@@ -340,7 +350,7 @@
   solver_tolerance: f64 — Relative residual at which the LSCM conjugate-gradient solve stops
   solver_max_iterations: u32 — Iteration cap of the LSCM conjugate-gradient solve
 @implements [Debug, Clone, Copy, PartialEq]
-@source_file src/input.rs
+@source_file crates/concordia-unwrap/src/input.rs
 @source_line 32
 
 ---
@@ -357,7 +367,7 @@
   | XrefOutOfRange(at: usize, source_vertex: u32, len: usize) — An `xref` entry points past the end of the stream being remapped
   | DoesNotFit(charts: usize, resolution: u32, padding: u32) — The charts cannot fit the atlas at the requested padding
 @implements [Debug, Clone, PartialEq, Eq, Error]
-@source_file src/input.rs
+@source_file crates/concordia-unwrap/src/input.rs
 @source_line 75
 
 ---
@@ -369,7 +379,7 @@
   positions: [V3] — Chart-local vertex positions
   triangles: [[u32; 3]] — Triangles over `positions`
 @implements [Debug, Clone, PartialEq]
-@source_file src/lscm.rs
+@source_file crates/concordia-unwrap/src/lscm.rs
 @source_line 10
 
 ---
@@ -381,7 +391,7 @@
   tolerance: f64 — Relative residual to stop at
   max_iterations: u32 — Iteration cap
 @implements [Debug, Clone, Copy, PartialEq]
-@source_file src/lscm.rs
+@source_file crates/concordia-unwrap/src/lscm.rs
 @source_line 19
 
 ---
@@ -391,7 +401,7 @@
 @purpose One real row of the LSCM system: three `(vertex, [u coefficient, v coefficient])` entries
 @fields
   (alias): [(u32, [f64; 2]); 3]
-@source_file src/lscm.rs
+@source_file crates/concordia-unwrap/src/lscm.rs
 @source_line 27
 
 ---
@@ -403,7 +413,7 @@
   | Direct — Sparse Cholesky, falling back to conjugate gradients when the system is singular or fills too much
   | ConjugateGradient — Jacobi-preconditioned conjugate gradients from the planar projection (15.1a's solver, the tests' reference)
 @implements [Debug, Clone, Copy, PartialEq, Eq]
-@source_file src/lscm.rs
+@source_file crates/concordia-unwrap/src/lscm.rs
 @source_line 31
 
 ---
@@ -417,7 +427,7 @@
   max_faces: usize — Most faces a merged piece may have (bounds each solve)
 @methods from_tuning
 @implements [Debug, Clone, Copy, PartialEq]
-@source_file src/merge.rs
+@source_file crates/concordia-unwrap/src/merge.rs
 @source_line 16
 
 ---
@@ -425,7 +435,7 @@
 @fn MergeLimits.from_tuning
 @purpose The merge limits of `tuning`, on top of the split's `keep`
 @sig (tuning: Tuning, keep: PieceLimits) -> MergeLimits
-@source_file src/merge.rs
+@source_file crates/concordia-unwrap/src/merge.rs
 @source_line 27
 
 ---
@@ -438,7 +448,7 @@
   b: u32 — The higher piece id
   shared: f64 — Total 3D length of the edges the two pieces share
 @implements [Debug, Clone, Copy, PartialEq]
-@source_file src/merge.rs
+@source_file crates/concordia-unwrap/src/merge.rs
 @source_line 38
 
 ---
@@ -454,7 +464,7 @@
   rounds: u32 — Rounds that ran
 @methods rounds, pieces_after
 @implements [Debug, Clone, PartialEq]
-@source_file src/merge.rs
+@source_file crates/concordia-unwrap/src/merge.rs
 @source_line 113
 
 ---
@@ -462,7 +472,7 @@
 @fn MergeHistory.rounds
 @purpose Number of merge rounds that merged at least one pair
 @sig (self) -> u32
-@source_file src/merge.rs
+@source_file crates/concordia-unwrap/src/merge.rs
 @source_line 128
 
 ---
@@ -470,7 +480,7 @@
 @fn MergeHistory.pieces_after
 @purpose The pieces after the first `rounds` rounds, in the order of each piece's first input part
 @sig (self, rounds: u32) -> [FlatPiece]
-@source_file src/merge.rs
+@source_file crates/concordia-unwrap/src/merge.rs
 @source_line 133
 
 ---
@@ -486,7 +496,7 @@
   floors: dict[(u32, u32), u32] — Per rectangle size `(width, height)`: no free rectangle of that size has its bottom row below this
 @methods new, first_fit, core_floor, known_floor, scan, blocked_row, commit, slide, free_from, next, set_range, longest_free_run
 @implements [Debug, Clone]
-@source_file src/occupancy.rs
+@source_file crates/concordia-unwrap/src/occupancy.rs
 @source_line 9
 
 ---
@@ -494,7 +504,7 @@
 @fn Occupancy.new
 @purpose An empty `size × size` atlas
 @sig (size: u32) -> Occupancy
-@source_file src/occupancy.rs
+@source_file crates/concordia-unwrap/src/occupancy.rs
 @source_line 20
 
 ---
@@ -503,7 +513,7 @@
 @purpose The first position of `mask`, rows bottom-up then columns left to right, with its row at most `max_y`
 @sig (mut self, mask: Mask, max_y: u32) -> (u32, u32)?
 @calls [Mask.height, Occupancy.core_floor, Occupancy.scan, Constraints.of]
-@source_file src/occupancy.rs
+@source_file crates/concordia-unwrap/src/occupancy.rs
 @source_line 35
 
 ---
@@ -512,7 +522,7 @@
 @purpose The lowest row a free `core`-sized rectangle starts on, searching no higher than `max_y`; cached per size
 @sig (mut self, core: Rect, max_y: u32) -> u32?
 @calls [Occupancy.known_floor, Constraints.rectangle, Occupancy.scan]
-@source_file src/occupancy.rs
+@source_file crates/concordia-unwrap/src/occupancy.rs
 @source_line 47
 
 ---
@@ -520,7 +530,7 @@
 @fn Occupancy.known_floor
 @purpose The highest floor known for a rectangle no larger than `key` in either direction (a free `key` rectangle holds every...
 @sig (self, (width,height): (u32, u32)) -> u32
-@source_file src/occupancy.rs
+@source_file crates/concordia-unwrap/src/occupancy.rs
 @source_line 66
 
 ---
@@ -529,7 +539,7 @@
 @purpose The first fit in rows `from..=last`, skipping past rows too full for any of the mask's rows
 @sig (self, c: Constraints, from: u32, last: u32) -> (u32, u32)?
 @calls [Occupancy.blocked_row, Occupancy.slide]
-@source_file src/occupancy.rs
+@source_file crates/concordia-unwrap/src/occupancy.rs
 @source_line 76
 
 ---
@@ -537,7 +547,7 @@
 @fn Occupancy.blocked_row
 @purpose `None` if every mask row's widest run fits its target row's longest free run; otherwise how far to move up
 @sig (self, c: Constraints, y: u32) -> u32?
-@source_file src/occupancy.rs
+@source_file crates/concordia-unwrap/src/occupancy.rs
 @source_line 93
 
 ---
@@ -546,7 +556,7 @@
 @purpose Marks the mask's texels at `(x, y)` taken
 @sig (mut self, mask: Mask, x: u32, y: u32) -> None
 @calls [Mask.height, Occupancy.set_range, Occupancy.longest_free_run]
-@source_file src/occupancy.rs
+@source_file crates/concordia-unwrap/src/occupancy.rs
 @source_line 109
 
 ---
@@ -555,7 +565,7 @@
 @purpose The leftmost `x` at which every run of the mask is free in row band `y`, by sliding right past each conflict
 @sig (self, c: Constraints, y: u32) -> u32?
 @calls [Occupancy.free_from]
-@source_file src/occupancy.rs
+@source_file crates/concordia-unwrap/src/occupancy.rs
 @source_line 121
 
 ---
@@ -564,7 +574,7 @@
 @purpose The first `s ≥ start` with texels `[s, s + len)` of `row` all free and inside the atlas
 @sig (self, row: usize, start: u32, len: u32) -> u32?
 @calls [Occupancy.next]
-@source_file src/occupancy.rs
+@source_file crates/concordia-unwrap/src/occupancy.rs
 @source_line 139
 
 ---
@@ -572,7 +582,7 @@
 @fn Occupancy.next
 @purpose The first texel at or after `from` in `row` that is taken (`taken`) or free (`!taken`)
 @sig (self, row: usize, from: u32, taken: bool) -> u32?
-@source_file src/occupancy.rs
+@source_file crates/concordia-unwrap/src/occupancy.rs
 @source_line 152
 
 ---
@@ -580,7 +590,7 @@
 @fn Occupancy.set_range
 @purpose Marks texels `[a, b)` of `row` taken
 @sig (mut self, row: usize, a: u32, b: u32) -> None
-@source_file src/occupancy.rs
+@source_file crates/concordia-unwrap/src/occupancy.rs
 @source_line 173
 
 ---
@@ -589,7 +599,7 @@
 @purpose The longest run of free texels in `row`
 @sig (self, row: usize) -> u32
 @calls [Occupancy.next]
-@source_file src/occupancy.rs
+@source_file crates/concordia-unwrap/src/occupancy.rs
 @source_line 181
 
 ---
@@ -602,14 +612,14 @@
   widest: [(u32, u32)]
   narrowest: u32
 @methods of, rectangle
-@source_file src/occupancy.rs
+@source_file crates/concordia-unwrap/src/occupancy.rs
 @source_line 195
 
 ---
 
 @fn Constraints.of
 @sig (mask: Mask) -> Constraints
-@source_file src/occupancy.rs
+@source_file crates/concordia-unwrap/src/occupancy.rs
 @source_line 202
 
 ---
@@ -617,7 +627,7 @@
 @fn Constraints.rectangle
 @purpose A full `width × height` rectangle
 @sig (width: u32, height: u32) -> Constraints
-@source_file src/occupancy.rs
+@source_file crates/concordia-unwrap/src/occupancy.rs
 @source_line 226
 
 ---
@@ -632,7 +642,7 @@
   core: Rect — A largest all-set rectangle inside the mask (a fit lower bound: the grid needs that much free space)
 @methods new, quarter_turn, height
 @implements [Debug, Clone, PartialEq]
-@source_file src/outline.rs
+@source_file crates/concordia-unwrap/src/outline.rs
 @source_line 10
 
 ---
@@ -641,7 +651,7 @@
 @purpose A mask from its rows' runs, finding its core rectangle
 @sig (width: u32, rows: [[(u32, u32)]], origin: V2) -> Mask
 @calls [largest_rectangle]
-@source_file src/outline.rs
+@source_file crates/concordia-unwrap/src/outline.rs
 @source_line 36
 
 ---
@@ -650,7 +660,7 @@
 @purpose The mask turned 90° counter-clockwise; `size` is the chart's extent in texels before the turn
 @sig (self, size: V2) -> Mask
 @calls [Mask.height]
-@source_file src/outline.rs
+@source_file crates/concordia-unwrap/src/outline.rs
 @source_line 51
 
 ---
@@ -658,7 +668,7 @@
 @fn Mask.height
 @purpose Rows the mask spans
 @sig (self) -> u32
-@source_file src/outline.rs
+@source_file crates/concordia-unwrap/src/outline.rs
 @source_line 80
 
 ---
@@ -672,7 +682,7 @@
   width: u32 — Columns
   height: u32 — Rows
 @implements [Debug, Clone, Copy, PartialEq, Eq]
-@source_file src/outline.rs
+@source_file crates/concordia-unwrap/src/outline.rs
 @source_line 23
 
 ---
@@ -684,7 +694,7 @@
   resolution: u32 — Texels per side
   padding: u32 — Empty texels around each chart
 @implements [Debug, Clone, Copy, PartialEq, Eq]
-@source_file src/pack.rs
+@source_file crates/concordia-unwrap/src/pack.rs
 @source_line 15
 
 ---
@@ -697,7 +707,7 @@
   width: f64
   height: f64
 @implements [Debug, Clone]
-@source_file src/pack.rs
+@source_file crates/concordia-unwrap/src/pack.rs
 @source_line 24
 
 ---
@@ -711,7 +721,7 @@
   turn: u8
   origin: V2
 @implements [Debug, Clone, Copy, PartialEq]
-@source_file src/pack.rs
+@source_file crates/concordia-unwrap/src/pack.rs
 @source_line 87
 
 ---
@@ -724,7 +734,7 @@
   y: u32 — Bottom edge
   rotated: bool — The rectangle was placed with width and height swapped
 @implements [Debug, Clone, Copy, PartialEq, Eq]
-@source_file src/skyline.rs
+@source_file crates/concordia-unwrap/src/skyline.rs
 @source_line 5
 
 ---
@@ -737,7 +747,7 @@
   y: u32
   width: u32
 @implements [Debug, Clone, Copy]
-@source_file src/skyline.rs
+@source_file crates/concordia-unwrap/src/skyline.rs
 @source_line 16
 
 ---
@@ -751,7 +761,7 @@
   segments: [Segment]
 @methods new, insert, best_spot, rest_height, place, merge
 @implements [Debug, Clone]
-@source_file src/skyline.rs
+@source_file crates/concordia-unwrap/src/skyline.rs
 @source_line 24
 
 ---
@@ -759,7 +769,7 @@
 @fn Skyline.new
 @purpose An empty `width × height` bin
 @sig (width: u32, height: u32) -> Skyline
-@source_file src/skyline.rs
+@source_file crates/concordia-unwrap/src/skyline.rs
 @source_line 32
 
 ---
@@ -768,7 +778,7 @@
 @purpose Places a `w × h` rectangle (or `h × w`) at the lowest top edge, ties leftmost then unrotated
 @sig (mut self, w: u32, h: u32) -> Placement?
 @calls [Skyline.best_spot, Skyline.place]
-@source_file src/skyline.rs
+@source_file crates/concordia-unwrap/src/skyline.rs
 @source_line 41
 
 ---
@@ -777,7 +787,7 @@
 @purpose The segment index and resting height with the lowest top edge for a `w × h` rectangle
 @sig (self, w: u32, h: u32) -> (usize, u32)?
 @calls [Skyline.rest_height]
-@source_file src/skyline.rs
+@source_file crates/concordia-unwrap/src/skyline.rs
 @source_line 63
 
 ---
@@ -785,7 +795,7 @@
 @fn Skyline.rest_height
 @purpose The height a `w`-wide rectangle rests at when its left edge is segment `i`'s, if it fits the width
 @sig (self, i: usize, w: u32) -> u32?
-@source_file src/skyline.rs
+@source_file crates/concordia-unwrap/src/skyline.rs
 @source_line 79
 
 ---
@@ -794,7 +804,7 @@
 @purpose Raises the skyline over `[x, x + w)` to `top`, starting at segment `index`
 @sig (mut self, index: usize, x: u32, top: u32, w: u32) -> None
 @calls [Skyline.merge]
-@source_file src/skyline.rs
+@source_file crates/concordia-unwrap/src/skyline.rs
 @source_line 97
 
 ---
@@ -802,7 +812,7 @@
 @fn Skyline.merge
 @purpose Joins neighbouring segments of equal height
 @sig (mut self) -> None
-@source_file src/skyline.rs
+@source_file crates/concordia-unwrap/src/skyline.rs
 @source_line 126
 
 ---
@@ -816,7 +826,7 @@
   vals: [f64]
 @methods zeros, offset, add_at, row, entries, rows, mul, diagonal
 @implements [Debug, Clone]
-@source_file src/solve.rs
+@source_file crates/concordia-unwrap/src/solve.rs
 @source_line 5
 
 ---
@@ -824,7 +834,7 @@
 @fn Csr.zeros
 @purpose A matrix of `-0.0` (the additive identity) entries at `cols`, row `r` spanning `row_start[r]..row_start[r + 1]`
 @sig (row_start: [usize], cols: [u32]) -> Csr
-@source_file src/solve.rs
+@source_file crates/concordia-unwrap/src/solve.rs
 @source_line 55
 
 ---
@@ -833,7 +843,7 @@
 @purpose Where column `c` sits within row `r`'s entries, if stored
 @sig (self, r: usize, c: u32) -> usize?
 @calls [Csr.row]
-@source_file src/solve.rs
+@source_file crates/concordia-unwrap/src/solve.rs
 @source_line 67
 
 ---
@@ -841,7 +851,7 @@
 @fn Csr.add_at
 @purpose Adds `v` to row `r`'s entry at `offset` (from [`Csr::offset`])
 @sig (mut self, r: usize, offset: usize, v: f64) -> None
-@source_file src/solve.rs
+@source_file crates/concordia-unwrap/src/solve.rs
 @source_line 72
 
 ---
@@ -849,7 +859,7 @@
 @fn Csr.row
 @purpose Row `r`'s column indices (ascending) and values
 @sig (self, r: usize) -> ([u32], [f64])
-@source_file src/solve.rs
+@source_file crates/concordia-unwrap/src/solve.rs
 @source_line 78
 
 ---
@@ -857,7 +867,7 @@
 @fn Csr.entries
 @purpose Stored entries
 @sig (self) -> usize
-@source_file src/solve.rs
+@source_file crates/concordia-unwrap/src/solve.rs
 @source_line 84
 
 ---
@@ -865,7 +875,7 @@
 @fn Csr.rows
 @purpose Number of rows
 @sig (self) -> usize
-@source_file src/solve.rs
+@source_file crates/concordia-unwrap/src/solve.rs
 @source_line 89
 
 ---
@@ -873,7 +883,7 @@
 @fn Csr.mul
 @purpose `y = A x`
 @sig (self, x: [f64], y: [f64]) -> None
-@source_file src/solve.rs
+@source_file crates/concordia-unwrap/src/solve.rs
 @source_line 94
 
 ---
@@ -882,7 +892,7 @@
 @purpose The diagonal entries
 @sig (self) -> [f64]
 @calls [Csr.rows]
-@source_file src/solve.rs
+@source_file crates/concordia-unwrap/src/solve.rs
 @source_line 105
 
 ---
@@ -894,7 +904,7 @@
   iterations: u32 — Iterations run
   converged: bool — Whether the relative residual reached the tolerance
 @implements [Debug, Clone, Copy, PartialEq]
-@source_file src/solve.rs
+@source_file crates/concordia-unwrap/src/solve.rs
 @source_line 13
 
 ---
@@ -907,7 +917,7 @@
   normals: [V3?]
   neighbours: [[u32; 3]]
 @methods new
-@source_file src/split.rs
+@source_file crates/concordia-unwrap/src/split.rs
 @source_line 33
 
 ---
@@ -915,7 +925,7 @@
 @fn LocalFaces.new
 @sig (topo: Topology, faces: [u32]) -> LocalFaces
 @calls [centroid, face_normal]
-@source_file src/split.rs
+@source_file crates/concordia-unwrap/src/split.rs
 @source_line 40
 
 ---
@@ -929,7 +939,7 @@
   faces: [[u32; 3]] — Welded corners per face
   neighbours: [[u32; 3]] — Neighbour across edge `k` (corner `k` → `k + 1`) per face, or [`NONE`]
 @implements [Debug, Clone]
-@source_file src/topology.rs
+@source_file crates/concordia-unwrap/src/topology.rs
 @source_line 10
 
 ---
@@ -943,7 +953,7 @@
   uvs: [[f32; 2]] — UV of each new vertex, in `[0, 1]²`
   charts: u32 — Number of charts
 @implements [Debug, Clone, PartialEq]
-@source_file src/unwrap.rs
+@source_file crates/concordia-unwrap/src/unwrap.rs
 @source_line 22
 
 ---
@@ -955,7 +965,7 @@
   charts: Duration — Weld, charts, flattening and merging
   pack: Duration — Packing into the atlas (with any repacks of the utilisation floor)
 @implements [Debug, Clone, Copy, Default, PartialEq, Eq]
-@source_file src/unwrap.rs
+@source_file crates/concordia-unwrap/src/unwrap.rs
 @source_line 38
 
 ---
@@ -963,8 +973,8 @@
 @fn bisect
 @purpose After `steps` bisection steps of `[lo, hi]` (a fitting midpoint raises `lo`, a failing one lowers `hi`), the last...
 @sig [T: Send, F: fn(f64) -> T? + Sync](lo: f64, hi: f64, steps: u32, jobs: JobSystem, fit: F) -> (f64, T)?
-@calls [levels_per_round, midpoint_tree]
-@source_file src/bisect.rs
+@calls [levels_per_round, concordia-core.JobSystem.threads, midpoint_tree, concordia-core.JobSystem.par_chunks_mut]
+@source_file crates/concordia-unwrap/src/bisect.rs
 @source_line 15
 
 ---
@@ -972,7 +982,7 @@
 @fn levels_per_round
 @purpose The deepest complete tree of midpoints the workers can test at once: `2^k - 1 ≤ threads`, at most [`MAX_LEVELS`]
 @sig (threads: usize) -> u32
-@source_file src/bisect.rs
+@source_file crates/concordia-unwrap/src/bisect.rs
 @source_line 58
 
 ---
@@ -980,7 +990,7 @@
 @fn midpoint_tree
 @purpose The midpoints of `levels` bisection steps from `[lo, hi]` in heap order: node `i`'s children are `2i + 1` (it...
 @sig (lo: f64, hi: f64, levels: u32) -> [f64]
-@source_file src/bisect.rs
+@source_file crates/concordia-unwrap/src/bisect.rs
 @source_line 68
 
 ---
@@ -989,7 +999,7 @@
 @purpose Computes every face's normal and area
 @sig (topo: Topology) -> FaceGeometry
 @calls [scale, add, cross, sub, normalize, length]
-@source_file src/chart.rs
+@source_file crates/concordia-unwrap/src/chart.rs
 @source_line 21
 
 ---
@@ -998,7 +1008,7 @@
 @purpose Splits the faces into charts; each chart is an ascending face list, charts in seed order
 @sig (topo: Topology, geo: FaceGeometry, limits: GrowLimits) -> [[u32]]
 @calls [seed_order, grow, adopt_degenerate_faces]
-@source_file src/chart.rs
+@source_file crates/concordia-unwrap/src/chart.rs
 @source_line 58
 
 ---
@@ -1006,7 +1016,7 @@
 @fn seed_order
 @purpose Non-degenerate faces by area, largest first, ties by face index
 @sig (geo: FaceGeometry) -> [u32]
-@source_file src/chart.rs
+@source_file crates/concordia-unwrap/src/chart.rs
 @source_line 88
 
 ---
@@ -1015,7 +1025,7 @@
 @purpose Grows chart `id` from `seed` over neighbours whose normal stays within the cone and that keep the chart compact
 @sig (seed: u32, id: u32, topo: Topology, geo: FaceGeometry, (max_cost,compactness): (f64, f64), chart_of: [u32]) -> [u32]
 @calls [deviation, length, sub, add, scale]
-@source_file src/chart.rs
+@source_file crates/concordia-unwrap/src/chart.rs
 @source_line 101
 
 ---
@@ -1024,7 +1034,7 @@
 @purpose `1 - cos` of the angle between `n` and the chart's average normal, never negative
 @sig (n: V3, normal_sum: V3) -> f64
 @calls [normalize, geom::dot]
-@source_file src/chart.rs
+@source_file crates/concordia-unwrap/src/chart.rs
 @source_line 145
 
 ---
@@ -1032,7 +1042,7 @@
 @fn adopt_degenerate_faces
 @purpose Gives each degenerate face to its first charted neighbour (repeating until stable), else its own chart
 @sig (topo: Topology, chart_of: [u32], charts: [[u32]]) -> None
-@source_file src/chart.rs
+@source_file crates/concordia-unwrap/src/chart.rs
 @source_line 150
 
 ---
@@ -1040,7 +1050,7 @@
 @fn is_permutation
 @purpose Whether `order` holds each of `0..n` exactly once
 @sig (order: [u32], n: usize) -> bool
-@source_file src/cholesky.rs
+@source_file crates/concordia-unwrap/src/cholesky.rs
 @source_line 58
 
 ---
@@ -1049,7 +1059,7 @@
 @purpose The elimination tree's parent of every permuted row (`NONE` for roots)
 @sig (m: Permuted, n: usize) -> [usize]
 @calls [Permuted.lower]
-@source_file src/cholesky.rs
+@source_file crates/concordia-unwrap/src/cholesky.rs
 @source_line 67
 
 ---
@@ -1058,7 +1068,7 @@
 @purpose Row `k`'s off-diagonal pattern of `L` in a topological order, written to `pattern[top..]`; returns `top`
 @sig (m: Permuted, k: usize, parent: [usize], mark: [usize], path: [usize], pattern: [usize]) -> usize
 @calls [Permuted.lower]
-@source_file src/cholesky.rs
+@source_file crates/concordia-unwrap/src/cholesky.rs
 @source_line 86
 
 ---
@@ -1067,7 +1077,7 @@
 @purpose Flattens `faces` (ascending) into valid pieces within `keep`, in a deterministic order
 @sig (topo: Topology, faces: [u32], limits: SolverLimits, keep: PieceLimits) -> [FlatPiece]
 @calls [flatten_piece, ensure_valid_single, is_good, is_valid, has_flat_face, split]
-@source_file src/flatten.rs
+@source_file crates/concordia-unwrap/src/flatten.rs
 @source_line 51
 
 ---
@@ -1076,7 +1086,7 @@
 @purpose A one-triangle piece, laid out exactly when LSCM left a solid triangle invalid
 @sig (topo: Topology, piece: FlatPiece) -> FlatPiece
 @calls [is_valid, lay_out_triangle]
-@source_file src/flatten.rs
+@source_file crates/concordia-unwrap/src/flatten.rs
 @source_line 86
 
 ---
@@ -1085,7 +1095,7 @@
 @purpose Builds the local mesh of `faces` and flattens it with LSCM
 @sig (topo: Topology, faces: [u32], limits: SolverLimits) -> FlatPiece
 @calls [flatten, pin_free_vertices, triangle_area]
-@source_file src/flatten.rs
+@source_file crates/concordia-unwrap/src/flatten.rs
 @source_line 101
 
 ---
@@ -1094,7 +1104,7 @@
 @purpose Moves each vertex that no solid triangle uses onto a nearer corner of a collapsed triangle it shares
 @sig (chart: ChartMesh, uvs: [V2]) -> None
 @calls [triangle_area, nearer_anchor]
-@source_file src/flatten.rs
+@source_file crates/concordia-unwrap/src/flatten.rs
 @source_line 139
 
 ---
@@ -1103,7 +1113,7 @@
 @purpose Of the anchored corners `a` and `b`, the one nearer to `v` in 3D (ties to `a`)
 @sig (chart: ChartMesh, v: usize, [a,b]: [usize; 2], anchored: [bool]) -> usize
 @calls [length, sub]
-@source_file src/flatten.rs
+@source_file crates/concordia-unwrap/src/flatten.rs
 @source_line 166
 
 ---
@@ -1112,7 +1122,7 @@
 @purpose An isometric layout of one triangle: corner 0 at the origin, corner 1 on +u, counter-clockwise
 @sig ([p0,p1,p2]: [V3; 3]) -> [V2; 3]
 @calls [sub, length, geom::dot, cross]
-@source_file src/flatten.rs
+@source_file crates/concordia-unwrap/src/flatten.rs
 @source_line 182
 
 ---
@@ -1121,7 +1131,7 @@
 @purpose 3D area of a local triangle
 @sig (chart: ChartMesh, t: [u32; 3]) -> f64
 @calls [length, cross, sub]
-@source_file src/flatten.rs
+@source_file crates/concordia-unwrap/src/flatten.rs
 @source_line 196
 
 ---
@@ -1130,7 +1140,7 @@
 @purpose Valid, free of flat faces, within the stretch limit and compact enough to pack well
 @sig (topo: Topology, piece: FlatPiece, keep: PieceLimits) -> bool
 @calls [is_valid, has_flat_face, piece_stretch, hull_fill]
-@source_file src/flatten.rs
+@source_file crates/concordia-unwrap/src/flatten.rs
 @source_line 202
 
 ---
@@ -1139,7 +1149,7 @@
 @purpose Whether the piece has a flat face: valid UVs make it a sliver, which f32 rounding at packing can turn over
 @sig (topo: Topology, piece: FlatPiece) -> bool
 @calls [is_flat]
-@source_file src/flatten.rs
+@source_file crates/concordia-unwrap/src/flatten.rs
 @source_line 210
 
 ---
@@ -1148,7 +1158,7 @@
 @purpose A face with distinct corners but no area in 3D
 @sig (topo: Topology, f: u32) -> bool
 @calls [normalize, cross, sub]
-@source_file src/flatten.rs
+@source_file crates/concordia-unwrap/src/flatten.rs
 @source_line 215
 
 ---
@@ -1157,7 +1167,7 @@
 @purpose The piece's UV area over its convex hull's area (1 for convex pieces)
 @sig (piece: FlatPiece) -> f64
 @calls [signed_area2, polygon_area2, convex_hull]
-@source_file src/flatten.rs
+@source_file crates/concordia-unwrap/src/flatten.rs
 @source_line 223
 
 ---
@@ -1166,7 +1176,7 @@
 @purpose The piece's worst-triangle stretch
 @sig (topo: Topology, piece: FlatPiece) -> f64
 @calls [max_stretch, piece_positions]
-@source_file src/flatten.rs
+@source_file crates/concordia-unwrap/src/flatten.rs
 @source_line 241
 
 ---
@@ -1175,7 +1185,7 @@
 @purpose The piece's area-weighted L2 stretch
 @sig (topo: Topology, piece: FlatPiece) -> f64
 @calls [l2_stretch, piece_positions]
-@source_file src/flatten.rs
+@source_file crates/concordia-unwrap/src/flatten.rs
 @source_line 246
 
 ---
@@ -1183,7 +1193,7 @@
 @fn piece_positions
 @purpose 3D position of each local vertex
 @sig (topo: Topology, piece: FlatPiece) -> [V3]
-@source_file src/flatten.rs
+@source_file crates/concordia-unwrap/src/flatten.rs
 @source_line 251
 
 ---
@@ -1192,7 +1202,7 @@
 @purpose True when every non-degenerate triangle keeps its orientation and the boundary does not cross itself
 @sig (piece: FlatPiece) -> bool
 @calls [has_flips, boundary_self_intersects, boundary_edges]
-@source_file src/flatten.rs
+@source_file crates/concordia-unwrap/src/flatten.rs
 @source_line 260
 
 ---
@@ -1201,7 +1211,7 @@
 @purpose A triangle with distinct corners whose UV area is not positive
 @sig (piece: FlatPiece) -> bool
 @calls [signed_area2]
-@source_file src/flatten.rs
+@source_file crates/concordia-unwrap/src/flatten.rs
 @source_line 270
 
 ---
@@ -1209,7 +1219,7 @@
 @fn boundary_edges
 @purpose Edges used by exactly one triangle with distinct corners, sorted (a collapsed triangle bounds nothing)
 @sig (triangles: [[u32; 3]]) -> [(u32, u32)]
-@source_file src/flatten.rs
+@source_file crates/concordia-unwrap/src/flatten.rs
 @source_line 279
 
 ---
@@ -1218,7 +1228,7 @@
 @purpose Whether two boundary edges without a shared vertex cross or touch, found through a uniform grid
 @sig (uvs: [V2], edges: [(u32, u32)]) -> bool
 @calls [bounds, edges_meet]
-@source_file src/flatten.rs
+@source_file crates/concordia-unwrap/src/flatten.rs
 @source_line 297
 
 ---
@@ -1227,7 +1237,7 @@
 @purpose Whether two boundary edges that share no vertex cross, or one's endpoint lies within `tol` of the other
 @sig (uvs: [V2], e: (u32, u32), f: (u32, u32), tol: f64) -> bool
 @calls [edges_cross, point_segment_distance]
-@source_file src/flatten.rs
+@source_file crates/concordia-unwrap/src/flatten.rs
 @source_line 330
 
 ---
@@ -1236,7 +1246,7 @@
 @purpose Proper crossing of segments `ab` and `cd`
 @sig (a: V2, b: V2, c: V2, d: V2) -> bool
 @calls [signed_area2]
-@source_file src/flatten.rs
+@source_file crates/concordia-unwrap/src/flatten.rs
 @source_line 342
 
 ---
@@ -1244,7 +1254,7 @@
 @fn point_segment_distance
 @purpose Distance from `p` to segment `st`
 @sig (p: V2, s: V2, t: V2) -> f64
-@source_file src/flatten.rs
+@source_file crates/concordia-unwrap/src/flatten.rs
 @source_line 349
 
 ---
@@ -1252,7 +1262,7 @@
 @fn bounds
 @purpose The bounding box of the edges' endpoints
 @sig (uvs: [V2], edges: [(u32, u32)]) -> (V2, V2)
-@source_file src/flatten.rs
+@source_file crates/concordia-unwrap/src/flatten.rs
 @source_line 362
 
 ---
@@ -1260,7 +1270,7 @@
 @fn widen
 @purpose Widens an `f32` position to `f64`
 @sig (p: [f32; 3]) -> V3
-@source_file src/geom.rs
+@source_file crates/concordia-unwrap/src/geom.rs
 @source_line 9
 
 ---
@@ -1268,7 +1278,7 @@
 @fn sub
 @purpose `a - b`
 @sig (a: V3, b: V3) -> V3
-@source_file src/geom.rs
+@source_file crates/concordia-unwrap/src/geom.rs
 @source_line 14
 
 ---
@@ -1276,7 +1286,7 @@
 @fn add
 @purpose `a + b`
 @sig (a: V3, b: V3) -> V3
-@source_file src/geom.rs
+@source_file crates/concordia-unwrap/src/geom.rs
 @source_line 19
 
 ---
@@ -1284,7 +1294,7 @@
 @fn scale
 @purpose `a * s`
 @sig (a: V3, s: f64) -> V3
-@source_file src/geom.rs
+@source_file crates/concordia-unwrap/src/geom.rs
 @source_line 24
 
 ---
@@ -1292,7 +1302,7 @@
 @fn geom::dot
 @purpose Dot product
 @sig (a: V3, b: V3) -> f64
-@source_file src/geom.rs
+@source_file crates/concordia-unwrap/src/geom.rs
 @source_line 29
 
 ---
@@ -1300,7 +1310,7 @@
 @fn cross
 @purpose Cross product
 @sig (a: V3, b: V3) -> V3
-@source_file src/geom.rs
+@source_file crates/concordia-unwrap/src/geom.rs
 @source_line 34
 
 ---
@@ -1309,7 +1319,7 @@
 @purpose Euclidean length
 @sig (a: V3) -> f64
 @calls [geom::dot]
-@source_file src/geom.rs
+@source_file crates/concordia-unwrap/src/geom.rs
 @source_line 43
 
 ---
@@ -1318,7 +1328,7 @@
 @purpose Unit vector, or `None` for a zero or non-finite vector
 @sig (a: V3) -> V3?
 @calls [length, scale]
-@source_file src/geom.rs
+@source_file crates/concordia-unwrap/src/geom.rs
 @source_line 48
 
 ---
@@ -1326,7 +1336,7 @@
 @fn signed_area2
 @purpose Twice the signed area of the 2D triangle `a b c`
 @sig (a: V2, b: V2, c: V2) -> f64
-@source_file src/geom.rs
+@source_file crates/concordia-unwrap/src/geom.rs
 @source_line 54
 
 ---
@@ -1335,7 +1345,7 @@
 @purpose An orthonormal basis `(t, b)` spanning the plane orthogonal to the unit vector `n`
 @sig (n: V3) -> (V3, V3)
 @calls [normalize, cross]
-@source_file src/geom.rs
+@source_file crates/concordia-unwrap/src/geom.rs
 @source_line 59
 
 ---
@@ -1344,7 +1354,7 @@
 @purpose Counter-clockwise convex hull (Andrew's monotone chain), without collinear points
 @sig (points: [V2]) -> [V2]
 @calls [signed_area2]
-@source_file src/geom.rs
+@source_file crates/concordia-unwrap/src/geom.rs
 @source_line 72
 
 ---
@@ -1352,7 +1362,7 @@
 @fn polygon_area2
 @purpose Twice the area of a counter-clockwise simple polygon (shoelace, in vertex order)
 @sig (points: [V2]) -> f64
-@source_file src/geom.rs
+@source_file crates/concordia-unwrap/src/geom.rs
 @source_line 99
 
 ---
@@ -1360,7 +1370,7 @@
 @fn longest_axis
 @purpose The axis (0, 1 or 2) along which the points spread most
 @sig (points: [V3]) -> usize
-@source_file src/geom.rs
+@source_file crates/concordia-unwrap/src/geom.rs
 @source_line 109
 
 ---
@@ -1368,7 +1378,7 @@
 @fn validate_input
 @purpose Checks the mesh: whole triangles, in-range indices, finite positions
 @sig (input: UnwrapInput) -> None ! UnwrapError
-@source_file src/input.rs
+@source_file crates/concordia-unwrap/src/input.rs
 @source_line 126
 
 ---
@@ -1376,7 +1386,7 @@
 @fn validate_settings
 @purpose Checks every setting is in its usable range
 @sig (s: UnwrapSettings) -> None ! UnwrapError
-@source_file src/input.rs
+@source_file crates/concordia-unwrap/src/input.rs
 @source_line 152
 
 ---
@@ -1385,7 +1395,7 @@
 @purpose Flattens a chart conformally; vertices the energy does not reach stay at their planar projection
 @sig (chart: ChartMesh, limits: SolverLimits) -> [V2]
 @calls [flatten_by]
-@source_file src/lscm.rs
+@source_file crates/concordia-unwrap/src/lscm.rs
 @source_line 40
 
 ---
@@ -1394,7 +1404,7 @@
 @purpose [`flatten`] with a chosen solver
 @sig (chart: ChartMesh, limits: SolverLimits, solver: Solver) -> [V2]
 @calls [project_to_plane, conformal_rows, fixed_vertices, solve_free]
-@source_file src/lscm.rs
+@source_file crates/concordia-unwrap/src/lscm.rs
 @source_line 45
 
 ---
@@ -1403,7 +1413,7 @@
 @purpose Which vertices keep their projection: the two pins and those no row reaches; `None` without a pin pair
 @sig (chart: ChartMesh, rows: [Row]) -> [bool]?
 @calls [pin_pair]
-@source_file src/lscm.rs
+@source_file crates/concordia-unwrap/src/lscm.rs
 @source_line 55
 
 ---
@@ -1412,7 +1422,7 @@
 @purpose Projects the chart onto the plane orthogonal to its area-weighted normal
 @sig (chart: ChartMesh) -> [V2]
 @calls [add, cross, sub, normalize, plane_basis, geom::dot]
-@source_file src/lscm.rs
+@source_file crates/concordia-unwrap/src/lscm.rs
 @source_line 69
 
 ---
@@ -1421,7 +1431,7 @@
 @purpose The two real rows per non-degenerate triangle, weighted by `1/√(2·area)`
 @sig (chart: ChartMesh) -> [Row]
 @calls [sub, length, geom::dot, cross]
-@source_file src/lscm.rs
+@source_file crates/concordia-unwrap/src/lscm.rs
 @source_line 85
 
 ---
@@ -1430,7 +1440,7 @@
 @purpose The approximate farthest pair of boundary vertices (double sweep from the lowest boundary id)
 @sig (chart: ChartMesh) -> (u32, u32)?
 @calls [boundary_vertices, length, sub]
-@source_file src/lscm.rs
+@source_file crates/concordia-unwrap/src/lscm.rs
 @source_line 111
 
 ---
@@ -1438,7 +1448,7 @@
 @fn boundary_vertices
 @purpose Vertices on edges used by exactly one triangle, ascending; every vertex for a closed chart
 @sig (chart: ChartMesh) -> [u32]
-@source_file src/lscm.rs
+@source_file crates/concordia-unwrap/src/lscm.rs
 @source_line 130
 
 ---
@@ -1447,7 +1457,7 @@
 @purpose Solves the normal equations for the free vertices; fixed vertices keep `initial`
 @sig (rows: [Row], fixed: [bool], initial: [V2], limits: SolverLimits, solver: Solver) -> [V2]
 @calls [free_slots, normal_pattern, accumulate_normal_equations, initial_guess, solve_direct, conjugate_gradient]
-@source_file src/lscm.rs
+@source_file crates/concordia-unwrap/src/lscm.rs
 @source_line 154
 
 ---
@@ -1455,7 +1465,7 @@
 @fn initial_guess
 @purpose The free vertices' starting `(u, v)` in unknown order (`2 · slot`, `2 · slot + 1`): their planar projection
 @sig (slot: [u32], unknowns: usize, initial: [V2]) -> [f64]
-@source_file src/lscm.rs
+@source_file crates/concordia-unwrap/src/lscm.rs
 @source_line 195
 
 ---
@@ -1463,7 +1473,7 @@
 @fn free_slots
 @purpose Each free vertex's index among the free vertices (`u32::MAX` when fixed), and how many are free
 @sig (fixed: [bool]) -> ([u32], u32)
-@source_file src/lscm.rs
+@source_file crates/concordia-unwrap/src/lscm.rs
 @source_line 207
 
 ---
@@ -1472,7 +1482,7 @@
 @purpose The normal equations' pattern, all `-0.0`: a full 2×2 block (u, v) for every pair of free vertices sharing a row
 @sig (rows: [Row], slot: [u32], free: u32) -> Csr
 @calls [Csr.zeros]
-@source_file src/lscm.rs
+@source_file crates/concordia-unwrap/src/lscm.rs
 @source_line 220
 
 ---
@@ -1481,7 +1491,7 @@
 @purpose Adds every row's `cᵀc` into `matrix` and its fixed-vertex terms into `rhs`, rows in order
 @sig (rows: [Row], slot: [u32], initial: [V2], matrix: Csr, rhs: [f64]) -> None
 @calls [Csr.offset, Csr.add_at]
-@source_file src/lscm.rs
+@source_file crates/concordia-unwrap/src/lscm.rs
 @source_line 253
 
 ---
@@ -1490,7 +1500,7 @@
 @purpose Solves `A x = b` by sparse Cholesky in nested-dissection order of the unknowns' planar `guess` positions
 @sig (a: Csr, b: [f64], guess: [f64]) -> [f64]?
 @calls [nested_dissection, guess_points, Cholesky.factor, fill_budget, Cholesky.solve]
-@source_file src/lscm.rs
+@source_file crates/concordia-unwrap/src/lscm.rs
 @source_line 297
 
 ---
@@ -1499,7 +1509,7 @@
 @purpose The most entries `a`'s factor may hold
 @sig (a: Csr) -> usize
 @calls [Csr.entries]
-@source_file src/lscm.rs
+@source_file crates/concordia-unwrap/src/lscm.rs
 @source_line 305
 
 ---
@@ -1507,7 +1517,7 @@
 @fn guess_points
 @purpose Each unknown's ordering point: its vertex's planar guess `(u, v)` (unknowns `2s` and `2s + 1` share it)
 @sig (guess: [f64]) -> [V3]
-@source_file src/lscm.rs
+@source_file crates/concordia-unwrap/src/lscm.rs
 @source_line 310
 
 ---
@@ -1516,7 +1526,7 @@
 @purpose Every pair of pieces that share an edge: longest shared border first, ties by `(a, b)`
 @sig (topo: Topology, piece_of: [u32]) -> [Candidate]
 @calls [edge_length]
-@source_file src/merge.rs
+@source_file crates/concordia-unwrap/src/merge.rs
 @source_line 48
 
 ---
@@ -1525,7 +1535,7 @@
 @purpose 3D length of face `f`'s edge `k` (corner `k` to `k + 1`)
 @sig (topo: Topology, f: usize, k: usize) -> f64
 @calls [length, sub]
-@source_file src/merge.rs
+@source_file crates/concordia-unwrap/src/merge.rs
 @source_line 83
 
 ---
@@ -1533,7 +1543,7 @@
 @fn pick_round
 @purpose One round's attempts: candidates in order, each piece at most once, skipping pairs that already failed
 @sig (candidates: [Candidate], failed_with: [[u32]]) -> [Candidate]
-@source_file src/merge.rs
+@source_file crates/concordia-unwrap/src/merge.rs
 @source_line 94
 
 ---
@@ -1542,7 +1552,7 @@
 @purpose Merges neighbouring pieces while the union stays within `merge`, round by round
 @sig (topo: Topology, pieces: [FlatPiece], limits: SolverLimits, merge: MergeLimits, jobs: JobSystem) -> MergeHistory
 @calls [pick_round, candidates, attempt_all, inherit_failures]
-@source_file src/merge.rs
+@source_file crates/concordia-unwrap/src/merge.rs
 @source_line 151
 
 ---
@@ -1550,7 +1560,7 @@
 @fn inherit_failures
 @purpose Gives merged piece `id` the failures of both its parts: a union that failed stays failed when either side grows
 @sig (failed_with: [[u32]], c: Candidate, id: u32) -> None
-@source_file src/merge.rs
+@source_file crates/concordia-unwrap/src/merge.rs
 @source_line 205
 
 ---
@@ -1558,8 +1568,8 @@
 @fn attempt_all
 @purpose Flattens each candidate's union on the job system; `Some` where it is good enough to keep
 @sig (topo: Topology, pieces: [FlatPiece], round: [Candidate], limits: SolverLimits, merge: MergeLimits, jobs: JobSystem) -> [FlatPiece?]
-@calls [attempt]
-@source_file src/merge.rs
+@calls [concordia-core.JobSystem.par_chunks_mut, attempt]
+@source_file crates/concordia-unwrap/src/merge.rs
 @source_line 221
 
 ---
@@ -1568,7 +1578,7 @@
 @purpose The union of two pieces flattened afresh, if it is good enough to keep
 @sig (topo: Topology, a: FlatPiece, b: FlatPiece, limits: SolverLimits, merge: MergeLimits) -> FlatPiece?
 @calls [flatten_piece, is_good, piece_l2_stretch, keeps_hull_fill, hull_fill, joint_hull_fill]
-@source_file src/merge.rs
+@source_file crates/concordia-unwrap/src/merge.rs
 @source_line 245
 
 ---
@@ -1576,7 +1586,7 @@
 @fn keeps_hull_fill
 @purpose Whether a union's hull fill is no lower than its parts' joint hull fill, up to rounding
 @sig (union: f64, joint: f64) -> bool
-@source_file src/merge.rs
+@source_file crates/concordia-unwrap/src/merge.rs
 @source_line 268
 
 ---
@@ -1585,7 +1595,7 @@
 @purpose The hull fill two pieces have together: their area over the sum of their hull areas, at uniform density
 @sig (a: FlatPiece, b: FlatPiece) -> f64
 @calls [hull_fill]
-@source_file src/merge.rs
+@source_file crates/concordia-unwrap/src/merge.rs
 @source_line 273
 
 ---
@@ -1594,7 +1604,7 @@
 @purpose `order[new] = old`: halves the rows at the median point along the longest axis, the separator last
 @sig (a: Csr, points: [V3]) -> [u32]
 @calls [Csr.rows, dissect]
-@source_file src/order.rs
+@source_file crates/concordia-unwrap/src/order.rs
 @source_line 10
 
 ---
@@ -1603,7 +1613,7 @@
 @purpose Appends `region`'s rows to `order`: each half's (recursively), then the rows that couple them
 @sig (a: Csr, points: [V3], region: [u32], right: [bool], order: [u32]) -> None
 @calls [longest_axis, Csr.row]
-@source_file src/order.rs
+@source_file crates/concordia-unwrap/src/order.rs
 @source_line 26
 
 ---
@@ -1612,7 +1622,7 @@
 @purpose Rasterises triangles over `points` (chart units, non-negative) at `scale` texels per unit, dilated by `pad`
 @sig (points: [V2], triangles: [[u32; 3]], scale: f64, pad: u32) -> Mask
 @calls [centring, cover_triangle, trim, dilate]
-@source_file src/outline.rs
+@source_file crates/concordia-unwrap/src/outline.rs
 @source_line 99
 
 ---
@@ -1621,7 +1631,7 @@
 @purpose Where a span of `length` texels starts in the fewest whole texels that hold it with [`SLACK`] at both ends
 @sig (length: f64) -> f64
 @calls [texels_for]
-@source_file src/outline.rs
+@source_file crates/concordia-unwrap/src/outline.rs
 @source_line 121
 
 ---
@@ -1629,7 +1639,7 @@
 @fn texels_for
 @purpose The whole texels a span of `length` texels needs with [`SLACK`] at both ends
 @sig (length: f64) -> f64
-@source_file src/outline.rs
+@source_file crates/concordia-unwrap/src/outline.rs
 @source_line 126
 
 ---
@@ -1638,7 +1648,7 @@
 @purpose Adds the texel runs a triangle (texel coordinates, all ≥ 1) touches in each row it spans
 @sig (tri: [V2; 3], rows: [[(u32, u32)]]) -> None
 @calls [strip_range]
-@source_file src/outline.rs
+@source_file crates/concordia-unwrap/src/outline.rs
 @source_line 131
 
 ---
@@ -1646,7 +1656,7 @@
 @fn strip_range
 @purpose The x-range of the triangle clipped to the strip `y0 ≤ y ≤ y1`
 @sig (tri: [V2; 3], (y0,y1): (f64, f64)) -> (f64, f64)?
-@source_file src/outline.rs
+@source_file crates/concordia-unwrap/src/outline.rs
 @source_line 145
 
 ---
@@ -1654,7 +1664,7 @@
 @fn merge_runs
 @purpose Sorts runs and joins those that overlap or touch
 @sig (runs: [(u32, u32)]) -> [(u32, u32)]
-@source_file src/outline.rs
+@source_file crates/concordia-unwrap/src/outline.rs
 @source_line 167
 
 ---
@@ -1663,7 +1673,7 @@
 @purpose Square dilation by `pad`: runs widened by `pad`, then each row the union of the rows within `pad`
 @sig (rows: [[(u32, u32)]], pad: u32) -> [[(u32, u32)]]
 @calls [merge_runs]
-@source_file src/outline.rs
+@source_file crates/concordia-unwrap/src/outline.rs
 @source_line 180
 
 ---
@@ -1672,7 +1682,7 @@
 @purpose Cuts the empty border off a mask whose chart origin was at `offset`
 @sig (rows: [[(u32, u32)]], offset: V2) -> Mask
 @calls [Mask.new]
-@source_file src/outline.rs
+@source_file crates/concordia-unwrap/src/outline.rs
 @source_line 195
 
 ---
@@ -1680,7 +1690,7 @@
 @fn largest_rectangle
 @purpose The largest-area all-set rectangle of a mask (lowest, then leftmost, on ties), by the histogram-and-stack method
 @sig (width: u32, rows: [[(u32, u32)]]) -> Rect
-@source_file src/outline.rs
+@source_file crates/concordia-unwrap/src/outline.rs
 @source_line 212
 
 ---
@@ -1689,7 +1699,7 @@
 @purpose Moves every chart's UVs (in common 3D units) into `[0, 1]²`, padded and non-overlapping
 @sig (charts: [[V2]], triangles: [[[u32; 3]]], settings: PackSettings, jobs: JobSystem) -> None ! UnwrapError
 @calls [orient, largest_fitting_scale, largest_grid_scale, turn, centring]
-@source_file src/pack.rs
+@source_file crates/concordia-unwrap/src/pack.rs
 @source_line 34
 
 ---
@@ -1697,7 +1707,7 @@
 @fn turn
 @purpose `p` in a `size` box turned `quarters` × 90° counter-clockwise, lower-left kept at the origin
 @sig (p: V2, size: V2, quarters: u8) -> V2
-@source_file src/pack.rs
+@source_file crates/concordia-unwrap/src/pack.rs
 @source_line 95
 
 ---
@@ -1706,7 +1716,7 @@
 @purpose The largest scale above `floor` at which the outlines pack on the grid, by a fixed number of bisection steps; `None`...
 @sig (charts: [Oriented], triangles: [[[u32; 3]]], floor: f64, s: PackSettings, jobs: JobSystem) -> (f64, [Spot])?
 @calls [chart_area, largest_first, bisect, try_grid]
-@source_file src/pack.rs
+@source_file crates/concordia-unwrap/src/pack.rs
 @source_line 109
 
 ---
@@ -1715,7 +1725,7 @@
 @purpose A chart's UV area
 @sig (points: [V2], triangles: [[u32; 3]]) -> f64
 @calls [signed_area2]
-@source_file src/pack.rs
+@source_file crates/concordia-unwrap/src/pack.rs
 @source_line 132
 
 ---
@@ -1723,7 +1733,7 @@
 @fn largest_first
 @purpose Chart indices by area, then longest side, largest first; ties by index
 @sig (charts: [Oriented], areas: [f64]) -> [usize]
-@source_file src/pack.rs
+@source_file crates/concordia-unwrap/src/pack.rs
 @source_line 147
 
 ---
@@ -1732,7 +1742,7 @@
 @purpose Places every chart's mask on an empty grid (in `order`, the lowest-topped of four turns); `None` if one does not fit
 @sig (charts: [Oriented], triangles: [[[u32; 3]]], order: [usize], scale: f64, s: PackSettings) -> [Spot]?
 @calls [Occupancy.new, place]
-@source_file src/pack.rs
+@source_file crates/concordia-unwrap/src/pack.rs
 @source_line 160
 
 ---
@@ -1741,7 +1751,7 @@
 @purpose Rasterises a chart once, turns its mask through four quarter turns and commits the one whose first fit tops out...
 @sig (grid: Occupancy, c: Oriented, triangles: [[u32; 3]], scale: f64, pad: u32) -> Spot?
 @calls [chart_mask, Mask.quarter_turn, Mask.height, Occupancy.first_fit, Occupancy.commit]
-@source_file src/pack.rs
+@source_file crates/concordia-unwrap/src/pack.rs
 @source_line 192
 
 ---
@@ -1750,7 +1760,7 @@
 @purpose Rotates a chart to its minimum-area bounding rectangle (rotating calipers over the convex hull)
 @sig (points: [V2]) -> Oriented
 @calls [convex_hull, extent, rotate]
-@source_file src/pack.rs
+@source_file crates/concordia-unwrap/src/pack.rs
 @source_line 231
 
 ---
@@ -1758,7 +1768,7 @@
 @fn rotate
 @purpose `p` in the frame whose x axis is the unit vector `dir`
 @sig (p: V2, dir: V2) -> V2
-@source_file src/pack.rs
+@source_file crates/concordia-unwrap/src/pack.rs
 @source_line 264
 
 ---
@@ -1767,17 +1777,34 @@
 @purpose Bounding box of `points` in the frame of `dir`
 @sig (points: [V2], dir: V2) -> (V2, V2)
 @calls [rotate]
-@source_file src/pack.rs
+@source_file crates/concordia-unwrap/src/pack.rs
 @source_line 269
 
 ---
 
 @fn largest_fitting_scale
-@purpose The largest texels-per-unit scale at which every padded chart fits, found by bisection
+@purpose The largest scale (to bisection precision) at which every chart's padded rectangle packs, with the placements
 @sig (charts: [Oriented], s: PackSettings, jobs: JobSystem) -> (f64, [Placement])?
-@calls [try_pack, bisect]
-@source_file src/pack.rs
+@calls [search_scale, rectangle_scale_bound, try_pack]
+@source_file crates/concordia-unwrap/src/pack.rs
 @source_line 285
+
+---
+
+@fn rectangle_scale_bound
+@purpose The rectangle search's upper bound: the boxes' area filling the atlas, or the longest side spanning it inside the...
+@sig (charts: [Oriented], s: PackSettings) -> f64
+@source_file crates/concordia-unwrap/src/pack.rs
+@source_line 297
+
+---
+
+@fn search_scale
+@purpose `hi` if `test` passes there; else halves to a first passing scale and bisects above it; `None` if nothing passes
+@sig [F: fn(f64) -> [Placement]? + Sync](hi: f64, jobs: JobSystem, test: F) -> (f64, [Placement])?
+@calls [bisect]
+@source_file crates/concordia-unwrap/src/pack.rs
+@source_line 312
 
 ---
 
@@ -1785,15 +1812,15 @@
 @purpose Packs every chart's padded texel rectangle at `scale`, largest first; `None` if one does not fit
 @sig (charts: [Oriented], scale: f64, s: PackSettings) -> [Placement]?
 @calls [texels_for, Skyline.new, Skyline.insert]
-@source_file src/pack.rs
-@source_line 325
+@source_file crates/concordia-unwrap/src/pack.rs
+@source_line 336
 
 ---
 
 @fn solve::dot
 @purpose Sequential dot product in index order
 @sig (a: [f64], b: [f64]) -> f64
-@source_file src/solve.rs
+@source_file crates/concordia-unwrap/src/solve.rs
 @source_line 117
 
 ---
@@ -1802,7 +1829,7 @@
 @purpose Solves `A x = b` for symmetric positive (semi-)definite `A`, starting from `x`
 @sig (a: Csr, b: [f64], x: [f64], tolerance: f64, max_iterations: u32) -> CgReport
 @calls [Csr.rows, Csr.diagonal, Csr.mul, solve::dot]
-@source_file src/solve.rs
+@source_file crates/concordia-unwrap/src/solve.rs
 @source_line 126
 
 ---
@@ -1811,7 +1838,7 @@
 @purpose Splits `faces` (ascending, at least two) in two along creases, then each side into connected parts
 @sig (topo: Topology, faces: [u32]) -> [[u32]]
 @calls [LocalFaces.new, far_ends, grow_two, smooth_border, connected_parts]
-@source_file src/split.rs
+@source_file crates/concordia-unwrap/src/split.rs
 @source_line 17
 
 ---
@@ -1820,7 +1847,7 @@
 @purpose Face centroid
 @sig (topo: Topology, f: u32) -> V3
 @calls [scale, add]
-@source_file src/split.rs
+@source_file crates/concordia-unwrap/src/split.rs
 @source_line 59
 
 ---
@@ -1829,7 +1856,7 @@
 @purpose Unit face normal, `None` when degenerate
 @sig (topo: Topology, f: u32) -> V3?
 @calls [normalize, cross, sub]
-@source_file src/split.rs
+@source_file crates/concordia-unwrap/src/split.rs
 @source_line 65
 
 ---
@@ -1838,7 +1865,7 @@
 @purpose Two faces far apart over the piece (a double sweep of shortest paths from face 0), as local indices
 @sig (local: LocalFaces) -> [u32; 2]
 @calls [farthest, distances]
-@source_file src/split.rs
+@source_file crates/concordia-unwrap/src/split.rs
 @source_line 71
 
 ---
@@ -1847,7 +1874,7 @@
 @purpose Shortest centroid-path distance from face `from` to every face (infinity where unreached)
 @sig (local: LocalFaces, from: u32) -> [f64]
 @calls [length, sub]
-@source_file src/split.rs
+@source_file crates/concordia-unwrap/src/split.rs
 @source_line 82
 
 ---
@@ -1855,7 +1882,7 @@
 @fn farthest
 @purpose The reached face at the largest distance, ties by the lowest index
 @sig (dist: [f64]) -> u32
-@source_file src/split.rs
+@source_file crates/concordia-unwrap/src/split.rs
 @source_line 106
 
 ---
@@ -1864,7 +1891,7 @@
 @purpose Cost of stepping between neighbouring faces: centroid distance, raised by the crease between them
 @sig (local: LocalFaces, i: usize, j: usize) -> f64
 @calls [length, sub, geom::dot]
-@source_file src/split.rs
+@source_file crates/concordia-unwrap/src/split.rs
 @source_line 117
 
 ---
@@ -1873,7 +1900,7 @@
 @purpose Grows sides 0 and 1 from the two seeds at once (cheapest path first); each face takes the side that reaches it first
 @sig (local: LocalFaces, seeds: [u32; 2]) -> bytes
 @calls [step_cost]
-@source_file src/split.rs
+@source_file crates/concordia-unwrap/src/split.rs
 @source_line 127
 
 ---
@@ -1881,7 +1908,7 @@
 @fn smooth_border
 @purpose Moves a face to the other side while more of its in-piece neighbours are there (a shorter border); seeds stay
 @sig (local: LocalFaces, seeds: [u32; 2], side: bytes) -> None
-@source_file src/split.rs
+@source_file crates/concordia-unwrap/src/split.rs
 @source_line 156
 
 ---
@@ -1889,7 +1916,7 @@
 @fn connected_parts
 @purpose Connected components of `faces` (ascending) over manifold links, each ascending, ordered by first face
 @sig (topo: Topology, faces: [u32]) -> [[u32]]
-@source_file src/split.rs
+@source_file crates/concordia-unwrap/src/split.rs
 @source_line 185
 
 ---
@@ -1898,7 +1925,7 @@
 @purpose Largest Γ over the piece's non-degenerate triangles, after scaling its UV area to its 3D area
 @sig (positions: [V3], triangles: [[u32; 3]], uvs: [V2]) -> f64
 @calls [area_normalisation, singular_values]
-@source_file src/stretch.rs
+@source_file crates/concordia-unwrap/src/stretch.rs
 @source_line 6
 
 ---
@@ -1907,7 +1934,7 @@
 @purpose Area-weighted L2 stretch of the piece (Sander et al. 2001), after scaling its UV area to its 3D area
 @sig (positions: [V3], triangles: [[u32; 3]], uvs: [V2]) -> f64
 @calls [area_normalisation, singular_values]
-@source_file src/stretch.rs
+@source_file crates/concordia-unwrap/src/stretch.rs
 @source_line 24
 
 ---
@@ -1916,7 +1943,7 @@
 @purpose √(UV area / 3D area) of the piece, `None` when either is zero
 @sig (positions: [V3], triangles: [[u32; 3]], uvs: [V2]) -> f64?
 @calls [length, cross, sub, signed_area2]
-@source_file src/stretch.rs
+@source_file crates/concordia-unwrap/src/stretch.rs
 @source_line 47
 
 ---
@@ -1925,7 +1952,7 @@
 @purpose The larger and smaller singular values of the 3D-to-UV Jacobian of a triangle and its 3D area; `None` if degenerate...
 @sig (positions: [V3], uvs: [V2], t: [u32; 3]) -> (f64, f64, f64)?
 @calls [sub, length, geom::dot, cross]
-@source_file src/stretch.rs
+@source_file crates/concordia-unwrap/src/stretch.rs
 @source_line 59
 
 ---
@@ -1934,7 +1961,7 @@
 @purpose Welds `positions` by exact bit pattern and links faces across manifold, consistently wound edges
 @sig (positions: [[f32; 3]], indices: [u32]) -> Topology
 @calls [weld_positions, link_faces]
-@source_file src/topology.rs
+@source_file crates/concordia-unwrap/src/topology.rs
 @source_line 22
 
 ---
@@ -1942,7 +1969,7 @@
 @fn position_key
 @purpose A position's bit pattern with `-0.0` folded onto `0.0`.
 @sig (p: [f32; 3]) -> [u32; 3]
-@source_file src/topology.rs
+@source_file crates/concordia-unwrap/src/topology.rs
 @source_line 46
 
 ---
@@ -1951,7 +1978,7 @@
 @purpose Maps every source vertex to the lowest-indexed vertex at the same position, renumbered densely
 @sig (positions: [[f32; 3]]) -> ([u32], [V3])
 @calls [position_key, widen]
-@source_file src/topology.rs
+@source_file crates/concordia-unwrap/src/topology.rs
 @source_line 51
 
 ---
@@ -1959,7 +1986,7 @@
 @fn link_faces
 @purpose Links each face edge to the one other face that uses it in the opposite direction
 @sig (faces: [[u32; 3]]) -> [[u32; 3]]
-@source_file src/topology.rs
+@source_file crates/concordia-unwrap/src/topology.rs
 @source_line 80
 
 ---
@@ -1968,7 +1995,7 @@
 @purpose Unwraps `input` into non-overlapping, padded charts, flattening charts in parallel on `jobs`
 @sig (input: UnwrapInput, settings: UnwrapSettings, jobs: JobSystem) -> Unwrapped ! UnwrapError
 @calls [unwrap_timed]
-@source_file src/unwrap.rs
+@source_file crates/concordia-unwrap/src/unwrap.rs
 @source_line 46
 
 ---
@@ -1977,7 +2004,7 @@
 @purpose [`unwrap`], also returning how long its stages took
 @sig (input: UnwrapInput, settings: UnwrapSettings, jobs: JobSystem) -> (Unwrapped, StageTimes) ! UnwrapError
 @calls [unwrap_tuned]
-@source_file src/unwrap.rs
+@source_file crates/concordia-unwrap/src/unwrap.rs
 @source_line 55
 
 ---
@@ -1986,7 +2013,7 @@
 @purpose [`unwrap_timed`] with the internal `tuning` (tests use it to turn merging off)
 @sig (input: UnwrapInput, settings: UnwrapSettings, jobs: JobSystem, tuning: Tuning) -> (Unwrapped, StageTimes) ! UnwrapError
 @calls [validate_input, validate_settings, build, face_geometry, segment, flatten_all, MergeLimits.from_tuning, merge_pieces, choose_layout]
-@source_file src/unwrap.rs
+@source_file crates/concordia-unwrap/src/unwrap.rs
 @source_line 64
 
 ---
@@ -1995,7 +2022,7 @@
 @purpose The most-merged layout whose utilisation stays at or above `floor` (or the unmerged layout's, when that is lower)
 @sig (input: UnwrapInput, topo: Topology, history: MergeHistory, settings: UnwrapSettings, floor: f64, jobs: JobSystem) -> Unwrapped ! UnwrapError
 @calls [lay_out, MergeHistory.pieces_after, utilisation, MergeHistory.rounds]
-@source_file src/unwrap.rs
+@source_file crates/concordia-unwrap/src/unwrap.rs
 @source_line 113
 
 ---
@@ -2004,7 +2031,7 @@
 @purpose Packs `pieces` into the unit square and builds the output mesh
 @sig (input: UnwrapInput, topo: Topology, pieces: [FlatPiece], settings: UnwrapSettings, jobs: JobSystem) -> Unwrapped ! UnwrapError
 @calls [pack, assemble]
-@source_file src/unwrap.rs
+@source_file crates/concordia-unwrap/src/unwrap.rs
 @source_line 159
 
 ---
@@ -2012,7 +2039,8 @@
 @fn utilisation
 @purpose The layout's utilisation as `measure` reports it, at the unwrap's resolution (capped at the metrics' maximum) and...
 @sig (input: UnwrapInput, out: Unwrapped, settings: UnwrapSettings) -> f64?
-@source_file src/unwrap.rs
+@calls [concordia-uv-metrics.utilisation_of]
+@source_file crates/concordia-unwrap/src/unwrap.rs
 @source_line 181
 
 ---
@@ -2020,7 +2048,7 @@
 @fn remap
 @purpose Carries a per-vertex stream (normals, colours, joints, weights...) through an unwrap's vertex split
 @sig [T: Copy](xref: [u32], stream: [T]) -> [T] ! UnwrapError
-@source_file src/unwrap.rs
+@source_file crates/concordia-unwrap/src/unwrap.rs
 @source_line 204
 
 ---
@@ -2028,8 +2056,8 @@
 @fn flatten_all
 @purpose Flattens every chart on the job system (one chart per chunk) and concatenates the pieces in chart order
 @sig (topo: Topology, charts: [[u32]], limits: SolverLimits, keep: PieceLimits, jobs: JobSystem) -> [FlatPiece]
-@calls [flatten_chart]
-@source_file src/unwrap.rs
+@calls [concordia-core.JobSystem.par_chunks_mut, flatten_chart]
+@source_file crates/concordia-unwrap/src/unwrap.rs
 @source_line 221
 
 ---
@@ -2038,7 +2066,7 @@
 @purpose A piece's UVs scaled so its UV area equals its 3D area (uniform texel density across charts)
 @sig (piece: FlatPiece) -> [V2]
 @calls [piece_area_ratio]
-@source_file src/unwrap.rs
+@source_file crates/concordia-unwrap/src/unwrap.rs
 @source_line 239
 
 ---
@@ -2047,7 +2075,7 @@
 @purpose UV area over 3D area of a piece
 @sig (piece: FlatPiece) -> f64?
 @calls [signed_area2]
-@source_file src/unwrap.rs
+@source_file crates/concordia-unwrap/src/unwrap.rs
 @source_line 246
 
 ---
@@ -2055,5 +2083,5 @@
 @fn assemble
 @purpose Builds the output: one new vertex per (piece, source vertex) pair, in first-use order; triangles in source order
 @sig (input: UnwrapInput, topo: Topology, pieces: [FlatPiece], uvs: [[V2]]) -> Unwrapped
-@source_file src/unwrap.rs
+@source_file crates/concordia-unwrap/src/unwrap.rs
 @source_line 263

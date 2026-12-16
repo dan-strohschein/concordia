@@ -4,7 +4,7 @@
 @lang rust
 @version 0.0.0
 @purpose Lowering (pure): a document to an [`ImportPlan`], the project files an import writes
-@depends [concordia-anim, concordia-anim/clip_text, concordia-assets, concordia-command, concordia-gen, concordia-gen/glb, concordia-import-model, concordia-input, concordia-interchange, concordia-interchange/license, concordia-interchange/lower/world, concordia-interchange/model, concordia-material-graph, concordia-physics, concordia-reflect, concordia-render-types, concordia-rig, concordia-scene, concordia-ui]
+@depends [concordia-anim, concordia-anim/clip_text, concordia-assets, concordia-command, concordia-gen, concordia-gen/glb, concordia-import-model, concordia-input, concordia-interchange, concordia-interchange/license, concordia-interchange/lower/world, concordia-interchange/lower/world/vfx, concordia-interchange/model, concordia-material-graph, concordia-physics, concordia-reflect, concordia-render-types, concordia-rig, concordia-scene, concordia-script-protocol, concordia-script-protocol/ui, concordia-terra]
 @aid_version 0.2
 
 ---
@@ -15,6 +15,23 @@
 @value "anim"
 @source_file crates/concordia-interchange/src/lower/anim.rs
 @source_line 23
+
+---
+
+@const C
+@type ReportCategory
+@value ReportCategory::Component
+@source_file crates/concordia-interchange/src/lower/billboard.rs
+@source_line 13
+
+---
+
+@const MAX_EXTENT
+@purpose The largest size or offset the components take, in metres
+@type f64
+@value 1.0e4
+@source_file crates/concordia-interchange/src/lower/billboard.rs
+@source_line 15
 
 ---
 
@@ -41,6 +58,24 @@
 @type f64
 @value 1_000.0
 @source_file crates/concordia-interchange/src/lower/light.rs
+@source_line 16
+
+---
+
+@const MANIFEST
+@purpose The project manifest, project-relative
+@type str
+@value "concordia.toml"
+@source_file crates/concordia-interchange/src/lower/manifest.rs
+@source_line 14
+
+---
+
+@const ENGINE_LAYERS
+@purpose The engine's physics layer count (`[physics] layer_pairs` names layers below it)
+@type u32
+@value 16
+@source_file crates/concordia-interchange/src/lower/manifest.rs
 @source_line 16
 
 ---
@@ -77,7 +112,7 @@
 @type str
 @value "/root/"
 @source_file crates/concordia-interchange/src/lower/script.rs
-@source_line 23
+@source_line 28
 
 ---
 
@@ -135,7 +170,7 @@
   negate_bools: bool
   note: str?
 @source_file crates/concordia-interchange/src/lower/anim_props.rs
-@source_line 64
+@source_line 67
 
 ---
 
@@ -160,7 +195,7 @@
   variants: dict[str, [Variant]]
   generated: set[str] — Assets lowering generates (terrain chunks), by source id; they plan their own files
   consumed: set[str] — Source assets lowering read into generated files (raw terrain maps): not copied
-@methods new, asset, plain, consume, add_generated, texture, image_of, variant, files
+@methods new, asset, plain, consume, add_generated, texture, image_of, variant, registered, files
 @source_file crates/concordia-interchange/src/lower/assets.rs
 @source_line 24
 
@@ -169,7 +204,7 @@
 @fn Assets.new
 @purpose Indexes the document's assets; unsafe paths are blocked
 @sig (doc: IxDocument, ctx: Ctx) -> Assets
-@calls [safe_relative, report_uv1_off_models, Ctx.report, entry, source, concordia-interchange.IxId.as_str]
+@calls [safe_relative, report_uv1_off_models, Ctx.report, ctx::entry, source, concordia-interchange.IxId.as_str]
 @source_file crates/concordia-interchange/src/lower/assets.rs
 @source_line 36
 
@@ -211,7 +246,7 @@
 @fn Assets.texture
 @purpose The asset a texture slot reads, decoded for `usage`; problems are reported at `at`
 @sig (mut self, ctx: Ctx, at: SourceRef, slot: IxTextureRef, usage: TextureUsage) -> AssetRef?
-@calls [Assets.image_of, Ctx.report, entry, concordia-import-model.TextureUsage.settings, Assets.variant]
+@calls [Assets.image_of, Ctx.report, ctx::entry, concordia-import-model.TextureUsage.settings, Assets.variant]
 @source_file crates/concordia-interchange/src/lower/assets.rs
 @source_line 92
 
@@ -234,12 +269,21 @@
 
 ---
 
+@fn Assets.registered
+@purpose Every kept asset with the project path of its plain copy, for the asset registry
+@sig (self, ctx: Ctx) -> [(IxAsset, str)]
+@calls [concordia-interchange.IxId.as_str, asset_path]
+@source_file crates/concordia-interchange/src/lower/assets.rs
+@source_line 164
+
+---
+
 @fn Assets.files
 @purpose Every copy, in document order
 @sig (self, ctx: Ctx) -> [PlannedFile]
-@calls [concordia-interchange.IxId.as_str, Ctx.id, asset_path, model_settings]
+@calls [concordia-interchange.IxId.as_str, asset_path, Ctx.id, model_settings]
 @source_file crates/concordia-interchange/src/lower/assets.rs
-@source_line 164
+@source_line 173
 
 ---
 
@@ -296,7 +340,7 @@
 @fn Ctx.clamp
 @purpose `v` clamped into an engine range; a change (or a non-finite value) is reported at `at` with `.field` appended to its...
 @sig (mut self, category: ReportCategory, at: SourceRef, field: str, v: f64, (min,max): (f64, f64)) -> f32
-@calls [Ctx.report, entry, concordia-interchange.ReportEntry.with_fallback]
+@calls [Ctx.report, ctx::entry, concordia-interchange.ReportEntry.with_fallback]
 @source_file crates/concordia-interchange/src/lower/ctx.rs
 @source_line 57
 
@@ -337,6 +381,7 @@
   materials: dict[str, AssetRef]
   material_params: Declared — The per-instance parameters each material declares, by interchange id (M21 21.10).
   physics_materials: dict[str, IxPhysicsMaterial]
+  source_materials: dict[str, IxMaterial] — The document's materials by id, for what lowering reads of their source (M21 21.22).
   themes: dict[str, ThemeRef]
   ui_root: UiRoot — The root every UI tree starts from (the document's `ui` scaling)
   autoloads: [(str, str)] — Bound autoloads as (name, unit id), each an entity in every scene (M5 5.8).
@@ -354,7 +399,7 @@
   id_kind: str
   autoloads: bool — Whether bound autoloads join it (scenes do; prefabs don't)
 @source_file crates/concordia-interchange/src/lower/entity.rs
-@source_line 50
+@source_line 52
 
 ---
 
@@ -364,7 +409,7 @@
 @fields
   (alias): (str, dyn DynReflect)
 @source_file crates/concordia-interchange/src/lower/entity.rs
-@source_line 59
+@source_line 61
 
 ---
 
@@ -377,7 +422,7 @@
   drivers: Drivers
 @implements [Clone, Copy]
 @source_file crates/concordia-interchange/src/lower/entity.rs
-@source_line 120
+@source_line 124
 
 ---
 
@@ -388,7 +433,7 @@
   | Mapped([Named])
   | Unmapped(ReportEntry)
 @source_file crates/concordia-interchange/src/lower/entity.rs
-@source_line 273
+@source_line 286
 
 ---
 
@@ -489,7 +534,7 @@
 @fn Flattener.instance
 @purpose Expands one instance node
 @sig (self, container: str, flat: FlatNode, instance: IxPrefabInstance, scope: Scope, ctx: Ctx, out: [FlatNode]) -> None
-@calls [concordia-interchange.IxId.as_str, Ctx.report, entry, source, Flattener.effective, changes, Flattener.nodes]
+@calls [concordia-interchange.IxId.as_str, Ctx.report, ctx::entry, source, Flattener.effective, changes, Flattener.nodes]
 @source_file crates/concordia-interchange/src/lower/flatten.rs
 @source_line 132
 
@@ -498,7 +543,7 @@
 @fn Flattener.effective
 @purpose A prefab's node list with its variant chain applied
 @sig (self, id: str, stack: [str], ctx: Ctx) -> ([IxNode], Notes)?
-@calls [Ctx.report, entry, source, concordia-interchange.IxId.as_str, changes]
+@calls [Ctx.report, ctx::entry, source, concordia-interchange.IxId.as_str, changes]
 @source_file crates/concordia-interchange/src/lower/flatten.rs
 @source_line 212
 
@@ -547,14 +592,14 @@
 @methods name
 @implements [Clone, Copy]
 @source_file crates/concordia-interchange/src/lower/light.rs
-@source_line 105
+@source_line 154
 
 ---
 
 @fn Want.name
 @sig (self) -> str
 @source_file crates/concordia-interchange/src/lower/light.rs
-@source_line 113
+@source_line 162
 
 ---
 
@@ -579,7 +624,7 @@
   dest: str
 @methods new, file
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 389
+@source_line 408
 
 ---
 
@@ -587,7 +632,7 @@
 @sig (doc: IxDocument, ctx: Ctx) -> SlangFiles
 @calls [unique_slugs]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 396
+@source_line 415
 
 ---
 
@@ -596,7 +641,7 @@
 @sig (mut self, slang: IxSlang, files: [PlannedFile]) -> str
 @calls [concordia-interchange.IxId.as_str]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 416
+@source_line 435
 
 ---
 
@@ -604,7 +649,7 @@
 @kind alias
 @purpose Each surface's generated asset key, by mesh id (none: the surface couldn't be written)
 @fields
-  (alias): dict[str, [str?]]
+  (alias): dict[str, [IxMeshRef?]]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
 @source_line 32
 
@@ -618,18 +663,27 @@
   meshes: dict[str, IxMesh]
   skeletons: dict[str, IxSkeleton]
   assets: Assets
-@methods surfaces, skinned, further, skinned_surface
+@methods surfaces, first_surface, skinned, model_surfaces, further, skinned_surface
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 69
+@source_line 78
 
 ---
 
 @fn Draw.surfaces
 @purpose Points mesh components at their first surface's file (a skinned one with its skin) and adds a child per further surface
 @sig (mut self, container: str, nodes: [IxNode], ctx: Ctx) -> None
-@calls [SurfaceParent.of, source, concordia-interchange.IxId.as_str, Draw.skinned, material_of, Draw.further, Draw.skinned_surface, SurfaceParent.skinned_child, SurfaceParent.child, concordia-interchange.IxId.new, Ctx.report, entry]
+@calls [SurfaceParent.of, source, concordia-interchange.IxId.as_str, particle_meshes, Draw.first_surface, Draw.skinned, material_of, Draw.further, Draw.skinned_surface, SurfaceParent.skinned_child, SurfaceParent.child, Draw.model_surfaces, instanced_surface, SurfaceParent.surface_node, Ctx.report, ctx::entry]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 156
+@source_line 181
+
+---
+
+@fn Draw.first_surface
+@purpose Points a particle mesh at its first drawn surface's file (particles draw one mesh)
+@sig (self, mesh: IxMeshRef) -> None
+@calls [concordia-interchange.IxId.as_str]
+@source_file crates/concordia-interchange/src/lower/meshes.rs
+@source_line 294
 
 ---
 
@@ -638,25 +692,34 @@
 @sig (mut self, mesh: IxMeshRef, wanted: Wanted, at: SourceRef, ctx: Ctx) -> Made?
 @calls [concordia-interchange.IxId.as_str, Draw.skinned_surface]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 242
+@source_line 306
+
+---
+
+@fn Draw.model_surfaces
+@purpose A model mesh's surfaces (its first pointed at by `mesh` already), or `None` for others
+@sig (self, mesh: IxMeshRef) -> [IxMeshRef]?
+@calls [concordia-interchange.IxId.as_str]
+@source_file crates/concordia-interchange/src/lower/meshes.rs
+@source_line 322
 
 ---
 
 @fn Draw.further
 @purpose The written surfaces of `mesh` after `first`, with their static files
-@sig (self, mesh: IxMeshRef, first: usize) -> [(usize, str)]
+@sig (self, mesh: IxMeshRef, first: usize) -> [(usize, IxMeshRef)]
 @calls [concordia-interchange.IxId.as_str]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 258
+@source_line 339
 
 ---
 
 @fn Draw.skinned_surface
 @purpose Surface `surface` of `mesh` skinned (M21 21.5b: each surface of a skinned mesh is), or `None` when it has no joint...
 @sig (mut self, mesh: IxMeshRef, surface: usize, wanted: Wanted, at: SourceRef, ctx: Ctx) -> Made?
-@calls [concordia-interchange.IxId.as_str, skinned_glb, Ctx.generate_content, Assets.add_generated, concordia-interchange.IxId.new, Ctx.report, entry]
+@calls [concordia-interchange.IxId.as_str, skinned_glb, Ctx.generate_content, Assets.add_generated, concordia-interchange.IxId.new, Ctx.report, ctx::entry]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 271
+@source_line 352
 
 ---
 
@@ -667,7 +730,7 @@
   skeleton: str?
   binds: [IxSkinBind]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 332
+@source_line 413
 
 ---
 
@@ -679,7 +742,7 @@
   skin: IxMeshRef
   surface: usize
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 338
+@source_line 419
 
 ---
 
@@ -692,23 +755,23 @@
   layer: u32?
 @methods of, child, skinned_child, surface_node
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 477
+@source_line 558
 
 ---
 
 @fn SurfaceParent.of
 @sig (node: IxNode) -> SurfaceParent
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 484
+@source_line 565
 
 ---
 
 @fn SurfaceParent.child
 @purpose The child drawing surface `k` (generated asset `key`)
-@sig (self, k: usize, key: str, materials: [IxId], cast_shadows: bool) -> IxNode
-@calls [SurfaceParent.surface_node, concordia-interchange.IxId.new]
+@sig (self, k: usize, mesh: IxMeshRef, materials: [IxId], cast_shadows: bool) -> IxNode
+@calls [SurfaceParent.surface_node]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 493
+@source_line 574
 
 ---
 
@@ -717,7 +780,7 @@
 @sig (self, k: usize, made: Made, materials: [IxId], skeleton: IxId?) -> IxNode
 @calls [SurfaceParent.surface_node]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 508
+@source_line 592
 
 ---
 
@@ -726,7 +789,7 @@
 @sig (self, k: usize, component: IxComponent) -> IxNode
 @calls [concordia-interchange.IxId.new, concordia-interchange.IxId.as_str]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 528
+@source_line 612
 
 ---
 
@@ -742,7 +805,7 @@
 @methods new
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 46
+@source_line 54
 
 ---
 
@@ -751,7 +814,7 @@
 @sig (dest: str, source_root: impl Into[PathBuf], importer: str) -> LowerOptions ! IxError
 @calls [concordia-command.check_document_path, concordia-interchange.ImportNamespace.for_destination]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 85
+@source_line 93
 
 ---
 
@@ -765,7 +828,7 @@
 @methods eq
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 61
+@source_line 69
 
 ---
 
@@ -774,7 +837,7 @@
 @calls [concordia-reflect.JsonBuilder.info]
 @trait_impl PartialEq
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 71
+@source_line 79
 
 ---
 
@@ -792,7 +855,7 @@
 @methods add_companions, add_units, add_report_entries, add_license_report
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 115
+@source_line 123
 
 ---
 
@@ -801,7 +864,7 @@
 @sig (mut self, scripts: [IxScriptRef], writer: dyn UnitWriter) -> None ! IxError
 @calls [concordia-interchange.UnitWriter.unit, concordia-command.check_document_path]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 224
+@source_line 254
 
 ---
 
@@ -810,7 +873,7 @@
 @sig (mut self, entries: impl IntoIterator[Item=ReportEntry]) -> None ! IxError
 @calls [concordia-interchange.ImportReport.finish, concordia-interchange.ImportReport.to_ron]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 254
+@source_line 284
 
 ---
 
@@ -819,7 +882,7 @@
 @sig (mut self, report: LicenseReport, table: Implications) -> None ! IxError
 @calls [concordia-interchange/license.LicenseReport.to_ron, concordia-interchange/license.to_markdown]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 283
+@source_line 313
 
 ---
 
@@ -833,7 +896,7 @@
   origin: str? — What it was made from (an interchange id or a source file), naming it in reports
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 134
+@source_line 142
 
 ---
 
@@ -845,9 +908,23 @@
   | Copy(PathBuf) — A source file copied byte for byte
   | TextIfAbsent(str) — Text written only if the file doesn't exist yet (translation units: agents own them)
   | Bytes(bytes) — Bytes lowering generated (terrain chunk meshes and mix maps; since 1.5).
+  | TomlKeys([TomlKey]) — Keys set in the project's TOML file as it stands when applied, keeping its comments and other keys...
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 147
+@source_line 155
+
+---
+
+@type TomlKey
+@kind struct
+@purpose One key a [`PlannedContent::TomlKeys`] file sets: `[table] key = value`
+@fields
+  table: str — The table, made when missing
+  key: str — The key, replaced when present
+  value: Value — Its value
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-interchange/src/lower/mod.rs
+@source_line 171
 
 ---
 
@@ -859,7 +936,7 @@
   settings: Value? — Importer settings over the importer's defaults (none: the defaults)
 @implements [Debug, Clone, PartialEq]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 160
+@source_line 182
 
 ---
 
@@ -871,7 +948,7 @@
   outcome: CoverageOutcome — Mapped, or reported
 @implements [Debug, Clone, PartialEq, Eq, PartialOrd, Ord]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 169
+@source_line 191
 
 ---
 
@@ -883,7 +960,7 @@
   | Reported — Has a report entry (and provenance, if dropped)
 @implements [Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 178
+@source_line 200
 
 ---
 
@@ -897,18 +974,36 @@
   assets: u32 — Copied asset files
   entities: u32 — Entities across scenes and prefabs
   files: u32 — Every file, sidecars not counted
-@methods forget_missing
+@methods count_entities, forget_missing
 @implements [Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 188
+@source_line 210
+
+---
+
+@fn PlanSummary.count_entities
+@purpose Counts the entities of the scene and prefab files still planned
+@sig (mut self, files: [PlannedFile], counts: EntityCounts) -> None
+@source_file crates/concordia-interchange/src/lower/mod.rs
+@source_line 230
 
 ---
 
 @fn PlanSummary.forget_missing
-@purpose Recounts scene, prefab, material and copied-asset files from what is still planned (entities are not recounted)
+@purpose Recounts scene, prefab, material and copied-asset files from what is still planned (entities:...
 @sig (mut self, files: [PlannedFile]) -> None
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 206
+@source_line 236
+
+---
+
+@type EntityCounts
+@kind alias
+@purpose Entities per planned scene or prefab file, by output path
+@fields
+  (alias): dict[str, u32]
+@source_file crates/concordia-interchange/src/lower/mod.rs
+@source_line 226
 
 ---
 
@@ -919,8 +1014,23 @@
   ids: dict[str, EntityId] — Entity ids by node id
   nodes: [FlatNode] — The nodes
   autoloads: dict[str, EntityId] — Bound autoloads' entities by name
+  materials: dict[str, AssetRef] — Lowered materials by document id, for resource references (M21 21.42).
+  assets: Assets — The document's copied assets, for resource references (M21 21.42).
 @source_file crates/concordia-interchange/src/lower/script.rs
-@source_line 26
+@source_line 31
+
+---
+
+@type RefForm
+@kind enum
+@purpose What a field holds a resource reference as
+@variants
+  | Path — Its source path (a `String`): what `spawn_prefab` and `asset_ref` take
+  | Asset — The asset it became (an `AssetRef`)
+  | List(RefForm) — A list of either
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-interchange/src/lower/script.rs
+@source_line 302
 
 ---
 
@@ -930,7 +1040,8 @@
 @fields
   by_skeleton: dict[str, (str, IxAnimatorRef)] — Skeleton id → the driving animator and its node
   followed: set[str] — Skeletons some skinned mesh with a skin follows
-@methods of, player, animator, problem, skeleton_problem
+  posed: dict[str, str] — Skeleton id → the first node whose skinned mesh follows it (where its pose lives)
+@methods of, posed, players, animator, problem, skeleton_problem
 @source_file crates/concordia-interchange/src/lower/skins.rs
 @source_line 21
 
@@ -941,25 +1052,33 @@
 @sig (nodes: [FlatNode]) -> Drivers
 @calls [concordia-interchange.IxId.as_str, rank]
 @source_file crates/concordia-interchange/src/lower/skins.rs
-@source_line 30
+@source_line 32
 
 ---
 
-@fn Drivers.player
-@purpose The player the animator driving `skeleton` puts on a skinned entity, if any
-@sig (self, skeleton: str?, anim: AnimRefs) -> Named?
-@calls [player_of]
+@fn Drivers.posed
+@purpose The node whose skinned mesh holds `skeleton`'s pose, if any (M21 21.39).
+@sig (self, skeleton: str) -> str?
 @source_file crates/concordia-interchange/src/lower/skins.rs
-@source_line 65
+@source_line 70
+
+---
+
+@fn Drivers.players
+@purpose The player and clip library the animator driving `skeleton` puts on a skinned entity
+@sig (self, skeleton: str?, anim: AnimRefs) -> [Named]
+@calls [player_of, library_of]
+@source_file crates/concordia-interchange/src/lower/skins.rs
+@source_line 75
 
 ---
 
 @fn Drivers.animator
 @purpose The animator on node `node`: placed on the skinned entities, or reported
 @sig (self, node: str, a: IxAnimatorRef, anim: AnimRefs, at: SourceRef) -> Lowered
-@calls [Drivers.problem, player_of, not_mapped, entry]
+@calls [Drivers.problem, player_of, library_of, not_mapped, ctx::entry]
 @source_file crates/concordia-interchange/src/lower/skins.rs
-@source_line 73
+@source_line 88
 
 ---
 
@@ -968,7 +1087,7 @@
 @sig (self, node: str, a: IxAnimatorRef, anim: AnimRefs) -> (Severity, str)?
 @calls [concordia-interchange.IxId.as_str, Drivers.skeleton_problem, skins::keys_properties, playback_problem]
 @source_file crates/concordia-interchange/src/lower/skins.rs
-@source_line 96
+@source_line 114
 
 ---
 
@@ -977,7 +1096,7 @@
 @sig (self, node: str, a: IxAnimatorRef, skeleton: str) -> (Severity, str)?
 @calls [rank]
 @source_file crates/concordia-interchange/src/lower/skins.rs
-@source_line 118
+@source_line 136
 
 ---
 
@@ -988,7 +1107,7 @@
   skin: IxMeshRef? — The skin sub-asset
   skeleton: str? — The skeleton it follows
 @source_file crates/concordia-interchange/src/lower/skins.rs
-@source_line 204
+@source_line 233
 
 ---
 
@@ -1197,7 +1316,7 @@
 
 @fn anim::report
 @sig (ctx: Ctx, severity: Severity, at: SourceRef, feature: str, message: str) -> None
-@calls [Ctx.report, entry]
+@calls [Ctx.report, ctx::entry]
 @source_file crates/concordia-interchange/src/lower/anim.rs
 @source_line 401
 
@@ -1208,15 +1327,15 @@
 @sig (tracks: [IxPropertyTrack], clip: str, at: SourceRef, ctx: Ctx) -> [PropertyTrack]
 @calls [lowered, anim_props::report]
 @source_file crates/concordia-interchange/src/lower/anim_props.rs
-@source_line 22
+@source_line 25
 
 ---
 
 @fn anim_props::report
 @sig (ctx: Ctx, severity: Severity, at: SourceRef, message: str) -> None
-@calls [Ctx.report, entry]
+@calls [Ctx.report, ctx::entry]
 @source_file crates/concordia-interchange/src/lower/anim_props.rs
-@source_line 53
+@source_line 56
 
 ---
 
@@ -1225,30 +1344,39 @@
 @sig (t: IxPropertyTrack) -> (PropertyTrack, str?) ! str
 @calls [field, anim_props::key, concordia-assets.PropertyTrack.check]
 @source_file crates/concordia-interchange/src/lower/anim_props.rs
-@source_line 74
+@source_line 77
 
 ---
 
 @fn anim_props::key
 @sig (k: IxPropertyKey, f: Field) -> PropertyKey ! str
 @source_file crates/concordia-interchange/src/lower/anim_props.rs
-@source_line 100
+@source_line 103
 
 ---
 
 @fn field
 @purpose The engine field `property` (or its `element`) lands in
 @sig (property: IxAnimProperty, element: u8?) -> Field ! str
-@calls [light_field, light_intensity]
+@calls [light_field, light_intensity, material_parameter]
 @source_file crates/concordia-interchange/src/lower/anim_props.rs
-@source_line 122
+@source_line 125
+
+---
+
+@fn material_parameter
+@purpose A per-instance material parameter: the variant inside `MaterialParams`' value of `name`
+@sig (name: str, width: u8) -> Field ! str
+@calls [concordia-material-graph.is_node_name, concordia-assets.ParamValue.variant_name]
+@source_file crates/concordia-interchange/src/lower/anim_props.rs
+@source_line 184
 
 ---
 
 @fn axis
 @sig (element: u8) -> EulerAxis ! str
 @source_file crates/concordia-interchange/src/lower/anim_props.rs
-@source_line 170
+@source_line 203
 
 ---
 
@@ -1256,7 +1384,7 @@
 @purpose A light's component, intensity field and the unit it wants
 @sig (light: IxLightType) -> (str, str, Want)
 @source_file crates/concordia-interchange/src/lower/anim_props.rs
-@source_line 180
+@source_line 213
 
 ---
 
@@ -1265,7 +1393,7 @@
 @sig (light: IxLightType, unit: IxLightUnit) -> Field ! str
 @calls [light_field, unit_scale]
 @source_file crates/concordia-interchange/src/lower/anim_props.rs
-@source_line 201
+@source_line 234
 
 ---
 
@@ -1273,16 +1401,16 @@
 @purpose A model's settings over its importer's defaults: `uv1: generate` when asked (since 1.8).
 @sig (asset: IxAsset) -> Value?
 @source_file crates/concordia-interchange/src/lower/assets.rs
-@source_line 201
+@source_line 216
 
 ---
 
 @fn report_uv1_off_models
 @purpose `generate_uv1` on an asset that isn't a model has no UV sets to generate: dropped
 @sig (asset: IxAsset, ctx: Ctx) -> None
-@calls [Ctx.report, entry, source, concordia-interchange.IxId.as_str]
+@calls [Ctx.report, ctx::entry, source, concordia-interchange.IxId.as_str]
 @source_file crates/concordia-interchange/src/lower/assets.rs
-@source_line 207
+@source_line 222
 
 ---
 
@@ -1290,16 +1418,76 @@
 @purpose `<dest>/assets/<path>`, with `.<tag>` before the extension for a variant
 @sig (ctx: Ctx, path: str, tag: str?) -> str
 @source_file crates/concordia-interchange/src/lower/assets.rs
-@source_line 223
+@source_line 238
 
 ---
 
 @fn slot_uv
 @purpose A slot's UV set and transform as the material's slot reads them (M5 5.0): sets past 1 and non-finite transforms fall...
 @sig (ctx: Ctx, at: SourceRef, slot: IxTextureRef) -> TextureUv
-@calls [Ctx.report, entry, concordia-interchange.ReportEntry.with_fallback, concordia-assets.TextureUv.default]
+@calls [Ctx.report, ctx::entry, concordia-interchange.ReportEntry.with_fallback, concordia-assets.TextureUv.default]
 @source_file crates/concordia-interchange/src/lower/assets.rs
-@source_line 234
+@source_line 249
+
+---
+
+@fn overlay
+@purpose The engine overlay for overlay material `material`, or a report when it didn't lower
+@sig (material: IxId, materials: dict[str, AssetRef], at: SourceRef) -> Lowered
+@calls [concordia-interchange.IxId.as_str, named, concordia-script-protocol.MaterialOverlay.new, not_mapped, ctx::entry]
+@source_file crates/concordia-interchange/src/lower/attach.rs
+@source_line 21
+
+---
+
+@fn bone
+@purpose The engine attachment of node `n` to bone `b.bone`: it follows the pose of the skinned entity following its...
+@sig (b: IxBoneAttachment, n: FlatNode, drivers: Drivers, ids: dict[str, EntityId], at: SourceRef) -> Lowered
+@calls [Drivers.posed, concordia-interchange.IxId.as_str, concordia-script-protocol.BoneAttachment.new, concordia-script-protocol.BoneAttachment.check, named, not_mapped, ctx::entry]
+@source_file crates/concordia-interchange/src/lower/attach.rs
+@source_line 40
+
+---
+
+@fn billboard
+@purpose A `Billboard` from `b`
+@sig (b: IxBillboard, assets: Assets, at: SourceRef, ctx: Ctx) -> Lowered
+@calls [Assets.plain, concordia-interchange.IxId.as_str, Ctx.report, ctx::entry, concordia-interchange.ReportEntry.with_fallback, Ctx.clamp, named, offset, facing, alpha]
+@source_file crates/concordia-interchange/src/lower/billboard.rs
+@source_line 18
+
+---
+
+@fn text
+@purpose A `TextRender` from `t`
+@sig (t: IxText3d, at: SourceRef, ctx: Ctx) -> Lowered
+@calls [Ctx.report, ctx::entry, cut, named, Ctx.clamp, facing, offset, alpha]
+@source_file crates/concordia-interchange/src/lower/billboard.rs
+@source_line 62
+
+---
+
+@fn facing
+@sig (f: IxFacing) -> Facing
+@source_file crates/concordia-interchange/src/lower/billboard.rs
+@source_line 109
+
+---
+
+@fn offset
+@purpose The draw's offset, clamped
+@sig (draw: IxSpriteDraw, at: SourceRef, ctx: Ctx) -> [f32; 2]
+@calls [Ctx.clamp]
+@source_file crates/concordia-interchange/src/lower/billboard.rs
+@source_line 118
+
+---
+
+@fn cut
+@purpose `text`'s longest prefix of at most `max` bytes on a character boundary
+@sig (text: str, max: usize) -> str
+@source_file crates/concordia-interchange/src/lower/billboard.rs
+@source_line 127
 
 ---
 
@@ -1311,7 +1499,7 @@
 
 ---
 
-@fn entry
+@fn ctx::entry
 @purpose A report entry
 @sig (severity: Severity, category: ReportCategory, at: SourceRef, feature: str, message: impl Into[str]) -> ReportEntry
 @calls [concordia-interchange.ReportEntry.new]
@@ -1320,62 +1508,98 @@
 
 ---
 
-@fn lower_document
-@purpose Lowers a normalized document
-@sig (doc: IxDocument, opts: LowerOptions) -> ImportPlan ! IxError
-@calls [Ctx.new, Ctx.report, Assets.new, terrain::expand, meshes::expand, instances::expand, lower_materials, materials, concordia-interchange/lower/world.themes, lower_anim, ui_root, concordia-interchange.IxId.as_str, bound_autoloads, Flattener.new, prefabs, scenes, concordia-interchange/lower/world.buses, concordia-interchange/lower/world.data_docs, Assets.files, input_map, report_ui_scaling, unlowered, finish]
-@source_file crates/concordia-interchange/src/lower/document.rs
+@fn decal_materials
+@purpose The interchange ids of the materials some decal projects
+@sig (doc: IxDocument) -> set[str]
+@calls [decal::collect]
+@source_file crates/concordia-interchange/src/lower/decal.rs
+@source_line 16
+
+---
+
+@fn decal::collect
+@sig (node: IxNode, out: set[str]) -> None
+@calls [concordia-interchange.IxId.as_str]
+@source_file crates/concordia-interchange/src/lower/decal.rs
 @source_line 29
 
 ---
 
-@fn prefabs
-@sig (doc: IxDocument, flattener: Flattener, refs: Refs, ctx: Ctx, summary: PlanSummary) -> [PlannedFile] ! IxError
-@calls [unique_slugs, Flattener.prefab, hoist_bodies, entity_id, Ctx.id, Ctx.report, entry, source, entities, concordia-scene.write_prefab, text_file]
+@fn as_decal
+@purpose Makes `material` a decal material: its base slab alone, without a shader graph or Slang, reporting what that leaves out
+@sig (id: str, material: Material, ctx: Ctx) -> None
+@calls [base_slab_only, Ctx.report, ctx::entry, source]
+@source_file crates/concordia-interchange/src/lower/decal.rs
+@source_line 45
+
+---
+
+@fn base_slab_only
+@purpose Keeps `material`'s base slab alone when it has more nodes; returns whether it dropped any
+@sig (material: Material) -> bool
+@source_file crates/concordia-interchange/src/lower/decal.rs
+@source_line 73
+
+---
+
+@fn decal
+@purpose `d` as the engine's `Decal`
+@sig (d: IxDecal, materials: dict[str, AssetRef], at: SourceRef, ctx: Ctx) -> Lowered
+@calls [concordia-render-types.Decal.default, concordia-interchange.IxId.as_str, Ctx.report, ctx::entry, concordia-interchange.ReportEntry.with_fallback, Ctx.clamp, named]
+@source_file crates/concordia-interchange/src/lower/decal.rs
+@source_line 83
+
+---
+
+@fn lower_document
+@purpose Lowers a normalized document
+@sig (doc: IxDocument, opts: LowerOptions) -> ImportPlan ! IxError
+@calls [Ctx.new, Ctx.report, Assets.new, terrain::expand, meshes::expand, lower_materials, materials, concordia-interchange/lower/world.themes, lower_anim, ui_root, concordia-interchange.IxId.as_str, bound_autoloads, Flattener.new, prefabs, scenes, concordia-interchange/lower/world/vfx.effect_files, concordia-interchange/lower/world.buses, concordia-interchange/lower/world.data_docs, Assets.registered, Assets.files, input_map, manifest_keys, report_ui_scaling, unlowered, finish]
 @source_file crates/concordia-interchange/src/lower/document.rs
-@source_line 89
+@source_line 31
+
+---
+
+@fn prefabs
+@sig (doc: IxDocument, flattener: Flattener, refs: Refs, ctx: Ctx, (summary,counts): (PlanSummary, EntityCounts)) -> [PlannedFile] ! IxError
+@calls [unique_slugs, Flattener.prefab, hoist_bodies, entity_id, Ctx.id, Ctx.report, ctx::entry, source, entities, concordia-scene.write_prefab, text_file]
+@source_file crates/concordia-interchange/src/lower/document.rs
+@source_line 101
 
 ---
 
 @fn scenes
-@sig (doc: IxDocument, flattener: Flattener, refs: Refs, ctx: Ctx, summary: PlanSummary) -> [PlannedFile] ! IxError
+@sig (doc: IxDocument, flattener: Flattener, refs: Refs, ctx: Ctx, (summary,counts): (PlanSummary, EntityCounts)) -> [PlannedFile] ! IxError
 @calls [unique_slugs, Ctx.id, Flattener.scene, hoist_bodies, concordia-interchange/lower/world.scene_post, entities, concordia-scene.write_scene, text_file]
 @source_file crates/concordia-interchange/src/lower/document.rs
-@source_line 138
+@source_line 150
 
 ---
 
 @fn skeletons
 @purpose Skeletons are lowered with the skinned meshes and animators naming them (M21 21.5); one nothing names is reported
 @sig (doc: IxDocument, ctx: Ctx) -> None
-@calls [source, concordia-interchange.IxId.as_str, Ctx.cover, Ctx.report, entry]
+@calls [source, concordia-interchange.IxId.as_str, Ctx.cover, Ctx.report, ctx::entry]
 @source_file crates/concordia-interchange/src/lower/document.rs
-@source_line 178
+@source_line 190
 
 ---
 
 @fn unlowered
 @purpose Document parts interchange v1 carries but does not lower yet: each is reported
 @sig (doc: IxDocument, ctx: Ctx) -> None
-@calls [skeletons, source, Ctx.report, entry, Ctx.cover, concordia-interchange.IxId.as_str, physics_settings]
+@calls [skeletons, source, Ctx.report, ctx::entry, Ctx.cover, concordia-interchange.IxId.as_str, physics_settings]
 @source_file crates/concordia-interchange/src/lower/document.rs
-@source_line 217
+@source_line 229
 
 ---
 
 @fn physics_settings
+@purpose Project physics settings `concordia.toml` doesn't get (layer pairs do: `manifest`)
 @sig (doc: IxDocument, ctx: Ctx) -> None
-@calls [pairs_toml, Ctx.report, entry, source]
+@calls [Ctx.report, ctx::entry, source]
 @source_file crates/concordia-interchange/src/lower/document.rs
-@source_line 269
-
----
-
-@fn pairs_toml
-@purpose Layer pairs as a TOML array (`[[0, 1], [1, 3]]`)
-@sig (pairs: [[u32; 2]]) -> str
-@source_file crates/concordia-interchange/src/lower/document.rs
-@source_line 300
+@source_line 282
 
 ---
 
@@ -1398,7 +1622,7 @@
 @fn collision
 @purpose The `Blocked` entry for files from different sources that map to one output path
 @sig (files: [PlannedFile]) -> ReportEntry
-@calls [entry, source]
+@calls [ctx::entry, source]
 @source_file crates/concordia-interchange/src/lower/document.rs
 @source_line 337
 
@@ -1414,10 +1638,62 @@
 
 @fn finish
 @purpose Adds the report and provenance files and sorts everything
-@sig (doc: IxDocument, ctx: Ctx, files: [PlannedFile], summary: PlanSummary) -> ImportPlan ! IxError
-@calls [unique_outputs, PlanSummary.forget_missing, source_label, concordia-interchange.ImportReport.finish, text_file, concordia-interchange.ImportReport.to_ron, concordia-interchange.ImportProvenance.to_ron]
+@sig (doc: IxDocument, ctx: Ctx, files: [PlannedFile], registered: [(IxAsset, str)], (mutsummary,entity_counts): (PlanSummary, EntityCounts)) -> ImportPlan ! IxError
+@calls [unique_outputs, PlanSummary.forget_missing, PlanSummary.count_entities, registry_file, source_label, concordia-interchange.ImportReport.finish, text_file, concordia-interchange.ImportReport.to_ron, concordia-interchange.ImportProvenance.to_ron]
 @source_file crates/concordia-interchange/src/lower/document.rs
 @source_line 369
+
+---
+
+@fn domain_materials
+@purpose The interchange ids of the materials a sky or a fog volume names, with their domain
+@sig (doc: IxDocument) -> dict[str, MaterialDomain]
+@calls [domains::collect]
+@source_file crates/concordia-interchange/src/lower/domains.rs
+@source_line 16
+
+---
+
+@fn domains::collect
+@sig (node: IxNode, out: dict[str, MaterialDomain]) -> None
+@source_file crates/concordia-interchange/src/lower/domains.rs
+@source_line 29
+
+---
+
+@fn fitting_domain
+@purpose The domain a material no sky or fog volume names must lower in: the first of Fog, Sky and Ui its shader is valid in...
+@sig (material: Material) -> MaterialDomain?
+@calls [concordia-assets.Material.validate, base_slab_only]
+@source_file crates/concordia-interchange/src/lower/domains.rs
+@source_line 52
+
+---
+
+@fn as_domain
+@purpose Makes `material` a `domain` material: its base slab alone (its graph or Slang kept), reporting the layers that...
+@sig (id: str, material: Material, domain: MaterialDomain, ctx: Ctx) -> None
+@calls [base_slab_only, Ctx.report, ctx::entry, source]
+@source_file crates/concordia-interchange/src/lower/domains.rs
+@source_line 68
+
+---
+
+@fn sky_material
+@purpose The lowered material sky `s` names, if any (reported when it is not in the document)
+@sig (s: IxSky, materials: dict[str, AssetRef], at: SourceRef, ctx: Ctx) -> AssetRef?
+@calls [concordia-interchange.IxId.as_str, Ctx.report, ctx::entry]
+@source_file crates/concordia-interchange/src/lower/domains.rs
+@source_line 90
+
+---
+
+@fn fog_volume
+@purpose `v` as the engine's `FogVolume`
+@sig (v: IxFogVolume, materials: dict[str, AssetRef], at: SourceRef, ctx: Ctx) -> Lowered
+@calls [concordia-render-types.FogVolume.default, concordia-interchange.IxId.as_str, Ctx.report, ctx::entry, concordia-interchange.ReportEntry.with_fallback, Ctx.clamp, named]
+@source_file crates/concordia-interchange/src/lower/domains.rs
+@source_line 113
 
 ---
 
@@ -1426,7 +1702,7 @@
 @sig [T: Reflect + DynReflect](value: T) -> Named
 @calls [concordia-reflect.Reflect.type_info]
 @source_file crates/concordia-interchange/src/lower/entity.rs
-@source_line 62
+@source_line 64
 
 ---
 
@@ -1435,7 +1711,7 @@
 @sig (nodes: [FlatNode], target: Target, refs: Refs, ctx: Ctx) -> [EntityDoc]
 @calls [entity_id, cyclic_parents, ui_scopes, autoload_ids, Drivers.of, node_components, component_list, concordia-scene.EntityDoc.new, autoload_entities]
 @source_file crates/concordia-interchange/src/lower/entity.rs
-@source_line 67
+@source_line 69
 
 ---
 
@@ -1444,7 +1720,7 @@
 @sig (target: Target, id: str, ctx: Ctx) -> EntityId?
 @calls [Ctx.id]
 @source_file crates/concordia-interchange/src/lower/entity.rs
-@source_line 127
+@source_line 131
 
 ---
 
@@ -1452,7 +1728,7 @@
 @purpose The UI element of a node, if it has one
 @sig (n: FlatNode) -> IxUiElement?
 @source_file crates/concordia-interchange/src/lower/entity.rs
-@source_line 133
+@source_line 137
 
 ---
 
@@ -1461,7 +1737,7 @@
 @sig (nodes: [FlatNode]) -> dict[str, UiScope]
 @calls [ui_element]
 @source_file crates/concordia-interchange/src/lower/entity.rs
-@source_line 141
+@source_line 145
 
 ---
 
@@ -1469,23 +1745,23 @@
 @purpose Nodes whose parent chain loops back to themselves
 @sig (nodes: [FlatNode]) -> set[str]
 @source_file crates/concordia-interchange/src/lower/entity.rs
-@source_line 166
+@source_line 170
 
 ---
 
 @fn node_components
-@purpose Name, Transform, Parent and Tags
+@purpose Name, Transform, Parent (or, for a hoisted body, `OwnedBy` its source parent) and Tags
 @sig (n: FlatNode, target: Target, ids: dict[str, EntityId], cyclic: set[str], out: dict[str, dyn DynReflect], ctx: Ctx) -> None
-@calls [source, named, transform, Ctx.report, entry, concordia-scene.Transform.default]
+@calls [source, named, transform, Ctx.report, ctx::entry, concordia-scene.Transform.default]
 @source_file crates/concordia-interchange/src/lower/entity.rs
-@source_line 187
+@source_line 191
 
 ---
 
 @fn transform
 @sig (t: IxTrs) -> Transform?
 @source_file crates/concordia-interchange/src/lower/entity.rs
-@source_line 261
+@source_line 274
 
 ---
 
@@ -1493,15 +1769,15 @@
 @purpose A component reported instead of mapped
 @sig (entry: ReportEntry) -> Lowered
 @source_file crates/concordia-interchange/src/lower/entity.rs
-@source_line 279
+@source_line 292
 
 ---
 
 @fn component_list
 @sig (n: FlatNode, target: Target, refs: Refs, scope: Scopes, out: dict[str, dyn DynReflect], unmapped: [UnmappedItem], ctx: Ctx) -> None
-@calls [character_capsule, source, not_mapped, extra_collider, collider, moves, character, script::lower, component, Ctx.drop_item, entry, Ctx.cover]
+@calls [character_capsule, source, not_mapped, extra_collider, collider, moves, character, script::lower, meta, component, Ctx.drop_item, ctx::entry, Ctx.cover]
 @source_file crates/concordia-interchange/src/lower/entity.rs
-@source_line 283
+@source_line 296
 
 ---
 
@@ -1509,55 +1785,64 @@
 @purpose The interchange ids of the materials `n` draws with
 @sig (n: FlatNode) -> [str]
 @source_file crates/concordia-interchange/src/lower/entity.rs
-@source_line 344
+@source_line 358
 
 ---
 
 @fn extra_collider
 @sig (at: SourceRef, col: IxCollider) -> ReportEntry
-@calls [entry, shape_name]
+@calls [ctx::entry, shape_name]
 @source_file crates/concordia-interchange/src/lower/entity.rs
-@source_line 358
+@source_line 372
 
 ---
 
 @fn shape_name
 @sig (s: IxShape) -> str
 @source_file crates/concordia-interchange/src/lower/entity.rs
-@source_line 371
+@source_line 385
 
 ---
 
 @fn component
 @purpose Lowers every kind but colliders
 @sig (c: IxComponent, n: FlatNode, refs: Refs, scope: Scopes, at: SourceRef, ctx: Ctx) -> Lowered
-@calls [not_mapped, entry, category_of, mesh_renderer, light, named, camera, concordia-interchange/lower/world.apply, rigid_body, concordia-interchange.IxId.as_str, skinned_mesh, concordia-interchange/lower/world.audio::emitter, Drivers.animator, concordia-interchange/lower/world.volume, concordia-interchange/lower/world.area, concordia-interchange/lower/world.agent, concordia-interchange/lower/world.element, concordia-interchange/lower/world.particles, concordia-interchange/lower/world.environment, material_params, node_materials]
+@calls [not_mapped, ctx::entry, category_of, mesh_renderer, light, named, camera, concordia-interchange/lower/world.apply, rigid_body, concordia-interchange.IxId.as_str, skinned_mesh, instances::lower, concordia-interchange/lower/world.emitter, Drivers.animator, concordia-interchange/lower/world.volume, concordia-interchange/lower/world.area, concordia-interchange/lower/world.agent, concordia-interchange/lower/world.element, concordia-interchange/lower/world/vfx.particles, concordia-interchange/lower/world/vfx.system, concordia-interchange/lower/world.environment, fog_volume, decal, material_params, node_materials, billboard, text, timer, pause_mode, overlay, bone, signal_links]
 @source_file crates/concordia-interchange/src/lower/entity.rs
-@source_line 386
+@source_line 400
 
 ---
 
 @fn category_of
 @sig (c: IxComponent) -> ReportCategory
 @source_file crates/concordia-interchange/src/lower/entity.rs
-@source_line 500
+@source_line 532
 
 ---
 
 @fn skinned_mesh
 @purpose A skinned mesh: its mesh renderer, `Skinned` and the driving animator's player
 @sig (mesh: IxMeshRef, materials: [IxId], of: SkinOf, refs: Refs, drivers: Drivers, at: SourceRef, ctx: Ctx) -> Lowered
-@calls [skin_components, Ctx.report, entry, mesh_renderer]
+@calls [skin_components, Ctx.report, ctx::entry, mesh_renderer]
 @source_file crates/concordia-interchange/src/lower/entity.rs
-@source_line 513
+@source_line 547
 
 ---
 
 @fn mesh_renderer
 @sig (mesh: IxMeshRef, materials: [IxId], cast_shadows: bool, refs: Refs, at: SourceRef, ctx: Ctx) -> Lowered
-@calls [builtin, concordia-interchange.IxId.as_str, Assets.plain, not_mapped, entry, Ctx.report, concordia-interchange.ReportEntry.with_fallback, named]
+@calls [drawn_refs, named]
 @source_file crates/concordia-interchange/src/lower/entity.rs
-@source_line 544
+@source_line 578
+
+---
+
+@fn drawn_refs
+@purpose The engine references of a drawn mesh and its (first) material; a missing material falls back to the default...
+@sig (mesh: IxMeshRef, materials: [IxId], refs: Refs, at: SourceRef, ctx: Ctx) -> (AssetRef, AssetRef) ! Lowered
+@calls [builtin, concordia-interchange.IxId.as_str, Assets.plain, not_mapped, ctx::entry, Ctx.report, concordia-interchange.ReportEntry.with_fallback]
+@source_file crates/concordia-interchange/src/lower/entity.rs
+@source_line 599
 
 ---
 
@@ -1565,7 +1850,7 @@
 @purpose An engine built-in named `builtin:<kind>/<name>` (since 1.5: format importers map engine content to built-ins)
 @sig (asset: str) -> AssetRef?
 @source_file crates/concordia-interchange/src/lower/entity.rs
-@source_line 619
+@source_line 668
 
 ---
 
@@ -1573,41 +1858,41 @@
 @purpose Whether the node's body is moved by forces (only those need volume)
 @sig (node: IxNode) -> bool
 @source_file crates/concordia-interchange/src/lower/entity.rs
-@source_line 628
+@source_line 677
 
 ---
 
 @fn y_axis_only
 @purpose A Y-axis shape's report when the source ran it along another axis
 @sig (axis: IxShapeAxis, what: str, at: SourceRef, ctx: Ctx) -> None
-@calls [Ctx.report, entry]
+@calls [Ctx.report, ctx::entry]
 @source_file crates/concordia-interchange/src/lower/entity.rs
-@source_line 635
+@source_line 684
 
 ---
 
 @fn triangle_shape
 @purpose Triangles as a mesh, or as their hull on a moving body (a mesh has no volume)
 @sig (vertices: [[f64; 3]], indices: [[u32; 3]], moving: bool, at: SourceRef, ctx: Ctx) -> ColliderShape
-@calls [Ctx.report, entry]
+@calls [Ctx.report, ctx::entry]
 @source_file crates/concordia-interchange/src/lower/entity.rs
-@source_line 648
+@source_line 697
 
 ---
 
 @fn collider
 @sig (col: IxCollider, layer: u32?, moving: bool, at: SourceRef, ctx: Ctx) -> Lowered
-@calls [y_axis_only, triangle_shape, not_mapped, entry, shape_name, named, engine_layer]
+@calls [y_axis_only, triangle_shape, not_mapped, ctx::entry, shape_name, named, engine_layer]
 @source_file crates/concordia-interchange/src/lower/entity.rs
-@source_line 675
+@source_line 724
 
 ---
 
 @fn rigid_body
 @sig (body: IxBody, n: FlatNode, refs: Refs, at: SourceRef, ctx: Ctx) -> Lowered
-@calls [concordia-physics.RigidBody.default, Ctx.report, entry, named]
+@calls [concordia-physics.RigidBody.default, Ctx.report, ctx::entry, named]
 @source_file crates/concordia-interchange/src/lower/entity.rs
-@source_line 737
+@source_line 786
 
 ---
 
@@ -1615,32 +1900,32 @@
 @purpose The capsule a character body stands in: its node's first collider, if that is a Y capsule
 @sig (node: IxNode) -> IxCollider?
 @source_file crates/concordia-interchange/src/lower/entity.rs
-@source_line 783
+@source_line 832
 
 ---
 
 @fn character
 @purpose A character body: a `CharacterController` from its capsule, feet at the entity's origin
 @sig (capsule: IxCollider?, layer: u32?, at: SourceRef, ctx: Ctx) -> Lowered
-@calls [not_mapped, entry, Ctx.report, Ctx.clamp, engine_layer, concordia-physics.CharacterController.default, named]
+@calls [not_mapped, ctx::entry, Ctx.report, Ctx.clamp, engine_layer, concordia-physics.CharacterController.default, named]
 @source_file crates/concordia-interchange/src/lower/entity.rs
-@source_line 803
+@source_line 852
 
 ---
 
 @fn engine_layer
 @purpose The engine layer of a source layer index; one beyond the engine's 16 is reported
 @sig (layer: u32?, at: SourceRef, ctx: Ctx) -> PhysicsLayer
-@calls [Ctx.report, entry]
+@calls [Ctx.report, ctx::entry]
 @source_file crates/concordia-interchange/src/lower/entity.rs
-@source_line 857
+@source_line 906
 
 ---
 
 @fn changes
 @purpose Applies overrides in order, then removals, then added nodes; returns what couldn't attach to a node (a missing...
 @sig (list: [IxNode], notes: Notes, c: Changes, (file,scope): (str, str), ctx: Ctx) -> [UnmappedItem]
-@calls [concordia-interchange.IxId.as_str, apply_override, Ctx.drop_item, entry, source, removed_marker, Ctx.report, is_removed_marker]
+@calls [concordia-interchange.IxId.as_str, apply_override, Ctx.drop_item, ctx::entry, source, removed_marker, Ctx.report, is_removed_marker]
 @source_file crates/concordia-interchange/src/lower/flatten.rs
 @source_line 279
 
@@ -1671,7 +1956,7 @@
 @fn hoist_bodies
 @purpose Lifts every nested body in `nodes` (one container's, parents first) to the root
 @sig (container: str, nodes: [FlatNode], ctx: Ctx) -> None
-@calls [affine, is_body, trs, Ctx.report, entry, source]
+@calls [affine, is_body, trs, Ctx.report, ctx::entry, source]
 @source_file crates/concordia-interchange/src/lower/hoist.rs
 @source_line 15
 
@@ -1701,35 +1986,43 @@
 @fn input_map
 @purpose The input map file, if the document has actions
 @sig (doc: IxDocument, ctx: Ctx) -> PlannedFile? ! IxError
-@calls [action_name, dead_zone, binding, Ctx.report, entry, source, concordia-interchange.ReportEntry.with_fallback]
+@calls [action_name, dead_zone, binding, concordia-input.ActionDef.new, input_map_path]
 @source_file crates/concordia-interchange/src/lower/input.rs
 @source_line 19
 
 ---
 
-@fn action_name
-@purpose The engine's name for an action: lowercase `[a-z][a-z0-9_]*`, reported when it changes
-@sig (action: IxInputAction, ctx: Ctx) -> str
-@calls [Ctx.report, entry, source]
+@fn input_map_path
+@purpose Where the input map goes: `<dest>/project.input.ron` (`concordia.toml` `[input] map` names it)
+@sig (ctx: Ctx) -> str
 @source_file crates/concordia-interchange/src/lower/input.rs
-@source_line 71
+@source_line 53
+
+---
+
+@fn action_name
+@purpose The engine's name for an action (`engine_action_name`), each rename reported (Info) so a translator knows the name...
+@sig (action: IxInputAction, ctx: Ctx) -> str
+@calls [concordia-input.engine_action_name, Ctx.report, ctx::entry, source]
+@source_file crates/concordia-interchange/src/lower/input.rs
+@source_line 59
 
 ---
 
 @fn dead_zone
 @purpose The action's dead zone for its gamepad axes: its own when usable, else the engine's default
 @sig (action: IxInputAction, ctx: Ctx) -> f32
-@calls [concordia-input.is_valid_dead_zone, Ctx.report, entry, source]
+@calls [concordia-input.is_valid_dead_zone, Ctx.report, ctx::entry, source]
 @source_file crates/concordia-interchange/src/lower/input.rs
-@source_line 99
+@source_line 78
 
 ---
 
 @fn binding
 @sig (action: str, b: IxInputBinding, dead_zone: f32, ctx: Ctx) -> Binding?
-@calls [Ctx.report, entry, source, input::key, modifier, mouse, gamepad_button, gamepad_axis, axis_side]
+@calls [Ctx.report, ctx::entry, source, input::key, modifier, mouse, gamepad_button, gamepad_axis, axis_side]
 @source_file crates/concordia-interchange/src/lower/input.rs
-@source_line 119
+@source_line 98
 
 ---
 
@@ -1737,7 +2030,7 @@
 @purpose An SDL game-controller button index (Godot's `JOY_BUTTON_*`) on the standard layout
 @sig (index: u32) -> GamepadButton?
 @source_file crates/concordia-interchange/src/lower/input.rs
-@source_line 176
+@source_line 155
 
 ---
 
@@ -1745,7 +2038,7 @@
 @purpose An SDL game-controller axis index (Godot's `JOY_AXIS_*`) on the standard layout
 @sig (index: u32) -> GamepadAxis?
 @source_file crates/concordia-interchange/src/lower/input.rs
-@source_line 199
+@source_line 178
 
 ---
 
@@ -1753,21 +2046,21 @@
 @purpose The side a Godot axis direction reads; SDL's y axes point down, the engine's up
 @sig (axis: GamepadAxis, direction: f64) -> AxisSide
 @source_file crates/concordia-interchange/src/lower/input.rs
-@source_line 206
+@source_line 185
 
 ---
 
 @fn modifier
 @sig (m: IxModifier) -> Modifier
 @source_file crates/concordia-interchange/src/lower/input.rs
-@source_line 214
+@source_line 193
 
 ---
 
 @fn mouse
 @sig (b: IxMouseButton) -> MouseButton?
 @source_file crates/concordia-interchange/src/lower/input.rs
-@source_line 223
+@source_line 202
 
 ---
 
@@ -1776,14 +2069,14 @@
 @sig (code: str) -> KeyCode?
 @calls [letters]
 @source_file crates/concordia-interchange/src/lower/input.rs
-@source_line 235
+@source_line 214
 
 ---
 
 @fn letters
 @sig () -> dict[str, KeyCode]
 @source_file crates/concordia-interchange/src/lower/input.rs
-@source_line 251
+@source_line 230
 
 ---
 
@@ -1808,7 +2101,7 @@
 @fn report_unused
 @purpose Reports a declared parameter the stand-in can't use
 @sig (id: str, p: IxInstanceParameter, why: str, ctx: Ctx) -> None
-@calls [Ctx.report, entry, source, concordia-interchange.ReportEntry.with_fallback]
+@calls [Ctx.report, ctx::entry, source, concordia-interchange.ReportEntry.with_fallback]
 @source_file crates/concordia-interchange/src/lower/instance_params.rs
 @source_line 59
 
@@ -1834,44 +2127,45 @@
 @fn material_params
 @purpose A node's `MaterialParams`: the component, with each value no material of the node declares reported (it is kept: a...
 @sig (params: MaterialParams, materials: [str], declared: Declared, at: SourceRef, ctx: Ctx) -> Lowered
-@calls [Ctx.report, entry, concordia-interchange.ReportEntry.with_fallback, named]
+@calls [Ctx.report, ctx::entry, concordia-interchange.ReportEntry.with_fallback, named]
 @source_file crates/concordia-interchange/src/lower/instance_params.rs
 @source_line 114
 
 ---
 
-@fn instances::expand
-@purpose Adds one child node per instance of every instanced mesh in the document's scenes and prefabs, reporting each expansion
-@sig (doc: IxDocument, ctx: Ctx) -> None
-@calls [concordia-interchange.IxId.as_str, expand_nodes]
+@fn instances::lower
+@purpose Lowers an `IxComponent::InstancedMesh` (any other component maps to nothing)
+@sig (c: IxComponent, refs: Refs, at: SourceRef, ctx: Ctx) -> Lowered
+@calls [drawn_refs, per_instance, transform, not_mapped, ctx::entry, concordia-assets.InstancedMesh.new, concordia-assets.InstancedMesh.validate, named]
 @source_file crates/concordia-interchange/src/lower/instances.rs
-@source_line 13
+@source_line 14
 
 ---
 
-@fn expand_nodes
-@sig (container: str, nodes: [IxNode], ctx: Ctx) -> None
-@calls [instance_node, Ctx.report, entry, source, concordia-interchange.IxId.as_str]
+@fn per_instance
+@purpose `values` when it gives one per instance; empty, or (reported) a wrong count, is `None`
+@sig (values: [[f32; 4]], count: usize, name: str, at: SourceRef, ctx: Ctx) -> [[f32; 4]]?
+@calls [Ctx.report, ctx::entry]
 @source_file crates/concordia-interchange/src/lower/instances.rs
-@source_line 24
-
----
-
-@fn instance_node
-@purpose The child node drawing instance `k`
-@sig (node: IxNode, k: usize, transform: IxTrs, mesh: IxMeshRef, materials: [IxId]) -> IxNode
-@calls [concordia-interchange.IxId.new, concordia-interchange.IxId.as_str]
-@source_file crates/concordia-interchange/src/lower/instances.rs
-@source_line 60
+@source_line 71
 
 ---
 
 @fn light
 @purpose Lowers a light; entries about it name `at`
 @sig (l: IxLight, at: SourceRef, ctx: Ctx) -> EngineLight
-@calls [intensity, Ctx.clamp, concordia-render-types.DirectionalLight.default, concordia-render-types.PointLight.default, concordia-render-types.SpotLight.default]
+@calls [intensity, Ctx.clamp, cascades, concordia-render-types.PointLight.default, concordia-render-types.SpotLight.default]
 @source_file crates/concordia-interchange/src/lower/light.rs
 @source_line 29
+
+---
+
+@fn cascades
+@purpose A sun's cascades (since 1.34): the engine's defaults with the source's placement and softness; a distribution the...
+@sig (shadow: IxSunShadow?, at: SourceRef, ctx: Ctx) -> CascadeSettings
+@calls [concordia-render-types.CascadeSettings.default, Ctx.clamp, concordia-render-types.CascadeSettings.validate, Ctx.report, concordia-interchange.ReportEntry.new]
+@source_file crates/concordia-interchange/src/lower/light.rs
+@source_line 111
 
 ---
 
@@ -1880,7 +2174,7 @@
 @sig (unit: IxLightUnit, want: Want) -> f64?
 @calls [concordia-render-types.lumens]
 @source_file crates/concordia-interchange/src/lower/light.rs
-@source_line 123
+@source_line 172
 
 ---
 
@@ -1889,7 +2183,7 @@
 @sig (l: IxLight, want: Want, at: SourceRef, ctx: Ctx) -> f64
 @calls [concordia-interchange.ReportEntry.new, concordia-interchange.ReportEntry.with_fallback, unit_scale, Want.name, Ctx.report, concordia-render-types.lumens, concordia-render-types.DirectionalLight.default, concordia-render-types.PointLight.default]
 @source_file crates/concordia-interchange/src/lower/light.rs
-@source_line 134
+@source_line 183
 
 ---
 
@@ -1898,14 +2192,49 @@
 @sig (c: IxCamera, at: SourceRef, ctx: Ctx) -> Camera
 @calls [Ctx.clamp, concordia-render-types.Camera.default]
 @source_file crates/concordia-interchange/src/lower/light.rs
-@source_line 175
+@source_line 224
+
+---
+
+@fn manifest_keys
+@purpose The manifest keys the document sets, as one planned file (none when it sets nothing)
+@sig (doc: IxDocument, ctx: Ctx) -> PlannedFile?
+@calls [input_map_path, manifest::key, layer_pairs]
+@source_file crates/concordia-interchange/src/lower/manifest.rs
+@source_line 19
+
+---
+
+@fn manifest::key
+@purpose `[table] key = value`, reported as set
+@sig (ctx: Ctx, category: ReportCategory, table: str, key: str, value: Value) -> TomlKey
+@calls [Ctx.report, ctx::entry, source]
+@source_file crates/concordia-interchange/src/lower/manifest.rs
+@source_line 49
+
+---
+
+@fn layer_pairs
+@purpose The pairs as a TOML array of `[a, b]`; pairs naming a layer the engine lacks are reported and left out (none: no...
+@sig (pairs: [[u32; 2]], ctx: Ctx) -> Value?
+@calls [Ctx.report, ctx::entry, source]
+@source_file crates/concordia-interchange/src/lower/manifest.rs
+@source_line 74
+
+---
+
+@fn set_keys
+@purpose `text` (a TOML document) with each of `keys` set: a present key keeps its comments, a missing table is appended
+@sig (text: str, keys: [TomlKey]) -> str ! str
+@source_file crates/concordia-interchange/src/lower/manifest.rs
+@source_line 97
 
 ---
 
 @fn lower_materials
 @purpose Lowers every material in the document
 @sig (doc: IxDocument, assets: Assets, ctx: Ctx) -> Materials
-@calls [unique_slugs, SlangFiles.new, model_material, Ctx.id, material, SlangFiles.file, attach_slang, declared_by, concordia-assets.write_material, Ctx.report, entry, source, concordia-assets.Material.from_slab, concordia-assets.Slab.default]
+@calls [unique_slugs, SlangFiles.new, decal_materials, domain_materials, model_material, Ctx.id, material, SlangFiles.file, attach_slang, declared_by, as_decal, fitting_domain, as_domain, concordia-assets.write_material, Ctx.report, ctx::entry, source, concordia-assets.Material.from_slab, concordia-assets.Slab.default]
 @source_file crates/concordia-interchange/src/lower/material.rs
 @source_line 38
 
@@ -1914,43 +2243,43 @@
 @fn model_material
 @purpose A material a model asset carries (since 1.5): referenced as the model's sub-asset, no file
 @sig (m: IxMaterial, model: IxMeshRef, assets: Assets, ctx: Ctx) -> AssetRef?
-@calls [source, concordia-interchange.IxId.as_str, Assets.plain, Ctx.report, entry, Ctx.cover]
+@calls [source, concordia-interchange.IxId.as_str, Assets.plain, Ctx.report, ctx::entry, Ctx.cover]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 92
+@source_line 104
 
 ---
 
 @fn material
 @purpose One material: its PBR inputs, its fallback's (with its per-instance parameters), or the default slab; and the...
 @sig (m: IxMaterial, assets: Assets, ctx: Ctx) -> (Material, set[str])
-@calls [source, concordia-interchange.IxId.as_str, Ctx.report, entry, shader, concordia-interchange.ReportEntry.with_fallback, concordia-interchange.ReportEntry.with_hint, concordia-interchange/model.IxPbr.default, Ctx.cover, substrate, instance_graph]
+@calls [source, concordia-interchange.IxId.as_str, Ctx.report, ctx::entry, shader, concordia-interchange.ReportEntry.with_fallback, concordia-interchange.ReportEntry.with_hint, concordia-interchange/model.IxPbr.default, Ctx.cover, substrate, instance_graph]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 117
+@source_line 129
 
 ---
 
 @fn shader
 @sig (m: IxMaterial) -> str
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 172
+@source_line 187
 
 ---
 
 @fn substrate
 @purpose The Substrate form of `pbr`
 @sig (id: str, pbr: IxPbr, assets: Assets, ctx: Ctx) -> Material
-@calls [source, Ctx.clamp, concordia-assets.Slab.default, textures, Ctx.report, entry, concordia-interchange.ReportEntry.with_fallback, triplanar, alpha, add_coat, concordia-assets.FaceCull.from_double_sided]
+@calls [source, Ctx.clamp, concordia-assets.Slab.default, textures, Ctx.report, ctx::entry, concordia-interchange.ReportEntry.with_fallback, triplanar, alpha, add_coat, concordia-assets.FaceCull.from_double_sided]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 180
+@source_line 195
 
 ---
 
 @fn triplanar
 @purpose The slab's triplanar projection (M5 5.0); the slab has one scale, so a scale that differs per axis becomes their...
 @sig (id: str, t: IxTriplanar, ctx: Ctx) -> Triplanar
-@calls [source, Ctx.report, entry, concordia-interchange.ReportEntry.with_fallback, Ctx.clamp]
+@calls [source, Ctx.report, ctx::entry, concordia-interchange.ReportEntry.with_fallback, Ctx.clamp]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 260
+@source_line 278
 
 ---
 
@@ -1959,7 +2288,7 @@
 @sig (nodes: dict[str, MaterialNode], factor: f32, roughness: f32) -> str
 @calls [concordia-assets.Slab.default]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 299
+@source_line 317
 
 ---
 
@@ -1967,7 +2296,7 @@
 @sig (id: str, pbr: IxPbr, slab: Slab, assets: Assets, ctx: Ctx) -> None
 @calls [source, Assets.texture, slot_uv, split]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 324
+@source_line 342
 
 ---
 
@@ -1975,7 +2304,7 @@
 @purpose A lowered slot as the slab's texture and UV fields (the default UVs when it is empty)
 @sig (slot: (AssetRef, TextureUv)?) -> (AssetRef?, TextureUv)
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 360
+@source_line 378
 
 ---
 
@@ -1983,16 +2312,25 @@
 @sig (id: str, mode: IxAlphaMode, ctx: Ctx) -> AlphaMode
 @calls [Ctx.clamp, source]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 369
+@source_line 387
 
 ---
 
 @fn attach_slang
 @purpose Makes `material` the Slang material `slang` names: its stand-in graph, and this material's parameter values and textures
 @sig (m: IxMaterial, slang: IxSlang, file: str, material: Material, assets: Assets, ctx: Ctx) -> None
-@calls [source, concordia-interchange.IxId.as_str, Assets.texture]
+@calls [source, concordia-interchange.IxId.as_str, Assets.texture, Ctx.report, ctx::entry, concordia-interchange.ReportEntry.with_fallback, custom_lit_by]
 @source_file crates/concordia-interchange/src/lower/material.rs
-@source_line 436
+@source_line 455
+
+---
+
+@fn custom_lit_by
+@purpose A translated `light()` (M21 21.16): a Slang material driving the light function makes its base slab custom-lit by...
+@sig (material: Material) -> None
+@calls [concordia-assets.LightModel.by_function]
+@source_file crates/concordia-interchange/src/lower/material.rs
+@source_line 504
 
 ---
 
@@ -2006,20 +2344,20 @@
 ---
 
 @fn meshes::expand
-@purpose Plans every mesh's surfaces as generated GLBs (registered with `assets`) and points the components naming a mesh at them
+@purpose Plans every mesh's surfaces as generated GLBs (registered with `assets`) and points the components and effects...
 @sig (doc: IxDocument, assets: Assets, ctx: Ctx) -> None
-@calls [concordia-interchange.IxId.as_str, plan_mesh, Draw.surfaces]
+@calls [concordia-interchange.IxId.as_str, plan_mesh, Draw.surfaces, Draw.first_surface]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
 @source_line 42
 
 ---
 
 @fn plan_mesh
-@purpose One mesh's surface files; problems are `Dropped` entries on the mesh
-@sig (mesh: IxMesh, assets: Assets, ctx: Ctx) -> [str?]
-@calls [source, concordia-interchange.IxId.as_str, surfaces, Ctx.report, entry, concordia-import-model.finish_mesh, glb_bytes, Ctx.generate_content, Assets.add_generated]
+@purpose One mesh's surfaces as sub-assets: a model's own, or generated files (problems are `Dropped` entries on the mesh)
+@sig (mesh: IxMesh, assets: Assets, ctx: Ctx) -> [IxMeshRef?]
+@calls [source, concordia-interchange.IxId.as_str, surfaces, Ctx.report, ctx::entry, concordia-import-model.finish_mesh, glb_bytes, Ctx.generate_content, Assets.add_generated, concordia-interchange.IxId.new]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 77
+@source_line 87
 
 ---
 
@@ -2028,14 +2366,14 @@
 @sig (geometry: IxMeshGeometry) -> [MeshData] ! str
 @calls [concordia-assets.Primitive.build, concordia-assets.flip_faces]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 126
+@source_line 150
 
 ---
 
 @fn mesh_data
 @sig (s: IxMeshSurface) -> MeshData
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 140
+@source_line 165
 
 ---
 
@@ -2044,7 +2382,7 @@
 @sig (surface: IxMeshSurface, skeleton: IxSkeleton, binds: [IxSkinBind]) -> bytes ! str
 @calls [glb_skin, mesh_data, remap, concordia-import-model.finish_mesh, concordia-assets.MeshData.validate, concordia-gen/glb.GlbModel.mesh, concordia-gen/glb.write_glb_model]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 345
+@source_line 426
 
 ---
 
@@ -2052,7 +2390,7 @@
 @purpose Vertex `v`'s bind indices as joint indices
 @sig (v: usize, js: [u16; 4], joint_of: [u16]) -> [u16; 4] ! str
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 369
+@source_line 450
 
 ---
 
@@ -2061,7 +2399,7 @@
 @sig (skeleton: IxSkeleton, binds: [IxSkinBind]) -> (GlbSkin, [u16]) ! str
 @calls [concordia-gen/glb.GlbSkin.new, rest_joints, bound_joints]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 383
+@source_line 464
 
 ---
 
@@ -2069,7 +2407,7 @@
 @purpose Each bind's joint and inverse bind (no binds: every bone at its rest, `rest` inverted)
 @sig (skeleton: IxSkeleton, binds: [IxSkinBind], rest: [DMat4]) -> [(usize, DMat4)] ! str
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 415
+@source_line 496
 
 ---
 
@@ -2078,7 +2416,7 @@
 @sig (skeleton: IxSkeleton) -> [GlbJoint] ! str
 @calls [concordia-gen/glb.GlbJoint.new]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 445
+@source_line 526
 
 ---
 
@@ -2086,7 +2424,23 @@
 @purpose Surface `k`'s material, if the component names one
 @sig (all: [IxId], k: usize) -> [IxId]
 @source_file crates/concordia-interchange/src/lower/meshes.rs
-@source_line 472
+@source_line 553
+
+---
+
+@fn instanced_surface
+@purpose `template` (an instanced mesh) drawing surface file `key` with `materials`: the same instances, colours and custom...
+@sig (template: IxComponent, key: IxMeshRef, materials: [IxId]) -> IxComponent
+@source_file crates/concordia-interchange/src/lower/meshes.rs
+@source_line 631
+
+---
+
+@fn particle_meshes
+@purpose The meshes a particle component draws (M21 21.22), or `None` for other components
+@sig (c: IxComponent) -> [IxMeshRef]?
+@source_file crates/concordia-interchange/src/lower/meshes.rs
+@source_line 646
 
 ---
 
@@ -2095,7 +2449,7 @@
 @sig (doc: IxDocument, opts: LowerOptions) -> ImportPlan ! IxError
 @calls [concordia-interchange.normalize, lower_document]
 @source_file crates/concordia-interchange/src/lower/mod.rs
-@source_line 307
+@source_line 337
 
 ---
 
@@ -2124,11 +2478,53 @@
 
 ---
 
+@fn registry_file
+@purpose The registry file for the planned `files`, or none when nothing has a source file
+@sig (doc: IxDocument, assets: [(IxAsset, str)], files: [PlannedFile], dest: str) -> PlannedFile? ! IxError
+@calls [entries, concordia-assets.write_registry]
+@source_file crates/concordia-interchange/src/lower/registry.rs
+@source_line 17
+
+---
+
+@fn entries
+@purpose Entries for planned files made from a whole source file
+@sig (doc: IxDocument, assets: [(IxAsset, str)], files: [PlannedFile]) -> [AssetEntry]
+@calls [classes, registry::entry, concordia-interchange.IxId.as_str, is_file_source]
+@source_file crates/concordia-interchange/src/lower/registry.rs
+@source_line 41
+
+---
+
+@fn classes
+@purpose For each source id lowered to its own file: the output suffix and the class it registers as
+@sig (doc: IxDocument) -> dict[str, [(str, str)]]
+@calls [concordia-interchange.IxId.as_str]
+@source_file crates/concordia-interchange/src/lower/registry.rs
+@source_line 66
+
+---
+
+@fn registry::entry
+@sig (source: str, path: str, class: str) -> AssetEntry
+@source_file crates/concordia-interchange/src/lower/registry.rs
+@source_line 96
+
+---
+
+@fn is_file_source
+@purpose Whether `source` names a whole file (no sub-object part)
+@sig (source: str) -> bool
+@source_file crates/concordia-interchange/src/lower/registry.rs
+@source_line 105
+
+---
+
 @fn bound_autoloads
 @purpose The bound autoloads (singleton units with a binding), as (name, unit id)
 @sig (scripts: [IxScriptRef], ctx: Ctx) -> [(str, str)]
 @source_file crates/concordia-interchange/src/lower/script.rs
-@source_line 36
+@source_line 45
 
 ---
 
@@ -2137,14 +2533,14 @@
 @sig (autoloads: [(str, str)], target: Target, ctx: Ctx) -> dict[str, EntityId]
 @calls [Ctx.id, autoload_key]
 @source_file crates/concordia-interchange/src/lower/script.rs
-@source_line 48
+@source_line 57
 
 ---
 
 @fn autoload_key
 @sig (target: Target, name: str) -> str
 @source_file crates/concordia-interchange/src/lower/script.rs
-@source_line 62
+@source_line 71
 
 ---
 
@@ -2153,7 +2549,7 @@
 @sig (autoloads: [(str, str)], scope: ScriptScope, target: Target, ctx: Ctx) -> [EntityDoc]
 @calls [source, named, concordia-scene.Transform.default, Ctx.report, unregistered, bound, beside, autoload_key, concordia-scene.EntityDoc.new]
 @source_file crates/concordia-interchange/src/lower/script.rs
-@source_line 68
+@source_line 77
 
 ---
 
@@ -2162,25 +2558,25 @@
 @sig (s: IxScriptRef, n: FlatNode, scope: ScriptScope, at: SourceRef, ctx: Ctx) -> Lowered
 @calls [not_mapped, to_translate, unregistered, concordia-interchange.ReportEntry.with_hint, bound, beside]
 @source_file crates/concordia-interchange/src/lower/script.rs
-@source_line 105
+@source_line 119
 
 ---
 
 @fn unregistered
 @purpose The report entry of a script (`what`) bound to a component the registry lacks
 @sig (what: str, attachment: ScriptAttachment, at: SourceRef) -> ReportEntry
-@calls [entry]
+@calls [ctx::entry]
 @source_file crates/concordia-interchange/src/lower/script.rs
-@source_line 133
+@source_line 147
 
 ---
 
 @fn beside
 @purpose The binding's `with` components: each value (an object of fields) over its type's defaults; one the registry lacks,...
 @sig (attachment: ScriptAttachment, at: SourceRef, ctx: Ctx) -> [(str, dyn DynReflect)]
-@calls [defaults, Ctx.report, entry]
+@calls [defaults, Ctx.report, ctx::entry]
 @source_file crates/concordia-interchange/src/lower/script.rs
-@source_line 149
+@source_line 163
 
 ---
 
@@ -2189,42 +2585,88 @@
 @sig (info: TypeInfo) -> Map[str, Value]
 @calls [concordia-reflect.DefaultValue.get]
 @source_file crates/concordia-interchange/src/lower/script.rs
-@source_line 186
+@source_line 200
 
 ---
 
 @fn to_translate
 @purpose The report entry of a script that isn't attached yet
 @sig (s: IxScriptRef, at: SourceRef) -> ReportEntry
-@calls [entry, concordia-interchange.ReportEntry.with_hint]
+@calls [ctx::entry, concordia-interchange.ReportEntry.with_hint]
 @source_file crates/concordia-interchange/src/lower/script.rs
-@source_line 194
+@source_line 208
 
 ---
 
 @fn bound
 @purpose The bound component built from `values` and the binding's node paths (from `node`), each field that can't be set...
 @sig (attachment: ScriptAttachment, values: dict[str, Value], node: FlatNode?, scope: ScriptScope, at: SourceRef, ctx: Ctx) -> (str, dyn DynReflect)?
-@calls [concordia-reflect.JsonBuilder.info, field_names, defaults, Ctx.report, entry, field_value, resolve, concordia-reflect.JsonBuilder.from_json]
+@calls [concordia-reflect.JsonBuilder.info, field_infos, defaults, Ctx.report, ctx::entry, field_value, ref_form, resolve, concordia-reflect.JsonBuilder.from_json]
 @source_file crates/concordia-interchange/src/lower/script.rs
-@source_line 213
+@source_line 227
 
 ---
 
-@fn field_names
-@purpose A struct's serialized field names (none for other shapes)
-@sig (info: TypeInfo) -> set[str]
+@fn field_infos
+@purpose A struct's serialized fields and their types, by name (none for other shapes)
+@sig (info: TypeInfo) -> dict[str, TypeInfo]
+@calls [concordia-reflect.TypeRef.info]
 @source_file crates/concordia-interchange/src/lower/script.rs
-@source_line 279
+@source_line 293
+
+---
+
+@fn ref_form
+@purpose How a field of type `ty` takes a resource reference, if it can (through `Option`)
+@sig (ty: TypeInfo) -> RefForm?
+@calls [concordia-script-protocol.AssetRef.type_info, concordia-reflect.TypeRef.info]
+@source_file crates/concordia-interchange/src/lower/script.rs
+@source_line 312
 
 ---
 
 @fn field_value
-@purpose An exported value as the component's: node references become entity ids; values only the source can read (`{"godot":...
-@sig (value: Value, scope: ScriptScope) -> Value ! str
-@calls [concordia-interchange/model.IxScriptRef.node_ref, concordia-interchange.IxId.as_str]
+@purpose An exported value as the component's: node references become entity ids, resource references their path or asset (by...
+@sig (value: Value, form: RefForm?, scope: ScriptScope, ctx: Ctx) -> Value ! str
+@calls [concordia-interchange/model.IxScriptRef.node_ref, concordia-interchange.IxId.as_str, concordia-interchange/model.IxScriptRef.asset_ref, resource_value]
 @source_file crates/concordia-interchange/src/lower/script.rs
-@source_line 288
+@source_line 327
+
+---
+
+@fn resource_value
+@purpose A resource reference as a field of `form`: its path, or the material or copied asset its id became
+@sig (r: IxAssetValue, form: RefForm?, scope: ScriptScope, ctx: Ctx) -> Value ! str
+@calls [lowered_asset]
+@source_file crates/concordia-interchange/src/lower/script.rs
+@source_line 360
+
+---
+
+@fn lowered_asset
+@purpose The material or copied asset resource `r` became, if any
+@sig (r: IxAssetValue, scope: ScriptScope, ctx: Ctx) -> AssetRef?
+@calls [concordia-interchange.IxId.as_str, Assets.plain]
+@source_file crates/concordia-interchange/src/lower/script.rs
+@source_line 386
+
+---
+
+@fn meta
+@purpose A node's metadata (M21 21.50) as its `NodeMeta`: node references become entity ids, resource references `{asset,...
+@sig (values: dict[str, Value], scope: ScriptScope, at: SourceRef, ctx: Ctx) -> Lowered
+@calls [meta_value, Ctx.report, ctx::entry, named]
+@source_file crates/concordia-interchange/src/lower/script.rs
+@source_line 396
+
+---
+
+@fn meta_value
+@purpose One metadata value in its engine form
+@sig (value: Value, scope: ScriptScope, ctx: Ctx) -> Value ! str
+@calls [concordia-interchange/model.IxScriptRef.node_ref, concordia-interchange.IxId.as_str, concordia-interchange/model.IxScriptRef.asset_ref, lowered_asset, concordia-script-protocol.resource_value]
+@source_file crates/concordia-interchange/src/lower/script.rs
+@source_line 422
 
 ---
 
@@ -2232,7 +2674,7 @@
 @purpose The entity `path` names: an autoload (`/root/<name>`), or a path of node names from `from` (`.` itself, `..` its parent)
 @sig (path: str, from: FlatNode?, scope: ScriptScope) -> EntityId?
 @source_file crates/concordia-interchange/src/lower/script.rs
-@source_line 304
+@source_line 450
 
 ---
 
@@ -2241,16 +2683,25 @@
 @sig (a: IxAnimatorRef, anim: AnimRefs) -> (Severity, str)?
 @calls [concordia-interchange.IxId.as_str]
 @source_file crates/concordia-interchange/src/lower/skins.rs
-@source_line 152
+@source_line 170
 
 ---
 
 @fn player_of
 @purpose The engine player of `a`: a graph player for its controller, else a clip player for its clip
 @sig (a: IxAnimatorRef, anim: AnimRefs) -> Named?
-@calls [concordia-interchange.IxId.as_str, named, concordia-anim.AnimGraphPlayer.new, concordia-anim.AnimPlayer.new]
+@calls [concordia-interchange.IxId.as_str, named, concordia-script-protocol.AnimGraphPlayer.new, concordia-script-protocol.AnimPlayer.new]
 @source_file crates/concordia-interchange/src/lower/skins.rs
-@source_line 173
+@source_line 191
+
+---
+
+@fn library_of
+@purpose The clips `a` names for scripts, as a `ClipLibrary` (M21 21.39); `None` when it names none that were imported
+@sig (a: IxAnimatorRef, anim: AnimRefs) -> Named?
+@calls [concordia-interchange.IxId.as_str, named]
+@source_file crates/concordia-interchange/src/lower/skins.rs
+@source_line 208
 
 ---
 
@@ -2258,7 +2709,7 @@
 @purpose Whether what `a` plays keys node properties
 @sig (a: IxAnimatorRef, anim: AnimRefs) -> bool
 @source_file crates/concordia-interchange/src/lower/skins.rs
-@source_line 189
+@source_line 218
 
 ---
 
@@ -2266,23 +2717,23 @@
 @purpose A controller drives before a clip
 @sig (a: IxAnimatorRef) -> u8
 @source_file crates/concordia-interchange/src/lower/skins.rs
-@source_line 195
+@source_line 224
 
 ---
 
 @fn skin_components
 @purpose `Skinned` on the skin, and the driving animator's player; `None` if the skin doesn't resolve
 @sig (of: SkinOf, drivers: Drivers, anim: AnimRefs, assets: Assets, ctx: Ctx) -> [Named] ! str
-@calls [Assets.plain, named, Drivers.player]
+@calls [Assets.plain, named, Drivers.players]
 @source_file crates/concordia-interchange/src/lower/skins.rs
-@source_line 212
+@source_line 241
 
 ---
 
 @fn terrain::expand
 @purpose Replaces every raw-grid terrain in the document's scenes by its collider and chunk nodes, and plans the chunk...
 @sig (doc: IxDocument, assets: Assets, ctx: Ctx) -> Expanded
-@calls [concordia-interchange.IxId.as_str, unique_slugs, source, read_grid, Ctx.report, entry, Assets.consume, Built.new, concordia-interchange.IxId.new, Built.chunks, glb_file, chunk_node, splat_layers]
+@calls [concordia-interchange.IxId.as_str, unique_slugs, source, read_grid, Ctx.report, ctx::entry, Assets.consume, Built.new, concordia-interchange.IxId.new, Built.chunks, glb_file, chunk_node, splat_layers]
 @source_file crates/concordia-interchange/src/lower/terrain.rs
 @source_line 65
 
@@ -2318,7 +2769,7 @@
 @fn splat_layers
 @purpose The layers a splat blends (extras reported) and their cumulative mix maps: layer k shows where its weight is the...
 @sig (t: IxTerrain, g: Grid, at: SourceRef, ctx: Ctx) -> ([IxTerrainLayer], [bytes])
-@calls [Ctx.report, entry]
+@calls [Ctx.report, ctx::entry]
 @source_file crates/concordia-interchange/src/lower/terrain.rs
 @source_line 394
 
@@ -2327,7 +2778,7 @@
 @fn materials
 @purpose Writes each pending terrain's mix maps and splat material, and adds the material ids
 @sig (pending: [Pending], assets: Assets, ids: dict[str, AssetRef], ctx: Ctx) -> [PlannedFile]
-@calls [source, mix_file, Ctx.report, entry, splat_material, Ctx.id, concordia-interchange.IxId.as_str, concordia-assets.write_material]
+@calls [source, mix_file, Ctx.report, ctx::entry, splat_material, Ctx.id, concordia-interchange.IxId.as_str, concordia-assets.write_material]
 @source_file crates/concordia-interchange/src/lower/terrain.rs
 @source_line 439
 
@@ -2363,7 +2814,7 @@
 @fn ui_root
 @purpose The UI root `scaling` describes (screen space, z 0), checked
 @sig (scaling: IxUiScaling) -> UiRoot ! IxError
-@calls [concordia-ui.UiRoot.default, concordia-ui.UiRoot.check]
+@calls [concordia-script-protocol/ui.UiRoot.default, concordia-script-protocol/ui.UiRoot.check]
 @source_file crates/concordia-interchange/src/lower/ui.rs
 @source_line 12
 
@@ -2372,6 +2823,33 @@
 @fn report_ui_scaling
 @purpose Reports where the document's UI scaling goes (or that it is invalid)
 @sig (doc: IxDocument, ctx: Ctx) -> None
-@calls [ui_root, Ctx.report, entry, source]
+@calls [ui_root, Ctx.report, ctx::entry, source]
 @source_file crates/concordia-interchange/src/lower/ui.rs
 @source_line 36
+
+---
+
+@fn pause_mode
+@purpose A pause mode (M21 21.27): the engine's `PauseMode`, inherited by the subtree
+@sig (m: IxPauseMode) -> Lowered
+@calls [named]
+@source_file crates/concordia-interchange/src/lower/wiring.rs
+@source_line 16
+
+---
+
+@fn timer
+@purpose A timer: counting from the start when it autostarts, else stopped (`done`) until started
+@sig (t: IxTimer, at: SourceRef, ctx: Ctx) -> Lowered
+@calls [concordia-terra.Timer.once, concordia-terra.Timer.repeating, not_mapped, ctx::entry, Ctx.report, named]
+@source_file crates/concordia-interchange/src/lower/wiring.rs
+@source_line 27
+
+---
+
+@fn signal_links
+@purpose The node's signal links, each target resolved from `n`; a target naming no entity here is reported and left out
+@sig (links: [IxSignalLink], n: FlatNode, scope: ScriptScope, at: SourceRef, ctx: Ctx) -> Lowered
+@calls [resolve, Ctx.report, ctx::entry, named]
+@source_file crates/concordia-interchange/src/lower/wiring.rs
+@source_line 59

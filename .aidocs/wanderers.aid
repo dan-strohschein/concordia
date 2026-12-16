@@ -6,7 +6,6 @@
 @purpose Sample gameplay module `wanderers` (M2 phase 2.6d): wanderers drift with a heading that turns at random, spend...
 @depends [concordia-core, concordia-script-guest]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -126,7 +125,7 @@
 @calls [walk, tired, rest]
 @trait_impl Module
 @source_file examples/m2-scripting/scripts/wanderers/src/lib.rs
-@source_line 128
+@source_line 129
 
 ---
 
@@ -134,7 +133,7 @@
 @sig (ctx: RunCtx) -> None ! str
 @calls [concordia-script-guest.RunCtx.dt, concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.rng, concordia-core.SimRng.next_f32, concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.signal, concordia-script-guest.RunCtx.write]
 @source_file examples/m2-scripting/scripts/wanderers/src/lib.rs
-@source_line 138
+@source_line 139
 
 ---
 
@@ -142,7 +141,7 @@
 @sig (ctx: RunCtx) -> None ! str
 @calls [concordia-script-guest.RunCtx.signals, concordia-script-guest.RunCtx.log, concordia-script-guest.RunCtx.insert]
 @source_file examples/m2-scripting/scripts/wanderers/src/lib.rs
-@source_line 159
+@source_line 160
 
 ---
 
@@ -150,4 +149,4 @@
 @sig (ctx: RunCtx) -> None ! str
 @calls [concordia-script-guest.RunCtx.dt, concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.remove, concordia-script-guest.RunCtx.write]
 @source_file examples/m2-scripting/scripts/wanderers/src/lib.rs
-@source_line 167
+@source_line 168

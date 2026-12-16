@@ -6,7 +6,6 @@
 @purpose The graph IR (M4 4.10a, J3): typed scalar SSA in data order
 @depends [concordia-graph, concordia-graph/check, concordia-reflect, concordia-reflect/wire]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -150,7 +149,7 @@
 @fields
   (alias): [(usize, Kind)]
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 147
+@source_line 150
 
 ---
 
@@ -162,7 +161,7 @@
   info: TypeInfo
   fields: [(str, Scalars?)] — (field name, its scalars)
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 178
+@source_line 181
 
 ---
 
@@ -184,14 +183,14 @@
 @methods new, info, slot, param, field, target, whole, assign, signal_fields, entry_outputs, read, layout
 @implements [Sources]
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 186
+@source_line 189
 
 ---
 
 @fn EventSources.new
 @sig (registry: TypeRegistry, vars: TypeInfo, entry_id: str, entry: Entry) -> EventSources
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 210
+@source_line 213
 
 ---
 
@@ -199,7 +198,7 @@
 @sig (self, name: str) -> TypeInfo?
 @calls [concordia-reflect.TypeRegistry.get_by_name, concordia-reflect.TypeRegistration.info]
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 231
+@source_line 234
 
 ---
 
@@ -208,7 +207,7 @@
 @sig (mut self, name: str) -> usize?
 @calls [EventSources.info, concordia-reflect/wire.field_offsets, slots]
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 239
+@source_line 242
 
 ---
 
@@ -216,7 +215,7 @@
 @sig (mut self, b: Builder, key: LoadKey, load: Load, kind: Kind) -> ValueId
 @calls [Builder.param_count, Builder.param, concordia-graph.Kind.scalar]
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 266
+@source_line 269
 
 ---
 
@@ -225,7 +224,7 @@
 @sig (mut self, b: Builder, slot: usize, field: usize) -> [ValueId]?
 @calls [EventSources.param]
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 278
+@source_line 281
 
 ---
 
@@ -234,7 +233,7 @@
 @sig (mut self, rest: str) -> (usize, usize?)?
 @calls [concordia-reflect.TypeRegistry.get_by_name, EventSources.slot]
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 299
+@source_line 302
 
 ---
 
@@ -243,7 +242,7 @@
 @sig (mut self, b: Builder, slot: usize) -> [ValueId]?
 @calls [EventSources.field]
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 318
+@source_line 321
 
 ---
 
@@ -252,7 +251,7 @@
 @sig (mut self, b: Builder, slot: usize, field: usize, new: [ValueId], pred: ValueId) -> None?
 @calls [EventSources.field, concordia-graph.Kind.scalar, Builder.select]
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 327
+@source_line 330
 
 ---
 
@@ -261,7 +260,7 @@
 @sig (self, signal: str) -> (TypeInfo, [(str, Scalars?)])?
 @calls [concordia-reflect.TypeRegistry.get_by_name, concordia-reflect.TypeRegistration.info, concordia-reflect/wire.field_offsets, slots, concordia-graph.field_pin]
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 356
+@source_line 359
 
 ---
 
@@ -269,7 +268,7 @@
 @sig (mut self, b: Builder, id: str, op: str) -> Outputs ! Diagnostic
 @calls [unsupported, EventSources.param, EventSources.signal_fields]
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 372
+@source_line 375
 
 ---
 
@@ -278,7 +277,7 @@
 @calls [EventSources.entry_outputs, EventSources.field, EventSources.whole, is_self, unsupported, EventSources.target, EventSources.slot]
 @trait_impl Sources
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 442
+@source_line 445
 
 ---
 
@@ -287,7 +286,7 @@
 @calls [EventSources.info, slots, concordia-graph.Kind.scalar]
 @trait_impl Sources
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 490
+@source_line 493
 
 ---
 
@@ -300,7 +299,7 @@
   | Dt
 @implements [Clone, Copy, PartialEq, Eq, Hash]
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 203
+@source_line 206
 
 ---
 
@@ -890,7 +889,7 @@
 @fn literal_json
 @sig (l: Literal) -> Value?
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 134
+@source_line 137
 
 ---
 
@@ -899,7 +898,7 @@
 @sig (info: TypeInfo) -> [(usize, Kind)]?
 @calls [concordia-reflect.TypeRef.info, concordia-reflect/wire.layout, concordia-reflect/wire.Layout.stride, concordia-reflect/wire.field_offsets]
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 150
+@source_line 153
 
 ---
 
@@ -907,7 +906,7 @@
 @purpose Whether an `entity`/`target` input names the graph's own entity (absent means it does)
 @sig (graph: Graph, input: Input?) -> bool
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 429
+@source_line 432
 
 ---
 
@@ -916,7 +915,7 @@
 @sig (l: Lower[EventSources], entry: str) -> None?
 @calls [Builder.konst, walk]
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 500
+@source_line 503
 
 ---
 
@@ -925,7 +924,7 @@
 @sig (l: Lower[EventSources], from: str, pin: str, pred: ValueId, stack: [str]) -> None?
 @calls [Lower.unsupported, statement]
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 506
+@source_line 509
 
 ---
 
@@ -934,7 +933,7 @@
 @sig (l: Lower[EventSources], id: str, pin: str, ty: PinType) -> [ValueId]?
 @calls [Lower.value_of]
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 531
+@source_line 534
 
 ---
 
@@ -942,7 +941,7 @@
 @sig (l: Lower[EventSources], a: ValueId, b: ValueId) -> ValueId
 @calls [Builder.bin]
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 541
+@source_line 544
 
 ---
 
@@ -950,7 +949,7 @@
 @sig (l: Lower[EventSources], id: str, pred: ValueId, stack: [str]) -> None?
 @calls [input, and, Builder.un, walk, set, raise, Lower.unsupported]
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 545
+@source_line 548
 
 ---
 
@@ -959,14 +958,14 @@
 @sig (l: Lower[EventSources], id: str, op: str, pred: ValueId) -> None?
 @calls [is_self, Lower.unsupported, concordia-graph.PinType.of, field_type, input]
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 588
+@source_line 591
 
 ---
 
 @fn field_type
 @sig (info: TypeInfo, field: usize) -> TypeRef?
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 637
+@source_line 640
 
 ---
 
@@ -975,7 +974,7 @@
 @sig (l: Lower[EventSources], id: str, signal: str, pred: ValueId) -> None?
 @calls [is_self, Lower.unsupported, concordia-reflect/wire.layout, concordia-reflect/wire.Layout.stride, input, concordia-graph.PinType.of]
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 645
+@source_line 648
 
 ---
 
@@ -984,7 +983,7 @@
 @sig (l: Lower[EventSources], name: str, entry: Entry, index: usize) -> Program
 @calls [concordia-reflect/wire.layout, Builder.finish, optimize]
 @source_file crates/concordia-graph/src/ir/event.rs
-@source_line 698
+@source_line 701
 
 ---
 

@@ -1,0 +1,1437 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-replication/snapshot
+@lang rust
+@version 0.0.0
+@purpose Per-connection snapshots and deltas against the last acknowledged baseline (M22 22.1d). The server's [`Replicator`]...
+@depends [concordia-net-wire, concordia-replication]
+@aid_version 0.2
+
+---
+
+@const STALE_WINDOW
+@purpose Packets this many sequences older than the newest applied are stale: ignored and not acknowledged (the server has...
+@type u64
+@value 1024
+@source_file crates/concordia-replication/src/snapshot/client.rs
+@source_line 15
+
+---
+
+@const FORMAT_VERSION
+@purpose The packet format version, the first byte of every packet
+@type u8
+@value 2
+@source_file crates/concordia-replication/src/snapshot/packet.rs
+@source_line 18
+
+---
+
+@const KIND_END
+@type u8
+@value 0
+@source_file crates/concordia-replication/src/snapshot/packet.rs
+@source_line 20
+
+---
+
+@const KIND_SPAWN
+@type u8
+@value 1
+@source_file crates/concordia-replication/src/snapshot/packet.rs
+@source_line 21
+
+---
+
+@const KIND_UPDATE
+@type u8
+@value 2
+@source_file crates/concordia-replication/src/snapshot/packet.rs
+@source_line 22
+
+---
+
+@const KIND_DESPAWN
+@type u8
+@value 3
+@source_file crates/concordia-replication/src/snapshot/packet.rs
+@source_line 23
+
+---
+
+@const KIND_UPDATE_CLEARING
+@type u8
+@value 4
+@source_file crates/concordia-replication/src/snapshot/packet.rs
+@source_line 24
+
+---
+
+@const MAX_ARCHETYPE_BYTES
+@purpose The longest archetype name a spawn may carry
+@type usize
+@value 255
+@source_file crates/concordia-replication/src/snapshot/packet.rs
+@source_line 27
+
+---
+
+@const END_LEN
+@purpose Bytes the end marker takes
+@type usize
+@value 1
+@source_file crates/concordia-replication/src/snapshot/packet.rs
+@source_line 119
+
+---
+
+@const MAX_OUTSTANDING
+@purpose Unacknowledged packets kept per connection; older ones are forgotten (their contents are superseded by later packets...
+@type usize
+@value 256
+@source_file crates/concordia-replication/src/snapshot/tracking.rs
+@source_line 14
+
+---
+
+@type Captured
+@kind struct
+@purpose One entity as captured: quantized values, and the bytes each travels as
+@fields
+  entity: ReplicatedEntity
+  wire: [(Bytes, bool)] — The travelling bytes of each property (and whether they are bit-packed), parallel to `entity.properties`.
+@implements [Clone, Debug]
+@source_file crates/concordia-replication/src/snapshot/capture.rs
+@source_line 19
+
+---
+
+@type Frame
+@kind struct
+@purpose One tick's world
+@fields
+  tick: u64
+  entities: dict[NetId, Captured]
+  owned: dict[ConnectionId, [NetId]]
+  grid: SpatialGrid?
+@methods capture, considered
+@source_file crates/concordia-replication/src/snapshot/capture.rs
+@source_line 27
+
+---
+
+@fn Frame.capture
+@purpose Reads the source once; errors on duplicate net ids, unordered or duplicate property ids, over-long archetypes,...
+@sig (source: dyn ReplicationSource, rules: RuleTable, radius: f32?) -> Frame ! ReplicationError
+@calls [concordia-replication.ReplicationSource.entities, capture_entity, grid_of, concordia-replication.ReplicationSource.tick]
+@source_file crates/concordia-replication/src/snapshot/capture.rs
+@source_line 37
+
+---
+
+@fn Frame.considered
+@purpose The ids a connection must consider: all of them, or (with a grid) those near the viewer plus the connection's own...
+@sig (self, connection: ConnectionId, viewer: [f32; 3], radius: f32?, tracked: impl Iterator[Item=NetId]) -> set[NetId]
+@calls [concordia-replication.SpatialGrid.around]
+@source_file crates/concordia-replication/src/snapshot/capture.rs
+@source_line 70
+
+---
+
+@type Seen
+@kind struct
+@purpose What the replicator remembers of one entity between ticks
+@fields
+  digest: u64
+  changed_tick: u64
+  position: [f32; 3]
+@implements [Clone, Debug, PartialEq]
+@source_file crates/concordia-replication/src/snapshot/capture.rs
+@source_line 151
+
+---
+
+@type Activity
+@kind struct
+@purpose Every entity's last digest and change tick, shared by all connections: an entity whose state hasn't changed for...
+@fields
+  after: u32
+  seen: dict[NetId, Seen]
+  dormant: set[NetId]
+@methods set_after, after, observe, is_dormant, position
+@implements [Clone, Debug, Default]
+@source_file crates/concordia-replication/src/snapshot/capture.rs
+@source_line 160
+
+---
+
+@fn Activity.set_after
+@purpose Dormancy after `after` unchanged ticks (0: never)
+@sig (mut self, after: u32) -> None
+@source_file crates/concordia-replication/src/snapshot/capture.rs
+@source_line 168
+
+---
+
+@fn Activity.after
+@purpose The dormancy setting
+@sig (self) -> u32
+@source_file crates/concordia-replication/src/snapshot/capture.rs
+@source_line 176
+
+---
+
+@fn Activity.observe
+@purpose Records this frame: which entities changed, which are dormant, where each one is
+@sig (mut self, frame: Frame) -> None
+@calls [digest_of]
+@source_file crates/concordia-replication/src/snapshot/capture.rs
+@source_line 181
+
+---
+
+@fn Activity.is_dormant
+@purpose True if `id` was dormant in the last frame
+@sig (self, id: NetId) -> bool
+@source_file crates/concordia-replication/src/snapshot/capture.rs
+@source_line 209
+
+---
+
+@fn Activity.position
+@purpose Where `id` was in the last frame, if it existed
+@sig (self, id: NetId) -> [f32; 3]?
+@source_file crates/concordia-replication/src/snapshot/capture.rs
+@source_line 214
+
+---
+
+@type Fnv
+@kind newtype
+@fields
+  0: u64
+@methods default, write
+@implements [Default]
+@source_file crates/concordia-replication/src/snapshot/capture.rs
+@source_line 246
+
+---
+
+@fn Fnv.default
+@sig () -> Fnv
+@trait_impl Default
+@source_file crates/concordia-replication/src/snapshot/capture.rs
+@source_line 249
+
+---
+
+@fn Fnv.write
+@sig (mut self, bytes: bytes) -> None
+@source_file crates/concordia-replication/src/snapshot/capture.rs
+@source_line 255
+
+---
+
+@type ClientEntity
+@kind struct
+@purpose One replicated entity as the client sees it
+@fields
+  archetype: str
+  properties: dict[PropertyId, Stamped]
+  spawned_at: u64 — The newest spawn packet applied for this life
+@methods archetype, property, property_sequence, properties
+@implements [Clone, Debug, PartialEq]
+@source_file crates/concordia-replication/src/snapshot/client.rs
+@source_line 19
+
+---
+
+@fn ClientEntity.archetype
+@purpose The prefab or type name the server spawned it as
+@sig (self) -> str
+@source_file crates/concordia-replication/src/snapshot/client.rs
+@source_line 35
+
+---
+
+@fn ClientEntity.property
+@purpose One property's value, if received
+@sig (self, id: PropertyId) -> Bytes?
+@source_file crates/concordia-replication/src/snapshot/client.rs
+@source_line 40
+
+---
+
+@fn ClientEntity.property_sequence
+@purpose The packet that last set or cleared property `id`, if any did
+@sig (self, id: PropertyId) -> u64?
+@source_file crates/concordia-replication/src/snapshot/client.rs
+@source_line 45
+
+---
+
+@fn ClientEntity.properties
+@purpose Every received property, in id order
+@sig (self) -> impl Iterator[Item=(PropertyId, Bytes)]
+@source_file crates/concordia-replication/src/snapshot/client.rs
+@source_line 50
+
+---
+
+@type Stamped
+@kind struct
+@purpose A property value with the packet it came from (`None`: the server cleared it)
+@fields
+  sequence: u64
+  value: Bytes?
+@implements [Clone, Debug, PartialEq]
+@source_file crates/concordia-replication/src/snapshot/client.rs
+@source_line 28
+
+---
+
+@type AppliedPacket
+@kind struct
+@purpose What an applied packet was
+@fields
+  sequence: u64 — Its sequence number (acknowledge it)
+  tick: u64 — The server tick it was built on
+@implements [Clone, Copy, Debug, PartialEq, Eq]
+@source_file crates/concordia-replication/src/snapshot/client.rs
+@source_line 59
+
+---
+
+@type PacketChanges
+@kind struct
+@purpose The entities one applied packet touched, each list in ascending id order
+@fields
+  spawned: [NetId] — Entities that (re)appeared or whose spawn was applied again
+  updated: [NetId] — Entities whose properties an update changed or cleared
+  despawned: [NetId] — Entities a despawn removed
+@implements [Clone, Debug, Default, PartialEq, Eq]
+@source_file crates/concordia-replication/src/snapshot/client.rs
+@source_line 68
+
+---
+
+@type ClientReplica
+@kind struct
+@purpose The client's replicated world, built from packets that may arrive late, twice or not at all
+@fields
+  entities: dict[NetId, ClientEntity]
+  despawned_at: dict[NetId, u64] — The newest despawn packet seen per entity, so late spawns and updates are ignored
+  tombstones: set[(u64, NetId)] — The same tombstones by sequence, for forgetting those older than the stale window
+  newest: AppliedPacket?
+  acks: [u64]
+  rules: RuleTable
+  changes: PacketChanges
+@methods new, with_rules, apply, last_changes, despawned_at, tombstones, is_stale, forget_old_tombstones, take_acks, entity, entities, len, is_empty, newest, note_newest, apply_records, is_after_despawn, apply_spawn, apply_update, apply_despawn
+@implements [Clone, Debug, Default]
+@source_file crates/concordia-replication/src/snapshot/client.rs
+@source_line 79
+
+---
+
+@fn ClientReplica.new
+@purpose An empty replica
+@sig () -> ClientReplica
+@source_file crates/concordia-replication/src/snapshot/client.rs
+@source_line 93
+
+---
+
+@fn ClientReplica.with_rules
+@purpose Unpacks values by `rules` (`PropertyId` to quantize rule), which must be the server's (`Replicator::with_rules`);...
+@sig (self, rules: impl IntoIterator[Item=(PropertyId, Quantize)]) -> ClientReplica ! ReplicationError
+@calls [concordia-replication.RuleTable.new]
+@source_file crates/concordia-replication/src/snapshot/client.rs
+@source_line 99
+
+---
+
+@fn ClientReplica.apply
+@purpose Decodes and applies a packet; a malformed one changes nothing and errors
+@sig (mut self, bytes: bytes) -> AppliedPacket ! ReplicationError
+@calls [decode, ClientReplica.is_stale, ClientReplica.apply_records, ClientReplica.note_newest, ClientReplica.forget_old_tombstones]
+@source_file crates/concordia-replication/src/snapshot/client.rs
+@source_line 109
+
+---
+
+@fn ClientReplica.last_changes
+@purpose What the last applied packet spawned, updated and despawned (empty for a stale one)
+@sig (self) -> PacketChanges
+@source_file crates/concordia-replication/src/snapshot/client.rs
+@source_line 127
+
+---
+
+@fn ClientReplica.despawned_at
+@purpose The newest despawn packet applied for `id`, while its tombstone is held
+@sig (self, id: NetId) -> u64?
+@source_file crates/concordia-replication/src/snapshot/client.rs
+@source_line 132
+
+---
+
+@fn ClientReplica.tombstones
+@purpose How many despawn tombstones are held (bounded by the stale window)
+@sig (self) -> usize
+@source_file crates/concordia-replication/src/snapshot/client.rs
+@source_line 137
+
+---
+
+@fn ClientReplica.is_stale
+@sig (self, sequence: u64) -> bool
+@source_file crates/concordia-replication/src/snapshot/client.rs
+@source_line 141
+
+---
+
+@fn ClientReplica.forget_old_tombstones
+@sig (mut self) -> None
+@source_file crates/concordia-replication/src/snapshot/client.rs
+@source_line 146
+
+---
+
+@fn ClientReplica.take_acks
+@purpose The sequence numbers to acknowledge since the last call, in arrival order
+@sig (mut self) -> [u64]
+@source_file crates/concordia-replication/src/snapshot/client.rs
+@source_line 163
+
+---
+
+@fn ClientReplica.entity
+@purpose One entity, if present
+@sig (self, id: NetId) -> ClientEntity?
+@source_file crates/concordia-replication/src/snapshot/client.rs
+@source_line 168
+
+---
+
+@fn ClientReplica.entities
+@purpose Every present entity, in id order
+@sig (self) -> impl Iterator[Item=(NetId, ClientEntity)]
+@source_file crates/concordia-replication/src/snapshot/client.rs
+@source_line 173
+
+---
+
+@fn ClientReplica.len
+@purpose How many entities are present
+@sig (self) -> usize
+@source_file crates/concordia-replication/src/snapshot/client.rs
+@source_line 178
+
+---
+
+@fn ClientReplica.is_empty
+@purpose True if no entity is present
+@sig (self) -> bool
+@source_file crates/concordia-replication/src/snapshot/client.rs
+@source_line 183
+
+---
+
+@fn ClientReplica.newest
+@purpose The newest packet applied (highest sequence), if any
+@sig (self) -> AppliedPacket?
+@source_file crates/concordia-replication/src/snapshot/client.rs
+@source_line 188
+
+---
+
+@fn ClientReplica.note_newest
+@sig (mut self, applied: AppliedPacket) -> None
+@source_file crates/concordia-replication/src/snapshot/client.rs
+@source_line 192
+
+---
+
+@fn ClientReplica.apply_records
+@sig (mut self, packet: Packet) -> None
+@calls [ClientReplica.apply_spawn, ClientReplica.apply_update, ClientReplica.apply_despawn]
+@source_file crates/concordia-replication/src/snapshot/client.rs
+@source_line 198
+
+---
+
+@fn ClientReplica.is_after_despawn
+@sig (self, seq: u64, id: NetId) -> bool
+@source_file crates/concordia-replication/src/snapshot/client.rs
+@source_line 215
+
+---
+
+@fn ClientReplica.apply_spawn
+@sig (mut self, seq: u64, id: NetId, archetype: str, props: [PropValue]) -> None
+@calls [ClientReplica.is_after_despawn, merge, note]
+@source_file crates/concordia-replication/src/snapshot/client.rs
+@source_line 219
+
+---
+
+@fn ClientReplica.apply_update
+@sig (mut self, seq: u64, id: NetId, props: [PropValue], cleared: [PropertyId]) -> None
+@calls [ClientReplica.is_after_despawn, merge, clear, note]
+@source_file crates/concordia-replication/src/snapshot/client.rs
+@source_line 236
+
+---
+
+@fn ClientReplica.apply_despawn
+@sig (mut self, seq: u64, id: NetId) -> None
+@calls [note]
+@source_file crates/concordia-replication/src/snapshot/client.rs
+@source_line 248
+
+---
+
+@type Visibility
+@kind enum
+@purpose What one connection sees of one entity, and why
+@variants
+  | Sent — The client has it: it went out in the last packet, or nothing about it is pending
+  | NotRelevant(distance: f32, radius: f32?) — Outside the relevance rule: `distance` from the viewer, against the rule's `radius` (`None` for rules without one,...
+  | Dormant — The client has it, but it hasn't changed for a while, so it isn't checked each tick
+  | Starved(priority: f32) — It has changes waiting, but higher-priority entities filled the last packet
+  | OverBudget — Its next record can't fit even an empty packet within the connection's budget
+  | NotReplicated — The entity exists but has no replicated component (decided by the engine bridge)
+  | Unknown — No such entity in the last replicated frame
+@implements [Clone, Copy, Debug, PartialEq]
+@source_file crates/concordia-replication/src/snapshot/explain.rs
+@source_line 9
+
+---
+
+@type LastTick
+@kind struct
+@purpose What the last packet for one connection decided about each entity it considered
+@fields
+  starved: dict[NetId, f32] — Entities with a pending record that didn't fit, with their priority
+  over_budget: set[NetId] — Entities whose record can't fit an empty packet
+@implements [Clone, Debug, Default]
+@source_file crates/concordia-replication/src/snapshot/explain.rs
+@source_line 37
+
+---
+
+@type PacketBreakdown
+@kind struct
+@purpose The bytes one packet spent, by entity and property (for bandwidth statistics)
+@fields
+  sequence: u64 — The packet's sequence number
+  tick: u64 — The server tick it was built on
+  total_bytes: u32 — Its whole size in bytes
+  overhead_bytes: u32 — Header and end marker bytes
+  entities: [EntityBytes] — One entry per record, in packet order
+@implements [Clone, Debug, Default, PartialEq]
+@source_file crates/concordia-replication/src/snapshot/explain.rs
+@source_line 46
+
+---
+
+@type EntityBytes
+@kind struct
+@purpose What one record in a packet cost
+@fields
+  id: NetId — The entity
+  archetype: str — Its archetype (empty for the despawn of an entity already gone)
+  kind: RecordKind — The kind of record
+  bytes: u32 — The record's whole size in bytes, properties included
+  properties: [PropertyBytes] — Bytes per property value carried (id, length and value)
+@implements [Clone, Debug, PartialEq]
+@source_file crates/concordia-replication/src/snapshot/explain.rs
+@source_line 61
+
+---
+
+@type PropertyBytes
+@kind struct
+@purpose One property's bytes in a record
+@fields
+  id: PropertyId — The property
+  bytes: u32 — Its bytes on the wire
+@implements [Clone, Copy, Debug, PartialEq, Eq]
+@source_file crates/concordia-replication/src/snapshot/explain.rs
+@source_line 76
+
+---
+
+@type RecordKind
+@kind enum
+@purpose The kind of a record
+@variants
+  | Spawn — The entity became relevant
+  | Update — Changed (or cleared) properties
+  | Despawn — The entity left relevance or was removed
+@implements [Clone, Copy, Debug, PartialEq, Eq, Hash]
+@source_file crates/concordia-replication/src/snapshot/explain.rs
+@source_line 85
+
+---
+
+@type PropValue
+@kind struct
+@purpose One property value on the wire
+@fields
+  id: PropertyId
+  value: Bytes — The quantized canonical bytes (the baseline the server compares and stores)
+  wire: Bytes — The bytes that travel (`value` packed by the rule table, or `value` itself)
+  packed: bool — True if `wire` is bit-packed (self-delimiting, so it has no length prefix)
+@methods plain
+@implements [Clone, Debug, PartialEq]
+@source_file crates/concordia-replication/src/snapshot/packet.rs
+@source_line 31
+
+---
+
+@fn PropValue.plain
+@purpose A value that travels as itself
+@sig (id: PropertyId, value: Bytes) -> PropValue
+@source_file crates/concordia-replication/src/snapshot/packet.rs
+@source_line 43
+
+---
+
+@type Record
+@kind enum
+@purpose One entity record
+@variants
+  | Spawn(id: NetId, archetype: str, props: [PropValue])
+  | Update(id: NetId, props: [PropValue], cleared: [PropertyId])
+  | Despawn(id: NetId)
+@methods id
+@implements [Clone, Debug, PartialEq]
+@source_file crates/concordia-replication/src/snapshot/packet.rs
+@source_line 55
+
+---
+
+@fn Record.id
+@purpose The entity the record is about
+@sig (self) -> NetId
+@source_file crates/concordia-replication/src/snapshot/packet.rs
+@source_line 74
+
+---
+
+@type Packet
+@kind struct
+@purpose A decoded packet
+@fields
+  sequence: u64
+  tick: u64
+  records: [Record]
+@implements [Clone, Debug, PartialEq]
+@source_file crates/concordia-replication/src/snapshot/packet.rs
+@source_line 83
+
+---
+
+@type Replicator
+@kind struct
+@purpose The server's replication state for every connection
+@fields
+  connections: dict[ConnectionId, ConnectionState]
+  weights: PriorityWeights
+  rules: RuleTable
+  activity: Activity
+  breakdowns: dict[ConnectionId, PacketBreakdown]
+@methods new, with_weights, with_rules, with_dormancy, set_dormancy, dormancy, weights, rules, add_connection, remove_connection, set_viewer, viewer, set_budget, budget, connections, relevant_entities, build_packet, build_all, last_breakdown, acked_baseline, explain, ack, connection, connection_mut
+@implements [Clone, Debug, Default]
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 22
+
+---
+
+@fn Replicator.new
+@purpose A replicator with the default priority weights, no rule table, dormancy off and no connections
+@sig () -> Replicator
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 33
+
+---
+
+@fn Replicator.with_weights
+@purpose A replicator with `weights`; errors if they don't validate
+@sig (weights: PriorityWeights) -> Replicator ! ReplicationError
+@calls [concordia-replication.PriorityWeights.validate]
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 38
+
+---
+
+@fn Replicator.with_rules
+@purpose Bit-packs quantized values by `rules` (`PropertyId` to quantize rule), which the clients must share...
+@sig (self, rules: impl IntoIterator[Item=(PropertyId, Quantize)]) -> Replicator ! ReplicationError
+@calls [concordia-replication.RuleTable.new]
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 48
+
+---
+
+@fn Replicator.with_dormancy
+@purpose Entities unchanged for `after_ticks` ticks go dormant (0, the default, turns it off)
+@sig (self, after_ticks: u32) -> Replicator
+@calls [Activity.set_after]
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 57
+
+---
+
+@fn Replicator.set_dormancy
+@purpose Changes the dormancy setting (0 turns it off)
+@sig (mut self, after_ticks: u32) -> None
+@calls [Activity.set_after]
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 63
+
+---
+
+@fn Replicator.dormancy
+@purpose The dormancy setting (0: off)
+@sig (self) -> u32
+@calls [Activity.after]
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 68
+
+---
+
+@fn Replicator.weights
+@purpose The priority weights in use
+@sig (self) -> PriorityWeights
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 73
+
+---
+
+@fn Replicator.rules
+@purpose The rule table in use
+@sig (self) -> RuleTable
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 78
+
+---
+
+@fn Replicator.add_connection
+@purpose Adds a connection; errors if it already exists or `viewer` isn't finite
+@sig (mut self, connection: ConnectionId, budget: Budget, viewer: [f32; 3]) -> None ! ReplicationError
+@calls [validate_budget, validate_viewer, ConnectionState.new]
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 83
+
+---
+
+@fn Replicator.remove_connection
+@purpose Removes a connection and everything tracked for it
+@sig (mut self, connection: ConnectionId) -> None ! ReplicationError
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 102
+
+---
+
+@fn Replicator.set_viewer
+@purpose Moves a connection's viewpoint; errors unless `viewer` is finite
+@sig (mut self, connection: ConnectionId, viewer: [f32; 3]) -> None ! ReplicationError
+@calls [validate_viewer, Replicator.connection_mut]
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 111
+
+---
+
+@fn Replicator.viewer
+@purpose A connection's viewpoint
+@sig (self, connection: ConnectionId) -> [f32; 3] ! ReplicationError
+@calls [Replicator.connection]
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 122
+
+---
+
+@fn Replicator.set_budget
+@purpose Changes a connection's byte budget
+@sig (mut self, connection: ConnectionId, budget: Budget) -> None ! ReplicationError
+@calls [validate_budget, Replicator.connection_mut]
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 127
+
+---
+
+@fn Replicator.budget
+@purpose A connection's byte budget
+@sig (self, connection: ConnectionId) -> Budget ! ReplicationError
+@calls [Replicator.connection]
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 138
+
+---
+
+@fn Replicator.connections
+@purpose Every connection, in id order
+@sig (self) -> [ConnectionId]
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 143
+
+---
+
+@fn Replicator.relevant_entities
+@purpose The entities currently relevant to a connection (spawning or live), in id order
+@sig (self, connection: ConnectionId) -> [NetId] ! ReplicationError
+@calls [Replicator.connection]
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 148
+
+---
+
+@fn Replicator.build_packet
+@purpose Builds this tick's packet for one connection, never larger than its budget (except a lone spawn whose id and...
+@sig (mut self, connection: ConnectionId, source: dyn ReplicationSource, relevance: dyn Relevance) -> bytes ! ReplicationError
+@calls [Replicator.connection, Frame.capture, concordia-replication.Relevance.radius, Activity.observe, build_for]
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 163
+
+---
+
+@fn Replicator.build_all
+@purpose Builds this tick's packet for every connection, reading the world once
+@sig (mut self, source: dyn ReplicationSource, relevance: dyn Relevance) -> [(ConnectionId, bytes)] ! ReplicationError
+@calls [Frame.capture, concordia-replication.Relevance.radius, Activity.observe, build_for]
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 183
+
+---
+
+@fn Replicator.last_breakdown
+@purpose What the last packet built for `connection` spent, by entity and property
+@sig (self, connection: ConnectionId) -> PacketBreakdown? ! ReplicationError
+@calls [Replicator.connection]
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 201
+
+---
+
+@fn Replicator.acked_baseline
+@purpose Every property value `connection` acknowledged for its live entities, as `(entity, property, acknowledged packet,...
+@sig (self, connection: ConnectionId) -> [(NetId, PropertyId, u64, Bytes)] ! ReplicationError
+@calls [Replicator.connection]
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 211
+
+---
+
+@fn Replicator.explain
+@purpose Why `connection` does or doesn't see `id`, as of the last packet built for it; `relevance` is the rule those packets...
+@sig (self, connection: ConnectionId, id: NetId, relevance: dyn Relevance) -> Visibility ! ReplicationError
+@calls [Replicator.connection, Activity.position, concordia-replication.Relevance.distance, concordia-replication.Relevance.radius, Activity.is_dormant]
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 230
+
+---
+
+@fn Replicator.ack
+@purpose Applies a connection's acknowledgement of packet `sequence`, advancing its baselines
+@sig (mut self, connection: ConnectionId, sequence: u64) -> None ! ReplicationError
+@calls [Replicator.connection_mut, ConnectionState.apply_ack]
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 261
+
+---
+
+@fn Replicator.connection
+@sig (self, id: ConnectionId) -> ConnectionState ! ReplicationError
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 273
+
+---
+
+@fn Replicator.connection_mut
+@sig (mut self, id: ConnectionId) -> ConnectionState ! ReplicationError
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 279
+
+---
+
+@type Packed
+@kind struct
+@purpose What packing one connection's tick produced
+@fields
+  encoded: [bytes]
+  sent: [Record]
+  starved: dict[NetId, f32]
+  over_budget: set[NetId]
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 303
+
+---
+
+@type Phase
+@kind enum
+@purpose Where an entity is in its life on one connection
+@variants
+  | Spawning(sent: bool) — Relevant; the spawn isn't acknowledged yet (`sent` once a spawn went out)
+  | Live — The spawn is acknowledged; updates are deltas against the acknowledged baseline
+  | Leaving — No longer relevant or gone; a despawn is resent until acknowledged
+@implements [Clone, Copy, Debug, PartialEq, Eq]
+@source_file crates/concordia-replication/src/snapshot/tracking.rs
+@source_line 18
+
+---
+
+@type AckedValue
+@kind struct
+@purpose A property value the client acknowledged, with the packet it came in
+@fields
+  sequence: u64
+  value: Bytes
+@implements [Clone, Debug, PartialEq]
+@source_file crates/concordia-replication/src/snapshot/tracking.rs
+@source_line 29
+
+---
+
+@type Tracked
+@kind struct
+@purpose One entity on one connection
+@fields
+  generation: u64 — Distinguishes this relevance period from earlier ones, so stale acks are ignored
+  phase: Phase
+  acked: dict[PropertyId, AckedValue]
+  starvation: u32 — Ticks since this entity was last written
+  on_client: dict[PropertyId, u64] — Properties the client may hold, with the packet that last carried a value for each
+  cleared_at: dict[PropertyId, u64] — The packet that last told the client to drop each property
+  settled: bool — The last diff found nothing to send (a dormant, settled entity is skipped outright)
+@methods is_settled
+@implements [Clone, Debug, PartialEq]
+@source_file crates/concordia-replication/src/snapshot/tracking.rs
+@source_line 36
+
+---
+
+@fn Tracked.is_settled
+@purpose True for a live entity whose last diff was empty
+@sig (self) -> bool
+@source_file crates/concordia-replication/src/snapshot/tracking.rs
+@source_line 53
+
+---
+
+@type SentRecord
+@kind struct
+@purpose What one record in a sent packet contained, for applying its ack
+@fields
+  id: NetId
+  generation: u64
+  kind: SentKind
+@implements [Clone, Debug, PartialEq]
+@source_file crates/concordia-replication/src/snapshot/tracking.rs
+@source_line 60
+
+---
+
+@type SentKind
+@kind enum
+@purpose The kind of a sent record
+@variants
+  | Spawn([PropValue])
+  | Update(props: [PropValue], cleared: [PropertyId])
+  | Despawn
+@implements [Clone, Debug, PartialEq]
+@source_file crates/concordia-replication/src/snapshot/tracking.rs
+@source_line 68
+
+---
+
+@type ConnectionState
+@kind struct
+@purpose One connection's whole replication state
+@fields
+  id: ConnectionId
+  budget: Budget
+  viewer: [f32; 3]
+  tracked: dict[NetId, Tracked]
+  outstanding: dict[u64, [SentRecord]]
+  next_sequence: u64
+  next_generation: u64
+  last: LastTick — What the last built packet sent, held back and skipped, for `Replicator::explain`
+@methods new, begin_tracking, end_tracking, take_sequence, note_record_sent, remember, apply_ack, apply_record_ack
+@implements [Clone, Debug]
+@source_file crates/concordia-replication/src/snapshot/tracking.rs
+@source_line 79
+
+---
+
+@fn ConnectionState.new
+@purpose A fresh connection with nothing relevant yet
+@sig (id: ConnectionId, budget: Budget, viewer: [f32; 3]) -> ConnectionState
+@source_file crates/concordia-replication/src/snapshot/tracking.rs
+@source_line 93
+
+---
+
+@fn ConnectionState.begin_tracking
+@purpose Starts tracking `id` as newly relevant
+@sig (mut self, id: NetId) -> None
+@source_file crates/concordia-replication/src/snapshot/tracking.rs
+@source_line 107
+
+---
+
+@fn ConnectionState.end_tracking
+@purpose Marks `id` as leaving relevance; drops it outright if the client never saw a spawn
+@sig (mut self, id: NetId) -> None
+@source_file crates/concordia-replication/src/snapshot/tracking.rs
+@source_line 125
+
+---
+
+@fn ConnectionState.take_sequence
+@purpose Takes the next packet sequence number
+@sig (mut self) -> u64
+@source_file crates/concordia-replication/src/snapshot/tracking.rs
+@source_line 145
+
+---
+
+@fn ConnectionState.note_record_sent
+@purpose Notes what a sent record told the client: which properties it now may hold or must drop
+@sig (mut self, sequence: u64, record: Record) -> None
+@calls [Record.id, note_values]
+@source_file crates/concordia-replication/src/snapshot/tracking.rs
+@source_line 154
+
+---
+
+@fn ConnectionState.remember
+@purpose Remembers what packet `sequence` contained, forgetting the oldest beyond the cap
+@sig (mut self, sequence: u64, records: [SentRecord]) -> None
+@source_file crates/concordia-replication/src/snapshot/tracking.rs
+@source_line 172
+
+---
+
+@fn ConnectionState.apply_ack
+@purpose Applies the acknowledgement of packet `sequence`, if it is still remembered
+@sig (mut self, sequence: u64) -> None
+@calls [ConnectionState.apply_record_ack]
+@source_file crates/concordia-replication/src/snapshot/tracking.rs
+@source_line 183
+
+---
+
+@fn ConnectionState.apply_record_ack
+@sig (mut self, sequence: u64, record: SentRecord) -> None
+@calls [merge_acked]
+@source_file crates/concordia-replication/src/snapshot/tracking.rs
+@source_line 192
+
+---
+
+@fn capture_entity
+@sig (e: ReplicatedEntity, rules: RuleTable) -> Captured ! ReplicationError
+@calls [validate_properties, validate_archetype, concordia-replication.RuleTable.get, concordia-net-wire.round_trip, concordia-replication.RuleTable.pack]
+@source_file crates/concordia-replication/src/snapshot/capture.rs
+@source_line 87
+
+---
+
+@fn validate_properties
+@sig (e: ReplicatedEntity) -> None ! ReplicationError
+@source_file crates/concordia-replication/src/snapshot/capture.rs
+@source_line 112
+
+---
+
+@fn validate_archetype
+@sig (e: ReplicatedEntity) -> None ! ReplicationError
+@source_file crates/concordia-replication/src/snapshot/capture.rs
+@source_line 123
+
+---
+
+@fn grid_of
+@sig (entities: dict[NetId, Captured], radius: f32?) -> SpatialGrid? ! ReplicationError
+@calls [concordia-replication.SpatialGrid.new, concordia-replication.SpatialGrid.insert]
+@source_file crates/concordia-replication/src/snapshot/capture.rs
+@source_line 135
+
+---
+
+@fn digest_of
+@purpose A 64-bit FNV-1a digest of everything replication sends or decides on for an entity
+@sig (e: ReplicatedEntity) -> u64
+@calls [Fnv.default, Fnv.write, condition_tag]
+@source_file crates/concordia-replication/src/snapshot/capture.rs
+@source_line 220
+
+---
+
+@fn condition_tag
+@sig (c: PropertyCondition) -> u8
+@source_file crates/concordia-replication/src/snapshot/capture.rs
+@source_line 237
+
+---
+
+@fn note
+@purpose Adds `id` to a sorted change list once
+@sig (list: [NetId], id: NetId) -> None
+@source_file crates/concordia-replication/src/snapshot/client.rs
+@source_line 263
+
+---
+
+@fn merge
+@purpose Applies each property unless a newer packet already set it; true if any applied
+@sig (entity: ClientEntity, seq: u64, props: [PropValue]) -> bool
+@source_file crates/concordia-replication/src/snapshot/client.rs
+@source_line 270
+
+---
+
+@fn clear
+@purpose Drops each cleared property unless a newer packet set it again; true if any dropped
+@sig (entity: ClientEntity, seq: u64, cleared: [PropertyId]) -> bool
+@source_file crates/concordia-replication/src/snapshot/client.rs
+@source_line 292
+
+---
+
+@fn varint_len
+@purpose Bytes a varint of `value` takes
+@sig (value: u64) -> usize
+@source_file crates/concordia-replication/src/snapshot/packet.rs
+@source_line 90
+
+---
+
+@fn encode_header
+@purpose The packet header bytes
+@sig (sequence: u64, tick: u64) -> bytes
+@calls [concordia-net-wire.BitWriter.new, concordia-net-wire.BitWriter.write_bytes, concordia-net-wire.BitWriter.write_varint, concordia-net-wire.BitWriter.finish]
+@source_file crates/concordia-replication/src/snapshot/packet.rs
+@source_line 100
+
+---
+
+@fn assemble
+@purpose Joins a header and encoded records, adding the end marker
+@sig (header: bytes, records: [bytes]) -> bytes
+@source_file crates/concordia-replication/src/snapshot/packet.rs
+@source_line 109
+
+---
+
+@fn encode_within
+@purpose Encodes `record`, dropping trailing properties until it fits `max_len`; `None` if nothing useful fits (an update...
+@sig (record: Record, max_len: usize) -> (bytes, Record)?
+@calls [fixed_part, props_that_fit, with_props, encode_record]
+@source_file crates/concordia-replication/src/snapshot/packet.rs
+@source_line 123
+
+---
+
+@fn bare_spawn
+@purpose A spawn with no properties, whatever its size: sent alone when even that doesn't fit an empty packet (a long...
+@sig (record: Record) -> (bytes, Record)?
+@calls [with_props, encode_record]
+@source_file crates/concordia-replication/src/snapshot/packet.rs
+@source_line 138
+
+---
+
+@fn encode_record
+@purpose Encodes a whole record
+@sig (record: Record) -> bytes
+@calls [fixed_part, concordia-net-wire.BitWriter.new, concordia-net-wire.BitWriter.write_varint, write_prop, concordia-net-wire.BitWriter.finish]
+@source_file crates/concordia-replication/src/snapshot/packet.rs
+@source_line 147
+
+---
+
+@fn fixed_part
+@sig (record: Record) -> (bytes, [PropValue]?)
+@calls [concordia-net-wire.BitWriter.new, concordia-net-wire.BitWriter.write_bytes, concordia-net-wire.BitWriter.write_varint, concordia-net-wire.BitWriter.finish]
+@source_file crates/concordia-replication/src/snapshot/packet.rs
+@source_line 160
+
+---
+
+@fn prop_len
+@purpose Bytes one property takes in a record
+@sig (p: PropValue) -> usize
+@calls [varint_len]
+@source_file crates/concordia-replication/src/snapshot/packet.rs
+@source_line 198
+
+---
+
+@fn props_that_fit
+@sig (fixed: usize, props: [PropValue]?, max_len: usize) -> usize?
+@calls [prop_len, varint_len]
+@source_file crates/concordia-replication/src/snapshot/packet.rs
+@source_line 207
+
+---
+
+@fn with_props
+@sig (record: Record, keep: usize) -> Record
+@source_file crates/concordia-replication/src/snapshot/packet.rs
+@source_line 225
+
+---
+
+@fn write_prop
+@sig (w: BitWriter, p: PropValue) -> None
+@calls [concordia-net-wire.BitWriter.write_varint, concordia-net-wire.BitWriter.write_bytes]
+@source_file crates/concordia-replication/src/snapshot/packet.rs
+@source_line 245
+
+---
+
+@fn decode
+@purpose Decodes a packet, unpacking values by `rules`; never panics, and refuses trailing bytes after the end marker
+@sig (bytes: bytes, rules: RuleTable) -> Packet ! WireError
+@calls [concordia-net-wire.BitReader.new, read_u8, concordia-net-wire.BitReader.read_varint, read_records, concordia-net-wire.BitReader.remaining_bits]
+@source_file crates/concordia-replication/src/snapshot/packet.rs
+@source_line 255
+
+---
+
+@fn read_records
+@sig (r: BitReader, rules: RuleTable) -> [Record] ! WireError
+@calls [read_u8, read_spawn, read_net_id, read_props, read_clearing_update]
+@source_file crates/concordia-replication/src/snapshot/packet.rs
+@source_line 279
+
+---
+
+@fn read_clearing_update
+@sig (r: BitReader, rules: RuleTable) -> Record ! WireError
+@calls [read_net_id, concordia-net-wire.BitReader.read_varint, read_property_id, read_props]
+@source_file crates/concordia-replication/src/snapshot/packet.rs
+@source_line 302
+
+---
+
+@fn read_spawn
+@sig (r: BitReader, rules: RuleTable) -> Record ! WireError
+@calls [read_net_id, read_len, concordia-net-wire.BitReader.read_bytes, read_props]
+@source_file crates/concordia-replication/src/snapshot/packet.rs
+@source_line 313
+
+---
+
+@fn read_props
+@sig (r: BitReader, rules: RuleTable) -> [PropValue] ! WireError
+@calls [concordia-net-wire.BitReader.read_varint, read_property_id, concordia-replication.RuleTable.read_packed, read_len, concordia-net-wire.BitReader.read_bytes, PropValue.plain]
+@source_file crates/concordia-replication/src/snapshot/packet.rs
+@source_line 331
+
+---
+
+@fn read_u8
+@sig (r: BitReader) -> u8 ! WireError
+@calls [concordia-net-wire.BitReader.read_bytes]
+@source_file crates/concordia-replication/src/snapshot/packet.rs
+@source_line 348
+
+---
+
+@fn read_net_id
+@sig (r: BitReader) -> NetId ! WireError
+@calls [concordia-net-wire.BitReader.read_varint]
+@source_file crates/concordia-replication/src/snapshot/packet.rs
+@source_line 353
+
+---
+
+@fn read_property_id
+@sig (r: BitReader) -> PropertyId ! WireError
+@calls [concordia-net-wire.BitReader.read_varint]
+@source_file crates/concordia-replication/src/snapshot/packet.rs
+@source_line 360
+
+---
+
+@fn read_len
+@sig (r: BitReader) -> usize ! WireError
+@calls [concordia-net-wire.BitReader.read_varint, concordia-net-wire.BitReader.remaining_bits]
+@source_file crates/concordia-replication/src/snapshot/packet.rs
+@source_line 367
+
+---
+
+@fn validate_viewer
+@sig (viewer: [f32; 3]) -> None ! ReplicationError
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 289
+
+---
+
+@fn validate_budget
+@sig (budget: Budget) -> None ! ReplicationError
+@calls [concordia-replication.Budget.new]
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 298
+
+---
+
+@fn build_for
+@purpose One connection's tick: refresh relevance, prioritise, pack within budget, record
+@sig (state: ConnectionState, frame: Frame, activity: Activity, relevance: dyn Relevance, weights: PriorityWeights) -> (bytes, PacketBreakdown)
+@calls [refresh_relevance, collect_candidates, concordia-replication.order_by_priority, ConnectionState.take_sequence, encode_header, pack, assemble, breakdown_of, note_sent, ConnectionState.note_record_sent, to_sent_record, ConnectionState.remember]
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 311
+
+---
+
+@fn refresh_relevance
+@purpose Starts tracking newly relevant entities and ends tracking of irrelevant or vanished ones
+@sig (state: ConnectionState, frame: Frame, relevance: dyn Relevance) -> None
+@calls [Frame.considered, concordia-replication.Relevance.radius, concordia-replication.Relevance.is_relevant, ConnectionState.begin_tracking, ConnectionState.end_tracking]
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 348
+
+---
+
+@fn collect_candidates
+@purpose Every tracked entity with something to send, with its priority and pending record
+@sig (state: ConnectionState, frame: Frame, activity: Activity, weights: PriorityWeights) -> ([Candidate], dict[NetId, Record])
+@calls [Tracked.is_settled, Activity.is_dormant, pending_record, concordia-replication.PriorityWeights.base_weight, concordia-replication.distance, concordia-replication.PriorityWeights.starvation_weight]
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 375
+
+---
+
+@fn pack
+@purpose Writes records in priority order while they fit; notes what waited and why
+@sig (order: [Candidate], records: dict[NetId, Record], header_len: usize, budget: usize) -> Packed
+@calls [encode_within, lone_spawn]
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 409
+
+---
+
+@fn lone_spawn
+@purpose A spawn too big for any packet goes out bare and alone, when it is first in the packet
+@sig (packed: Packed, record: Record) -> (bytes, Record)?
+@calls [bare_spawn]
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 445
+
+---
+
+@fn note_sent
+@purpose Resets starvation for what was sent and grows it for everything else tracked (skipping dormant settled entities,...
+@sig (state: ConnectionState, sent: [Record], activity: Activity) -> None
+@calls [Tracked.is_settled, Activity.is_dormant]
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 454
+
+---
+
+@fn to_sent_record
+@sig (state: ConnectionState, record: Record) -> SentRecord
+@calls [Record.id]
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 468
+
+---
+
+@fn breakdown_of
+@sig (sequence: u64, frame: Frame, packed: Packed, total: usize) -> PacketBreakdown
+@calls [entity_bytes, to_u32]
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 483
+
+---
+
+@fn entity_bytes
+@sig (frame: Frame, record: Record, len: usize) -> EntityBytes
+@calls [Record.id, to_u32, prop_len]
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 500
+
+---
+
+@fn to_u32
+@sig (n: usize) -> u32
+@source_file crates/concordia-replication/src/snapshot/server.rs
+@source_line 527
+
+---
+
+@fn note_values
+@sig (t: Tracked, sequence: u64, props: [PropValue]) -> None
+@source_file crates/concordia-replication/src/snapshot/tracking.rs
+@source_line 223
+
+---
+
+@fn merge_acked
+@purpose Takes acknowledged values as the baseline, unless a newer value or a later clear supersedes
+@sig (t: Tracked, sequence: u64, props: [PropValue]) -> None
+@source_file crates/concordia-replication/src/snapshot/tracking.rs
+@source_line 230
+
+---
+
+@fn visible_to
+@purpose True if `connection` may receive `property` of an entity owned by `owner`
+@sig (property: ReplicatedProperty, connection: ConnectionId, owner: ConnectionId?) -> bool
+@source_file crates/concordia-replication/src/snapshot/tracking.rs
+@source_line 247
+
+---
+
+@fn pending_record
+@purpose The record `tracked` needs this tick, if any
+@sig (id: NetId, tracked: Tracked, connection: ConnectionId, entity: Captured?) -> Record?
+@calls [spawn_record, update_record]
+@source_file crates/concordia-replication/src/snapshot/tracking.rs
+@source_line 261
+
+---
+
+@fn spawn_record
+@sig (connection: ConnectionId, e: Captured) -> Record
+@calls [visible]
+@source_file crates/concordia-replication/src/snapshot/tracking.rs
+@source_line 275
+
+---
+
+@fn update_record
+@purpose Changed properties since the acknowledged baseline, plus those the client holds but may no longer see
+@sig (tracked: Tracked, connection: ConnectionId, e: Captured) -> Record?
+@calls [visible, needs_sending]
+@source_file crates/concordia-replication/src/snapshot/tracking.rs
+@source_line 286
+
+---
+
+@fn visible
+@purpose The properties `connection` may receive, each with the bytes it travels as
+@sig (connection: ConnectionId, e: Captured) -> impl Iterator[Item=(ReplicatedProperty, (Bytes, bool))]
+@calls [visible_to]
+@source_file crates/concordia-replication/src/snapshot/tracking.rs
+@source_line 306
+
+---
+
+@fn needs_sending
+@sig (tracked: Tracked, p: ReplicatedProperty) -> bool
+@source_file crates/concordia-replication/src/snapshot/tracking.rs
+@source_line 318
+
+---
+
+@fn to_prop_value
+@sig ((p,(wire,packed)): (ReplicatedProperty, (Bytes, bool))) -> PropValue
+@source_file crates/concordia-replication/src/snapshot/tracking.rs
+@source_line 326

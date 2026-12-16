@@ -6,7 +6,6 @@
 @purpose Destruction at runtime (M8 8.3): a fractured breakable is one Jolt body until impacts strain its bonds past their...
 @depends [concordia-api, concordia-assets, concordia-cloth, concordia-core, concordia-fracture, concordia-physics, concordia-scene, concordia-terra, concordia-terra/query]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -2399,7 +2398,7 @@
 @sig (world: World, p: Prepared, small: ([u32], u32), parent: Parent, settings: DebrisBurst) -> None ! EcsError
 @calls [Prepared.mass_and_centre, motion_of, burst_id, spawn_burst, Motion.params, concordia-terra.World.insert]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 842
+@source_line 844
 
 ---
 
@@ -2408,7 +2407,7 @@
 @sig (world: World, p: Prepared, broken: [u32], freed: [u32], parent: Parent, settings: BreakBurst) -> None ! EcsError
 @calls [motion_at, motion_of, derived_id, spawn_burst, concordia-terra.World.insert]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 892
+@source_line 894
 
 ---
 
@@ -2417,7 +2416,7 @@
 @sig (world: World, id: EntityId, p: Prepared, breaking: (Fragment, [u32]), settings: DestructionSettings) -> None ! EcsError
 @calls [components, concordia-terra.World.get, Prepared.mass_and_centre, hits, raise_break_burst, concordia-terra.World.insert, concordia-terra.World.despawn, anchored, becomes_burst, child_id, concordia-terra.World.spawn_with_id, draw_part, owed, attach, raise_burst]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 955
+@source_line 957
 
 ---
 
@@ -2426,7 +2425,7 @@
 @sig (p: Prepared, fragment: Fragment) -> [[u32]]
 @calls [Prepared.internal_bonds]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 1069
+@source_line 1071
 
 ---
 
@@ -2435,7 +2434,7 @@
 @sig (parent: EntityId, lowest: u32) -> EntityId
 @calls [derived_id]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 1105
+@source_line 1107
 
 ---
 
@@ -2444,11 +2443,11 @@
 @sig (parent: EntityId, lowest: u32) -> EntityId
 @calls [derived_id]
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 1110
+@source_line 1112
 
 ---
 
 @fn derived_id
 @sig (parent: EntityId, tag: bytes, lowest: u32) -> EntityId
 @source_file crates/concordia-destruction/src/system.rs
-@source_line 1114
+@source_line 1116

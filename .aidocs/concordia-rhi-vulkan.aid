@@ -8,7 +8,6 @@
 @global_state
   LIVE: Mutex[[Weak[dyn Quiesce]]] — static
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -1434,7 +1433,7 @@
 @sig (self, query: u32?) -> None
 @calls [Recorder.device]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 361
+@source_line 374
 
 ---
 
@@ -1442,7 +1441,7 @@
 @sig (self, handle: Buffer, usage: BufferUsage, needs: str) -> VkBuffer ! RhiError
 @calls [Resources.buffer, encode::invalid]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 376
+@source_line 389
 
 ---
 
@@ -1450,7 +1449,7 @@
 @sig (self, handle: Texture, usage: TextureUsage, needs: str) -> VkTexture ! RhiError
 @calls [Resources.texture, encode::invalid]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 392
+@source_line 405
 
 ---
 
@@ -1458,16 +1457,16 @@
 @sig (self, src: Buffer, src_offset: u64, dst: Buffer, dst_offset: u64, size: u64) -> None ! RhiError
 @calls [Recorder.buffer, within, Recorder.device]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 408
+@source_line 421
 
 ---
 
 @fn Recorder.copy_image
-@purpose Buffer ↔ texture copy (`upload`: buffer to texture)
-@sig (self, buffer: Buffer, offset: u64, bytes_per_row: u32, texture: Texture, mip: u32, upload: bool) -> None ! RhiError
+@purpose Copies between `buffer`'s `rows` and mip `mip` of `texture` (all of it, or `area`)
+@sig (self, buffer: Buffer, rows: BufferRows, (texture,mip,area): (Texture, u32, Rect?), upload: bool) -> None ! RhiError
 @calls [Recorder.buffer, Recorder.texture, image_region, layout, copy_layout, Recorder.device]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 437
+@source_line 450
 
 ---
 
@@ -1475,7 +1474,7 @@
 @sig (mut self, desc: RenderPassDesc) -> None ! RhiError
 @calls [Recorder.texture, concordia-rhi.Format.is_depth, encode::invalid, shrink, load, store, Recorder.resolve_target, resolve_mode, layout, Recorder.depth_resolve, concordia-rhi.render_extent, Recorder.device]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 484
+@source_line 495
 
 ---
 
@@ -1484,7 +1483,7 @@
 @sig (self, info: RenderingAttachmentInfo, source: VkTexture, resolve: DepthResolveTarget) -> RenderingAttachmentInfo ! RhiError
 @calls [Recorder.texture, concordia-rhi.depth_resolve, layout]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 585
+@source_line 596
 
 ---
 
@@ -1492,7 +1491,7 @@
 @sig (self, source: VkTexture, resolve: Texture) -> VkTexture ! RhiError
 @calls [Recorder.texture, encode::invalid]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 606
+@source_line 623
 
 ---
 
@@ -1500,7 +1499,7 @@
 @sig (mut self, handle: Pipeline) -> None ! RhiError
 @calls [Resources.pipeline, encode::invalid, Recorder.device]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 625
+@source_line 642
 
 ---
 
@@ -1508,7 +1507,7 @@
 @sig (self, bytes: bytes) -> None
 @calls [Recorder.device]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 646
+@source_line 663
 
 ---
 
@@ -1516,7 +1515,7 @@
 @sig (self, kind: Kind) -> None ! RhiError
 @calls [encode::invalid]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 659
+@source_line 676
 
 ---
 
@@ -1525,7 +1524,7 @@
 @sig (self, groups: [u32; 3]) -> None ! RhiError
 @calls [Recorder.require]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 667
+@source_line 684
 
 ---
 
@@ -1533,7 +1532,7 @@
 @sig (self, vertices: Range[u32], instances: Range[u32]) -> None ! RhiError
 @calls [Recorder.require, span, Recorder.device]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 680
+@source_line 697
 
 ---
 
@@ -1541,7 +1540,7 @@
 @sig (self, indices: Buffer, offset: u64, count: u32, instances: Range[u32]) -> None ! RhiError
 @calls [Recorder.require, Recorder.buffer, encode::invalid, within, span, Recorder.device]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 695
+@source_line 712
 
 ---
 
@@ -1550,7 +1549,7 @@
 @sig (self, indices: Buffer?, args: Buffer, offset: u64) -> None ! RhiError
 @calls [Recorder.require, Resources.buffer, concordia-rhi.indirect_args, Recorder.buffer, Recorder.device]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 722
+@source_line 739
 
 ---
 
@@ -1558,7 +1557,7 @@
 @sig (self) -> [NonZeroU32; 2] ! RhiError
 @calls [encode::invalid]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 757
+@source_line 774
 
 ---
 
@@ -1567,7 +1566,7 @@
 @sig (self, viewport: Viewport) -> None ! RhiError
 @calls [concordia-rhi.viewport_in, Recorder.pass_size, flipped_viewport, Recorder.device]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 763
+@source_line 780
 
 ---
 
@@ -1575,7 +1574,7 @@
 @sig (self, rect: Rect) -> None ! RhiError
 @calls [concordia-rhi.scissor_in, Recorder.pass_size, Recorder.device]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 771
+@source_line 788
 
 ---
 
@@ -1584,7 +1583,7 @@
 @sig (self, (src,from): (Texture, TextureOrigin), (dst,to): (Texture, TextureOrigin), extent: [NonZeroU32; 3]) -> None ! RhiError
 @calls [Resources.texture, concordia-rhi.texture_copy, copy_layout, aspect, Recorder.device, layout]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 790
+@source_line 807
 
 ---
 
@@ -1592,7 +1591,7 @@
 @sig (self, buffer: Buffer, offset: u64) -> None ! RhiError
 @calls [Recorder.require, Recorder.buffer, encode::invalid, within, Recorder.device]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 847
+@source_line 864
 
 ---
 
@@ -2860,11 +2859,20 @@
 
 ---
 
+@fn blend_factor
+@purpose A graphics-layer blend factor as Vulkan's
+@sig (f: BlendFactor) -> BlendFactor
+@source_file crates/concordia-rhi-vulkan/src/convert.rs
+@source_line 167
+
+---
+
 @fn blend
 @purpose One color target's blend state
 @sig (mode: BlendMode) -> PipelineColorBlendAttachmentState
+@calls [concordia-rhi.BlendMode.factors, blend_factor]
 @source_file crates/concordia-rhi-vulkan/src/convert.rs
-@source_line 167
+@source_line 178
 
 ---
 
@@ -2873,7 +2881,7 @@
 @sig (sampler: StaticSampler, anisotropy: bool) -> SamplerCreateInfo
 @calls [concordia-rhi.StaticSampler.is_linear, concordia-rhi.StaticSampler.repeats]
 @source_file crates/concordia-rhi-vulkan/src/convert.rs
-@source_line 188
+@source_line 195
 
 ---
 
@@ -2882,14 +2890,14 @@
 @sig (op: LoadOp) -> (AttachmentLoadOp, ClearValue)
 @calls [clear]
 @source_file crates/concordia-rhi-vulkan/src/convert.rs
-@source_line 212
+@source_line 219
 
 ---
 
 @fn clear
 @sig (value: ClearValue) -> ClearValue
 @source_file crates/concordia-rhi-vulkan/src/convert.rs
-@source_line 220
+@source_line 227
 
 ---
 
@@ -2897,7 +2905,7 @@
 @purpose The attachment store op
 @sig (op: StoreOp) -> AttachmentStoreOp
 @source_file crates/concordia-rhi-vulkan/src/convert.rs
-@source_line 232
+@source_line 239
 
 ---
 
@@ -2905,7 +2913,7 @@
 @purpose Where gpu-allocator places a buffer
 @sig (location: MemoryLocation) -> MemoryLocation
 @source_file crates/concordia-rhi-vulkan/src/convert.rs
-@source_line 240
+@source_line 247
 
 ---
 
@@ -2914,7 +2922,7 @@
 @sig (what: str, result: vk.Result) -> RhiError
 @calls [concordia-rhi.RhiError.invalid]
 @source_file crates/concordia-rhi-vulkan/src/convert.rs
-@source_line 249
+@source_line 256
 
 ---
 
@@ -3104,7 +3112,7 @@
 @sig (range: Range[u32]) -> u32 ! RhiError
 @calls [encode::invalid]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 865
+@source_line 882
 
 ---
 
@@ -3112,21 +3120,21 @@
 @purpose A Y-up viewport: Vulkan's framebuffer y points down, so the height is negated (core since 1.1).
 @sig (v: Viewport) -> Viewport
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 873
+@source_line 890
 
 ---
 
 @fn shrink
 @sig (extent: Extent2D, t: VkTexture) -> None
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 884
+@source_line 901
 
 ---
 
 @fn resolve_mode
 @sig (format: Format) -> ResolveModeFlags
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 889
+@source_line 906
 
 ---
 
@@ -3134,16 +3142,16 @@
 @sig (buffer: VkBuffer, offset: u64, size: u64) -> None ! RhiError
 @calls [encode::invalid]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 896
+@source_line 913
 
 ---
 
 @fn image_region
-@purpose The copy region for mip `mip` of `desc` with rows of `bytes_per_row` at `offset` in `buffer`
-@sig (desc: TextureDesc, buffer: VkBuffer, offset: u64, bytes_per_row: u32, mip: u32) -> BufferImageCopy ! RhiError
-@calls [encode::invalid, concordia-rhi.Format.bytes_per_pixel, concordia-rhi.TextureDesc.mip_extent, within, aspect]
+@purpose The copy region for mip `mip` of `desc` (all of it, or `area` of each slice) with `rows` in `buffer`, after the...
+@sig (desc: TextureDesc, buffer: VkBuffer, rows: BufferRows, mip: u32, area: Rect?) -> BufferImageCopy ! RhiError
+@calls [concordia-rhi.buffer_texture_copy, concordia-rhi.Format.bytes_per_pixel, aspect]
 @source_file crates/concordia-rhi-vulkan/src/encode.rs
-@source_line 907
+@source_line 925
 
 ---
 

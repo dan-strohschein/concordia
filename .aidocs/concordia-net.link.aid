@@ -1,0 +1,347 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-net/link
+@lang rust
+@version 0.0.0
+@purpose A seeded link simulator wrapping any `Transport` (M22 22.1c). [`LinkSimulator`] adds latency, jitter, loss,...
+@aid_version 0.2
+
+---
+
+@const MAX_LINK_DELAY
+@purpose The longest one-way latency or jitter a link accepts
+@type Duration
+@value Duration::from_secs(60)
+@source_file crates/concordia-net/src/link/settings.rs
+@source_line 8
+
+---
+
+@type Chance
+@kind newtype
+@purpose A seeded random source for one direction of the link
+@fields
+  0: ChaCha8Rng
+@methods new, happens, jittered, unit
+@implements [Clone, Debug]
+@source_file crates/concordia-net/src/link/chance.rs
+@source_line 12
+
+---
+
+@fn Chance.new
+@purpose Stream `stream` of `seed`
+@sig (seed: u64, stream: u64) -> Chance
+@source_file crates/concordia-net/src/link/chance.rs
+@source_line 16
+
+---
+
+@fn Chance.happens
+@purpose True with probability `p`; always draws, so the draw sequence doesn't depend on `p`
+@sig (mut self, p: Probability) -> bool
+@calls [Chance.unit, Probability.get]
+@source_file crates/concordia-net/src/link/chance.rs
+@source_line 23
+
+---
+
+@fn Chance.jittered
+@purpose `base` varied uniformly within `±jitter`, never below zero
+@sig (mut self, base: Duration, jitter: Duration) -> Duration
+@calls [Chance.unit]
+@source_file crates/concordia-net/src/link/chance.rs
+@source_line 28
+
+---
+
+@fn Chance.unit
+@purpose A uniform draw in `[0, 1)` from 53 random bits
+@sig (mut self) -> f64
+@source_file crates/concordia-net/src/link/chance.rs
+@source_line 37
+
+---
+
+@type Probability
+@kind newtype
+@purpose A probability in `[0, 1]`
+@fields
+  0: f64
+@methods new, get
+@implements [Clone, Copy, Debug, Default, PartialEq, PartialOrd]
+@source_file crates/concordia-net/src/link/settings.rs
+@source_line 12
+
+---
+
+@fn Probability.new
+@purpose Validates that `p` is finite and in `[0, 1]`
+@sig (p: f64) -> Probability ! NetError
+@source_file crates/concordia-net/src/link/settings.rs
+@source_line 21
+
+---
+
+@fn Probability.get
+@purpose The value in `[0, 1]`
+@sig (self) -> f64
+@source_file crates/concordia-net/src/link/settings.rs
+@source_line 32
+
+---
+
+@type LinkSettings
+@kind struct
+@purpose What one direction of a link does to traffic; the default is a perfect link
+@fields
+  latency: Duration — One-way latency added to every message and event
+  jitter: Duration — Each delivery's latency varies uniformly within `±jitter` (never below zero)
+  loss: Probability — Chance an unreliable message is lost
+  duplication: Probability — Chance an unreliable message arrives twice
+  reordering: Probability — Chance an unreliable message skips the latency and overtakes earlier ones (netem style)
+  bandwidth_bytes_per_sec: u64 — Bandwidth cap in bytes per second; 0 means unlimited
+@methods perfect, validate
+@implements [Clone, Copy, Debug, Default, PartialEq]
+@source_file crates/concordia-net/src/link/settings.rs
+@source_line 39
+
+---
+
+@fn LinkSettings.perfect
+@purpose A perfect link: no delay, loss, duplication, reordering or cap
+@sig () -> LinkSettings
+@source_file crates/concordia-net/src/link/settings.rs
+@source_line 56
+
+---
+
+@fn LinkSettings.validate
+@purpose Checks the durations are within [`MAX_LINK_DELAY`]
+@sig (self) -> None ! NetError
+@calls [check_delay]
+@source_file crates/concordia-net/src/link/settings.rs
+@source_line 61
+
+---
+
+@type PeerLink
+@kind struct
+@purpose The settings for both directions of one peer's link
+@fields
+  outgoing: LinkSettings — Applied to messages this side sends
+  incoming: LinkSettings — Applied to events this side receives
+@methods symmetric, validate
+@implements [Clone, Copy, Debug, Default, PartialEq]
+@source_file crates/concordia-net/src/link/settings.rs
+@source_line 69
+
+---
+
+@fn PeerLink.symmetric
+@purpose The same settings in both directions
+@sig (settings: LinkSettings) -> PeerLink
+@source_file crates/concordia-net/src/link/settings.rs
+@source_line 78
+
+---
+
+@fn PeerLink.validate
+@purpose Validates both directions
+@sig (self) -> None ! NetError
+@calls [LinkSettings.validate]
+@source_file crates/concordia-net/src/link/settings.rs
+@source_line 86
+
+---
+
+@type Kind
+@kind enum
+@purpose How the link may treat an item
+@variants
+  | Reliable(ChannelId) — A reliable-channel message: delayed only, in order within its channel
+  | Unreliable — An unreliable message: may be lost, duplicated or reordered
+  | Open — The peer's connect: delayed only, and nothing for the peer arrives before it
+  | Close — The peer's disconnect (or close): delayed only, and arrives after everything else
+@implements [Clone, Copy, Debug, PartialEq, Eq]
+@source_file crates/concordia-net/src/link/shaper.rs
+@source_line 14
+
+---
+
+@type Offer
+@kind struct
+@purpose One item to shape: its peer, kind and wire size
+@fields
+  peer: PeerId — The peer it belongs to
+  kind: Kind — How the link may treat it
+  len: usize — Its size in bytes (zero for events)
+@implements [Clone, Copy, Debug]
+@source_file crates/concordia-net/src/link/shaper.rs
+@source_line 27
+
+---
+
+@type PeerState
+@kind struct
+@purpose Per-peer ordering and bandwidth state
+@fields
+  link_free_at: Duration — When the capped link finishes sending what's already queued
+  open_floor: Duration — The latest open delivery; nothing for the peer arrives earlier
+  latest: Duration — The latest delivery of anything for the peer
+  channel_floor: dict[ChannelId, Duration] — The latest delivery per reliable channel
+@implements [Clone, Debug, Default]
+@source_file crates/concordia-net/src/link/shaper.rs
+@source_line 38
+
+---
+
+@type Shaper
+@kind struct
+@purpose One direction of the link and the items waiting in it
+@generic_params I
+@fields
+  chance: Chance
+  queue: dict[(Duration, u64), I]
+  next_seq: u64
+  peers: dict[PeerId, PeerState]
+  stats: DirectionStats
+@methods new, stats, offer, take_due, pending, count_offer, push, deliver_time, transmit, flight, order
+@implements [Debug]
+@source_file crates/concordia-net/src/link/shaper.rs
+@source_line 51
+
+---
+
+@fn Shaper.new
+@purpose An empty direction drawing from `chance`
+@sig (chance: Chance) -> Shaper
+@source_file crates/concordia-net/src/link/shaper.rs
+@source_line 61
+
+---
+
+@fn Shaper.stats
+@purpose The direction's counters
+@sig (self) -> DirectionStats
+@source_file crates/concordia-net/src/link/shaper.rs
+@source_line 72
+
+---
+
+@fn Shaper.offer
+@purpose Offers `item` at `now`; it's lost, queued once, or queued twice
+@sig (mut self, now: Duration, settings: LinkSettings, offer: Offer, item: I) -> None
+@calls [Shaper.count_offer, Chance.happens, Shaper.deliver_time, Shaper.push]
+@source_file crates/concordia-net/src/link/shaper.rs
+@source_line 77
+
+---
+
+@fn Shaper.take_due
+@purpose Removes and returns every item due at `now`, in (deliver time, sequence) order
+@sig (mut self, now: Duration) -> [I]
+@source_file crates/concordia-net/src/link/shaper.rs
+@source_line 100
+
+---
+
+@fn Shaper.pending
+@purpose The number of items waiting
+@sig (self) -> usize
+@source_file crates/concordia-net/src/link/shaper.rs
+@source_line 113
+
+---
+
+@fn Shaper.count_offer
+@sig (mut self, len: usize) -> None
+@source_file crates/concordia-net/src/link/shaper.rs
+@source_line 117
+
+---
+
+@fn Shaper.push
+@sig (mut self, at: Duration, item: I) -> None
+@source_file crates/concordia-net/src/link/shaper.rs
+@source_line 122
+
+---
+
+@fn Shaper.deliver_time
+@purpose When one copy of `offer` arrives: bandwidth, then flight time, then ordering floors
+@sig (mut self, now: Duration, settings: LinkSettings, offer: Offer) -> Duration
+@calls [Shaper.transmit, Shaper.flight, Shaper.order]
+@source_file crates/concordia-net/src/link/shaper.rs
+@source_line 129
+
+---
+
+@fn Shaper.transmit
+@purpose When the last byte leaves under the bandwidth cap
+@sig (mut self, now: Duration, settings: LinkSettings, offer: Offer) -> Duration
+@calls [transmit_time]
+@source_file crates/concordia-net/src/link/shaper.rs
+@source_line 140
+
+---
+
+@fn Shaper.flight
+@purpose The one-way flight time; a reordered unreliable message skips the latency
+@sig (mut self, settings: LinkSettings, kind: Kind) -> Duration
+@calls [Chance.happens, Chance.jittered]
+@source_file crates/concordia-net/src/link/shaper.rs
+@source_line 153
+
+---
+
+@fn Shaper.order
+@purpose Clamps `at` so opens, reliable channels and closes keep their order
+@sig (mut self, offer: Offer, at: Duration) -> Duration
+@source_file crates/concordia-net/src/link/shaper.rs
+@source_line 162
+
+---
+
+@type DirectionStats
+@kind struct
+@purpose Counters for one direction of the link
+@fields
+  sent: u64 — Messages and events offered to the link
+  sent_bytes: u64 — Message bytes offered to the link
+  delivered: u64 — Messages and events delivered out of the link (duplicates included)
+  dropped: u64 — Unreliable messages lost
+  duplicated: u64 — Unreliable messages delivered an extra time
+  reordered: u64 — Unreliable messages that skipped the latency
+  delayed_bytes: u64 — Message bytes delivered later than they were offered
+@implements [Clone, Copy, Debug, Default, PartialEq, Eq]
+@source_file crates/concordia-net/src/link/stats.rs
+@source_line 5
+
+---
+
+@type LinkStats
+@kind struct
+@purpose Counters for both directions of a link simulator
+@fields
+  outgoing: DirectionStats — Messages this side sent
+  incoming: DirectionStats — Events this side received
+  send_errors: u64 — Delayed sends or disconnects the wrapped transport refused when they came due
+@implements [Clone, Copy, Debug, Default, PartialEq, Eq]
+@source_file crates/concordia-net/src/link/stats.rs
+@source_line 24
+
+---
+
+@fn check_delay
+@sig (name: str, value: Duration) -> None ! NetError
+@source_file crates/concordia-net/src/link/settings.rs
+@source_line 92
+
+---
+
+@fn transmit_time
+@purpose How long `len` bytes take at `bytes_per_sec`
+@sig (len: usize, bytes_per_sec: u64) -> Duration
+@source_file crates/concordia-net/src/link/shaper.rs
+@source_line 183

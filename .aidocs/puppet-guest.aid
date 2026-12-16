@@ -1,0 +1,130 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module puppet-guest
+@lang rust
+@version 0.0.0
+@purpose The puppet guest module (`puppet`, M21 21.39): a gameplay script drives animation, attachments and looks, and reads...
+@depends [concordia-script-guest, concordia-script-guest/ctx, concordia-script-protocol]
+@aid_version 0.2
+
+---
+
+@const MODEL
+@purpose The model's Godot path
+@type str
+@value "res://models/character.fbx"
+@source_file tests/fixtures/script/puppet-guest/src/lib.rs
+@source_line 24
+
+---
+
+@const MACHINE
+@purpose The rival's state machine
+@type str
+@value "moves"
+@source_file tests/fixtures/script/puppet-guest/src/lib.rs
+@source_line 26
+
+---
+
+@type Probe
+@kind struct
+@purpose What the probe read and which entities it acts on
+@fields
+  ticks: u32 — Ticks run
+  sword: EntityId? — The entity attached to the hand
+  rival: EntityId? — A second character driven by its graph
+  model: str — The model's reference, as text
+  min: Vec3 — The model's bounds
+  max: Vec3 — The model's bounds
+  surfaces: u32 — Its surfaces
+  with_material: u32 — Its surfaces that name a material
+  vertices: u32 — The first surface's vertex count, read from its streams
+  indices: u32 — The first surface's index count, read from its streams
+  montage: [f32] — The montage's position each tick it played
+  states: [str] — The rival's state each tick
+  ended: [str] — `MontageEnded` signals, as `clip-tail:interrupted`
+  finished: [u32] — The ticks `AnimFinished` arrived
+  errors: [str] — Errors the SDK returned
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/puppet-guest/src/lib.rs
+@source_line 31
+
+---
+
+@type Puppet
+@kind struct
+@purpose The module
+@methods describe, run
+@implements [Module]
+@source_file tests/fixtures/script/puppet-guest/src/lib.rs
+@source_line 65
+
+---
+
+@fn Puppet.describe
+@sig () -> ModuleDesc
+@calls [concordia-script-guest.describe_type, concordia-script-guest.processor, concordia-script-guest.ProcessorBuilder.writes, concordia-script-guest.ProcessorBuilder.receives, concordia-script-guest.ProcessorBuilder.looks_up, concordia-script-guest.ProcessorBuilder.build]
+@trait_impl Module
+@source_file tests/fixtures/script/puppet-guest/src/lib.rs
+@source_line 68
+
+---
+
+@fn Puppet.run
+@sig (name: str, ctx: RunCtx) -> None ! str
+@calls [drive]
+@trait_impl Module
+@source_file tests/fixtures/script/puppet-guest/src/lib.rs
+@source_line 86
+
+---
+
+@fn drive
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.signals, tail, step, record, concordia-script-guest.RunCtx.write]
+@source_file tests/fixtures/script/puppet-guest/src/lib.rs
+@source_line 94
+
+---
+
+@fn step
+@purpose What tick `probe.ticks` does
+@sig (ctx: RunCtx, probe: Probe, body: EntityId) -> None ! str
+@calls [first_tick, clip, concordia-script-guest/ctx.RunCtx.montage_play, concordia-script-protocol.AnimMontage.new, concordia-script-protocol.AnimMontage.blends, concordia-script-guest/ctx.RunCtx.start_state, concordia-script-guest/ctx.RunCtx.play_clip]
+@source_file tests/fixtures/script/puppet-guest/src/lib.rs
+@source_line 119
+
+---
+
+@fn first_tick
+@sig (ctx: RunCtx, probe: Probe, body: EntityId) -> None ! str
+@calls [concordia-script-guest/ctx.RunCtx.asset_ref, concordia-script-guest/ctx.RunCtx.mesh_info, concordia-script-guest/ctx.RunCtx.mesh_arrays, clip, concordia-script-guest/ctx.RunCtx.play_clip, concordia-script-protocol.BoneOffset.default, concordia-script-protocol.BoneAttachment.new, concordia-script-guest/ctx.RunCtx.attach_to_bone, concordia-script-guest/ctx.RunCtx.set_material_overlay, concordia-script-guest/ctx.RunCtx.flash_material_scalar, concordia-script-guest/ctx.RunCtx.travel_state]
+@source_file tests/fixtures/script/puppet-guest/src/lib.rs
+@source_line 138
+
+---
+
+@fn clip
+@purpose The character's clip `name`, by the model's path
+@sig (ctx: RunCtx, name: str) -> AssetRef ! str
+@calls [concordia-script-guest/ctx.RunCtx.asset_ref]
+@source_file tests/fixtures/script/puppet-guest/src/lib.rs
+@source_line 178
+
+---
+
+@fn record
+@purpose Records the montage's position and the rival's state
+@sig (ctx: RunCtx, probe: Probe, body: EntityId) -> None
+@calls [concordia-script-guest/ctx.RunCtx.montage, concordia-script-guest/ctx.RunCtx.find_component]
+@source_file tests/fixtures/script/puppet-guest/src/lib.rs
+@source_line 183
+
+---
+
+@fn tail
+@purpose The part of a clip reference after its last `|`
+@sig (clip: str) -> str
+@source_file tests/fixtures/script/puppet-guest/src/lib.rs
+@source_line 196

@@ -1,0 +1,236 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-net-engine/record
+@lang rust
+@version 0.0.0
+@purpose 22.2e: network replays
+@depends [concordia-core, concordia-terra]
+@aid_version 0.2
+
+---
+
+@const SESSION_NAMESPACE
+@purpose Namespace of the session entity's name-based id
+@type Uuid
+@value Uuid::from_u128(0x6e65_7473_6573_7369_6f6e_2d32_3265_2d01)
+@source_file crates/concordia-net-engine/src/record/session.rs
+@source_line 13
+
+---
+
+@const DEFAULT_SNAPSHOT_LOG
+@purpose Packets a client keeps by default
+@type usize
+@value 256
+@source_file crates/concordia-net-engine/src/record/snapshots.rs
+@source_line 14
+
+---
+
+@type Stored
+@kind enum
+@purpose One input as stored
+@variants
+  | Joined(player: u16)
+  | Left(player: u16)
+  | Rpc(player: u16, rpc: str, target: u32, args: str, reliable: bool)
+@implements [Debug, Serialize, Deserialize]
+@source_file crates/concordia-net-engine/src/record/payload.rs
+@source_line 17
+
+---
+
+@type NetSession
+@kind struct
+@purpose Marks the one session entity that join and leave signals are raised on
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Reflect, Serialize, Deserialize]
+@source_file crates/concordia-net-engine/src/record/session.rs
+@source_line 18
+
+---
+
+@type NetPlayerJoined
+@kind struct
+@purpose Raised on the session entity when a player joins; delivered next tick
+@fields
+  player: u16 — The player's number
+@implements [Debug, Clone, Copy, PartialEq, Eq, Reflect, Serialize, Deserialize]
+@source_file crates/concordia-net-engine/src/record/session.rs
+@source_line 24
+
+---
+
+@type NetPlayerLeft
+@kind struct
+@purpose Raised on the session entity when a player leaves for good; delivered next tick
+@fields
+  player: u16 — The player's number
+@implements [Debug, Clone, Copy, PartialEq, Eq, Reflect, Serialize, Deserialize]
+@source_file crates/concordia-net-engine/src/record/session.rs
+@source_line 33
+
+---
+
+@type LoggedSnapshot
+@kind struct
+@purpose One received packet
+@fields
+  local_tick: u64 — The client's tick when it applied the packet
+  sequence: u64 — The packet's sequence number
+  server_tick: u64 — The server tick it was built on
+  bytes: Bytes — The packet as received
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-net-engine/src/record/snapshots.rs
+@source_line 18
+
+---
+
+@type SnapshotLog
+@kind struct
+@purpose The newest packets a client applied, oldest first
+@fields
+  entries: [LoggedSnapshot]
+  capacity: usize
+@methods default, new, record, iter, len, is_empty, capacity
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-net-engine/src/record/snapshots.rs
+@source_line 31
+
+---
+
+@fn SnapshotLog.default
+@sig () -> SnapshotLog
+@trait_impl Default
+@source_file crates/concordia-net-engine/src/record/snapshots.rs
+@source_line 37
+
+---
+
+@fn SnapshotLog.new
+@purpose A log keeping the newest `capacity` packets; errors on zero
+@sig (capacity: usize) -> SnapshotLog ! NetEngineError
+@source_file crates/concordia-net-engine/src/record/snapshots.rs
+@source_line 47
+
+---
+
+@fn SnapshotLog.record
+@purpose Logs one applied packet, dropping the oldest beyond the capacity
+@sig (mut self, local_tick: u64, applied: AppliedPacket, bytes: Bytes) -> None
+@source_file crates/concordia-net-engine/src/record/snapshots.rs
+@source_line 60
+
+---
+
+@fn SnapshotLog.iter
+@purpose Every logged packet, oldest first
+@sig (self) -> impl Iterator[Item=LoggedSnapshot]
+@source_file crates/concordia-net-engine/src/record/snapshots.rs
+@source_line 73
+
+---
+
+@fn SnapshotLog.len
+@purpose How many packets are logged
+@sig (self) -> usize
+@source_file crates/concordia-net-engine/src/record/snapshots.rs
+@source_line 78
+
+---
+
+@fn SnapshotLog.is_empty
+@purpose True if nothing is logged
+@sig (self) -> bool
+@source_file crates/concordia-net-engine/src/record/snapshots.rs
+@source_line 83
+
+---
+
+@fn SnapshotLog.capacity
+@purpose The most packets kept
+@sig (self) -> usize
+@source_file crates/concordia-net-engine/src/record/snapshots.rs
+@source_line 88
+
+---
+
+@fn encode
+@purpose Encodes a tick's inputs
+@sig (inputs: [NetInput]) -> str ! NetEngineError
+@source_file crates/concordia-net-engine/src/record/payload.rs
+@source_line 34
+
+---
+
+@fn decode
+@purpose Decodes the inputs recorded for `tick`; errors name the tick
+@sig (text: str, tick: u64) -> [NetInput] ! NetEngineError
+@source_file crates/concordia-net-engine/src/record/payload.rs
+@source_line 41
+
+---
+
+@fn to_stored
+@sig (input: NetInput) -> Stored
+@calls [to_hex]
+@source_file crates/concordia-net-engine/src/record/payload.rs
+@source_line 54
+
+---
+
+@fn from_stored
+@sig (stored: Stored) -> NetInput ! str
+@calls [from_hex]
+@source_file crates/concordia-net-engine/src/record/payload.rs
+@source_line 68
+
+---
+
+@fn to_hex
+@purpose Lowercase hex
+@sig (bytes: bytes) -> str
+@source_file crates/concordia-net-engine/src/record/payload.rs
+@source_line 100
+
+---
+
+@fn from_hex
+@purpose Parses hex (either case); errors on an odd length or a non-hex digit
+@sig (text: str) -> bytes ! str
+@calls [nibble]
+@source_file crates/concordia-net-engine/src/record/payload.rs
+@source_line 111
+
+---
+
+@fn nibble
+@sig (digit: u8, text: str) -> u8 ! str
+@source_file crates/concordia-net-engine/src/record/payload.rs
+@source_line 123
+
+---
+
+@fn session_entity
+@purpose The session entity (a fixed name-based id), spawned with `NetSession` the first time
+@sig (world: World) -> EntityId ! NetEngineError
+@calls [concordia-core.name_based, concordia-terra.World.contains, concordia-terra.World.spawn_with_id]
+@source_file crates/concordia-net-engine/src/record/session.rs
+@source_line 39
+
+---
+
+@fn announce
+@purpose Raises the gameplay signal for a join or leave on the session entity; RPCs raise nothing
+@sig (world: World, input: NetInput) -> None ! NetEngineError
+@calls [session_entity, concordia-terra.World.signal]
+@source_file crates/concordia-net-engine/src/record/session.rs
+@source_line 53
+
+---
+
+@fn log_snapshot
+@purpose Client: logs an applied packet in the world's `SnapshotLog` (created when missing)
+@sig (world: World, local_tick: u64, applied: AppliedPacket, bytes: Bytes) -> None
+@calls [concordia-terra.World.resource, concordia-terra.World.insert_resource, SnapshotLog.default, concordia-terra.World.resource_mut]
+@source_file crates/concordia-net-engine/src/record/snapshots.rs
+@source_line 94

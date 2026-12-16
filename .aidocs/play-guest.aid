@@ -1,0 +1,132 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module play-guest
+@lang rust
+@version 0.0.0
+@purpose The play guest module (`play`, M21 21.38): gameplay events and sounds, the Unreal way
+@depends [concordia-script-guest, concordia-script-guest/ctx]
+@aid_version 0.2
+
+---
+
+@type Zone
+@kind struct
+@purpose An area's log of overlap signals: `"<tick> <B|E> <other> <sensor>"`
+@fields
+  events: [str] — The log
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/play-guest/src/lib.rs
+@source_line 28
+
+---
+
+@type Armory
+@kind struct
+@purpose Spawns a weapon once and keeps its id
+@fields
+  weapon: EntityId? — The weapon spawned, stored in the run that spawned it
+  tick: u64 — The tick it was spawned on
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/play-guest/src/lib.rs
+@source_line 36
+
+---
+
+@type Weapon
+@kind struct
+@purpose A spawned weapon
+@fields
+  owner: EntityId? — The armory that spawned it
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/play-guest/src/lib.rs
+@source_line 46
+
+---
+
+@type Tagged
+@kind struct
+@purpose Set on the weapon in its spawning run, through its reserved id
+@fields
+  tick: u64 — The tick
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/play-guest/src/lib.rs
+@source_line 54
+
+---
+
+@type Jukebox
+@kind struct
+@purpose Plays sounds and records what the simulation says about them
+@fields
+  sound: str — The sound (`asset:…`)
+  runs: u32 — Runs so far
+  handle: EntityId? — The kept sound's entity
+  oneshots: [EntityId] — The one-shots' entities
+  playing: [bool] — The kept sound's `AudioPlayback::is_playing` each run (from the second)
+  positions: [f32] — Its position each run (from the second; -1 without `AudioPlayback`)
+  finished: [u64] — The ticks `AudioFinished` reached it
+  errors: [str] — Errors the SDK returned
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/play-guest/src/lib.rs
+@source_line 62
+
+---
+
+@type Play
+@kind struct
+@purpose The module
+@methods describe, run
+@implements [Module]
+@source_file tests/fixtures/script/play-guest/src/lib.rs
+@source_line 82
+
+---
+
+@fn Play.describe
+@sig () -> ModuleDesc
+@calls [concordia-script-guest.describe_type, concordia-script-guest.processor, concordia-script-guest.ProcessorBuilder.writes, concordia-script-guest.ProcessorBuilder.receives, concordia-script-guest.ProcessorBuilder.build, concordia-script-guest.ProcessorBuilder.looks_up]
+@trait_impl Module
+@source_file tests/fixtures/script/play-guest/src/lib.rs
+@source_line 85
+
+---
+
+@fn Play.run
+@sig (name: str, ctx: RunCtx) -> None ! str
+@calls [zone, armory, jukebox]
+@trait_impl Module
+@source_file tests/fixtures/script/play-guest/src/lib.rs
+@source_line 115
+
+---
+
+@fn zone
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.tick, concordia-script-guest.RunCtx.signals, concordia-script-guest.RunCtx.write]
+@source_file tests/fixtures/script/play-guest/src/lib.rs
+@source_line 125
+
+---
+
+@fn armory
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.tick, concordia-script-guest.RunCtx.spawn_actor, concordia-script-guest.ctx::value, concordia-script-guest/ctx.RunCtx.set_parent, concordia-script-guest.RunCtx.insert, concordia-script-guest.RunCtx.write]
+@source_file tests/fixtures/script/play-guest/src/lib.rs
+@source_line 143
+
+---
+
+@fn jukebox
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.tick, concordia-script-guest/ctx.RunCtx.lookup, concordia-script-guest.RunCtx.signals, concordia-script-guest/ctx.Lookup.get, act, concordia-script-guest.RunCtx.write]
+@source_file tests/fixtures/script/play-guest/src/lib.rs
+@source_line 161
+
+---
+
+@fn act
+@purpose What a jukebox does on this run
+@sig (ctx: RunCtx, jukebox: Jukebox, id: EntityId) -> None ! str
+@calls [concordia-script-guest/ctx.RunCtx.spawn_sound_attached, concordia-script-guest/ctx.RunCtx.play_sound_2d, concordia-script-guest/ctx.RunCtx.play_sound_at_location, concordia-script-guest/ctx.RunCtx.set_bus_volume_db, concordia-script-guest/ctx.RunCtx.set_bus_mute, concordia-script-guest/ctx.RunCtx.play_sound_on, concordia-script-guest/ctx.RunCtx.stop_sound]
+@source_file tests/fixtures/script/play-guest/src/lib.rs
+@source_line 194

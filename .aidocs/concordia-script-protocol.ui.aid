@@ -1,0 +1,2655 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-script-protocol/ui
+@lang rust
+@version 0.0.0
+@purpose The in-game UI's components and signals (ADR-0060), moved from `concordia-ui` (M21 21.37) so gameplay scripts build,...
+@aid_version 0.2
+
+---
+
+@const PRESETS
+@purpose Every preset, in Godot's order
+@type [Preset; 16]
+@source_file crates/concordia-script-protocol/src/ui/anchor.rs
+@source_line 48
+
+---
+
+@const MAX_ELEMENTS
+@purpose The most elements one canvas holds
+@type usize
+@value 16 * 1024
+@source_file crates/concordia-script-protocol/src/ui/canvas.rs
+@source_line 21
+
+---
+
+@const MAX_POINTS
+@purpose The most points one element holds
+@type usize
+@value 64 * 1024
+@source_file crates/concordia-script-protocol/src/ui/canvas.rs
+@source_line 23
+
+---
+
+@const MAX_ARC_POINTS
+@purpose The most points an arc is drawn with
+@type u32
+@value 4096
+@source_file crates/concordia-script-protocol/src/ui/canvas.rs
+@source_line 25
+
+---
+
+@const DEFAULT_TEXT_SIZE
+@purpose Godot's default font size for `draw_string`
+@type f32
+@value 16.0
+@source_file crates/concordia-script-protocol/src/ui/canvas.rs
+@source_line 27
+
+---
+
+@const IDENTITY
+@purpose The identity transform's columns
+@type [f32; 6]
+@value [1.0, 0.0, 0.0, 1.0, 0.0, 0.0]
+@source_file crates/concordia-script-protocol/src/ui/canvas.rs
+@source_line 182
+
+---
+
+@const canvas::NAME
+@type str
+@value "UiCanvas"
+@source_file crates/concordia-script-protocol/src/ui/canvas.rs
+@source_line 351
+
+---
+
+@const MAX_OPTIONS
+@purpose Most dropdown options
+@type usize
+@value 256
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 15
+
+---
+
+@const MAX_TITLES
+@purpose Most tab titles
+@type usize
+@value 64
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 17
+
+---
+
+@const MAX_LABEL_BYTES
+@purpose Longest option or title, in bytes
+@type usize
+@value 256
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 19
+
+---
+
+@const MAX_TOOLTIP_BYTES
+@purpose Longest tooltip, in bytes
+@type usize
+@value 4096
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 21
+
+---
+
+@const node::NAME
+@type str
+@value "UiNode"
+@source_file crates/concordia-script-protocol/src/ui/node.rs
+@source_line 11
+
+---
+
+@const MAX_TRACKS
+@purpose The most tracks a grid may declare per axis
+@type usize
+@value 64
+@source_file crates/concordia-script-protocol/src/ui/node.rs
+@source_line 13
+
+---
+
+@const root::NAME
+@type str
+@value "UiRoot"
+@source_file crates/concordia-script-protocol/src/ui/root.rs
+@source_line 9
+
+---
+
+@const MAX_CANVAS
+@purpose The largest canvas side
+@type f32
+@value 16_384.0
+@source_file crates/concordia-script-protocol/src/ui/root.rs
+@source_line 11
+
+---
+
+@const style::NAME
+@type str
+@value "UiStyle"
+@source_file crates/concordia-script-protocol/src/ui/style.rs
+@source_line 10
+
+---
+
+@const MIN_STOPS
+@purpose Fewest gradient stops
+@type usize
+@value 2
+@source_file crates/concordia-script-protocol/src/ui/style.rs
+@source_line 12
+
+---
+
+@const MAX_STOPS
+@purpose Most gradient stops
+@type usize
+@value 8
+@source_file crates/concordia-script-protocol/src/ui/style.rs
+@source_line 14
+
+---
+
+@const MAX_FONT_SIZE
+@purpose The largest font size
+@type f32
+@value 1024.0
+@source_file crates/concordia-script-protocol/src/ui/style.rs
+@source_line 16
+
+---
+
+@const SANS
+@purpose The built-in sans-serif family
+@type str
+@value "builtin:font/noto_sans"
+@source_file crates/concordia-script-protocol/src/ui/style.rs
+@source_line 19
+
+---
+
+@const MONO
+@purpose The built-in monospace family
+@type str
+@value "builtin:font/noto_sans_mono"
+@source_file crates/concordia-script-protocol/src/ui/style.rs
+@source_line 21
+
+---
+
+@const MAX_TEXT_OUTLINE
+@purpose The largest text outline, in logical pixels
+@type f32
+@value 64.0
+@source_file crates/concordia-script-protocol/src/ui/style.rs
+@source_line 193
+
+---
+
+@const MAX_TEXT_EFFECTS
+@purpose The most effects one run carries
+@type usize
+@value 4
+@source_file crates/concordia-script-protocol/src/ui/text_effect.rs
+@source_line 12
+
+---
+
+@const MAX_EFFECT_OFFSET
+@purpose The largest offset an effect moves a glyph, in logical pixels
+@type f32
+@value 512.0
+@source_file crates/concordia-script-protocol/src/ui/text_effect.rs
+@source_line 14
+
+---
+
+@const MAX_EFFECT_RATE
+@purpose The fastest an effect cycles, in hertz
+@type f32
+@value 240.0
+@source_file crates/concordia-script-protocol/src/ui/text_effect.rs
+@source_line 16
+
+---
+
+@const MAX_BOX_BYTES
+@purpose The most text a box holds, in bytes
+@type usize
+@value 64 * 1024
+@source_file crates/concordia-script-protocol/src/ui/textbox.rs
+@source_line 15
+
+---
+
+@const MAX_LEN
+@purpose The most a `max_len` may be
+@type u32
+@value 65536
+@source_file crates/concordia-script-protocol/src/ui/textbox.rs
+@source_line 17
+
+---
+
+@const MAX_SELECTED
+@purpose The most list items selected at once
+@type usize
+@value 4096
+@source_file crates/concordia-script-protocol/src/ui/textbox.rs
+@source_line 19
+
+---
+
+@const MASK
+@purpose The mask a password box draws for each character
+@type char
+@value '•'
+@source_file crates/concordia-script-protocol/src/ui/textbox.rs
+@source_line 21
+
+---
+
+@const MAX_RENDER_SCALE
+@purpose The largest scale magnitude a render transform takes
+@type f32
+@value 1000.0
+@source_file crates/concordia-script-protocol/src/ui/transform.rs
+@source_line 15
+
+---
+
+@const MAX_MODULATE
+@purpose The largest modulate channel (Godot allows overbright modulation)
+@type f32
+@value 16.0
+@source_file crates/concordia-script-protocol/src/ui/transform.rs
+@source_line 121
+
+---
+
+@const WHITE
+@purpose No change
+@type Modulate
+@value [1.0; 4]
+@source_file crates/concordia-script-protocol/src/ui/transform.rs
+@source_line 124
+
+---
+
+@const MAX_TEXT_BYTES
+@purpose The most text one `UiText` holds, in bytes
+@type usize
+@value 64 * 1024
+@source_file crates/concordia-script-protocol/src/ui/widgets.rs
+@source_line 12
+
+---
+
+@const MAX_TILES
+@purpose The most tiles a tiled image or nine-patch draws
+@type usize
+@value 4096
+@source_file crates/concordia-script-protocol/src/ui/widgets.rs
+@source_line 14
+
+---
+
+@type Preset
+@kind enum
+@purpose Godot's 16 layout presets
+@variants
+  | TopLeft — Top left corner
+  | TopRight — Top right corner
+  | BottomLeft — Bottom left corner
+  | BottomRight — Bottom right corner
+  | CenterLeft — Middle of the left edge
+  | CenterTop — Middle of the top edge
+  | CenterRight — Middle of the right edge
+  | CenterBottom — Middle of the bottom edge
+  | Center — The center
+  | LeftWide — The left edge, full height
+  | TopWide — The top edge, full width
+  | RightWide — The right edge, full height
+  | BottomWide — The bottom edge, full width
+  | VCenterWide — A vertical band through the center
+  | HCenterWide — A horizontal band through the center
+  | FullRect — The whole parent
+@methods sides
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/anchor.rs
+@source_line 12
+
+---
+
+@fn Preset.sides
+@sig (self) -> (Side, Side)
+@source_file crates/concordia-script-protocol/src/ui/anchor.rs
+@source_line 77
+
+---
+
+@type Side
+@kind enum
+@purpose Where an anchor sits on one axis
+@variants
+  | Begin
+  | Middle
+  | End
+  | Wide
+@implements [Clone, Copy]
+@source_file crates/concordia-script-protocol/src/ui/anchor.rs
+@source_line 69
+
+---
+
+@type UiCanvas
+@kind struct
+@purpose A widget painted by a script: `elements` in paint order, in its local space (UI pixels, origin at its top left, y...
+@fields
+  elements: [DrawElement] — What to draw, in order
+  clip: bool — Cut drawing at the widget's rect
+@methods default, check, clear, line, polyline, arc, circle, rect, colored_polygon, string, string_outline, set_transform, push
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-script-protocol/src/ui/canvas.rs
+@source_line 34
+
+---
+
+@fn UiCanvas.default
+@sig () -> UiCanvas
+@trait_impl Default
+@source_file crates/concordia-script-protocol/src/ui/canvas.rs
+@source_line 42
+
+---
+
+@fn UiCanvas.check
+@purpose Checks limits, finite values and per-element counts; the field names the element
+@sig (self) -> None ! UiError
+@calls [UiError.field, DrawElement.check]
+@source_file crates/concordia-script-protocol/src/ui/canvas.rs
+@source_line 186
+
+---
+
+@fn UiCanvas.clear
+@purpose Removes every element (the start of Godot's `_draw`)
+@sig (mut self) -> UiCanvas
+@source_file crates/concordia-script-protocol/src/ui/canvas.rs
+@source_line 201
+
+---
+
+@fn UiCanvas.line
+@purpose Adds a segment
+@sig (mut self, from: [f32; 2], to: [f32; 2], color: [f32; 4], width: f32) -> UiCanvas
+@calls [UiCanvas.push]
+@source_file crates/concordia-script-protocol/src/ui/canvas.rs
+@source_line 207
+
+---
+
+@fn UiCanvas.polyline
+@purpose Adds a one-colored polyline
+@sig (mut self, points: [[f32; 2]], color: [f32; 4], width: f32) -> UiCanvas
+@calls [UiCanvas.push]
+@source_file crates/concordia-script-protocol/src/ui/canvas.rs
+@source_line 218
+
+---
+
+@fn UiCanvas.arc
+@purpose Adds an outlined arc
+@sig (mut self, center: [f32; 2], radius: f32, start: f32, end: f32, points: u32, color: [f32; 4], width: f32) -> UiCanvas
+@calls [UiCanvas.push]
+@source_file crates/concordia-script-protocol/src/ui/canvas.rs
+@source_line 229
+
+---
+
+@fn UiCanvas.circle
+@purpose Adds a filled circle
+@sig (mut self, center: [f32; 2], radius: f32, color: [f32; 4]) -> UiCanvas
+@calls [UiCanvas.push]
+@source_file crates/concordia-script-protocol/src/ui/canvas.rs
+@source_line 252
+
+---
+
+@fn UiCanvas.rect
+@purpose Adds a filled rectangle
+@sig (mut self, rect: [f32; 4], color: [f32; 4]) -> UiCanvas
+@calls [UiCanvas.push]
+@source_file crates/concordia-script-protocol/src/ui/canvas.rs
+@source_line 264
+
+---
+
+@fn UiCanvas.colored_polygon
+@purpose Adds a one-colored filled polygon
+@sig (mut self, points: [[f32; 2]], color: [f32; 4]) -> UiCanvas
+@calls [UiCanvas.push]
+@source_file crates/concordia-script-protocol/src/ui/canvas.rs
+@source_line 274
+
+---
+
+@fn UiCanvas.string
+@purpose Adds a line of text at its baseline in the widget's font
+@sig (mut self, position: [f32; 2], text: impl Into[str], size: f32, color: [f32; 4]) -> UiCanvas
+@calls [UiCanvas.push]
+@source_file crates/concordia-script-protocol/src/ui/canvas.rs
+@source_line 284
+
+---
+
+@fn UiCanvas.string_outline
+@purpose Adds a line of text's outline only, reaching `outline` pixels out (Godot's `draw_string_outline`; its `size` is the...
+@sig (mut self, position: [f32; 2], text: impl Into[str], size: f32, outline: f32, color: [f32; 4]) -> UiCanvas
+@calls [UiCanvas.push]
+@source_file crates/concordia-script-protocol/src/ui/canvas.rs
+@source_line 305
+
+---
+
+@fn UiCanvas.set_transform
+@purpose Sets the transform for what follows from a position, a rotation (radians, clockwise on screen) and a scale...
+@sig (mut self, position: [f32; 2], rotation: f32, scale: [f32; 2]) -> UiCanvas
+@calls [UiCanvas.push]
+@source_file crates/concordia-script-protocol/src/ui/canvas.rs
+@source_line 327
+
+---
+
+@fn UiCanvas.push
+@purpose Appends any element
+@sig (mut self, element: DrawElement) -> UiCanvas
+@source_file crates/concordia-script-protocol/src/ui/canvas.rs
+@source_line 345
+
+---
+
+@type DrawElement
+@kind enum
+@purpose One draw element
+@variants
+  | Line(from: [f32; 2], to: [f32; 2], color: [f32; 4], width: f32, antialiased: bool) — A segment (`draw_line`)
+  | Polyline(points: [[f32; 2]], colors: [[f32; 4]], width: f32, antialiased: bool) — Connected segments (`draw_polyline`, `draw_polyline_colors`), mitred at the joins
+  | Arc(center: [f32; 2], radius: f32, start: f32, end: f32, points: u32, color: [f32; 4], width: f32, antialiased: bool) — An arc (`draw_arc`): `points` points from `start` to `end` (radians, clockwise on screen from +x)
+  | Circle(center: [f32; 2], radius: f32, color: [f32; 4], filled: bool, width: f32, antialiased: bool) — A circle, filled or outlined (`draw_circle`)
+  | Rect(rect: [f32; 4], color: [f32; 4], filled: bool, width: f32) — A rectangle, filled or outlined on its edges (`draw_rect`)
+  | Polygon(points: [[f32; 2]], colors: [[f32; 4]], uvs: [[f32; 2]], texture: AssetRef?) — A filled simple polygon, convex or not, with per-vertex colors and an optional texture (`draw_polygon`,...
+  | Texture(texture: AssetRef, position: [f32; 2], size: [f32; 2]?, region: [u32; 4]?, tint: [f32; 4]) — An image (`draw_texture`, `draw_texture_rect`, `draw_texture_rect_region`)
+  | Text(position: [f32; 2], text: str, font: AssetRef?, size: f32, color: [f32; 4], align: TextAlign, width: f32?, outline: f32) — A line of text from its baseline's left end (`draw_string`), through the UI's glyph atlas
+  | Transform([f32; 6]) — The transform for the elements after it (`draw_set_transform_matrix`): Godot's `Transform2D` columns `[x.x, x.y,...
+@methods text_run, check
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/canvas.rs
+@source_line 53
+
+---
+
+@fn DrawElement.text_run
+@purpose A text element as one unwrapped run and the width it aligns within (none for others)
+@sig (self) -> (UiText, f32?)?
+@calls [UiText.default]
+@source_file crates/concordia-script-protocol/src/ui/canvas.rs
+@source_line 355
+
+---
+
+@fn DrawElement.check
+@sig (self, at: str) -> None ! UiError
+@calls [finite, check_points, check_colors, in_range, UiError.field, check_region]
+@source_file crates/concordia-script-protocol/src/ui/canvas.rs
+@source_line 384
+
+---
+
+@type UiState
+@kind struct
+@purpose What the pointer and keyboard are doing to a widget
+@fields
+  hovered: bool — The pointer is over it
+  pressed: bool — Pressed and not yet released
+  focused: bool — It has keyboard focus
+  disabled: bool — Ignores input and draws its theme's `disabled` style (set by you)
+  hover_ticks: u32 — Ticks it has been hovered (tooltips)
+  item: u32? — The highlighted item (open dropdown)
+  grab: Grab? — A grabbed scroll thumb
+  tip: [f32; 2]? — Where its tooltip shows (UI space of its root)
+@methods check
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 28
+
+---
+
+@fn UiState.check
+@purpose Checks the drag and tooltip points are finite
+@sig (self) -> None ! UiError
+@calls [finite]
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 49
+
+---
+
+@type Grab
+@kind struct
+@purpose A grabbed scroll thumb: which bar, and how far along the thumb it was grabbed
+@fields
+  bar: Orientation — The bar (`Horizontal` scrolls x)
+  at: f32 — Pixels from the thumb's start
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 63
+
+---
+
+@type ActionOn
+@kind enum
+@purpose When a button acts
+@variants
+  | Release — On release over the widget it was pressed on (WAI-ARIA)
+  | Press — On press
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 72
+
+---
+
+@type UiButton
+@kind struct
+@purpose A clickable widget; raises `UiPressed`
+@fields
+  action_on: ActionOn — When it fires
+@methods check
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 84
+
+---
+
+@fn UiButton.check
+@purpose Always valid
+@sig (self) -> None ! UiError
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 91
+
+---
+
+@type ToggleLook
+@kind enum
+@purpose How a toggle draws
+@variants
+  | Checkbox — A box, filled when on
+  | Switch — A track with a knob
+  | Button — The whole widget, in its theme's `pressed` style when on
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 98
+
+---
+
+@type UiToggle
+@kind struct
+@purpose A checkbox, switch or toggle button; in a `group`, a radio
+@fields
+  on: bool — On or off
+  look: ToggleLook — How it draws
+  group: str? — Toggles sharing a group keep at most one on
+  allow_none: bool — In a group, clicking the one that's on turns it off
+  label_gap: f32 — Pixels between the box and the label
+@methods default, check
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 112
+
+---
+
+@fn UiToggle.default
+@sig () -> UiToggle
+@trait_impl Default
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 127
+
+---
+
+@fn UiToggle.check
+@purpose Checks the group name and the gap
+@sig (self) -> None ! UiError
+@calls [UiError.field, in_range]
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 140
+
+---
+
+@type UiSlider
+@kind struct
+@purpose A value picked along a track; raises `UiValueChanged`
+@fields
+  value: f32 — The value (clamped to min..max when drawn)
+  min: f32 — The low end
+  max: f32 — The high end
+  step: f32 — Snap step (0: continuous)
+  orientation: Orientation — Its direction
+  page: f32 — What Page Up / Page Down move
+@methods default, check, snap, fraction, key_step
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 154
+
+---
+
+@fn UiSlider.default
+@sig () -> UiSlider
+@trait_impl Default
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 170
+
+---
+
+@fn UiSlider.check
+@purpose Checks finite values, min < max, step in 0..=(max − min) and a positive page
+@sig (self) -> None ! UiError
+@calls [finite, UiError.field, in_range]
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 184
+
+---
+
+@fn UiSlider.snap
+@purpose `v` snapped to the step from `min` (min + round((v − min) / step) · step), then clamped
+@sig (self, v: f32) -> f32
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 197
+
+---
+
+@fn UiSlider.fraction
+@purpose The value's position along the track, 0..1.
+@sig (self) -> f32
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 206
+
+---
+
+@fn UiSlider.key_step
+@purpose One keyboard step: the step, or 1 % of the range when continuous
+@sig (self) -> f32
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 211
+
+---
+
+@type UiDropdown
+@kind struct
+@purpose A button showing the selected option; opens a list
+@fields
+  options: [str] — The choices
+  selected: u32? — The chosen one
+  open: bool — Whether the list is showing
+  max_visible: u32 — Most rows the list shows at once
+@methods default, check
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 223
+
+---
+
+@fn UiDropdown.default
+@sig () -> UiDropdown
+@trait_impl Default
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 236
+
+---
+
+@fn UiDropdown.check
+@purpose Checks the options, the selection and the list's height
+@sig (self) -> None ! UiError
+@calls [labels, UiError.field]
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 248
+
+---
+
+@type UiTabs
+@kind struct
+@purpose Pages with a row of titles; the children are the pages and only the selected one is laid out and drawn
+@fields
+  selected: u32 — The shown page (clamped to the pages there are)
+  titles: [str] — One title per page
+@methods check
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 272
+
+---
+
+@fn UiTabs.check
+@purpose Checks the titles
+@sig (self) -> None ! UiError
+@calls [labels]
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 281
+
+---
+
+@type UiTooltip
+@kind struct
+@purpose Text shown near the pointer after the widget is hovered for a while
+@fields
+  text: str — What it says
+  delay_ticks: u32 — Ticks of hovering before it shows
+@methods default, new, check
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 290
+
+---
+
+@fn UiTooltip.default
+@sig () -> UiTooltip
+@calls [UiTooltip.new]
+@trait_impl Default
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 299
+
+---
+
+@fn UiTooltip.new
+@purpose A tooltip with the default delay (30 ticks)
+@sig (text: impl Into[str]) -> UiTooltip
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 306
+
+---
+
+@fn UiTooltip.check
+@purpose Checks 1..=4096 bytes of text and a delay of at most 6000 ticks
+@sig (self) -> None ! UiError
+@calls [UiError.field]
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 314
+
+---
+
+@type ScrollBar
+@kind enum
+@purpose When a scroll bar shows
+@variants
+  | Auto — When the content overflows that axis
+  | Always — Always (the axis scrolls)
+  | Never — Never; the axis doesn't scroll and the content fits it
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 327
+
+---
+
+@type UiScroll
+@kind struct
+@purpose Clips its children and scrolls them by `offset` (wheel and bar drags)
+@fields
+  offset: [f32; 2] — How far the content is scrolled, in pixels (clamped to the content)
+  horizontal: ScrollBar — The horizontal bar
+  vertical: ScrollBar — The vertical bar
+  step: f32 — Pixels per wheel line
+  bar_width: f32 — Bar thickness in pixels
+@methods default, check, scrolls
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 341
+
+---
+
+@fn UiScroll.default
+@sig () -> UiScroll
+@trait_impl Default
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 357
+
+---
+
+@fn UiScroll.check
+@purpose Checks a finite offset, a step in (0, 10000] and a bar width in 1..=64.
+@sig (self) -> None ! UiError
+@calls [finite, UiError.field, in_range]
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 370
+
+---
+
+@fn UiScroll.scrolls
+@purpose Whether `axis` (0: x, 1: y) scrolls
+@sig (self, axis: usize) -> bool
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 379
+
+---
+
+@type UiFocus
+@kind struct
+@purpose Keyboard focus order and explicit neighbours
+@fields
+  order: i32? — Tab order (widgets with one come first, ascending; then tree order)
+  up: EntityId? — Up arrow goes here
+  down: EntityId? — Down arrow goes here
+  left: EntityId? — Left arrow goes here
+  right: EntityId? — Right arrow goes here
+  next: EntityId? — Tab goes here
+  prev: EntityId? — Shift-Tab goes here
+  mode: FocusMode — How the widget takes focus (Unreal's `SetIsFocusable`; Godot's `focus_mode`)
+@methods check
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 393
+
+---
+
+@fn UiFocus.check
+@purpose Always valid (a missing neighbour falls back to the default order)
+@sig (self) -> None ! UiError
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 426
+
+---
+
+@type FocusMode
+@kind enum
+@purpose How an interactive widget takes keyboard focus
+@variants
+  | All — By click, Tab, arrows and scripts (Godot's `FOCUS_ALL`)
+  | Click — By click and scripts only: Tab and arrows pass it by (Godot's `FOCUS_CLICK`)
+  | None — Never (Unreal's `SetIsFocusable(false)`; Godot's `FOCUS_NONE`)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 414
+
+---
+
+@type UiSounds
+@kind struct
+@purpose Cues raised on the widget (`PlayCue`, unpositioned) as it is used
+@fields
+  hover: AssetRef? — The pointer arrives
+  press: AssetRef? — Pressed
+  release: AssetRef? — Released over it (a button fires)
+  toggle: AssetRef? — A toggle flips
+  change: AssetRef? — A slider, dropdown or tab value changes
+@methods check
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 435
+
+---
+
+@fn UiSounds.check
+@purpose Always valid (a missing cue is the audio module's warning)
+@sig (self) -> None ! UiError
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 450
+
+---
+
+@type UiPressed
+@kind struct
+@purpose A button fired (signal, next tick)
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 458
+
+---
+
+@type UiToggled
+@kind struct
+@purpose A toggle flipped (signal)
+@fields
+  on: bool — Its new state
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 463
+
+---
+
+@type UiValueChanged
+@kind struct
+@purpose A slider moved (signal)
+@fields
+  value: f32 — The new value
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 471
+
+---
+
+@type UiSelected
+@kind struct
+@purpose A dropdown option or tab was chosen (signal)
+@fields
+  index: u32 — Its index
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 479
+
+---
+
+@type UiFocusChanged
+@kind struct
+@purpose Focus arrived or left (signal)
+@fields
+  focused: bool — Whether it now has focus
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 487
+
+---
+
+@type UiError
+@kind enum
+@purpose Why a UI component, theme or font was refused
+@variants
+  | Field(component: str, field: str, reason: str) — A field breaks a rule
+  | Read(str) — A file or asset couldn't be read
+@methods field, field_name
+@implements [Debug, Clone, PartialEq, Error]
+@source_file crates/concordia-script-protocol/src/ui/error.rs
+@source_line 7
+
+---
+
+@fn UiError.field
+@purpose A field error
+@sig (component: str, field: impl Into[str], reason: impl Into[str]) -> UiError
+@source_file crates/concordia-script-protocol/src/ui/error.rs
+@source_line 25
+
+---
+
+@fn UiError.field_name
+@purpose The field at fault, if this is a field error
+@sig (self) -> str?
+@source_file crates/concordia-script-protocol/src/ui/error.rs
+@source_line 38
+
+---
+
+@type Rect
+@kind struct
+@purpose A rectangle
+@fields
+  x: f32 — Left
+  y: f32 — Top
+  w: f32 — Width
+  h: f32 — Height
+@methods new, right, bottom, intersect, inset, contains
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/geom.rs
+@source_line 9
+
+---
+
+@fn Rect.new
+@purpose A rect from its corner and size
+@sig (x: f32, y: f32, w: f32, h: f32) -> Rect
+@const_fn true
+@source_file crates/concordia-script-protocol/src/ui/geom.rs
+@source_line 22
+
+---
+
+@fn Rect.right
+@purpose The right edge
+@sig (self) -> f32
+@source_file crates/concordia-script-protocol/src/ui/geom.rs
+@source_line 27
+
+---
+
+@fn Rect.bottom
+@purpose The bottom edge
+@sig (self) -> f32
+@source_file crates/concordia-script-protocol/src/ui/geom.rs
+@source_line 32
+
+---
+
+@fn Rect.intersect
+@purpose The overlap of two rects (empty rects have zero size)
+@sig (self, other: Rect) -> Rect
+@calls [Rect.right, Rect.bottom, Rect.new]
+@source_file crates/concordia-script-protocol/src/ui/geom.rs
+@source_line 37
+
+---
+
+@fn Rect.inset
+@purpose Shrunk by `edges` on each side (never below zero size)
+@sig (self, edges: Edges) -> Rect
+@calls [Rect.new]
+@source_file crates/concordia-script-protocol/src/ui/geom.rs
+@source_line 46
+
+---
+
+@fn Rect.contains
+@purpose Whether `[x, y]` lies inside (left and top edges inclusive)
+@sig (self, point: [f32; 2]) -> bool
+@calls [Rect.right, Rect.bottom]
+@source_file crates/concordia-script-protocol/src/ui/geom.rs
+@source_line 56
+
+---
+
+@type Edges
+@kind struct
+@purpose A value per side
+@fields
+  left: f32 — Left
+  top: f32 — Top
+  right: f32 — Right
+  bottom: f32 — Bottom
+@methods all, new, values, vertical, horizontal
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/geom.rs
+@source_line 68
+
+---
+
+@fn Edges.all
+@purpose The same value on every side
+@sig (v: f32) -> Edges
+@calls [Edges.new]
+@const_fn true
+@source_file crates/concordia-script-protocol/src/ui/geom.rs
+@source_line 81
+
+---
+
+@fn Edges.new
+@purpose Left, top, right, bottom
+@sig (left: f32, top: f32, right: f32, bottom: f32) -> Edges
+@const_fn true
+@source_file crates/concordia-script-protocol/src/ui/geom.rs
+@source_line 86
+
+---
+
+@fn Edges.values
+@purpose The four values in order
+@sig (self) -> [f32; 4]
+@source_file crates/concordia-script-protocol/src/ui/geom.rs
+@source_line 96
+
+---
+
+@fn Edges.vertical
+@purpose Top plus bottom
+@sig (self) -> f32
+@source_file crates/concordia-script-protocol/src/ui/geom.rs
+@source_line 101
+
+---
+
+@fn Edges.horizontal
+@purpose Left plus right
+@sig (self) -> f32
+@source_file crates/concordia-script-protocol/src/ui/geom.rs
+@source_line 106
+
+---
+
+@type UiGeometry
+@kind struct
+@purpose Where layout last placed a widget, written by the UI's simulation (`ui.interact`, at the start of each tick,...
+@fields
+  local: Rect — Its box relative to its parent widget's box (a root's is its canvas), in UI pixels (Godot's `position` and `size`,...
+  canvas: Rect — Its box in its root's canvas space, in UI pixels (Godot's `global_position`, `get_global_rect`)
+  content: Rect — Its box less padding, in canvas space
+  viewport: Rect — Its box on the viewport, in logical pixels, after the root's stretch (Unreal's absolute position and size)
+@methods size
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/geometry.rs
+@source_line 17
+
+---
+
+@fn UiGeometry.size
+@purpose Its size in UI pixels (Godot's `size`, Unreal's `GetLocalSize`)
+@sig (self) -> [f32; 2]
+@source_file crates/concordia-script-protocol/src/ui/geometry.rs
+@source_line 33
+
+---
+
+@type UiFocusRequest
+@kind struct
+@purpose A signal: give the target widget keyboard focus (`focus: true`; `SetFocus`, `grab_focus`) or take it away if it has...
+@fields
+  focus: bool — Take focus (else give it up)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/navigation.rs
+@source_line 15
+
+---
+
+@type UiNavigation
+@kind struct
+@purpose Where the UI's navigation goes from a focusable widget, as the last layout found it (engine written by `ui.interact`...
+@fields
+  up: EntityId? — Up arrow / d-pad up goes here
+  down: EntityId? — Down goes here
+  left: EntityId? — Left goes here
+  right: EntityId? — Right goes here
+  next: EntityId? — Tab goes here
+  prev: EntityId? — Shift-Tab goes here
+@methods toward
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/navigation.rs
+@source_line 28
+
+---
+
+@fn UiNavigation.toward
+@purpose The widget `dir` goes to
+@sig (self, dir: NavDir) -> EntityId?
+@source_file crates/concordia-script-protocol/src/ui/navigation.rs
+@source_line 62
+
+---
+
+@type NavDir
+@kind enum
+@purpose A navigation direction (Unreal's `EUINavigation`, Godot's `Side` plus next and previous)
+@variants
+  | Up — Up
+  | Down — Down
+  | Left — Left
+  | Right — Right
+  | Next — Next in Tab order
+  | Prev — Previous in Tab order
+@implements [Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize]
+@source_file crates/concordia-script-protocol/src/ui/navigation.rs
+@source_line 45
+
+---
+
+@type Length
+@kind enum
+@purpose A length along one axis
+@variants
+  | Auto — From the content or the layout
+  | Px(f32) — Logical pixels (≥ 0)
+  | Percent(f32) — Percent of the parent's content box (0..100).
+@methods check, px
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/node.rs
+@source_line 17
+
+---
+
+@fn Length.check
+@sig (self, field: str) -> None ! UiError
+@calls [in_range]
+@source_file crates/concordia-script-protocol/src/ui/node.rs
+@source_line 28
+
+---
+
+@fn Length.px
+@purpose The pixel value, if this is `Px`
+@sig (self) -> f32?
+@source_file crates/concordia-script-protocol/src/ui/node.rs
+@source_line 37
+
+---
+
+@type Layout
+@kind enum
+@purpose How a node lays out its in-flow children
+@variants
+  | Flex(Flex) — CSS Flexbox
+  | Grid(Grid) — CSS Grid with explicit tracks
+  | Stack — Children overlap, each filling the content box (like Godot's `PanelContainer`)
+@methods default
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-script-protocol/src/ui/node.rs
+@source_line 47
+
+---
+
+@fn Layout.default
+@sig () -> Layout
+@trait_impl Default
+@source_file crates/concordia-script-protocol/src/ui/node.rs
+@source_line 57
+
+---
+
+@type Flex
+@kind struct
+@purpose Flexbox settings
+@fields
+  direction: Direction — The main axis
+  wrap: bool — Wrap onto more lines
+  justify: Justify — Placement along the main axis
+  align_items: Align — Placement across it
+  align_content: Justify — Placement of wrapped lines
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/node.rs
+@source_line 66
+
+---
+
+@type Direction
+@kind enum
+@purpose A flex main axis
+@variants
+  | Row — Left to right
+  | Column — Top to bottom
+  | RowReverse — Right to left
+  | ColumnReverse — Bottom to top
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/node.rs
+@source_line 81
+
+---
+
+@type Justify
+@kind enum
+@purpose Distribution along an axis
+@variants
+  | Start — Packed at the start
+  | End — Packed at the end
+  | Center — Centered
+  | SpaceBetween — Even gaps between, none at the ends
+  | SpaceAround — Half gaps at the ends
+  | SpaceEvenly — Equal gaps everywhere
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/node.rs
+@source_line 95
+
+---
+
+@type Align
+@kind enum
+@purpose Alignment across an axis
+@variants
+  | Stretch — Filling the line
+  | Start — At the start
+  | End — At the end
+  | Center — Centered
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/node.rs
+@source_line 113
+
+---
+
+@type Grid
+@kind struct
+@purpose Grid settings
+@fields
+  columns: [Track] — Column tracks (children fill row by row)
+  rows: [Track] — Row tracks (more rows are added at `Auto`)
+  justify_items: Align — Cell alignment across columns
+  align_items: Align — Cell alignment across rows
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/node.rs
+@source_line 129
+
+---
+
+@type Track
+@kind enum
+@purpose A grid track's size
+@variants
+  | Px(f32) — Logical pixels
+  | Fr(f32) — A share of the free space
+  | Percent(f32) — Percent of the grid's content box
+  | Auto — Fits its content
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/node.rs
+@source_line 142
+
+---
+
+@type Position
+@kind enum
+@purpose Where a node goes: in its parent's flow, or pinned by anchors
+@variants
+  | InFlow — Laid out by the parent's layout
+  | Anchored(Anchored) — Pinned inside the parent by anchors and offsets
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/node.rs
+@source_line 155
+
+---
+
+@type Anchored
+@kind struct
+@purpose Godot-style anchors: each edge sits at `anchor × parent size + offset`
+@fields
+  anchors: Edges — Anchor fractions of the parent (0..1).
+  offsets: Edges — Pixel offsets from the anchors
+  grow_h: Grow — Which side moves when the rect is narrower than the minimum width
+  grow_v: Grow — Which side moves when the rect is shorter than the minimum height
+@methods preset
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/node.rs
+@source_line 167
+
+---
+
+@fn Anchored.preset
+@purpose A preset's anchors and offsets for a `size` box `margin` pixels from the parent's edges, with Godot's grow...
+@sig (preset: Preset, size: [f32; 2], margin: f32) -> Anchored
+@calls [Preset.sides, axis, Edges.new]
+@source_file crates/concordia-script-protocol/src/ui/anchor.rs
+@source_line 114
+
+---
+
+@type Grow
+@kind enum
+@purpose Which way a too-small anchored rect grows
+@variants
+  | Begin — Toward the left or top
+  | End — Toward the right or bottom
+  | Both — Both ways, about the center
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/node.rs
+@source_line 180
+
+---
+
+@type UiNode
+@kind struct
+@purpose A widget's box
+@fields
+  width: Length — Width (ignored when anchored)
+  height: Length — Height (ignored when anchored)
+  min_width: Length — Minimum width
+  min_height: Length — Minimum height
+  max_width: Length — Maximum width
+  max_height: Length — Maximum height
+  margin: Edges — Space outside the box
+  padding: Edges — Space inside the box, around the children
+  gap: [f32; 2] — Gaps between children `[column, row]`
+  layout: Layout — How the children lay out
+  position: Position — In flow, or anchored
+  grow: f32 — Flex grow factor
+  shrink: f32 — Flex shrink factor
+  order: i32 — Sibling order (then entity id)
+  visible: bool — Drawn and laid out
+  clip: bool — Clips the children to this box
+  z: i32 — Draw order among siblings (higher on top)
+  pointer: PointerFilter — Whether the pointer stops here or passes to what is below
+  render: RenderTransform — How the laid-out box and its subtree are drawn and hit (M21 21.49; layout ignores it)
+  modulate: Modulate — Multiplies the colour of this node and its subtree (M21 21.49; Unreal's `SetColorAndOpacity` and render opacity,...
+  self_modulate: Modulate — Multiplies this node's own colour only (Godot's `self_modulate`), linear RGBA
+@methods default, check, check_anchored
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-script-protocol/src/ui/node.rs
+@source_line 194
+
+---
+
+@fn UiNode.default
+@sig () -> UiNode
+@calls [Layout.default, RenderTransform.default]
+@trait_impl Default
+@source_file crates/concordia-script-protocol/src/ui/node.rs
+@source_line 255
+
+---
+
+@fn UiNode.check
+@purpose Checks every field (finite values, ranges, min ≤ max, anchors in order)
+@sig (self) -> None ! UiError
+@calls [Length.check, min_le_max, check_edges, in_range, check_layout, RenderTransform.check, check_modulate, UiNode.check_anchored]
+@source_file crates/concordia-script-protocol/src/ui/node.rs
+@source_line 284
+
+---
+
+@fn UiNode.check_anchored
+@sig (self, a: Anchored) -> None ! UiError
+@calls [check_edges, UiError.field]
+@source_file crates/concordia-script-protocol/src/ui/node.rs
+@source_line 309
+
+---
+
+@type PointerFilter
+@kind enum
+@purpose Whether a node takes the pointer (Godot's `mouse_filter`, for semantics)
+@variants
+  | Auto — Interactive widgets and boxes with a background stop it; the rest pass it on
+  | Stop — Always stops it (the click never reaches the world)
+  | Ignore — Never stops it
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/node.rs
+@source_line 244
+
+---
+
+@type Stretch
+@kind enum
+@purpose Whether the canvas scales with the viewport
+@variants
+  | Disabled — UI space is the viewport, at scale 1
+  | Scale — The canvas scales to the viewport by `aspect`
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/root.rs
+@source_line 15
+
+---
+
+@type Aspect
+@kind enum
+@purpose How a scaled canvas keeps its shape
+@variants
+  | Ignore — Stretched to fill, non-uniformly
+  | Keep — Uniform, with bars
+  | KeepWidth — Uniform; taller viewports show more height
+  | KeepHeight — Uniform; wider viewports show more width
+  | Expand — Uniform; every viewport shows more of the canvas, no bars
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/root.rs
+@source_line 25
+
+---
+
+@type RootSpace
+@kind enum
+@purpose Where a root draws
+@variants
+  | Screen — Over the screen
+  | World(offset: [f32; 3], pixel_size: f32) — At its entity's position in the world (2.7b.3).
+@implements [Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/root.rs
+@source_line 41
+
+---
+
+@type UiRoot
+@kind struct
+@purpose The top of a UI tree: its children are the entity's `Parent` children
+@fields
+  canvas: [f32; 2] — The base canvas size in logical pixels
+  stretch: Stretch — Whether the canvas scales
+  aspect: Aspect — How a scaled canvas keeps its shape
+  space: RootSpace — Screen or world
+  z: i32 — Draw order among roots (higher on top)
+@methods default, check
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-script-protocol/src/ui/root.rs
+@source_line 58
+
+---
+
+@fn UiRoot.default
+@sig () -> UiRoot
+@trait_impl Default
+@source_file crates/concordia-script-protocol/src/ui/root.rs
+@source_line 72
+
+---
+
+@fn UiRoot.check
+@purpose Checks the canvas and the world space's pixel size
+@sig (self) -> None ! UiError
+@calls [in_range, finite]
+@source_file crates/concordia-script-protocol/src/ui/root.rs
+@source_line 85
+
+---
+
+@type CanvasMap
+@kind struct
+@purpose How UI space maps to the viewport: `viewport = ui × scale + offset`
+@fields
+  scale: [f32; 2] — Viewport pixels per UI pixel, per axis
+  offset: [f32; 2] — Where UI (0, 0) lands, in viewport logical pixels
+  size: [f32; 2] — The UI space's size
+@methods apply, unapply
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/root.rs
+@source_line 107
+
+---
+
+@fn CanvasMap.apply
+@purpose Maps a UI point to the viewport
+@sig (self, p: [f32; 2]) -> [f32; 2]
+@source_file crates/concordia-script-protocol/src/ui/root.rs
+@source_line 118
+
+---
+
+@fn CanvasMap.unapply
+@purpose Maps a viewport point back to UI space
+@sig (self, p: [f32; 2]) -> [f32; 2]
+@source_file crates/concordia-script-protocol/src/ui/root.rs
+@source_line 126
+
+---
+
+@type Background
+@kind enum
+@purpose A box's fill
+@variants
+  | Solid([f32; 4]) — One linear RGBA color
+  | Linear(angle_deg: f32, stops: [GradientStop]) — A linear gradient across the box at `angle_deg` (0: bottom to top, 90: left to right, as CSS `linear-gradient`)
+  | Radial(center: [f32; 2], radius: [f32; 2], stops: [GradientStop]) — A radial gradient: offset 1 at `radius` (fractions of the box) from `center`
+  | Material(material: AssetRef, texture: AssetRef?, tint: [f32; 4]) — A UI-domain material fills the box (M21 21.40: Unreal's widget material brush, Godot's `CanvasItem.material`); its...
+@methods check
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/style.rs
+@source_line 25
+
+---
+
+@fn Background.check
+@purpose Checks finite values and 2–8 ascending stops in 0..1 (`component` and `field` name it)
+@sig (self, component: str, field: str) -> None ! UiError
+@calls [finite, check_stops, UiError.field]
+@source_file crates/concordia-script-protocol/src/ui/style.rs
+@source_line 61
+
+---
+
+@type GradientStop
+@kind struct
+@purpose A gradient stop
+@fields
+  offset: f32 — Position, 0..1.
+  color: [f32; 4] — Linear RGBA
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/style.rs
+@source_line 121
+
+---
+
+@type Border
+@kind struct
+@purpose A border drawn inside the box
+@fields
+  width: f32 — Width in logical pixels
+  color: [f32; 4] — Linear RGBA
+  blend: bool — Fades from `color` at the box's edge into the fill at the border's inner side
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/style.rs
+@source_line 133
+
+---
+
+@type Cursor
+@kind enum
+@purpose The pointer's look over a widget (a presentation hint)
+@variants
+  | Arrow — The arrow
+  | Pointer — A pointing hand
+  | Text — A text beam
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/style.rs
+@source_line 147
+
+---
+
+@type UiStyle
+@kind struct
+@purpose How a widget looks; unset fields come from its theme, then the defaults
+@fields
+  background: Background? — The box's fill
+  border: Border? — The border
+  radius: [f32; 4]? — Corner radii `[top left, top right, bottom right, bottom left]`
+  opacity: f32? — Multiplies this widget's and its children's alpha (0..1).
+  font: AssetRef? — The text font family (a font asset)
+  font_size: f32? — The text size in logical pixels
+  weight: f32? — The text weight (100..900; 400 regular, 700 bold)
+  italic: bool? — Italic text
+  color: [f32; 4]? — The text color (linear RGBA)
+  cursor: Cursor? — The pointer's look
+  text_outline: TextOutline? — An outline around the text (M21 21.40; Unreal's font `OutlineSettings`, Godot's `outline_size` / `font_outline_color`)
+  text_shadow: TextShadow? — A shadow behind the text (Unreal's `ShadowOffset` / `ShadowColorAndOpacity`, Godot's `shadow_offset_*` /...
+@methods check, or
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/style.rs
+@source_line 161
+
+---
+
+@fn UiStyle.check
+@purpose Checks stops, ranges and finite values
+@sig (self) -> None ! UiError
+@calls [Background.check, in_range, finite, UiError.field, TextOutline.check, TextShadow.check]
+@source_file crates/concordia-script-protocol/src/ui/style.rs
+@source_line 253
+
+---
+
+@fn UiStyle.or
+@purpose Fills every unset field from `other`
+@sig (self, other: UiStyle) -> UiStyle
+@source_file crates/concordia-script-protocol/src/ui/style.rs
+@source_line 289
+
+---
+
+@type TextOutline
+@kind struct
+@purpose An outline drawn around each glyph, beneath the text (M21 21.40).
+@fields
+  width: f32 — How far it reaches out from the glyph's edge, in logical pixels (0: none)
+  color: [f32; 4] — Linear RGBA
+@methods check
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/style.rs
+@source_line 198
+
+---
+
+@fn TextOutline.check
+@purpose Checks the width and colour (`field` names it)
+@sig (self, component: str, field: str) -> None ! UiError
+@calls [in_range, finite]
+@source_file crates/concordia-script-protocol/src/ui/style.rs
+@source_line 209
+
+---
+
+@type TextShadow
+@kind struct
+@purpose A copy of the text drawn offset beneath it, optionally outlined (M21 21.40).
+@fields
+  offset: [f32; 2] — Its offset from the text in logical pixels (+x right, +y down)
+  color: [f32; 4] — Linear RGBA
+  outline: f32 — The shadow's own outline width in logical pixels (0: the glyphs' shape)
+@methods check
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/style.rs
+@source_line 224
+
+---
+
+@fn TextShadow.check
+@purpose Checks the offset, colour and outline (`field` names it)
+@sig (self, component: str, field: str) -> None ! UiError
+@calls [finite, in_range]
+@source_file crates/concordia-script-protocol/src/ui/style.rs
+@source_line 238
+
+---
+
+@type UiThemed
+@kind struct
+@purpose Names a `.theme.ron` and a class in it
+@fields
+  theme: AssetRef — The theme asset
+  class: str — The class name
+@methods check
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/style.rs
+@source_line 311
+
+---
+
+@fn UiThemed.check
+@purpose Checks the class name isn't empty
+@sig (self) -> None ! UiError
+@calls [UiError.field]
+@source_file crates/concordia-script-protocol/src/ui/style.rs
+@source_line 320
+
+---
+
+@type WidgetState
+@kind enum
+@purpose A widget's interaction state, for theme lookups (driven by `UiState` in 2.7b.2).
+@variants
+  | Normal — At rest
+  | Hover — Under the pointer
+  | Pressed — Held down
+  | Disabled — Disabled
+  | Focused — Focused
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/style.rs
+@source_line 330
+
+---
+
+@type ResolvedStyle
+@kind struct
+@purpose A style with every field decided
+@fields
+  background: Background? — The fill
+  border: Border? — The border
+  radius: [f32; 4] — Corner radii
+  opacity: f32 — Opacity
+  font: AssetRef — The font family
+  font_size: f32 — The text size
+  weight: f32 — The text weight
+  italic: bool — Italic
+  color: [f32; 4] — The text color
+  cursor: Cursor — The pointer's look
+  text_outline: TextOutline? — The text outline (inherited like the colour)
+  text_shadow: TextShadow? — The text shadow (inherited like the colour)
+@methods default, from_style, over, inherited
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-script-protocol/src/ui/style.rs
+@source_line 346
+
+---
+
+@fn ResolvedStyle.default
+@sig () -> ResolvedStyle
+@calls [sans]
+@trait_impl Default
+@source_file crates/concordia-script-protocol/src/ui/style.rs
+@source_line 382
+
+---
+
+@fn ResolvedStyle.from_style
+@purpose `style`'s set fields over the defaults
+@sig (style: UiStyle) -> ResolvedStyle
+@calls [ResolvedStyle.over, ResolvedStyle.default]
+@source_file crates/concordia-script-protocol/src/ui/style.rs
+@source_line 402
+
+---
+
+@fn ResolvedStyle.over
+@purpose `style`'s set fields over `base`
+@sig (style: UiStyle, base: ResolvedStyle) -> ResolvedStyle
+@source_file crates/concordia-script-protocol/src/ui/style.rs
+@source_line 407
+
+---
+
+@fn ResolvedStyle.inherited
+@purpose The defaults, with the text fields taken from `parent`
+@sig (parent: ResolvedStyle?) -> ResolvedStyle
+@calls [ResolvedStyle.default]
+@source_file crates/concordia-script-protocol/src/ui/style.rs
+@source_line 425
+
+---
+
+@type TextEffect
+@kind enum
+@purpose One animated effect on a run's glyphs
+@variants
+  | Wave(amplitude: f32, frequency: f32, wavelength: f32) — Up and down along a sine wave (`[wave]`)
+  | Tornado(radius: f32, frequency: f32, wavelength: f32) — Round a circle (`[tornado]`)
+  | Shake(level: f32, rate: f32) — Jitter by a fresh pseudo-random offset per glyph `rate` times a second (`[shake]`)
+  | Rainbow(frequency: f32, wavelength: f32, saturation: f32, value: f32) — Hue cycling along the line and over time (`[rainbow]`); alpha is the run's
+  | Pulse(frequency: f32, color: [f32; 4]) — Eases the colour to the run's colour times `color` and back (`[pulse]`)
+  | Fade(start: u32, length: u32) — Fades glyphs out along the run (`[fade]`): glyph `start` is opaque and glyph `start + length` and later are clear
+@methods check
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/text_effect.rs
+@source_line 21
+
+---
+
+@fn TextEffect.check
+@purpose Checks the parameters, naming the field under `field` (e.g. `runs/0/effects/1`)
+@sig (self, component: str, field: str) -> None ! UiError
+@calls [in_range, UiError.field, finite]
+@source_file crates/concordia-script-protocol/src/ui/text_effect.rs
+@source_line 77
+
+---
+
+@type UiTextBox
+@kind struct
+@purpose An editable text field
+@fields
+  text: str — The text
+  placeholder: str — Shown, muted, while the text is empty
+  multiline: bool — Enter breaks lines instead of submitting
+  max_len: u32? — The most characters it takes
+  password: bool — Draws a mask for each character (the text itself stays real)
+  editable: bool — Typing changes it (else it only selects and copies)
+  caret: u32 — The caret, a byte offset
+  anchor: u32 — The selection's other end, a byte offset (equal to `caret` when nothing is selected)
+  wrap: Wrap — How a multi-line box wraps
+@methods default, check, selection, shown, shown_offset, text_offset
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-script-protocol/src/ui/textbox.rs
+@source_line 28
+
+---
+
+@fn UiTextBox.default
+@sig () -> UiTextBox
+@trait_impl Default
+@source_file crates/concordia-script-protocol/src/ui/textbox.rs
+@source_line 50
+
+---
+
+@fn UiTextBox.check
+@purpose Checks the sizes, the offsets and that a single-line box has no newline
+@sig (self) -> None ! UiError
+@calls [UiError.field]
+@source_file crates/concordia-script-protocol/src/ui/textbox.rs
+@source_line 67
+
+---
+
+@fn UiTextBox.selection
+@purpose The selected byte range (empty when nothing is selected)
+@sig (self) -> Range[usize]
+@source_file crates/concordia-script-protocol/src/ui/textbox.rs
+@source_line 98
+
+---
+
+@fn UiTextBox.shown
+@purpose What it draws: the text, or a mask per character for a password box
+@sig (self) -> str
+@source_file crates/concordia-script-protocol/src/ui/textbox.rs
+@source_line 104
+
+---
+
+@fn UiTextBox.shown_offset
+@purpose Byte offset `at` of the text in the drawn text (they differ for a password box)
+@sig (self, at: usize) -> usize
+@source_file crates/concordia-script-protocol/src/ui/textbox.rs
+@source_line 112
+
+---
+
+@fn UiTextBox.text_offset
+@purpose The text offset of drawn offset `at` (the inverse of `shown_offset`)
+@sig (self, at: usize) -> usize
+@source_file crates/concordia-script-protocol/src/ui/textbox.rs
+@source_line 120
+
+---
+
+@type UiSpinBox
+@kind struct
+@purpose A number typed or stepped; needs a `UiTextBox` on the same entity, which shows the value
+@fields
+  value: f32 — The value
+  min: f32 — The low end
+  max: f32 — The high end
+  step: f32 — What the arrows and keys add
+  decimals: u32 — Digits after the point
+@methods default, check, fit, format
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-script-protocol/src/ui/textbox.rs
+@source_line 138
+
+---
+
+@fn UiSpinBox.default
+@sig () -> UiSpinBox
+@trait_impl Default
+@source_file crates/concordia-script-protocol/src/ui/textbox.rs
+@source_line 153
+
+---
+
+@fn UiSpinBox.check
+@purpose Checks finite values, min < max, a positive step and at most 6 decimals
+@sig (self) -> None ! UiError
+@calls [finite, UiError.field]
+@source_file crates/concordia-script-protocol/src/ui/textbox.rs
+@source_line 166
+
+---
+
+@fn UiSpinBox.fit
+@purpose `v` clamped to min..max and rounded to the decimals
+@sig (self, v: f32) -> f32
+@source_file crates/concordia-script-protocol/src/ui/textbox.rs
+@source_line 184
+
+---
+
+@fn UiSpinBox.format
+@purpose The value as text
+@sig (self, v: f32) -> str
+@source_file crates/concordia-script-protocol/src/ui/textbox.rs
+@source_line 190
+
+---
+
+@type UiList
+@kind struct
+@purpose A list of items (its children); click selects, Ctrl adds, Shift selects a range
+@fields
+  selected: [u32] — Selected item indices, ascending
+  multi: bool — More than one may be selected
+@methods check
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/textbox.rs
+@source_line 199
+
+---
+
+@fn UiList.check
+@purpose Checks ascending, unique indices, one at most unless `multi`
+@sig (self) -> None ! UiError
+@calls [UiError.field]
+@source_file crates/concordia-script-protocol/src/ui/textbox.rs
+@source_line 208
+
+---
+
+@type UiTextChanged
+@kind struct
+@purpose The text a box changed to (signal)
+@fields
+  text: str — The new text
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/textbox.rs
+@source_line 225
+
+---
+
+@type UiTextSubmitted
+@kind struct
+@purpose Enter in a single-line box (signal)
+@fields
+  text: str — The text submitted
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/textbox.rs
+@source_line 233
+
+---
+
+@type UiClipboard
+@kind struct
+@purpose The engine's clipboard (a play-world resource): copies and cuts write it, pastes read it
+@fields
+  text: str — The text
+  generation: u64 — Bumped on every write
+@implements [Debug, Clone, PartialEq, Eq, Default]
+@source_file crates/concordia-script-protocol/src/ui/textbox.rs
+@source_line 241
+
+---
+
+@type EditResult
+@kind struct
+@purpose What one edit did
+@fields
+  changed: bool — The text changed
+  submitted: bool — Enter in a single-line box
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default]
+@source_file crates/concordia-script-protocol/src/ui/textbox.rs
+@source_line 250
+
+---
+
+@type RenderTransform
+@kind struct
+@purpose How a laid-out box is drawn: scaled, sheared and turned about its pivot, then moved
+@fields
+  translate: [f32; 2] — Offset in UI pixels, after the rest (Unreal's `Translation`)
+  scale: [f32; 2] — Scale per axis (Godot's `scale`; negative mirrors)
+  shear: [f32; 2] — Shear in degrees per axis (Unreal's `Shear`)
+  angle: f32 — Clockwise turn in degrees (Unreal's `Angle`; Godot's `rotation_degrees`, y down)
+  pivot: [f32; 2] — The pivot as a fraction of the box (Unreal's render transform pivot; 0.5, 0.5 the center)
+  pivot_offset: [f32; 2] — Added to the pivot, in UI pixels (Godot's `pivot_offset`, with `pivot` 0, 0)
+@methods default, is_identity, check, affine
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-script-protocol/src/ui/transform.rs
+@source_line 22
+
+---
+
+@fn RenderTransform.default
+@sig () -> RenderTransform
+@trait_impl Default
+@source_file crates/concordia-script-protocol/src/ui/transform.rs
+@source_line 38
+
+---
+
+@fn RenderTransform.is_identity
+@purpose Whether it draws the box where layout put it
+@sig (self) -> bool
+@source_file crates/concordia-script-protocol/src/ui/transform.rs
+@source_line 52
+
+---
+
+@fn RenderTransform.check
+@purpose Checks every value is finite, scales within ±[`MAX_RENDER_SCALE`] and shears under 90°
+@sig (self, component: str) -> None ! UiError
+@calls [finite, UiError.field]
+@source_file crates/concordia-script-protocol/src/ui/transform.rs
+@source_line 60
+
+---
+
+@fn RenderTransform.affine
+@purpose The map from layout space to drawn space for a box laid out at `rect` (same units)
+@sig (self, rect: Rect) -> Affine2
+@calls [RenderTransform.is_identity]
+@source_file crates/concordia-script-protocol/src/ui/transform.rs
+@source_line 93
+
+---
+
+@type Modulate
+@kind alias
+@purpose Multiplies colours: linear RGBA, each in 0..=`MAX_MODULATE` (1 leaves them)
+@fields
+  (alias): [f32; 4]
+@source_file crates/concordia-script-protocol/src/ui/transform.rs
+@source_line 118
+
+---
+
+@type TextRun
+@kind struct
+@purpose A run of text with its own look; unset fields come from the widget's style
+@fields
+  text: str — The text
+  font: AssetRef? — The font family
+  size: f32? — The size in logical pixels
+  weight: f32? — The weight (100..900).
+  italic: bool? — Italic
+  color: [f32; 4]? — Linear RGBA
+  underline: bool — Underlined
+  strikethrough: bool — Struck through
+  effects: [TextEffect] — Animated glyph effects, applied in order (M21 21.43; at most `MAX_TEXT_EFFECTS`)
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/widgets.rs
+@source_line 20
+
+---
+
+@type TextAlign
+@kind enum
+@purpose Horizontal text alignment
+@variants
+  | Start — The start edge
+  | Center — Centered
+  | End — The end edge
+  | Justify — Both edges (the last line starts)
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/widgets.rs
+@source_line 43
+
+---
+
+@type VAlign
+@kind enum
+@purpose Vertical text alignment in the box
+@variants
+  | Top — The top
+  | Center — Centered
+  | Bottom — The bottom
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/widgets.rs
+@source_line 57
+
+---
+
+@type Wrap
+@kind enum
+@purpose Where lines may break
+@variants
+  | None — Only at newlines
+  | Word — At word boundaries (UAX #14)
+  | Anywhere — Anywhere, when a word doesn't fit
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/widgets.rs
+@source_line 69
+
+---
+
+@type Overflow
+@kind enum
+@purpose What text past the box does
+@variants
+  | Visible — Drawn anyway
+  | Clip — Cut at the box
+  | Ellipsis — The last line that fits ends with "…"
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/widgets.rs
+@source_line 81
+
+---
+
+@type UiText
+@kind struct
+@purpose A label: styled runs, shaped, wrapped and aligned in the box
+@fields
+  runs: [TextRun] — The runs, in order
+  align: TextAlign — Horizontal alignment
+  valign: VAlign — Vertical alignment
+  wrap: Wrap — Line breaking
+  overflow: Overflow — Past the box
+  line_height: f32 — Line height as a multiple of the font's (0.5..4).
+  max_lines: u32? — At most this many lines (none: unlimited)
+@methods default, plain, text, check
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-script-protocol/src/ui/widgets.rs
+@source_line 95
+
+---
+
+@fn UiText.default
+@sig () -> UiText
+@trait_impl Default
+@source_file crates/concordia-script-protocol/src/ui/widgets.rs
+@source_line 114
+
+---
+
+@fn UiText.plain
+@purpose One run of plain text
+@sig (text: impl Into[str]) -> UiText
+@calls [UiText.default]
+@source_file crates/concordia-script-protocol/src/ui/widgets.rs
+@source_line 129
+
+---
+
+@fn UiText.text
+@purpose Every run's text, joined
+@sig (self) -> str
+@source_file crates/concordia-script-protocol/src/ui/widgets.rs
+@source_line 140
+
+---
+
+@fn UiText.check
+@purpose Checks the length, sizes, weights and line settings
+@sig (self) -> None ! UiError
+@calls [UiError.field, in_range, finite, check_effects]
+@source_file crates/concordia-script-protocol/src/ui/widgets.rs
+@source_line 145
+
+---
+
+@type ImageMode
+@kind enum
+@purpose How an image fills its box (Godot's `TextureRect` stretch modes)
+@variants
+  | Scale — Stretched to the box
+  | Tile — Repeated from the top left at its own size
+  | Keep — Its own size at the top left
+  | KeepCentered — Its own size, centered
+  | KeepAspect — Scaled to fit inside, at the top left
+  | KeepAspectCentered — Scaled to fit inside, centered
+  | KeepAspectCovered — Scaled to cover the box, centered and cropped
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/widgets.rs
+@source_line 177
+
+---
+
+@type UiImage
+@kind struct
+@purpose A picture
+@fields
+  image: AssetRef — The texture asset
+  region: [u32; 4]? — A sub-rect `[x, y, w, h]` in texture pixels (none: all of it)
+  mode: ImageMode — How it fills the box
+  tint: [f32; 4] — Linear RGBA multiplier
+  flip_h: bool — Mirrored left to right
+  flip_v: bool — Mirrored top to bottom
+@methods check
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/widgets.rs
+@source_line 199
+
+---
+
+@fn UiImage.check
+@purpose Checks the tint and that a region has a size
+@sig (self) -> None ! UiError
+@calls [check_region, finite]
+@source_file crates/concordia-script-protocol/src/ui/widgets.rs
+@source_line 222
+
+---
+
+@type AxisStretch
+@kind enum
+@purpose How a nine-patch's edges and center fill their spans
+@variants
+  | Stretch — Stretched
+  | Tile — Repeated, the last tile cut
+  | TileFit — Repeated a whole number of times, scaled to fit
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/widgets.rs
+@source_line 247
+
+---
+
+@type UiNinePatch
+@kind struct
+@purpose A picture cut into nine parts whose corners keep their size (Godot's `NinePatchRect`)
+@fields
+  image: AssetRef — The texture asset
+  region: [u32; 4]? — A sub-rect `[x, y, w, h]` in texture pixels (none: all of it)
+  margins: [u32; 4] — The fixed borders in texture pixels: left, top, right, bottom
+  axis_h: AxisStretch — Horizontal edges and center
+  axis_v: AxisStretch — Vertical edges and center
+  draw_center: bool — Draws the center part
+  tint: [f32; 4] — Linear RGBA multiplier
+@methods check
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/widgets.rs
+@source_line 261
+
+---
+
+@fn UiNinePatch.check
+@purpose Checks the tint and that a region has a size (margins are checked against the texture when drawing)
+@sig (self) -> None ! UiError
+@calls [check_region, finite]
+@source_file crates/concordia-script-protocol/src/ui/widgets.rs
+@source_line 291
+
+---
+
+@type FillMode
+@kind enum
+@purpose How a progress bar fills (Godot's `TextureProgressBar` fill modes)
+@variants
+  | LeftToRight — From the left
+  | RightToLeft — From the right
+  | TopToBottom — From the top
+  | BottomToTop — From the bottom
+  | Clockwise — Around the center, clockwise from `radial.start_deg`.
+  | CounterClockwise — Around the center, counterclockwise
+  | BilinearH — Outward from the vertical center line
+  | BilinearV — Outward from the horizontal center line
+  | ClockwiseAndCounter — Around the center, both ways from the start
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/widgets.rs
+@source_line 299
+
+---
+
+@type RadialFill
+@kind struct
+@purpose The radial fill's geometry
+@fields
+  start_deg: f32 — Where the fill starts, in degrees clockwise from up
+  sweep_deg: f32 — The full sweep in degrees (0..360].
+  center: [f32; 2] — The pivot as fractions of the box
+@methods default
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-script-protocol/src/ui/widgets.rs
+@source_line 325
+
+---
+
+@fn RadialFill.default
+@sig () -> RadialFill
+@trait_impl Default
+@source_file crates/concordia-script-protocol/src/ui/widgets.rs
+@source_line 335
+
+---
+
+@type UiProgress
+@kind struct
+@purpose A bar or dial showing `value` between `min` and `max`, drawn from textures or fills
+@fields
+  value: f32 — The value
+  min: f32 — The empty end
+  max: f32 — The full end
+  fill: FillMode — How it fills
+  radial: RadialFill — The radial modes' geometry
+  under: AssetRef? — Drawn under the fill (texture mode)
+  progress: AssetRef? — Revealed by the fill (texture mode)
+  over: AssetRef? — Drawn over the fill (texture mode)
+  track: Background? — The empty track (fill mode, when there is no `progress` texture)
+  bar: Background? — The filled part (fill mode)
+  tint: [f32; 4] — Multiplies the progress texture or the bar
+@methods default, fraction, check
+@implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-script-protocol/src/ui/widgets.rs
+@source_line 348
+
+---
+
+@fn UiProgress.default
+@sig () -> UiProgress
+@calls [RadialFill.default, white]
+@trait_impl Default
+@source_file crates/concordia-script-protocol/src/ui/widgets.rs
+@source_line 375
+
+---
+
+@fn UiProgress.fraction
+@purpose The filled fraction, `clamp((value − min) / (max − min), 0, 1)`
+@sig (self) -> f32
+@source_file crates/concordia-script-protocol/src/ui/widgets.rs
+@source_line 394
+
+---
+
+@fn UiProgress.check
+@purpose Checks min < max, finite values and the sweep
+@sig (self) -> None ! UiError
+@calls [finite, UiError.field]
+@source_file crates/concordia-script-protocol/src/ui/widgets.rs
+@source_line 403
+
+---
+
+@type Orientation
+@kind enum
+@purpose Which way a separator runs
+@variants
+  | Horizontal — Left to right
+  | Vertical — Top to bottom
+@implements [Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Reflect]
+@source_file crates/concordia-script-protocol/src/ui/widgets.rs
+@source_line 436
+
+---
+
+@type UiSeparator
+@kind struct
+@purpose A line across its box, centered
+@fields
+  orientation: Orientation — Its direction
+  thickness: f32 — Its thickness in logical pixels
+  color: [f32; 4] — Linear RGBA
+@methods default, check
+@implements [Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Reflect, Default]
+@source_file crates/concordia-script-protocol/src/ui/widgets.rs
+@source_line 448
+
+---
+
+@fn UiSeparator.default
+@sig () -> UiSeparator
+@trait_impl Default
+@source_file crates/concordia-script-protocol/src/ui/widgets.rs
+@source_line 460
+
+---
+
+@fn UiSeparator.check
+@purpose Checks the thickness and color are finite
+@sig (self) -> None ! UiError
+@calls [in_range, finite]
+@source_file crates/concordia-script-protocol/src/ui/widgets.rs
+@source_line 471
+
+---
+
+@fn axis
+@purpose One axis of a preset: (anchor begin, anchor end, offset begin, offset end, grow)
+@sig (side: Side, size: f32, margin: f32) -> (f32, f32, f32, f32, Grow)
+@source_file crates/concordia-script-protocol/src/ui/anchor.rs
+@source_line 101
+
+---
+
+@fn anchored_rect
+@purpose The rect `anchored` places inside `parent`, at least `min` in size
+@sig (parent: Rect, anchored: Anchored, min: [f32; 2]) -> Rect
+@calls [span, Rect.new]
+@source_file crates/concordia-script-protocol/src/ui/anchor.rs
+@source_line 128
+
+---
+
+@fn span
+@purpose One axis's start and size: at least `min`, growing as `grow` says
+@sig (begin: f32, end: f32, min: f32, grow: Grow) -> (f32, f32)
+@source_file crates/concordia-script-protocol/src/ui/anchor.rs
+@source_line 146
+
+---
+
+@fn check_points
+@sig (at: str, points: [[f32; 2]], min: usize) -> None ! UiError
+@calls [UiError.field, finite]
+@source_file crates/concordia-script-protocol/src/ui/canvas.rs
+@source_line 527
+
+---
+
+@fn check_colors
+@sig (at: str, colors: [[f32; 4]], points: usize) -> None ! UiError
+@calls [UiError.field, finite]
+@source_file crates/concordia-script-protocol/src/ui/canvas.rs
+@source_line 538
+
+---
+
+@fn labels
+@purpose Checks at most `most` labels of at most 256 bytes each
+@sig (component: str, field: str, labels: [str], most: usize) -> None ! UiError
+@calls [UiError.field]
+@source_file crates/concordia-script-protocol/src/ui/controls.rs
+@source_line 493
+
+---
+
+@fn in_range
+@purpose Checks that `value` is finite and within `[min, max]`
+@sig (component: str, field: str, value: f32, min: f32, max: f32) -> None ! UiError
+@calls [UiError.field]
+@source_file crates/concordia-script-protocol/src/ui/error.rs
+@source_line 47
+
+---
+
+@fn finite
+@purpose Checks that every value is finite
+@sig (component: str, field: str, values: [f32]) -> None ! UiError
+@calls [UiError.field]
+@source_file crates/concordia-script-protocol/src/ui/error.rs
+@source_line 65
+
+---
+
+@fn min_le_max
+@sig (axis: str, min: Length, max: Length) -> None ! UiError
+@calls [Length.px, UiError.field]
+@source_file crates/concordia-script-protocol/src/ui/node.rs
+@source_line 337
+
+---
+
+@fn check_edges
+@sig (field: str, edges: Edges, min: f32, max: f32) -> None ! UiError
+@calls [finite, Edges.values, in_range]
+@source_file crates/concordia-script-protocol/src/ui/node.rs
+@source_line 348
+
+---
+
+@fn check_layout
+@sig (layout: Layout) -> None ! UiError
+@calls [UiError.field, in_range]
+@source_file crates/concordia-script-protocol/src/ui/node.rs
+@source_line 359
+
+---
+
+@fn canvas_map
+@purpose How `root`'s canvas maps onto a `viewport` (logical pixels)
+@sig (root: UiRoot, viewport: [f32; 2]) -> CanvasMap
+@source_file crates/concordia-script-protocol/src/ui/root.rs
+@source_line 135
+
+---
+
+@fn check_stops
+@sig (component: str, field: str, stops: [GradientStop]) -> None ! UiError
+@calls [UiError.field, in_range, finite]
+@source_file crates/concordia-script-protocol/src/ui/style.rs
+@source_line 89
+
+---
+
+@fn sans
+@purpose The built-in sans-serif family's reference
+@sig () -> AssetRef
+@source_file crates/concordia-script-protocol/src/ui/style.rs
+@source_line 374
+
+---
+
+@fn check_effects
+@purpose Checks a run's effects: at most [`MAX_TEXT_EFFECTS`], each valid
+@sig (component: str, field: str, effects: [TextEffect]) -> None ! UiError
+@calls [UiError.field, TextEffect.check]
+@source_file crates/concordia-script-protocol/src/ui/text_effect.rs
+@source_line 157
+
+---
+
+@fn edit
+@purpose Applies one typed input to `b`
+@sig (b: UiTextBox, input: TextInput, clip: UiClipboard) -> EditResult
+@calls [insert, step, delete, copy, replace]
+@source_file crates/concordia-script-protocol/src/ui/textbox.rs
+@source_line 258
+
+---
+
+@fn insert
+@purpose Inserts `s` over the selection, cut to `max_len`; single-line boxes turn newlines to spaces
+@sig (b: UiTextBox, s: str) -> bool
+@calls [UiTextBox.selection, replace]
+@source_file crates/concordia-script-protocol/src/ui/textbox.rs
+@source_line 291
+
+---
+
+@fn replace
+@purpose Replaces the selection with `s` and puts the caret after it
+@sig (b: UiTextBox, s: str) -> bool
+@calls [UiTextBox.selection]
+@source_file crates/concordia-script-protocol/src/ui/textbox.rs
+@source_line 312
+
+---
+
+@fn delete
+@purpose Deletes the selection, else the character before (Backspace) or after (Delete) the caret
+@sig (b: UiTextBox, key: EditKey) -> bool
+@calls [UiTextBox.selection, prev, next, replace]
+@source_file crates/concordia-script-protocol/src/ui/textbox.rs
+@source_line 325
+
+---
+
+@fn copy
+@purpose Copies the selection unless it is a password box; true when it copied
+@sig (b: UiTextBox, clip: UiClipboard) -> bool
+@calls [UiTextBox.selection]
+@source_file crates/concordia-script-protocol/src/ui/textbox.rs
+@source_line 341
+
+---
+
+@fn step
+@purpose Moves the caret (extending the selection when `select`)
+@sig (b: UiTextBox, key: EditKey, select: bool) -> None
+@calls [UiTextBox.selection, prev, next, line_start, line_end, vertical]
+@source_file crates/concordia-script-protocol/src/ui/textbox.rs
+@source_line 352
+
+---
+
+@fn prev
+@purpose The character boundary before `at`
+@sig (text: str, at: usize) -> usize
+@source_file crates/concordia-script-protocol/src/ui/textbox.rs
+@source_line 374
+
+---
+
+@fn next
+@purpose The character boundary after `at`
+@sig (text: str, at: usize) -> usize
+@source_file crates/concordia-script-protocol/src/ui/textbox.rs
+@source_line 379
+
+---
+
+@fn line_start
+@sig (text: str, at: usize) -> usize
+@source_file crates/concordia-script-protocol/src/ui/textbox.rs
+@source_line 383
+
+---
+
+@fn line_end
+@sig (text: str, at: usize) -> usize
+@source_file crates/concordia-script-protocol/src/ui/textbox.rs
+@source_line 387
+
+---
+
+@fn vertical
+@purpose The same column (in characters) on the line below (`down`) or above
+@sig (text: str, at: usize, down: bool) -> usize
+@calls [line_start, line_end]
+@source_file crates/concordia-script-protocol/src/ui/textbox.rs
+@source_line 392
+
+---
+
+@fn check_modulate
+@purpose Checks a modulate's channels are finite and in 0..=[`MAX_MODULATE`].
+@sig (component: str, field: str, m: Modulate) -> None ! UiError
+@calls [finite, UiError.field]
+@source_file crates/concordia-script-protocol/src/ui/transform.rs
+@source_line 127
+
+---
+
+@fn check_region
+@purpose Checks that an image region, if any, has a width and a height
+@sig (component: str, region: [u32; 4]?) -> None ! UiError
+@calls [UiError.field]
+@source_file crates/concordia-script-protocol/src/ui/widgets.rs
+@source_line 229
+
+---
+
+@fn white
+@purpose Opaque white (the default tint)
+@sig () -> [f32; 4]
+@source_file crates/concordia-script-protocol/src/ui/widgets.rs
+@source_line 241
+
+---
+
+@fn yes
+@sig () -> bool
+@source_file crates/concordia-script-protocol/src/ui/widgets.rs
+@source_line 284

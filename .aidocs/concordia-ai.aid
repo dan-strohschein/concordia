@@ -6,7 +6,6 @@
 @purpose Runtime AI without an LLM (M4 4.12): a typed blackboard, event-driven behavior trees in a flat array, and utility...
 @depends [concordia-api, concordia-api/methods, concordia-core, concordia-graph, concordia-nav, concordia-physics, concordia-reflect, concordia-scene, concordia-terra, concordia-terra/query]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 

@@ -6,7 +6,6 @@
 @purpose Replay (ADR-0072; v1 in M3 phase 3.1): record a play session as per-tick action changes, checkpoint hashes and every...
 @depends [concordia-api, concordia-core, concordia-scene, concordia-terra, concordia-terra-sim]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -60,7 +59,7 @@
 @type u32
 @value 0
 @source_file crates/concordia-replay/src/format.rs
-@source_line 199
+@source_line 203
 
 ---
 
@@ -441,6 +440,7 @@
   tick: u64 — The tick
   actions: dict[str, ActionState] — New states by action name
   text: [TextInput] — Text typed on the tick, in order (omitted when none)
+  events: [InputEvent] — The tick's device events, in order, for gameplay's input events (M21 21.28; omitted when none)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-replay/src/format.rs
 @source_line 172
@@ -457,7 +457,7 @@
   still: str? — The DDC key of the world's component values here (a cache for field diffs; none when recorded without stills)
 @implements [Debug, Clone, PartialEq, Serialize, Deserialize, Reflect]
 @source_file crates/concordia-replay/src/format.rs
-@source_line 185
+@source_line 189
 
 ---
 
@@ -701,7 +701,7 @@
 @purpose Serves `replay.record` and `replay.run`; enabled by `[replay]` in `concordia.toml`.
 @fields
   state: ReplayState
-@methods fmt, new, with_factory, name, methods, engine_state, start_play_in
+@methods fmt, new, with_factory, name, methods, engine_state, start_play_in, carry_level
 @implements [Default, Debug, EngineModule]
 @source_file crates/concordia-replay/src/module.rs
 @source_line 39
@@ -760,10 +760,20 @@
 @fn ReplayModule.start_play_in
 @purpose A pending recording joins the new play world: an end-of-tick hook fills it
 @sig (self, _: Engine, _: World) -> PlaySetup ! ApiError
-@calls [Pending.take, RecordingHandle.new, concordia-terra.Schedule.new, concordia-terra.Schedule.add_tick_end, concordia-terra.tick_end, RecordingHandle.lock]
+@calls [Pending.take, RecordingHandle.new, hooked]
 @trait_impl EngineModule
 @source_file crates/concordia-replay/src/module.rs
 @source_line 76
+
+---
+
+@fn ReplayModule.carry_level
+@purpose A recording goes on across a level change (M21 21.35): the new world gets its hook
+@sig (self, _: Engine, change: LevelChange) -> None ! ApiError
+@calls [concordia-api.LevelChange.old_state, concordia-terra.Schedule.append, hooked, concordia-api.LevelChange.keep_state]
+@trait_impl EngineModule
+@source_file crates/concordia-replay/src/module.rs
+@source_line 88
 
 ---
 
@@ -895,7 +905,7 @@
 ---
 
 @fn Recording.note_inputs
-@purpose The action changes and typed text of the tick just simulated
+@purpose The action changes, typed text and device events of the tick just simulated
 @sig (mut self, world: World) -> None
 @calls [tick_of, concordia-terra.World.resource]
 @source_file crates/concordia-replay/src/record.rs
@@ -908,7 +918,7 @@
 @sig (mut self, world: World) -> None
 @calls [concordia-terra.World.resource]
 @source_file crates/concordia-replay/src/record.rs
-@source_line 96
+@source_line 101
 
 ---
 
@@ -917,7 +927,7 @@
 @sig (mut self, world: World) -> None
 @calls [tick_of, Recording.checkpoint, Recording.tick_hash]
 @source_file crates/concordia-replay/src/record.rs
-@source_line 111
+@source_line 116
 
 ---
 
@@ -926,7 +936,7 @@
 @sig (mut self, world: World, tick: u64) -> None
 @calls [concordia-terra.World.state_hash]
 @source_file crates/concordia-replay/src/record.rs
-@source_line 120
+@source_line 125
 
 ---
 
@@ -934,7 +944,7 @@
 @purpose Ticks with an input change, and checkpoints taken
 @sig (self) -> (usize, usize)
 @source_file crates/concordia-replay/src/record.rs
-@source_line 135
+@source_line 140
 
 ---
 
@@ -943,7 +953,7 @@
 @sig (mut self, world: World) -> None
 @calls [Recording.checkpoint]
 @source_file crates/concordia-replay/src/record.rs
-@source_line 140
+@source_line 145
 
 ---
 
@@ -952,7 +962,7 @@
 @sig (self, world: World, inputs: [InputChange]) -> Replay ! str
 @calls [Recording.finish]
 @source_file crates/concordia-replay/src/record.rs
-@source_line 145
+@source_line 150
 
 ---
 
@@ -961,7 +971,7 @@
 @sig (self, world: World) -> Replay ! str
 @calls [tick_of, Recording.checkpoint]
 @source_file crates/concordia-replay/src/record.rs
-@source_line 155
+@source_line 160
 
 ---
 
@@ -969,7 +979,7 @@
 @sig (mut self, world: World) -> None
 @calls [checkpoint, store, take]
 @source_file crates/concordia-replay/src/record.rs
-@source_line 178
+@source_line 183
 
 ---
 
@@ -981,21 +991,21 @@
 @methods new, lock
 @implements [Clone, Default]
 @source_file crates/concordia-replay/src/record.rs
-@source_line 218
+@source_line 223
 
 ---
 
 @fn RecordingHandle.new
 @sig (recording: Recording) -> RecordingHandle
 @source_file crates/concordia-replay/src/record.rs
-@source_line 221
+@source_line 226
 
 ---
 
 @fn RecordingHandle.lock
 @sig (self) -> MutexGuard[Recording?]
 @source_file crates/concordia-replay/src/record.rs
-@source_line 225
+@source_line 230
 
 ---
 
@@ -1205,7 +1215,7 @@
 @sig (text: str) -> Replay ! ReplayError
 @calls [concordia-scene.read_document, check_hash, check_order, check_ticks, check_tick_hashes]
 @source_file crates/concordia-replay/src/format.rs
-@source_line 204
+@source_line 208
 
 ---
 
@@ -1214,7 +1224,7 @@
 @sig (replay: Replay) -> str ! ReplayError
 @calls [concordia-scene.write_document]
 @source_file crates/concordia-replay/src/format.rs
-@source_line 239
+@source_line 243
 
 ---
 
@@ -1222,14 +1232,14 @@
 @purpose Per-tick hashes (when present) cover ticks 1..=`ticks`: full lines of 64 ticks, then the rest, 16 hex digits each
 @sig (replay: Replay) -> None ! ReplayError
 @source_file crates/concordia-replay/src/format.rs
-@source_line 245
+@source_line 249
 
 ---
 
 @fn check_hash
 @sig (at: str, value: str) -> None ! ReplayError
 @source_file crates/concordia-replay/src/format.rs
-@source_line 280
+@source_line 284
 
 ---
 
@@ -1238,7 +1248,7 @@
 @sig (list: str, ticks_of: impl Iterator[Item=u64], ticks: u64) -> None ! ReplayError
 @calls [check_ticks]
 @source_file crates/concordia-replay/src/format.rs
-@source_line 291
+@source_line 295
 
 ---
 
@@ -1246,7 +1256,7 @@
 @purpose Ticks in order within the recording: strictly increasing, or (`strict` false) non-decreasing
 @sig (list: str, ticks_of: impl Iterator[Item=u64], ticks: u64, strict: bool) -> None ! ReplayError
 @source_file crates/concordia-replay/src/format.rs
-@source_line 300
+@source_line 304
 
 ---
 
@@ -1266,6 +1276,15 @@
 
 ---
 
+@fn hooked
+@purpose A schedule holding only the end-of-tick hook that fills `handle`'s recording
+@sig (handle: RecordingHandle) -> Schedule
+@calls [concordia-terra.Schedule.new, concordia-terra.Schedule.add_tick_end, concordia-terra.tick_end, RecordingHandle.lock]
+@source_file crates/concordia-replay/src/module.rs
+@source_line 99
+
+---
+
 @fn rule
 @purpose The start tick and the rule, unwrapping `after`
 @sig (t: Temporal, start: u64) -> (u64, Rule)
@@ -1279,7 +1298,7 @@
 @sig (world: World) -> Checkpoint ! EcsError
 @calls [concordia-terra.World.state_digest, tick_of]
 @source_file crates/concordia-replay/src/record.rs
-@source_line 197
+@source_line 202
 
 ---
 
@@ -1288,7 +1307,7 @@
 @sig (world: World) -> u64
 @calls [concordia-terra.World.resource]
 @source_file crates/concordia-replay/src/record.rs
-@source_line 212
+@source_line 217
 
 ---
 
@@ -1357,7 +1376,7 @@
 @sig (engine: Engine, replay: Replay, mode: RunMode, mismatches: [Mismatch]) -> ReplayRunResult ! ApiError
 @calls [step_checking, advance_to, fields_at, diverged_parts, concordia-api.Engine.world, tick_of, concordia-terra.World.state_hash, concordia-api.ApiError.new]
 @source_file crates/concordia-replay/src/runner.rs
-@source_line 83
+@source_line 90
 
 ---
 
@@ -1366,7 +1385,7 @@
 @sig (engine: Engine, expected: Checkpoint) -> ([FieldDiff], str?) ! ApiError
 @calls [concordia-api.Engine.project, still::load, take, concordia-api.Engine.world, concordia-api.ApiError.new, diff]
 @source_file crates/concordia-replay/src/runner.rs
-@source_line 149
+@source_line 156
 
 ---
 
@@ -1375,7 +1394,7 @@
 @sig (engine: Engine, replay: Replay, (rel,file): (str, Path), recorded_by: str, mismatches: [Mismatch]) -> ReplayRunResult ! ApiError
 @calls [current_header, concordia-api.Engine.project, Recording.new, Recording.begin_state, concordia-api.Engine.world, concordia-api.Engine.step_play, Recording.note_state, concordia-terra.World.state_hash, concordia-api.ApiError.new, Recording.finish_with, write]
 @source_file crates/concordia-replay/src/runner.rs
-@source_line 173
+@source_line 180
 
 ---
 
@@ -1384,7 +1403,7 @@
 @sig (engine: Engine, replay: Replay, to: u64) -> u64? ! ApiError
 @calls [tick_of, concordia-api.Engine.world, concordia-api.Engine.step_play, Replay.tick_hash]
 @source_file crates/concordia-replay/src/runner.rs
-@source_line 228
+@source_line 235
 
 ---
 
@@ -1393,7 +1412,7 @@
 @sig (engine: Engine, tick: u64) -> Checkpoint ! ApiError
 @calls [tick_of, concordia-api.Engine.world, concordia-api.Engine.step_play, checkpoint, concordia-api.ApiError.new]
 @source_file crates/concordia-replay/src/runner.rs
-@source_line 244
+@source_line 251
 
 ---
 

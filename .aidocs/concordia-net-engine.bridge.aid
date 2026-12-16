@@ -1,0 +1,550 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module concordia-net-engine/bridge
+@lang rust
+@version 0.0.0
+@purpose 22.2a: the Terra bridge
+@depends [concordia-core, concordia-net-engine, concordia-net-wire, concordia-reflect, concordia-reflect/wire, concordia-replication, concordia-replication/snapshot, concordia-terra]
+@aid_version 0.2
+
+---
+
+@const CLIENT_IDS
+@purpose The namespace of client entity ids: one name-based id per network id
+@type Uuid
+@value Uuid::from_u128(0x6e65_745f_656e_7469_7479_5f69_645f_7632)
+@source_file crates/concordia-net-engine/src/bridge/apply.rs
+@source_line 16
+
+---
+
+@const TRANSFORM
+@purpose The engine's transform component, read by name for positions
+@type str
+@value "Transform"
+@source_file crates/concordia-net-engine/src/bridge/source.rs
+@source_line 16
+
+---
+
+@const TRANSLATION
+@purpose Its translation field (a `Vec3`)
+@type str
+@value "translation"
+@source_file crates/concordia-net-engine/src/bridge/source.rs
+@source_line 18
+
+---
+
+@type NetIdCounter
+@kind struct
+@purpose The next network id to hand out (a world resource): monotonic, never reused in a session
+@fields
+  next: u32
+@methods peek, take, skip_past
+@implements [Debug, Clone, Copy, Default, PartialEq, Eq]
+@source_file crates/concordia-net-engine/src/bridge/ids.rs
+@source_line 12
+
+---
+
+@fn NetIdCounter.peek
+@purpose The id the next new entity gets
+@sig (self) -> u32
+@source_file crates/concordia-net-engine/src/bridge/ids.rs
+@source_line 18
+
+---
+
+@fn NetIdCounter.take
+@purpose Hands out the next id
+@sig (mut self) -> u32 ! NetEngineError
+@source_file crates/concordia-net-engine/src/bridge/ids.rs
+@source_line 23
+
+---
+
+@fn NetIdCounter.skip_past
+@purpose Never hands out `id` or anything below it again
+@sig (mut self, id: u32) -> None
+@source_file crates/concordia-net-engine/src/bridge/ids.rs
+@source_line 32
+
+---
+
+@type TerraSource
+@kind struct
+@purpose A Terra world as replication sees it
+@fields
+  world: World — The world
+  table: PropertyTable — The shared property table
+  map: NetMap — The world's network ids
+@methods tick, entities, entity, push_component
+@implements [ReplicationSource]
+@source_file crates/concordia-net-engine/src/bridge/source.rs
+@source_line 21
+
+---
+
+@fn TerraSource.tick
+@sig (self) -> u64
+@calls [concordia-terra.World.resource]
+@trait_impl ReplicationSource
+@source_file crates/concordia-net-engine/src/bridge/source.rs
+@source_line 31
+
+---
+
+@fn TerraSource.entities
+@sig (self) -> [ReplicatedEntity]
+@calls [concordia-net-engine.NetMap.iter, concordia-terra.World.contains, TerraSource.entity]
+@trait_impl ReplicationSource
+@source_file crates/concordia-net-engine/src/bridge/source.rs
+@source_line 35
+
+---
+
+@fn TerraSource.entity
+@purpose One linked entity's replicated state
+@sig (self, net: NetId, entity: EntityId) -> ReplicatedEntity
+@calls [PropertyTable.components, TerraSource.push_component, concordia-terra.World.get, position, PropertyTable.archetype_of]
+@source_file crates/concordia-net-engine/src/bridge/source.rs
+@source_line 46
+
+---
+
+@fn TerraSource.push_component
+@purpose Appends `entry`'s properties on `entity`; false if it lacks the component
+@sig (self, entity: EntityId, entry: ComponentEntry, out: [ReplicatedProperty]) -> bool
+@calls [PropertyTable.properties, read_fields, concordia-terra.World.component_change_tick]
+@source_file crates/concordia-net-engine/src/bridge/source.rs
+@source_line 67
+
+---
+
+@type Property
+@kind struct
+@purpose One replicated field
+@fields
+  id: PropertyId — Its id, the same on the server and every client
+  component: str — The component's stable name
+  field: str — The field's name
+  field_index: usize — The field's declaration index in the component
+  ty: TypeInfo — The field's type
+  condition: PropertyCondition — Who receives it
+  quantize: Quantize — How it is squeezed onto the wire
+@implements [Debug, Clone, Copy]
+@source_file crates/concordia-net-engine/src/bridge/table.rs
+@source_line 18
+
+---
+
+@type ComponentEntry
+@kind struct
+@purpose One component with replicated fields
+@fields
+  info: TypeInfo
+  reflect: ReflectComponent
+  builder: JsonBuilder
+  first: usize — Its properties: `properties[first..end]`.
+  end: usize
+  slices: [(usize, usize)]? — For a component without arena data: each property's byte range in one value
+@methods fmt
+@implements [Clone, Debug]
+@source_file crates/concordia-net-engine/src/bridge/table.rs
+@source_line 37
+
+---
+
+@fn ComponentEntry.fmt
+@sig (self, f: Formatter) -> None ! fmt.Error
+@trait_impl Debug
+@source_file crates/concordia-net-engine/src/bridge/table.rs
+@source_line 49
+
+---
+
+@type PropertyTable
+@kind struct
+@purpose Every replicated field of every registered component, with a stable `PropertyId` each
+@fields
+  components: [ComponentEntry]
+  properties: [Property]
+@methods build, add_component, properties, property, rules, len, is_empty, component_names, archetype_names, components, component_of, archetype_of, decode_archetype
+@implements [Debug, Clone, Default]
+@source_file crates/concordia-net-engine/src/bridge/table.rs
+@source_line 59
+
+---
+
+@fn PropertyTable.build
+@purpose Builds the table from `registry`; errors on a replicated presentation component, a quantize rule its field can't...
+@sig (registry: TypeRegistry) -> PropertyTable ! NetEngineError
+@calls [replicated_components]
+@source_file crates/concordia-net-engine/src/bridge/table.rs
+@source_line 67
+
+---
+
+@fn PropertyTable.add_component
+@sig (mut self, registration: TypeRegistration) -> None ! NetEngineError
+@calls [concordia-reflect.TypeRegistration.info, presentation_error, concordia-reflect.TypeRegistration.data, replicated_fields, next_id, property, flat_slices, concordia-reflect.TypeRegistration.json_builder]
+@source_file crates/concordia-net-engine/src/bridge/table.rs
+@source_line 75
+
+---
+
+@fn PropertyTable.properties
+@purpose Every property, in `PropertyId` order
+@sig (self) -> [Property]
+@source_file crates/concordia-net-engine/src/bridge/table.rs
+@source_line 103
+
+---
+
+@fn PropertyTable.property
+@purpose One property
+@sig (self, id: PropertyId) -> Property?
+@source_file crates/concordia-net-engine/src/bridge/table.rs
+@source_line 108
+
+---
+
+@fn PropertyTable.rules
+@purpose The quantize rule of every property, in id order (for bit-packing in replication)
+@sig (self) -> impl Iterator[Item=(PropertyId, Quantize)]
+@source_file crates/concordia-net-engine/src/bridge/table.rs
+@source_line 113
+
+---
+
+@fn PropertyTable.len
+@purpose Number of properties
+@sig (self) -> usize
+@source_file crates/concordia-net-engine/src/bridge/table.rs
+@source_line 118
+
+---
+
+@fn PropertyTable.is_empty
+@purpose True with no properties
+@sig (self) -> bool
+@source_file crates/concordia-net-engine/src/bridge/table.rs
+@source_line 123
+
+---
+
+@fn PropertyTable.component_names
+@purpose The components with replicated fields, sorted by name
+@sig (self) -> impl Iterator[Item=str]
+@source_file crates/concordia-net-engine/src/bridge/table.rs
+@source_line 128
+
+---
+
+@fn PropertyTable.archetype_names
+@purpose The components a spawn's archetype names (see [`PropertyTable::archetype_of`])
+@sig (self, archetype: str) -> [str] ! NetEngineError
+@calls [PropertyTable.decode_archetype]
+@source_file crates/concordia-net-engine/src/bridge/table.rs
+@source_line 133
+
+---
+
+@fn PropertyTable.components
+@sig (self) -> [ComponentEntry]
+@source_file crates/concordia-net-engine/src/bridge/table.rs
+@source_line 141
+
+---
+
+@fn PropertyTable.component_of
+@purpose The index of the component owning `property`
+@sig (self, property: Property) -> usize?
+@source_file crates/concordia-net-engine/src/bridge/table.rs
+@source_line 146
+
+---
+
+@fn PropertyTable.archetype_of
+@purpose A spawn description: the ascending table indices of `components`, comma-joined (short, and the same on every peer...
+@sig (components: [usize]) -> str
+@source_file crates/concordia-net-engine/src/bridge/table.rs
+@source_line 155
+
+---
+
+@fn PropertyTable.decode_archetype
+@purpose Parses and checks an archetype from [`PropertyTable::archetype_of`]
+@sig (self, archetype: str) -> [usize] ! NetEngineError
+@calls [bad_archetype]
+@source_file crates/concordia-net-engine/src/bridge/table.rs
+@source_line 161
+
+---
+
+@fn apply_to_world
+@purpose Client: writes what `applied` changed in `replica` into `world` (spawns, updates, despawns)
+@sig (world: World, table: PropertyTable, replica: ClientReplica, _applied: AppliedPacket, map: NetMap) -> None ! NetEngineError
+@calls [despawn_gone, concordia-replication/snapshot.ClientReplica.last_changes, concordia-replication/snapshot.ClientReplica.entity, apply_entity]
+@source_file crates/concordia-net-engine/src/bridge/apply.rs
+@source_line 24
+
+---
+
+@fn despawn_gone
+@purpose Despawns linked entities the replica no longer has
+@sig (world: World, replica: ClientReplica, map: NetMap) -> None ! NetEngineError
+@calls [concordia-net-engine.NetMap.iter, concordia-replication/snapshot.ClientReplica.entity, concordia-net-engine.NetMap.remove_net, concordia-terra.World.contains, concordia-terra.World.despawn]
+@source_file crates/concordia-net-engine/src/bridge/apply.rs
+@source_line 54
+
+---
+
+@fn apply_entity
+@sig (world: World, table: PropertyTable, net: NetId, remote: ClientEntity, map: NetMap) -> None ! NetEngineError
+@calls [concordia-net-engine.NetMap.entity, concordia-terra.World.contains, spawn, group, PropertyTable.components, write_fields]
+@source_file crates/concordia-net-engine/src/bridge/apply.rs
+@source_line 76
+
+---
+
+@fn spawn
+@purpose Creates (or relinks) the local entity for `net`, tagged with its `NetEntity`
+@sig (world: World, net: NetId, map: NetMap) -> EntityId ! NetEngineError
+@calls [concordia-core.name_based, concordia-terra.World.contains, concordia-terra.World.spawn_with_id, concordia-terra.World.insert, concordia-net-engine.NetMap.insert]
+@source_file crates/concordia-net-engine/src/bridge/apply.rs
+@source_line 95
+
+---
+
+@fn group
+@purpose The entity's components (from its archetype and its received properties), each with its received values
+@sig (table: PropertyTable, remote: ClientEntity) -> dict[usize, [(Property, Bytes)]] ! NetEngineError
+@calls [PropertyTable.decode_archetype, concordia-replication/snapshot.ClientEntity.archetype, concordia-replication/snapshot.ClientEntity.properties, PropertyTable.property, unknown, PropertyTable.component_of]
+@source_file crates/concordia-net-engine/src/bridge/apply.rs
+@source_line 112
+
+---
+
+@fn unknown
+@sig (id: PropertyId) -> NetEngineError
+@source_file crates/concordia-net-engine/src/bridge/apply.rs
+@source_line 131
+
+---
+
+@fn assign_net_ids
+@purpose Server: gives every entity with a replicated component a `NetEntity` id (and drops the ids of despawned ones)
+@sig (world: World, table: PropertyTable, map: NetMap) -> None ! NetEngineError
+@calls [drop_dead, concordia-terra.World.resource, link_existing, assign_fresh, concordia-terra.World.insert_resource]
+@source_file crates/concordia-net-engine/src/bridge/ids.rs
+@source_line 39
+
+---
+
+@fn drop_dead
+@purpose Unlinks entities that no longer exist
+@sig (world: World, map: NetMap) -> None
+@calls [concordia-net-engine.NetMap.iter, concordia-terra.World.contains, concordia-net-engine.NetMap.remove_net]
+@source_file crates/concordia-net-engine/src/bridge/ids.rs
+@source_line 56
+
+---
+
+@fn link_existing
+@purpose Links entities that already carry a `NetEntity` (loaded or cloned); returns those whose id is taken by another...
+@sig (world: World, map: NetMap, counter: NetIdCounter) -> [EntityId]
+@calls [concordia-terra.World.iter, concordia-net-engine.NetMap.entity, concordia-net-engine.NetMap.net, concordia-net-engine.NetMap.insert, NetIdCounter.skip_past]
+@source_file crates/concordia-net-engine/src/bridge/ids.rs
+@source_line 69
+
+---
+
+@fn assign_fresh
+@purpose Gives `clashes` and every replicated entity without a `NetEntity` a new id, in id order
+@sig (world: World, table: PropertyTable, map: NetMap, counter: NetIdCounter, clashes: [EntityId]) -> None ! NetEngineError
+@calls [PropertyTable.component_names, concordia-terra.World.entities_named, concordia-terra.World.get, NetIdCounter.take, concordia-net-engine.NetMap.remove_entity, concordia-terra.World.insert, concordia-net-engine.NetMap.insert]
+@source_file crates/concordia-net-engine/src/bridge/ids.rs
+@source_line 88
+
+---
+
+@fn position
+@purpose `entity`'s `Transform` translation (local; the root of a hierarchy is its world position)
+@sig (world: World, entity: EntityId) -> [f32; 3]?
+@calls [concordia-terra.World.get_dyn, concordia-reflect.DynReflect.info, concordia-net-wire.ValueShape.of, concordia-reflect.TypeRef.info, concordia-reflect/wire.field_offsets, concordia-reflect/wire.encode, concordia-reflect.DynReflect.as_serialize]
+@source_file crates/concordia-net-engine/src/bridge/source.rs
+@source_line 103
+
+---
+
+@fn bad_archetype
+@sig (archetype: str, why: str) -> NetEngineError
+@source_file crates/concordia-net-engine/src/bridge/table.rs
+@source_line 188
+
+---
+
+@fn replicated_components
+@purpose Registered components (not signals) with at least one replicated field, sorted by name
+@sig (registry: TypeRegistry) -> [TypeRegistration]
+@calls [concordia-reflect.TypeRegistry.names, concordia-reflect.TypeRegistry.get_by_name, concordia-reflect.is_signal, replicated_fields, concordia-reflect.TypeRegistration.info]
+@source_file crates/concordia-net-engine/src/bridge/table.rs
+@source_line 195
+
+---
+
+@fn replicated_fields
+@purpose A struct's replicated fields, in declaration order, with their indices
+@sig (info: TypeInfo) -> impl Iterator[Item=(usize, FieldInfo, Replicated)]
+@source_file crates/concordia-net-engine/src/bridge/table.rs
+@source_line 207
+
+---
+
+@fn presentation_error
+@purpose The error for a replicated field on a presentation-only component
+@sig (info: TypeInfo) -> NetEngineError
+@calls [replicated_fields]
+@source_file crates/concordia-net-engine/src/bridge/table.rs
+@source_line 221
+
+---
+
+@fn next_id
+@sig (count: usize) -> PropertyId ! NetEngineError
+@source_file crates/concordia-net-engine/src/bridge/table.rs
+@source_line 232
+
+---
+
+@fn property
+@sig (id: PropertyId, component: str, field_index: usize, field: FieldInfo, marks: Replicated) -> Property ! NetEngineError
+@calls [concordia-reflect.TypeRef.info, quantize, concordia-net-wire.check_rule, concordia-net-wire.ValueShape.of, condition]
+@source_file crates/concordia-net-engine/src/bridge/table.rs
+@source_line 241
+
+---
+
+@fn condition
+@purpose The replication crate's condition for a reflect mark
+@sig (c: NetCondition) -> PropertyCondition
+@source_file crates/concordia-net-engine/src/bridge/table.rs
+@source_line 268
+
+---
+
+@fn quantize
+@purpose The wire crate's rule for a reflect mark
+@sig (q: NetQuantize) -> Quantize
+@source_file crates/concordia-net-engine/src/bridge/table.rs
+@source_line 278
+
+---
+
+@fn flat_slices
+@purpose Byte ranges of `props` in one value of `info`, when values have no arena (else `None`)
+@sig (info: TypeInfo, props: [Property]) -> [(usize, usize)]? ! NetEngineError
+@calls [concordia-reflect/wire.layout, concordia-reflect/wire.field_offsets]
+@source_file crates/concordia-net-engine/src/bridge/table.rs
+@source_line 296
+
+---
+
+@fn read_fields
+@purpose Each of `props`' values in `entity`'s component (`None` if it lacks the component)
+@sig (world: World, entity: EntityId, entry: ComponentEntry, props: [Property]) -> Result[[Bytes], NetEngineError]?
+@calls [concordia-terra.World.get_dyn, encode_fields]
+@source_file crates/concordia-net-engine/src/bridge/value.rs
+@source_line 14
+
+---
+
+@fn encode_fields
+@sig (value: dyn DynReflect, entry: ComponentEntry, props: [Property]) -> [Bytes] ! NetEngineError
+@calls [concordia-reflect.DynReflect.info, concordia-reflect/wire.encode, concordia-reflect.DynReflect.as_serialize, wire_err, foreign, slice, to_json, encode_field]
+@source_file crates/concordia-net-engine/src/bridge/value.rs
+@source_line 24
+
+---
+
+@fn slice
+@sig (whole: bytes, at: usize, len: usize, entry: ComponentEntry) -> Bytes ! NetEngineError
+@source_file crates/concordia-net-engine/src/bridge/value.rs
+@source_line 52
+
+---
+
+@fn encode_field
+@purpose One field of a component's JSON, as wire bytes of the field's type
+@sig (json: Value, p: Property) -> Bytes ! NetEngineError
+@calls [concordia-reflect/wire.encode]
+@source_file crates/concordia-net-engine/src/bridge/value.rs
+@source_line 70
+
+---
+
+@fn write_fields
+@purpose Writes `values` (property, wire bytes) into `entity`'s component, inserting it at its default first if missing;...
+@sig (world: World, entity: EntityId, entry: ComponentEntry, values: [(Property, Bytes)]) -> bool ! NetEngineError
+@calls [concordia-terra.World.get_dyn, is_current, to_json, default_json, with_fields, concordia-reflect.JsonBuilder.from_json, concordia-terra.ReflectComponent.insert]
+@source_file crates/concordia-net-engine/src/bridge/value.rs
+@source_line 81
+
+---
+
+@fn is_current
+@sig (value: dyn DynReflect, entry: ComponentEntry, values: [(Property, Bytes)]) -> bool ! NetEngineError
+@calls [encode_fields]
+@source_file crates/concordia-net-engine/src/bridge/value.rs
+@source_line 110
+
+---
+
+@fn with_fields
+@purpose `json` (a struct object) with each value's field replaced by the decoded value
+@sig (json: Value, values: [(Property, Bytes)]) -> Value ! NetEngineError
+@calls [decode_field]
+@source_file crates/concordia-net-engine/src/bridge/value.rs
+@source_line 121
+
+---
+
+@fn decode_field
+@purpose Validates one property's wire bytes and returns its JSON
+@sig (p: Property, bytes: bytes) -> Value ! NetEngineError
+@calls [concordia-reflect.DynamicValue.from_wire]
+@source_file crates/concordia-net-engine/src/bridge/value.rs
+@source_line 134
+
+---
+
+@fn default_json
+@purpose The component's declared default as JSON (an empty object without one)
+@sig (entry: ComponentEntry) -> Value
+@calls [concordia-reflect.DefaultValue.get]
+@source_file crates/concordia-net-engine/src/bridge/value.rs
+@source_line 141
+
+---
+
+@fn to_json
+@sig (value: dyn DynReflect) -> Value ! NetEngineError
+@calls [concordia-reflect.DynReflect.info]
+@source_file crates/concordia-net-engine/src/bridge/value.rs
+@source_line 148
+
+---
+
+@fn foreign
+@sig (p: Property, entry: ComponentEntry) -> NetEngineError
+@source_file crates/concordia-net-engine/src/bridge/value.rs
+@source_line 154
+
+---
+
+@fn wire_err
+@sig (e: WireError, entry: ComponentEntry) -> NetEngineError
+@source_file crates/concordia-net-engine/src/bridge/value.rs
+@source_line 161

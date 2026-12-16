@@ -1,0 +1,80 @@
+// [generated] Layer 1 mechanical extraction — not yet reviewed
+
+@module engine-guest
+@lang rust
+@version 0.0.0
+@purpose The engine guest module (`engine`, M21 21.33): engine-wide state from a script
+@depends [concordia-script-guest, concordia-script-guest/ctx, concordia-script-protocol]
+@aid_version 0.2
+
+---
+
+@type Tick
+@kind struct
+@purpose One tick's clocks, as the script read them
+@fields
+  game: f64 — Dilated seconds of unpaused play
+  unpaused: f64 — Dilated seconds of play
+  real: f64 — Unscaled seconds of play
+  msec: u64 — `Time.get_ticks_msec`.
+  dilation: f32 — The dilation
+  dt: f32 — This tick's scaled `dt`
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/engine-guest/src/lib.rs
+@source_line 17
+
+---
+
+@type Probe
+@kind struct
+@purpose The module's state and what it read
+@fields
+  step: u32 — The next step
+  ticks: [Tick] — Each step's clocks
+@implements [Debug, Clone, PartialEq, Default, Serialize, Deserialize, Reflect]
+@source_file tests/fixtures/script/engine-guest/src/lib.rs
+@source_line 35
+
+---
+
+@type EngineProbe
+@kind struct
+@purpose The module
+@methods describe, run
+@implements [Module]
+@source_file tests/fixtures/script/engine-guest/src/lib.rs
+@source_line 43
+
+---
+
+@fn EngineProbe.describe
+@sig () -> ModuleDesc
+@calls [concordia-script-guest.describe_type, concordia-script-guest.processor, concordia-script-guest.ProcessorBuilder.writes, concordia-script-guest.ProcessorBuilder.build]
+@trait_impl Module
+@source_file tests/fixtures/script/engine-guest/src/lib.rs
+@source_line 46
+
+---
+
+@fn EngineProbe.run
+@sig (name: str, ctx: RunCtx) -> None ! str
+@calls [drive]
+@trait_impl Module
+@source_file tests/fixtures/script/engine-guest/src/lib.rs
+@source_line 60
+
+---
+
+@fn drive
+@sig (ctx: RunCtx) -> None ! str
+@calls [concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.ids, concordia-script-guest/ctx.RunCtx.clock, concordia-script-guest/ctx.RunCtx.ticks_msec, concordia-script-guest/ctx.RunCtx.time_dilation, concordia-script-guest.RunCtx.dt, first, concordia-script-guest/ctx.RunCtx.set_paused, concordia-script-guest.RunCtx.write]
+@source_file tests/fixtures/script/engine-guest/src/lib.rs
+@source_line 68
+
+---
+
+@fn first
+@sig (ctx: RunCtx, id: EntityId) -> None ! str
+@calls [concordia-script-guest/ctx.RunCtx.error, concordia-script-guest/ctx.RunCtx.warning, concordia-script-guest/ctx.RunCtx.set_time_dilation, concordia-script-protocol.UserSettings.default, concordia-script-guest/ctx.RunCtx.apply_user_settings_unsaved, concordia-script-guest/ctx.RunCtx.edit_input_map]
+@source_file tests/fixtures/script/engine-guest/src/lib.rs
+@source_line 92

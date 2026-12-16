@@ -6,7 +6,6 @@
 @purpose Data interfaces (ADR-0243): small typed hooks from particle modules into the world
 @depends [concordia-core, concordia-reflect, concordia-sparx/codegen, concordia-terra]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 

@@ -4,8 +4,410 @@
 @lang rust
 @version 0.0.0
 @purpose A run's context: the tick, the batch, a seeded RNG, the log and the output being built
-@depends [concordia-core, concordia-script-guest, concordia-script-protocol]
+@depends [concordia-core, concordia-reflect, concordia-reflect/wire, concordia-script-guest, concordia-script-protocol, concordia-script-protocol/asset]
 @aid_version 0.2
+
+---
+
+@const MAX_FOV_DEGREES
+@purpose The largest vertical field of view, in degrees (Godot's `Camera3D.fov` range)
+@type f32
+@value 179.0
+@source_file crates/concordia-script-guest/src/ctx/edit.rs
+@source_line 13
+
+---
+
+@const PARAMS
+@purpose The component per-entity material parameters live in
+@type str
+@value "MaterialParams"
+@source_file crates/concordia-script-guest/src/ctx/look.rs
+@source_line 17
+
+---
+
+@const EFFECT
+@purpose The effect component's registered name
+@type str
+@value "VfxEffect"
+@source_file crates/concordia-script-guest/src/ctx/vfx.rs
+@source_line 16
+
+---
+
+@const MAX_WIDGETS
+@purpose The most widgets one tree may hold
+@type usize
+@value 4096
+@source_file crates/concordia-script-guest/src/ctx/widget.rs
+@source_line 17
+
+---
+
+@type TextureArrayRef
+@kind struct
+@purpose A texture array a module made: its transient texture and layout
+@fields
+  id: TransientId — The packed texture
+  layout: ArrayLayout — How it is packed
+@methods layers, params
+@implements [Debug, Clone, PartialEq]
+@source_file crates/concordia-script-guest/src/ctx/assets.rs
+@source_line 242
+
+---
+
+@fn TextureArrayRef.layers
+@purpose How many layers it has
+@sig (self) -> u32
+@source_file crates/concordia-script-guest/src/ctx/assets.rs
+@source_line 251
+
+---
+
+@fn TextureArrayRef.params
+@purpose The parameters binding it to array parameter `name`
+@sig (self, name: str) -> [Param]
+@calls [concordia-script-protocol/asset.ArrayLayout.params]
+@source_file crates/concordia-script-guest/src/ctx/assets.rs
+@source_line 256
+
+---
+
+@type SpawnOptions
+@kind struct
+@purpose How a prefab spawns: where, under what, and with which values
+@fields
+  transform: SpawnTransform? — The root's transform (default: the prefab's own)
+  parent: Target? — The root's parent (Godot's `add_child`; default: none)
+  overrides: [PrefabOverride] — Values for the prefab's nodes, applied after its own
+@methods at, under, set
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-script-guest/src/ctx/prefab.rs
+@source_line 18
+
+---
+
+@fn SpawnOptions.at
+@purpose Places the root at `transform`
+@sig (self, transform: SpawnTransform) -> SpawnOptions
+@source_file crates/concordia-script-guest/src/ctx/prefab.rs
+@source_line 29
+
+---
+
+@fn SpawnOptions.under
+@purpose Parents the root under `parent` (an entity or a spawn of this run)
+@sig (self, parent: impl Into[Target]) -> SpawnOptions
+@source_file crates/concordia-script-guest/src/ctx/prefab.rs
+@source_line 35
+
+---
+
+@fn SpawnOptions.set
+@purpose Sets component `T` on the node at `node` (names below the root joined by `/`; empty is the root)
+@sig [T: Reflect + Serialize](self, node: str, component: T) -> SpawnOptions ! str
+@calls [concordia-script-guest.ctx::value]
+@source_file crates/concordia-script-guest/src/ctx/prefab.rs
+@source_line 42
+
+---
+
+@type Lookup
+@kind struct
+@purpose Every entity's value of component `T` as of this run, by id (read only)
+@generic_params T
+@fields
+  ids: [EntityId]
+  rows: dict[EntityId, usize]
+  column: WireColumn
+  _of: PhantomData[fn() -> T]
+@methods new, get, contains, ids, len, is_empty
+@implements [Debug]
+@source_file crates/concordia-script-guest/src/ctx/subsystem.rs
+@source_line 21
+
+---
+
+@fn Lookup.new
+@sig (info: TypeInfo, bytes: bytes) -> Lookup ! str
+@calls [concordia-script-protocol.unpack_rows, concordia-reflect/wire.WireColumn.from_bytes]
+@source_file crates/concordia-script-guest/src/ctx/subsystem.rs
+@source_line 29
+
+---
+
+@fn Lookup.get
+@purpose `id`'s value, or `None` when it has no `T` (or doesn't exist)
+@sig (self, id: EntityId) -> T? ! str
+@calls [concordia-reflect/wire.WireColumn.info, concordia-reflect/wire.WireColumn.read]
+@source_file crates/concordia-script-guest/src/ctx/subsystem.rs
+@source_line 44
+
+---
+
+@fn Lookup.contains
+@purpose Whether `id` has a `T`
+@sig (self, id: EntityId) -> bool
+@source_file crates/concordia-script-guest/src/ctx/subsystem.rs
+@source_line 56
+
+---
+
+@fn Lookup.ids
+@purpose Every entity with a `T`, in the world's iteration order
+@sig (self) -> [EntityId]
+@source_file crates/concordia-script-guest/src/ctx/subsystem.rs
+@source_line 61
+
+---
+
+@fn Lookup.len
+@purpose How many entities have a `T`
+@sig (self) -> usize
+@source_file crates/concordia-script-guest/src/ctx/subsystem.rs
+@source_line 66
+
+---
+
+@fn Lookup.is_empty
+@purpose Whether no entity has a `T`
+@sig (self) -> bool
+@source_file crates/concordia-script-guest/src/ctx/subsystem.rs
+@source_line 71
+
+---
+
+@type Widget
+@kind struct
+@purpose A widget: its components (each checked when added) and its children, in order
+@fields
+  components: [Value]
+  children: [Widget]
+@methods new, root, with, with_value, child, count
+@implements [Debug, Clone, PartialEq, Default]
+@source_file crates/concordia-script-guest/src/ctx/widget.rs
+@source_line 21
+
+---
+
+@fn Widget.new
+@purpose A widget laid out by `node` (a `Control`)
+@sig (node: UiNode) -> Widget ! str
+@source_file crates/concordia-script-guest/src/ctx/widget.rs
+@source_line 28
+
+---
+
+@fn Widget.root
+@purpose A screen root (`AddToViewport`): a `UiRoot` canvas and its `UiNode`
+@sig (root: UiRoot, node: UiNode) -> Widget ! str
+@source_file crates/concordia-script-guest/src/ctx/widget.rs
+@source_line 33
+
+---
+
+@fn Widget.with
+@purpose Adds a UI component (text, image, style, button, ...), checked first
+@sig [T: UiComponent](self, component: T) -> Widget ! str
+@calls [concordia-script-protocol.UiComponent.check_component, concordia-script-guest.ctx::value]
+@source_file crates/concordia-script-guest/src/ctx/widget.rs
+@source_line 38
+
+---
+
+@fn Widget.with_value
+@purpose Adds any other component (a module's own, or `Name`)
+@sig (self, component: Value) -> Widget
+@source_file crates/concordia-script-guest/src/ctx/widget.rs
+@source_line 45
+
+---
+
+@fn Widget.child
+@purpose Adds a child widget after the others
+@sig (self, child: Widget) -> Widget
+@source_file crates/concordia-script-guest/src/ctx/widget.rs
+@source_line 51
+
+---
+
+@fn Widget.count
+@purpose Widgets in the tree, this one included
+@sig (self) -> usize
+@source_file crates/concordia-script-guest/src/ctx/widget.rs
+@source_line 57
+
+---
+
+@fn RunCtx.play_clip
+@purpose Plays `clip` from its start on `entity` at speed 1 (Godot's `AnimationPlayer.play`): starts a clip player, replacing...
+@sig (mut self, entity: impl Into[Target], clip: AssetRef, looping: bool) -> None ! str
+@calls [concordia-script-protocol.AnimPlayer.new, concordia-script-protocol.AnimPlayer.once, concordia-script-guest.RunCtx.insert]
+@source_file crates/concordia-script-guest/src/ctx/anim.rs
+@source_line 25
+
+---
+
+@fn RunCtx.play_clips
+@purpose Plays `clips` one after another (Godot's `play` then `queue`): each `(clip, looping)`; a looping clip plays until...
+@sig (mut self, entity: impl Into[Target], clips: [(AssetRef, bool)]) -> None ! str
+@calls [concordia-script-protocol.AnimPlayer.new, concordia-script-guest.RunCtx.insert]
+@source_file crates/concordia-script-guest/src/ctx/anim.rs
+@source_line 40
+
+---
+
+@fn RunCtx.play_named
+@purpose Plays the clip `entity`'s [`ClipLibrary`] names `name` (Godot's `play("attack")`; declare `looks_up::<ClipLibrary>()`)
+@sig (mut self, entity: EntityId, name: str, looping: bool) -> None ! str
+@calls [RunCtx.named_clip, RunCtx.play_clip]
+@source_file crates/concordia-script-guest/src/ctx/anim.rs
+@source_line 62
+
+---
+
+@fn RunCtx.named_clip
+@purpose The clip `entity`'s [`ClipLibrary`] names `name` (declare `looks_up::<ClipLibrary>()`)
+@sig (self, entity: EntityId, name: str) -> AssetRef ! str
+@calls [RunCtx.find_component]
+@source_file crates/concordia-script-guest/src/ctx/anim.rs
+@source_line 73
+
+---
+
+@fn RunCtx.stop_clip
+@purpose Stops `entity`'s clip player, holding its pose (Godot's `stop(keep_state)`)
+@sig (mut self, entity: impl Into[Target]) -> None
+@calls [concordia-script-guest.RunCtx.remove]
+@source_file crates/concordia-script-guest/src/ctx/anim.rs
+@source_line 84
+
+---
+
+@fn RunCtx.seek_clip
+@purpose Moves `entity`'s clip player to `seconds` (Godot's `seek`)
+@sig (mut self, entity: impl Into[Target], seconds: f32) -> None ! str
+@calls [finite, RunCtx.patch]
+@source_file crates/concordia-script-guest/src/ctx/anim.rs
+@source_line 89
+
+---
+
+@fn RunCtx.set_clip_speed
+@purpose Sets `entity`'s clip player's rate (Godot's `speed_scale`; negative plays backward)
+@sig (mut self, entity: impl Into[Target], speed: f32) -> None ! str
+@calls [finite, RunCtx.patch]
+@source_file crates/concordia-script-guest/src/ctx/anim.rs
+@source_line 95
+
+---
+
+@fn RunCtx.set_anim_float
+@purpose Sets float graph variable `name` (Godot's `AnimationTree.set("parameters/<name>", v)` for blend positions and...
+@sig (mut self, entity: impl Into[Target], name: str, value: f32) -> None ! str
+@calls [finite, RunCtx.graph_patch]
+@source_file crates/concordia-script-guest/src/ctx/anim.rs
+@source_line 102
+
+---
+
+@fn RunCtx.set_anim_int
+@purpose Sets int graph variable `name`
+@sig (mut self, entity: impl Into[Target], name: str, value: i32) -> None ! str
+@calls [RunCtx.graph_patch]
+@source_file crates/concordia-script-guest/src/ctx/anim.rs
+@source_line 113
+
+---
+
+@fn RunCtx.set_anim_bool
+@purpose Sets bool graph variable `name` (a transition's condition)
+@sig (mut self, entity: impl Into[Target], name: str, value: bool) -> None ! str
+@calls [RunCtx.graph_patch]
+@source_file crates/concordia-script-guest/src/ctx/anim.rs
+@source_line 123
+
+---
+
+@fn RunCtx.fire_anim_triggers
+@purpose Fires `triggers` for the graph's next evaluation (one call per entity and run: a later call in the same run replaces...
+@sig (mut self, entity: impl Into[Target], triggers: [str]) -> None ! str
+@calls [RunCtx.graph_patch]
+@source_file crates/concordia-script-guest/src/ctx/anim.rs
+@source_line 134
+
+---
+
+@fn RunCtx.travel_state
+@purpose Travels state machine `machine` to `state` along its transitions (Godot's `playback.travel`; a state it can't reach...
+@sig (mut self, entity: impl Into[Target], machine: str, state: str) -> None ! str
+@calls [RunCtx.graph_patch]
+@source_file crates/concordia-script-guest/src/ctx/anim.rs
+@source_line 144
+
+---
+
+@fn RunCtx.start_state
+@purpose Enters `state` of state machine `machine` at once from its start (Godot's `playback.start`).
+@sig (mut self, entity: impl Into[Target], machine: str, state: str) -> None ! str
+@calls [RunCtx.graph_patch]
+@source_file crates/concordia-script-guest/src/ctx/anim.rs
+@source_line 155
+
+---
+
+@fn RunCtx.montage_play
+@purpose Plays `montage` over `entity`'s pose (`Montage_Play`), replacing a montage it plays
+@sig (mut self, entity: impl Into[Target], montage: AnimMontage) -> None ! str
+@calls [concordia-script-protocol.AnimMontage.check, concordia-script-guest.RunCtx.insert]
+@source_file crates/concordia-script-guest/src/ctx/anim.rs
+@source_line 165
+
+---
+
+@fn RunCtx.montage_stop
+@purpose Blends `entity`'s montage out over `blend_out` seconds (`Montage_Stop`); it then ends as interrupted
+@sig (mut self, entity: impl Into[Target], blend_out: f32) -> None ! str
+@calls [concordia-script-protocol.check_blend, RunCtx.patch]
+@source_file crates/concordia-script-guest/src/ctx/anim.rs
+@source_line 176
+
+---
+
+@fn RunCtx.montage
+@purpose `entity`'s montage as of the run, if it plays one (`Montage_IsPlaying`; its `time` is `Montage_GetPosition`; declare...
+@sig (self, entity: EntityId) -> AnimMontage? ! str
+@calls [RunCtx.find_component]
+@source_file crates/concordia-script-guest/src/ctx/anim.rs
+@source_line 187
+
+---
+
+@fn RunCtx.attach_to_bone
+@purpose Attaches `entity` to a bone of `character`, which becomes its parent (`AttachToComponent` with a socket name;...
+@sig (mut self, entity: impl Into[Target], character: impl Into[Target], attachment: BoneAttachment) -> None ! str
+@calls [concordia-script-protocol.BoneAttachment.check, concordia-script-guest.RunCtx.insert, RunCtx.set_parent]
+@source_file crates/concordia-script-guest/src/ctx/anim.rs
+@source_line 193
+
+---
+
+@fn RunCtx.detach_from_bone
+@purpose Stops `entity` following a bone (`DetachFromComponent` keeping its parent)
+@sig (mut self, entity: impl Into[Target]) -> None
+@calls [concordia-script-guest.RunCtx.remove]
+@source_file crates/concordia-script-guest/src/ctx/anim.rs
+@source_line 207
+
+---
+
+@fn RunCtx.graph_patch
+@sig (mut self, entity: impl Into[Target], patch: Value) -> None ! str
+@calls [RunCtx.patch]
+@source_file crates/concordia-script-guest/src/ctx/anim.rs
+@source_line 211
 
 ---
 
@@ -13,7 +415,7 @@
 @purpose Whether this run's later asset commands are recorded in the play session's log (the default)
 @sig (mut self, on: bool) -> None
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 19
+@source_line 21
 
 ---
 
@@ -22,7 +424,16 @@
 @sig (mut self, mesh: MeshArrays) -> TransientId ! str
 @calls [RunCtx.create]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 24
+@source_line 26
+
+---
+
+@fn RunCtx.create_effect
+@purpose Builds a particle effect from `description`, `.vfx.ron` text (M21 21.50; Godot's `GPUParticles3D.new()` with a...
+@sig (mut self, description: str) -> AssetRef ! str
+@calls [RunCtx.create]
+@source_file crates/concordia-script-guest/src/ctx/assets.rs
+@source_line 36
 
 ---
 
@@ -31,7 +442,7 @@
 @sig (mut self, id: TransientId, mesh: MeshArrays) -> None ! str
 @calls [RunCtx.change]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 29
+@source_line 42
 
 ---
 
@@ -40,7 +451,7 @@
 @sig (mut self, id: TransientId, patch: MeshPatch) -> None ! str
 @calls [RunCtx.change]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 34
+@source_line 47
 
 ---
 
@@ -49,7 +460,7 @@
 @sig (mut self, parent: str, params: [Param]) -> TransientId ! str
 @calls [RunCtx.create]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 40
+@source_line 53
 
 ---
 
@@ -58,7 +469,43 @@
 @sig (mut self, id: TransientId, params: [Param]) -> None ! str
 @calls [RunCtx.change]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 52
+@source_line 65
+
+---
+
+@fn RunCtx.set_texture_parameter
+@purpose Sets one texture parameter of a material instance (M21 21.37; Unreal's Dynamic Material Instance...
+@sig (mut self, id: TransientId, name: str, texture: str) -> None ! str
+@calls [RunCtx.set_params, concordia-script-protocol.Param.texture]
+@source_file crates/concordia-script-guest/src/ctx/assets.rs
+@source_line 72
+
+---
+
+@fn RunCtx.set_parameter
+@purpose Sets one named parameter of material instance `id` (M21 21.40; Unreal's `SetScalarParameterValue` /...
+@sig (mut self, id: TransientId, name: str, value: ParamValue) -> None ! str
+@calls [RunCtx.set_params, concordia-script-protocol.Param.new]
+@source_file crates/concordia-script-guest/src/ctx/assets.rs
+@source_line 85
+
+---
+
+@fn RunCtx.create_texture_array
+@purpose Makes a texture array (M21 21.40; mips since 21.44; Unreal's `UTexture2DArray`, Godot's...
+@sig (mut self, layers: [TextureImage]) -> TextureArrayRef ! str
+@calls [concordia-script-protocol/asset.ArrayLayout.of, RunCtx.create]
+@source_file crates/concordia-script-guest/src/ctx/assets.rs
+@source_line 98
+
+---
+
+@fn RunCtx.set_texture_array_parameter
+@purpose Binds texture array `array` to material instance `id`'s array parameter `name` (a translated `sampler2DArray`...
+@sig (mut self, id: TransientId, name: str, array: TextureArrayRef) -> None ! str
+@calls [RunCtx.set_params, TextureArrayRef.params]
+@source_file crates/concordia-script-guest/src/ctx/assets.rs
+@source_line 109
 
 ---
 
@@ -67,7 +514,25 @@
 @sig (mut self, image: TextureImage) -> TransientId ! str
 @calls [RunCtx.create]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 57
+@source_line 119
+
+---
+
+@fn RunCtx.create_render_target
+@purpose Makes a render target (M21 21.49; Unreal's `UTextureRenderTarget2D`, made with `CreateRenderTarget2D`): a `width` ×...
+@sig (mut self, width: u32, height: u32) -> TransientId ! str
+@calls [RunCtx.create_texture]
+@source_file crates/concordia-script-guest/src/ctx/assets.rs
+@source_line 127
+
+---
+
+@fn RunCtx.draw_material_to_render_target
+@purpose Draws `Ui`-domain material `material` over the whole of render target `target`, replacing its texels, after this run...
+@sig (mut self, target: TransientId, material: str) -> None ! str
+@calls [RunCtx.change]
+@source_file crates/concordia-script-guest/src/ctx/assets.rs
+@source_line 148
 
 ---
 
@@ -76,7 +541,7 @@
 @sig (mut self, id: TransientId, patch: TexturePatch) -> None ! str
 @calls [RunCtx.change]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 62
+@source_line 160
 
 ---
 
@@ -85,7 +550,7 @@
 @sig (mut self, id: TransientId) -> None ! str
 @calls [RunCtx.change]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 67
+@source_line 165
 
 ---
 
@@ -94,7 +559,7 @@
 @sig (mut self, entity: EntityId, instances: [InstanceData]) -> None ! str
 @calls [RunCtx.edit_instances]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 72
+@source_line 170
 
 ---
 
@@ -103,7 +568,7 @@
 @sig (mut self, entity: EntityId, first: u32, instances: [InstanceData]) -> None ! str
 @calls [RunCtx.edit_instances]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 82
+@source_line 180
 
 ---
 
@@ -112,7 +577,7 @@
 @sig (mut self, entity: EntityId, first: u32, count: u32) -> None ! str
 @calls [RunCtx.edit_instances]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 92
+@source_line 190
 
 ---
 
@@ -121,7 +586,7 @@
 @sig (mut self, entity: EntityId) -> None ! str
 @calls [RunCtx.edit_instances]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 102
+@source_line 200
 
 ---
 
@@ -130,7 +595,7 @@
 @sig (mut self, entity: EntityId, n: u32?) -> None ! str
 @calls [RunCtx.edit_instances]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 107
+@source_line 205
 
 ---
 
@@ -138,7 +603,7 @@
 @sig (mut self, entity: EntityId, edit: InstanceEdit) -> None ! str
 @calls [RunCtx.change]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 115
+@source_line 213
 
 ---
 
@@ -146,7 +611,7 @@
 @sig (mut self, op: AssetOp) -> TransientId ! str
 @calls [concordia-script-protocol.AssetOp.creates, concordia-script-protocol.AssetOp.check, concordia-core.TransientId.scripted, RunCtx.push_asset]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 119
+@source_line 217
 
 ---
 
@@ -154,14 +619,788 @@
 @sig (mut self, op: AssetOp) -> None ! str
 @calls [concordia-script-protocol.AssetOp.check, RunCtx.push_asset]
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 128
+@source_line 226
 
 ---
 
 @fn RunCtx.push_asset
 @sig (mut self, op: AssetOp) -> None
 @source_file crates/concordia-script-guest/src/ctx/assets.rs
-@source_line 134
+@source_line 232
+
+---
+
+@fn RunCtx.play_sound_2d
+@purpose Plays `sound` once, unpositioned, and forgets it when it ends (Unreal's `PlaySound2D`, Godot's...
+@sig (mut self, sound: AssetRef, volume_db: f32) -> EntityId ! str
+@calls [emitter, concordia-script-guest.ctx::value, concordia-script-protocol.AudioPlayback.auto_destroy, concordia-script-guest.RunCtx.spawn_actor]
+@source_file crates/concordia-script-guest/src/ctx/audio.rs
+@source_line 23
+
+---
+
+@fn RunCtx.play_sound_at_location
+@purpose Plays `sound` once at `at` and forgets it when it ends (Unreal's `PlaySoundAtLocation`, Godot's...
+@sig (mut self, sound: AssetRef, at: Vec3, volume_db: f32) -> EntityId ! str
+@calls [emitter, concordia-script-guest.Transform.default, concordia-script-guest.ctx::value, concordia-script-protocol.AudioPlayback.auto_destroy, concordia-script-guest.RunCtx.spawn_actor]
+@source_file crates/concordia-script-guest/src/ctx/audio.rs
+@source_line 31
+
+---
+
+@fn RunCtx.spawn_sound_attached
+@purpose Plays `sound` on a new child of `parent` that follows it, and returns the child (Unreal's `SpawnSoundAttached`...
+@sig (mut self, sound: AssetRef, parent: EntityId, volume_db: f32) -> EntityId ! str
+@calls [emitter, concordia-script-guest.ctx::value, concordia-script-guest.Transform.default, concordia-script-guest.RunCtx.spawn_actor]
+@source_file crates/concordia-script-guest/src/ctx/audio.rs
+@source_line 56
+
+---
+
+@fn RunCtx.play_sound_on
+@purpose Plays `sound` once more on `entity` (Godot's `play()` on an existing player; it restarts what the entity's...
+@sig (mut self, entity: impl Into[Target], sound: AssetRef, volume_db: f32) -> None ! str
+@calls [check_volume, concordia-script-guest.RunCtx.signal]
+@source_file crates/concordia-script-guest/src/ctx/audio.rs
+@source_line 74
+
+---
+
+@fn RunCtx.stop_sound
+@purpose Stops what `entity` plays: its emitter (`playing` false) and anything `PlayCue` started on it (Unreal's...
+@sig (mut self, entity: impl Into[Target]) -> None ! str
+@calls [RunCtx.patch, concordia-script-guest.RunCtx.signal]
+@source_file crates/concordia-script-guest/src/ctx/audio.rs
+@source_line 90
+
+---
+
+@fn RunCtx.set_bus_volume_db
+@purpose Sets bus `bus`'s volume (Unreal's sound class volume through `SetSoundMixClassOverride`, Godot's...
+@sig (mut self, context: impl Into[Target], bus: str, gain_db: f32) -> None ! str
+@calls [concordia-script-protocol.check_gain_db, concordia-script-guest.RunCtx.signal]
+@source_file crates/concordia-script-guest/src/ctx/audio.rs
+@source_line 103
+
+---
+
+@fn RunCtx.set_bus_mute
+@purpose Mutes or unmutes bus `bus`, keeping its volume (Godot's `AudioServer.set_bus_mute`).
+@sig (mut self, context: impl Into[Target], bus: str, mute: bool) -> None ! str
+@calls [concordia-script-guest.RunCtx.signal]
+@source_file crates/concordia-script-guest/src/ctx/audio.rs
+@source_line 118
+
+---
+
+@fn RunCtx.set_bus_effect
+@purpose Changes one slot of bus `bus`'s effect chain (M21 21.48; Unreal's submix effect chain and presets, Godot's...
+@sig (mut self, context: impl Into[Target], bus: str, set: BusEffectSet) -> None ! str
+@calls [concordia-script-protocol.BusEffectSet.check, concordia-script-guest.RunCtx.signal]
+@source_file crates/concordia-script-guest/src/ctx/audio.rs
+@source_line 135
+
+---
+
+@fn RunCtx.set_static_collision
+@purpose Gives `target` static collision (Godot's `StaticBody3D` with a `CollisionShape3D` made in code; Unreal's procedural...
+@sig (mut self, target: impl Into[Target], collider: Collider) -> None ! str
+@calls [concordia-script-guest.RunCtx.insert, concordia-script-guest.RigidBody.fixed]
+@source_file crates/concordia-script-guest/src/ctx/body.rs
+@source_line 23
+
+---
+
+@fn RunCtx.teleport
+@purpose Teleports `target` to `transform` at the next physics step (M21 21.43; Unreal's `SetActorLocationAndRotation(..,...
+@sig (mut self, target: impl Into[Target], transform: Transform) -> None ! str
+@calls [RunCtx.teleport_with]
+@source_file crates/concordia-script-guest/src/ctx/body.rs
+@source_line 39
+
+---
+
+@fn RunCtx.teleport_and_stop
+@purpose [`teleport`](Self::teleport), dropping the velocity (Unreal's `ETeleportType::ResetPhysics`)
+@sig (mut self, target: impl Into[Target], transform: Transform) -> None ! str
+@calls [RunCtx.teleport_with]
+@source_file crates/concordia-script-guest/src/ctx/body.rs
+@source_line 48
+
+---
+
+@fn RunCtx.teleport_with
+@sig (mut self, target: impl Into[Target], transform: Transform, teleport: Teleport) -> None ! str
+@calls [concordia-script-guest.RunCtx.insert]
+@source_file crates/concordia-script-guest/src/ctx/body.rs
+@source_line 59
+
+---
+
+@fn RunCtx.add_impulse
+@purpose Adds an impulse (N·s) at a dynamic body's centre of mass
+@sig (mut self, body: EntityId, impulse: Vec3) -> None ! str
+@calls [RunCtx.body]
+@source_file crates/concordia-script-guest/src/ctx/body.rs
+@source_line 79
+
+---
+
+@fn RunCtx.add_impulse_at
+@purpose Adds an impulse at `offset` from the body's origin, in world axes (Godot's `apply_impulse`): the linear impulse plus...
+@sig (mut self, body: EntityId, impulse: Vec3, offset: Vec3) -> None ! str
+@calls [RunCtx.body]
+@source_file crates/concordia-script-guest/src/ctx/body.rs
+@source_line 89
+
+---
+
+@fn RunCtx.add_angular_impulse
+@purpose Adds an angular impulse (N·m·s)
+@sig (mut self, body: EntityId, impulse: Vec3) -> None ! str
+@calls [RunCtx.body]
+@source_file crates/concordia-script-guest/src/ctx/body.rs
+@source_line 103
+
+---
+
+@fn RunCtx.add_force
+@purpose Adds a force (N) at the centre of mass for the next physics step
+@sig (mut self, body: EntityId, force: Vec3) -> None ! str
+@calls [RunCtx.body]
+@source_file crates/concordia-script-guest/src/ctx/body.rs
+@source_line 112
+
+---
+
+@fn RunCtx.add_force_at
+@purpose Adds a force at `offset` from the body's origin for the next step (Godot's `apply_force`)
+@sig (mut self, body: EntityId, force: Vec3, offset: Vec3) -> None ! str
+@calls [RunCtx.body]
+@source_file crates/concordia-script-guest/src/ctx/body.rs
+@source_line 121
+
+---
+
+@fn RunCtx.add_torque
+@purpose Adds a torque (N·m) for the next step
+@sig (mut self, body: EntityId, torque: Vec3) -> None ! str
+@calls [RunCtx.body]
+@source_file crates/concordia-script-guest/src/ctx/body.rs
+@source_line 135
+
+---
+
+@fn RunCtx.ignore_when_moving
+@purpose Makes `body` ignore (or stop ignoring) `other`'s body in contacts, both ways
+@sig (mut self, body: EntityId, other: EntityId, ignore: bool) -> None ! str
+@calls [RunCtx.body]
+@source_file crates/concordia-script-guest/src/ctx/body.rs
+@source_line 144
+
+---
+
+@fn RunCtx.body
+@sig (mut self, op: BodyOp) -> None ! str
+@calls [concordia-script-protocol.BodyOp.check]
+@source_file crates/concordia-script-guest/src/ctx/body.rs
+@source_line 157
+
+---
+
+@fn RunCtx.set_parent
+@purpose Parents `child` under `parent` (either may be a spawn of this run); a cycle is refused when it applies
+@sig (mut self, child: impl Into[Target], parent: impl Into[Target]) -> None
+@source_file crates/concordia-script-guest/src/ctx/edit.rs
+@source_line 18
+
+---
+
+@fn RunCtx.clear_parent
+@purpose Makes `child` a root (Godot's `remove_child` without freeing it)
+@sig (mut self, child: impl Into[Target]) -> None
+@source_file crates/concordia-script-guest/src/ctx/edit.rs
+@source_line 26
+
+---
+
+@fn RunCtx.despawn_tree
+@purpose Despawns `target` and every descendant (a widget's `RemoveFromParent`, Godot's `queue_free`)
+@sig (mut self, target: impl Into[Target]) -> None
+@source_file crates/concordia-script-guest/src/ctx/edit.rs
+@source_line 35
+
+---
+
+@fn RunCtx.patch
+@purpose Merges `patch` (a JSON object, RFC 7396) into `target`'s component `component` when it applies; the result is...
+@sig (mut self, target: impl Into[Target], component: str, patch: Value) -> None ! str
+@calls [concordia-script-protocol.check_patch]
+@source_file crates/concordia-script-guest/src/ctx/edit.rs
+@source_line 42
+
+---
+
+@fn RunCtx.set_field_of_view
+@purpose Sets a perspective camera's vertical field of view in degrees (Godot's `Camera3D.fov`; Unreal's `SetFieldOfView`...
+@sig (mut self, camera: impl Into[Target], vertical_degrees: f32) -> None ! str
+@calls [RunCtx.patch]
+@source_file crates/concordia-script-guest/src/ctx/edit.rs
+@source_line 60
+
+---
+
+@fn RunCtx.clock
+@purpose The clocks as the tick began
+@sig (self) -> GameClock
+@calls [concordia-script-protocol.WorldQuery.clock]
+@source_file crates/concordia-script-guest/src/ctx/engine.rs
+@source_line 18
+
+---
+
+@fn RunCtx.game_time_seconds
+@purpose Dilated seconds of unpaused play (Unreal's `GetTimeSeconds`)
+@sig (self) -> f64
+@calls [RunCtx.clock]
+@source_file crates/concordia-script-guest/src/ctx/engine.rs
+@source_line 29
+
+---
+
+@fn RunCtx.unpaused_time_seconds
+@purpose Dilated seconds of play, paused ticks included (`GetUnpausedTimeSeconds`)
+@sig (self) -> f64
+@calls [RunCtx.clock]
+@source_file crates/concordia-script-guest/src/ctx/engine.rs
+@source_line 34
+
+---
+
+@fn RunCtx.real_time_seconds
+@purpose Unscaled seconds of play, paused ticks included (`GetRealTimeSeconds`): the fixed steps summed, so a replay reads...
+@sig (self) -> f64
+@calls [RunCtx.clock]
+@source_file crates/concordia-script-guest/src/ctx/engine.rs
+@source_line 40
+
+---
+
+@fn RunCtx.real_dt
+@purpose Unscaled seconds this tick (the undilated delta)
+@sig (self) -> f32
+@calls [RunCtx.clock]
+@source_file crates/concordia-script-guest/src/ctx/engine.rs
+@source_line 45
+
+---
+
+@fn RunCtx.ticks_msec
+@purpose Real time in whole milliseconds (Godot's `Time.get_ticks_msec`).
+@sig (self) -> u64
+@calls [RunCtx.clock, concordia-script-protocol.GameClock.ticks_msec]
+@source_file crates/concordia-script-guest/src/ctx/engine.rs
+@source_line 50
+
+---
+
+@fn RunCtx.ticks_usec
+@purpose Real time in whole microseconds (Godot's `Time.get_ticks_usec`).
+@sig (self) -> u64
+@calls [RunCtx.clock, concordia-script-protocol.GameClock.ticks_usec]
+@source_file crates/concordia-script-guest/src/ctx/engine.rs
+@source_line 55
+
+---
+
+@fn RunCtx.time_dilation
+@purpose The global time dilation (Unreal's `GetGlobalTimeDilation`, Godot's `Engine.time_scale`).
+@sig (self) -> f32
+@calls [RunCtx.clock]
+@source_file crates/concordia-script-guest/src/ctx/engine.rs
+@source_line 60
+
+---
+
+@fn RunCtx.set_time_dilation
+@purpose Sets the global time dilation from the next tick (`SetGlobalTimeDilation`); clamped to 0..=20 as Unreal clamps it,...
+@sig (mut self, dilation: f32) -> None ! str
+@source_file crates/concordia-script-guest/src/ctx/engine.rs
+@source_line 66
+
+---
+
+@fn RunCtx.log_at
+@purpose Logs a line at `level`, attributed to the module
+@sig (mut self, level: LogLevel, message: str) -> None
+@calls [concordia-script-protocol.encode]
+@source_file crates/concordia-script-guest/src/ctx/engine.rs
+@source_line 75
+
+---
+
+@fn RunCtx.error
+@purpose Logs an error (`UE_LOG` `Error`, Godot's `push_error`): an oracle suite fails on one
+@sig (mut self, message: str) -> None
+@calls [RunCtx.log_at]
+@source_file crates/concordia-script-guest/src/ctx/engine.rs
+@source_line 80
+
+---
+
+@fn RunCtx.warning
+@purpose Logs a warning (`UE_LOG` `Warning`, Godot's `push_warning`)
+@sig (mut self, message: str) -> None
+@calls [RunCtx.log_at]
+@source_file crates/concordia-script-guest/src/ctx/engine.rs
+@source_line 85
+
+---
+
+@fn RunCtx.apply_user_settings
+@purpose Puts `settings` into effect at the end of the phase and saves them (`UGameUserSettings::ApplySettings`)
+@sig (mut self, settings: UserSettings) -> None ! str
+@calls [RunCtx.apply_user_settings_unsaved, RunCtx.save_user_settings]
+@source_file crates/concordia-script-guest/src/ctx/engine.rs
+@source_line 92
+
+---
+
+@fn RunCtx.apply_user_settings_unsaved
+@purpose Puts `settings` into effect at the end of the phase without saving them (`ApplyNonResolutionSettings` and...
+@sig (mut self, settings: UserSettings) -> None ! str
+@calls [concordia-script-protocol.UserSettings.check]
+@source_file crates/concordia-script-guest/src/ctx/engine.rs
+@source_line 99
+
+---
+
+@fn RunCtx.edit_input_map
+@purpose Edits the play world's input map from the next tick (raised on `target`, any entity)
+@sig (mut self, target: impl Into[Target], op: InputMapOp) -> None ! str
+@calls [concordia-script-guest.RunCtx.signal]
+@source_file crates/concordia-script-guest/src/ctx/engine.rs
+@source_line 107
+
+---
+
+@fn RunCtx.level
+@purpose The level as the tick began: scene, options, travels, its first tick, a pending travel and the streamed scenes
+@sig (self) -> LevelInfo?
+@calls [concordia-script-protocol.WorldQuery.level]
+@source_file crates/concordia-script-guest/src/ctx/level.rs
+@source_line 14
+
+---
+
+@fn RunCtx.open_level
+@purpose Travels to `scene` (a project-relative `.scene.ron`) before the next tick, with travel URL `options`...
+@sig (mut self, scene: str, options: str) -> None ! str
+@calls [RunCtx.travel]
+@source_file crates/concordia-script-guest/src/ctx/level.rs
+@source_line 22
+
+---
+
+@fn RunCtx.reload_level
+@purpose Travels to the current level again before the next tick (Godot's `reload_current_scene`; Unreal's `OpenLevel` of the...
+@sig (mut self, options: str) -> None ! str
+@calls [RunCtx.travel]
+@source_file crates/concordia-script-guest/src/ctx/level.rs
+@source_line 31
+
+---
+
+@fn RunCtx.load_stream_level
+@purpose Loads `scene`'s entities into the play world before the next tick, beside the persistent level's (Unreal's...
+@sig (mut self, scene: str) -> None ! str
+@calls [RunCtx.stream]
+@source_file crates/concordia-script-guest/src/ctx/level.rs
+@source_line 37
+
+---
+
+@fn RunCtx.unload_stream_level
+@purpose Despawns the entities a streamed scene loaded, before the next tick (`UnloadStreamLevel`)
+@sig (mut self, scene: str) -> None ! str
+@calls [RunCtx.stream]
+@source_file crates/concordia-script-guest/src/ctx/level.rs
+@source_line 43
+
+---
+
+@fn RunCtx.travel
+@sig (mut self, scene: str, options: str) -> None ! str
+@calls [concordia-script-protocol.check_scene, concordia-script-protocol.check_options]
+@source_file crates/concordia-script-guest/src/ctx/level.rs
+@source_line 47
+
+---
+
+@fn RunCtx.stream
+@sig (mut self, scene: str, load: bool) -> None ! str
+@calls [concordia-script-protocol.check_stream_scene]
+@source_file crates/concordia-script-guest/src/ctx/level.rs
+@source_line 57
+
+---
+
+@fn RunCtx.set_material_overlay
+@purpose Draws `material` over `entity`'s mesh (`SetOverlayMaterial`, Godot's `material_overlay = …`), replacing an overlay...
+@sig (mut self, entity: impl Into[Target], material: AssetRef) -> None ! str
+@calls [concordia-script-guest.RunCtx.insert, concordia-script-protocol.MaterialOverlay.new]
+@source_file crates/concordia-script-guest/src/ctx/look.rs
+@source_line 22
+
+---
+
+@fn RunCtx.clear_material_overlay
+@purpose Takes `entity`'s overlay off (Godot's `material_overlay = null`)
+@sig (mut self, entity: impl Into[Target]) -> None
+@calls [concordia-script-guest.RunCtx.remove]
+@source_file crates/concordia-script-guest/src/ctx/look.rs
+@source_line 31
+
+---
+
+@fn RunCtx.set_material_scalar
+@purpose Sets per-instance float parameter `name` of `entity`'s materials (it needs a `MaterialParams`; the importer gives...
+@sig (mut self, entity: impl Into[Target], name: str, value: f32) -> None ! str
+@calls [check_finite, RunCtx.patch]
+@source_file crates/concordia-script-guest/src/ctx/look.rs
+@source_line 37
+
+---
+
+@fn RunCtx.set_material_color
+@purpose Sets per-instance colour parameter `name` (linear RGBA)
+@sig (mut self, entity: impl Into[Target], name: str, rgba: [f32; 4]) -> None ! str
+@calls [check_finite, RunCtx.patch]
+@source_file crates/concordia-script-guest/src/ctx/look.rs
+@source_line 52
+
+---
+
+@fn RunCtx.flash_material_scalar
+@purpose Flashes float parameter `name` of `entity`'s materials: set to `peak` at once, then eased back to `rest` over...
+@sig (mut self, entity: EntityId, name: str, peak: f32, rest: f32, seconds: f32) -> u64 ! str
+@calls [check_finite, RunCtx.set_material_scalar, pointer_token, RunCtx.create_tween, concordia-script-protocol.TweenBuilder.tween_property, concordia-script-protocol.TweenBuilder.from, concordia-script-protocol.TweenBuilder.trans, RunCtx.play_tween]
+@source_file crates/concordia-script-guest/src/ctx/look.rs
+@source_line 69
+
+---
+
+@fn RunCtx.meta_of
+@purpose `id`'s metadata, or `None` when it has none (a declared `looks_up::<NodeMeta>()`)
+@sig (self, id: EntityId) -> NodeMeta? ! str
+@calls [RunCtx.find_component]
+@source_file crates/concordia-script-guest/src/ctx/meta.rs
+@source_line 16
+
+---
+
+@fn RunCtx.get_meta
+@purpose Value `name` of `id`'s metadata (`get_meta`), or `None`
+@sig (self, id: EntityId, name: str) -> Value? ! str
+@calls [RunCtx.meta_of, concordia-script-protocol.NodeMeta.get]
+@source_file crates/concordia-script-guest/src/ctx/meta.rs
+@source_line 21
+
+---
+
+@fn RunCtx.has_meta
+@purpose Whether `id` has metadata value `name` (`has_meta`)
+@sig (self, id: EntityId, name: str) -> bool ! str
+@calls [RunCtx.meta_of, concordia-script-protocol.NodeMeta.has]
+@source_file crates/concordia-script-guest/src/ctx/meta.rs
+@source_line 26
+
+---
+
+@fn RunCtx.set_meta
+@purpose Sets metadata value `name` of `target` (`set_meta`; a `null` value removes it, as Godot does)
+@sig (mut self, target: impl Into[Target], name: str, value: Value) -> None ! str
+@calls [concordia-script-protocol.meta::check_name, RunCtx.patch]
+@source_file crates/concordia-script-guest/src/ctx/meta.rs
+@source_line 32
+
+---
+
+@fn RunCtx.remove_meta
+@purpose Removes metadata value `name` of `target` (`remove_meta`)
+@sig (mut self, target: impl Into[Target], name: str) -> None ! str
+@calls [RunCtx.set_meta]
+@source_file crates/concordia-script-guest/src/ctx/meta.rs
+@source_line 50
+
+---
+
+@fn RunCtx.project_point_to_navigation
+@purpose The nearest navmesh point within the navmesh's search box of `point`; `None` when nothing is that close
+@sig (self, point: Vec3) -> Vec3? ! str
+@calls [concordia-script-protocol.WorldQuery.nav_project]
+@source_file crates/concordia-script-guest/src/ctx/nav.rs
+@source_line 19
+
+---
+
+@fn RunCtx.project_point_to_navigation_within
+@purpose The nearest navmesh point within `extent` (half sizes) of `point`
+@sig (self, point: Vec3, extent: Vec3) -> Vec3? ! str
+@calls [concordia-script-protocol.WorldQuery.nav_project]
+@source_file crates/concordia-script-guest/src/ctx/nav.rs
+@source_line 24
+
+---
+
+@fn RunCtx.find_path
+@purpose A path from `from` to `to` on the navmesh under `from` (snapped to it); a `partial` path ends at the closest...
+@sig (self, from: Vec3, to: Vec3) -> NavRoute ! str
+@calls [concordia-script-protocol.WorldQuery.nav_path]
+@source_file crates/concordia-script-guest/src/ctx/nav.rs
+@source_line 34
+
+---
+
+@fn RunCtx.rebuild_navigation
+@purpose Rebuilds navigation (M21 21.46; Unreal's `UNavigationSystemV1::Build`, Godot's...
+@sig (mut self, volume: impl Into[Target]) -> None ! str
+@calls [concordia-script-guest.RunCtx.signal]
+@source_file crates/concordia-script-guest/src/ctx/nav.rs
+@source_line 43
+
+---
+
+@fn RunCtx.date_time
+@purpose The UTC date as the tick began; `None` before the session's first tick or on a backend without world queries (native)
+@sig (self) -> DateTime?
+@calls [concordia-script-protocol.WorldQuery.date_time]
+@source_file crates/concordia-script-guest/src/ctx/nav.rs
+@source_line 49
+
+---
+
+@fn RunCtx.spawn_prefab
+@purpose Spawns the prefab, scene or imported model `prefab` names (its `res://` path or project path) where it was authored;...
+@sig (mut self, prefab: str) -> Target ! str
+@calls [RunCtx.spawn_prefab_with]
+@source_file crates/concordia-script-guest/src/ctx/prefab.rs
+@source_line 58
+
+---
+
+@fn RunCtx.spawn_prefab_with
+@purpose [`RunCtx::spawn_prefab`] with a transform, a parent and overrides
+@sig (mut self, prefab: str, options: SpawnOptions) -> Target ! str
+@calls [concordia-script-protocol.PrefabSpawn.check, concordia-script-guest.RunCtx.spawn]
+@source_file crates/concordia-script-guest/src/ctx/prefab.rs
+@source_line 64
+
+---
+
+@fn RunCtx.spawn_prefab_actor
+@purpose [`RunCtx::spawn_prefab_with`] returning the root's id now (Unreal's `SpawnActor`; M21 21.38's id reservation): the...
+@sig (mut self, prefab: str, options: SpawnOptions) -> EntityId ! str
+@calls [RunCtx.spawn_prefab_with, concordia-script-guest.RunCtx.reserve]
+@source_file crates/concordia-script-guest/src/ctx/prefab.rs
+@source_line 87
+
+---
+
+@fn RunCtx.line_trace
+@purpose The nearest hit of a line from `start` to `end`
+@sig (self, start: Vec3, end: Vec3, filter: QueryFilter) -> TraceHit? ! str
+@calls [RunCtx.sweep]
+@source_file crates/concordia-script-guest/src/ctx/queries.rs
+@source_line 27
+
+---
+
+@fn RunCtx.line_trace_multi
+@purpose Every body's nearest hit along a line, by distance then entity
+@sig (self, start: Vec3, end: Vec3, filter: QueryFilter) -> [TraceHit] ! str
+@calls [RunCtx.sweep_multi]
+@source_file crates/concordia-script-guest/src/ctx/queries.rs
+@source_line 37
+
+---
+
+@fn RunCtx.sweep
+@purpose The nearest hit of `shape`, turned by `rotation`, swept from `start` to `end`
+@sig (self, shape: QueryShape, start: Vec3, end: Vec3, rotation: Quat, filter: QueryFilter) -> TraceHit? ! str
+@calls [RunCtx.trace, query]
+@source_file crates/concordia-script-guest/src/ctx/queries.rs
+@source_line 47
+
+---
+
+@fn RunCtx.sweep_multi
+@purpose Every body's nearest hit of a sweep, by distance then entity
+@sig (self, shape: QueryShape, start: Vec3, end: Vec3, rotation: Quat, filter: QueryFilter) -> [TraceHit] ! str
+@calls [RunCtx.trace, query]
+@source_file crates/concordia-script-guest/src/ctx/queries.rs
+@source_line 60
+
+---
+
+@fn RunCtx.trace
+@purpose Any trace
+@sig (self, query: TraceQuery) -> [TraceHit] ! str
+@calls [concordia-script-protocol.WorldQuery.trace]
+@source_file crates/concordia-script-guest/src/ctx/queries.rs
+@source_line 72
+
+---
+
+@fn RunCtx.overlap
+@purpose The entities `shape` at `at`, turned by `rotation`, overlaps, in entity order
+@sig (self, shape: QueryShape, at: Vec3, rotation: Quat, filter: QueryFilter) -> [EntityId] ! str
+@calls [concordia-script-protocol.WorldQuery.overlap]
+@source_file crates/concordia-script-guest/src/ctx/queries.rs
+@source_line 77
+
+---
+
+@fn RunCtx.bone_transform
+@purpose Bone `bone` of posed entity `entity` in `space`, as of the last published pose
+@sig (self, entity: EntityId, bone: str, space: BoneSpace) -> BonePose ! str
+@calls [concordia-script-protocol.WorldQuery.bone]
+@source_file crates/concordia-script-guest/src/ctx/queries.rs
+@source_line 93
+
+---
+
+@fn RunCtx.is_paused
+@purpose Whether the game is paused
+@sig (self) -> bool
+@calls [concordia-script-protocol.WorldQuery.paused]
+@source_file crates/concordia-script-guest/src/ctx/queries.rs
+@source_line 103
+
+---
+
+@fn RunCtx.read_texture
+@purpose Mip 0 of imported texture `reference` (`asset:…` or `builtin:…`), as imported
+@sig (self, reference: str) -> TextureImage ! str
+@calls [concordia-script-protocol.WorldQuery.texture]
+@source_file crates/concordia-script-guest/src/ctx/queries.rs
+@source_line 109
+
+---
+
+@fn RunCtx.texture_image
+@purpose Imported texture `reference` as a CPU [`Image`](crate::image::Image) (Godot's `Texture2D.get_image`).
+@sig (self, reference: str) -> Image ! str
+@calls [concordia-script-guest.Image.from_texture, RunCtx.read_texture]
+@source_file crates/concordia-script-guest/src/ctx/queries.rs
+@source_line 115
+
+---
+
+@fn RunCtx.load_data
+@purpose Data document `reference` (Unreal's data asset loaded through `UAssetManager`; Godot's `load("res://….tres")` of a...
+@sig (self, reference: str) -> DataDoc ! str
+@calls [concordia-script-protocol.WorldQuery.data]
+@source_file crates/concordia-script-guest/src/ctx/queries.rs
+@source_line 123
+
+---
+
+@fn RunCtx.load_data_as
+@purpose Data document `reference`'s fields as `T` (a `Deserialize` struct naming the fields it needs; see [`DataDoc::decode`])
+@sig [T: DeserializeOwned](self, reference: str) -> T ! str
+@calls [RunCtx.load_data, concordia-script-protocol.DataDoc.decode]
+@source_file crates/concordia-script-guest/src/ctx/queries.rs
+@source_line 129
+
+---
+
+@fn RunCtx.list_assets
+@purpose The registered assets `query` lists, sorted by source (Unreal's `GetAssetsByPath` and `GetAssetsByClass`; Godot's...
+@sig (self, query: AssetQuery) -> [AssetEntry] ! str
+@calls [concordia-script-protocol.WorldQuery.assets]
+@source_file crates/concordia-script-guest/src/ctx/queries.rs
+@source_line 142
+
+---
+
+@fn RunCtx.load_text
+@purpose Text asset `reference` (a game's own text file, imported as is; Godot's `FileAccess.get_file_as_string("res://…")`,...
+@sig (self, reference: str) -> str ! str
+@calls [concordia-script-protocol.WorldQuery.text]
+@source_file crates/concordia-script-guest/src/ctx/queries.rs
+@source_line 150
+
+---
+
+@fn RunCtx.asset_ref
+@purpose The asset reference of what `reference` names (M21 21.39; Unreal's `FSoftObjectPath` resolved to a `TSoftObjectPtr`,...
+@sig (self, reference: str) -> AssetRef ! str
+@calls [concordia-script-protocol.WorldQuery.asset_ref]
+@source_file crates/concordia-script-guest/src/ctx/queries.rs
+@source_line 159
+
+---
+
+@fn RunCtx.mesh_info
+@purpose An imported mesh's bounds and surfaces with their materials (M21 21.39; Unreal's `GetBounds`, `GetNumSections`,...
+@sig (self, mesh: AssetRef) -> MeshInfo ! str
+@calls [concordia-script-protocol.WorldQuery.mesh]
+@source_file crates/concordia-script-guest/src/ctx/queries.rs
+@source_line 166
+
+---
+
+@fn RunCtx.mesh_arrays
+@purpose One mesh surface's vertex streams and indices (Godot's `surface_get_arrays`)
+@sig (self, surface: AssetRef) -> MeshArrays ! str
+@calls [concordia-script-protocol.WorldQuery.mesh_arrays]
+@source_file crates/concordia-script-guest/src/ctx/queries.rs
+@source_line 172
+
+---
+
+@fn RunCtx.material_values
+@purpose Material `material`'s parameters with their current values (M21 21.49; Unreal's `GetScalarParameterValue`,...
+@sig (self, material: AssetRef) -> MaterialValues ! str
+@calls [concordia-script-protocol.WorldQuery.material_values]
+@source_file crates/concordia-script-guest/src/ctx/queries.rs
+@source_line 183
+
+---
+
+@fn RunCtx.entity_material_values
+@purpose The parameters of the material `entity` draws with (its `MeshRenderer`'s, the effective instance a script gave it...
+@sig (self, entity: EntityId) -> MaterialValues ! str
+@calls [RunCtx.find_component, RunCtx.material_values]
+@source_file crates/concordia-script-guest/src/ctx/queries.rs
+@source_line 189
+
+---
+
+@fn RunCtx.mesh_skin
+@purpose A skin's binds, in the joint order of its mesh's `joints` stream (M21 21.50; Godot's `Skin.get_bind_count` /...
+@sig (self, reference: AssetRef) -> SkinInfo ! str
+@calls [concordia-script-protocol.WorldQuery.skin]
+@source_file crates/concordia-script-guest/src/ctx/queries.rs
+@source_line 200
+
+---
+
+@fn RunCtx.skin_pose
+@purpose Each bind's posed bone transform on `entity` in `space`, in bind order (M21 21.50; Unreal's `GetBoneTransform` per...
+@sig (self, entity: EntityId, skin: SkinInfo, space: BoneSpace) -> [BonePose] ! str
+@calls [RunCtx.bone_transform]
+@source_file crates/concordia-script-guest/src/ctx/queries.rs
+@source_line 207
+
+---
+
+@fn RunCtx.set_paused
+@purpose Pauses or resumes the game at the end of the phase
+@sig (mut self, paused: bool) -> None
+@source_file crates/concordia-script-guest/src/ctx/queries.rs
+@source_line 220
 
 ---
 
@@ -197,7 +1436,7 @@
 @sig [T: DeserializeOwned](mut self, slot: str, user: u32) -> T? ! str
 @calls [RunCtx.saves, concordia-script-protocol.SaveCache.read]
 @source_file crates/concordia-script-guest/src/ctx/save.rs
-@source_line 47
+@source_line 51
 
 ---
 
@@ -206,7 +1445,7 @@
 @sig (mut self, slot: str, user: u32) -> bool ! str
 @calls [RunCtx.saves, concordia-script-protocol.SaveCache.exists]
 @source_file crates/concordia-script-guest/src/ctx/save.rs
-@source_line 57
+@source_line 61
 
 ---
 
@@ -215,7 +1454,7 @@
 @sig (mut self, user: u32) -> [str] ! str
 @calls [RunCtx.saves, concordia-script-protocol.SaveCache.list]
 @source_file crates/concordia-script-guest/src/ctx/save.rs
-@source_line 62
+@source_line 66
 
 ---
 
@@ -224,7 +1463,7 @@
 @sig (mut self, slot: str, user: u32) -> None ! str
 @calls [RunCtx.push_save]
 @source_file crates/concordia-script-guest/src/ctx/save.rs
-@source_line 67
+@source_line 71
 
 ---
 
@@ -233,7 +1472,7 @@
 @sig (mut self) -> UserSettings ! str
 @calls [RunCtx.saves]
 @source_file crates/concordia-script-guest/src/ctx/save.rs
-@source_line 75
+@source_line 79
 
 ---
 
@@ -242,16 +1481,16 @@
 @sig (mut self, settings: UserSettings) -> None ! str
 @calls [RunCtx.push_save]
 @source_file crates/concordia-script-guest/src/ctx/save.rs
-@source_line 80
+@source_line 84
 
 ---
 
 @fn RunCtx.saves
 @purpose This run's copy of the saves: the batch's, with this run's writes applied
 @sig (mut self) -> SaveCache ! str
-@calls [concordia-script-protocol.Batch.column, concordia-script-guest.decode]
+@calls [concordia-script-protocol.Batch.column, concordia-script-guest.ctx::decode]
 @source_file crates/concordia-script-guest/src/ctx/save.rs
-@source_line 85
+@source_line 89
 
 ---
 
@@ -259,4 +1498,294 @@
 @sig (mut self, op: SaveOp) -> None ! str
 @calls [concordia-script-protocol.SaveOp.check, concordia-script-protocol.Batch.column, RunCtx.saves, concordia-script-protocol.SaveCache.apply]
 @source_file crates/concordia-script-guest/src/ctx/save.rs
-@source_line 97
+@source_line 106
+
+---
+
+@fn RunCtx.subsystem
+@purpose Subsystem `T` (Unreal's `GetSubsystem<T>()`, a Godot autoload), with this run's own...
+@sig [T: Reflect + DeserializeOwned](self) -> T ! str
+@calls [concordia-reflect.Reflect.type_info, concordia-script-protocol.subsystem_access, single, RunCtx.subsystem_row]
+@source_file crates/concordia-script-guest/src/ctx/subsystem.rs
+@source_line 79
+
+---
+
+@fn RunCtx.subsystem_id
+@purpose Subsystem `T`'s entity (a target for signals and commands)
+@sig [T: Reflect](self) -> EntityId ! str
+@calls [RunCtx.subsystem_row, concordia-reflect.Reflect.type_info]
+@source_file crates/concordia-script-guest/src/ctx/subsystem.rs
+@source_line 90
+
+---
+
+@fn RunCtx.set_subsystem
+@purpose Writes subsystem `T` (declared with `writes_subsystem`; the host refuses an undeclared write and faults the run):...
+@sig [T: Reflect + Serialize](mut self, value: T) -> None ! str
+@calls [concordia-reflect.Reflect.type_info, concordia-script-protocol.subsystem_access, RunCtx.subsystem_row, concordia-script-guest.ctx::encode]
+@source_file crates/concordia-script-guest/src/ctx/subsystem.rs
+@source_line 96
+
+---
+
+@fn RunCtx.lookup
+@purpose Every entity's component `T` by id (a declared `looks_up`)
+@sig [T: Reflect + DeserializeOwned](self) -> Lookup[T] ! str
+@calls [concordia-reflect.Reflect.type_info, concordia-script-protocol.lookup_access, concordia-script-protocol.Batch.column, Lookup.new]
+@source_file crates/concordia-script-guest/src/ctx/subsystem.rs
+@source_line 112
+
+---
+
+@fn RunCtx.find_component
+@purpose `id`'s component `T`, or `None` when it has none (Unreal's `FindComponentByClass` on another actor; a declared...
+@sig [T: Reflect + DeserializeOwned](self, id: EntityId) -> T? ! str
+@calls [RunCtx.lookup, Lookup.get]
+@source_file crates/concordia-script-guest/src/ctx/subsystem.rs
+@source_line 124
+
+---
+
+@fn RunCtx.subsystem_row
+@purpose The subsystem's id and wire bytes from the batch
+@sig (self, info: TypeInfo) -> (EntityId, bytes) ! str
+@calls [concordia-script-protocol.subsystem_access, concordia-script-protocol.Batch.column, concordia-script-protocol.unpack_rows]
+@source_file crates/concordia-script-guest/src/ctx/subsystem.rs
+@source_line 132
+
+---
+
+@fn RunCtx.create_tween
+@purpose A new tween whose handle no other tween of this tick shares (Godot's `create_tween`)
+@sig (mut self) -> TweenBuilder
+@calls [concordia-script-protocol.TweenBuilder.new, tween_id]
+@source_file crates/concordia-script-guest/src/ctx/tween.rs
+@source_line 14
+
+---
+
+@fn RunCtx.play_tween
+@purpose Starts `tween` on `owner` next tick (Godot's `bind_node`: it dies with `owner`); its handle, or the tween's first...
+@sig (mut self, owner: impl Into[Target], tween: TweenBuilder) -> u64 ! str
+@calls [concordia-script-protocol.TweenBuilder.build, RunCtx.control_tween]
+@source_file crates/concordia-script-guest/src/ctx/tween.rs
+@source_line 21
+
+---
+
+@fn RunCtx.control_tween
+@purpose Sends `op` to timeline `id` on `owner` (applied next tick; unknown ids are ignored)
+@sig (mut self, owner: impl Into[Target], id: u64, op: TweenOp) -> None ! str
+@calls [concordia-script-guest.RunCtx.signal]
+@source_file crates/concordia-script-guest/src/ctx/tween.rs
+@source_line 33
+
+---
+
+@fn RunCtx.kill_tween
+@purpose Removes timeline `id` from `owner` (Godot's `Tween.kill`).
+@sig (mut self, owner: impl Into[Target], id: u64) -> None ! str
+@calls [RunCtx.control_tween]
+@source_file crates/concordia-script-guest/src/ctx/tween.rs
+@source_line 43
+
+---
+
+@fn RunCtx.spawn_effect
+@purpose Spawns `effect` at `at` (world space; Niagara's `SpawnSystemAtLocation`); its target
+@sig (mut self, effect: VfxEffect, at: Transform) -> Target ! str
+@calls [concordia-script-guest.RunCtx.spawn, concordia-script-guest.ctx::value]
+@source_file crates/concordia-script-guest/src/ctx/vfx.rs
+@source_line 20
+
+---
+
+@fn RunCtx.spawn_effect_attached
+@purpose Spawns `effect` under `parent` at `offset` (local; `SpawnSystemAttached`), so it follows the parent and is despawned...
+@sig (mut self, effect: VfxEffect, parent: impl Into[Target], offset: Transform) -> Target ! str
+@calls [RunCtx.spawn_effect, RunCtx.set_parent]
+@source_file crates/concordia-script-guest/src/ctx/vfx.rs
+@source_line 26
+
+---
+
+@fn RunCtx.set_effect_parameter
+@purpose Sets user parameter `name` of `target`'s effect to `value` (`SetVariableFloat` and its kin; a colour is a linear...
+@sig (mut self, target: impl Into[Target], name: str, value: Value) -> None ! str
+@calls [RunCtx.patch]
+@source_file crates/concordia-script-guest/src/ctx/vfx.rs
+@source_line 39
+
+---
+
+@fn RunCtx.set_effect_active
+@purpose Turns `target`'s effect on (`Activate`; turning a stopped effect on starts it again) or off (`Deactivate`: live...
+@sig (mut self, target: impl Into[Target], on: bool) -> None ! str
+@calls [RunCtx.patch]
+@source_file crates/concordia-script-guest/src/ctx/vfx.rs
+@source_line 61
+
+---
+
+@fn RunCtx.restart_effect
+@purpose Restarts `target`'s effect from its beginning next tick, turning it on (`ResetSystem`, Godot's `restart()`)
+@sig (mut self, target: impl Into[Target]) -> None ! str
+@calls [concordia-script-guest.RunCtx.signal]
+@source_file crates/concordia-script-guest/src/ctx/vfx.rs
+@source_line 67
+
+---
+
+@fn RunCtx.burst_effect
+@purpose Spawns `count` particles from emitter `emitter` of `target`'s effect next tick
+@sig (mut self, target: impl Into[Target], emitter: str, count: u32) -> None ! str
+@calls [concordia-script-guest.RunCtx.signal]
+@source_file crates/concordia-script-guest/src/ctx/vfx.rs
+@source_line 72
+
+---
+
+@fn RunCtx.create_widget
+@purpose Spawns `widget`'s tree, under `parent` if given (an existing widget, or a spawn of this run); returns the top...
+@sig (mut self, widget: Widget, parent: Target?) -> Target ! str
+@calls [Widget.count, RunCtx.spawn_widget, RunCtx.set_parent]
+@source_file crates/concordia-script-guest/src/ctx/widget.rs
+@source_line 66
+
+---
+
+@fn RunCtx.cached_geometry
+@purpose Where layout last placed widget `id` (M21 21.43; Unreal's `GetCachedGeometry`, Godot's `Control.size`, `get_rect`,...
+@sig (self, id: EntityId) -> UiGeometry? ! str
+@calls [RunCtx.find_component]
+@source_file crates/concordia-script-guest/src/ctx/widget.rs
+@source_line 88
+
+---
+
+@fn RunCtx.set_focus
+@purpose Gives `widget` keyboard focus next tick (M21 21.49; Unreal's `SetFocus` / `SetUserFocus`, Godot's `grab_focus`); a...
+@sig (mut self, widget: impl Into[Target]) -> None ! str
+@calls [concordia-script-guest.RunCtx.signal]
+@source_file crates/concordia-script-guest/src/ctx/widget.rs
+@source_line 94
+
+---
+
+@fn RunCtx.clear_focus
+@purpose Takes keyboard focus from `widget` next tick if it has it (Godot's `release_focus`)
+@sig (mut self, widget: impl Into[Target]) -> None ! str
+@calls [concordia-script-guest.RunCtx.signal]
+@source_file crates/concordia-script-guest/src/ctx/widget.rs
+@source_line 99
+
+---
+
+@fn RunCtx.focused_widget
+@purpose The widget with keyboard focus as this tick began, if any (Unreal's `HasKeyboardFocus` asked the other way, Godot's...
+@sig (self) -> EntityId? ! str
+@calls [RunCtx.lookup, Lookup.ids, Lookup.get]
+@source_file crates/concordia-script-guest/src/ctx/widget.rs
+@source_line 106
+
+---
+
+@fn RunCtx.has_focus
+@purpose Whether `widget` has keyboard focus as this tick began (`HasKeyboardFocus`, Godot's `has_focus`); declare...
+@sig (self, widget: EntityId) -> bool ! str
+@calls [RunCtx.find_component]
+@source_file crates/concordia-script-guest/src/ctx/widget.rs
+@source_line 118
+
+---
+
+@fn RunCtx.focus_neighbor
+@purpose Where the UI's navigation goes from `widget` toward `dir`, as the last layout found it (M21 21.49; Unreal's...
+@sig (self, widget: EntityId, dir: NavDir) -> EntityId? ! str
+@calls [RunCtx.find_component]
+@source_file crates/concordia-script-guest/src/ctx/widget.rs
+@source_line 128
+
+---
+
+@fn RunCtx.remove_widget
+@purpose Removes a widget and everything under it (`RemoveFromParent`)
+@sig (mut self, widget: impl Into[Target]) -> None
+@calls [RunCtx.despawn_tree]
+@source_file crates/concordia-script-guest/src/ctx/widget.rs
+@source_line 139
+
+---
+
+@fn RunCtx.spawn_widget
+@sig (mut self, widget: Widget) -> Target
+@calls [concordia-script-guest.RunCtx.spawn, RunCtx.set_parent]
+@source_file crates/concordia-script-guest/src/ctx/widget.rs
+@source_line 143
+
+---
+
+@fn finite
+@purpose Refuses a value that isn't finite
+@sig (what: str, value: f32) -> None ! str
+@source_file crates/concordia-script-guest/src/ctx/anim.rs
+@source_line 221
+
+---
+
+@fn emitter
+@purpose An emitter playing `sound` at `volume_db`, checked
+@sig (sound: AssetRef, volume_db: f32) -> AudioEmitter ! str
+@calls [check_volume, concordia-script-protocol.AudioEmitter.playing]
+@source_file crates/concordia-script-guest/src/ctx/audio.rs
+@source_line 151
+
+---
+
+@fn check_volume
+@purpose A play's extra volume must be finite and in [−80, 24] dB
+@sig (volume_db: f32) -> None ! str
+@calls [concordia-script-protocol.check_gain_db]
+@source_file crates/concordia-script-guest/src/ctx/audio.rs
+@source_line 160
+
+---
+
+@fn check_finite
+@purpose Refuses parameter values that aren't finite
+@sig (name: str, values: [f32]) -> None ! str
+@source_file crates/concordia-script-guest/src/ctx/look.rs
+@source_line 90
+
+---
+
+@fn pointer_token
+@purpose `name` escaped as one JSON pointer token (RFC 6901)
+@sig (name: str) -> str
+@source_file crates/concordia-script-guest/src/ctx/look.rs
+@source_line 101
+
+---
+
+@fn query
+@sig (shape: QueryShape, start: Vec3, end: Vec3, rotation: Quat, filter: QueryFilter, multi: bool) -> TraceQuery
+@source_file crates/concordia-script-guest/src/ctx/queries.rs
+@source_line 225
+
+---
+
+@fn single
+@purpose The one value of a one-row wire column
+@sig [T: DeserializeOwned](info: TypeInfo, data: bytes) -> T ! str
+@calls [concordia-script-guest.ctx::decode]
+@source_file crates/concordia-script-guest/src/ctx/subsystem.rs
+@source_line 148
+
+---
+
+@fn tween_id
+@purpose A non-zero handle from the run's seed and the n-th create (SplitMix64's finalizer)
+@sig (seed: u64, n: u32) -> u64
+@source_file crates/concordia-script-guest/src/ctx/tween.rs
+@source_line 49

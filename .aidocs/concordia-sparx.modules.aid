@@ -11,15 +11,15 @@
 @purpose Bounces particles off last frame's depth (the `scene_depth` interface): a particle that lies behind the depth surface at its pixel, by at most `thickness`, is pushed back onto the surface along its normal; if it is still moving in, its n...
 @sig (r: CollideDepthReads, inout w: CollideDepthWrites, p: CollideDepthParams, ctx: SparxCtx) -> None
 @source_file crates/concordia-sparx/modules/collide_depth.slang
-@source_line 6
+@source_line 7
 
 ---
 
 @fn collide_plane
-@purpose Bounces particles off the plane through `origin` facing `normal`: a particle behind it is pushed back onto it, and if it is still moving in, its normal speed reflects scaled by `restitution` and its tangential speed loses `friction`.
+@purpose Bounces particles off the plane through `origin` facing `normal`: a particle whose reach (`size_reach` of its larger size) is behind it is pushed back onto it, and if it is still moving in, its normal speed reflects scaled by `restitutio...
 @sig (r: CollidePlaneReads, inout w: CollidePlaneWrites, p: CollidePlaneParams, ctx: SparxCtx) -> None
 @source_file crates/concordia-sparx/modules/collide_plane.slang
-@source_line 4
+@source_line 5
 
 ---
 
@@ -27,7 +27,7 @@
 @purpose Bounces particles off the scene's global distance field (the `scene_sdf` interface), on screen or off: a particle closer to a surface than `radius` is pushed out along the field's gradient; if it is still moving in, its normal speed refl...
 @sig (r: CollideSdfReads, inout w: CollideSdfWrites, p: CollideSdfParams, ctx: SparxCtx) -> None
 @source_file crates/concordia-sparx/modules/collide_sdf.slang
-@source_line 5
+@source_line 6
 
 ---
 
@@ -52,6 +52,14 @@
 @sig (r: DragReads, inout w: DragWrites, p: DragParams, ctx: SparxCtx) -> None
 @source_file crates/concordia-sparx/modules/drag.slang
 @source_line 2
+
+---
+
+@fn dynamic_parameter
+@purpose Writes `dynamic_param` from `value`; with `life_channels`, x is the rotation and y the share of the particle's life gone.
+@sig (r: DynamicParameterReads, inout w: DynamicParameterWrites, p: DynamicParameterParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/dynamic_parameter.slang
+@source_line 3
 
 ---
 
@@ -87,6 +95,22 @@
 
 ---
 
+@fn init_color
+@purpose Draws each new particle's colour between `low` and `high` (one draw for all four channels) and keeps it as `base_color`, which `scale_color` multiplies every tick.
+@sig (r: InitColorReads, inout w: InitColorWrites, p: InitColorParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/init_color.slang
+@source_line 3
+
+---
+
+@fn init_frame
+@purpose Gives each new particle a frame drawn uniformly from the flipbook's `frames`.
+@sig (r: InitFrameReads, inout w: InitFrameWrites, p: InitFrameParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/init_frame.slang
+@source_line 2
+
+---
+
 @fn init_lifetime
 @purpose Gives each new particle a lifetime drawn uniformly between `shortest` and `longest`.
 @sig (r: InitLifetimeReads, inout w: InitLifetimeWrites, p: InitLifetimeParams, ctx: SparxCtx) -> None
@@ -103,11 +127,43 @@
 
 ---
 
+@fn init_size
+@purpose Draws each new particle's size between `smallest` and `largest` (one draw, or one per axis when `per_axis` is set) and keeps it as `base_size`, which `scale_size` multiplies every tick.
+@sig (r: InitSizeReads, inout w: InitSizeWrites, p: InitSizeParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/init_size.slang
+@source_line 3
+
+---
+
+@fn init_velocity_box
+@purpose Adds to each new particle's velocity a vector uniform in the box between `low` and `high`, each axis drawn on its own.
+@sig (r: InitVelocityBoxReads, inout w: InitVelocityBoxWrites, p: InitVelocityBoxParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/init_velocity_box.slang
+@source_line 3
+
+---
+
 @fn init_velocity_cone
 @purpose Gives each new particle a velocity uniformly distributed over the spherical cap of half-angle `angle` around `direction`, at a speed between `slowest` and `fastest`.
 @sig (r: InitVelocityConeReads, inout w: InitVelocityConeWrites, p: InitVelocityConeParams, ctx: SparxCtx) -> None
 @source_file crates/concordia-sparx/modules/init_velocity_cone.slang
 @source_line 4
+
+---
+
+@fn init_velocity_from_point
+@purpose Adds to each new particle's velocity a speed between `slowest` and `fastest` along the line from `origin` through its position; a particle at the origin goes in a uniformly random direction.
+@sig (r: InitVelocityFromPointReads, inout w: InitVelocityFromPointWrites, p: InitVelocityFromPointParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/init_velocity_from_point.slang
+@source_line 3
+
+---
+
+@fn keep_velocity
+@purpose Keeps each new particle's velocity as `base_velocity` (in world space when `world` is set, as the World Spawn glue will place the velocity), which `scale_velocity` scales every tick.
+@sig (r: KeepVelocityReads, inout w: KeepVelocityWrites, p: KeepVelocityParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/keep_velocity.slang
+@source_line 3
 
 ---
 
@@ -127,6 +183,22 @@
 
 ---
 
+@fn limit_speed
+@purpose Scales a particle's velocity down to `limit` when it is faster; slower particles are untouched.
+@sig (r: LimitSpeedReads, inout w: LimitSpeedWrites, p: LimitSpeedParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/limit_speed.slang
+@source_line 2
+
+---
+
+@fn orbit
+@purpose Places each particle on the circle round `center` in the plane of `x_axis` and `y_axis`, at angle (phase + rate * age) turns, and stops its own motion.
+@sig (r: OrbitReads, inout w: OrbitWrites, p: OrbitParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/orbit.slang
+@source_line 3
+
+---
+
 @fn point_attractor
 @purpose Accelerates particles towards `target` by `strength`, fading linearly to nothing at `radius` (0: no limit).
 @sig (r: PointAttractorReads, inout w: PointAttractorWrites, p: PointAttractorParams, ctx: SparxCtx) -> None
@@ -135,10 +207,42 @@
 
 ---
 
+@fn radial_velocity
+@purpose Moves a particle along the line from the pivot through it by `speed * scale * dt`, writing its position only, so drag and gravity never act on this motion.
+@sig (r: RadialVelocityReads, inout w: RadialVelocityWrites, p: RadialVelocityParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/radial_velocity.slang
+@source_line 4
+
+---
+
 @fn rotate
 @purpose Spins each particle's rotation by `rate`, wrapped into [0, 2 pi) to keep its precision.
 @sig (r: RotateReads, inout w: RotateWrites, p: RotateParams, ctx: SparxCtx) -> None
 @source_file crates/concordia-sparx/modules/rotate.slang
+@source_line 2
+
+---
+
+@fn scale_color
+@purpose Sets each particle's colour to its `base_color` times `factor`.
+@sig (r: ScaleColorReads, inout w: ScaleColorWrites, p: ScaleColorParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/scale_color.slang
+@source_line 2
+
+---
+
+@fn scale_size
+@purpose Sets each particle's size to its `base_size` times `factor`.
+@sig (r: ScaleSizeReads, inout w: ScaleSizeWrites, p: ScaleSizeParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/scale_size.slang
+@source_line 2
+
+---
+
+@fn scale_velocity
+@purpose Sets each particle's velocity to its `base_velocity` times `factor`.
+@sig (r: ScaleVelocityReads, inout w: ScaleVelocityWrites, p: ScaleVelocityParams, ctx: SparxCtx) -> None
+@source_file crates/concordia-sparx/modules/scale_velocity.slang
 @source_line 2
 
 ---
@@ -184,10 +288,10 @@
 ---
 
 @fn spawn_sphere
-@purpose Places each new particle uniformly inside a sphere (random direction, cube-root radius).
+@purpose Places each new particle uniformly inside a sphere (cube-root radius), or on it with `surface`.
 @sig (r: SpawnSphereReads, inout w: SpawnSphereWrites, p: SpawnSphereParams, ctx: SparxCtx) -> None
 @source_file crates/concordia-sparx/modules/spawn_sphere.slang
-@source_line 2
+@source_line 4
 
 ---
 

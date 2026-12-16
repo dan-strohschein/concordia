@@ -6,7 +6,6 @@
 @purpose The audio guest module (`aud`, M2 phase 2.7a.2): a WASM guest that plays a cue
 @depends [concordia-script-guest]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -58,7 +57,7 @@
 @calls [chime]
 @trait_impl Module
 @source_file tests/fixtures/script/audio-guest/src/lib.rs
-@source_line 52
+@source_line 53
 
 ---
 
@@ -66,4 +65,4 @@
 @sig (ctx: RunCtx) -> None ! str
 @calls [concordia-script-guest.RunCtx.tick, concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.signal]
 @source_file tests/fixtures/script/audio-guest/src/lib.rs
-@source_line 60
+@source_line 61

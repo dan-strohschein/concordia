@@ -299,10 +299,19 @@
 @type FbxImporter
 @kind struct
 @purpose The FBX importer
-@methods name, version, extensions, default_settings, import, outline_extensions, outline
+@methods keys_on_identity, name, version, extensions, default_settings, import, outline_extensions, outline
 @implements [Debug, Clone, Copy, Default, Importer, OutlineReader]
 @source_file crates/concordia-import-fbx/src/lib.rs
 @source_line 22
+
+---
+
+@fn FbxImporter.keys_on_identity
+@purpose The prefab and materials are named from the file's stem and reference its own sub-assets
+@sig (self) -> bool
+@trait_impl Importer
+@source_file crates/concordia-import-fbx/src/lib.rs
+@source_line 26
 
 ---
 
@@ -310,7 +319,7 @@
 @sig (self) -> str
 @trait_impl Importer
 @source_file crates/concordia-import-fbx/src/lib.rs
-@source_line 25
+@source_line 30
 
 ---
 
@@ -318,7 +327,7 @@
 @sig (self) -> u32
 @trait_impl Importer
 @source_file crates/concordia-import-fbx/src/lib.rs
-@source_line 29
+@source_line 34
 
 ---
 
@@ -326,7 +335,7 @@
 @sig (self) -> [str]
 @trait_impl Importer
 @source_file crates/concordia-import-fbx/src/lib.rs
-@source_line 38
+@source_line 45
 
 ---
 
@@ -335,7 +344,7 @@
 @calls [concordia-import-model.ModelSettings.defaults]
 @trait_impl Importer
 @source_file crates/concordia-import-fbx/src/lib.rs
-@source_line 42
+@source_line 49
 
 ---
 
@@ -344,7 +353,7 @@
 @calls [Scene.load, Names.of, concordia-import-model.import_textures, concordia-import-model.ModelSettings.from_json, concordia-import-model.import_materials, prefab, skins, meshes, clips, concordia-assets.SubIds.id]
 @trait_impl Importer
 @source_file crates/concordia-import-fbx/src/lib.rs
-@source_line 46
+@source_line 53
 
 ---
 
@@ -402,14 +411,14 @@
 @sig (bake: Bake, names: Names, entities: [EntityId?]) -> [Channel]
 @calls [Bake.nodes, Bake.keys, channel_of]
 @source_file crates/concordia-import-fbx/src/anim.rs
-@source_line 54
+@source_line 55
 
 ---
 
 @fn channel_of
 @sig (target: EntityId, bone: str, path: ChannelPath, width: usize, keys: [Key]) -> Channel
 @source_file crates/concordia-import-fbx/src/anim.rs
-@source_line 71
+@source_line 72
 
 ---
 

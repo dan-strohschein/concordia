@@ -6,7 +6,6 @@
 @purpose The M11 sample's shard burst timer (`examples/m11-sparx`, the gate's shard burst scene): every `every` seconds of...
 @depends [concordia-script-guest]
 @aid_version 0.2
-@code_version git:843e1a68
 
 ---
 
@@ -69,7 +68,7 @@
 @calls [tick]
 @trait_impl Module
 @source_file examples/m11-sparx/scripts/shard-timer/src/lib.rs
-@source_line 70
+@source_line 71
 
 ---
 
@@ -78,4 +77,4 @@
 @sig (ctx: RunCtx) -> None ! str
 @calls [concordia-script-guest.RunCtx.dt, concordia-script-guest.RunCtx.ids, concordia-script-guest.RunCtx.read, concordia-script-guest.RunCtx.signal, concordia-script-guest.RunCtx.write]
 @source_file examples/m11-sparx/scripts/shard-timer/src/lib.rs
-@source_line 79
+@source_line 80
