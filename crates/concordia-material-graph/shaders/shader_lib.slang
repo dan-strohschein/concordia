@@ -9,6 +9,12 @@ public interface IShaderData
     float4 slot(uint n);
     // Texture `k` of the program at `uv`, linear RGBA.
     float4 sample(uint k, float2 uv);
+    // Texture `k` at `uv` at mip level `lod` (M21 21.52; Unreal's MipValueMode MipLevel, Godot's
+    // `textureLod`): needs no derivatives, so any stage may call it.
+    float4 sample_level(uint k, float2 uv, float lod);
+    // Texture `k` at `uv` with explicit UV gradients (M21 21.52; MipValueMode Derivative, Godot's
+    // `textureGrad`).
+    float4 sample_grad(uint k, float2 uv, float2 dx, float2 dy);
     // Row `k` of the drawn instance's block (M21 21.10): 0 its custom data, then its
     // per-instance parameters (`ShaderProgram::instance_block`); zero without one.
     float4 instance(uint k);
@@ -82,13 +88,41 @@ public struct ShaderCx<D : IShaderData>
 // mip chain keeps layers apart). `layout` = (layers, rows per layer, gutter rows (0: one), mips).
 public float4 sample_layer<D : IShaderData>(D d, uint k, float4 layout, float2 uv, float layer)
 {
+    return d.sample(k, layer_uv(layout, uv, layer));
+}
+
+// `sample_layer` at mip level `lod` (M21 21.52; the gutters keep layers apart to level mips - 1).
+public float4 sample_layer_level<D : IShaderData>(D d, uint k, float4 layout, float2 uv, float layer, float lod)
+{
+    return d.sample_level(k, layer_uv(layout, uv, layer), lod);
+}
+
+// `sample_layer` with explicit UV gradients `dx`, `dy` (M21 21.52), scaled into the packed texture.
+public float4 sample_layer_grad<D : IShaderData>(D d, uint k, float4 layout, float2 uv, float layer, float2 dx, float2 dy)
+{
+    float2 s = float2(1.0, layer_v_scale(layout));
+    return d.sample_grad(k, layer_uv(layout, uv, layer), dx * s, dy * s);
+}
+
+// How much of the packed texture's height one layer's V spans.
+float layer_v_scale(float4 layout)
+{
+    float layers = max(floor(layout.x), 1.0);
+    float rows = max(floor(layout.y), 1.0);
+    float gutter = max(floor(layout.z), 1.0);
+    return rows / (layers * (rows + 2.0 * gutter));
+}
+
+// Where `uv` of layer `layer` lies in the packed texture (`sample_layer`).
+float2 layer_uv(float4 layout, float2 uv, float layer)
+{
     float layers = max(floor(layout.x), 1.0);
     float rows = max(floor(layout.y), 1.0);
     float gutter = max(floor(layout.z), 1.0);
     float stride = rows + 2.0 * gutter;
     float l = clamp(floor(layer + 0.5), 0.0, layers - 1.0);
     float v = (l * stride + gutter + frac(uv.y) * rows) / (layers * stride);
-    return d.sample(k, float2(uv.x, v));
+    return float2(uv.x, v);
 }
 
 // ---- safe arithmetic ----

@@ -8,6 +8,8 @@ struct CheckData : IShaderData
 {
     float4 slot(uint n) { return float4(float(n)); }
     float4 sample(uint k, float2 uv) { return float4(uv, float(k), 1.0); }
+    float4 sample_level(uint k, float2 uv, float lod) { return float4(uv, float(k), lod); }
+    float4 sample_grad(uint k, float2 uv, float2 dx, float2 dy) { return float4(uv + dx + dy, float(k), 1.0); }
     float4 instance(uint k) { return float4(float(k)); }
     float3 scene_color(float2 uv) { return float3(uv, 1.0); }
     float scene_depth(float2 uv) { return uv.x; }

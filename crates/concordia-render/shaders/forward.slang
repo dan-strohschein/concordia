@@ -1343,6 +1343,18 @@ float4 sample_or(uint tex, float2 uv, float4 fallback) {
     return g_textures.tex[NonUniformResourceIndex(in_table(tex))].SampleBias(g_textures.samplers[SAMPLER_LINEAR_REPEAT], uv, g_mip_bias);
 }
 
+// Texture `tex` at mip level `lod` (M21 21.52; no derivatives, so vertices may read it).
+float4 sample_level_or(uint tex, float2 uv, float lod, float4 fallback) {
+    if (tex == NO_TEXTURE) { return fallback; }
+    return g_textures.tex[NonUniformResourceIndex(in_table(tex))].SampleLevel(g_textures.samplers[SAMPLER_LINEAR_REPEAT], uv, lod);
+}
+
+// Texture `tex` with explicit UV gradients `dx`, `dy` (M21 21.52).
+float4 sample_grad_or(uint tex, float2 uv, float2 dx, float2 dy, float4 fallback) {
+    if (tex == NO_TEXTURE) { return fallback; }
+    return g_textures.tex[NonUniformResourceIndex(in_table(tex))].SampleGrad(g_textures.samplers[SAMPLER_LINEAR_REPEAT], uv, dx, dy);
+}
+
 // The bindless textures, as `material.slang` reads a slot (`read_slot`).
 struct BindlessTexels : ITexels {
     float4 texel(uint tex, float2 uv) { return sample_or(tex, uv, float4(1.0)); }
@@ -1549,6 +1561,8 @@ struct MaterialData : IShaderData {
     uint4 row(uint n) { return ((uint4*)g_buffers.ptr[buffer])[offset + n]; }
     float4 slot(uint n) { return asfloat(row(slots + n)); }
     float4 sample(uint k, float2 uv) { return sample_or(row(textures + k / 4)[k % 4], uv, float4(1.0)); }
+    float4 sample_level(uint k, float2 uv, float lod) { return sample_level_or(row(textures + k / 4)[k % 4], uv, lod, float4(1.0)); }
+    float4 sample_grad(uint k, float2 uv, float2 dx, float2 dy) { return sample_grad_or(row(textures + k / 4)[k % 4], uv, dx, dy, float4(1.0)); }
     float4 instance(uint k) {
         if (particle != 0) { return k == 0 ? custom : float4(0.0); }
         return params == 0 ? float4(0.0) : asfloat(((uint4*)g_buffers.ptr[buffer])[params - 1 + k]);

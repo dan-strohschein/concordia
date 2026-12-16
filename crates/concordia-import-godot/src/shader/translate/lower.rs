@@ -604,7 +604,9 @@ impl<'e> Lower<'e> {
             .iter()
             .map(|a| self.expr(a))
             .collect::<Result<Vec<_>, _>>()?;
-        self.pixel_only(at, "samples a texture");
+        if !explicit_level(kind) {
+            self.pixel_only(at, "samples a texture");
+        }
         if let Some(layout) = self.array_layout(sampler) {
             return Ok(Some(self.layer_sample(kind, &s, &layout, &rest, clamp, at)));
         }
@@ -612,28 +614,40 @@ impl<'e> Lower<'e> {
             true => format!("saturate({})", c.text),
             false => c.text.clone(),
         };
-        let sample =
-            |uv: String| Code::new(format!("gd_cx.d.sample({}, {uv})", s.text), Ty::vec(4));
+        let read = |method: &str, uv: String, extra: &str| {
+            Code::new(
+                format!("gd_cx.d.{method}({}, {uv}{extra})", s.text),
+                Ty::vec(4),
+            )
+        };
+        let projected = |c: &Code| {
+            let w = match c.ty.width() {
+                Some(3) => "z",
+                _ => "w",
+            };
+            Code::new(format!("({}.xy / {}.{w})", c.text, c.text), Ty::vec(2))
+        };
         match (kind, rest.as_slice()) {
-            ("texture", [c, ..]) => Ok(Some(sample(uv(c)))),
-            ("textureLod" | "textureGrad", [c, ..]) => {
-                self.note(Note::new(
-                    at,
-                    NoteKind::Approximated,
-                    kind,
-                    format!("{kind}: the level of detail is chosen by the hardware"),
-                ));
-                Ok(Some(sample(uv(c))))
-            }
-            ("textureProj" | "textureProjLod", [c, ..]) => {
-                let w = match c.ty.width() {
-                    Some(3) => "z",
-                    _ => "w",
-                };
-                let projected = Code::new(format!("({}.xy / {}.{w})", c.text, c.text), Ty::vec(2));
-                Ok(Some(sample(uv(&projected))))
-            }
+            ("texture", [c, ..]) => Ok(Some(read("sample", uv(c), ""))),
+            // Unreal's Texture Sample MipValueMode MipLevel and Derivative (M21 21.52).
+            ("textureLod", [c, lod, ..]) => Ok(Some(read(
+                "sample_level",
+                uv(c),
+                &format!(", float({})", lod.text),
+            ))),
+            ("textureGrad", [c, dx, dy, ..]) => Ok(Some(read(
+                "sample_grad",
+                uv(c),
+                &format!(", {}, {}", dx.text, dy.text),
+            ))),
+            ("textureProj", [c, ..]) => Ok(Some(read("sample", uv(&projected(c)), ""))),
+            ("textureProjLod", [c, lod, ..]) => Ok(Some(read(
+                "sample_level",
+                uv(&projected(c)),
+                &format!(", float({})", lod.text),
+            ))),
             _ => {
+                self.pixel_only(at, "samples a texture");
                 self.note(Note::new(
                     at,
                     NoteKind::NeedsAgent,
@@ -743,30 +757,29 @@ impl<'e> Lower<'e> {
         clamp: bool,
         at: At,
     ) -> Code {
-        let read = |c: &Code| {
+        let read = |helper: &str, c: &Code, extra: &str| {
             let uv = match clamp {
                 true => format!("saturate(({}).xy)", c.text),
                 false => format!("({}).xy", c.text),
             };
             Code::new(
                 format!(
-                    "sample_layer(gd_cx.d, {}, gd_p.{layout}, {uv}, ({}).z)",
+                    "{helper}(gd_cx.d, {}, gd_p.{layout}, {uv}, ({}).z{extra})",
                     s.text, c.text
                 ),
                 Ty::vec(4),
             )
         };
         match (kind, rest) {
-            ("texture", [c, ..]) => read(c),
-            ("textureLod" | "textureGrad", [c, ..]) => {
-                self.note(Note::new(
-                    at,
-                    NoteKind::Approximated,
-                    kind,
-                    format!("{kind}: the level of detail is chosen by the hardware"),
-                ));
-                read(c)
+            ("texture", [c, ..]) => read("sample_layer", c, ""),
+            ("textureLod", [c, lod, ..]) => {
+                read("sample_layer_level", c, &format!(", float({})", lod.text))
             }
+            ("textureGrad", [c, dx, dy, ..]) => read(
+                "sample_layer_grad",
+                c,
+                &format!(", ({}).xy, ({}).xy", dx.text, dy.text),
+            ),
             ("textureSize", _) => Code::new(
                 format!("int3(1, 1, int(gd_p.{layout}.x))"),
                 Ty::Vector(Scalar::Int, 3),
@@ -804,6 +817,12 @@ impl<'e> Lower<'e> {
             _ => Code::new(value, Ty::vec(4)),
         })
     }
+}
+
+/// Whether sampling function `kind` names its level itself (an explicit level or gradients), so
+/// needs no pixel-stage derivatives (M21 21.52).
+fn explicit_level(kind: &str) -> bool {
+    matches!(kind, "textureLod" | "textureGrad" | "textureProjLod")
 }
 
 /// Whether a scene colour read `kind` with arguments `rest` asks for a coarser level than the

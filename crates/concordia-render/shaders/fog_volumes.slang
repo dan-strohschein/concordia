@@ -42,6 +42,16 @@ struct FogData : IShaderData {
         if (tex == NO_TEXTURE) { return float4(1.0); }
         return g_textures.tex[NonUniformResourceIndex(in_table(tex))].SampleLevel(g_textures.samplers[SAMPLER_LINEAR_REPEAT], uv, 0.0);
     }
+    float4 sample_level(uint k, float2 uv, float lod) {
+        uint tex = row(textures + k / 4)[k % 4];
+        if (tex == NO_TEXTURE) { return float4(1.0); }
+        return g_textures.tex[NonUniformResourceIndex(in_table(tex))].SampleLevel(g_textures.samplers[SAMPLER_LINEAR_REPEAT], uv, lod);
+    }
+    float4 sample_grad(uint k, float2 uv, float2 dx, float2 dy) {
+        uint tex = row(textures + k / 4)[k % 4];
+        if (tex == NO_TEXTURE) { return float4(1.0); }
+        return g_textures.tex[NonUniformResourceIndex(in_table(tex))].SampleGrad(g_textures.samplers[SAMPLER_LINEAR_REPEAT], uv, dx, dy);
+    }
     float4 instance(uint k) { return float4(0.0); }
     float3 scene_color(float2 uv) { return float3(0.0); }
     float scene_depth(float2 uv) { return 0.0; }

@@ -7,6 +7,7 @@ mod arrays;
 mod builtins;
 mod corpus;
 mod domains;
+mod levels;
 mod light;
 mod perf;
 mod port;
