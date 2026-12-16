@@ -157,6 +157,10 @@ interface assets {
         indices: list<u32>,
         /// Custom vertex data, 4 floats per vertex (Godot's `ARRAY_CUSTOM0`), or empty.
         custom0: list<f32>,
+        /// Custom streams 1–3 (`ARRAY_CUSTOM1`–`3`), 4 floats per vertex each, or empty (M21 21.56).
+        custom1: list<f32>,
+        custom2: list<f32>,
+        custom3: list<f32>,
         /// Skin joint indices, 4 per vertex (read only: imported skinned meshes), or empty.
         joints: list<u16>,
         /// Skin weights, 4 per vertex, beside `joints`, or empty.
