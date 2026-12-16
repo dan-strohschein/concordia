@@ -458,6 +458,8 @@ fn materials(scenes: &[IxScene], ctx: &MapContext<'_>) -> Materials {
             IxComponent::MeshRenderer { materials, .. }
             | IxComponent::SkinnedMesh { materials, .. } => materials.as_slice(),
             IxComponent::Particles(p) => p.material.as_slice(),
+            // Widget materials (M21 21.59: `CanvasItem.material`).
+            IxComponent::Ui(u) => u.material.as_slice(),
             IxComponent::MaterialOverlay { material } => std::slice::from_ref(material),
             // Sky and fog materials (M21 21.17).
             IxComponent::FogVolume(v) => v.material.as_slice(),

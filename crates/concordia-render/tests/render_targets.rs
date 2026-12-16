@@ -473,12 +473,15 @@ fn a_translated_canvas_item_shader_stamps_its_sources_on_the_gpu() {
         Param::scalar("source_count", 2.0),
     ];
     let (step, make_step) = instance(2, ADVECT, params);
-    run(&mut world, vec![make_a, make_b, make_step, draw(a, step)]);
+    // Made one frame, drawn the next (a texture parameter binds once its texture is loaded).
+    run(&mut world, vec![make_a, make_b, make_step]);
     let mut scene = empty_scene();
+    frame(&mut r, &mut scene, &world);
+    run(&mut world, vec![draw(a, step)]);
     frame(&mut r, &mut scene, &world);
     let got = r.read_render_target(&reference(a)).unwrap().unwrap();
     let bytes = &got.mips[0];
-    // Source 0 is outside (x < 0: skipped by `continue`... here by its test), source 1 stamps.
+    // Source 0 lies off the target; source 1 stamps.
     assert!(
         linear(bytes, SIZE, (16, 16), 0) > 0.99,
         "stamped at source 1"
@@ -542,21 +545,29 @@ fn a_sampler3d_reads_a_packed_volume_across_its_slices() {
     let make_tex = op(Some(tex), AssetOp::CreateTexture(volume.image.clone()));
     let mut targets = Vec::new();
     let mut queue = vec![make_tex];
+    let mut draws = Vec::new();
     // Slice centres sit at (k + 0.5) / 4; halfway between slices 1 and 2 blends them.
     for (n, depth) in [(0u32, 0.125f32), (1, 0.375), (2, 0.5)] {
         let (t, make) = target(10 + n, SIZE);
         let mut params = volume.params("vol", &tex.to_string());
         params.push(Param::scalar("depth", depth));
         let (m, make_m) = instance(20 + n, VOLUME, params);
-        queue.extend([make, make_m, draw(t, m)]);
+        queue.extend([make, make_m]);
+        draws.push(draw(t, m));
         targets.push(t);
     }
     run(&mut world, queue);
     let mut scene = empty_scene();
     frame(&mut r, &mut scene, &world);
+    run(&mut world, draws);
+    frame(&mut r, &mut scene, &world);
     for (t, want) in targets.iter().zip([0.0f32, 85.0 / 255.0, 127.5 / 255.0]) {
         let got = r.read_render_target(&reference(*t)).unwrap().unwrap();
         let red = linear(&got.mips[0], SIZE, (8, 8), 0);
+        eprintln!(
+            "DBG vol {:?}",
+            &got.mips[0][(8 * 16 + 8) * 4..(8 * 16 + 8) * 4 + 4]
+        );
         assert!((red - want).abs() < 0.02, "{t}: red {red}, want {want}");
     }
 }

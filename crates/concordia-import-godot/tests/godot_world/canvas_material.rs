@@ -49,11 +49,17 @@ fn a_canvas_item_shader_material_fills_its_widget() {
     p.write("ui/hud.tscn", SCENE);
     let doc = p.read();
     let level = scene(&doc, "ui/hud.tscn");
-    let IxComponent::Ui(bar) = component(node(level, "Hud/Bar"), "Ui") else {
+    let IxComponent::Ui(bar) = component(node(level, "Bar"), "Ui") else {
         unreachable!()
     };
     let material = bar.material.clone().expect("the box names its material");
-    let m = doc.materials.iter().find(|m| m.id == material).unwrap();
+    let Some(m) = doc.materials.iter().find(|m| m.id == material) else {
+        let ids: Vec<_> = doc.materials.iter().map(|m| &m.id).collect();
+        panic!(
+            "no material {material:?} in {ids:?}; report {:#?}",
+            doc.report.entries
+        );
+    };
     assert!(m.slang.as_ref().is_some_and(|s| s.ui), "{m:?}");
 
     let plan = p.lower(&doc);
