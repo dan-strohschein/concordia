@@ -10,7 +10,7 @@
 use concordia_core::id::EntityId;
 use concordia_core::math::{Quat, Vec3};
 use concordia_script_protocol::Command;
-use concordia_script_protocol::asset::values::MaterialValues;
+use concordia_script_protocol::asset::values::{MaterialInfo, MaterialValues};
 use concordia_script_protocol::asset::{MeshArrays, TextureImage};
 use concordia_script_protocol::data::DataDoc;
 use concordia_script_protocol::mesh::{MeshInfo, SkinInfo};
@@ -182,6 +182,14 @@ impl RunCtx<'_> {
     /// (`surface.base_color`, `surface.base_color_texture`).
     pub fn material_values(&self, material: &AssetRef) -> Result<MaterialValues, String> {
         self.world.material_values(material)
+    }
+
+    /// What material `material` instances (M21 21.61; Unreal's `UMaterialInstance::Parent` and
+    /// `GetBaseMaterial`, Godot's `material is ShaderMaterial` and `shader.resource_path`): its
+    /// parent (a script-made instance's, or an imported instance's shader or parent by source
+    /// path) and the chain's end.
+    pub fn material_info(&self, material: &AssetRef) -> Result<MaterialInfo, String> {
+        self.world.material_info(material)
     }
 
     /// The parameters of the material `entity` draws with (its `MeshRenderer`'s, the effective

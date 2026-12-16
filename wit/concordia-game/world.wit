@@ -559,6 +559,14 @@ interface queries {
     /// parameters and each node's `<node>.<field>` numbers, colours and textures, sorted by name.
     /// An imported or built-in material, or a transient instance as of the last applied commands.
     material-values: func(reference: string) -> result<list<param>, string>;
+    /// What a material instances (M21 21.61; Unreal's `UMaterialInstance::Parent` and
+    /// `GetBaseMaterial`, Godot's `ShaderMaterial.shader`): its parent, a reference or an imported
+    /// source path (`res://….gdshader`), none for a base material, and the chain's end.
+    record material-lineage {
+        parent: option<string>,
+        base: string,
+    }
+    material-info: func(reference: string) -> result<material-lineage, string>;
     /// A skin's binds in joint-index order (M21 21.50; a `Skinned` entity's `skin`).
     mesh-skin: func(reference: string) -> result<list<skin-bind>, string>;
 }

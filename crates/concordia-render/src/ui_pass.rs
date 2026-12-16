@@ -6,11 +6,13 @@
 //! Floats 40–45 are the quad's drawn-pixel transform (M21 21.49, a widget's render transform:
 //! columns `[x.x, x.y, y.x, y.y, origin.x, origin.y]`); 46 and 47 pad.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use concordia_api::{UiDrawList, UiMask, UiPaint, UiQuad, UiStop};
+use concordia_api::{
+    UiDrawList, UiMask, UiMaterialFill, UiPaint, UiQuad, UiStop, UiTexture, UiTextureFormat,
+};
 use concordia_assets::{TextureData, TextureFormat};
-use concordia_rhi::{Device, Texture};
+use concordia_rhi::{Device, Texture, TextureUsage};
 
 use crate::gpu::Uploads;
 
@@ -164,48 +166,107 @@ fn encode_triangle(
     f[35] = 6.0;
 }
 
-/// The UI's textures on the GPU, by key: (generation, texture, bindless index).
+/// The UI's textures on the GPU, by key: (generation, texture, bindless index); `drawn` are the
+/// keys of those a material draws into (M21 21.61), dropped when a frame no longer has them.
 #[derive(Debug, Default)]
 pub(crate) struct UiTextures {
     cached: BTreeMap<u64, (u64, Texture, u32)>,
+    drawn: BTreeSet<u64>,
+}
+
+/// A UI texture a `Ui` material is drawn into this frame (M21 21.61).
+#[derive(Debug, Clone)]
+pub(crate) struct UiFill {
+    /// The texture (a render target).
+    pub(crate) texture: Texture,
+    /// Its texels.
+    pub(crate) size: [u32; 2],
+    /// What to draw.
+    pub(crate) fill: UiMaterialFill,
 }
 
 impl UiTextures {
-    /// Each of `list`'s textures' bindless index, uploading new or changed ones through `up`;
-    /// replaced textures go to `retired`.
+    /// Each of `list`'s textures' bindless index, uploading new or changed ones through `up`, and
+    /// the textures materials draw into this frame; replaced textures go to `retired`.
     pub(crate) fn prepare(
         &mut self,
         device: &dyn Device,
         up: &mut Uploads,
         list: &UiDrawList,
         retired: &mut Vec<Texture>,
-    ) -> Result<Vec<u32>, crate::RenderError> {
+    ) -> Result<(Vec<u32>, Vec<UiFill>), crate::RenderError> {
         let mut out = Vec::with_capacity(list.textures.len());
+        let mut fills = Vec::new();
         for t in &list.textures {
-            if let Some((generation, _, index)) = self.cached.get(&t.key)
-                && *generation == t.generation
-            {
-                out.push(*index);
-                continue;
-            }
-            let data = TextureData {
-                width: t.width,
-                height: t.height,
-                format: match t.format {
-                    concordia_api::UiTextureFormat::Rgba8Srgb => TextureFormat::Rgba8Srgb,
-                    concordia_api::UiTextureFormat::Rgba8Linear => TextureFormat::Rgba8Linear,
-                    concordia_api::UiTextureFormat::R8 => TextureFormat::R8,
-                },
-                mips: vec![t.pixels.to_vec()],
+            let (texture, index) = match self.cached.get(&t.key) {
+                Some((generation, texture, index)) if *generation == t.generation => {
+                    (*texture, *index)
+                }
+                _ => self.upload(device, up, t, retired)?,
             };
-            let texture = up.texture(device, &data, "ui texture")?;
-            let index = device.texture_index(texture)?.0;
-            if let Some((_, old, _)) = self.cached.insert(t.key, (t.generation, texture, index)) {
-                retired.push(old);
+            if let Some(fill) = &t.material {
+                fills.push(UiFill {
+                    texture,
+                    size: [t.width, t.height],
+                    fill: fill.clone(),
+                });
             }
             out.push(index);
         }
-        Ok(out)
+        self.drop_undrawn(&fills, retired);
+        Ok((out, fills))
+    }
+
+    /// Uploads `t` (a render target of zeros when a material draws it) and caches it.
+    fn upload(
+        &mut self,
+        device: &dyn Device,
+        up: &mut Uploads,
+        t: &UiTexture,
+        retired: &mut Vec<Texture>,
+    ) -> Result<(Texture, u32), crate::RenderError> {
+        let format = match t.format {
+            UiTextureFormat::Rgba8Srgb => TextureFormat::Rgba8Srgb,
+            UiTextureFormat::Rgba8Linear => TextureFormat::Rgba8Linear,
+            UiTextureFormat::R8 => TextureFormat::R8,
+        };
+        let (pixels, usage) = match t.material {
+            Some(_) => (
+                vec![0; t.width as usize * t.height as usize * format.bytes_per_pixel()],
+                TextureUsage::RENDER_TARGET,
+            ),
+            None => (t.pixels.to_vec(), TextureUsage::empty()),
+        };
+        let data = TextureData {
+            width: t.width,
+            height: t.height,
+            format,
+            mips: vec![pixels],
+        };
+        let texture = up.texture_with(device, &data, "ui texture", usage)?;
+        let index = device.texture_index(texture)?.0;
+        if let Some((_, old, _)) = self.cached.insert(t.key, (t.generation, texture, index)) {
+            retired.push(old);
+        }
+        if t.material.is_some() {
+            self.drawn.insert(t.key);
+        }
+        Ok((texture, index))
+    }
+
+    /// Retires the material-drawn textures this frame's `fills` no longer use (a moved or gone box).
+    fn drop_undrawn(&mut self, fills: &[UiFill], retired: &mut Vec<Texture>) {
+        let used: BTreeSet<Texture> = fills.iter().map(|f| f.texture).collect();
+        let cached = &mut self.cached;
+        self.drawn.retain(|key| match cached.get(key) {
+            Some((_, texture, _)) if used.contains(texture) => true,
+            _ => {
+                if let Some((_, texture, _)) = cached.remove(key) {
+                    retired.push(texture);
+                }
+                false
+            }
+        });
     }
 
     /// Frees every cached texture.

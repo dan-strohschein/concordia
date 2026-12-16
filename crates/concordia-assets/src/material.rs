@@ -51,6 +51,10 @@ pub struct Material {
     pub slang: Option<SlangMaterial>,
     /// What the material shades: a surface (the default) or a decal projected onto surfaces.
     pub domain: MaterialDomain,
+    /// The material it instances, by reference or source path (M21 21.61; Unreal's
+    /// `UMaterialInstance::Parent`, a Godot `ShaderMaterial`'s `shader`); `None` for a base one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
 }
 
 /// What a material shades (ADR-0441 7; Unreal's Material Domain).
@@ -525,6 +529,7 @@ impl Default for Material {
             shader: None,
             slang: None,
             domain: MaterialDomain::Surface,
+            parent: None,
         }
     }
 }

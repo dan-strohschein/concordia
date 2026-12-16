@@ -60,6 +60,10 @@ pub struct IxMaterial {
     /// The source shader's name, e.g. "StandardMaterial3D" or "ShaderMaterial:toon.gdshader".
     #[serde(default)]
     pub source_shader: String,
+    /// The source path of the shader or material it instances (since 1.47, M21 21.61; Unreal's
+    /// `UMaterialInstance::Parent`, a Godot `ShaderMaterial`'s `shader`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
     /// A material a model asset carries (its importer's `material/<name>` sub-asset), used
     /// instead of `model` and `fallback`, e.g. one the source's exporter baked (since 1.5).
     #[serde(default, skip_serializing_if = "Option::is_none")]

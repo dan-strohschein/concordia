@@ -65,6 +65,7 @@ pub(crate) fn lower_materials(
             attach_slang(m, slang, file, &mut material, assets, ctx);
             declared = declared_by(&material);
         }
+        material.parent = m.parent.clone();
         if decals.contains(m.id.as_str()) {
             super::decal::as_decal(m.id.as_str(), &mut material, ctx);
             declared.clear();
@@ -271,6 +272,7 @@ fn substrate(id: &str, pbr: &IxPbr, assets: &mut Assets<'_>, ctx: &mut Ctx<'_>) 
         max_world_position_offset: Material::DEFAULT_MAX_WORLD_POSITION_OFFSET,
         shader: None,
         slang: None,
+        parent: None,
     }
 }
 

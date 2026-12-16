@@ -231,6 +231,7 @@ fn arb_material() -> impl Strategy<Value = IxMaterial> {
                 instance_parameters: Vec::new(),
             }),
             source_shader: "ShaderMaterial".into(),
+            parent: None,
             from_model: None,
             slang: None,
             instance_parameters: Vec::new(),
@@ -331,7 +332,8 @@ fn interchange_version_is_1_46() {
     // collisions, and particles following their emitter.
     // 1.45 (M21 21.58) dropdowns with item icons and spin boxes with a prefix and suffix.
     // 1.46 (M21 21.59) Ui-domain Slang materials, widget materials and baked noise textures.
-    assert_eq!(CURRENT_VERSION, "1.46");
-    assert_eq!(version::CURRENT_MINOR, 46);
-    assert_eq!(doc().schema_version, "1.46");
+    // 1.47 (M21 21.61) a material's parent (the shader or material it instances).
+    assert_eq!(CURRENT_VERSION, "1.47");
+    assert_eq!(version::CURRENT_MINOR, 47);
+    assert_eq!(doc().schema_version, "1.47");
 }

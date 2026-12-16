@@ -12,7 +12,7 @@ use std::path::Path;
 
 use common::Project;
 use concordia_api::EngineModule;
-use concordia_assets::{AssetDb, AssetsModule, NO_MESH, is_no_mesh, read_material};
+use concordia_assets::{AssetDb, AssetRef, AssetsModule, NO_MESH, is_no_mesh, read_material};
 use concordia_core::transient::{TransientId, TransientKind};
 use concordia_script_protocol::asset::{AssetCommand, AssetOp, Param, ParamValue};
 use concordia_script_protocol::{AssetQueue, HostWorld, QueryServices, QueuedAsset, WorldQuery};
@@ -165,4 +165,49 @@ fn the_empty_mesh_is_a_built_in_nothing_draws() {
         panic!("a built-in mesh")
     };
     assert!(mesh.positions.is_empty() && mesh.indices.is_empty());
+}
+
+/// M21 21.61 (gap 81): what a material instances (Unreal's `UMaterialInstance::Parent` and
+/// `GetBaseMaterial`; Godot's `ShaderMaterial.shader.resource_path`), through the same service.
+#[test]
+fn scripts_read_what_a_material_instances_down_to_its_base() {
+    let mut p = Project::new();
+    std::fs::create_dir_all(p.path("m")).unwrap();
+    let sway = GLOW.replacen("root: \"surface\",", "root: \"surface\",\n    parent: \"res://shaders/sway.gdshader\",", 1);
+    std::fs::write(p.path("m/sway.material.ron"), sway).unwrap();
+    std::fs::write(p.path("m/glow.material.ron"), GLOW).unwrap();
+    let import = |p: &mut Project, f: &str| format!("asset:{}", p.db.import(Path::new(f)).unwrap().id);
+    let (sway, glow) = (import(&mut p, "m/sway.material.ron"), import(&mut p, "m/glow.material.ron"));
+    let module = AssetsModule::new(p.dir.path());
+    let mut world = World::new();
+    module.start_play(&mut world).unwrap();
+    let info = |world: &World, r: &str| host(world).material_info(&r.parse().unwrap());
+
+    let shader = info(&world, &sway).unwrap();
+    assert_eq!(shader.parent.as_deref(), Some("res://shaders/sway.gdshader"));
+    assert_eq!(shader.base, "res://shaders/sway.gdshader");
+    assert!(shader.is_instance(), "a shader material");
+    let plain = info(&world, &glow).unwrap();
+    assert_eq!((plain.parent, plain.base.as_str()), (None, glow.as_str()), "a base material");
+    let builtin = info(&world, "builtin:material/default").unwrap();
+    assert!(!builtin.is_instance());
+
+    let (a, b) = (
+        TransientId::scripted(TransientKind::Material, 7, 0),
+        TransientId::scripted(TransientKind::Material, 7, 1),
+    );
+    let made = |created, parent: String| {
+        queued(Some(created), AssetOp::CreateMaterial { parent, params: Vec::new() })
+    };
+    apply(&mut world, &mut p.db, vec![made(a, sway.clone())]);
+    let a_ref = AssetRef::from(a).to_string();
+    apply(&mut world, &mut p.db, vec![made(b, a_ref.clone())]);
+    let first = info(&world, &a_ref).unwrap();
+    assert_eq!(first.parent.as_deref(), Some(sway.as_str()), "a script-made instance's parent");
+    assert_eq!(first.base, "res://shaders/sway.gdshader");
+    let second = info(&world, &AssetRef::from(b).to_string()).unwrap();
+    assert_eq!(second.parent.as_deref(), Some(a_ref.as_str()));
+    assert_eq!(second.base, "res://shaders/sway.gdshader", "walked down the chain");
+    let dead = AssetRef::from(TransientId::scripted(TransientKind::Material, 7, 9));
+    assert!(info(&world, &dead.to_string()).is_err(), "not a live material");
 }

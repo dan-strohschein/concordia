@@ -19,7 +19,9 @@ pub struct UiFrame {
     pub bounds: bool,
     /// The drawing camera's clip-from-world matrix, which places world-space UI (none: world
     /// roots aren't drawn).
-    pub clip_from_world: Option<concordia_core::math::Mat4>,
+    pub clip_from_world: Option<concordia_core::math::Mat4>,    /// The renderer draws material-filled boxes on the GPU (M21 21.61); false: they're baked on
+    /// the CPU.
+    pub gpu_materials: bool,
 }
 
 impl UiFrame {
@@ -31,6 +33,7 @@ impl UiFrame {
             scale: 1.0,
             bounds: false,
             clip_from_world: None,
+            gpu_materials: false,
         }
     }
 
@@ -251,6 +254,24 @@ pub struct UiTexture {
     pub height: u32,
     /// The format.
     pub format: UiTextureFormat,
-    /// Rows top to bottom.
+    /// Rows top to bottom (empty when the renderer draws `material` into it).
     pub pixels: Arc<[u8]>,
+    /// A `Ui` material the renderer draws into it each frame instead of uploading `pixels`
+    /// (M21 21.61; Unreal's Slate material brush).
+    pub material: Option<UiMaterialFill>,
+}
+
+/// A `Ui`-domain material drawn on the GPU over a widget's box (M21 21.61).
+#[derive(Debug, Clone, PartialEq)]
+pub struct UiMaterialFill {
+    /// The material's reference (`asset:…`, `builtin:…`, `transient:…`).
+    pub material: String,
+    /// The tint it reads (linear RGBA).
+    pub tint: [f32; 4],
+    /// The box in target pixels, `[x, y, w, h]`.
+    pub rect: [f32; 4],
+    /// The target's size in pixels.
+    pub viewport: [f32; 2],
+    /// Simulated seconds.
+    pub time: f32,
 }

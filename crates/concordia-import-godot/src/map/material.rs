@@ -67,6 +67,7 @@ impl Materials {
             model: Some(pbr),
             fallback: None,
             source_shader: view.type_name.to_owned(),
+            parent: None,
             from_model: None,
             slang: None,
             instance_parameters: Vec::new(),
@@ -105,12 +106,15 @@ impl Materials {
             .map(|t| t.render_modes.clone())
             .unwrap_or_default();
         let source_shader = format!("ShaderMaterial:{shader}");
+        // The shader it instances (M21 21.61; `material.shader.resource_path`).
+        let parent = (resolved.is_some() || source.is_some()).then(|| shader.to_owned());
         let material = |model, fallback, slang| IxMaterial {
             id: id.clone(),
             name: name(view),
             model,
             fallback,
             source_shader: source_shader.clone(),
+            parent: parent.clone(),
             from_model: None,
             slang,
             instance_parameters: Vec::new(),
@@ -302,6 +306,7 @@ impl Materials {
             model: Some(pbr),
             fallback: None,
             source_shader: "Decal".to_owned(),
+            parent: None,
             from_model: None,
             slang: None,
             instance_parameters: Vec::new(),
@@ -330,6 +335,7 @@ impl Materials {
             model: Some(pbr),
             fallback: None,
             source_shader: "ParticleSprite".to_owned(),
+            parent: None,
             from_model: None,
             slang: None,
             instance_parameters: Vec::new(),
@@ -464,6 +470,7 @@ fn fog_material(view: &ResourceView<'_>) -> IxMaterial {
         model: Some(pbr),
         fallback: None,
         source_shader: "FogMaterial".to_owned(),
+        parent: None,
         from_model: None,
         slang: None,
         instance_parameters: Vec::new(),

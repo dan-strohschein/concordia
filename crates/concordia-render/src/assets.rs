@@ -344,9 +344,7 @@ pub(crate) fn add_draws(
     held: &dyn Fn(&AssetRef) -> bool,
 ) -> Result<(), crate::RenderError> {
     for draw in draws {
-        if !held(&draw.material) && !out.contains(&draw.material) {
-            add_material(out, source, &draw.material, held)?;
-        }
+        add_drawn_material(out, source, &draw.material, held)?;
         if !held(&draw.target) && !out.contains(&draw.target) {
             add_sourced(
                 out,
@@ -358,6 +356,36 @@ pub(crate) fn add_draws(
         }
     }
     Ok(())
+}
+
+/// Adds the `Ui` materials the UI's boxes are drawn with on the GPU (M21 21.61), like
+/// [`add_draws`]' materials; one that can't be read is skipped with a warning (the box stays
+/// clear) rather than failing the frame.
+pub(crate) fn add_ui_materials(
+    out: &mut MemoryAssets,
+    ui: &concordia_api::UiDrawList,
+    source: &mut dyn AssetSource,
+    held: &dyn Fn(&AssetRef) -> bool,
+) {
+    let fills = ui.textures.iter().filter_map(|t| t.material.as_ref());
+    for material in fills.filter_map(|f| f.material.parse::<AssetRef>().ok()) {
+        if let Err(e) = add_drawn_material(out, source, &material, held) {
+            tracing::warn!(target: "concordia::render", %material, "UI material not drawn: {e}");
+        }
+    }
+}
+
+/// Adds `material` (with its textures) unless it's held or already in `out`.
+fn add_drawn_material(
+    out: &mut MemoryAssets,
+    source: &mut dyn AssetSource,
+    material: &AssetRef,
+    held: &dyn Fn(&AssetRef) -> bool,
+) -> Result<(), crate::RenderError> {
+    match held(material) || out.contains(material) {
+        true => Ok(()),
+        false => add_material(out, source, material, held),
+    }
 }
 
 /// Adds a material and its textures that are neither held nor already in `out`.

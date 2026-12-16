@@ -60,7 +60,7 @@ pub use module::{EngineModule, Fingerprint, LevelChange, PlaySetup};
 pub use resource::{ModuleResource, RESOURCE_SCHEME, ResourceReader, module_resources};
 pub use rpc::refuse_plugin_actor;
 pub use ui_draw::{
-    UI_BOUNDS_LAYER, UI_IDENTITY, UiDrawList, UiFrame, UiMask, UiPaint, UiQuad, UiStop, UiTexture,
+    UI_BOUNDS_LAYER, UI_IDENTITY, UiDrawList, UiFrame, UiMask, UiPaint, UiQuad, UiStop, UiMaterialFill, UiTexture,
     UiTextureFormat,
 };
 

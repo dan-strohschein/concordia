@@ -707,3 +707,14 @@ fn depth_prepass_transparency_maps_to_a_prepass() {
         );
     }
 }
+
+/// M21 21.61 (gap 81): a `ShaderMaterial` names the shader it instances as its parent
+/// (Godot's `shader.resource_path`, Unreal's `UMaterialInstance::Parent`); a standard one has none.
+#[test]
+fn a_shader_material_s_parent_is_its_shader() {
+    let doc = project().read();
+    let toon = material(&doc, "godot:res://materials/toon.tres");
+    assert_eq!(toon.parent.as_deref(), Some("res://shaders/toon.gdshader"));
+    let painted = material(&doc, "godot:res://materials/painted.tres");
+    assert_eq!(painted.parent, None);
+}

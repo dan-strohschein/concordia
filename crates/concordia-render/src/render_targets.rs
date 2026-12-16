@@ -94,27 +94,68 @@ pub(crate) struct TargetDraw {
     pub(crate) push: Vec<u8>,
 }
 
+/// Where a material draw lands (M21 21.61): the target's texels, the box the material sees
+/// (its size, its top-left in the viewport and the viewport's size), the tint and the time.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct DrawAt {
+    pub(crate) size: [u32; 2],
+    pub(crate) rect: [f32; 4],
+    pub(crate) viewport: [f32; 2],
+    pub(crate) tint: [f32; 4],
+    pub(crate) time: f32,
+}
+
+impl DrawAt {
+    /// A whole render target (M21 21.57): the box and viewport are the target, untinted.
+    pub(crate) fn whole(size: [u32; 2], time: f32) -> Self {
+        let [w, h] = size.map(|v| v as f32);
+        Self {
+            size,
+            rect: [0.0, 0.0, w, h],
+            viewport: [w, h],
+            tint: [1.0; 4],
+            time,
+        }
+    }
+
+    /// A widget's box (M21 21.61) drawn into its `size`-texel texture.
+    pub(crate) fn of_box(size: [u32; 2], fill: &concordia_api::UiMaterialFill) -> Self {
+        Self {
+            size,
+            rect: fill.rect,
+            viewport: fill.viewport,
+            tint: fill.tint,
+            time: fill.time,
+        }
+    }
+}
+
 /// `draw_target.slang`'s push constants: the material buffer and the material's first row, the
-/// time, the target's size and the root slab's undriven base colour.
-pub(crate) fn push(
-    (materials, row): (u32, u32),
-    time: f32,
-    size: [u32; 2],
-    base: [f32; 4],
-) -> Vec<u8> {
+/// time, the target's size, the root slab's undriven base colour, the tint, the box's size and
+/// top-left, and the viewport.
+pub(crate) fn push((materials, row): (u32, u32), at: &DrawAt, base: [f32; 4]) -> Vec<u8> {
+    let f = |v: f32| v.to_bits();
     let words = [
         materials,
         row,
-        time.to_bits(),
+        f(at.time),
         0,
-        (size[0] as f32).to_bits(),
-        (size[1] as f32).to_bits(),
-        0,
-        0,
-        base[0].to_bits(),
-        base[1].to_bits(),
-        base[2].to_bits(),
-        base[3].to_bits(),
+        f(at.size[0] as f32),
+        f(at.size[1] as f32),
+        f(at.rect[2]),
+        f(at.rect[3]),
+        f(base[0]),
+        f(base[1]),
+        f(base[2]),
+        f(base[3]),
+        f(at.tint[0]),
+        f(at.tint[1]),
+        f(at.tint[2]),
+        f(at.tint[3]),
+        f(at.rect[0]),
+        f(at.rect[1]),
+        f(at.viewport[0]),
+        f(at.viewport[1]),
     ];
     words.iter().flat_map(|w| w.to_le_bytes()).collect()
 }
