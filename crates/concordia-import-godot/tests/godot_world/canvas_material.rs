@@ -11,6 +11,7 @@ use crate::engine::*;
 use crate::support::*;
 
 const SHADER: &str = "shader_type canvas_item;
+render_mode unshaded, blend_disabled;
 uniform float strength = 0.5;
 void fragment() {
     COLOR = vec4(UV, strength, 1.0) * texture(TEXTURE, UV) * COLOR;
@@ -61,6 +62,14 @@ fn a_canvas_item_shader_material_fills_its_widget() {
         );
     };
     assert!(m.slang.as_ref().is_some_and(|s| s.ui), "{m:?}");
+    assert!(
+        !doc.report
+            .entries
+            .iter()
+            .any(|e| e.feature == "render_mode"),
+        "a canvas item's render modes are the translator's to note: {:#?}",
+        doc.report.entries
+    );
 
     let plan = p.lower(&doc);
     let s = read_scene(&plan, "hud");
