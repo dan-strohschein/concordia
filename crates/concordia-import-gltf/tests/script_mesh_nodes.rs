@@ -52,7 +52,8 @@ fn a_script_reads_a_model_s_nodes_and_surface_slot_names() {
     assert!(wheel.model.rotation.abs_diff_eq(Quat::IDENTITY, 1e-5));
 
     // One mesh of the model: its surfaces, and only the nodes drawing them.
-    let hub = service.mesh(&Project::sub(&report, "mesh/Hub")).unwrap();
+    let hub_mesh = format!("asset:{}#mesh/Hub", report.id).parse().unwrap();
+    let hub = service.mesh(&hub_mesh).unwrap();
     assert_eq!(hub.surfaces.len(), 1);
     let drawn: Vec<&str> = hub.nodes.iter().map(|n| n.name.as_str()).collect();
     assert_eq!(drawn, ["Wheel"]);
