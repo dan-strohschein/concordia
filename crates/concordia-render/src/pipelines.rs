@@ -467,6 +467,8 @@ pub(crate) struct Pipelines {
     skies: BTreeMap<(Fullscreen, u8), Pipeline>,
     /// Sky materials' full-screen pipelines (M21 21.17) by sample count and graph.
     sky_materials: BTreeMap<(u8, Option<ShaderShape>), Pipeline>,
+    /// Render-target draws' pipelines (M21 21.57) by whether the target is sRGB, and graph.
+    draw_targets: BTreeMap<(bool, Option<ShaderShape>), Pipeline>,
     /// The particles' fragment stage per material graph (M21 21.47).
     sprite_fragments: BTreeMap<ShaderShape, crate::sparx::draw::ShadedFragment>,
     /// Material-specialized kernels (M21 21.17: fog volumes) by entry, graph and extra defines.
@@ -620,6 +622,7 @@ impl Pipelines {
             capture_clear: None,
             skies: BTreeMap::new(),
             sky_materials: BTreeMap::new(),
+            draw_targets: BTreeMap::new(),
             sprite_fragments: BTreeMap::new(),
             material_kernels: BTreeMap::new(),
             overlay,
@@ -808,21 +811,66 @@ impl Pipelines {
         fragment: ShaderSource,
         label: &str,
     ) -> Result<Pipeline, RenderError> {
+        let depth = Some(DepthState {
+            format: DEPTH,
+            compare: CompareOp::Always,
+            write: false,
+        });
+        self.fullscreen_into(device, (samples, vec![HDR, MOTION], depth), fragment, label)
+    }
+
+    /// A full-screen triangle (`sky_vs`) drawing `fragment` into `color_formats` (and `depth`,
+    /// untested) at `samples`.
+    fn fullscreen_into(
+        &self,
+        device: &dyn Device,
+        (samples, color_formats, depth): (SampleCount, Vec<Format>, Option<DepthState>),
+        fragment: ShaderSource,
+        label: &str,
+    ) -> Result<Pipeline, RenderError> {
         Ok(device.create_graphics_pipeline(&GraphicsPipelineDesc {
             vertex: self.sky.0.clone(),
             fragment: Some(fragment),
-            color_formats: vec![HDR, MOTION],
-            depth: Some(DepthState {
-                format: DEPTH,
-                compare: CompareOp::Always,
-                write: false,
-            }),
+            color_formats,
+            depth,
             samples,
             cull: CullMode::None,
             blend: BlendMode::Opaque,
             color_writes: concordia_rhi::ColorWrites::ALL,
             label: format!("{label} x{}", samples.get()),
         })?)
+    }
+
+    /// A render-target draw's pipeline (`draw_target.slang`, M21 21.57): a `Ui` material's graph
+    /// (`None`: its base colour alone) into one RGBA8 target, sRGB when `srgb`.
+    pub(crate) fn draw_target(
+        &mut self,
+        device: &dyn Device,
+        srgb: bool,
+        shader: Option<&ShaderShape>,
+    ) -> Result<Pipeline, RenderError> {
+        let key = (srgb, shader.cloned());
+        if let Some(p) = self.draw_targets.get(&key) {
+            return Ok(*p);
+        }
+        let fragment = self.material_stage(
+            device,
+            ("draw_target.slang", "draw_target_fs", Stage::Fragment),
+            shader,
+            BTreeMap::new(),
+        )?;
+        let format = match srgb {
+            true => Format::Rgba8UnormSrgb,
+            false => Format::Rgba8Unorm,
+        };
+        let pipeline = self.fullscreen_into(
+            device,
+            (SampleCount::X1, vec![format], None),
+            fragment.source(),
+            "draw target",
+        )?;
+        self.draw_targets.insert(key, pipeline);
+        Ok(pipeline)
     }
 
     /// The sky material's full-screen pipeline (`sky.slang`, M21 21.17) for a sample count and

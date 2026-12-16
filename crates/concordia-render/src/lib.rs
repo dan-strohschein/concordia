@@ -49,6 +49,7 @@ mod prepass;
 pub mod preview;
 mod programs;
 mod readback;
+mod render_targets;
 mod renderer;
 mod representation;
 mod rig_overlay;

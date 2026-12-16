@@ -123,11 +123,14 @@ impl RunCtx<'_> {
     /// Makes a render target (M21 21.49; Unreal's `UTextureRenderTarget2D`, made with
     /// `CreateRenderTarget2D`): a `width` × `height` sRGB RGBA8 texture, transparent black, for
     /// [`draw_material_to_render_target`](Self::draw_material_to_render_target) to fill and any
-    /// material to sample (`set_texture_parameter`). At most 512 texels a side.
+    /// material to sample (`set_texture_parameter`). At most
+    /// [`MAX_RENDER_TARGET_SIZE`](concordia_script_protocol::asset::MAX_RENDER_TARGET_SIZE)
+    /// (4096) texels a side.
     pub fn create_render_target(&mut self, width: u32, height: u32) -> Result<TransientId, String> {
-        if width == 0 || height == 0 || width > 512 || height > 512 {
+        use concordia_script_protocol::asset::MAX_RENDER_TARGET_SIZE as MAX;
+        if width == 0 || height == 0 || width > MAX || height > MAX {
             return Err(format!(
-                "a render target is 1..=512 texels a side, got {width}×{height}"
+                "a render target is 1..={MAX} texels a side, got {width}×{height}"
             ));
         }
         let bytes = vec![0; width as usize * height as usize * 4];

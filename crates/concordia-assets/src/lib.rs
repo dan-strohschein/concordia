@@ -140,9 +140,10 @@ pub use sidecar::{Provenance, Sidecar};
 pub use source::AssetSource;
 pub use tangent::generate_tangents;
 pub use transient::{
-    EffectBuilder, MAX_DRAW_SIZE, MaterialInstance, MaterialPainter, MeshRange, Painter,
-    ScriptAssetRefusal, ScriptEffects, TextureRegion, TransientAssets, TransientError, TransientOp,
-    TransientRef, TransientSession, apply_queued_script_assets,
+    EffectBuilder, GpuDraws, MAX_DRAW_SIZE, MaterialDraw, MaterialInstance, MaterialPainter,
+    MeshRange, Painter, ScriptAssetRefusal, ScriptEffects, TextureRegion, TransientAssets,
+    TransientError, TransientOp, TransientRef, TransientSession, apply_queued_script_assets,
+    check_draw_size, check_drawable,
 };
 pub use unwrap_method::{AssetUnwrap, AssetUnwrapParams, AssetUnwrapResult};
 pub use uv_layout::{

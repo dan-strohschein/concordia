@@ -424,6 +424,20 @@ public ShaderIn sg_sky_in(float3 eye, float3 sun_dir, float3 sun_color, float3 c
     return i;
 }
 
+// `UiIn::shader_in` (M21 21.57): point `uv` of a `size`-pixel box tinted `tint`, at screen
+// `pixel` of a `viewport`-pixel screen, at `time`.
+public ShaderIn sg_ui_in(float2 uv, float2 size, float4 tint, float2 pixel, float2 viewport, float time)
+{
+    ShaderIn i = sg_default_in();
+    i.uv0 = uv;
+    i.color = tint;
+    i.pixel = pixel;
+    i.viewport = viewport;
+    i.time = time;
+    i.domain[0] = float4(size, 0.0, 0.0);
+    return i;
+}
+
 // `FogIn::shader_in`: point `world` (`object` in the volume's metres, `uvw` in its box, `sdf` from
 // its surface) of a volume of `size` placed by `model`, seen from `camera` at `time`.
 public ShaderIn sg_fog_in(float3 world, float3 object, float4x4 model, float3 uvw, float3 size, float sdf, float3 camera, float time)

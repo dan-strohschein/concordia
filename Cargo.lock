@@ -1703,6 +1703,7 @@ dependencies = [
  "concordia-rhi-select",
  "concordia-rhi-vulkan",
  "concordia-scene",
+ "concordia-script-protocol",
  "concordia-sdf",
  "concordia-shaders",
  "concordia-sparx",

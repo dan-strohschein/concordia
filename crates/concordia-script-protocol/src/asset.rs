@@ -11,6 +11,10 @@ use serde::{Deserialize, Serialize};
 /// The widest and tallest texture a script may make (the transient registry's limit).
 pub const MAX_TEXTURE_SIZE: u32 = 16384;
 
+/// The widest and tallest render target a material draws into (M21 21.57: GPU-drawn; 2048² at
+/// RGBA8 is 16 MiB a target).
+pub const MAX_RENDER_TARGET_SIZE: u32 = 4096;
+
 /// A triangle mesh's vertex streams and indices. Empty normals are computed from the
 /// triangles and empty tangents by MikkTSpace; empty UVs and colours are left out (or filled
 /// with defaults).

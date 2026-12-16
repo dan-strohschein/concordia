@@ -13,7 +13,10 @@ mod registry;
 mod script;
 mod texture;
 
-pub use draw::{MAX_DRAW_SIZE, MaterialPainter, Painter};
+pub use draw::{
+    GpuDraws, MAX_DRAW_SIZE, MAX_QUEUED_DRAWS, MaterialDraw, MaterialPainter, Painter,
+    check_draw_size, check_drawable,
+};
 pub use error::TransientError;
 pub use material::MaterialInstance;
 pub use mesh::{MAX_TRANSIENT_VERTICES, MeshChanges, MeshRange};

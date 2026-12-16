@@ -314,6 +314,16 @@ impl EngineModule for RenderModule {
         }
     }
 
+    /// Gives the play world a GPU draw queue (M21 21.57): its material draws into render
+    /// targets run on the render thread's device instead of the UI module's CPU painter.
+    fn start_play(
+        &self,
+        world: &mut concordia_terra::World,
+    ) -> Result<concordia_api::PlaySetup, ApiError> {
+        world.insert_resource(concordia_assets::GpuDraws::default());
+        Ok(concordia_api::PlaySetup::default())
+    }
+
     /// Frees the ended play session's transient assets on the render thread (M21 21.8).
     fn stop_play(&self, engine: &mut Engine, _: &mut concordia_terra::World) {
         let Some(state) = engine.state_mut::<RenderState>() else {
@@ -982,11 +992,17 @@ fn ship(
         })
         .unwrap_or_default();
     let (db, play) = engine.state_and_play_mut::<AssetDb>();
+    let draws = play
+        .as_deref()
+        .filter(|_| slot == crate::thread::PLAY_SLOT)
+        .and_then(|w| w.resource::<concordia_assets::GpuDraws>())
+        .map(concordia_assets::GpuDraws::take)
+        .unwrap_or_default();
     let transient = play
         .filter(|_| slot == crate::thread::PLAY_SLOT)
         .and_then(|w| w.resource::<concordia_assets::TransientSession>())
         .map(|s| &s.assets);
-    let (changes, stale) = match transient {
+    let (mut changes, stale) = match transient {
         Some(t) => crate::transient::changes(&mut generations, &mut shipped, t),
         None => Default::default(),
     };
@@ -996,7 +1012,8 @@ fn ship(
         db,
         transient,
     };
-    let resolved = sources.resolve(world, &held, &mut generations, stale);
+    let resolved = sources.resolve((world, &draws), &held, &mut generations, stale);
+    changes.draws = draws;
     if let Ok(assets) = &resolved {
         shipped.extend(assets.refs().cloned());
     }
@@ -1016,11 +1033,11 @@ struct Sources<'a> {
 }
 
 impl Sources<'_> {
-    /// What `world` needs that isn't `held`, plus `stale` assets and the imported ones whose
+    /// What `world` and render-target `draws` need that isn't `held`, plus `stale` assets and the imported ones whose
     /// content moved on, re-sent; notes each one's generation in `generations`.
     fn resolve(
         mut self,
-        world: &RenderWorld,
+        (world, draws): (&RenderWorld, &[concordia_assets::MaterialDraw]),
         held: &dyn Fn(&AssetRef) -> bool,
         generations: &mut crate::transient::Generations,
         mut stale: Vec<(AssetRef, AssetKind)>,
@@ -1047,6 +1064,7 @@ impl Sources<'_> {
                 rest: &mut *rest,
             };
             let mut assets = crate::resolve(world, &mut source, held)?;
+            crate::assets::add_draws(&mut assets, draws, &mut source, held)?;
             let changed = crate::assets::reload(&stale, rest, &|r| held(r) || assets.contains(r))?;
             assets.merge(changed);
             assets
