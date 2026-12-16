@@ -862,6 +862,21 @@ expression: "schema_for(Effect::type_info())"
       "title": "SortMode",
       "x-concordia-type": "SortMode"
     },
+    "SourceEvent": {
+      "description": "The source particles a `FromParticles` emitter spawns at (Niagara's event handlers: location\nand death events; Godot's sub-emitter modes).",
+      "oneOf": [
+        {
+          "const": "Location",
+          "description": "Every live particle, each step (location events; Godot's `SUB_EMITTER_CONSTANT`)."
+        },
+        {
+          "const": "Death",
+          "description": "Each particle killed in the source's last step, once (death events; Godot's\n`SUB_EMITTER_AT_END`)."
+        }
+      ],
+      "title": "SourceEvent",
+      "x-concordia-type": "SourceEvent"
+    },
     "SpawnRule": {
       "description": "When particles spawn.",
       "oneOf": [
@@ -958,6 +973,11 @@ expression: "schema_for(Effect::type_info())"
                 "emitter": {
                   "description": "The source emitter's name.",
                   "type": "string"
+                },
+                "on": {
+                  "$ref": "#/$defs/SourceEvent",
+                  "default": "Location",
+                  "description": "Which source particles it spawns at (M21 21.52; default: every live one)."
                 }
               },
               "required": [

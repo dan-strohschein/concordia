@@ -273,3 +273,102 @@ fn custom0_reads_the_mesh_s_custom_stream() {
     assert!(count(false, blue) > 500, "zero without a stream");
     assert_eq!(count(false, green), 0);
 }
+
+/// A gdshader `code` translated (panicking when it isn't).
+fn translated_code(code: &str) -> SlangShader {
+    let t = translate(
+        code,
+        "res://inline.gdshader",
+        &|_| None,
+        &Nearest::default(),
+    );
+    match t.outcome {
+        Outcome::Slang(s) => *s,
+        other => panic!("{other:?}\nnotes: {:#?}", t.notes),
+    }
+}
+
+/// M21 21.52: explicit levels and gradients (`textureLod`, `textureGrad`, texture arrays among
+/// them, a level read in `vertex()`) and a replaced model-view matrix compile with `slangc`.
+#[test]
+fn explicit_levels_and_billboards_compile_with_slangc() {
+    let compiler = import_compiler(Box::new(concordia_testkit::shaders::shader_compiler()));
+    let shaders = [
+        "shader_type spatial;\nuniform sampler2D tex;\nuniform sampler2DArray tiles;\n\
+         void fragment() {\nALBEDO = textureLod(tex, UV, 2.0).rgb + textureGrad(tex, UV, vec2(0.01), vec2(0.02)).rgb\n\
+         + textureProjLod(tex, vec3(UV, 2.0), 1.0).rgb + textureLod(tiles, vec3(UV, 1.0), 1.0).rgb\n\
+         + textureGrad(tiles, vec3(UV, 0.0), vec2(0.01), vec2(0.01)).rgb;\n}\n",
+        "shader_type spatial;\nuniform sampler2D height;\n\
+         void vertex() {\nVERTEX.y += textureLod(height, UV, 0.0).r;\n}\n\
+         void fragment() {\nALBEDO = vec3(1.0);\n}\n",
+        BILLBOARD,
+    ];
+    for (k, code) in shaders.into_iter().enumerate() {
+        let name = format!("levels{k}");
+        let shader = translated_code(code);
+        let m = material(&name, &shader, false);
+        let program = m.shader_program().unwrap().unwrap();
+        let vertex = program.vertex_drive().is_some();
+        if let Err(problems) = compiler.compile(&emit_slang(&program), vertex) {
+            let shown: Vec<String> = problems.iter().map(ToString::to_string).collect();
+            panic!(
+                "{name} fails slangc:\n{}\n--- code ---\n{}",
+                shown.join("\n"),
+                shader.code
+            );
+        }
+    }
+}
+
+/// Godot's usual billboard: the model-view matrix rebuilt from the camera's axes at the node.
+const BILLBOARD: &str = "shader_type spatial;\nrender_mode unshaded, cull_disabled;\n\
+    void vertex() {\nMODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], \
+    INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);\n}\n\
+    void fragment() {\nALBEDO = vec3(1.0, 0.0, 0.0);\n}\n";
+
+/// M21 21.52: a quad edge-on to the camera covers almost nothing; billboarded by its translated
+/// `MODELVIEW_MATRIX` it turns to face the camera and covers its full square.
+#[test]
+fn a_translated_billboard_faces_the_camera() {
+    let Some(mut r) = renderer() else { return };
+    let red: fn([u8; 4]) -> bool = |p| p[0] > 200 && p[1] < 40 && p[2] < 40;
+    let mut covered = Vec::new();
+    for (name, code) in [
+        (
+            "plain",
+            BILLBOARD.replace("MODELVIEW_MATRIX = ", "mat4 unused = "),
+        ),
+        ("billboard", BILLBOARD.to_owned()),
+    ] {
+        let shader = translated_code(&code);
+        let mut s = common::Scene::new();
+        let m = s.material(name, material(name, &shader, true));
+        let quad = s.assets.insert_mesh("quad", common::grid(2));
+        // The quad's face (+Z) is edge-on to a camera looking straight down.
+        let id = s.entity(Vec3::ZERO, Quat::IDENTITY, Vec3::splat(1.2));
+        let renderer = MeshRenderer {
+            mesh: quad,
+            material: m,
+            cast_shadows: false,
+            ..Default::default()
+        };
+        s.world.insert(id, renderer).unwrap();
+        common::slang::at_time(&mut s, 0.0);
+        common::slang::look(&mut s, Vec3::new(0.0, 4.0, 0.01));
+        let image = render(&mut r, s);
+        screenshot("21.52", name, &image);
+        let count = (0..image.height)
+            .flat_map(|y| (0..image.width).map(move |x| (x, y)))
+            .filter(|&(x, y)| red(common::pixel(&image, x, y)))
+            .count();
+        covered.push(count);
+    }
+    assert!(
+        covered[0] < 100,
+        "edge-on, the plain quad is a sliver: {covered:?}"
+    );
+    assert!(
+        covered[1] > 800,
+        "the billboard faces the camera: {covered:?}"
+    );
+}

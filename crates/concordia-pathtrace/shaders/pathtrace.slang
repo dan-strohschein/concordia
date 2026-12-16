@@ -297,6 +297,9 @@ struct GraphData : IShaderData {
     uint params;
     float4 slot(uint n) { return asfloat(c.mrows[rows + slots + n]); }
     float4 sample(uint k, float2 uv) { return sample_tex(c, c.mrows[rows + textures + k / 4][k % 4], uv, float4(1.0)); }
+    // The traced textures have one level (M21 21.52): explicit levels and gradients read it.
+    float4 sample_level(uint k, float2 uv, float lod) { return sample(k, uv); }
+    float4 sample_grad(uint k, float2 uv, float2 dx, float2 dy) { return sample(k, uv); }
     float4 instance(uint k) { return params == 0 ? float4(0.0) : asfloat(c.mrows[params - 1 + k]); }
     // Scenes whose materials read the scene behind them trace on the CPU (`render`, M21 21.15):
     // here nothing is behind (black, the far plane).

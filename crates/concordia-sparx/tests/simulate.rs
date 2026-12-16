@@ -901,3 +901,52 @@ fn sourced_emitters_spawn_at_each_source_particle_with_its_id_as_their_ribbon() 
         .collect();
     assert_eq!(ribbons, (0..3).collect(), "one trail per source particle");
 }
+
+#[test]
+fn death_events_spawn_once_at_each_killed_particle() {
+    // Niagara's death event handler (Godot's SUB_EMITTER_AT_END): four sparks fly along +x and
+    // die at 0.1 s; each death spawns three pops where it died, once.
+    let text = r#"Effect(version: 1, emitters: {
+        "src": (capacity: 8, bounds: (min: (-1.0, -1.0, -1.0), max: (1.0, 1.0, 1.0)),
+            spawn: [Burst(at: 0.0, count: 4)],
+            spawn_stack: [(module: "builtin:vfx-module/init_lifetime", args: { "shortest": Lit(F32(0.1)), "longest": Lit(F32(0.1)) }),
+                (module: "builtin:vfx-module/init_velocity_box", args: { "low": Lit(Float3((1.0, 0.0, 0.0))), "high": Lit(Float3((1.0, 0.0, 0.0))) })],
+            update_stack: [(module: "builtin:vfx-module/kill_by_age", args: {})]),
+        "pop": (capacity: 64, bounds: (min: (-1.0, -1.0, -1.0), max: (1.0, 1.0, 1.0)),
+            spawn: [FromParticles(emitter: "src", count: 3, on: Death)], spawn_stack: []),
+    })"#;
+    let e = concordia_sparx::read_effect_with(text, &concordia_sparx::NoAssetModules).unwrap();
+    assert_eq!(
+        e.emitters["pop"].source_event(),
+        concordia_sparx::format::SourceEvent::Death
+    );
+    let mut sim = ReferenceSim::new(&e, &run(30, 1.0 / 60.0)).unwrap();
+    let mut first_pop = None;
+    for tick in 1..=30 {
+        sim.step(&BTreeMap::new()).unwrap();
+        let set = sim.particles();
+        if first_pop.is_none() && set.emitters["pop"].counters.spawned > 0 {
+            first_pop = Some(tick);
+            assert_eq!(set.emitters["src"].counters.killed, 4, "pops follow deaths");
+        }
+    }
+    let set = sim.particles();
+    assert_eq!(set.emitters["src"].counters.killed, 4);
+    assert_eq!(
+        set.emitters["pop"].counters.spawned, 12,
+        "three per death, once"
+    );
+    assert!(first_pop.is_some_and(|t| t >= 6), "{first_pop:?}");
+    for p in &set.emitters["pop"].particles {
+        let x = f3(&p.attributes["position"])[0];
+        assert!(
+            (0.09..0.13).contains(&x),
+            "a pop is where its spark died: {x}"
+        );
+    }
+    // Location events (the default) spawn at the live sparks every step instead.
+    let live = text.replace(", on: Death", "");
+    let e = concordia_sparx::read_effect_with(&live, &concordia_sparx::NoAssetModules).unwrap();
+    let set = simulate(&e, &run(30, 1.0 / 60.0)).unwrap();
+    assert!(set.emitters["pop"].counters.spawned > 12);
+}

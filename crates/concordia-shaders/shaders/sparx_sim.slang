@@ -20,6 +20,7 @@ public static const uint SPARX_KILLED = 3;
 public static const uint SPARX_DROPPED = 4;
 public static const uint SPARX_SPAWN_NOW = 5; // spawned this step
 public static const uint SPARX_WORK_NOW = 6; // listed this step (alive + spawned)
+public static const uint SPARX_KILLED_NOW = 7; // killed in the last step, on top of the dead stack
 public static const uint SPARX_COUNTER_WORDS = 8;
 
 // Per step and slice, SPARX_RECORD_WORDS words uploaded by the CPU.
@@ -39,18 +40,24 @@ public static const uint SPARX_RECORD_PLACE_SPACING = 9;
 public static const uint SPARX_RECORD_PLACE_TRAIL = 10;
 public static const uint SPARX_RECORD_PLACE_REST = 11;
 // The source of an emitter spawning at another's particles (`SpawnRule::FromParticles`): `each`
-// spawns per source particle (0: no source), the source pool's counters, current alive list and
-// attributes (bindless indices), its slice and capacity, and the byte addresses of the slice's
-// `position` and `Id` regions.
+// spawns per source particle (0: no source), the source pool's counters, the list it reads (the
+// current alive list, or the dead stack for death events) and attributes (bindless indices), its
+// slice and capacity, the byte addresses of the slice's `position` and `Id` regions, and the
+// event (M21 21.52: `SPARX_SOURCE_*`).
 public static const uint SPARX_RECORD_SOURCE_EACH = 12;
 public static const uint SPARX_RECORD_SOURCE_COUNTERS = 13;
-public static const uint SPARX_RECORD_SOURCE_ALIVE = 14;
+public static const uint SPARX_RECORD_SOURCE_LIST = 14;
 public static const uint SPARX_RECORD_SOURCE_ATTRIBUTES = 15;
 public static const uint SPARX_RECORD_SOURCE_SLICE = 16;
 public static const uint SPARX_RECORD_SOURCE_CAPACITY = 17;
 public static const uint SPARX_RECORD_SOURCE_POSITION = 18;
 public static const uint SPARX_RECORD_SOURCE_ID = 19;
-public static const uint SPARX_RECORD_WORDS = 20;
+public static const uint SPARX_RECORD_SOURCE_EVENT = 20;
+public static const uint SPARX_RECORD_WORDS = 21;
+
+// Source events (`SourceEvent`): spawn at the live particles, or at those killed in the last step.
+public static const uint SPARX_SOURCE_LOCATION = 0;
+public static const uint SPARX_SOURCE_DEATH = 1;
 
 // Record flags.
 public static const uint SPARX_ACTIVE = 1; // an instance owns the slice
@@ -127,4 +134,28 @@ public uint sparx_record(SparxSimPush push, uint s, uint word)
 public uint sparx_counter(SparxSimPush push, uint s, uint word)
 {
     return g_buffers.ptr[push.counters][s * SPARX_COUNTER_WORDS + word];
+}
+
+// The source particles slice `s` spawns at (`SpawnRule::FromParticles`; M21 21.52): its source
+// slice's live particles, or for death events those killed in its last step.
+public uint sparx_source_listed(SparxSimPush push, uint s)
+{
+    uint from = sparx_record(push, s, SPARX_RECORD_SOURCE_SLICE);
+    uint* c = g_buffers.ptr[sparx_record(push, s, SPARX_RECORD_SOURCE_COUNTERS)] + from * SPARX_COUNTER_WORDS;
+    return sparx_record(push, s, SPARX_RECORD_SOURCE_EVENT) == SPARX_SOURCE_DEATH ? c[SPARX_KILLED_NOW] : c[SPARX_ALIVE];
+}
+
+// The slot of the `k`th source particle of slice `s` (`k < sparx_source_listed`): the alive
+// list's `k`th, or the `k`th kill on top of the dead stack.
+public uint sparx_source_slot(SparxSimPush push, uint s, uint k)
+{
+    uint from = sparx_record(push, s, SPARX_RECORD_SOURCE_SLICE);
+    uint capacity = sparx_record(push, s, SPARX_RECORD_SOURCE_CAPACITY);
+    uint at = k;
+    if (sparx_record(push, s, SPARX_RECORD_SOURCE_EVENT) == SPARX_SOURCE_DEATH)
+    {
+        uint* c = g_buffers.ptr[sparx_record(push, s, SPARX_RECORD_SOURCE_COUNTERS)] + from * SPARX_COUNTER_WORDS;
+        at = c[SPARX_DEAD] - c[SPARX_KILLED_NOW] + k;
+    }
+    return g_buffers.ptr[sparx_record(push, s, SPARX_RECORD_SOURCE_LIST)][from * capacity + at];
 }

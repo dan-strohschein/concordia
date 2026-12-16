@@ -10,6 +10,9 @@ struct TestData : IShaderData
     float4* slots;
     float4 slot(uint n) { return slots[n]; }
     float4 sample(uint k, float2 uv) { return float4(uv, float(k) * 0.25, 1.0); }
+    // One level, as the tests' CPU sampler has (M21 21.52).
+    float4 sample_level(uint k, float2 uv, float lod) { return sample(k, uv); }
+    float4 sample_grad(uint k, float2 uv, float2 dx, float2 dy) { return sample(k, uv); }
     // Row k of every point's per-instance block, as the tests' CPU points hold it.
     float4 instance(uint k) { return float4(float(k) * 0.125 + 0.0625, 0.25, 0.5, 0.75); }
     // The scene behind every point, as the tests' CPU `TestScene` reads it.

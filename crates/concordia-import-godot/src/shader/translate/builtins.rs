@@ -251,13 +251,9 @@ fn vertex(name: &str) -> Option<Builtin> {
             ),
             ..field("vec4", Access::Vertex)
         },
-        "MODELVIEW_MATRIX" => Builtin {
-            on_write: report(
-                NoteKind::NeedsAgent,
-                "the model-view matrix can't be replaced (billboards); the mesh is placed as usual",
-            ),
-            ..field("mat4", Access::Vertex)
-        },
+        // A replaced matrix (billboards) places the mesh through the vertex offset (M21 21.52;
+        // `module::offset` notes it).
+        "MODELVIEW_MATRIX" => field("mat4", Access::Vertex),
         "MODELVIEW_NORMAL_MATRIX" => field("mat3", Access::Vertex),
         "INSTANCE_ID" | "VERTEX_ID" => Builtin {
             on_use: NOT_IN_CONTEXT,

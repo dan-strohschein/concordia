@@ -33,7 +33,7 @@ use concordia_sparx::codegen::{
     layout_for, param_stride, param_words,
 };
 use concordia_sparx::engine::{EffectCull, ParticleStep};
-use concordia_sparx::format::{Emitter, Value, warmup_steps};
+use concordia_sparx::format::{Emitter, SourceEvent, Value, warmup_steps};
 use concordia_sparx::interface::{FrameInputs, InstanceInputs, InterfaceBinding, TransformMirror};
 use concordia_sparx::layout::{AttributeLayout, Builtin};
 use concordia_sparx::module::Stage;
@@ -49,7 +49,7 @@ use crate::scan::ScanPipelines;
 /// The render graph pass that runs Sparx's simulation (before the forward pass).
 pub const SIMULATE_PASS: &str = "sparx.simulate";
 /// Words per slice and step of the uploaded records (`SPARX_RECORD_WORDS`).
-pub const RECORD_WORDS: u32 = 20;
+pub const RECORD_WORDS: u32 = 21;
 const ACTIVE: u32 = 1;
 const PAUSED: u32 = 2;
 const VISIBLE: u32 = 4;
@@ -360,8 +360,9 @@ pub struct SimInstance<'a> {
     pub source: Option<u64>,
 }
 
-/// The record words (`SPARX_RECORD_SOURCE_COUNTERS` on) locating a source instance's particles.
-type SourceWords = [u32; 7];
+/// The words locating a source instance's particles: its counters, alive list, attributes,
+/// slice, capacity, `position` and `Id` addresses, then its dead stack (M21 21.52).
+type SourceWords = [u32; 8];
 
 /// What a frame simulates.
 #[derive(Debug, Clone, Default)]
@@ -622,6 +623,7 @@ impl SparxSim {
                         pool.capacity,
                         (start + position) as u32,
                         (start + id) as u32,
+                        index(pool.dead)?,
                     ],
                 );
             }
@@ -733,9 +735,17 @@ impl Recorder<'_> {
             let clock = d.clocks.entry(instance.key).or_default();
             clock.warm = false;
             let warm_dt = warmup.map_or(0.0, |(_, dt)| dt);
+            // Death events read the source's dead stack, where its last step's kills are on top.
+            let event = d.emitter.source_event();
             let source = match (each, instance.source.and_then(|k| self.sources.get(&k))) {
-                (0, _) | (_, None) => [0; 8],
-                (each, Some(w)) => [each, w[0], w[1], w[2], w[3], w[4], w[5], w[6]],
+                (0, _) | (_, None) => [0; 9],
+                (each, Some(w)) => {
+                    let list = match event {
+                        SourceEvent::Location => w[1],
+                        SourceEvent::Death => w[7],
+                    };
+                    [each, w[0], list, w[2], w[3], w[4], w[5], w[6], event.word()]
+                }
             };
             let first_tick = steps[0].tick;
             for k in 0..total {
@@ -799,6 +809,7 @@ impl Recorder<'_> {
                     source[5],
                     source[6],
                     source[7],
+                    source[8],
                 ];
                 let at = ((k as u32 * slices + slice) * RECORD_WORDS) as usize;
                 records[at..at + RECORD_WORDS as usize].copy_from_slice(&record);

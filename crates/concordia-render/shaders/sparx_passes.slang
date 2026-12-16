@@ -87,9 +87,7 @@ void sparx_setup(uint3 tid : SV_DispatchThreadID, uniform SparxSimPush push)
         uint each = sparx_record(push, s, SPARX_RECORD_SOURCE_EACH);
         if ((flags & SPARX_PAUSED) == 0u && each != 0u)
         {
-            uint from = sparx_record(push, s, SPARX_RECORD_SOURCE_SLICE);
-            uint listed = sparx_buffer(sparx_record(push, s, SPARX_RECORD_SOURCE_COUNTERS))[from * SPARX_COUNTER_WORDS + SPARX_ALIVE];
-            requested += each * listed;
+            requested += each * sparx_source_listed(push, s);
         }
         spawn = min(requested, counters[c + SPARX_DEAD]);
         counters[c + SPARX_DROPPED] += requested - spawn;
@@ -176,6 +174,7 @@ void sparx_finalize(uint3 tid : SV_DispatchThreadID, uniform SparxSimPush push)
     counters[c + SPARX_DEAD] = counters[c + SPARX_DEAD] - spawn + kills;
     counters[c + SPARX_SPAWNED] += spawn;
     counters[c + SPARX_KILLED] += kills;
+    counters[c + SPARX_KILLED_NOW] = kills;
     bool drawn = (sparx_record(push, s, SPARX_RECORD_FLAGS) & (SPARX_ACTIVE | SPARX_VISIBLE)) == (SPARX_ACTIVE | SPARX_VISIBLE);
     uint* draws = sparx_buffer(push.draws);
     draws[s * 4u] = SPARX_VERTICES;

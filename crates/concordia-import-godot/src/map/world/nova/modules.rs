@@ -104,8 +104,8 @@ fn unmapped_update(kind: &str) -> String {
                 .to_owned()
         }
         "sub_emitter_event" => {
-            "Sparx emitters spawn at another emitter's live particles, not on its death or \
-             collision events"
+            "the event module isn't mapped: Sparx emitters spawn at another emitter's live \
+             particles or its deaths (`FromParticles` with `on: Death`), not on its collisions"
                 .to_owned()
         }
         other => format!("update module {other} has no Sparx mapping"),

@@ -1,6 +1,6 @@
 //! M21 21.51's GPU simulation against the CPU reference: emitters spawning at another emitter's
-//! particles (Niagara's location events feeding ribbon trails), per-emitter time scales and
-//! random burst counts (ADR-0386 parity).
+//! particles (Niagara's location events feeding ribbon trails; M21 21.52: death events),
+//! per-emitter time scales and random burst counts (ADR-0386 parity).
 
 use std::collections::BTreeMap;
 
@@ -15,6 +15,11 @@ use super::tests::{
 
 /// A source of moving, dying particles and a trail emitter spawning two points at each.
 fn trail_effect() -> concordia_sparx::Effect {
+    sourced_effect("")
+}
+
+/// [`trail_effect`] with `on` after the trail's `FromParticles` count (`""`: location events).
+fn sourced_effect(on: &str) -> concordia_sparx::Effect {
     let src_spawn = [
         module("spawn_sphere", "\"radius\": Lit(F32(0.5))"),
         module(
@@ -38,7 +43,7 @@ fn trail_effect() -> concordia_sparx::Effect {
                 spawn: [Rate(per_second: Lit(F32(40.0)))],
                 spawn_stack: [{src_spawn}], update_stack: [{kill}]),
             "trail": (capacity: 1024, bounds: (min: (-4.0, -4.0, -4.0), max: (4.0, 4.0, 4.0)),
-                spawn: [FromParticles(emitter: "src", count: 2)],
+                spawn: [FromParticles(emitter: "src", count: 2{on})],
                 spawn_stack: [{trail_spawn}], update_stack: [{kill}],
                 renderers: [Ribbon(material: "asset:0193c1d4-0000-7000-8000-000000000001",
                     blend: PremultipliedAlpha, lighting: Unlit, uv: Stretch, facing: Camera,
@@ -49,10 +54,23 @@ fn trail_effect() -> concordia_sparx::Effect {
 
 #[test]
 fn gpu_matches_cpu_reference_for_emitters_spawning_at_another_emitters_particles() {
+    sourced_parity(&trail_effect(), 100);
+}
+
+/// M21 21.52: an emitter spawning at each particle its source killed in the last step (Niagara's
+/// death events, Godot's `SUB_EMITTER_AT_END`) matches the reference on the GPU.
+#[test]
+fn gpu_matches_cpu_reference_for_death_events() {
+    sourced_parity(&sourced_effect(", on: Death"), 30);
+}
+
+/// Runs `effect`'s `src` and its sourced `trail` 60 one-step frames on the GPU and the reference,
+/// comparing both every 10, and checks the trail spawned more than `least`.
+fn sourced_parity(effect: &concordia_sparx::Effect, least: u32) {
     let Some(mut rig) = rig() else {
         return;
     };
-    let effect = trail_effect();
+    let effect = effect.clone();
     let inputs = KernelInputs::builtins();
     let src = rig.define_emitter(&effect, "src", &inputs);
     let trail = rig.define_emitter(&effect, "trail", &inputs);
@@ -88,7 +106,7 @@ fn gpu_matches_cpu_reference_for_emitters_spawning_at_another_emitters_particles
         }
     }
     let spawned = cpu.particles().emitters["trail"].counters.spawned;
-    assert!(spawned > 100, "the trail spawned {spawned}");
+    assert!(spawned > least, "the trail spawned {spawned}");
     assert!(worst.relative <= 1e-4, "{worst:?}");
 }
 

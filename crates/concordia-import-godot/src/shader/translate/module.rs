@@ -102,7 +102,7 @@ pub fn build(
         .render_modes
         .iter()
         .any(|(m, _)| m == "world_vertex_coords");
-    let wpo = offset(shader, &lowered, notes);
+    let wpo = offset(shader, &lowered, world, notes);
     let alpha = alpha_use(&lowered);
     let drives = drives(kind, &lowered, wpo, alpha);
     if drives.is_empty() {
@@ -112,7 +112,7 @@ pub fn build(
         parameters: env.params.header.clone(),
         drives: drives.iter().map(|(d, _)| d.clone()).collect(),
         per_frame: lowered.all.time,
-        max_world_position_offset: None,
+        max_world_position_offset: billboard(&lowered, world).then_some(BILLBOARD_WPO_BOUND),
     };
     let code = module_text(shader, kind, &env, &lowered, &header, &drives, world, alpha)?;
     let (graph, stand_in) = stand_in::build(shader, kind, &env, &header.drives, nearest);
@@ -412,15 +412,40 @@ fn function(
     Ok((out, l.used))
 }
 
-/// Whether the vertex offset can run: `vertex()` writes `VERTEX`, per vertex.
-fn offset(shader: &Shader, lowered: &Lowered, notes: &mut Vec<Note>) -> bool {
+/// The World Position Offset bound of a material whose `vertex()` replaces the model-view matrix
+/// (M21 21.52): a billboard turns a vertex at most twice its distance from the pivot.
+pub const BILLBOARD_WPO_BOUND: f32 = 4.0;
+
+/// Whether `vertex()` replaces `MODELVIEW_MATRIX` (a billboard, M21 21.52) and the offset places
+/// the mesh through it (in model space only: `world_vertex_coords` leaves the model matrix out).
+fn billboard(lowered: &Lowered, world: bool) -> bool {
+    !world
+        && lowered
+            .vertex
+            .as_ref()
+            .is_some_and(|(_, u)| u.written.contains("MODELVIEW_MATRIX"))
+}
+
+/// Whether the vertex offset can run: `vertex()` writes `VERTEX` or `MODELVIEW_MATRIX`, per
+/// vertex.
+fn offset(shader: &Shader, lowered: &Lowered, world: bool, notes: &mut Vec<Note>) -> bool {
     let Some((_, used)) = &lowered.vertex else {
         return false;
     };
-    if !used.written.contains("VERTEX") {
+    let at = shader.function("vertex").map(|f| f.at).unwrap_or_default();
+    let turns = used.written.contains("MODELVIEW_MATRIX");
+    if turns && world {
+        notes.push(Note::new(
+            at,
+            NoteKind::NeedsAgent,
+            "MODELVIEW_MATRIX",
+            "MODELVIEW_MATRIX: a replaced model-view matrix with world_vertex_coords isn't \
+             applied; the mesh is placed as usual",
+        ));
+    }
+    if !used.written.contains("VERTEX") && !billboard(lowered, world) {
         return false;
     }
-    let at = shader.function("vertex").map(|f| f.at).unwrap_or_default();
     if shader
         .render_modes
         .iter()
@@ -447,6 +472,19 @@ fn offset(shader: &Shader, lowered: &Lowered, notes: &mut Vec<Note>) -> bool {
                 ),
             ));
             false
+        }
+        None if billboard(lowered, world) => {
+            notes.push(Note::new(
+                at,
+                NoteKind::Approximated,
+                "MODELVIEW_MATRIX",
+                format!(
+                    "MODELVIEW_MATRIX: the replaced model-view matrix (a billboard) places the \
+                     mesh through a World Position Offset bounded by {BILLBOARD_WPO_BOUND} m; \
+                     normals aren't turned with it"
+                ),
+            ));
+            true
         }
         None => {
             notes.push(Note::new(
@@ -857,9 +895,14 @@ fn entries(
         out.push_str("}\n\n");
     }
     if drives.iter().any(|(d, _)| d == WORLD_POSITION_OFFSET) {
-        // A model-space change is turned and scaled into the world by the node's transform.
+        // A model-space change is turned and scaled into the world by the node's transform; a
+        // replaced model-view matrix places the vertex in view space, brought back to the world
+        // (M21 21.52: Unreal's camera-facing World Position Offset).
         let offset = if world {
             "gd_v.VERTEX - cx.i.world"
+        } else if billboard(lowered, world) {
+            "mul(mul(float4(gd_v.VERTEX, 1.0), gd_v.MODELVIEW_MATRIX), cx.i.inv_view_matrix).xyz \
+             - cx.i.world"
         } else {
             "mul(float4(gd_v.VERTEX - cx.i.object, 0.0), cx.i.model).xyz"
         };

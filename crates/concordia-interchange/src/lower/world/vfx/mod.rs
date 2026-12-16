@@ -314,6 +314,7 @@ fn spawn_rule(
                 let rule = SpawnRule::FromParticles {
                     emitter: source.to_owned(),
                     count: (*count).clamp(1, 64),
+                    on: Default::default(),
                 };
                 (vec![rule], None)
             }
