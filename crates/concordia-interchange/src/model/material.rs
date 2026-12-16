@@ -102,6 +102,11 @@ pub struct IxSlang {
     /// Unreal's User Interface domain): the material lowers in the Ui domain (since 1.46).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ui: bool,
+    /// With `ui`, the shader reads the screen behind it (a full-screen `canvas_item` overlay):
+    /// the material lowers in the PostProcess domain, drawn over the scene before tone mapping
+    /// (since 1.47, M21 21.61; Unreal's post-process material reading `PostProcessInput0`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub post_process: bool,
 }
 
 /// A texture a Slang parameter names, and how its image decodes.

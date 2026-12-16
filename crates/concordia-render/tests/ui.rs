@@ -25,6 +25,7 @@ fn texture(format: UiTextureFormat) -> UiTexture {
         height: 2,
         format,
         pixels: vec![255; 16].into(),
+        material: None,
     }
 }
 
@@ -92,6 +93,7 @@ fn ui_quads_encode_to_forty_eight_floats_and_stops_to_eight() {
             texture(UiTextureFormat::R8),
             texture(UiTextureFormat::Rgba8Srgb),
         ],
+        post: Vec::new(),
     };
     let (quads, stops) = encode_ui(&list, &[17, 42]);
     assert_eq!(quads.len(), 5 * UI_QUAD_FLOATS);
@@ -172,6 +174,7 @@ fn ui_triangles_encode_corners_colors_and_uvs() {
             texture(UiTextureFormat::R8),
             texture(UiTextureFormat::Rgba8Srgb),
         ],
+        post: Vec::new(),
     };
     let (quads, stops) = encode_ui(&list, &[17, 42]);
     assert!(stops.is_empty());
@@ -282,10 +285,12 @@ fn ui_triangles_draw_their_vertex_colors_clipped() {
         height: 2,
         format: UiTextureFormat::Rgba8Linear,
         pixels: [0u8, 255, 0, 255].repeat(4).into(),
+        material: None,
     };
     let list = UiDrawList {
         quads: vec![solid, shaded, clipped, textured],
         textures: vec![green],
+        post: Vec::new(),
     };
     let Some(image) = draw(list) else {
         return;
@@ -442,6 +447,7 @@ fn ui_render_transforms_move_the_drawn_quad() {
     let list = UiDrawList {
         quads: vec![scaled, plain],
         textures: Vec::new(),
+        post: Vec::new(),
     };
     let Some(image) = draw(list) else {
         return;

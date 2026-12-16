@@ -309,6 +309,13 @@ impl Drawer<'_> {
             viewport: self.viewport,
             time: self.time,
         };
+        // A post-process material switches on a full-screen pass under the UI (M21 21.61).
+        if m.domain == concordia_assets::MaterialDomain::PostProcess {
+            if self.gpu_materials {
+                self.list.post.push(crate::material::fill_of(material, &input));
+            }
+            return UiPaint::None;
+        }
         let identity = blake3::hash(format!("{material}|{rect:?}").as_bytes());
         let mut id = [0u8; 8];
         id.copy_from_slice(&identity.as_bytes()[..8]);

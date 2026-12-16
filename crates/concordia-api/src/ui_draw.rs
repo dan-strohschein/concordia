@@ -55,12 +55,15 @@ pub struct UiDrawList {
     pub quads: Vec<UiQuad>,
     /// Textures the quads name by index.
     pub textures: Vec<UiTexture>,
+    /// Post-process materials widgets switch on (M21 21.61; a full-screen canvas item reading the
+    /// screen), drawn in order over the scene before tone mapping, under the UI.
+    pub post: Vec<UiMaterialFill>,
 }
 
 impl UiDrawList {
     /// Whether there is nothing to draw.
     pub fn is_empty(&self) -> bool {
-        self.quads.is_empty()
+        self.quads.is_empty() && self.post.is_empty()
     }
 
     /// Appends `other`, re-indexing its textures.
@@ -80,6 +83,7 @@ impl UiDrawList {
         }
         self.quads.append(&mut other.quads);
         self.textures.append(&mut other.textures);
+        self.post.append(&mut other.post);
     }
 }
 

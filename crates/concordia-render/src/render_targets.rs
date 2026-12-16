@@ -156,8 +156,81 @@ pub(crate) fn push((materials, row): (u32, u32), at: &DrawAt, base: [f32; 4]) ->
         f(at.rect[1]),
         f(at.viewport[0]),
         f(at.viewport[1]),
+        0,
+        0,
+        0,
+        0,
     ];
     words.iter().flat_map(|w| w.to_le_bytes()).collect()
+}
+
+/// A post-process material draw (M21 21.61), its size known once the graph is.
+#[derive(Debug, Clone)]
+pub(crate) struct PostDraw {
+    pub(crate) pipeline: Pipeline,
+    pub(crate) rows: (u32, u32),
+    pub(crate) base: [f32; 4],
+    pub(crate) fill: concordia_api::UiMaterialFill,
+}
+
+impl PostDraw {
+    /// Its pipeline and push constants over a `size`-texel screen (the scene word unset).
+    pub(crate) fn at(&self, size: [u32; 2]) -> (Pipeline, Vec<u8>) {
+        let at = DrawAt {
+            tint: self.fill.tint,
+            ..DrawAt::whole(size, self.fill.time)
+        };
+        (self.pipeline, push(self.rows, &at, self.base))
+    }
+}
+
+/// The byte offset of the push's `scene` word: the scene colour's bindless index + 1 a
+/// post-process draw reads (M21 21.61; 0: none), known only when the pass records.
+pub(crate) const PUSH_SCENE: usize = 80;
+
+/// Adds a post-process material pass over `color` (M21 21.61): `draw` (its target unset) run
+/// into a new texture like `color`, reading `color` as the scene; returns the new texture.
+pub(crate) fn add_post_pass(
+    graph: &mut crate::graph::RenderGraph,
+    device: std::sync::Arc<dyn concordia_rhi::Device>,
+    color: crate::graph::GraphTexture,
+    (pipeline, push): (Pipeline, Vec<u8>),
+) -> crate::graph::GraphTexture {
+    let mut desc = graph.texture_desc(color).clone();
+    desc.usage = TextureUsage::RENDER_TARGET | TextureUsage::SAMPLED | TextureUsage::BINDLESS;
+    desc.label = "post material".into();
+    let out = graph.create_texture(desc);
+    graph.add_pass_recorded(
+        "post.material",
+        |p| {
+            p.uses(color, crate::graph::Use::SampledRead);
+            p.uses(out, crate::graph::Use::ColorWrite);
+        },
+        Some(Box::new(move |ctx: &mut crate::graph::PassContext<'_>| {
+            let scene = device.texture_index(ctx.texture(color))?.0 + 1;
+            let mut push = push.clone();
+            push[PUSH_SCENE..PUSH_SCENE + 4].copy_from_slice(&scene.to_le_bytes());
+            ctx.commands.push(Command::BeginRenderPass(RenderPassDesc {
+                colors: vec![ColorAttachment {
+                    texture: ctx.texture(out),
+                    resolve: None,
+                    load: LoadOp::DontCare,
+                    store: StoreOp::Store,
+                }],
+                depth: None,
+                extent: None,
+            }));
+            ctx.commands.push(Command::SetPipeline(pipeline));
+            ctx.commands.push(Command::PushConstants(push));
+            ctx.commands.push(Command::Draw {
+                vertices: 0..3,
+                instances: 0..1,
+            });
+            ctx.commands.push(Command::EndRenderPass);
+            Ok(())
+        })),
+    );
+    out
 }
 
 /// Records `draws` in order into `list` (after the uploads, before the frame graph): each

@@ -110,13 +110,19 @@ pub(crate) fn gpu_fill(material: &AssetRef, input: &BakeIn<'_>, key: u64) -> UiT
         height,
         format: UiTextureFormat::Rgba8Srgb,
         pixels: Arc::from(Vec::new()),
-        material: Some(UiMaterialFill {
-            material: material.to_string(),
-            tint: input.tint,
-            rect: input.rect,
-            viewport: input.viewport,
-            time: input.time,
-        }),
+        material: Some(fill_of(material, input)),
+    }
+}
+
+/// What the renderer draws `material` with over `input`'s box, or over the screen for a
+/// post-process material (M21 21.61).
+pub(crate) fn fill_of(material: &AssetRef, input: &BakeIn<'_>) -> UiMaterialFill {
+    UiMaterialFill {
+        material: material.to_string(),
+        tint: input.tint,
+        rect: input.rect,
+        viewport: input.viewport,
+        time: input.time,
     }
 }
 

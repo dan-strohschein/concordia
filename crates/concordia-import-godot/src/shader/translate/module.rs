@@ -14,6 +14,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
+use concordia_assets::MaterialDomain;
 use concordia_material_graph::{SlangHeader, WORLD_POSITION_OFFSET};
 
 use super::builtins::{self, LIGHT_OUTPUTS, Stage};
@@ -28,6 +29,7 @@ use super::stand_in::{self, Nearest};
 use super::types::Ty;
 use super::{AlphaUse, Outcome, SlangShader};
 use crate::shader::ast::{Function, Shader, StructDef, VarDecl};
+use crate::shader::error::At;
 
 /// The slab the drives write (interchange lowers a material's PBR inputs to it).
 pub const SLAB: &str = concordia_interchange::BASE_SLAB;
@@ -136,8 +138,27 @@ pub fn build(
         graph,
         instance,
         instance_custom: lowered.all.instance_custom,
-        domain: kind.domain(),
+        domain: domain_of(kind, &lowered.all, notes),
     })))
+}
+
+/// The domain the material lowers in: `kind`'s, except that a canvas item reading the screen
+/// is a full-screen overlay, lowered to a post-process material (M21 21.61; Unreal: a UI material
+/// can't read the scene, a post-process one reads `PostProcessInput0`).
+fn domain_of(kind: ShaderKind, all: &Used, notes: &mut Vec<Note>) -> MaterialDomain {
+    if kind != ShaderKind::CanvasItem || !all.scene {
+        return kind.domain();
+    }
+    notes.push(Note::new(
+        At::default(),
+        NoteKind::Approximated,
+        "hint_screen_texture",
+        "a canvas item reading the screen is drawn as a post-process material over the whole \
+         scene before tone mapping, under the UI (Unreal's post-process material reading \
+         PostProcessInput0); its widget's box only switches it on"
+            .to_owned(),
+    ));
+    MaterialDomain::PostProcess
 }
 
 /// Notes each per-instance parameter the code never reads: instances' values for it do nothing.

@@ -367,7 +367,7 @@ pub(crate) fn add_ui_materials(
     source: &mut dyn AssetSource,
     held: &dyn Fn(&AssetRef) -> bool,
 ) {
-    let fills = ui.textures.iter().filter_map(|t| t.material.as_ref());
+    let fills = ui.textures.iter().filter_map(|t| t.material.as_ref()).chain(&ui.post);
     for material in fills.filter_map(|f| f.material.parse::<AssetRef>().ok()) {
         if let Err(e) = add_drawn_material(out, source, &material, held) {
             tracing::warn!(target: "concordia::render", %material, "UI material not drawn: {e}");

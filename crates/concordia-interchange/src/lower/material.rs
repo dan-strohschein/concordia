@@ -514,10 +514,13 @@ fn custom_lit_by(material: &mut Material) {
     }
 }
 
-/// The Ui domain for a material whose shader draws UI (since 1.46: a `canvas_item` shader).
+/// The Ui domain for a material whose shader draws UI (since 1.46: a `canvas_item` shader), the
+/// PostProcess domain when it reads the screen behind it (since 1.47).
 fn ui_shader(m: &IxMaterial) -> Option<concordia_assets::MaterialDomain> {
-    m.slang
-        .as_ref()
-        .is_some_and(|s| s.ui)
-        .then_some(concordia_assets::MaterialDomain::Ui)
+    use concordia_assets::MaterialDomain;
+    let s = m.slang.as_ref().filter(|s| s.ui)?;
+    Some(match s.post_process {
+        true => MaterialDomain::PostProcess,
+        false => MaterialDomain::Ui,
+    })
 }

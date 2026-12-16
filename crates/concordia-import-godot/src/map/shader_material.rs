@@ -215,7 +215,11 @@ pub(crate) fn slang_of(
             .filter(|(_, v): &(String, ParamValue)| v.is_finite())
             .collect(),
         textures,
-        ui: shader.domain == concordia_assets::MaterialDomain::Ui,
+        ui: matches!(
+            shader.domain,
+            concordia_assets::MaterialDomain::Ui | concordia_assets::MaterialDomain::PostProcess
+        ),
+        post_process: shader.domain == concordia_assets::MaterialDomain::PostProcess,
     }
 }
 

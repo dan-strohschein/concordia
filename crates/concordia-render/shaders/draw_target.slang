@@ -13,13 +13,15 @@ import shader_graph;
 // materials / material: the material buffer and the material's first row; time: simulated
 // seconds; size: the target in texels; box: the box the material sees (a widget's, M21 21.61;
 // the target for render targets); base: the root slab's base colour; tint: the tint it reads;
-// origin: the box's top-left in the viewport; viewport: the viewport in pixels.
+// origin: the box's top-left in the viewport; viewport: the viewport in pixels; scene: the scene
+// colour's bindless index + 1 a post-process material reads and is mixed over (0: none).
 struct DrawTargetPush {
     uint materials; uint material; float time; uint pad;
     float2 size; float2 box;
     float4 base;
     float4 tint;
     float2 origin; float2 viewport;
+    uint scene; uint pad3; uint pad4; uint pad5;
 };
 
 // `x` clamped to 0..1, 0 when not finite (the CPU's `ui_color` clamp).
@@ -36,7 +38,7 @@ float4 draw_target_fs(SkyOut i, uniform DrawTargetPush push) : SV_Target0 {
     cx.d.textures = shader_base(rows) + rows[0].x;
     cx.d.slots = cx.d.textures + (SHADER_TEXTURES + 3) / 4;
     cx.d.params = 0;
-    cx.d.color_copy = 0;
+    cx.d.color_copy = push.scene;
     cx.d.opaque_depth = 0;
     float2 uv = i.position.xy / push.size;
     cx.i = sg_ui_in(uv, push.box, push.tint, push.origin + uv * push.box, push.viewport, push.time);
@@ -49,5 +51,9 @@ float4 draw_target_fs(SkyOut i, uniform DrawTargetPush push) : SV_Target0 {
         c = float4(drive_unit(v.x), drive_unit(v.y), drive_unit(v.z), drive_unit(v.w));
     }
 #endif
-    return float4(target_unit(c.x), target_unit(c.y), target_unit(c.z), target_unit(c.w));
+    float4 unit = float4(target_unit(c.x), target_unit(c.y), target_unit(c.z), target_unit(c.w));
+    if (push.scene == 0) { return unit; }
+    // A post-process material (M21 21.61): mixed over the scene by its alpha (Godot's blend_mix).
+    float3 scene = g_textures.tex[in_table(push.scene - 1)].SampleLevel(g_textures.samplers[SAMPLER_LINEAR_CLAMP], i.position.xy / push.size, 0).rgb;
+    return float4(lerp(scene, unit.rgb, unit.a), 1.0);
 }

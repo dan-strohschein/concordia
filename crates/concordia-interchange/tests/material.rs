@@ -519,6 +519,7 @@ fn slang_material(material_id: &str, shader: &str, tint: [f32; 4]) -> IxMaterial
             )]
             .into(),
             ui: false,
+            post_process: false,
         }),
         ..material(material_id, Some(pbr()))
     }

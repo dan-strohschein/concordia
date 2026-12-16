@@ -77,6 +77,11 @@ pub enum MaterialDomain {
     /// shaders): one unlit slab whose base colour and alpha (driven by the widget's UV, size,
     /// tint and the time) are the pixel's straight-alpha colour.
     Ui,
+    /// A full-screen pass over the scene before tone mapping (M21 21.61; Unreal's Post Process
+    /// domain, blendable location Before Tonemapping): one unlit slab, run like a `Ui` one over
+    /// the screen, reading the scene colour (`SceneTexture:PostProcessInput0`); its base colour
+    /// is mixed over the scene by its alpha.
+    PostProcess,
 }
 
 impl MaterialDomain {
@@ -86,7 +91,7 @@ impl MaterialDomain {
             Self::Surface | Self::Decal => ShaderDomain::Surface,
             Self::Sky => ShaderDomain::Sky,
             Self::Fog => ShaderDomain::Fog,
-            Self::Ui => ShaderDomain::Ui,
+            Self::Ui | Self::PostProcess => ShaderDomain::Ui,
         }
     }
 }
@@ -706,7 +711,10 @@ impl Material {
         }
         match self.domain {
             MaterialDomain::Surface => return Ok(()),
-            MaterialDomain::Sky | MaterialDomain::Fog | MaterialDomain::Ui => {
+            MaterialDomain::Sky
+            | MaterialDomain::Fog
+            | MaterialDomain::Ui
+            | MaterialDomain::PostProcess => {
                 return match single {
                     true => self.check_domain_code(),
                     false => fail(&format!(
@@ -884,7 +892,7 @@ impl Material {
         };
         match self.domain {
             MaterialDomain::Sky => return root(&SKY_TARGETS),
-            MaterialDomain::Ui => return root(&UI_TARGETS),
+            MaterialDomain::Ui | MaterialDomain::PostProcess => return root(&UI_TARGETS),
             MaterialDomain::Fog => {
                 let mut out = root(&FOG_TARGETS);
                 out.insert(FOG_DENSITY.to_owned(), 1);

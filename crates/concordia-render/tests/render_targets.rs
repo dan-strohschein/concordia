@@ -12,6 +12,9 @@
 //! - **Canvas items (M21 21.59):** a translated Godot `canvas_item` shader stamping an array of
 //!   sources in a loop over the previous field draws on the GPU; a straight-line one matches
 //!   the CPU painter (its stand-in); a `sampler3D` reads a packed volume across its slices.
+//! - **Widget boxes (M21 21.61):** a looping canvas shader (which the CPU stand-in can't follow)
+//!   filling a widget's box is drawn by the GPU and matches a render-target draw of the same
+//!   material within 1/255 a channel.
 //!
 //! GPU cases skip without a GPU unless CONCORDIA_REQUIRE_GPU=1.
 
@@ -41,6 +44,18 @@ const SHOW: &str = "asset:0193c1d4-0000-7000-8000-0000000057a3";
 const ADVECT: &str = "asset:0193c1d4-0000-7000-8000-0000000057a4";
 const TINTED: &str = "asset:0193c1d4-0000-7000-8000-0000000057a5";
 const VOLUME: &str = "asset:0193c1d4-0000-7000-8000-0000000057a6";
+const LOOPED: &str = "asset:0193c1d4-0000-7000-8000-0000000057a7";
+
+/// A loop the CPU stand-in can't follow: red sums u in four steps, times the tint.
+const LOOPED_GDSHADER: &str = "shader_type canvas_item;
+void fragment() {
+    float s = 0.0;
+    for (int i = 0; i < 4; i++) {
+        s += UV.x * 0.25;
+    }
+    COLOR = vec4(s, UV.y, 0.5, 1.0) * COLOR;
+}
+";
 
 /// A feedback step in the reference port's manner: half the previous field, plus sources stamped
 /// in a loop; green = v.
@@ -168,6 +183,7 @@ fn source() -> Source {
         (ADVECT.to_owned(), canvas_material(ADVECT_GDSHADER)),
         (TINTED.to_owned(), canvas_material(TINTED_GDSHADER)),
         (VOLUME.to_owned(), canvas_material(VOLUME_GDSHADER)),
+        (LOOPED.to_owned(), canvas_material(LOOPED_GDSHADER)),
     ]);
     let shown = M1 {
         base_color: [1.0; 4],
@@ -570,4 +586,74 @@ fn a_sampler3d_reads_a_packed_volume_across_its_slices() {
         );
         assert!((red - want).abs() < 0.02, "{t}: red {red}, want {want}");
     }
+}
+
+/// A widget box `size` pixels a side at the origin filled by `material`, drawn on the GPU.
+fn material_box(material: &str, size: f32) -> concordia_api::UiDrawList {
+    use concordia_api::{UiMaterialFill, UiPaint, UiQuad, UiTexture, UiTextureFormat};
+    let paint = UiPaint::Texture {
+        texture: 0,
+        uv: [0.0, 0.0, 1.0, 1.0],
+        tint: [1.0; 4],
+    };
+    concordia_api::UiDrawList {
+        quads: vec![UiQuad::new([0.0, 0.0, size, size], paint)],
+        textures: vec![UiTexture {
+            key: 1,
+            generation: 0,
+            width: size as u32,
+            height: size as u32,
+            format: UiTextureFormat::Rgba8Srgb,
+            pixels: Vec::new().into(),
+            material: Some(UiMaterialFill {
+                material: material.to_owned(),
+                tint: [1.0; 4],
+                rect: [0.0, 0.0, size, size],
+                viewport: [size, size],
+                time: 0.0,
+            }),
+        }],
+        post: Vec::new(),
+    }
+}
+
+#[test]
+fn a_looping_canvas_shader_filling_a_widget_matches_its_render_target_draw() {
+    let Some(mut r) = renderer() else { return };
+    const SIZE: u32 = 64;
+    let mut world = play_world(true);
+    let (a, make) = target(0, SIZE);
+    run(&mut world, vec![make, draw(a, LOOPED)]);
+    r.queue_material_draws(world.resource::<GpuDraws>().unwrap().take());
+    let scene = empty_scene();
+    let session = world.resource::<TransientSession>().unwrap();
+    let mut rest = source();
+    let mut assets = session.assets.over(&mut rest);
+    let request = concordia_render::RenderRequest {
+        camera: None,
+        view: None,
+        width: SIZE,
+        height: SIZE,
+        overlays: None,
+        view_mode: concordia_render::ViewMode::lit,
+        debug: Vec::new(),
+        rigs: Vec::new(),
+        ui: material_box(LOOPED, SIZE as f32),
+    };
+    let rw = concordia_render::RenderWorld::extract(&scene.world);
+    let image = r.render(&rw, &mut assets, &request).expect("render");
+    let target = r.read_render_target(&reference(a)).unwrap().expect("a target");
+    let mut worst = 0;
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            let i = ((y * SIZE + x) * 4) as usize;
+            let (got, want) = (pixel(&image, x, y), &target.mips[0][i..i + 4]);
+            for c in 0..3 {
+                worst = worst.max(got[c].abs_diff(want[c]));
+            }
+        }
+    }
+    assert!(worst <= 1, "the widget box differs from the target by {worst}/255");
+    let right = pixel(&image, SIZE - 1, 0)[0];
+    assert!(right > 240, "the loop ran on the GPU (red = u at the right edge: {right})");
 }

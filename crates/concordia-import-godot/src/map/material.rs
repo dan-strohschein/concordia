@@ -123,7 +123,7 @@ impl Materials {
             (Some(Outcome::Slang(s)), Some(source)) => {
                 let mut pbr = shader_material::slab(s.alpha);
                 // A canvas item's render modes are noted by the translator (M21 21.59).
-                if s.domain != concordia_assets::MaterialDomain::Ui {
+                if s.domain.shader_domain() != concordia_material_graph::ShaderDomain::Ui {
                     m.shader_render_modes(&modes, &mut pbr);
                 }
                 shader_material::settle_alpha(s.alpha, &mut pbr);

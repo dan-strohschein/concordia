@@ -1,7 +1,7 @@
 //! Texture formats.
 
 /// A texture format.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Format {
     /// 8-bit red, normalized.
     R8Unorm,
