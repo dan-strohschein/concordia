@@ -30,6 +30,11 @@
    - `MaterialService::info`, `WorldQuery::material_info`, `RunCtx::material_info` and WIT `queries.material-info` return `MaterialInfo { parent, base }`.
    - A script-made instance's parent is its `CreateMaterial` parent. `base` walks the chain to its end, at a source path or a material with no parent. That end is `GetBaseMaterial`.
 
+4. **A playing emitter's pitch changes live (21.60's open item).**
+   - Writing `AudioEmitter.pitch` while it plays retunes its voice. This is Unreal's `UAudioComponent::SetPitchMultiplier` and Godot's `pitch_scale` on a playing player.
+   - The mixer takes `Command::Rate`, which scales the voice's step by the new rate over the old. The core keeps each voice's drawn pitch and multiplier.
+   - `AudioPlayback` keeps the seconds already played (`played`) and the multiplier, and restarts its count at the new rate. Its position therefore integrates across the change.
+
 ## Consequences
 - A widget filled by a looping canvas shader shows what the GPU computes; it matches a render-target draw of the same material.
 - The port's screen "murk" overlay translates with no NeedsAgent entry and is drawn over the scene under the UI.
@@ -39,7 +44,8 @@
   - The scene a post-process material reads is pre-tone-mapping HDR, not Godot's display-space screen.
   - There's no headless post-process path.
   - Post-process materials come only from widgets. There's no post-process volume or camera blendable list yet.
+  - A `PlayCue` one-shot keeps the pitch it started with; only emitters follow live changes.
   - An imported material's parent is a source path. It isn't resolved to the shader's own material asset.
 
 ## References
-Epic's public docs: UMG and Slate material brushes, the User Interface and Post Process material domains, post-process blendables and their locations, `SceneTexture:PostProcessInput0`, `UMaterialInstance::Parent` and `UMaterialInterface::GetBaseMaterial`. Godot's class reference and shading-language docs: `ShaderMaterial.shader`, `Resource.resource_path`, and the canvas-item `hint_screen_texture` and `SCREEN_UV`. No engine source was read.
+Epic's public docs: UMG and Slate material brushes, the User Interface and Post Process material domains, post-process blendables and their locations, `UAudioComponent::SetPitchMultiplier`, `SceneTexture:PostProcessInput0`, `UMaterialInstance::Parent` and `UMaterialInterface::GetBaseMaterial`. Godot's class reference and shading-language docs: `ShaderMaterial.shader`, `Resource.resource_path`, and the canvas-item `hint_screen_texture` and `SCREEN_UV`. No engine source was read.

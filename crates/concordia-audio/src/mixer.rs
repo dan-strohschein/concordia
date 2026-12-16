@@ -240,6 +240,8 @@ pub(crate) enum Command {
     },
     Stop(VoiceId),
     Gains(VoiceId, [f32; 2]),
+    /// Scales a voice's playback rate by the ratio (a live pitch change, M21 21.61).
+    Rate(VoiceId, f64),
     Bus {
         bus: usize,
         gain: f32,
@@ -374,6 +376,7 @@ impl Mixer {
                 Command::Play { voice } => self.start(voice),
                 Command::Stop(id) => self.with_voice(id, Voice::stop),
                 Command::Gains(id, gains) => self.with_voice(id, |v| v.gains = gains),
+                Command::Rate(id, ratio) => self.with_voice(id, |v| v.step *= ratio),
                 Command::Bus { bus, gain, mute } => {
                     if let (Some(g), Some(m)) =
                         (self.bus_gain.get_mut(bus), self.bus_mute.get_mut(bus))
@@ -612,6 +615,15 @@ impl MixerHandle {
     pub fn set_gains(&mut self, voice: VoiceId, gains: [f32; 2]) -> Result<(), AudioError> {
         check_gains(gains)?;
         self.push(Command::Gains(voice, gains))
+    }
+
+    /// Scales a playing voice's playback rate by `ratio` (M21 21.61; Unreal's
+    /// `UAudioComponent::SetPitchMultiplier`): positive and finite.
+    pub fn scale_rate(&mut self, voice: VoiceId, ratio: f64) -> Result<(), AudioError> {
+        if !(ratio.is_finite() && ratio > 0.0) {
+            return Err(AudioError::Request(format!("a rate ratio must be positive, not {ratio}")));
+        }
+        self.push(Command::Rate(voice, ratio))
     }
 
     /// Changes a bus's runtime gain and mute.

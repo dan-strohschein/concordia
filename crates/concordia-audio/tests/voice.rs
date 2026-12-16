@@ -9,6 +9,9 @@
 //! - A `PlayCue` overridden onto a muted Music is silent; the same play on its cue's bus sounds.
 //! - `AudioPlayback` follows the multiplied pitch: a loop at pitch 0.5 started on tick 0 is
 //!   2 × (1/60) × 0.5 = 1/60 s in after tick 2.
+//! - A live pitch change (M21 21.61; Unreal's `SetPitchMultiplier`) on a playing loop at pitch 1:
+//!   the next tick still runs at 1 (1/60 s), the one after at 2 (2/60 s), so the position moves
+//!   3/60 s over the two ticks, and the voice's multiplier is 2.
 
 #[path = "rig/mod.rs"]
 mod rig;
@@ -102,4 +105,31 @@ fn playback_follows_the_multiplied_pitch() {
     assert_eq!(playback["pitch"].as_f64(), Some(0.5), "{playback}");
     let position = playback["position"].as_f64().unwrap();
     assert!((position - 1.0 / 60.0).abs() < 1e-6, "{playback}");
+}
+
+fn playback_of(rig: &mut Rig, e: &str) -> serde_json::Value {
+    rig.ok(
+        "component.get",
+        json!({"entity": e, "component": "AudioPlayback", "world": "play"}),
+    )["value"]
+        .clone()
+}
+
+#[test]
+fn a_playing_emitter_follows_a_live_pitch_change() {
+    let mut rig = Rig::new(1, Backend::Offline);
+    let cue = rig.cues.looped.clone();
+    let e = rig.spawn(json!({"AudioEmitter": {"cue": cue}, "AudioPlayback": {}}));
+    rig.steps(2);
+    let before = playback_of(&mut rig, &e)["position"].as_f64().unwrap();
+    rig.patch_play(&e, "AudioEmitter", json!({"pitch": 2.0}));
+    rig.steps(2);
+    let after = playback_of(&mut rig, &e);
+    assert_eq!(after["pitch"].as_f64(), Some(2.0), "{after}");
+    let moved = after["position"].as_f64().unwrap() - before;
+    assert!((moved - 3.0 / 60.0).abs() < 1e-5, "moved {moved}: {after}");
+    let audio = rig.audio();
+    let core = audio.lock();
+    let pitches: Vec<f32> = core.playing().values().map(|v| v.pitch.1).collect();
+    assert_eq!(pitches, [2.0], "the voice plays at the new multiplier");
 }

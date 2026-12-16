@@ -103,6 +103,8 @@ pub struct VoiceInfo {
     pub gains: [f32; 2],
     /// Where it is (positioned voices).
     pub position: Option<Vec3>,
+    /// The cue's drawn pitch and the play's multiplier (M21 21.61: the multiplier changes live).
+    pub pitch: (f32, f32),
 }
 
 /// The engine's audio state.
@@ -323,9 +325,24 @@ impl AudioCore {
                 volume,
                 gains,
                 position,
+                pitch: (draw.pitch, start.pitch),
             },
         );
         Ok(voice)
+    }
+
+    /// Changes a playing voice's pitch multiplier (M21 21.61; Unreal's
+    /// `UAudioComponent::SetPitchMultiplier`, Godot's `pitch_scale` on a playing player).
+    pub(crate) fn set_pitch(&mut self, voice: VoiceId, multiplier: f32) {
+        let Some(info) = self.playing.get_mut(&voice) else {
+            return;
+        };
+        let (drawn, old) = info.pitch;
+        let ratio = f64::from(voice_pitch(drawn, multiplier)) / f64::from(voice_pitch(drawn, old));
+        info.pitch.1 = multiplier;
+        if let Some(h) = self.handle() {
+            let _ = h.scale_rate(voice, ratio);
+        }
     }
 
     /// `[left, right]` for a positioned voice of `cue` at `position`.
