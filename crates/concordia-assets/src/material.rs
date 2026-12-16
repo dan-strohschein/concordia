@@ -14,7 +14,7 @@ use crate::material_slang::SlangMaterial;
 use concordia_material_graph::slang::SlangBindError;
 use concordia_material_graph::{
     FOG_DENSITY, ParamValue, ShaderDomain, ShaderError, ShaderGraph, ShaderProgram, SlangProblem,
-    WORLD_POSITION_OFFSET, domain_code_problem,
+    WORLD_POSITION_OFFSET, domain_code_problem, scene_domain_code_problem,
 };
 
 /// A layered material: named nodes, the root node, and how the surface is drawn.
@@ -802,7 +802,12 @@ impl Material {
         let Some(module) = module else {
             return Ok(());
         };
-        match domain_code_problem(&module.code, self.domain.shader_domain()) {
+        let problem = match self.domain {
+            // A post-process pass has the scene behind it (M21 21.61).
+            MaterialDomain::PostProcess => scene_domain_code_problem,
+            _ => domain_code_problem,
+        };
+        match problem(&module.code, self.domain.shader_domain()) {
             Some((at, why)) => {
                 let line = module.code[..at].matches('\n').count() + 1;
                 Err(MaterialError::Slang(format!(

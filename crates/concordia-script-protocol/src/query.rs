@@ -193,7 +193,9 @@ pub trait MaterialService: Send + Sync {
     fn values(&self, reference: &AssetRef) -> Result<MaterialValues, String>;
     /// What material `reference` instances (M21 21.61).
     fn info(&self, reference: &AssetRef) -> Result<MaterialInfo, String> {
-        Err(format!("{reference}: material info reads aren't available here"))
+        Err(format!(
+            "{reference}: material info reads aren't available here"
+        ))
     }
 }
 
@@ -310,7 +312,9 @@ pub trait WorldQuery: Send + Sync {
     fn material_values(&self, reference: &AssetRef) -> Result<MaterialValues, String>;
     /// What a material instances: its parent and base (M21 21.61).
     fn material_info(&self, reference: &AssetRef) -> Result<MaterialInfo, String> {
-        Err(format!("{reference}: material info reads aren't available here"))
+        Err(format!(
+            "{reference}: material info reads aren't available here"
+        ))
     }
     /// A skin's binds (M21 21.50).
     fn skin(&self, reference: &AssetRef) -> Result<SkinInfo, String> {

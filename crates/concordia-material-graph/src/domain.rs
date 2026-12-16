@@ -148,21 +148,33 @@ impl OpSpec {
         {
             return Some(domain.refusal(need.why()));
         }
-        code_problem(self.slang, domain).map(|(_, why)| why)
+        code_problem(self.slang, domain, false).map(|(_, why)| why)
     }
 }
 
 /// Where hand-written Slang `code` first reads what `domain` lacks, as a byte offset, and why
 /// (`None`: it reads only the domain's inputs).
 pub fn domain_code_problem(code: &str, domain: ShaderDomain) -> Option<(usize, String)> {
-    code_problem(code, domain)
+    code_problem(code, domain, false)
 }
 
-fn code_problem(code: &str, domain: ShaderDomain) -> Option<(usize, String)> {
+/// [`domain_code_problem`] for a pass with the scene behind it (M21 21.61: a post-process
+/// material runs `domain`'s inputs over the scene colour, so scene reads are allowed).
+pub fn scene_domain_code_problem(code: &str, domain: ShaderDomain) -> Option<(usize, String)> {
+    code_problem(code, domain, true)
+}
+
+fn code_problem(code: &str, domain: ShaderDomain, scene: bool) -> Option<(usize, String)> {
     let lacked = domain.lacks().iter().filter_map(|(token, what)| {
         find_token(code, token).map(|at| (at, format!("reads {what}")))
     });
-    let pixel = pixel_need_in(code, domain.pixel_lacks()).map(|(at, n)| (at, n.why().to_owned()));
+    let needs: Vec<PixelNeed> = domain
+        .pixel_lacks()
+        .iter()
+        .copied()
+        .filter(|n| !(scene && *n == PixelNeed::Scene))
+        .collect();
+    let pixel = pixel_need_in(code, &needs).map(|(at, n)| (at, n.why().to_owned()));
     let (at, why) = lacked.chain(pixel).min_by_key(|(at, _)| *at)?;
     Some((at, domain.refusal(&why)))
 }

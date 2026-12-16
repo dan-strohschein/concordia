@@ -655,7 +655,10 @@ fn a_looping_canvas_shader_filling_a_widget_matches_its_render_target_draw() {
     };
     let rw = concordia_render::RenderWorld::extract(&scene.world);
     let image = r.render(&rw, &mut assets, &request).expect("render");
-    let target = r.read_render_target(&reference(a)).unwrap().expect("a target");
+    let target = r
+        .read_render_target(&reference(a))
+        .unwrap()
+        .expect("a target");
     let mut worst = 0;
     for y in 0..SIZE {
         for x in 0..SIZE {
@@ -666,15 +669,29 @@ fn a_looping_canvas_shader_filling_a_widget_matches_its_render_target_draw() {
             }
         }
     }
-    assert!(worst <= 1, "the widget box differs from the target by {worst}/255");
+    assert!(
+        worst <= 1,
+        "the widget box differs from the target by {worst}/255"
+    );
     let right = pixel(&image, SIZE - 1, 0)[0];
-    assert!(right > 240, "the loop ran on the GPU (red = u at the right edge: {right})");
+    assert!(
+        right > 240,
+        "the loop ran on the GPU (red = u at the right edge: {right})"
+    );
 }
 
 /// A 32² frame of a scene cleared to `clear` with `ui` over it.
-fn cleared_frame(r: &mut Renderer, clear: [f32; 4], ui: concordia_api::UiDrawList) -> concordia_render::Image {
+fn cleared_frame(
+    r: &mut Renderer,
+    clear: [f32; 4],
+    ui: concordia_api::UiDrawList,
+) -> concordia_render::Image {
     let mut scene = Scene::new();
-    scene.camera(Vec3::new(0.0, 0.0, 5.0), Vec3::ZERO, Camera { clear, ..camera() });
+    scene.camera(
+        Vec3::new(0.0, 0.0, 5.0),
+        Vec3::ZERO,
+        Camera { clear, ..camera() },
+    );
     let rw = concordia_render::RenderWorld::extract(&scene.world);
     let request = concordia_render::RenderRequest {
         camera: None,
@@ -704,7 +721,10 @@ fn a_screen_reading_canvas_item_runs_as_a_post_process_over_the_scene() {
         let (p, s) = (pixel(&plain, x, y), pixel(&swapped, x, y));
         assert!(p[0] > p[1] + 40, "the scene is red over green: {p:?}");
         for (got, want) in [(s[0], p[1]), (s[1], p[0]), (s[2], p[2])] {
-            assert!(got.abs_diff(want) <= 2, "at ({x}, {y}): {s:?} is not {p:?} swapped");
+            assert!(
+                got.abs_diff(want) <= 2,
+                "at ({x}, {y}): {s:?} is not {p:?} swapped"
+            );
         }
     }
 }

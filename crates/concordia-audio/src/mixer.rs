@@ -621,7 +621,9 @@ impl MixerHandle {
     /// `UAudioComponent::SetPitchMultiplier`): positive and finite.
     pub fn scale_rate(&mut self, voice: VoiceId, ratio: f64) -> Result<(), AudioError> {
         if !(ratio.is_finite() && ratio > 0.0) {
-            return Err(AudioError::Request(format!("a rate ratio must be positive, not {ratio}")));
+            return Err(AudioError::Request(format!(
+                "a rate ratio must be positive, not {ratio}"
+            )));
         }
         self.push(Command::Rate(voice, ratio))
     }

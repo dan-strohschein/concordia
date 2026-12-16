@@ -312,7 +312,9 @@ impl Drawer<'_> {
         // A post-process material switches on a full-screen pass under the UI (M21 21.61).
         if m.domain == concordia_assets::MaterialDomain::PostProcess {
             if self.gpu_materials {
-                self.list.post.push(crate::material::fill_of(material, &input));
+                self.list
+                    .post
+                    .push(crate::material::fill_of(material, &input));
             }
             return UiPaint::None;
         }

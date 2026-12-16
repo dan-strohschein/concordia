@@ -19,7 +19,8 @@ pub struct UiFrame {
     pub bounds: bool,
     /// The drawing camera's clip-from-world matrix, which places world-space UI (none: world
     /// roots aren't drawn).
-    pub clip_from_world: Option<concordia_core::math::Mat4>,    /// The renderer draws material-filled boxes on the GPU (M21 21.61); false: they're baked on
+    pub clip_from_world: Option<concordia_core::math::Mat4>,
+    /// The renderer draws material-filled boxes on the GPU (M21 21.61); false: they're baked on
     /// the CPU.
     pub gpu_materials: bool,
 }

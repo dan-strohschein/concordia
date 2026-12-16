@@ -401,7 +401,7 @@ pub struct AudioPlayback {
     pub auto_destroy: bool,
     /// What plays (none: nothing).
     pub cue: Option<AssetRef>,
-    /// The tick it started.
+    /// The tick it started (or its pitch last changed, M21 21.61; `played` counts before it).
     pub started_tick: u64,
     /// Seconds into the sound (Godot's `get_playback_position`).
     pub position: f32,

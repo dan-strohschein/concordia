@@ -3340,9 +3340,13 @@ impl Renderer {
             let size = [desc.width.get(), desc.height.get()];
             let format = crate::gpu::format_of(format);
             let at = crate::render_targets::DrawAt::whole(size, d.time);
-            if let Some(draw) =
-                self.material_draw(device, (target, format), &d.material, &at, (rows, materials))?
-            {
+            if let Some(draw) = self.material_draw(
+                device,
+                (target, format),
+                &d.material,
+                &at,
+                (rows, materials),
+            )? {
                 out.push(draw);
             }
         }
@@ -3386,7 +3390,8 @@ impl Renderer {
             let Ok(material) = fill.material.parse::<AssetRef>() else {
                 continue;
             };
-            let (Some(row), Some(program)) = (rows.get(&material), self.programs.program(&material))
+            let (Some(row), Some(program)) =
+                (rows.get(&material), self.programs.program(&material))
             else {
                 tracing::warn!(target: "concordia::render", %material, "post-process material skipped: it is not loaded");
                 continue;
@@ -3435,7 +3440,9 @@ impl Renderer {
             .shape(material)
             .and_then(|s| s.shader())
             .cloned();
-        let pipeline = self.pipelines.draw_target(device, format, shader.as_ref())?;
+        let pipeline = self
+            .pipelines
+            .draw_target(device, format, shader.as_ref())?;
         Ok(Some(crate::render_targets::TargetDraw {
             target,
             pipeline,
