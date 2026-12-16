@@ -166,6 +166,14 @@ impl GodotFormat {
         for shader in super::world::referenced::script_shaders(source, &res_files) {
             materials.shader_file(&shader, &ctx);
         }
+        // Shader code scripts hold in constants and compile with `Shader.new()` (M21 21.55).
+        for (script, consts) in
+            super::world::script_shaders::project_shader_constants(source, &res_files)
+        {
+            for c in consts {
+                materials.shader_code(&script, &c.name, &c.code, &ctx);
+            }
+        }
         for d in &extras.decals {
             materials.decal(d);
         }

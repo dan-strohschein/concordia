@@ -188,6 +188,7 @@ impl WorldQuery for WasmWorld {
                 Ok(SkinBind {
                     name: b.name,
                     inverse_bind,
+                    parent: b.parent,
                 })
             })
             .collect::<Result<Vec<_>, String>>()?;

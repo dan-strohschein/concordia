@@ -25,9 +25,17 @@ pub enum Dir {
 }
 
 /// Whether `el` can take focus (by click or a script): an enabled button, toggle, slider,
-/// dropdown or tabs whose `UiFocus.mode` isn't `None` (Unreal's `IsFocusable`).
+/// dropdown, tabs, text box or list whose `UiFocus.mode` isn't `None`, or any other enabled
+/// widget that opts in ([`opts_in`]) (Unreal's `IsFocusable`).
 pub fn focusable(el: &UiElement) -> bool {
-    el.is_interactive() && !el.disabled() && mode(el) != FocusMode::None
+    (el.is_interactive() || opts_in(el)) && !el.disabled() && mode(el) != FocusMode::None
+}
+
+/// Whether a non-interactive widget (a container, a canvas) is a focus stop: it carries a
+/// `UiFocus` whose mode isn't `None` (M21 21.55; Unreal's `SetIsFocusable(true)`, Godot's
+/// `focus_mode` on any `Control`).
+pub fn opts_in(el: &UiElement) -> bool {
+    !el.is_interactive() && el.focus.is_some_and(|f| f.mode != FocusMode::None)
 }
 
 /// Whether Tab and the arrows reach `el`: focusable, and its mode is `All`.

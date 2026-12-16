@@ -1,7 +1,7 @@
 //! `<dest>/asset-registry.ron` (M21 21.36): each source file and what the import made of it,
 //! so scripts resolve a source path (`res://items/sword.tres`) exactly and list a folder by
 //! class (Unreal's Asset Registry). Sub-objects (ids with `::` or `#`) are left out: a source
-//! folder lists files.
+//! folder lists files; a material named `<file>#NAME` (a script's shader code, M21 21.55) is kept.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -58,7 +58,7 @@ fn entries(
         .filter(|(_, path)| planned.contains(path.as_str()))
         .map(|(a, path)| entry(a.id.as_str(), path, &format!("{:?}", a.kind)));
     made.chain(copied)
-        .filter(|e| is_file_source(&e.source))
+        .filter(|e| is_file_source(&e.source) || is_named_material(e))
         .collect()
 }
 
@@ -99,6 +99,12 @@ fn entry(source: &str, path: &str, class: &str) -> AssetEntry {
         path: path.to_owned(),
         class: class.to_owned(),
     }
+}
+
+/// Whether `e` is a material a file holds by name rather than as a sub-resource (M21 21.55:
+/// `<script>.gd#NAME`, a script's shader-code constant), registered so scripts resolve it.
+fn is_named_material(e: &AssetEntry) -> bool {
+    e.class == "Material" && !e.source.contains("::")
 }
 
 /// Whether `source` names a whole file (no sub-object part).

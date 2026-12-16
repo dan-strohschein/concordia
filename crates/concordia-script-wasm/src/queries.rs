@@ -241,6 +241,7 @@ impl w::Host for crate::backend::RunState {
             .map(|b| w::SkinBind {
                 name: b.name,
                 inverse_bind: b.inverse_bind.to_vec(),
+                parent: b.parent,
             })
             .collect())
     }

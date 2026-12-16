@@ -472,10 +472,12 @@ interface queries {
     }
 
     /// One bind of a skin (M21 21.50): the joint's name and its inverse bind matrix
-    /// (16 floats, column-major; Godot's bind pose).
+    /// (16 floats, column-major; Godot's bind pose); the parent is the index of the nearest
+    /// bound ancestor (M21 21.55; Unreal's `GetParentIndex`).
     record skin-bind {
         name: string,
         inverse-bind: list<f32>,
+        parent: option<u32>,
     }
 
     /// A trace's hits.

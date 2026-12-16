@@ -188,6 +188,20 @@ impl ScriptData {
         }
     }
 
+    /// The asset registered under `reference` itself, `#` and all (M21 21.55: a material made
+    /// from a script's shader-code constant, `res://<script>.gd#<NAME>`), if one is.
+    fn registered_whole(&self, reference: &str) -> Result<Option<AssetId>, String> {
+        let mut loaded = self.lock();
+        let root = self.root.clone();
+        let found = self
+            .registry(&mut loaded)
+            .find(reference, "imported asset", |e| has_sidecar(&root, &e.path));
+        match found {
+            Some(file) => self.id_of(&mut loaded, &file?).map(Some),
+            None => Ok(None),
+        }
+    }
+
     /// The id in the sidecar of the asset at project path `path`, read once per session.
     fn id_of(&self, loaded: &mut Loaded, path: &str) -> Result<AssetId, String> {
         if let Some(id) = loaded.ids.get(path) {
@@ -257,6 +271,11 @@ impl DataService for ScriptData {
         let reference = non_empty(reference, "an asset reference")?;
         if reference.starts_with("asset:") || reference.starts_with("builtin:") {
             return reference.parse().map_err(|e| format!("{e}"));
+        }
+        if reference.contains('#')
+            && let Some(id) = self.registered_whole(reference)?
+        {
+            return Ok(AssetRef::Asset { id, sub: None });
         }
         let (path, sub) = match reference.split_once('#') {
             Some((path, sub)) if !sub.is_empty() => (path, Some(sub.to_owned())),

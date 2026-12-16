@@ -683,7 +683,7 @@
                 "z_index": "Ui.z",
                 "theme": "Ui.theme (a .tres theme; descendants inherit it)",
                 "theme_override_*": "Ui.style (font colour, font size, the resting style box); others reported",
-                "focus_mode": "Ui.focus → UiFocus.mode (FOCUS_NONE: never focused; FOCUS_CLICK: clicks and scripts only; FOCUS_ALL; M21 21.51)",
+                "focus_mode": "Ui.focus → UiFocus.mode (FOCUS_NONE: never focused; FOCUS_CLICK: clicks and scripts only; FOCUS_ALL; M21 21.51; on a non-interactive control FOCUS_CLICK/FOCUS_ALL make it a focus stop, M21 21.55)",
             },
             status: Partial,
             notes: "A Control whose parent is not a Control is a UiRoot sized by the project's [display] settings.",

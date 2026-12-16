@@ -16,7 +16,7 @@ use crate::controls::{
     ActionOn, Grab, UiDropdown, UiFocusChanged, UiPressed, UiScroll, UiSelected, UiSlider,
     UiSounds, UiState, UiTabs, UiToggle, UiToggled, UiValueChanged,
 };
-use crate::focus::{Dir, arrow, focusable, step};
+use crate::focus::{Dir, arrow, focusable, opts_in, step};
 use crate::hit::{Hit, HitPart, Index, hit_with};
 use crate::layout::UiLayout;
 use crate::parts::{Parts, clamp_offset, offset_for_thumb, slider_value_at};
@@ -265,7 +265,7 @@ impl<'s> Tick<'s> {
         let elements: Vec<&UiElement> = tick.index.elements.values().copied().collect();
         for el in elements {
             let id = el.entity;
-            if el.is_interactive() || el.scroll.is_some() || el.tooltip.is_some() {
+            if el.is_interactive() || el.scroll.is_some() || el.tooltip.is_some() || opts_in(el) {
                 tick.states.insert(id, el.state.clone().unwrap_or_default());
             }
             copy(&mut tick.toggles, id, &el.toggle);
@@ -443,12 +443,16 @@ impl<'s> Tick<'s> {
         }
     }
 
-    /// What a release over the widget (or Accept) does to a button or toggle.
+    /// What a release over the widget (or Accept) does to a button or toggle; Accept on a
+    /// focus stop that isn't a widget ([`opts_in`]) presses it (M21 21.55).
     fn activate(&mut self, id: EntityId, release: bool) {
         let el = self.element(id);
         if let Some(b) = el.and_then(|e| e.button)
             && (!release || b.action_on == ActionOn::Release)
         {
+            self.signals.push((id, Signal::Pressed));
+        }
+        if !release && el.is_some_and(opts_in) {
             self.signals.push((id, Signal::Pressed));
         }
         if self.toggles.contains_key(&id) {

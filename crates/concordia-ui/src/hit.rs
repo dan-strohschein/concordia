@@ -182,7 +182,7 @@ pub fn hit_with(index: &Index<'_>, layout: &UiLayout, p: [f32; 2]) -> Option<Hit
             continue;
         }
         let widget = index.nearest(id, |e| {
-            (e.is_interactive() || e.scroll.is_some()) && !e.disabled()
+            (e.is_interactive() || e.scroll.is_some() || crate::focus::opts_in(e)) && !e.disabled()
         });
         let part = widget
             .and_then(|w| {

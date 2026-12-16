@@ -11,7 +11,7 @@
 
 mod common;
 
-use common::play::{Play, click, tap};
+use common::play::{Play, at, click, key, mouse, tap};
 use concordia_core::id::EntityId;
 use concordia_ui::*;
 use serde_json::json;
@@ -158,5 +158,82 @@ fn a_widget_can_refuse_focus_or_take_it_by_click_only() {
         play.get(&a, "UiNavigation").is_null(),
         "{:?}",
         play.get(&a, "UiFocus")
+    );
+}
+
+/// M21 21.55 (gap 70): a non-interactive widget with a focusable `UiFocus` is a focus stop
+/// (Unreal's `SetIsFocusable(true)`, Godot's `focus_mode` on any `Control`). Row R (a plain
+/// node with `UiFocus` `All`, taking the pointer) at (0, 0)–(40, 40), button B at
+/// (100, 0)–(140, 40), plain node P (no `UiFocus`) and node N (`UiFocus` `None`) below. R
+/// takes focus by click, Tab and arrows, raises focus changes and presses on Enter; P and N
+/// never take focus.
+#[test]
+fn a_plain_widget_opting_in_is_a_focus_stop() {
+    let mut play = Play::new(1);
+    let root = play.root();
+    let row = play.pinned(
+        &root,
+        [0.0, 0.0, 40.0, 40.0],
+        json!({
+            "UiNode": {
+                "position": {"Anchored": {"offsets": {"left": 0.0, "top": 0.0, "right": 40.0, "bottom": 40.0}}},
+                "pointer": "Stop",
+            },
+            "UiFocus": {"mode": "All"},
+        }),
+    );
+    let b = play.pinned(&root, [100.0, 0.0, 140.0, 40.0], json!({"UiButton": {}}));
+    let plain = play.pinned(
+        &root,
+        [0.0, 100.0, 40.0, 140.0],
+        json!({"UiNode": {
+            "position": {"Anchored": {"offsets": {"left": 0.0, "top": 100.0, "right": 40.0, "bottom": 140.0}}},
+            "pointer": "Stop",
+        }}),
+    );
+    let never = play.pinned(
+        &root,
+        [100.0, 100.0, 140.0, 140.0],
+        json!({"UiFocus": {"mode": "None"}}),
+    );
+    play.tick(vec![]);
+    let nav: UiNavigation = serde_json::from_value(play.get(&row, "UiNavigation")).unwrap();
+    assert_eq!((nav.right, nav.next), (Some(id(&b)), Some(id(&b))));
+    assert!(play.get(&plain, "UiNavigation").is_null());
+    assert!(play.get(&never, "UiNavigation").is_null());
+
+    play.tick(vec![at(20.0, 20.0), mouse(true)]);
+    assert!(state(&mut play, &row).focused, "a click focuses the row");
+    let changed = play.signals::<UiFocusChanged>();
+    assert!(
+        changed.contains(&(row.clone(), UiFocusChanged { focused: true })),
+        "{changed:?}"
+    );
+    play.tick(vec![mouse(false)]);
+    click(&mut play, 20.0, 120.0);
+    assert!(
+        play.get(&plain, "UiState").is_null() || !state(&mut play, &plain).focused,
+        "a plain node takes no focus"
+    );
+
+    request(&mut play, &row, true);
+    play.tick(vec![]);
+    tap(&mut play, "Tab");
+    assert!(state(&mut play, &b).focused, "Tab leaves the row for B");
+    tap(&mut play, "ArrowLeft");
+    assert!(state(&mut play, &row).focused, "the left arrow comes back");
+
+    play.tick(vec![key("Enter", true)]);
+    let pressed = play.signals::<UiPressed>();
+    assert!(
+        pressed.iter().any(|(w, _)| *w == row),
+        "Enter presses the focused row: {pressed:?}"
+    );
+    play.tick(vec![key("Enter", false)]);
+    request(&mut play, &never, true);
+    play.tick(vec![]);
+    assert!(
+        state(&mut play, &row).focused,
+        "a `None` node refuses a script"
     );
 }

@@ -698,6 +698,13 @@
             rule: "Bone queries take names; keep the name.",
         ),
         (
+            godot: "Skeleton3D.get_bone_parent",
+            status: Mapped,
+            engine: [Wit("queries.mesh-skin"), Rust("concordia_script_guest::RunCtx::mesh_skin")],
+            rule: "Over a skin's binds: `skin.parent(i)` (or `skin.binds[i].parent`), the index of the nearest ancestor joint that is also bound (Unreal's `FReferenceSkeleton::GetParentIndex`); `None` at a root. A bone that isn't bound has no index: walk binds, not the skeleton's bones.",
+            notes: "M21 21.55.",
+        ),
+        (
             godot: "Skeleton3D.get_bone_pose",
             status: Partial,
             engine: [Component("Pose")],
@@ -2237,6 +2244,20 @@
             engine: [Wit("assets.create-material")],
             rule: "`ctx.create_material(<the shader's material>, params)`: an instance of the material the `.gdshader` translated to (M21 21.14), with the uniforms set so far as params. A shader the script preloads is its own material: `ctx.asset_ref(\"res://<shader>.gdshader\")` names it (M21 21.45, as Unreal cooks a soft reference's asset).",
             notes: "The importer translates every `.gdshader` a script names in a `\"res://…\"` literal (`preload`, `load`) to a Slang material registered under the shader's path, with its uniforms' defaults; a shader that doesn't translate gets the stand-in scene materials get.",
+        ),
+        (
+            godot: "Shader.new",
+            status: Mapped,
+            engine: [Wit("assets.create-material")],
+            rule: "A shader built from code a script holds in a constant (`var s := Shader.new()` then `s.code = NAME`, `const NAME := \"\"\"shader_type …\"\"\"`) is its own material: the importer translates each such constant (M21 21.55; Unreal has no run-time shader compile, a material asset is authored beside the actor). `ctx.asset_ref(\"res://<script>.gd#NAME\")` names it; `ShaderMaterial.new()` with `shader = s` becomes `ctx.create_material(&that.to_string(), params)`.",
+            notes: "Only constants whose string starts with `shader_type` are translated; code built at run time (concatenated, formatted) isn't.",
+        ),
+        (
+            godot: "Shader.code",
+            status: Mapped,
+            member: Property,
+            engine: [Wit("assets.create-material")],
+            rule: "`code = NAME` (a shader-code constant): the shader is the material `ctx.asset_ref(\"res://<script>.gd#NAME\")` (M21 21.55). Drop the `Shader` object; keep the reference.",
         ),
         (
             godot: "ShaderMaterial.shader",
@@ -6742,7 +6763,7 @@
             status: Mapped,
             member: Property,
             engine: [Component("UiFocus.mode")],
-            rule: "`UiFocus.mode` (M21 21.51; Unreal's `SetIsFocusable`): `FOCUS_NONE` → `FocusMode::None` (never focused: clicks, Tab, arrows and `ctx.set_focus` pass it by), `FOCUS_CLICK` → `Click` (clicks and scripts only), `FOCUS_ALL` → `All` (the default). Scripts set it by writing the widget's `UiFocus`.",
+            rule: "`UiFocus.mode` (M21 21.51; Unreal's `SetIsFocusable`): `FOCUS_NONE` → `FocusMode::None` (never focused: clicks, Tab, arrows and `ctx.set_focus` pass it by), `FOCUS_CLICK` → `Click` (clicks and scripts only), `FOCUS_ALL` → `All` (the default). Scripts set it by writing the widget's `UiFocus`. On a non-interactive control (a container, a custom-drawn view) a `UiFocus` whose mode isn't `None` makes it a focus stop (M21 21.55; Unreal's `SetIsFocusable(true)`): it takes focus, raises `focus_entered`/`focus_exited`, is reached by Tab and the arrows, and Accept presses it (`UiPressed`).",
         ),
         (
             godot: "Control.mouse_entered",

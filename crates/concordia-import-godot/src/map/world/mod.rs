@@ -13,6 +13,7 @@ mod post;
 pub(crate) mod referenced;
 pub(crate) mod res;
 mod script_refs;
+pub(crate) mod script_shaders;
 mod style;
 mod text_files;
 mod theme;
