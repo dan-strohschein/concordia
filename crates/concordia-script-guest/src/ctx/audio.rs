@@ -4,12 +4,14 @@
 //! reserved spawn id), so the module keeps the handle; stopping, playing again and sound-class
 //! volumes are signals and patches. The simulation follows each sound from its length
 //! (`AudioPlayback`: playing, position, `AudioFinished`); what reaches the speakers is
-//! presentation. A sound is an imported sound or a cue (`asset:…`).
+//! presentation. A sound is an imported sound or a cue (`asset:…`). Each play takes a
+//! [`SoundVoice`] (M21 21.60): a volume in decibels (a plain `f32`), or with a pitch multiplier
+//! and a bus override (Unreal's `PitchMultiplier` and Sound Class).
 
 use concordia_core::id::EntityId;
 use concordia_core::math::Vec3;
 use concordia_script_protocol::audio::{
-    AudioEmitter, AudioPlayback, BusEffectSet, PlayCue, SetBusEffect, SetBusGain, SetBusMute,
+    AudioEmitter, AudioPlayback, BusEffectSet, SetBusEffect, SetBusGain, SetBusMute, SoundVoice,
     StopCue, check_gain_db,
 };
 use concordia_script_protocol::{AssetRef, Target};
@@ -20,8 +22,12 @@ use crate::scene::{Parent, Transform};
 impl RunCtx<'_> {
     /// Plays `sound` once, unpositioned, and forgets it when it ends (Unreal's `PlaySound2D`,
     /// Godot's `AudioStreamPlayer.play` on a new player); returns the sound's entity.
-    pub fn play_sound_2d(&mut self, sound: &AssetRef, volume_db: f32) -> Result<EntityId, String> {
-        let emitter = emitter(sound, volume_db)?;
+    pub fn play_sound_2d(
+        &mut self,
+        sound: &AssetRef,
+        voice: impl Into<SoundVoice>,
+    ) -> Result<EntityId, String> {
+        let emitter = emitter(sound, voice)?;
         let components = vec![value(&emitter)?, value(&AudioPlayback::auto_destroy())?];
         Ok(self.spawn_actor(components))
     }
@@ -32,12 +38,12 @@ impl RunCtx<'_> {
         &mut self,
         sound: &AssetRef,
         at: Vec3,
-        volume_db: f32,
+        voice: impl Into<SoundVoice>,
     ) -> Result<EntityId, String> {
         if !at.is_finite() {
             return Err(format!("a sound's location must be finite, got {at:?}"));
         }
-        let emitter = emitter(sound, volume_db)?;
+        let emitter = emitter(sound, voice)?;
         let place = Transform {
             translation: at,
             ..Transform::default()
@@ -57,9 +63,9 @@ impl RunCtx<'_> {
         &mut self,
         sound: &AssetRef,
         parent: EntityId,
-        volume_db: f32,
+        voice: impl Into<SoundVoice>,
     ) -> Result<EntityId, String> {
-        let emitter = emitter(sound, volume_db)?;
+        let emitter = emitter(sound, voice)?;
         let components = vec![
             value(&emitter)?,
             value(&AudioPlayback::default())?,
@@ -75,14 +81,11 @@ impl RunCtx<'_> {
         &mut self,
         entity: impl Into<Target>,
         sound: &AssetRef,
-        volume_db: f32,
+        voice: impl Into<SoundVoice>,
     ) -> Result<(), String> {
-        check_volume(volume_db)?;
-        let play = PlayCue {
-            cue: sound.clone(),
-            volume_db,
-        };
-        self.signal(entity, &play)
+        let voice = voice.into();
+        voice.check()?;
+        self.signal(entity, &voice.play(sound.clone()))
     }
 
     /// Stops what `entity` plays: its emitter (`playing` false) and anything `PlayCue` started
@@ -147,17 +150,9 @@ impl RunCtx<'_> {
     }
 }
 
-/// An emitter playing `sound` at `volume_db`, checked.
-fn emitter(sound: &AssetRef, volume_db: f32) -> Result<AudioEmitter, String> {
-    check_volume(volume_db)?;
-    Ok(AudioEmitter {
-        volume_db,
-        ..AudioEmitter::playing(sound.clone())
-    })
-}
-
-/// A play's extra volume must be finite and in [−80, 24] dB.
-fn check_volume(volume_db: f32) -> Result<(), String> {
-    check_gain_db(volume_db)
-        .map_err(|_| format!("a sound's volume must be in [-80, 24] dB, got {volume_db}"))
+/// An emitter playing `sound` with `voice`, checked.
+fn emitter(sound: &AssetRef, voice: impl Into<SoundVoice>) -> Result<AudioEmitter, String> {
+    let voice = voice.into();
+    voice.check()?;
+    Ok(voice.emitter(sound.clone()))
 }

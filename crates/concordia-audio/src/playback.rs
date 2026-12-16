@@ -14,7 +14,7 @@ use concordia_terra::{Phase, Schedule, SystemCtx, View, processor};
 
 use crate::collect::fold;
 use crate::components::{AudioEmitter, AudioFinished, AudioPlayback, PlayCue, StopCue};
-use crate::core::AudioShared;
+use crate::core::{AudioShared, voice_pitch};
 use crate::cue::DrawKey;
 use crate::library::AudioLibrary;
 
@@ -142,7 +142,13 @@ fn advance(
             clear(&mut playback);
         }
         if emitter.playing && was.as_ref() != Some(&emitter.cue) {
-            start(&mut playback, id, &emitter.cue, library, (tick, n));
+            start(
+                &mut playback,
+                id,
+                (&emitter.cue, emitter.pitch),
+                library,
+                (tick, n),
+            );
             n += 1;
         }
     }
@@ -152,7 +158,13 @@ fn advance(
         }
     }
     for play in &inputs.plays {
-        start(&mut playback, id, &play.cue, library, (tick, n));
+        start(
+            &mut playback,
+            id,
+            (&play.cue, play.pitch),
+            library,
+            (tick, n),
+        );
         n += 1;
     }
     let finished = position(&mut playback, tick, step);
@@ -163,11 +175,12 @@ fn advance(
     }
 }
 
-/// Starts tracking `cue`, drawn as the `n`-th play of `tick` on `id`.
+/// Starts tracking `cue` played at pitch multiplier `multiplier`, drawn as the `n`-th play of
+/// `tick` on `id`.
 fn start(
     playback: &mut AudioPlayback,
     id: EntityId,
-    cue: &AssetRef,
+    (cue, multiplier): (&AssetRef, f32),
     library: &AudioLibrary,
     (tick, n): (u64, u32),
 ) {
@@ -177,7 +190,7 @@ fn start(
     playback.position = 0.0;
     playback.finished = false;
     playback.length = shape.map_or(0.0, |s| s.length as f32);
-    playback.pitch = shape.map_or(1.0, |s| s.pitch as f32);
+    playback.pitch = voice_pitch(shape.map_or(1.0, |s| s.pitch as f32), multiplier);
     playback.looping = shape.is_some_and(|s| s.looping);
 }
 

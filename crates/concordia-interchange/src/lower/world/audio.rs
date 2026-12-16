@@ -96,6 +96,8 @@ pub(crate) fn emitter(
             cue: AssetRef::Asset { id, sub: None },
             playing: s.autoplay,
             volume_db,
+            pitch: 1.0,
+            bus: None,
         }),
         named(AudioPlayback::default()),
     ])

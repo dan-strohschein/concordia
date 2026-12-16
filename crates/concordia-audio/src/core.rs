@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use concordia_assets::AssetRef;
 use concordia_core::id::EntityId;
 use concordia_core::math::Vec3;
+use concordia_script_protocol::audio::PITCH_RANGE;
 
 use std::num::NonZeroU16;
 
@@ -127,7 +128,21 @@ pub(crate) struct Start<'a> {
     pub(crate) entity: Option<EntityId>,
     pub(crate) position: Option<Vec3>,
     pub(crate) volume_db: f32,
+    /// The play's pitch multiplier on the cue's drawn pitch (M21 21.60).
+    pub(crate) pitch: f32,
+    /// The bus instead of the cue's (M21 21.60).
+    pub(crate) bus: Option<&'a str>,
     pub(crate) key: DrawKey,
+}
+
+/// A voice's playback rate: the cue's drawn pitch times the play's multiplier (M21 21.60), kept
+/// within the mixer's (0, 16].
+pub(crate) fn voice_pitch(drawn: f32, multiplier: f32) -> f32 {
+    let multiplier = match multiplier.is_finite() && multiplier > 0.0 {
+        true => multiplier,
+        false => 1.0,
+    };
+    (drawn * multiplier).clamp(f32::MIN_POSITIVE, *PITCH_RANGE.end())
 }
 
 /// A cue's instance-limit group: the first 8 bytes of BLAKE3 of its reference.
@@ -275,15 +290,16 @@ impl AudioCore {
             self.library.sound(&entry.sound).cloned().ok_or_else(|| {
                 AudioError::Request(format!("sound {} is not loaded", entry.sound))
             })?;
-        let bus = self.buses.index(&cue.bus).ok_or_else(|| {
-            AudioError::Request(format!("cue {}: no bus {:?}", start.cue, cue.bus))
+        let bus_name = start.bus.unwrap_or(&cue.bus);
+        let bus = self.buses.index(bus_name).ok_or_else(|| {
+            AudioError::Request(format!("cue {}: no bus {bus_name:?}", start.cue))
         })?;
         let position = cue.spatial.and(start.position);
         let gains = position.map_or([1.0, 1.0], |p| self.gains_at(p, &cue));
         let volume = db_to_gain(draw.volume_db + start.volume_db);
         let request = PlayRequest {
             volume,
-            pitch: draw.pitch,
+            pitch: voice_pitch(draw.pitch, start.pitch),
             priority: cue.priority,
             looping: cue.looping,
             spatial: position.is_some(),
@@ -303,7 +319,7 @@ impl AudioCore {
             VoiceInfo {
                 cue: start.cue.clone(),
                 entity: start.entity,
-                bus: cue.bus.clone(),
+                bus: bus_name.to_owned(),
                 volume,
                 gains,
                 position,
@@ -477,6 +493,8 @@ impl AudioCore {
             entity: None,
             position: None,
             volume_db: 0.0,
+            pitch: 1.0,
+            bus: None,
             key: DrawKey::default(),
         })?;
         let frames = (f64::from(seconds) * f64::from(SAMPLE_RATE)).round() as u64;
